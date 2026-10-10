@@ -113,12 +113,7 @@ struct RoomDescription: Sendable, Equatable {
     private static func tags<Store: SummaryReading & ~Copyable>(room: SummaryRoom, in store: borrowing Store) throws(StoreFailure)
         -> RoomTags
     {
-        guard let bytes = try store.query(RoomAccountDataQuery.content, Parameters(room.nid, "m.tag")).first,
-            let content = try? TagContent(json: JSONDocument.parse(bytes).root)
-        else {
-            return .untagged
-        }
-        return RoomTags(content)
+        try RoomTags.stored(of: room.nid, in: store)
     }
 
     /// `failed` when any outgoing item is blocked or failed, `pending` when any is in another phase (DC 12.3).

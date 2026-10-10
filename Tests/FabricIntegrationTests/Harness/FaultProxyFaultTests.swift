@@ -290,6 +290,61 @@ struct FaultProxyFaultTests {
         }
     }
 
+    /// A forwarded path reaches the named address with its query: the registration-token check behind `/relay`
+    /// answers by the token the query carries, and the log keeps the path the client asked for.
+    @Test func forwardedPathReachesTheNamedAddressWithItsQuery() async throws {
+        try await ProxyFixture.with { fixture in
+            // Arrange
+            let configuration = try String(contentsOf: fixture.instance.directory.appending(path: "tuwunel.toml"), encoding: .utf8)
+            let token = String(try #require(configuration.firstMatch(of: /registration_token = "([^"]+)"/)).output.1)
+            let validity = fixture.instance.baseURL.appending(path: "/_matrix/client/v1/register/m.login.registration_token/validity")
+            try await fixture.proxy.addRule(.exactPath("/relay"), .forward(to: validity))
+
+            // Act
+            let known = try await fixture.viaProxy.send(RawAdminRequest(method: .get, path: "/relay", query: ["token": token]))
+            let unknown = try await fixture.viaProxy.send(RawAdminRequest(method: .get, path: "/relay", query: ["token": "not-a-token"]))
+            let log = try await fixture.proxy.log()
+
+            // Assert
+            #expect(known.status == 200)
+            #expect(try known.document().root.decode(Bool.self, at: "valid") == true)
+            #expect(try unknown.document().root.decode(Bool.self, at: "valid") == false)
+            #expect(log.map(\.path) == ["/relay", "/relay"])
+            #expect(log.map(\.faults) == [["forward"], ["forward"]])
+        }
+    }
+
+    /// A redirect from upstream passes through as it came, `Location` and `Set-Cookie` included, even to a custom
+    /// scheme: the client follows it, never the proxy (a browser behind the proxy must keep the cookie and be sent
+    /// to the app's callback).
+    @Test func upstreamRedirectPassesThroughUnfollowed() async throws {
+        try await ProxyFixture.with { fixture in
+            // Arrange
+            let redirecting = try await FaultProxy.start(upstream: fixture.instance.baseURL)
+            let callback = "app.fabric.mac:/sso/callback?loginToken=token-1"
+            let answer = ReplacementResponse(
+                status: 302, body: .text(""), contentType: "text/plain", headers: ["Location": callback, "Set-Cookie": "grant=1; Path=/"])
+            try await redirecting.addRule(.exactPath("/hop"), .replace(answer, forward: .never))
+            try await fixture.proxy.addRule(.exactPath("/hop"), .forward(to: redirecting.url.appending(path: "/hop")))
+
+            // Act
+            let response = await Self.unfollowed(fixture.proxy.url.appending(path: "/hop"))
+            await redirecting.stop()
+
+            // Assert
+            #expect(response?.statusCode == 302)
+            #expect(response?.value(forHTTPHeaderField: "Location") == callback)
+            #expect(response?.value(forHTTPHeaderField: "Set-Cookie") == "grant=1; Path=/")
+        }
+    }
+
+    /// The answer to a `GET` of `url` as it came, without following a redirect; `nil` when the request failed.
+    private static func unfollowed(_ url: URL) async -> HTTPURLResponse? {
+        let session = URLSession(configuration: .ephemeral, delegate: RedirectRefusingDelegate(), delegateQueue: nil)
+        defer { session.finishTasksAndInvalidate() }
+        return (try? await session.data(from: url))?.1 as? HTTPURLResponse
+    }
+
     /// A rule whose path pattern does not compile is refused by the proxy with its own error.
     @Test func proxyRefusesAnInvalidPathPatternWithItsOwnError() async throws {
         try await ProxyFixture.with { fixture in
@@ -308,5 +363,16 @@ struct FaultProxyFaultTests {
             }
             #expect(counterpart.kind == .ruleError)
         }
+    }
+}
+
+/// Hands every redirect answer back instead of following it.
+private final class RedirectRefusingDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    /// Refuses the redirect.
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 }

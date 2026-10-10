@@ -1,5 +1,5 @@
 package import FabricJSON
-internal import Foundation
+package import Foundation
 
 /// Which requests a proxy rule applies to; every present field must hold.
 package struct ProxyMatch: Sendable, Equatable {
@@ -94,6 +94,10 @@ package enum ProxyFault: Sendable, Equatable {
     /// Keeps the answer's status and body for `FaultProxy.recordedResponses()`: what the server handed the client,
     /// such as the new tokens of a refresh, which the secrets audit must look for in the logs (BB-A17).
     case record
+    /// Sends the request (method, query, headers and body) to this absolute URL instead of the upstream, the way a
+    /// reverse proxy routes one path elsewhere; the answer comes back unchanged, redirects included. The legacy SSO
+    /// variant relays its fixed callback path to the broker's per-provider callback with it (ES 1.13.1).
+    case forward(to: URL)
 
     /// The wire form.
     var json: JSONValue {
@@ -127,6 +131,8 @@ package enum ProxyFault: Sendable, Equatable {
             .object(JSONObject(members: [JSONObject.Member(key: "kind", value: "serve_ranges")] + serving.members))
         case .record:
             ["kind": "record"]
+        case .forward(let url):
+            ["kind": "forward", "url": .string(url.absoluteString)]
         }
     }
 }

@@ -35,22 +35,26 @@ struct LedgerEvaluation {
         let state: EventRedactionState = event.redaction == .redacted ? .redacted : .intact
         let notability = Notability.classify(
             read.pushable, state: state, rules: account.rules, context: roomFacts.context(sender: sender), ignored: account.ignored)
-        let role = Self.role(type: read.type, content: read.content?.root, ownUser: ownUser)
+        let role = Self.role(type: read.type, content: read.content?.root, ownUser: ownUser, serverNotices: roomFacts.serverNotices)
         return LedgerEvaluation(form: read.form, push: notability.push, role: role, type: read.type, content: read.content)
     }
 
     /// The decision the presentation uses: a determined decision as it is, an undetermined one by its provisional
-    /// decision (only after the context grace, or at a final segment, PN 1.7.6).
+    /// decision (only after the context grace, or at a final segment, PN 1.7.6); none for an ignored server
+    /// notice, whatever the rules say.
     var provisionalPresentation: NotifyPresentation? {
+        guard role != .ignoredServerNotice else {
+            return nil
+        }
         switch push {
-        case .notify(let presentation), .undetermined(_, .notify(let presentation)): presentation
-        case .silent, .undetermined(_, .silent): nil
+        case .notify(let presentation), .undetermined(_, .notify(let presentation)): return presentation
+        case .silent, .undetermined(_, .silent): return nil
         }
     }
 
-    /// Whether the decision is undetermined.
+    /// Whether the decision is undetermined; an ignored server notice never waits for context.
     var isUndetermined: Bool {
-        if case .undetermined = push {
+        if case .undetermined = push, role != .ignoredServerNotice {
             return true
         }
         return false
@@ -79,8 +83,11 @@ struct LedgerEvaluation {
         }
     }
 
-    /// The ledger's role for an event of `type` with `content`.
-    private static func role(type: String, content: JSONView?, ownUser: UserId) -> EventRole {
+    /// The ledger's role for an event of `type` with `content` in a room with `serverNotices`.
+    private static func role(type: String, content: JSONView?, ownUser: UserId, serverNotices: ServerNoticeRoom) -> EventRole {
+        if serverNotices.ignores(type: type, content: content) {
+            return .ignoredServerNotice
+        }
         switch type {
         case "m.call.invite":
             return .callInvite
@@ -120,6 +127,9 @@ enum EventRole: Sendable, Equatable {
     case verificationRequestToUser
     /// A MatrixRTC notification: at most an `unsupportedCall` notification, never a ring (PN 1.9).
     case unsupportedCall
+    /// An `m.server_notice` message outside the server-notices room: ignored, never presented
+    /// (`suppressed(.serverNoticeOutsideNoticeRoom)`, DC 9.9).
+    case ignoredServerNotice
 }
 
 /// An event ready for the evaluator.

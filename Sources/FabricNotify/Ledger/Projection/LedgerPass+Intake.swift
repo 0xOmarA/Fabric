@@ -69,6 +69,8 @@ extension LedgerPass {
         switch evaluation.role {
         case .verificationRequestToUser:
             return .suppressed(.representedByAlert)
+        case .ignoredServerNotice:
+            return .suppressed(.serverNoticeOutsideNoticeRoom)
         case .callInvite where evaluation.form != .undecryptable:
             if let state = try callInvite(row, event: event, sender: sender, evaluation: evaluation, roomId: roomId, in: &txn) {
                 return state
@@ -131,7 +133,7 @@ extension LedgerPass {
         case (_, .unsupportedCall):
             return try builder.unsupportedCall(subject, sender: label)
         case (.clear, _), (.decrypted, _):
-            let effective = try effectiveContent(of: eventNid, evaluation: evaluation, in: txn)
+            let effective = try effectiveContent(of: eventNid, evaluation: evaluation, serverNotices: facts.serverNotices, in: txn)
             return try builder.message(subject, sender: label, type: evaluation.type, content: effective?.root)
         }
     }

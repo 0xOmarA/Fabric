@@ -4,13 +4,16 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricRuntime
+import FabricSearch
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
 import Testing
 
-/// The room forms Room Info and a profile open (ES 1.8.1): Invite queues `sync.membership` invites, Report sends the
-/// server's report request, and the space explorer lists a space's children from `/hierarchy` (read back from the store
+/// The room forms Room Info and a profile open (ES 1.8.1): Invite queues `sync.membership` invites and suggests people
+/// through DC 14.6's people search, a profile names the user by the profile lookup, Report sends the server's report
+/// request, and the space explorer lists a space's children from `/hierarchy` (read back from the store
 /// and from the requests the wire saw).
 @MainActor
 @Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
@@ -45,6 +48,76 @@ struct RoomFormsCompositionTests {
         }
         #expect(results.map(\.user) == [try UserId("@bob:fabric.test"), AppScene.alice])
         #expect(results.map(\.outcome) == [.invited, .alreadyMember])
+    }
+
+    /// The account's searches report FTS5 damage to the account's owner (DC 14.8, CR-W6-3): while the app owns the
+    /// account (once the launch acquired it), damage a query met is committed as the rebuild request of the table family
+    /// it read.
+    @Test func searchDamageIsRecordedByTheAccountsOwner() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let owned = await open.session.surface.owner.runtime() != nil
+
+        // Act
+        let recording = await open.session.surface.searchDamage.record(.directories)
+        await open.close()
+
+        // Assert
+        #expect(owned)
+        #expect(recording == .requested)
+    }
+
+    /// The invite form's suggestions run the account's people search over the server: a pasted user ID nobody shares a
+    /// room with is looked up with `GET /profile/{userId}` after the user directory found nobody, and is suggested with
+    /// the display name the server gave.
+    @Test func inviteFormSuggestsAPastedUserIdThroughTheProfileLookup() async throws {
+        // Arrange
+        let stranger = try UserId("@stranger:remote.test")
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.scene.transport.answer(.post, "/_matrix/client/v3/user_directory/search", status: 200, body: #"{"limited":false,"results":[]}"#)
+        open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@stranger:remote.test", status: 200, body: #"{"displayname":"Stranger"}"#)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        open.window.perform(.roomInfo)
+        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
+        guard case .invite(let model) = open.window.form?.kind else {
+            Issue.record("the invite form is not shown")
+            return
+        }
+
+        // Act
+        model.suggestions.search(InviteModel.lastEntry(in: "@bob:fabric.test @stranger:remote.test"))
+        await open.scene.settle {
+            if case .found = model.suggestions.state { true } else { false }
+        }
+        let state = model.suggestions.state
+        let paths = open.scene.transport.paths
+        await open.close()
+
+        // Assert
+        #expect(state == .found(people: [PersonResult(user: stranger, displayName: UserText("Stranger"), source: .profile)], serverFailure: nil))
+        #expect(paths.contains("/_matrix/client/v3/user_directory/search"))
+        #expect(paths.contains("/_matrix/client/v3/profile/@stranger:remote.test"))
+    }
+
+    /// A profile opens with the user's ID and then names the user by the display name the profile lookup found, the ID
+    /// under it.
+    @Test func profileNamesTheUserByTheLookedUpDisplayName() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.scene.transport.answer(.get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Liddell"}"#)
+
+        // Act
+        open.window.navigate(to: .user(open.account.key, AppScene.alice))
+        await open.scene.settle { (open.window.inspector.shown as? UserProfileController)?.nameField.stringValue == "Alice Liddell" }
+        let profile = open.window.inspector.shown as? UserProfileController
+        let name = profile?.nameField.stringValue
+        let id = profile?.idField.stringValue
+        await open.close()
+
+        // Assert
+        #expect(name == "Alice Liddell")
+        #expect(id == AppScene.alice.rawValue)
     }
 
     /// A profile's Report User sends the server's report request for that user and ends `sent` when the server takes it.

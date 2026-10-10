@@ -1,0 +1,90 @@
+import AppKit
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricStore
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The shown composer's typing notifications reach the account (ES 1.8.6 rule 11, DC 12.1 `sync.typing`): the session
+/// gives every composer it builds the account's `ComposingCommands`, whose commands the owner imports into the room's
+/// typing state and its `sync.typing` intent (read back from the store, never from a mock).
+@MainActor
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+struct ComposingCommandsTests {
+    /// The first committed keystroke in the shown room's composer records the room's typing state as typing, through
+    /// the inbox and the owner's import, and queues the room's `sync.typing` intent.
+    @Test func firstKeystrokeInTheComposerRecordsTheRoomsTypingState() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        guard case .room(_, _, let composer) = open.session.shown else {
+            Issue.record("the room is not shown")
+            return
+        }
+        let room = open.rooms[0]
+        let account = open.account.key
+
+        // Act
+        composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let state = try await open.scene.waitForTypingState(of: room, account: account, feed: open.session.surface.feed)
+        let kinds = try await open.scene.intentKinds(of: account)
+        await open.close()
+
+        // Assert
+        #expect(composer.signalSink === open.session.composing)
+        #expect(state == .typing)
+        #expect(kinds.contains("sync.typing"))
+    }
+}
+
+/// Reads of the typing state the owner imported.
+extension AppScene {
+    /// Waits until `account`'s store holds a typing state for `room`, reading again at every commit `feed` carries;
+    /// the suite's time limit bounds the wait.
+    func waitForTypingState(of room: RoomId, account: AccountKey, feed: ChangeFeed) async throws -> OwnTyping? {
+        let subscription = feed.subscribeToEveryCommit()
+        var wakeups = subscription.wakeups.makeAsyncIterator()
+        while true {
+            let state = try await read(account) { snapshot throws(StoreFailure) in try snapshot.query(TypingStateProbe.ofRoom, room.rawValue).first?.state }
+            if let state {
+                return state
+            }
+            guard await wakeups.next() != nil else {
+                return nil
+            }
+            _ = subscription.drain()
+        }
+    }
+}
+
+/// The desired typing state of a room, by room ID.
+private enum TypingStateProbe: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The state.
+    typealias Row = TypingStateRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT t.desired FROM typing_outbox AS t JOIN room_ref AS r ON r.room_nid = t.room_nid WHERE r.room_id = ?1"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// One typing state.
+private struct TypingStateRow: Sendable, SQLRowDecodable {
+    /// The state.
+    let state: OwnTyping
+
+    /// Decodes column 0.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        state = try row.code(OwnTyping.self, 0)
+    }
+}

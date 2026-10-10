@@ -76,14 +76,11 @@ struct RequestTiming: Sendable, Equatable {
     /// Consecutive first-byte timeouts of computed requests, reset by any success.
     var computedAttempt = 0
 
-    /// The plan from `position`, for a store in `lifecycle`, in `role`, issued at `issuedAt`.
-    func plan(_ position: StoredStreamPosition, lifecycle: StoreLifecycle, role: SyncRole, issuedAt: CommitSeq) -> RequestPlan {
+    /// The plan from `position`, for a store in `lifecycle`, in `role`, issued at `issuedAt`, for a user who chose
+    /// `chosen` as their presence.
+    func plan(_ position: StoredStreamPosition, lifecycle: StoreLifecycle, role: SyncRole, chosen: OwnPresence, issuedAt: CommitSeq) -> RequestPlan {
         let planned = position.planned
-        let presence: SyncSetPresence =
-            switch role {
-            case .app: .online
-            case .agent: .offline
-            }
+        let presence = Self.setPresence(role: role, chosen: chosen)
         switch planned {
         case .skeleton:
             let kind: SkeletonKind = lifecycle == .initialized ? .afterContinuityLoss : .initialLogin
@@ -96,6 +93,18 @@ struct RequestTiming: Sendable, Equatable {
                 planned: planned, kind: .incremental, filter: .live(role), serverTimeout: immediate ? .zero : Self.pollTimeout,
                 profile: immediate ? .computed(attempt: computedAttempt) : .longPoll(serverTimeout: Self.pollTimeout, attempt: longPollAttempt),
                 presence: presence, issuedAt: issuedAt)
+        }
+    }
+
+    /// `set_presence` of a request (DC 6.3 step 2): the app sends the presence the user chose (`online` until they
+    /// choose), so syncing never makes a user who chose to look offline or away appear online; the agent always sends
+    /// `offline`, since it runs while the user is not at the app.
+    static func setPresence(role: SyncRole, chosen: OwnPresence) -> SyncSetPresence {
+        switch (role, chosen) {
+        case (.agent, _): .offline
+        case (.app, .online): .online
+        case (.app, .unavailable): .unavailable
+        case (.app, .offline): .offline
         }
     }
 

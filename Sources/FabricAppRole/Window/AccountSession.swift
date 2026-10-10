@@ -55,6 +55,8 @@ package final class AccountSession {
     package let mediaOpener: MediaOpener
     /// Opens media in Quick Look or a player window.
     package let viewing: MediaViewing
+    /// Where the shown composer's typing notifications go (the composer holds it weakly).
+    package let composing: ComposingCommands
     /// The gallery windows open, by room.
     package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Who a call in the shown room would go to, once read.
@@ -98,6 +100,7 @@ package final class AccountSession {
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
         mediaOpener = MediaOpener(files: surface.media.repository)
         viewing = MediaViewing(opener: mediaOpener)
+        composing = ComposingCommands(commands: surface.commands)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
             feed: surface.feed, commands: surface.commands)
@@ -208,6 +211,7 @@ package final class AccountSession {
             configuration: ComposerConfiguration(
                 model: ComposerModel(room: room, sender: surface.sends), draftKey: DraftKey(account: surface.key, room: room, thread: thread),
                 drafts: services.drafts, suggestions: SlashCommandSuggestions()))
+        composer.signalSink = composing
         if case .room(let previous, _, _) = shown {
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
@@ -375,7 +379,7 @@ package struct SessionServices {
     func context(for surface: AccountSurface) -> TimelineContext {
         TimelineContext(
             account: surface.key, ownUser: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
-            pagination: surface.pagination, echoes: surface.echoes, freshness: freshness, warm: warm,
+            pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale))
     }
 }

@@ -25,6 +25,9 @@ Faults (``kind`` plus its parameters):
                        ranges.py for the parameters
     record             keeps the answer's status and body for the ``recorded`` command (a test learns what the
                        server handed the client, such as the tokens of a refresh)
+    forward            url: sends the request (method, query, headers, body) to this absolute URL instead of the
+                       upstream, as a reverse proxy's path route does; the legacy SSO harness relays a fixed
+                       callback path to the broker's per-provider callback with it
 
 Every matching rule applies, in the order the rules were added. ``times`` limits how many requests a rule
 affects (omitted: unlimited).
@@ -47,6 +50,7 @@ KINDS = {
     "drop_after_bytes": {"bytes"},
     "serve_ranges": set(),
     "record": set(),
+    "forward": {"url"},
 }
 
 

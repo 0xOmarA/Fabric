@@ -79,7 +79,10 @@ struct PaginationFixture {
         let focus = ContextLoader(sender: server, account: schema.store.account, readers: readers, writer: writer, settlement: settlement, time: time)
         return PaginationFixture(
             schema: schema, writer: writer, readers: readers, feed: feed, server: server, room: room, kinds: kinds, exchange: exchange,
-            controller: PaginationController(exchange: exchange, readers: readers, focus: focus), work: work,
+            controller: PaginationController(
+                exchange: exchange, readers: readers, focus: focus,
+                threads: ThreadLoader(sender: server, account: schema.store.account, readers: readers, writer: writer, settlement: settlement, time: time)),
+            work: work,
             anomalies: anomalies, projections: projections, clock: clock, time: time, gapFill: gapFill, repair: repair)
     }
 

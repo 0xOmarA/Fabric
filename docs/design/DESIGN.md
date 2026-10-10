@@ -2827,14 +2827,17 @@ W14 wave C: W14.4, W14.5, W14.7 to W14.13 in parallel (nine packages);
 W14 wave D: W14.15 integration, critic loop, owner checkpoint 2
    │
    ▼
+W15 test strength (PLAN wave 15)
+   │
+   ▼
 W13.2 UI-dependent final gates (new, 4.6)
 ```
 
-W13.2 depends on W14.15, so it runs after wave 14 although its number is
+W13.2 depends on W14.15 and wave 15, so it runs last although its number is
 lower. The plan runner executes packages as a dependency graph, and wave
 numbers name packages rather than order them. PLAN's "Dependencies" rule gets
-one sentence: "W13.2 depends on wave 14; it keeps its number because it holds
-the final gates that W13 started." At most ten packages run at once, the
+one sentence: "W13.2 depends on waves 14 and 15; it keeps its number because it
+holds the final gates that W13 started." At most ten packages run at once, the
 standing limit. Wave 14 adds no engine work: its packages may change
 FabricPresentation view models and FabricUI, FabricAppRole and FabricPlatform
 presentation code, and request the few data-side changes of 4.5 as change
@@ -3278,7 +3281,7 @@ screenshots of Fabric's main window, at both ends of the Liquid Glass slider
 and in light and dark, into `.build/design-refs/owner/fabric/`. The critic
 compares those with the references for glass and vibrancy fidelity, the one
 thing offscreen renders cannot show. Changes become one W14.15 round; approval
-is recorded in `docs/design/approvals.md`, and W13.2 starts after it.
+is recorded in `docs/design/approvals.md`; wave 15 and then W13.2 follow.
 
 ### 5.8 Verification map
 

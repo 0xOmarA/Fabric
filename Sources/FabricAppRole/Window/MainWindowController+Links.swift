@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricRuntime
 internal import FabricSync
 internal import FabricUI
 internal import os
@@ -82,6 +83,7 @@ extension MainWindowController {
             self.inspector.show(.profile(user), controller: profile)
             self.inspectorItem.isCollapsed = false
             self.parts.recording.record(.navigated(.profile(account, user)))
+            profile.show(await session.surface.admin.profiles.profile(of: user))
         }
     }
 

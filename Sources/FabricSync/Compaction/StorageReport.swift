@@ -137,6 +137,8 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "room_opened": .rooms,
         "outgoing": .rooms,
         "receipt_outbox": .rooms,
+        "typing_outbox": .rooms,
+        "presence_outbox": .rooms,
         "shared_document_pending": .rooms,
         "bulk_operation": .rooms,
         "olm_account": .crypto,

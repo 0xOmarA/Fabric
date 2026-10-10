@@ -38,6 +38,8 @@ package actor TuwunelInstance {
     let registrationToken: String
     /// The pool slot and where it goes back on stop.
     private let slot: SlotLease
+    /// The client registration and callback relay of a legacy SSO variant; `nil` for every other variant.
+    private let broker: SSOBroker?
     /// Users registered so far, the first one being the admin of an admin-room variant.
     private var accounts: [TestAccount] = []
     /// Whether the server is up or `stop` already ran.
@@ -47,7 +49,8 @@ package actor TuwunelInstance {
 
     /// Wraps a started server.
     private init(
-        variant: InstanceVariant, directory: URL, running: TuwunelLauncher.Running, slot: SlotLease, sweepProxy: FaultProxy?
+        variant: InstanceVariant, directory: URL, running: TuwunelLauncher.Running, slot: SlotLease, broker: SSOBroker?,
+        sweepProxy: FaultProxy?
     ) {
         self.variant = variant
         self.directory = directory
@@ -59,6 +62,7 @@ package actor TuwunelInstance {
         http = HarnessHTTP(baseURL: running.baseURL)
         registrationToken = running.configuration.registrationToken
         self.slot = slot
+        self.broker = broker
     }
 
     /// Starts an instance of the variant; waits until it answers `/versions`.
@@ -79,20 +83,37 @@ package actor TuwunelInstance {
             let template = try await databaseSource(for: variant, pool: pool, launcher: launcher)
             try TemplateBuilder.clone(template, to: directory.appending(path: "db", directoryHint: .isDirectory))
             let token = UUID().uuidString.lowercased()
-            let placement = try await SweepPlacement.of(variant, in: environment)
-            let running = try await launcher.start(
-                variant: variant, directory: directory, registrationToken: token, advertised: placement.advertised)
-            let proxy: FaultProxy?
+            let broker = try await brokerIfNeeded(for: variant)
             do throws(HarnessFailure) {
-                proxy = try await sweepProxy(in: environment, upstream: running.baseURL, placement: placement)
+                let placement = try await SweepPlacement.of(variant, in: environment)
+                let running = try await launcher.start(
+                    variant: variant, directory: directory, registrationToken: token, identityProvider: broker?.settings,
+                    advertised: placement.advertised)
+                let proxy: FaultProxy?
+                do throws(HarnessFailure) {
+                    try await broker?.connect(to: running.baseURL)
+                    proxy = try await sweepProxy(in: environment, upstream: running.baseURL, placement: placement)
+                } catch {
+                    await TuwunelLauncher.terminate(running.process)
+                    throw error
+                }
+                return TuwunelInstance(
+                    variant: variant, directory: directory, running: running, slot: slot, broker: broker, sweepProxy: proxy)
             } catch {
-                await TuwunelLauncher.terminate(running.process)
+                await broker?.stop()
                 throw error
             }
-            return TuwunelInstance(variant: variant, directory: directory, running: running, slot: slot, sweepProxy: proxy)
         } catch {
             await slot.end()
             throw error
+        }
+    }
+
+    /// The client registration and callback relay a legacy SSO variant needs before its server starts.
+    private static func brokerIfNeeded(for variant: InstanceVariant) async throws(HarnessFailure) -> SSOBroker? {
+        switch variant.sso {
+        case .none: nil
+        case .upstream(let issuer): try await SSOBroker.prepare(issuer: issuer)
         }
     }
 
@@ -180,6 +201,7 @@ package actor TuwunelInstance {
         lifecycle = .stopped
         await sweepProxy?.stop()
         await TuwunelLauncher.terminate(process)
+        await broker?.stop()
         await slot.end()
         switch (retaining, HarnessEnvironment.runDirectoryRetention) {
         case (.discard, .discard):

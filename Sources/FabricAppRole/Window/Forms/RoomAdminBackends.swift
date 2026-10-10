@@ -1,7 +1,8 @@
 package import FabricAPI
 package import FabricCore
 internal import FabricJSON
-internal import FabricRuntime
+package import FabricRuntime
+internal import FabricSearch
 package import FabricStore
 internal import FabricSync
 package import FabricUI
@@ -9,12 +10,13 @@ package import FabricWork
 internal import os
 
 /// The room forms of ES 1.8.1 beyond New Room, Join Room and Room Info, as FabricUI's protocols ask for them: Invite
-/// (`sync.membership` invites on the room's lane, DC 12.1), Report (`POST …/report`, a request through the request
+/// (`sync.membership` invites on the room's lane, DC 12.1, with DC 14.6's people search suggesting whom), the profile
+/// lookup of a user's profile, Report (`POST …/report`, a request through the request
 /// coordinator that changes nothing in the account's store) and the space explorer (DC 9.6's `/hierarchy` cache in the
 /// owner, and joins on each room's lane).
 ///
 /// ```swift
-/// let invite = InviteModel(room: room, inviter: admin.inviter)
+/// let invite = InviteModel(room: room, inviter: admin.inviter, people: admin.people)
 /// ```
 nonisolated package struct RoomAdminBackends: Sendable {
     /// The account.
@@ -31,11 +33,13 @@ nonisolated package struct RoomAdminBackends: Sendable {
     private let owner: OwnerAccess
     /// The process's clocks.
     private let time: TimeSource
+    /// The account's searches, whose people search Invite suggests from.
+    private let searches: AccountSearches
 
     /// The backends of `account`, whose user is `user`.
     package init(
         account: AccountKey, user: UserId, commands: any CommandSubmitter, readers: ReaderPool, sender: any RequestSender, owner: OwnerAccess,
-        time: TimeSource
+        time: TimeSource, searches: AccountSearches
     ) {
         self.account = account
         self.user = user
@@ -44,11 +48,24 @@ nonisolated package struct RoomAdminBackends: Sendable {
         self.sender = sender
         self.owner = owner
         self.time = time
+        self.searches = searches
     }
 
     /// Invite.
     package var inviter: any RoomInviting {
         CommandInviter(user: user, commands: commands, readers: readers)
+    }
+
+    /// Invite's people search: the local people directory first, then the server's user directory, and a typed user
+    /// ID through its profile (DC 14.6, SEARCH-06). Damage the query finds in the local tables requests their rebuild
+    /// through the account's owner (DC 14.8, `AccountSearchDamage`).
+    package var people: any PeopleFinding {
+        searches.people
+    }
+
+    /// The server side of people search, which also reads the profile a profile view shows (ES `profile.yaml`).
+    package var profiles: ServerPeopleDirectory {
+        searches.profiles
     }
 
     /// Report.

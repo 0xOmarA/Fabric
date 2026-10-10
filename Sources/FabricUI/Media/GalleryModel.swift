@@ -153,7 +153,7 @@ package final class GalleryModel {
     }
 
     /// Asks DC to fill `gap`, unless a backward request is in flight.
-    private func requestHistory(_ gap: GapID, shownAt version: StoreVersion) {
+    private func requestHistory(_ gap: HistoryGap, shownAt version: StoreVersion) {
         guard case .idle = storedBackward, let target = try? VisibleItemTarget(Self.pageTarget) else {
             return
         }
@@ -161,20 +161,15 @@ package final class GalleryModel {
         setBackward(.loading(gap))
         let pagination = pagination
         tasks.spawn { [weak self] in
-            let result = await pagination.paginate(.visibleGap(gap, targetVisibleItems: target))
+            let result = await pagination.paginate(gap.demand(target: target))
             self?.paginated(result, gap: gap)
         }
     }
 
     /// Takes the end of a history request; the pages themselves arrive as commits, and the next application
     /// continues with the next gap.
-    private func paginated(_ result: PaginationResult, gap: GapID) {
-        switch result {
-        case .paged, .nothingToFill, .focused: setBackward(.idle)
-        case .unavailable(let unavailable): setBackward(.unavailable(unavailable))
-        case .failing(let failing, let failure): setBackward(.failing(failing, failure))
-        case .storeFailed: setBackward(.failing(gap, .storageTransient))
-        }
+    private func paginated(_ result: PaginationResult, gap: HistoryGap) {
+        setBackward(PaginationActivity.after(result, of: gap))
         continueHistory()
     }
 

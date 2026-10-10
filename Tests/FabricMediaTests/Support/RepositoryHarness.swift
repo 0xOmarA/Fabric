@@ -30,9 +30,10 @@ struct RepositoryHarness: Sendable {
     /// The homeserver of the tests' media.
     static let server = "example.org"
 
-    /// Runs `body` against a fresh repository whose loop runs until the body returns.
+    /// Runs `body` against a fresh repository whose loop runs until the body returns; `generation` is the
+    /// endpoint family the persisted server facts name (authenticated unless a test is about another).
     static func with<Result: Sendable>(
-        budgets: CacheBudgets = CacheBudgets(), _ body: @Sendable (RepositoryHarness) async throws -> Result
+        budgets: CacheBudgets = CacheBudgets(), generation: MediaEndpointGeneration = .authenticated, _ body: @Sendable (RepositoryHarness) async throws -> Result
     ) async throws -> Result {
         try await withScratchDirectory(named: "media-repository") { root in
             let clock = ManualClock()
@@ -44,7 +45,7 @@ struct RepositoryHarness: Sendable {
             let repository = MediaRepository(
                 MediaDependencies(
                     scope: .account(try AccountKey("00112233445566778899aabbccddeeff")), homeserver: try ServerName(server),
-                    generation: .authenticated, transfers: transfers, cache: cache, decoded: decoded, gate: DecodeGate(),
+                    generation: generation, transfers: transfers, cache: cache, decoded: decoded, gate: DecodeGate(),
                     outgoing: outgoing, temporary: area, time: clock.timeSource))
             let harness = RepositoryHarness(
                 root: root, clock: clock, transfers: transfers, outgoing: outgoing, cache: cache, decoded: decoded, area: area,
@@ -71,6 +72,11 @@ struct RepositoryHarness: Sendable {
     /// The authenticated download path of `mediaID`.
     static func downloadPath(_ mediaID: String) -> String {
         "/_matrix/client/v1/media/download/\(server)/\(mediaID)"
+    }
+
+    /// The legacy download path of `mediaID` (servers before v1.11).
+    static func legacyDownloadPath(_ mediaID: String) -> String {
+        "/_matrix/media/v3/download/\(server)/\(mediaID)"
     }
 
     /// The authenticated thumbnail path of `mediaID` in `bucket`, query included.
@@ -138,6 +144,12 @@ func isReady(_ state: MediaFetchState) -> Bool {
 /// Whether a state is failed.
 func isFailed(_ state: MediaFetchState) -> Bool {
     if case .failed = state { true } else { false }
+}
+
+/// Whether a state is final for the fetch: ready or failed, so a test that expects one of them ends at the
+/// other instead of waiting for its time limit.
+func isSettled(_ state: MediaFetchState) -> Bool {
+    isReady(state) || isFailed(state)
 }
 
 /// Encrypts `plaintext` with the attachment cipher and returns the ciphertext and its encryption.

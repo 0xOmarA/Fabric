@@ -13,13 +13,18 @@ internal import FabricSync
 /// responses are folded into the events they relate to and never show themselves; redacted messages show as
 /// redacted; encrypted events show their decrypted payload, a typed undecryptable reason, or "waiting for the key";
 /// unknown state is hidden, unknown messages show as unsupported rows. Content goes through FabricRichText's one
-/// pipeline, so every surface renders the same document; the edited content (DC 8.3) replaces the original.
+/// pipeline, so every surface renders the same document; the edited content (DC 8.3) replaces the original. A reply
+/// carries its quote (DC 8.6): the target classified by the same rules, or the placeholder of its fetch by ID.
+/// An `m.server_notice` message shows with the server-notice style only in the server-notices room; anywhere else
+/// clients must ignore it (spec `server_notices.md`, DC 9.9), so it is hidden and an edit into one is ignored.
 /// Every input yields a row or nothing, never a failure (C97).
 nonisolated struct EventClassifier {
     /// The account's own user.
     let account: UserId
     /// Which timeline is built.
     let thread: ThreadSelection
+    /// Whether the timeline's room is the server-notices room.
+    let serverNotices: ServerNoticeRoom
     /// The formatter of times.
     let formatter: TimeFormatter
 
@@ -28,6 +33,26 @@ nonisolated struct EventClassifier {
         if case .main = thread, case .thread = event.assignment {
             return .hidden
         }
+        return classifyShown(event)
+    }
+
+    /// How an event a row refers to shows (DC 8.5, 8.6): a stored one as its own row would in any timeline, a missing
+    /// one as the placeholder of its fetch.
+    func referenced(_ source: ReferencedSource) -> ReferencedEvent {
+        switch source {
+        case .stored(let event):
+            switch classifyShown(event) {
+            case .visible(let content): .shown(content)
+            case .membership(let change): .shown(.stateChange(change))
+            case .hidden: .notShown
+            }
+        case .missing(let missing):
+            .missing(missing)
+        }
+    }
+
+    /// How `event` shows wherever it is shown.
+    private func classifyShown(_ event: SourceEvent) -> ClassifiedEvent {
         let header = header(of: event)
         guard event.redaction == .none else {
             return Self.isMessageLike(event.type.rawValue) ? .visible(.redacted(header)) : .hidden
@@ -63,7 +88,10 @@ nonisolated struct EventClassifier {
     private func classify(_ content: EventContent, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
         switch content {
         case .message(let message):
-            return message.relatesTo?.relationType == .replace ? .hidden : .visible(self.message(message, event: event, header: header))
+            guard message.relatesTo?.relationType != .replace, !serverNotices.ignores(message.kind) else {
+                return .hidden
+            }
+            return .visible(self.message(message, event: event, header: header))
         case .sticker(let sticker):
             let media = MediaMessage(url: sticker.url, file: sticker.file, info: sticker.info)
             return .visible(.media(MediaItem(header: header, kind: .sticker, media: media, body: UserText(sticker.body))))
@@ -114,8 +142,12 @@ nonisolated struct EventClassifier {
 
     /// The item of an `m.room.message`, with an edit's replacement content when one applies (DC 8.3).
     private func message(_ original: RoomMessageContent, event: SourceEvent, header: EventHeader) -> TimelineItemContent {
-        let shown = Self.replacement(of: event.edit) ?? original
-        let reply: ReplyMark = original.relatesTo?.inReplyTo.map { .to($0.eventId) } ?? .none
+        let shown = Self.replacement(of: event.edit).flatMap { serverNotices.ignores($0.kind) ? nil : $0 } ?? original
+        let reply: ReplyMark =
+            switch event.reply {
+            case .none: .none
+            case .to(let target, let source): .to(ReplyQuote(event: target, target: referenced(source)))
+            }
         switch shown.kind {
         case .text, .unknown:
             return .message(MessageItem(header: header, style: .text, document: RichContent.document(for: shown), reply: reply))

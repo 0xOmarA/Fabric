@@ -10,10 +10,12 @@ internal import os
 /// The first chunk streams the whole file once through `KeyExportVerifier`, so the HMAC is checked before any
 /// plaintext is trusted (a wrong passphrase or an altered file ends the import with nothing merged). Every
 /// further chunk reads the file forward in 256 KiB pieces through `KeyExportDecryptor` until it holds 500
-/// sessions, decodes each independently with its own outcome, and merges them in one transaction with
-/// provenance `imported(.keyExport)` (EI 1.21), so their waiting events decrypt within the budget and the
-/// sessions become eligible for backup upload. Memory stays bounded by one piece and one batch whatever the
-/// file's size (EI 1.33: a 300 MB import stays under 150 MB above baseline). A batch whose transaction failed is
+/// sessions, decodes the first 500 each independently with its own outcome, and merges them in one transaction
+/// with provenance `imported(.keyExport)` (EI 1.21), so their waiting events decrypt within the budget and the
+/// sessions become eligible for backup upload. A piece holds a few hundred sessions, so the sessions of the last
+/// piece beyond the 500 are carried to the next chunk rather than merged with them: a transaction never merges
+/// more than 500. Memory stays bounded by one piece and one batch whatever the file's size (EI 1.33: a 300 MB
+/// import stays under 150 MB above baseline). A batch whose transaction failed is
 /// offered again by the next chunk. The second pass checks that the file still has the verified bytes; a file
 /// changed between the passes ends the import with `fileChanged` and the counts merged so far.
 ///
@@ -191,26 +193,28 @@ private final class ImportWork: Sendable {
         if case .verifying = current.pass {
             current.pass = .decrypting(try Self.verify(current.reader, passphrase: entry.request.passphrase))
         }
-        guard case .decrypting(var decryptor) = current.pass else {
-            throw .fileChanged
-        }
-        var elements: [KeyExportElement] = []
-        var position = BatchPosition.more
-        while elements.count < limit {
+        var elements = current.carried
+        while elements.count < limit, case .decrypting(var decryptor) = current.pass {
             let piece = try Self.read(current.reader)
             do {
                 if piece.isEmpty {
                     elements += try decryptor.finish()
-                    position = .last
-                    break
+                    current.pass = .read
+                } else {
+                    elements += try decryptor.decrypt(piece)
+                    current.pass = .decrypting(decryptor)
                 }
-                elements += try decryptor.decrypt(piece)
             } catch {
                 throw error == .changedSinceVerification ? .fileChanged : .notAnIntactExport(error)
             }
         }
-        current.pass = .decrypting(decryptor)
-        let batch = Self.decode(elements, ticket: entry.ticket, position: position)
+        current.carried = Array(elements.dropFirst(limit))
+        let position: BatchPosition =
+            switch current.pass {
+            case .read where current.carried.isEmpty: .last
+            case .verifying, .decrypting, .read: .more
+            }
+        let batch = Self.decode(Array(elements.prefix(limit)), ticket: entry.ticket, position: position)
         current.pending = batch
         active.withLock { [current] held in held = current }
         return batch
@@ -316,6 +320,8 @@ private struct ActiveImport: Sendable {
     var pass = ImportPass.verifying
     /// The decoded batch not merged yet.
     var pending: KeyImportBatch?
+    /// Sessions decrypted from the last piece read beyond the batch limit, which open the next batch.
+    var carried: [KeyExportElement] = []
     /// What was merged so far.
     var totals = KeyImportCounts()
 }
@@ -326,4 +332,6 @@ private enum ImportPass: Sendable {
     case verifying
     /// Reading the verified file again.
     case decrypting(KeyExportDecryptor)
+    /// The verified file was read to its end and its HMAC checked again; only the carried sessions remain.
+    case read
 }

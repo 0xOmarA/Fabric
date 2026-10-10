@@ -4,12 +4,21 @@ import Foundation
 /// Large synthetic `/sync` bodies, written as JSON text so tens of thousands of events build in milliseconds. The
 /// members are synthetic, a weaker oracle for server behaviour, exact for Fabric's bounds (BB-A22).
 enum SyntheticSync {
-    /// A response with `rooms` (each a `"<room id>": {...}` member of `rooms.join`) and `toDevice` events.
-    static func response(nextBatch: String, joined rooms: [String] = [], toDevice: [String] = [], accountData: [String] = []) -> [UInt8] {
+    /// A response with `rooms` (each a `"<room id>": {...}` member of `rooms.join`), `toDevice`, account data and
+    /// `presence` events; the `presence` section is left out when there are none, so other bodies stay as they were.
+    static func response(
+        nextBatch: String, joined rooms: [String] = [], toDevice: [String] = [], accountData: [String] = [], presence: [String] = []
+    ) -> [UInt8] {
         let join = rooms.joined(separator: ",")
+        let presenceSection = presence.isEmpty ? "" : #""presence":{"events":[\#(presence.joined(separator: ","))]},"#
         return Array(
-            #"{"next_batch":"\#(nextBatch)","to_device":{"events":[\#(toDevice.joined(separator: ","))]},"account_data":{"events":[\#(accountData.joined(separator: ","))]},"rooms":{"join":{\#(join)}}}"#
+            #"{"next_batch":"\#(nextBatch)","to_device":{"events":[\#(toDevice.joined(separator: ","))]},"account_data":{"events":[\#(accountData.joined(separator: ","))]},\#(presenceSection)"rooms":{"join":{\#(join)}}}"#
                 .utf8)
+    }
+
+    /// An `m.presence` event of `sender` with `content` (a JSON object).
+    static func presence(sender: String, content: String) -> String {
+        #"{"type":"m.presence","sender":"\#(sender)","content":\#(content)}"#
     }
 
     /// One joined room member of `rooms.join`.

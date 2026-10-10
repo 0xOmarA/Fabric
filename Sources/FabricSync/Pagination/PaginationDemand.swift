@@ -16,6 +16,9 @@ package enum PaginationDemand: Sendable, Equatable {
     case searchBackfill(RoomId)
     /// A focused view around an event (DC 7.5).
     case focus(RoomId, EventId)
+    /// A thread gap at the top of an open thread view (DC 8.5 "Filling"): `/relations` pages into it until this many
+    /// replies were placed, the gap closed, or the budget ends.
+    case threadGap(ThreadGapID, targetReplies: VisibleItemTarget)
 }
 
 /// How many rows a `visibleGap` demand wants added: at least one.
@@ -58,6 +61,8 @@ package enum PaginationResult: Sendable, Equatable {
     case focused(FocusResult)
     /// The store could not be read or written.
     case storeFailed(StoreFailure)
+    /// The last `/relations` request into this thread gap failed; the gap waits for its retry instant.
+    case threadFailing(ThreadGapID, FailureClass)
 }
 
 /// What the pages of one demand did.

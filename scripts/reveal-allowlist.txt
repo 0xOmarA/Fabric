@@ -42,6 +42,8 @@ Sources/FabricTextLayout/
 Sources/FabricE2EE/Encryption/Shares/RoomKeyContentBuilder.swift
 # FabricSearch: the one file that reads user text out of its wrapper to tokenise, seal and post-filter it (W6.3, DC 14.3).
 Sources/FabricSearch/Tokens/SearchTextAccess.swift
+# FabricRuntime: the one file that puts the user's search term on the wire in a server search request (DC 14.9).
+Sources/FabricRuntime/Account/Search/ServerSearchWire.swift
 # FabricCallMedia: the one file where the call engine reads SDP, candidates and TURN passwords into WebRTC (W8.4, ES 1.11).
 Sources/FabricCallMedia/Signalling/EngineSignalling.swift
 # FabricE2EE: the one file that seals a verification flow's ephemeral key and QR secret with its phase, and the
@@ -75,3 +77,5 @@ Sources/FabricHost/Environment/HostKeychain.swift
 Sources/FabricHost/Control/HostController+Identity.swift
 # FabricAppRole: the one file that puts a call signal's SDP and candidates into the content of its send (W12.1, ES 1.6.4).
 Sources/FabricAppRole/Calls/RoomCallSignals.swift
+# FabricRuntime: the one file that puts a people search's typed term into `POST /user_directory/search` (DC 14.6).
+Sources/FabricRuntime/Account/Wiring/ServerPeopleDirectory.swift

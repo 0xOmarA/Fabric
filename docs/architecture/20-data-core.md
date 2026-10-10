@@ -702,6 +702,22 @@ CREATE TABLE receipt_outbox (            -- desired own receipts and markers; on
   CHECK ((thread = 3) = (thread_root_nid <> -1))
 ) STRICT;
 
+CREATE TABLE typing_outbox (             -- the typing state to announce per room; coalesces sync.typing (12.1, CR-W6-10)
+  room_nid        INTEGER PRIMARY KEY,
+  desired         INTEGER NOT NULL,       -- OwnTyping: 1 typing, 2 stopped
+  revision        INTEGER NOT NULL,       -- grows by one with every typing command of the room
+  sent_revision   INTEGER,                -- present iff a request for some revision was acknowledged
+  CHECK (revision > 0)
+) STRICT;
+
+CREATE TABLE presence_outbox (           -- the presence the user chose; coalesces sync.presence, read by 6.3 step 2 (12.1, CR-W6-10)
+  id              INTEGER PRIMARY KEY CHECK (id = 1),
+  desired         INTEGER NOT NULL,       -- OwnPresence: 1 online, 2 unavailable, 3 offline
+  revision        INTEGER NOT NULL,       -- grows by one with every presence command
+  sent_revision   INTEGER,                -- present iff a request for some revision was acknowledged
+  CHECK (revision > 0)
+) STRICT;
+
 CREATE TABLE shared_document_pending (    -- local echo of an in-flight shared-document patch (13.2)
   intent_id   BLOB    PRIMARY KEY,
   doc_key     TEXT    NOT NULL,           -- SharedDocumentKey encoding
@@ -1178,10 +1194,10 @@ that tombstone in the import transaction (backbone 4.2), so a command can never
 create work twice, even after its intent succeeded and was deleted (attack
 R1-IC-10). `CommandHandler` (backbone 4.3) for each DC command kind creates
 intents, the `outgoing` row of room-scoped kinds and, for coalescing kinds
-(receipts, read markers, typing), upserts the desired value into its outbox
-table and inserts the intent with `ON CONFLICT DO NOTHING` on its idempotency
+(receipts, read markers, typing, presence), upserts the desired value into its outbox
+table (`receipt_outbox`, `typing_outbox`, `presence_outbox`) and inserts the intent with `ON CONFLICT DO NOTHING` on its idempotency
 key, so one pending intent per key exists and always sends the newest desired
-value (11.5). Every command carries `CommandOrigin` (`.ui`,
+value (11.5, 12.1). Every command carries `CommandOrigin` (`.ui`,
 `.notificationResponse(NotificationIdentifier)`, `.agent`; backbone 4.3 is the
 one definition), kept on the intent payload; when an intent with `.notificationResponse` parks or fails,
 the recording transaction marks `outgoing` at the room so PN's ledger raises
@@ -1329,7 +1345,7 @@ Loop, one iteration:
 | Step | Action | Notes |
 |------|--------|-------|
 | 1 | Read `sync_position` in a reader snapshot. | Never cached across commits (backbone 2.6). |
-| 2 | Build `SyncRequest`: `since` (absent in `awaitingSkeleton`), filter (skeleton kind or live for the role), `use_state_after=true`, `timeout` = 30,000 ms (0 for the first request after acquisition, wake or connectivity regain, and for the skeleton), `set_presence` = `online` (app, unless the user chose otherwise) or `offline` (agent: the agent never makes the user appear online), `issuedAtCommit`. | |
+| 2 | Build `SyncRequest`: `since` (absent in `awaitingSkeleton`), filter (skeleton kind or live for the role), `use_state_after=true`, `timeout` = 30,000 ms (0 for the first request after acquisition, wake or connectivity regain, and for the skeleton), `set_presence` = the presence the user chose, read from `presence_outbox` in the same snapshot as the position (app; `online` until the user chooses, `sync.presence` in 12.1, CR-W6-10) or `offline` (agent: the agent never makes the user appear online), `issuedAtCommit`. | |
 | 3 | Issue on the coordinator's sync lane (ES 1.2.1): `timeout > 0` uses `TimeoutProfile.longPoll(serverTimeout:attempt:)` (first byte within `timeout` + 15 s at attempt 0); `timeout = 0` and the skeleton use `TimeoutProfile.computed(attempt:)` (first byte within 120 s, doubling per consecutive first-byte timeout of this request kind up to 15 minutes, reset by any success), because tuwunel computes the whole response before its first byte (backbone F21); after the first byte, idle 60 s, no total deadline while bytes flow. A long poll whose first byte did not arrive within its deadline is repeated from the same `since` as a long poll with the next attempt, whose first-byte deadline is `timeout` + 120 s × 2^(attempt − 1), capped at 15 minutes: the server may be computing something large (a join of a huge room, D22), but until a byte arrives nothing distinguishes that from a black-holed connection, so the repeat keeps the long-poll class for network epochs, yields and health (cancelled for every epoch cause and at a yield, its waiting counted toward `syncStalled`, PN 1.10.2) and only its deadline grows (attacks R2-PERFORMANCE-01, R3-PERFORMANCE-01). The body spills to `staging/spill/sync.json` above 4 MiB (backbone 2.1), deleted after the final segment commits. | C52, C82, attack R1-P1 |
 | 4 | Compute the `ObservationWindow` (backbone 2.3): `continuous(span)` when the previous response that produced `since` was received by this engine instance (span = this receipt − that receipt on the process's continuous clock, `TimeSource.continuousNow`, backbone 3.7), else `unobserved`. Index the body (pass 1: byte ranges of every top-level section, every room and each room's state array, D21), then parse, normalise and prepare per segment and per state part (6.4), head sections first. | attacks R1-IC-03, R1-B4, R1-P14, R2-PERFORMANCE-10 |
 | 5 | For each segment in order: `FencedWriter.write(.syncBatch(trace, kind, segment, position: digest))` (the request's `SyncPositionDigest`, backbone 2.3) with the order of backbone 2.2 and 6.4; `positionMoved` drops the response and re-reads. Between segments the engine checks the stop it holds. A stop for `terminating`, `loggingOut` or `fenced` takes effect at that boundary (the next owner re-requests from the same `since` and re-applies idempotently, backbone 2.2). A yield (`requested`, or the standby check of backbone 3.3) never stops a response that is being applied, since its bytes have arrived: the engine finishes it through the final segment and then releases. A yield that arrives while the request has received no byte cancels the request at once, whatever its profile (backbone 3.3). | attacks R1-P3, R3-PERFORMANCE-04 |
@@ -1589,6 +1605,7 @@ is applied at once in a savepoint of its own:
 
 | Write | Detail |
 |-------|--------|
+| First membership | Only for a room with no `room_meta` row: before the residue, the own membership its `join` or `leave` section states goes through the own-membership machine with `sectionOnly` evidence and `OwnMembershipWriter` (9.1), exactly as a synced delta without an own member event sets it (invite and knock sections take the residue's stripped-state path). The room's encryption stays `unknown`, so a send reads the state endpoint before anything goes out (12.4, C86). A room already known keeps its stored membership: a failed delta proves only its section, and turning a stored `left` beside a sticky `unencrypted` into `joined` could release plaintext. Without this row the gap write created the row with the unseen default `left`, so a send into a DM whose first delta was quarantined failed as `notJoined` and, since the repair's snapshot never decides membership, the room stayed `left` until its next delta (C20, `faultInOneRoomQuarantinesItAndBlocksPlaintextUntilRepair`). |
 | Residue | In a second `txn.isolated(.room(id))` after the rollback, apply the delta's own receipts (11.1), room account data (including `m.fully_read`) and invite or knock stripped state through their normal paths. A receipt that names an event not yet placed is stored with that event and resolves when the gap fill places it (11.1), so the events read on another device are already known to be read when they are placed. Only if this savepoint throws too is the latest value per key upserted into `quarantine_item` (`ownReceipt:<type>:<thread>`, `accountData:<type>`, `stripped`). Other users' receipts, typing and state are not kept: presentation refreshes the first from later traffic, and repair takes state from `GET /state`. |
 | Seal and gap | `live_state = sealed`, `live_gap_seq + 1`, and a gap at `main`'s live end with `cause = quarantined`, `backward_token` = the response's `next_batch` (a valid `from` for `dir=b`, D19) and `forward_token` = the request's `since` when the live end was continuous. Never the batch's `prev_batch`: it points before the batch's timeline, which is right for a limited batch whose events are placed after the gap and wrong here, where nothing was placed, because a fill from it would skip the quarantined events. With `next_batch` the gap covers every event of the delta whether its fill runs before or after the next batch for the room. Beside a gap already at the live end it coalesces into that gap's row (7.3). Marks `timeline` at the room, so PN's ledger records the gap after the horizon and creates its notification gap fill in this transaction (PN 1.7.4 step 11). |
 | `quarantine` | Upsert the room's row: `deltas + 1`, `last_commit`; `first_raw` and `failure` only for the first delta since the last repair. |
@@ -1919,6 +1936,9 @@ package enum PaginationDemand: Sendable, Equatable {
     case searchBackfill(RoomId)
     /// A focused view around an event.
     case focus(RoomId, EventId)
+    /// A thread gap at the top of an open thread view (8.5 "Filling"), until this many replies are placed, the gap
+    /// closes, or the budget ends.
+    case threadGap(ThreadGapID, targetReplies: VisibleItemTarget)
 }
 
 /// Per room and direction (timeline report mode 6).
@@ -1948,6 +1968,7 @@ package enum PaginationState: Sendable, Equatable {
 | Notification gap fill | Intent kind `sync.notificationGapFill`, created by PN's ledger in the transaction that placed the gap (PN 1.7.7) through `createNotificationGapFill(room:gap:priority:)`; its payload holds the room only, and its idempotency key (room and the gap ID at creation) only deduplicates creation. `mustSucceed`, lane `.independent`, `userParking = .never`, at most 2 in flight per account ordered by `GapPriority`, executed by whichever process owns the account (the agent included). The order is applied where fills start, not only among fills already waiting for one of the 2 page slots: the kind's `startOrder(in:)` (5.2) returns `GapFillWorkSource.fillOrder(in:)`, PN's work rows by priority, then the older gap's work (smaller `origin_commit`), then intent ID, so the engine's 4 independent slots go to the most urgent fills and `GapFillThrottle` orders the at most 4 it started (PN-S48). The intent addresses its work only through its own intent ID (attack R3-INTEGRITY-04): before each page it asks `GapFillWorkSource.assignment(for:)` (below, implemented by PN over `notify_gap_work`), which returns the gap and priority that the work row carrying this intent ID names now, or `.ended` when no row carries it (the gap was closed by another demand, PN's continuation rule ended the work, or coalescing merged the work into another row that keeps its own intent); `.ended` succeeds the intent without a request, and the priority becomes `deep` after 2 pages (PN 1.7.7). Steps: `page` (remote, idempotent read, 100 events, from the assigned gap, `to`-bounded) → `record` (local: the merge commit with purpose `.notificationGapFill`, inside the room savepoint, after checking that the assigned gap still exists with the tokens the page used, else `discardedStale` and the next `page`; PN's ledger applies its continuation rule in that transaction: gap closed, gap `unavailable`, own join transition placed, oldest placed event older than 7 days, or 50 pages) → repeat. Every end is visible on the gap row, never a terminal intent failure (attacks R3-INTEGRITY-07, R3-NOTIFICATIONS-07): a definitive rejection (`permanent`), the progress rule's third non-progress response, and a merge that throws a non-fatal `StoreFailure` (rolled back to the room savepoint, a deterministic fault such as a quarantined room's) each set the gap `fill = unavailable` in the recording transaction (rendered "history unavailable here", user retry resets it; the last of these also records the room anomaly `quarantined`, 6.9, unless the room is already degraded), and the intent succeeds; transient classes retry under `mustSucceed`. DC keeps no page count. | attacks R1-B1, R1-P4, R2-NOTIFICATIONS-02, R3-INTEGRITY-04 |
 | Lazy members | Pagination requests `lazy_load_members: true`; returned `state` goes to `member_profile_seen` (D7). | |
 | Layout never requests | Views express demand through `TimelineRepository.requestOlder(windowID)`; there is no callback from layout to the network. | timeline mode 6 |
+| Thread demands | The controller holds a `ThreadLoader` (built with it by `AccountRuntime.paginationController`, sharing the page exchange's settlement; the threads panel's own loader is 8.5's). `threadGap` runs one request per thread gap (further demands for it await the in-flight result) and pages until the gap closes, the target of replies is placed, or 10 requests were sent; empty pages with a new `next_batch` continue under that budget. A page that places nothing and whose `next_batch` is the gap's own newer side is no progress (`ThreadFill.noProgress`): nothing is written and the gap waits for a backoff instant; a failed request answers `threadFailing(gap, class)` and waits for the retry policy's delay; both instants and the attempt count are kept in the process, not in `thread_gap`. Thread gap IDs are their own type (`ThreadGapID`, `TimelineItemID.threadGap`), so a thread view can never send a thread gap's rowid as a room gap's. | C89, timeline mode 4, 6 |
 
 ```swift
 /// PN's notification gap work as the gap-fill intent sees it (declared in FabricSync, implemented by
@@ -2162,9 +2183,9 @@ rebuild rewrite the rows under the current home even when the counts are equal
 | Thread assignment (`event_thread`) | An event with its own `m.thread` relation is in thread(root). A relation of another type (edit, reaction, reference, redaction target) inherits its target's assignment; while the target is unknown the event is `unresolved(waitsOn: target)` and is resolved in the transaction that stores the target (index `event_thread_waits`). A thread root is in `main`. Everything else is `main`. (relations mode 6, unread U3) |
 | Thread order | `thread_item(root_nid, order_key, kind, event_nid, gap_id)` and `thread_gap(gap_id, root_nid, from_token, to_token, fill, attempts)`, a per-thread persisted order with the same `OrderKey`, merge algorithm (7.3) and gap model. |
 | Live appends | A reply in a sync batch is appended to its thread's end when the thread's `continuous_through` equals the room's last gap-free position (`thread_state(root_nid, continuous_through, room_gap_seq)` against `room_meta.live_gap_seq`); otherwise a thread gap is inserted first with `to = continuous_through` and `from` = the current batch's `next_batch`. |
-| Filling | `GET /rooms/{roomId}/relations/{root}/m.thread?dir=b&from=..&to=..` (sync tokens are valid `from`/`to` for `/relations`, relations.yaml), merged with the same algorithm. |
-| Existence | A thread exists when one reply is known (a valid reply row stored under the root's home, 8.2); `thread_summary` is maintained without the root. A missing, undecryptable or invisible root renders as a placeholder that can be fetched by ID (C89). |
-| Thread list | `GET /rooms/{roomId}/threads` results are stored as events (roots) and `thread_summary` rows; list order is `thread_summary.activity_commit` (latest reply's commit), never timestamps (relations mode 7). |
+| Existence | A thread exists when one reply is known (a valid reply row stored under the root's home, 8.2); `thread_summary` is maintained without the root. A missing, undecryptable or invisible root renders as a placeholder that can be fetched by ID (C89): the thread list reads each root as a reply's quote is read (8.6), shows a missing one as `ReferencedEvent.missing` and asks the account's loader for it (8.8, CR-W10-7). |
+| Filling | `GET /rooms/{roomId}/relations/{root}/m.thread?dir=b&from=..&to=..&limit=50` (sync tokens are valid `from`/`to` for `/relations`, relations.yaml), driven by an open thread view's `PaginationDemand.threadGap` (7.4): `from` is the gap's newer side, `to` its older side when known. The page's replies not yet in the thread are placed oldest first right before the gap's newer side; the gap closes when the page reaches a reply placed on its older side or names no `next_batch`, otherwise `next_batch` becomes its newer side; a page that places nothing and repeats the newer side is no progress. The commit checks the gap still has the tokens the request used. |
+| Thread list | `GET /rooms/{roomId}/threads` results (`include=all`, paged by `next_batch`) are stored as events (roots, unplaced) and `thread_summary` rows from the reply bundled in each root; list order is `thread_summary.activity_commit` (latest reply's commit), never timestamps (relations mode 7). The lease's `ThreadLoader` is built by `AccountRuntime.threadLoader(sender:time:)`, decrypting through the lease's own decryption service, and kept with `leaseScoped`; the threads panel's `ThreadListModel` asks it through `ThreadHistoryRequesting` (the app's `LeaseThreads`) when it opens, page after page until it fetched its 100 rows or the server has no further page; while another process owns the account the request answers `notOwned` and the panel shows the store's threads (CR-W5-8). Tested against tuwunel by `threadsListBehavesAgainstTuwunel` [T N P]. |
 | Main timeline | Rows in thread(root) are not shown in `main` windows; the root shows its summary. An undecryptable root affects only its own row. |
 
 ### 8.6 Replies
@@ -2176,6 +2197,20 @@ fetching, or an explicit state (`undecryptable`, `redacted`, `notFound`,
 never used as the quote (relations mode 9). Previews are computed at render
 time from the store, so a later edit or redaction of the target is reflected
 everywhere (C90).
+
+The target is read from the decrypted payload, else from the clear content
+(where an encrypted event carries its relation); a thread event's
+`m.in_reply_to` with `is_falling_back: true` is the fallback for clients
+without threads and quotes nothing. The timeline's snapshot reads the target in
+the row's own hop (`KnownFetch.read`: the stored event in the row's room, else
+the `event_fetch` outcome), so a row's `ReplyMark.to(ReplyQuote)` carries
+`ReferencedEvent.shown` (the target classified as its own row would be, edits
+applied, its own reply not followed), `.notShown`, or `.missing` with
+`fetching`, `notFound`, `forbidden` or `unavailable`. After a frame is applied
+the `TimelineModel` asks the account's loader (`EventFetching`) for each target
+that is `fetching` or `unavailable`, at most one request of its own in flight per
+target; the stored answer reaches the quote as a commit, and a remembered
+`notFound` or `forbidden` is never asked again (CR-W10-7).
 
 ### 8.7 Redactions
 
@@ -2226,6 +2261,16 @@ unplaced) and every outcome (`stored`, `notFound`, `forbidden`, `failing`) as
 an `event_fetch` row. Concurrency: 2 per room, 6 per account. Nothing on the
 first-frame path awaits the loader; a process that does not own the account
 renders placeholders until the owner has fetched.
+
+The lease's loader is the account runtime's (`AccountRuntime.eventLoader(sender:time:)`):
+the lease's readers and writer, with `FetchedEventSettlement` decrypting through
+the lease's own decryption service (EI 1.20), so a fetched encrypted event gets
+the reason and key request sync would give it. The app keeps it with
+`leaseScoped` (`LeaseEventLoading`, the `EventFetching` of every timeline and
+thread list of the account), so all views share one single flight and one set of
+slots and none holds the writer of an ended lease; a fetch asked while another
+process owns answers `unavailable(.ownershipLost)` and stores nothing, and the
+view asks again at a later frame (CR-W10-7).
 
 ### 8.9 Bundled aggregations
 
@@ -2367,7 +2412,7 @@ is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 | Element | Rule |
 |---------|------|
 | Parsing `m.direct` | Per entry into `direct_entry`, keeping invalid keys and values verbatim (C22, M5). |
-| Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. |
+| Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. Accepting such an invite keeps it direct: the transition into `joined` (the join intent's recording, or the stream's join when it comes first or another client accepted) queues `sharedDocumentEdit(m.direct, add(inviter, room))`, read before the join deletes the invite (`AcceptedDirectInvites`, CR-W7-13; spec "Direct Messaging": the invitee's client records the room too). |
 | `openDM(user)` | One function: find a joined or invited room flagged direct whose other members (joined or invited) are exactly `user`, preferring the most recently active (`DirectRooms.existing(with:account:presence:in:)`: `.joinedOrInvited` opens a chat, `.joined` finds one to send into, CR-W7-9); else intent `sync.openDM`: `createRoom` with `is_direct: true`, `invite: [user]`, `preset: trusted_private_chat`, `initial_state: [m.room.encryption]` and the idempotency key (backbone 4.5), then a `sharedDocumentEdit(m.direct, add(user, room))` with a `mustAttemptFirst` dependency on the creation. Neither creation applies the own join locally: the settle step queues the `m.direct` edit and then waits as an observation until sync places the join, and the handle resolves only then (CR-W7-7). |
 | Drafts before the room exists | Kept in `ui.sqlite` keyed by `DraftTarget.user(UserId)` and moved to `.room(RoomId)` when the creation is observed (M6). |
 | First message | A send queued into the pending DM depends (`mustSucceedFirst`) on the creation intent and then waits for the prerequisites of 12.4 (own join observed, encryption observed, invitee member and device list known), so it is never encrypted for only the sender (C35, C50). |
@@ -2418,7 +2463,7 @@ predecessor is read (rooms M8, unread U11).
 |---------|--------|
 | Ignored users | `ignored_user` from `m.ignored_user_list`; timelines hide their events at read time (no rows change); invites from them are hidden; unignoring triggers `sync.refreshRoomState` only for rooms shared with that user, not a global resync (ignore_users.md, STARTUP-05). |
 | Room previews | `GET /room_summary/{roomIdOrAlias}`, and for world-readable rooms `GET /rooms/{roomId}/initialSync` / `GET /events?room_id=` (peeking): idempotent reads whose results the view model holds in memory; nothing is written to the account store, so a preview never creates membership-epoch confusion. |
-| Server notices | `m.server_notice` messages in rooms tagged `m.server_notice` render in their own section. |
+| Server notices | `m.server_notice` messages in rooms tagged `m.server_notice` render in their own section. `ServerNoticeRoom` (`tagged`, `untagged`, read from the room's stored `m.tag`) is the one predicate: outside the tagged room the msgtype must be ignored (server_notices.md), so counts leave it uncounted (11.2), PN's ledger records it `suppressed(.serverNoticeOutsideNoticeRoom)` and the timeline hides it, and an edit into one is ignored (CR-W7-14). |
 | Aliases, directory | `PUT/DELETE /directory/room/{alias}`, `GET /rooms/{roomId}/aliases`, visibility endpoints: `userVisible` intents; `GET /publicRooms`/`POST /publicRooms`: idempotent reads. Alias joins resolve to a room ID first and reuse an existing record (M4). |
 | Bulk membership | "Leave space and its rooms" creates one membership intent per room in the room's lane plus a `BulkOperation` row listing them; DMs are excluded unless selected; progress and the final per-item report come from the intents' states (M11). |
 | Report content | `POST /rooms/{roomId}/report[/{eventId}]`, `POST /users/{userId}/report`: `userVisible` intents. |
@@ -2589,6 +2634,7 @@ classification, used by counts, list, ledger (PN) and receipt targeting:
 | `m.replace`, `m.annotation`, poll responses and ends, `m.reference` folds | no |
 | State events, `m.room.member` | no |
 | Unknown types | no |
+| `m.server_notice` messages in a room without the `m.server_notice` tag (9.9) | no |
 
 ### 11.3 Counts
 
@@ -2671,7 +2717,9 @@ redaction or decryption of an event after the position adjusts that event's
 contribution (O(1)). Other users' receipts are not an input (`othersReceipts`,
 backbone 2.3), so a busy room's receipt traffic costs nothing here. A scope
 with more than 1,000 unread events reports `atLeast(1000, ...)` with the same
-cause set. `rebuild` (repair, audit) recomputes from primary data with the same
+cause set. A write of the room's `m.tag` recounts the room, since the
+`m.server_notice` tag decides whether its server notices count (9.9, CR-W7-14).
+`rebuild` (repair, audit) recomputes from primary data with the same
 per-event classification function. FabricBench seeds 40 rooms with 1,000+
 unread events each and receipt traffic (17).
 
@@ -2732,8 +2780,8 @@ send never delays a receipt. The agent never originates receipts on its own
 | open DM | `sync.openDM` (9.5; payload version 2 adds the purpose `verificationRequest`) | `.independent` | `userVisible` | as create room, plus 13; a definitive failure of the purpose `verificationRequest` never waits for the user: `failing` hands it to EI as an unsent request (CR-W7-10) |
 | edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
 | mark read, read marker, receipt, marked unread | `sync.publishMarker` (11.5) | `.independent` | `mustSucceed` | `response` |
-| typing | `sync.typing` (coalesced per room, latest state wins, 10 s server timeout) | `.independent` | `bestEffort` | `response` |
-| presence | `sync.presence` (coalesced) | `.independent` | `bestEffort` | `response` |
+| typing | `sync.typing` (coalesced per room, latest state wins, 10 s server timeout): command `sync.setTyping` `{room, typing}` overwrites the room's `typing_outbox` row one revision later and ensures one live intent per room; `prepare` freezes the newest state with its revision, `send` is `PUT /rooms/{roomId}/typing/{userId}` (`timeout` 10,000 ms while typing), recording acknowledges the revision and prepares again when a newer one exists, so a stop typed while the start is in flight goes out right after it; a definitive failure is dropped (`failing` answers `.handledByOwner(discarding: [])`, no failed row waits for a Retry nobody sees); a command for a room the store has never seen is ignored. ES's `ComposingCommands` submits the composer's typing signals in order (CR-W6-10) | `.independent` | `bestEffort` | `response` |
+| presence | `sync.presence` (coalesced): command `sync.setPresence` `{presence}` (`online`, `unavailable`, `offline`) overwrites `presence_outbox` the same way; `send` is `PUT /presence/{userId}/status`; the app's `/sync` sends the same choice as `set_presence` (6.3 step 2); a definitive failure is dropped like typing's (CR-W6-10) | `.independent` | `bestEffort` | `response` |
 | set profile field | `sync.setProfileField` | `.independent` | `userVisible` | `readBack` |
 | repair room | `sync.repairRoom` (6.9) | `.independent` | `maintenance` | local |
 | (internal) refresh state after rejoin or unignore | `sync.refreshRoomState` (9.1) | `.independent` | `maintenance` | local (snapshot apply) |
@@ -2833,8 +2881,8 @@ event's (C94). DC's steps:
 |------|-----------|--------|
 | `checkLimits` | local | Compare sizes with the cached `m.upload.size` (ES capability cache); over the limit: `blocked(.tooLarge(limit))` before any transfer (C91). |
 | `decryptForUpload` | local (room confirmed unencrypted only) | After `decide`: streams the staged ciphertext through EI's `AttachmentDecryptor` (EI 1.29) into a 0600 temporary file under `TMPDIR/Fabric-<pid>/` (used only after `finish()` reports `.hashMatches`), used by the upload and deleted when the upload step ends; the launch sweep removes leftovers. An encrypted room skips this step and uploads the staged ciphertext as-is. |
-| `createMedia` | remote | `POST /_matrix/media/v1/create` returns an `mxc` reserved for the upload; persisted (backbone 4.5). |
-| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` with known `Content-Length`, progress into `outgoing.progress` (coarse: at the start and end of each file; live progress stays on the transfer board, CR-W7-7), inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
+| `createMedia` | remote | `POST /_matrix/media/v1/create` returns an `mxc` reserved for the upload; persisted (backbone 4.5). A server answering `M_UNRECOGNIZED` (or 404/405 without a Matrix body) switches every part still without one to `direct` (ES 1.3.8, CR-W7-13). |
+| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` (a `direct` part: `POST /_matrix/media/v3/upload`, recording the URI the server allocated; an outcome-unknown repeat may orphan one media object, the event references exactly one URI per part) with known `Content-Length`, progress into `outgoing.progress` (coarse: at the start and end of each file; live progress stays on the transfer board, CR-W7-7), inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
 | then | | `encrypt`/`freeze`, `transmit`, `record` as 12.4. |
 
 `OutgoingMediaReader.stagedFile(for: MxcUri)` returns
@@ -3101,7 +3149,15 @@ summary and member changes. Queries of 1-2 characters use the word tables
 with prefix (`"so"*`), longer ones the trigram tables (D16). A syntactically
 valid user ID always yields a result through `GET /profile/{userId}`; the
 server user directory (`POST /user_directory/search`) results are merged and
-labelled (SEARCH-06).
+labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
+(CR-W6-9): both reads go through the coordinator, fail at once while offline so
+the local people stay on screen, and the profile lookup carries the negative
+cache key `.profile(user)`; only `M_NOT_FOUND` means the user does not exist.
+The invite form's suggestions are the first surface of this search. The window
+builds every message, room and people search of an account from one
+FabricRuntime `AccountSearches` (CR-W9-12), so the quick switcher, the search
+pane, the invite form and a profile view share the server side and the damage
+sink of 14.8.
 
 ### 14.7 Back-fill for coverage
 
@@ -3133,6 +3189,13 @@ rebuild above. Damage in the directory tables (`room_directory_tri`/`_word`,
 after which the `searchIndex` job recomputes their rows from room state in
 chunks. The `searchIndex` job yields while a rebuild request waits.
 
+A query runs on a `query_only` reader and cannot write the request itself; it
+reports the damage to the account runtime's sink (`AccountSearchDamage`,
+CR-W9-12), which writes `SearchVerificationJob.requestRebuild(of: target)` in a
+job transaction of the account's owner (origin `searchVerification`), whose
+commit wakes the drain. While another process owns the account nothing can be
+written: the damage is logged, and the next query that meets it reports it again.
+
 ### 14.9 Server search
 
 For unencrypted rooms whose coverage is `gapsRemain`, "search older messages
@@ -3142,6 +3205,19 @@ Results and their context are merged as islands (7.5, `Arrival.serverSearch`)
 and indexed inline, so opening a result needs no further request and the
 next local query finds them. Errors are shown inline once per query without
 URLs or tokens; pagination stops on error until retried (SEARCH-10).
+
+FabricSearch sits below FabricAPI, so the account runtime implements the
+request (`AccountServerSearch`, FabricRuntime, one per lease) and FabricSync
+merges each page (`ServerSearchIslands`): every result with its context is
+merged at `MergeSite.island(focus:)` (folded where it overlaps stored events or
+another result's context), all of one page in one `.pagination(trace, .focus)`
+commit; a result naming a room the request did not filter on is left out. The
+filter's `limit` is 9 results (`ServerSearchRequest.resultLimit`, the inline
+budget of 64 documents divided by the 7 events of a result and its context),
+so every event a page stores is indexed by the commit that stores it. The
+search view labels each server result against the local hits shown when the
+page arrived (`.both` or `.server`), then runs the local query again, which now
+lists the results with their text (CR-W6-11).
 
 ---
 
@@ -3303,7 +3379,7 @@ mechanism is backbone-wide and DC's part is named.
 | C86 | Missing state sends plaintext | `RoomEncryption` enum, monotonic, `unknown` blocks and fetches, DM creation sets encryption (9.4, 9.5). | Encryption was a boolean derived from whatever state was present. | `strippedEncryptionStillSendsEncryptedAfterStateGet` [T N P], `sendWithin50msOfEnableIsEncrypted`, `killBetweenCreateAndRestLeavesUnknown` |
 | C87 | List misses triggers | Summary and list order are projections with `decryption`, `redactions`, `receipts` inputs, recomputed in the triggering transaction (4.2, 10). | Listeners per event type, forgotten in refactors. Projections declare inputs, not event types. | `lateKeyReordersAndHighlightsWithoutAnotherMessage` [T N V] plus rename, redaction, invite variants |
 | C88 | One bad room breaks the list | Room savepoints, degraded summary rows, open enums, a byte-comparison sort key (10.1, 10.5). | Exceptions propagated by design. Fabric's list query cannot throw on room data. | `customJoinRuleInvalidMxidMissingContentNoCreateKeepList` [T P] |
-| C89 | Thread messages dropped | Thread assignment projection, per-thread persisted order with gaps, placeholder roots, single writer (8.5). | Threads model refactor deferred; timestamp checks dropped events. | `lateJoinerSeesReplyUnderPlaceholderRoot` [T N], `fortyInterleavedRepliesOnceInOrder` [T N], `withheldRootDoesNotBlankMainTimeline` [T N V] |
+| C89 | Thread messages dropped | Thread assignment projection, per-thread persisted order with gaps, placeholder roots, single writer (8.5). | Threads model refactor deferred; timestamp checks dropped events. | `lateJoinerSeesReplyUnderPlaceholderRoot` [T N], `fortyInterleavedRepliesOnceInOrder` [T N], `withheldRootDoesNotBlankMainTimeline` [T N V], `threadGapIsFilledWithEveryReplyNioSentInOrder` [T N: a thread gap from a limited sync's `next_batch` filled through `/relations` in several pages], `threadViewAsksForItsThreadGapNotARoomGap` |
 | C90 | Redactions not propagated | One transaction cascade; previews and quotes computed at render time from the store; search rows deleted; encryption monotonic (8.7). | Each copy of content needed its own fix. Fabric keeps no copies outside projections. | `redactedOriginalHidesEditEverywhereAndKeepsEncryption` [T N] |
 | C95 | Fragile separate search index | FTS5 in the account database, maintained in the same transactions, sealed text and blind tokens under the store's key, integrity check and local rebuild (14). | Seshat was a second database with its own key, process and lifecycle. | `killDuringIndexingAndFlippedShadowByteRebuildToIdenticalResults` (200k events) |
 | C96 | Incomplete coverage, silent | Index on plaintext availability including late keys, per-event outcomes counted, coverage per room returned with results, resumable back-fill (14.4, 14.7). | The crawler stopped or looped on one event and UTDs were never revisited. | `thousandMessagesWithMalformedAndUtdsCoverageThenKeys` [T N V] |
@@ -3489,7 +3565,7 @@ FabricAPI (ES) consumed through `RequestSender`.
 | `read_markers.yaml` | read markers | DC | `sync.publishMarker` (11.5). |
 | `receipts.yaml` | receipt | DC | `sync.publishMarker`. |
 | `redaction.yaml` | redact | DC | `sync.redact`. |
-| `relations.yaml` | relations (3 forms) | DC | Thread fill (8.5), relation fetch for aggregates (8). |
+| `relations.yaml` | relations (3 forms) | DC | Thread fill (8.5, the `relType` form through `ThreadLoader`), relation fetch for aggregates (8; the two other forms are typed in FabricAPI and have no caller yet). |
 | `report_content.yaml` | report room, event, user | DC | `sync.roomAdmin`. |
 | `room_event_by_timestamp.yaml` | timestamp to event | DC | Jump to date (9.9). |
 | `room_initial_sync.yaml` | room initialSync | DC | Previews of world-readable rooms (9.9). |

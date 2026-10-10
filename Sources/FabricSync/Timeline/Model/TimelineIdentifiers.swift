@@ -80,6 +80,16 @@ extension RowCursor {
         }
     }
 
+    /// The thread gap ID at `index` (DC 8.5 `thread_gap`); a non-positive value is `corruptRow(.outOfRange)`.
+    package func threadGapID(_ index: Int32) throws(StoreFailure) -> ThreadGapID {
+        let raw = try int64(index)
+        do {
+            return try ThreadGapID(raw)
+        } catch {
+            throw failure(index, .outOfRange)
+        }
+    }
+
     /// The sequence ID at `index`; a non-positive value is `corruptRow(.outOfRange)`.
     package func sequenceID(_ index: Int32) throws(StoreFailure) -> SequenceID {
         let raw = try int64(index)

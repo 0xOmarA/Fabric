@@ -1,0 +1,276 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricJSON
+import FabricStore
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricWork
+import Foundation
+import Testing
+
+/// Account operations driven step by step through their intent kind, as the engine drives them (EI 1.34, ES 3.1):
+/// each remote step against a scripted server, each recording in a store transaction, and the sheet's answers
+/// applied to the payload the way `account.provideInteractiveAuth` applies them. The request bodies are what the
+/// server receives.
+@Suite(.scratchDirectory)
+struct AccountOperationKindTests {
+    /// A deactivation asks for the password; a wrong one parks the intent again with the server's rejection shown
+    /// instead of ending it (C67); the right one goes out in the same UIA session with the erase flag, and the
+    /// intent succeeds.
+    @Test func deactivationRepromptsOnAWrongPasswordThenSendsTheEraseFlagInTheSameSession() async throws {
+        // Arrange
+        let fixture = try await OperationKindFixture.make()
+        let session = try UIASessionID("deactivate-session")
+        let flows = [UIAFlow(stages: [.password])]
+        fixture.sender.script(.deactivateAccount, .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: flows))))
+        fixture.sender.script(
+            .deactivateAccount, .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: flows, stageError: .rejected(.forbidden)))))
+        fixture.sender.script(.deactivateAccount, .value(DeactivateAccountResponse(idServerUnbindResult: .noSupport)))
+        let kind = AccountOperationKind<DeactivateAccountOperation>(context: fixture.context)
+        let start = AccountOperationPayload(DeactivateAccountOperation(erasure: .eraseContent))
+
+        // Act
+        let first = try await fixture.send(start, through: kind)
+        let wrong = try fixture.answer(first, with: .password(Passphrase("not the password")))
+        let second = try await fixture.send(wrong, through: kind)
+        let right = try fixture.answer(second, with: .password(Passphrase("hunter2")))
+        let third = try await fixture.sendToEnd(right, through: kind)
+
+        // Assert
+        let bodies = try fixture.sender.requests(.deactivateAccount).map { try JSONDocument.parse($0.body ?? []).root }
+        #expect(first.authentication == .awaitingUser(UIAChallenge(session: session, flows: flows)))
+        #expect(second.authentication == .awaitingUser(UIAChallenge(session: session, flows: flows, stageError: .rejected(.forbidden))))
+        #expect(third == .succeeded)
+        #expect(bodies.count == 3)
+        #expect(try bodies.map { try $0.decode(Bool.self, at: "erase") } == [true, true, true])
+        #expect(try bodies[0].decodeOptional(JSONObject.self, at: "auth") == nil)
+        #expect(try bodies[1].member("auth").decode(String.self, at: "password") == "not the password")
+        #expect(try bodies[2].member("auth").decode(String.self, at: "password") == "hunter2")
+        #expect(try bodies[2].member("auth").decode(String.self, at: "session") == "deactivate-session")
+    }
+
+    /// The four administrative-contact actions send their requests: an add answers the password stage and carries
+    /// the validated session, a removal, a binding and an unbinding go out with the account's token alone.
+    @Test func administrativeContactActionsSendTheirBodiesThroughTheExchange() async throws {
+        // Arrange
+        let fixture = try await OperationKindFixture.make()
+        let session = try UIASessionID("add-session")
+        fixture.sender.script(.add3PID, .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: [UIAFlow(stages: [.password])]))))
+        fixture.sender.script(.add3PID, .value(JSONObject()))
+        fixture.sender.script(.delete3pidFromAccount, .value(Delete3pidFromAccountResponse(idServerUnbindResult: .success)))
+        fixture.sender.script(.bind3PID, .value(JSONObject()))
+        fixture.sender.script(.unbind3pidFromAccount, .value(Unbind3pidFromAccountResponse(idServerUnbindResult: .success)))
+        let kind = AccountOperationKind<AdministrativeContactOperation>(context: fixture.context)
+        let contact = ValidatedContact(sid: "abc123987", clientSecret: "d0nt-T3ll")
+
+        // Act
+        let challenged = try await fixture.send(AccountOperationPayload(.add(contact)), through: kind)
+        let added = try await fixture.sendToEnd(try fixture.answer(challenged, with: .password(Passphrase("hunter2"))), through: kind)
+        let removed = try await fixture.sendToEnd(AccountOperationPayload(.remove(medium: .email, address: "alice@example.org")), through: kind)
+        let bound = try await fixture.sendToEnd(AccountOperationPayload(.bind(OperationKindFixture.specBinding)), through: kind)
+        let unbound = try await fixture.sendToEnd(
+            AccountOperationPayload(.unbind(medium: .email, address: "example@example.org", identityServer: .named("example.org"))), through: kind)
+
+        // Assert
+        let adds = try fixture.sender.requests(.add3PID).map { try Add3PIDRequest(json: try JSONDocument.parse($0.body ?? []).root) }
+        let removal = try fixture.sender.requests(.delete3pidFromAccount).map {
+            try Delete3pidFromAccountRequest(json: try JSONDocument.parse($0.body ?? []).root)
+        }
+        #expect([added, removed, bound, unbound] == [.succeeded, .succeeded, .succeeded, .succeeded])
+        #expect(adds.map(\.sid) == ["abc123987", "abc123987"])
+        #expect(adds.map(\.clientSecret) == ["d0nt-T3ll", "d0nt-T3ll"])
+        #expect(adds[0].auth == nil)
+        #expect(adds[1].auth?.session == session)
+        #expect(removal == [Delete3pidFromAccountRequest(medium: .email, address: "alice@example.org")])
+        #expect(fixture.sender.requests(.bind3PID).count == 1)
+        #expect(fixture.sender.requests(.unbind3pidFromAccount).count == 1)
+    }
+
+    /// The binding and the unbinding send exactly the specification's request examples
+    /// (`administrative_contact.yaml`), and an unbinding without a named identity server leaves `id_server` out so
+    /// the homeserver uses the one it remembers.
+    @Test func bindAndUnbindSendTheSpecificationExamples() async throws {
+        // Arrange
+        let fixture = try await OperationKindFixture.make()
+        fixture.sender.script(.bind3PID, .value(JSONObject()))
+        fixture.sender.script(.unbind3pidFromAccount, .value(Unbind3pidFromAccountResponse(idServerUnbindResult: .success)), times: 2)
+        let kind = AccountOperationKind<AdministrativeContactOperation>(context: fixture.context)
+        let bindExample = try Bind3PIDRequest(
+            json: try JSONDocument.parse(
+                Array(#"{"id_server": "example.org", "id_access_token": "abc123_OpaqueString", "sid": "abc123987", "client_secret": "d0nt-T3ll"}"#.utf8)
+            ).root)
+        let unbindExample = try Unbind3pidFromAccountRequest(
+            json: try JSONDocument.parse(Array(#"{"id_server": "example.org", "medium": "email", "address": "example@example.org"}"#.utf8)).root)
+
+        // Act
+        _ = try await fixture.sendToEnd(AccountOperationPayload(.bind(OperationKindFixture.specBinding)), through: kind)
+        _ = try await fixture.sendToEnd(
+            AccountOperationPayload(.unbind(medium: .email, address: "example@example.org", identityServer: .named("example.org"))), through: kind)
+        _ = try await fixture.sendToEnd(
+            AccountOperationPayload(.unbind(medium: .email, address: "example@example.org", identityServer: .remembered)), through: kind)
+
+        // Assert
+        let binds = try fixture.sender.requests(.bind3PID).map { try Bind3PIDRequest(json: try JSONDocument.parse($0.body ?? []).root) }
+        let unbinds = try fixture.sender.requests(.unbind3pidFromAccount).map {
+            try Unbind3pidFromAccountRequest(json: try JSONDocument.parse($0.body ?? []).root)
+        }
+        #expect(binds == [bindExample])
+        #expect(unbinds == [unbindExample, Unbind3pidFromAccountRequest(medium: .email, address: "example@example.org")])
+    }
+
+    /// A homeserver that does not serve binding or unbinding (tuwunel: 404 `M_UNRECOGNIZED`) ends the step with
+    /// that code as a rejection the intent records, never a retry or a success.
+    @Test func bindAndUnbindRefusedAsUnrecognizedEndWithTheTypedCode() async throws {
+        // Arrange
+        let fixture = try await OperationKindFixture.make()
+        fixture.sender.script(.bind3PID, .failure(.rejected(.unrecognized, status: 404)))
+        fixture.sender.script(.unbind3pidFromAccount, .failure(.rejected(.unrecognized, status: 404)))
+        let kind = AccountOperationKind<AdministrativeContactOperation>(context: fixture.context)
+
+        // Act
+        let bind = await fixture.failure(of: AccountOperationPayload(.bind(OperationKindFixture.specBinding)), through: kind)
+        let unbind = await fixture.failure(
+            of: AccountOperationPayload(.unbind(medium: .email, address: "example@example.org", identityServer: .remembered)), through: kind)
+
+        // Assert
+        let unrecognized = try ErrorCode("M_UNRECOGNIZED")
+        #expect(bind == .rejected(unrecognized))
+        #expect(unbind == .rejected(unrecognized))
+        #expect(kind.interpret(unrecognized, at: .send) == .failure)
+    }
+
+    /// "Sign out everywhere" sends one `POST /logout/all` with the account's token and no stage, and succeeds on the
+    /// response; it never parks.
+    @Test func logoutAllSendsOneRequestAndSucceedsOnTheResponse() async throws {
+        // Arrange
+        let fixture = try await OperationKindFixture.make()
+        fixture.sender.script(.logoutAll, .value(JSONObject()))
+        let kind = AccountOperationKind<LogoutAllOperation>(context: fixture.context)
+
+        // Act
+        let end = try await fixture.sendToEnd(AccountOperationPayload(LogoutAllOperation()), through: kind)
+
+        // Assert
+        #expect(end == .succeeded)
+        #expect(fixture.sender.requests(.logoutAll).map(\.scope) == [fixture.context.scope])
+        #expect(AccountOperationKind<LogoutAllOperation>.userParking == .never)
+        #expect(LogoutAllOperation.kindID == IntentKindID("account.logoutAll"))
+    }
+}
+
+/// A store and a scripted server for driving one account operation's kind by hand.
+struct OperationKindFixture {
+    /// The scripted server.
+    let sender: ScriptedSender
+    /// The operations' context.
+    let context: OperationContext
+    /// The store's writer, for the recording transactions.
+    let writer: FencedWriter
+
+    /// The binding of the specification's example.
+    static var specBinding: IdentityServerBinding {
+        IdentityServerBinding(
+            contact: ValidatedContact(sid: "abc123987", clientSecret: "d0nt-T3ll"), identityServer: "example.org",
+            identityServerToken: "abc123_OpaqueString")
+    }
+
+    /// A fresh store, acquired, and an empty script.
+    static func make() async throws -> OperationKindFixture {
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "operations"))
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let store = StoreLocation(root: paths, account: account)
+        let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, AccountModule.self])
+        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
+        let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: FixedKey(), feed: ChangeFeed())
+        let sender = ScriptedSender()
+        let context = OperationContext(
+            sender: sender, account: account, user: try UserId("@alice:example.org"), homeserver: try HomeserverURL(validating: "https://example.org"))
+        return OperationKindFixture(sender: sender, context: context, writer: writer)
+    }
+
+    /// Runs `send` once and records its response: the payload the intent goes on with (a challenge stored in it).
+    func send<Operation: AccountOperation>(
+        _ payload: AccountOperationPayload<Operation>, through kind: AccountOperationKind<Operation>
+    ) async throws -> AccountOperationPayload<Operation> {
+        let response = try await kind.runRemote(.send, payload, trace: TraceID.random())
+        let result = try await record(.send, response, payload, through: kind)
+        guard case .next(_, let next) = result else {
+            throw OperationKindFixtureError.unexpected("send did not continue: \(result)")
+        }
+        return next
+    }
+
+    /// Runs `send` and then `confirm` as long as the kind asks, to the intent's end.
+    func sendToEnd<Operation: AccountOperation>(
+        _ payload: AccountOperationPayload<Operation>, through kind: AccountOperationKind<Operation>
+    ) async throws -> DrivenEnd {
+        var step = AccountOperationStep.send
+        var current = payload
+        for _ in 0..<4 {
+            let response = try await kind.runRemote(step, current, trace: TraceID.random())
+            switch try await record(step, response, current, through: kind) {
+            case .succeeded: return .succeeded
+            case .next(.awaitAuthentication, _), .park, .awaitObservation: return .waitsForUser
+            case .failed(let reason): return .failed(reason)
+            case .next(let next, let payload):
+                step = next
+                current = payload
+            }
+        }
+        return .waitsForUser
+    }
+
+    /// The rejection `send` ends with.
+    func failure<Operation: AccountOperation>(
+        of payload: AccountOperationPayload<Operation>, through kind: AccountOperationKind<Operation>
+    ) async -> RemoteFailure? {
+        do throws(RemoteFailure) {
+            _ = try await kind.runRemote(.send, payload, trace: TraceID.random())
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    /// The sheet's answer to the challenge `payload` waits with, applied as `account.provideInteractiveAuth`
+    /// applies it.
+    func answer<Operation: AccountOperation>(_ payload: AccountOperationPayload<Operation>, with answer: UIAAnswer) throws
+        -> AccountOperationPayload<Operation>
+    {
+        guard case .awaitingUser(let challenge) = payload.authentication else {
+            throw OperationKindFixtureError.unexpected("not waiting for the user: \(payload.authentication)")
+        }
+        guard case .reply(.submit(let attempt)) = InteractiveAuthPrompt(challenge: challenge, context: context.interactiveAuth).reply(to: answer) else {
+            throw OperationKindFixtureError.unexpected("the prompt did not submit")
+        }
+        return payload.with(.submitting(attempt))
+    }
+
+    /// Records `response` of `step` in one store transaction.
+    private func record<Operation: AccountOperation>(
+        _ step: AccountOperationStep, _ response: AccountOperationResponse, _ payload: AccountOperationPayload<Operation>,
+        through kind: AccountOperationKind<Operation>
+    ) async throws -> StepResult<AccountOperationStep, AccountOperationPayload<Operation>> {
+        try await writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
+            try kind.record(step, response, payload, in: &txn)
+        }.value
+    }
+}
+
+/// How a hand-driven operation ended.
+enum DrivenEnd: Equatable {
+    /// The kind recorded success.
+    case succeeded
+    /// The kind waits for the user.
+    case waitsForUser
+    /// The kind failed for good.
+    case failed(TerminalReason)
+}
+
+/// A step that did not do what the fixture expected.
+enum OperationKindFixtureError: Error {
+    /// What happened instead.
+    case unexpected(String)
+}

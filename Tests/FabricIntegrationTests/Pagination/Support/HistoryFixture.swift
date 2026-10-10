@@ -104,7 +104,10 @@ struct HistoryFixture: Sendable {
         let focus = ContextLoader(sender: net.coordinator, account: net.account, readers: readers, writer: writer, settlement: settlement, time: time)
         return HistoryFixture(
             net: net, bob: bob, aliceElsewhere: elsewhere, store: store, writer: writer, readers: readers, feed: feed, kinds: kinds,
-            anomalies: anomalies, controller: PaginationController(exchange: exchange, readers: readers, focus: focus),
+            anomalies: anomalies,
+            controller: PaginationController(
+                exchange: exchange, readers: readers, focus: focus,
+                threads: ThreadLoader(sender: net.coordinator, account: net.account, readers: readers, writer: writer, settlement: settlement, time: time)),
             loader: EventLoader(sender: net.coordinator, account: net.account, readers: readers, writer: writer, settlement: settlement, time: time),
             work: work, syncer: SyncDriver(net: net, writer: writer, quarantine: QuarantineWrite(account: me, anomalies: anomalies)), clock: clock,
             time: time, projections: projections)

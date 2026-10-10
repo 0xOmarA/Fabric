@@ -47,6 +47,8 @@ enum BackendCall: Equatable {
     case register(String)
     /// An availability check of this name.
     case availability(String)
+    /// A validity check of this registration token.
+    case tokenValidity(String)
 }
 
 /// A sign-in backend whose every answer the test scripts, and which records what it was asked.
@@ -67,6 +69,8 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var register: @Sendable (any UIAResponder) async throws(SignInFailure) -> SignedInSession = { _ in throw .cancelled }
         /// The availability check.
         var availability: @Sendable () async throws(NetworkFailure) -> Bool = { true }
+        /// The registration-token validity check, given the token.
+        var tokenValidity: @Sendable (String) async throws(NetworkFailure) -> Bool = { _ in true }
 
         /// A script that answers every call with a failure.
         init() {}
@@ -137,6 +141,12 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func usernameIsAvailable(_ username: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
         log.withLock { $0.append(.availability(username)) }
         return try await script.availability()
+    }
+
+    /// Records and answers a registration-token validity check.
+    func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
+        log.withLock { $0.append(.tokenValidity(token)) }
+        return try await script.tokenValidity(token)
     }
 
     /// The text of a user identifier.

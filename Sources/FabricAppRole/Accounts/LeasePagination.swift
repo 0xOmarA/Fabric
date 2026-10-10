@@ -54,6 +54,8 @@ package actor LeasePagination: PaginationRequesting {
         switch demand {
         case .visibleGap(let gap, _), .notificationGapFill(let gap):
             .failing(gap, .ownershipLost)
+        case .threadGap(let gap, _):
+            .threadFailing(gap, .ownershipLost)
         case .unreadGap, .searchBackfill, .focus:
             .nothingToFill
         }

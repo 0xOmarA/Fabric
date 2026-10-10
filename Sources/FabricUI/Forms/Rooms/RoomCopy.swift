@@ -1,4 +1,5 @@
 internal import FabricCore
+package import FabricSearch
 internal import Foundation
 
 /// The sentences of the room forms: create room, invite, room settings, directory, space explorer and report
@@ -66,6 +67,36 @@ nonisolated package enum RoomCopy {
     package static let peopleField = "Matrix IDs, separated by commas or spaces"
     /// The invite button.
     package static let inviteButton = "Invite"
+    /// Progress text while people are looked up.
+    package static let peopleSearching = "Looking for people…"
+    /// The local people directory cannot be read now.
+    package static let peopleUnavailable = "People in your rooms cannot be searched right now."
+
+    /// The label of one suggested person: the display name and the Matrix ID, or the ID alone.
+    package static func suggestion(_ person: PersonResult) -> String {
+        guard let name = person.displayName?.revealForDisplay(), !name.isEmpty else {
+            return person.user.rawValue
+        }
+        return "\(name) (\(person.user.rawValue))"
+    }
+
+    /// The display name a profile lookup found, for a profile's title; `nil` when it found none or failed, and the
+    /// profile shows the Matrix ID alone.
+    package static func profileName(_ lookup: ProfileLookup) -> String? {
+        guard case .found(let found?) = lookup else {
+            return nil
+        }
+        let name = found.revealForDisplay()
+        return name.isEmpty ? nil : name
+    }
+
+    /// What the people search could not do on the server; `nil` when nothing failed or the search was replaced.
+    package static func peopleServerFailure(_ failure: PeopleDirectoryFailure?) -> String? {
+        switch failure {
+        case .failed?: "The server's user directory could not be searched; showing people from your rooms."
+        case .cancelled?, nil: nil
+        }
+    }
     /// Progress text while inviting.
     package static func inviting(remaining: Int) -> String {
         "Inviting… \(remaining) left"

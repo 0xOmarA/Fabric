@@ -591,7 +591,7 @@ closes; none can outlive its generation (backbone 3.5):
 | `LedgerDeadlines` (one actor, one pending deadline set, one job kind `notify.deadlinesDue`) | decryption grace per live undecryptable candidate (`SuspendingClock` arrival instant, 8 s); context grace per undetermined candidate (`SuspendingClock`, 30 s); the next ring re-alert per ringing call (`SuspendingClock`, every 25 s of awake time from its present decision, 1.9); ring ends (`ContinuousClock`); verification-alert expiries (1.7.3) | grace: nothing (candidates without an instant, from a previous owner, take the conservative path of 1.7.6); context: `notify_candidate` rows in `awaitingContext` (deadline restarts); re-alerts: `notify_ring` rows in `ringing` (first re-alert 25 s after the new owner's first committed segment); rings and alerts: `notify_ring.ends_at` and `notify_alert.expires_at`, `ServerInstant`s on the homeserver clock (backbone 3.7), compared with the `Date` header of the new owner's first response (1.9) |
 | `PresentationReconciler` | the instant (`SuspendingClock`) at which this instance first saw each `pending` row, for the stale-add rules of 1.8.3; rows pending when it starts count as already stale | `notify_presented` |
 | `SyncEngine`, `IntentEngine`, `TokenRefresher` and its `ProactiveRefreshTimer` (EI 1.10), crypto services, EI's `CustodyMirror` (its in-flight Keychain write finishes before the writer closes, EI 1.7) | backbone 3.4 | the store (the refresh schedule from `credentials.refresh_due_at`, the watermark from `identity_binding`) |
-| Values other parts of the process keep over the lease, attached to it through `AccountRuntime.leaseScoped(_:build:)` (one per type; today DC 7.4's `PaginationController` of the app's timelines and of `FabricHost`'s `paginate` line, which both build with `AccountRuntime.paginationController(sender:time:)` over the lease's own decryption service, CR-W6-7) | whatever the value holds over the lease's writer, readers and feed | built at the lease's first call; dropped when the teardown begins, after which a call answers `leaseEnded` and its caller acts as if it did not own the account |
+| Values other parts of the process keep over the lease, attached to it through `AccountRuntime.leaseScoped(_:build:)` (one per type; today DC 7.4's `PaginationController` of the app's timelines and of `FabricHost`'s `paginate` line, which both build with `AccountRuntime.paginationController(sender:time:)` over the lease's own decryption service, CR-W6-7, DC 8.5's `ThreadLoader` of the app's threads panel, built with `AccountRuntime.threadLoader(sender:time:)`, CR-W5-8, and DC 8.8's `EventLoader` of the app's timelines and thread list, built with `AccountRuntime.eventLoader(sender:time:)`, CR-W10-7) | whatever the value holds over the lease's writer, readers and feed | built at the lease's first call; dropped when the teardown begins, after which a call answers `leaseEnded` and its caller acts as if it did not own the account |
 
 A part outside the runtime never keeps a value built over the lease's
 components itself: kept there, it would hold them until that part's next call
@@ -982,8 +982,9 @@ badged undecryptable DM always has a visible notification and the converse
 In-room verification requests are the one exception to "notifies means
 presented as itself": the ledger represents them by their alert (1.7.3), and
 counts treat them as notifying.
-State events other than the tombstone, membership and every relation-only event
-never count, so a room whose newest events are hidden never stays unread
+State events other than the tombstone, membership, every relation-only event and
+an `m.server_notice` message outside the server-notices room (DC 9.9) never
+count, so a room whose newest events are hidden never stays unread
 (U4); marking read targets the newest event of the room whatever its type.
 
 ### 1.7 The notification ledger (FabricNotify)
@@ -1234,6 +1235,9 @@ package enum SuppressionReason: Int, Sendable, Equatable {
     /// The push decision is silent. The candidate still gets a row so that every event placed in main after
     /// the horizon has exactly one (1.7.11); CR-W7-6.
     case silentByRules = 11
+    /// An `m.server_notice` message in a room without the `m.server_notice` tag, which clients must ignore
+    /// (DC 9.9); the row keeps 1.7.11's audit exact; CR-W7-14.
+    case serverNoticeOutsideNoticeRoom = 12
 }
 
 /// Why a shown candidate was withdrawn.
@@ -2792,7 +2796,7 @@ meaning and to the owner that executes requests.
 | `end_to_end_encryption.md` | ledger | Evaluation after decryption; envelope evaluation for undecryptable events. |
 | `room_upgrades.md` | evaluator, counts (DC) | `.m.rule.tombstone`; predecessor counts folded. |
 | `ignore_users.md` | classifier, ledger | Ignored senders never notify or count; existing notifications withdrawn. |
-| `server_notices.md` | ledger | Notices in the server-notices room are ordinary candidates; `m.server_notice` outside it is ignored (DC). |
+| `server_notices.md` | ledger | Notices in the server-notices room are ordinary candidates; `m.server_notice` outside it is ignored through DC's `ServerNoticeRoom` (DC 9.9): the candidate is `suppressed(.serverNoticeOutsideNoticeRoom)` whether it is placed clear, decrypts later or decrypts before its catch-up ranking, an edit into one never changes a notification, and counts leave it uncounted, so the two still agree (CR-W7-14). |
 | Core spec, stripped state (`_index.md`) | ledger | Invite notifications from `invite_state` only. |
 | `presence.md`, `typing_notifications.md` | process model | The agent's filter omits them and it syncs with `set_presence=offline`. |
 | `dm.md` | content builder | Titles: sender for two-member rooms (member count, not `m.direct`, matches the default rules). |

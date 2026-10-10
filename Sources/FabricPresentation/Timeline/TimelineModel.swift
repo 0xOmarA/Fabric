@@ -11,7 +11,10 @@ internal import Observation
 /// live end, then moves it, so far rows leave memory without leaving the store (timeline mode 13, C77). A gap at the
 /// top asks DC's pagination controller for history, one request at a time; the page arrives as a commit and the
 /// window updates through the per-frame pipeline like any other change. Echoes come from the outgoing repository and
-/// render after the live end, keeping their transaction identity until the placed event replaces them (DC 7.7).
+/// render after the live end, keeping their transaction identity until the placed event replaces them (DC 7.7). A
+/// reply whose target the store lacks quotes a placeholder, and the model asks the account's `EventLoader` for the
+/// target once per window (DC 8.6, 8.8); the fetched event arrives as a commit and the quote resolves at the next
+/// frame, as does a remembered `notFound` or `forbidden`.
 ///
 /// ```swift
 /// let timeline = TimelineModel(context: context, room: room, thread: .main)
@@ -32,6 +35,8 @@ package final class TimelineModel: Observable {
     private let query: LiveQuery<TimelineDefinition>
     /// Where history is asked for.
     private let pagination: any PaginationRequesting
+    /// Where events the rows refer to but the store lacks are fetched by ID.
+    private let events: any EventFetching
     /// Where echoes are read.
     private let echoSource: any EchoSource
     /// The freshness reports.
@@ -56,6 +61,8 @@ package final class TimelineModel: Observable {
     private var lastEchoRead: UInt64 = 0
     /// The number of the echo read shown.
     private var shownEchoRead: UInt64 = 0
+    /// The reply targets whose fetch this model asked for and that have not answered yet.
+    private var fetching: Set<EventId> = []
 
     /// The timeline of `room` in `context`'s account, starting at `anchor`.
     package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd) {
@@ -63,6 +70,7 @@ package final class TimelineModel: Observable {
         self.room = room
         self.thread = thread
         pagination = context.pagination
+        events = context.events
         echoSource = context.echoes
         board = context.freshness
         warm = context.warm
@@ -213,27 +221,23 @@ package final class TimelineModel: Observable {
         query.refresh()
     }
 
-    /// Asks DC to fill `gap`, unless a backward request is in flight.
-    private func requestHistory(_ gap: GapID) {
+    /// Asks DC to fill `gap`, unless a backward request is in flight: a room gap through `/messages`, a thread gap
+    /// through `/relations` (DC 8.5).
+    private func requestHistory(_ gap: HistoryGap) {
         guard case .idle = storedBackward, let target = try? VisibleItemTarget(Self.pageTarget) else {
             return
         }
         setBackward(.loading(gap))
         let pagination = pagination
         tasks.spawn { [weak self] in
-            let result = await pagination.paginate(.visibleGap(gap, targetVisibleItems: target))
+            let result = await pagination.paginate(gap.demand(target: target))
             self?.paginated(result, gap: gap)
         }
     }
 
     /// Takes the end of a history request; the pages themselves arrived as commits.
-    private func paginated(_ result: PaginationResult, gap: GapID) {
-        switch result {
-        case .paged, .nothingToFill, .focused: setBackward(.idle)
-        case .unavailable(let unavailable): setBackward(.unavailable(unavailable))
-        case .failing(let failing, let failure): setBackward(.failing(failing, failure))
-        case .storeFailed: setBackward(.failing(gap, .storageTransient))
-        }
+    private func paginated(_ result: PaginationResult, gap: HistoryGap) {
+        setBackward(PaginationActivity.after(result, of: gap))
     }
 
     /// Replaces the backward request state.
@@ -261,7 +265,37 @@ package final class TimelineModel: Observable {
         if case .loaded(let loaded) = next, query.parameters.anchor == .liveEnd {
             warm.remember(loaded, for: key)
         }
+        if case .loaded(let loaded) = next {
+            fetchMissingTargets(of: loaded.output.items)
+        }
         refreshFreshness()
+    }
+
+    /// Asks the loader for every reply target the rows quote as missing and still to be fetched, unless this model's
+    /// request for it has not answered (DC 8.8); the answer arrives as a commit, so only the bookkeeping waits here.
+    private func fetchMissingTargets(of items: [TimelineItem]) {
+        for target in Self.missingTargets(of: items) where !fetching.contains(target) {
+            fetching.insert(target)
+            let events = events
+            let room = room
+            tasks.spawn { [weak self] in
+                _ = await events.fetch(target, in: room)
+                self?.fetching.remove(target)
+            }
+        }
+    }
+
+    /// The reply targets of `items` that are missing and need a fetch, each once, in row order.
+    private static func missingTargets(of items: [TimelineItem]) -> [EventId] {
+        var seen: Set<EventId> = []
+        return items.compactMap { item -> EventId? in
+            guard case .message(let message) = item.content, case .to(let quote) = message.reply, case .missing(let missing) = quote.target,
+                missing.needsFetch, seen.insert(quote.event).inserted
+            else {
+                return nil
+            }
+            return quote.event
+        }
     }
 
     /// Reads the echoes and shows them unless a later read was shown first.
@@ -343,6 +377,8 @@ package struct TimelineContext {
     package let scheduler: any FrameScheduling
     /// Where history is asked for.
     package let pagination: any PaginationRequesting
+    /// Where reply targets the store lacks are fetched by ID.
+    package let events: any EventFetching
     /// Where echoes are read.
     package let echoes: any EchoSource
     /// The freshness reports.
@@ -355,7 +391,8 @@ package struct TimelineContext {
     /// A context from its parts.
     package init(
         account: AccountKey, ownUser: UserId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
-        pagination: any PaginationRequesting, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines, formatter: TimeFormatter
+        pagination: any PaginationRequesting, events: any EventFetching, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines,
+        formatter: TimeFormatter
     ) {
         self.account = account
         self.ownUser = ownUser
@@ -363,6 +400,7 @@ package struct TimelineContext {
         self.feed = feed
         self.scheduler = scheduler
         self.pagination = pagination
+        self.events = events
         self.echoes = echoes
         self.freshness = freshness
         self.warm = warm
@@ -403,9 +441,30 @@ package enum PaginationActivity: Equatable {
     /// No request in flight.
     case idle
     /// Filling this gap.
-    case loading(GapID)
+    case loading(HistoryGap)
     /// The last request failed with this class; the next scroll asks again.
-    case failing(GapID, FailureClass)
+    case failing(HistoryGap, FailureClass)
     /// The server cannot fill this gap ("history unavailable here").
-    case unavailable(GapID)
+    case unavailable(HistoryGap)
+
+    /// The state after a request into `gap` ended with `result`: idle unless the gap failed or cannot be filled.
+    package static func after(_ result: PaginationResult, of gap: HistoryGap) -> PaginationActivity {
+        switch result {
+        case .paged, .nothingToFill, .focused: .idle
+        case .unavailable(let unavailable): .unavailable(.room(unavailable))
+        case .failing(let failing, let failure): .failing(.room(failing), failure)
+        case .threadFailing(let failing, let failure): .failing(.thread(failing), failure)
+        case .storeFailed: .failing(gap, .storageTransient)
+        }
+    }
+}
+
+extension HistoryGap {
+    /// The demand that fills this gap for a view that wants `target` more rows.
+    package func demand(target: VisibleItemTarget) -> PaginationDemand {
+        switch self {
+        case .room(let gap): .visibleGap(gap, targetVisibleItems: target)
+        case .thread(let gap): .threadGap(gap, targetReplies: target)
+        }
+    }
 }

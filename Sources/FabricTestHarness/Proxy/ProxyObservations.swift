@@ -79,6 +79,9 @@ package struct ProxyLogEntry: Sendable, Equatable {
     package let method: String
     /// The request path.
     package let path: String
+    /// The request's query parameters without the access token, so a test can check what a request asked for
+    /// (`include=all`, the `from` token of a page).
+    package let query: [String: String]
     /// The request's `Range` header, when it carried one.
     package let range: String?
     /// The request's `If-Range` header, when it carried one.

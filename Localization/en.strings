@@ -915,3 +915,12 @@
 
 /* Coverage label of a result whose room still has messages waiting for keys or indexing. */
 "searchStillIndexing" = "Some messages not searchable yet";
+
+/* Button under the search results that asks the server for older messages of rooms whose history is not all stored here. */
+"searchOnServer" = "Search Older Messages on the Server";
+
+/* Source label of a search result that only the server returned. */
+"searchFromServer" = "From the server";
+
+/* Line shown when a page of the server search failed; the button under the results tries again. */
+"searchServerFailed" = "Server search failed";

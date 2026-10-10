@@ -5,7 +5,7 @@ package import FabricWork
 internal import os
 
 /// The command of one account operation (EI 1.34 commands `deleteDevices`, `renameDevice`, `changePassword`,
-/// `deactivateAccount`, and ES's `edge.profileEdit`, `edge.adminModeration`): the settings UI records it in the
+/// `deactivateAccount`, `logoutAll`, and ES's `edge.profileEdit`, `edge.adminModeration`): the settings UI records it in the
 /// inbox from any process, and the owner's import turns it into the operation's intent (backbone 4.2, 4.3). The
 /// command kind is the intent kind's identifier and the payload is the operation itself.
 ///
@@ -273,6 +273,7 @@ package enum AccountManagement {
         try kinds.register(AccountOperationKind<RenameDeviceOperation>(context: context))
         try kinds.register(AccountOperationKind<ChangePasswordOperation>(context: context))
         try kinds.register(AccountOperationKind<DeactivateAccountOperation>(context: context))
+        try kinds.register(AccountOperationKind<LogoutAllOperation>(context: context))
         try kinds.register(AccountOperationKind<AdministrativeContactOperation>(context: context))
         try kinds.register(AccountOperationKind<ProfileEditOperation>(context: context))
         try kinds.register(AccountOperationKind<AdminModerationOperation>(context: context))
@@ -287,6 +288,7 @@ package enum AccountManagement {
         try handlers.register(AccountOperationHandler<RenameDeviceOperation>(creator: creator))
         try handlers.register(AccountOperationHandler<ChangePasswordOperation>(creator: creator))
         try handlers.register(AccountOperationHandler<DeactivateAccountOperation>(creator: creator))
+        try handlers.register(AccountOperationHandler<LogoutAllOperation>(creator: creator))
         try handlers.register(AccountOperationHandler<AdministrativeContactOperation>(creator: creator))
         try handlers.register(AccountOperationHandler<ProfileEditOperation>(creator: creator))
         try handlers.register(AccountOperationHandler<AdminModerationOperation>(creator: creator))

@@ -112,7 +112,7 @@ struct SideListsTests {
         var opened: [Destination] = []
         let results = SearchResultsViewController(account: ListsStore.account, scheduler: scheduler, open: { opened.append($0) })
         let window = Self.window(for: results)
-        let search = SearchModel(session: SearchSession(readers: store.readers, damage: ListsIgnoredDamage()))
+        let search = SearchModel(session: SearchSession(readers: store.readers, damage: ListsIgnoredDamage()), server: .localOnly)
         results.show(search)
 
         // Act

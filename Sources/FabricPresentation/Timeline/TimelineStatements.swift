@@ -232,7 +232,7 @@ nonisolated struct ThreadRow: SQLRowDecodable, Sendable {
                     id: id, nid: nid, sender: sender, type: type, originTimestamp: ServerInstant(milliseconds: try row.int64(7)),
                     decode: try row.code(DecodeOutcome.self, 8), redaction: try row.code(RedactionState.self, 9), raw: try row.blob(10)))
         case .none:
-            content = .gap(try row.gapID(3), try row.code(GapFill.self, 11))
+            content = .gap(try row.threadGapID(3), try row.code(GapFill.self, 11))
         }
     }
 }
@@ -242,7 +242,7 @@ nonisolated enum ThreadRowContent: Sendable {
     /// An event.
     case event(ThreadEventColumns)
     /// A thread gap and its fill state.
-    case gap(GapID, GapFill)
+    case gap(ThreadGapID, GapFill)
 }
 
 /// The event columns of a thread row.
@@ -286,6 +286,14 @@ nonisolated struct StoredEnvelope: SQLRowDecodable, Sendable {
     /// The bytes.
     let raw: [UInt8]
 
+    /// An envelope from its columns.
+    init(type: EventType, decode: DecodeOutcome, redaction: RedactionState, raw: [UInt8]) {
+        self.type = type
+        self.decode = decode
+        self.redaction = redaction
+        self.raw = raw
+    }
+
     /// Decodes `type, decode, redaction, raw`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let text = try row.text(0)
@@ -296,5 +304,63 @@ nonisolated struct StoredEnvelope: SQLRowDecodable, Sendable {
         decode = try row.code(DecodeOutcome.self, 1)
         redaction = try row.code(RedactionState.self, 2)
         raw = try row.blob(3)
+    }
+}
+
+/// A referenced event's envelope with its sender and timestamp (DC 8.5, 8.6): a reply's stored target or a thread's
+/// stored root, read by integer in the view's own snapshot.
+nonisolated enum ReferencedEventQuery: StoreQuery {
+    /// One event.
+    case byNid
+
+    /// The event integer.
+    typealias Bindings = Int64
+    /// The event's columns.
+    typealias Row = ReferencedEventRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT ur.user_id, e.origin_ts, e.type, e.decode, e.redaction, e.raw
+        FROM event AS e
+        JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
+        WHERE e.event_nid = ?1
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per reply row of a timeline update and per root of a thread-list update.
+    var heat: StatementHeat { .hot }
+}
+
+/// A referenced event's columns.
+nonisolated struct ReferencedEventRow: SQLRowDecodable, Sendable {
+    /// The sender.
+    let sender: UserId
+    /// `origin_server_ts`, display only.
+    let timestamp: ServerInstant
+    /// The envelope.
+    let envelope: StoredEnvelope
+
+    /// Decodes `user_id, origin_ts, type, decode, redaction, raw`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        guard let sender = try? UserId(try row.text(0)) else {
+            throw row.failure(0, .outOfRange)
+        }
+        self.sender = sender
+        timestamp = ServerInstant(milliseconds: try row.int64(1))
+        guard let type = try? EventType(try row.text(2)) else {
+            throw row.failure(2, .outOfRange)
+        }
+        envelope = StoredEnvelope(
+            type: type, decode: try row.code(DecodeOutcome.self, 3), redaction: try row.code(RedactionState.self, 4), raw: try row.blob(5))
+    }
+
+    /// The common event columns of the event `id`.
+    func columns(of id: EventId) -> EventColumns {
+        EventColumns(
+            id: id, sender: sender, type: envelope.type, timestamp: timestamp, decode: envelope.decode, redaction: envelope.redaction,
+            raw: envelope.raw)
     }
 }
