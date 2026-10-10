@@ -151,7 +151,8 @@ struct LifecycleSystemTests {
     /// PN-S56: background delivery switched off (the host's `notificationSettings` line) while agent-posted notifications
     /// are visible: the app's reconciler withdraws them when they are read elsewhere, the agent stops once the app
     /// quits, an agent started by hand while the preference is off owns nothing (dormant), and once the preference is
-    /// switched on again that agent owns.
+    /// switched on again that agent owns. The agent's `dormant` event is the sync point: it reports the standing it
+    /// read at launch, and a dormant agent starts no runtime until a re-read finds the preference on.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func backgroundDeliveryOffLeavesNoSyncingAgent() async throws {
         try await SystemScenario.with { scenario in
@@ -173,7 +174,7 @@ struct LifecycleSystemTests {
             try await app.quit()
             let stopped = await agent.controller.process.waitForExit(timeout: .seconds(30)) != nil
             let byHand = try await scenario.launch(.agent)
-            try await Task.sleep(for: .seconds(5))
+            _ = try await byHand.channel.waitForEvent(named: "dormant", timeout: .seconds(30))
             let ownedWhileOff = byHand.ownership(of: account.key).contains { $0.state == "owning" }
             let again = try await scenario.launch(.app)
             try await again.command("notificationSettings", ["account": .string(account.key.rawValue), "backgroundDelivery": "on"])
@@ -424,8 +425,7 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
                 !FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
             }
             try await bob.sendText("after-wipe-s41", to: room)
-            try await scenario.proxy.removeRule(blocked)
-            try await Task.sleep(for: .seconds(5))
+            try await Self.finishJournal(of: account, through: agent, unblocking: blocked, in: scenario)
             let state = try center.state()
             return LogoutOutcome(
                 deliveredAfter: state.delivered.filter { $0.request.identifier.rawValue.hasPrefix(prefix) }.count,
@@ -442,13 +442,12 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
             let directoryKept = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
             let lost = try #require(posted.values.flatMap { $0 }.first)
             try SharedNotificationCenter(file: scenario.center).append(.add(lost.request, build: lost.build, presenter: Self.platform))
-            _ = try await scenario.launch(.agent)
+            let resumed = try await scenario.launch(.agent)
             try await eventually("the resumed wipe completes", timeout: .seconds(120), interval: .milliseconds(200)) {
                 !FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
             }
             try await bob.sendText("after-wipe-s41", to: room)
-            try await scenario.proxy.removeRule(blocked)
-            try await Task.sleep(for: .seconds(5))
+            try await Self.finishJournal(of: account, through: resumed, unblocking: blocked, in: scenario)
             let state = try center.state()
             return LogoutOutcome(
                 deliveredAfter: state.delivered.filter { $0.request.identifier.rawValue.hasPrefix(prefix) }.count,
@@ -473,11 +472,25 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
             _ = try await app.channel.waitForEvent(named: "ownership", timeout: .seconds(30))
             try await Task.sleep(for: .seconds(5))
             let state = try center.state()
-            let dismissed = try StoreRows(account, in: scenario).presentedStates().filter { identifiers.map(\.rawValue).contains($0.key) && $0.value == 4 }
+            let dismissed = try StoreRows(account, in: scenario).presentedStates().filter { identifiers.map(\.rawValue).contains($0.key) && $0.value == .dismissed }
             return LogoutOutcome(
                 deliveredAfter: identifiers.filter { state.isDelivered($0) }.count,
                 addsAfter: try center.adds().dropFirst(addsBefore).filter { $0.request.identifier.rawValue.hasPrefix(prefix) && $0.alerts }.count,
                 dismissedRows: dismissed.count, killedBeforeDeletion: false)
+        }
+    }
+
+    /// Brings the network back (the rule `blocked` removed, `host` woken so a request the black hole swallowed is
+    /// cancelled at once) and waits until `host`'s registry lists `account` no more: the journal's last step, after its
+    /// server logout, removes the row, and from then on no process can own the account or post for it, so the
+    /// notifications the test reads next are final (a sync point, never a fixed wait).
+    private static func finishJournal(of account: SystemAccount, through host: SystemHost, unblocking blocked: ProxyRuleID, in scenario: SystemScenario)
+        async throws
+    {
+        try await scenario.proxy.removeRule(blocked)
+        try await host.command("wake")
+        try await eventually("the journal removes the account", timeout: .seconds(180), interval: .milliseconds(200)) {
+            try await host.stage(of: account.key) == nil
         }
     }
 

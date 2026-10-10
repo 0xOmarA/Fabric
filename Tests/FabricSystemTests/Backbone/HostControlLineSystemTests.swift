@@ -42,7 +42,9 @@ struct HostControlLineSystemTests {
     }
 
     /// `logout`: the account enters the journal and every host's journal wipes it: its directory goes and the registry
-    /// lists it no more.
+    /// lists it no more. The journal deletes the directory in `wipingLocal` and removes the registry row only after its
+    /// `serverLogout` step, so the test waits for each of the two ends on its own instead of reading the registry once
+    /// the directory is gone.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func logoutLineRunsTheJournalToTheWipe() async throws {
         try await SystemScenario.with { scenario in
@@ -55,6 +57,9 @@ struct HostControlLineSystemTests {
             let answer = try await app.command("logout", ["account": .string(account.key.rawValue)])
             try await eventually("the account's directory is wiped", timeout: .seconds(90), interval: .milliseconds(100)) {
                 !FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
+            }
+            try await eventually("the registry lists the account no more", timeout: .seconds(90), interval: .milliseconds(100)) {
+                try await app.stage(of: account.key) == nil
             }
             let listed = try await app.command("status").member("accounts").elements().compactMap { try? $0.decode(AccountKey.self, at: "account") }
 
@@ -297,7 +302,7 @@ struct HostControlLineSystemTests {
             let store = StoreRows(account, in: scenario)
             let before = try await eventuallyFinds("the dismissal is recorded", timeout: .seconds(90), interval: .milliseconds(200)) {
                 let states = try store.presentedStates()
-                return states[dismissed.rawValue] == 4 ? states : nil
+                return states[dismissed.rawValue] == .dismissed ? states : nil
             }
 
             // Act

@@ -118,7 +118,7 @@ struct AlertSystemTests {
             // Assert
             #expect(decrypted.first?.body == "secret-ei13")
             #expect(timeline.contains { $0.body == "reply-ei13" })
-            #expect(alerts.contains { $0.kind == 1 })
+            #expect(alerts.contains { $0.kind == .verificationRequest })
         }
     }
 }

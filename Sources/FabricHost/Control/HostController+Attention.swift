@@ -16,12 +16,13 @@ internal import FabricRuntime
 /// facts, receipts and commit contexts are on, so `advanceClock` ages them, CR-W6-4); a negative offset lies in the
 /// past. A `lastInputMilliseconds` of `null` is no input since launch.
 extension HostController {
-    /// Publishes the facts of `arguments`.
+    /// Publishes the facts of `arguments`; answers the publication's number (`{"publication": 4}`), which the receipt
+    /// gate's `gate` event names once it has judged these facts.
     func attention(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let facts = try AttentionReading.facts(arguments, now: environment.time.source.continuousNow)
         environment.attention.publish(facts)
-        await surface.publish(facts)
-        return [:]
+        let publication = await surface.publish(facts)
+        return ["publication": .number(JSONNumber(Int64(publication)))]
     }
 }
 
