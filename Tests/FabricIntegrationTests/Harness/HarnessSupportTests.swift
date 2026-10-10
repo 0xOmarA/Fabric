@@ -164,6 +164,33 @@ import Testing
         #expect(lines.suffix(2) == ["[global.well_known]", "client = \"http://127.0.0.1:40123\""])
     }
 
+    /// A legacy SSO variant is refused until its client is registered with the upstream, and then names the
+    /// registered client, the upstream issuer and the relay's callback in an identity-provider table whose brand
+    /// reads the identity from the ID token.
+    @Test func legacySSONeedsItsRegisteredClientAndWritesTheProviderTable() throws {
+        // Arrange
+        let issuer = try #require(URL(string: "http://127.0.0.1:40200"))
+        let callback = try #require(URL(string: "http://127.0.0.1:40300/_fabric/sso/callback"))
+        let variant = InstanceVariant(sso: .upstream(issuer: issuer))
+        let directory = try TestScratch.newFolder(named: "instance")
+        let unregistered = TuwunelConfiguration(variant: variant, directory: directory, port: nil, registrationToken: "t")
+        let registered = TuwunelConfiguration(
+            variant: variant, directory: directory, port: nil, registrationToken: "t",
+            identityProvider: IdentityProviderSettings(issuer: issuer, clientID: "client-1", callback: callback))
+
+        // Act
+        let refusal = #expect(throws: HarnessFailure.self) { try unregistered.rendered() }
+        let lines = try registered.rendered().split(separator: "\n").map(String.init)
+
+        // Assert
+        #expect(refusal == .invalidVariant(reason: "legacy SSO needs its client registered with the upstream before start"))
+        #expect(lines.suffix(7) == [
+            "[[global.identity_provider]]", "brand = \"appleoidc\"", "name = \"tuwunel\"", "client_id = \"client-1\"",
+            "client_secret = \"fabric-test-upstream-secret\"", "issuer_url = \"http://127.0.0.1:40200\"",
+            "callback_url = \"http://127.0.0.1:40300/_fabric/sso/callback\"",
+        ])
+    }
+
     /// The listening line is found among the other log lines and only its port is taken.
     @Test func listeningPortIsReadFromTheLastListeningLineOnly() {
         // Arrange

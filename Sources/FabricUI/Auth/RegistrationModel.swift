@@ -37,7 +37,8 @@ nonisolated package enum RegistrationProblem: Sendable, Equatable {
 }
 
 /// The model of the legacy registration form: local checks first, then the availability check, then `POST /register`
-/// through the UIA engine with the `UIAStageModel` as its responder, then the account's creation. OAuth servers
+/// through the UIA engine with the `UIAStageModel` as its responder (each registration token checked against the
+/// server's validity endpoint before it is sent, ES 4.1 `registration_tokens.yaml`), then the account's creation. OAuth servers
 /// create accounts in the browser (`SignInModel.signInWithOAuth(.signUp)`), so this form is only for legacy servers.
 /// Like `SignInModel` it numbers its attempts: a failure or answer of an attempt the user cancelled is discarded,
 /// while a session the server issued is never dropped: it gets its account, because dropping the tokens would leave
@@ -175,7 +176,8 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
         do throws(SignInFailure) {
             return .session(
                 try await backend.register(
-                    username: username, password: password, on: homeserver, deviceName: deviceName, responder: stages))
+                    username: username, password: password, on: homeserver, deviceName: deviceName,
+                    responder: CheckedRegistrationStages(stages: stages, backend: backend, homeserver: homeserver)))
         } catch {
             return .failed(SignInNotice(error))
         }
@@ -228,4 +230,49 @@ private enum RegistrationResult: Sendable {
     case session(SignedInSession)
     /// It did not; the notice, absent when the user cancelled.
     case failed(SignInNotice?)
+}
+
+/// The responder of a legacy registration: the stage sheet, with every registration token the user types checked
+/// against `GET /register/m.login.registration_token/validity` before it goes to the server (ES 4.1, EI 1.9). A token
+/// the server calls invalid is asked for again at once with the rejection shown, without spending a UIA attempt on it;
+/// when the check itself fails (offline, rate limited, a server without the endpoint) the token is sent anyway, because
+/// the registration request's own stage is the authority and the check is only an early warning.
+nonisolated private struct CheckedRegistrationStages: UIAResponder {
+    /// The sheet the user answers in.
+    let stages: UIAStageModel
+    /// The server checks.
+    let backend: any SignInBackend
+    /// The server being registered on.
+    let homeserver: HomeserverURL
+
+    /// Asks the sheet, and asks again while the answer is a registration token the server calls invalid.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        var asked = request
+        while true {
+            let answer = await stages.respond(to: asked)
+            guard case .registrationToken(let token) = answer, await verdict(on: token) == .invalid else {
+                return answer
+            }
+            asked = UIAStageRequest(session: request.session, step: request.step, previousAttempt: .rejected(.forbidden))
+        }
+    }
+
+    /// What the validity endpoint says about `token`.
+    private func verdict(on token: String) async -> RegistrationTokenVerdict {
+        do throws(NetworkFailure) {
+            return try await backend.registrationTokenIsValid(token, on: homeserver) ? .valid : .invalid
+        } catch {
+            return .unchecked
+        }
+    }
+}
+
+/// What the validity check said about a registration token.
+nonisolated private enum RegistrationTokenVerdict: Sendable, Equatable {
+    /// The server would accept it.
+    case valid
+    /// The server would refuse it.
+    case invalid
+    /// The check failed; the registration request decides.
+    case unchecked
 }
