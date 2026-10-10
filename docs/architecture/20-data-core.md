@@ -101,7 +101,7 @@ means `.tools/src/tuwunel` at v1.9.3.
 | D21 | tuwunel serialises the `/sync` body in ruma's field order: `next_batch`, `rooms`, `presence`, `account_data`, `to_device`, `device_lists`, key counts; the room section precedes every head section. | round-two attack R3, ruma `sync_events/v3.rs` | The stream reader indexes the body before applying, so head sections apply first whatever the byte order (6.4, backbone 2.1). |
 | D22 | A room joined inside the sync window is not `incremental` for tuwunel (`calculate_state_changes`): its state is the complete state, and with lazy loading off every member event is kept. An incremental response with lazy loading off carries only `state_added(since, horizon)`: member events of timeline senders whose membership did not change are never sent. | round-two attack R4, `.tools/src/tuwunel/src/api/client/sync/v3.rs` 1262-1300, 2207-2340 | A join can deliver tens of thousands of member events in one room delta (bounded state parts, 6.4); senders of never-complete rooms are resolved on demand (9.3). |
 | D23 | On a contentless `detail=none` FTS5 table, `bm25()` returns 0.0 for every row; a room-scoped query driven by account-wide candidates in `rowid DESC` order probes `search_doc` once per candidate (240,000 probes, 67 ms warm at 400,000 rows), while the same query account-wide with `LIMIT 30` takes 0.2 ms. | round-two attack R1, R2, `.tools/experiments/attack-perf-r2/scoped.py` | Search has no relevance order; the room is a blind token inside the FTS5 match, and the FTS5 rowid is a time-ordered document key (14.3, 14.5). |
-| D24 | Spec deduction (`sync.yaml` `state`, `state_after`): state in a sync response is "updates between `since` and the timeline", or all state when `since` is absent or `full_state` is set. A state block that contains the room's `m.room.create` event is therefore complete: either the server sent full state, or the room was created after `since`, in which case every state event of the room happened after `since` and is in the block. | spec source | A join whose state block carries `m.room.create` needs no `GET /state` refresh (9.1). |
+| D24 | Spec deduction (`sync.yaml` `state`, `state_after`): state in a sync response is "updates between `since` and the timeline", or all state when `since` is absent or `full_state` is set. A state block that contains the room's `m.room.create` event is therefore complete: either the server sent full state, or the room was created after `since`, in which case every state event of the room happened after `since` and is in the block. With legacy `state` (no `state_after`, 6.10) the room's state events up to the timeline are in the block and those of the timeline follow it, so a create event in the timeline makes the block plus the replayed timeline complete in the same way (W13.1's `spec-minimum` sweep, BB CR-W13-2). | spec source | A join whose state block, or whose legacy block's timeline, carries `m.room.create` needs no `GET /state` refresh (9.1). |
 
 ---
 
@@ -1666,8 +1666,10 @@ resumes safely. A repair that ends `failed` stays visible with the room's
 
 Proxy profiles (`FabricTestHarness.ProxyProfile`) run the integration suite:
 `spec-minimum` (strip optional fields, omit empty arrays, omit `end` at room
-start, omit OTK counts, remove `state_after` support by dropping
-`use_state_after` from requests), `lazy-everywhere` (strip member events not
+start, omit zero OTK counts, remove `state_after` support by dropping
+`use_state_after` from requests; the entries of maps such as `failures` and a
+non-zero OTK count or the unused fallback key types, which the spec requires,
+stay, BB CR-W13-2), `lazy-everywhere` (strip member events not
 required by spec from every response, including encrypted rooms), and
 `hostile` (duplicates, cross-section rooms, future timestamps, malformed
 items).
@@ -3185,9 +3187,22 @@ alone exceed the budget) records the size it reached as `CompactionRecord.budget
 breakdown; the budget trigger fires again only after the store has grown 5%
 past that size (or after 20,000 commits), so it never re-runs without being
 able to make progress (attack R2-PERFORMANCE-07). The budget test
-`simulatedYearStaysUnderBudget` runs a simulated year at round one's R1-P13
+`simulatedYearStaysUnderTheStoreLimit` runs a simulated year at round one's R1-P13
 volume (50,000 encrypted events a day, eviction on) and asserts the store
-stays under 4 GB with the residue classes above included. Storage use per class is
+stays under 4 GB with the residue classes above included. As built (W13.1, BB
+CR-W13-2) the year runs at the store level through the production writers
+(sync batches merged at the live end with their page boundaries, Megolm
+sessions rotating every 100 messages delivered and every event decrypted by
+EI's ingest, the account's read receipt at the newest event) with the jobs an
+owner drains after its commits (`compaction` over its real participants and
+PN's `notify.prune`), a drain after every room-day, and the live bytes read
+after every drain. Events, sessions and the budget shrink together, so the
+residue per event does not depend on the scale: the `unit` suite runs one
+thousandth of the volume (one room of 50 events a day, a 4 MB budget, the
+newest 5 events kept), the `long` suite one hundredth, and the full volume
+runs from a release build when `FABRIC_SIMULATED_YEAR=full` asks for it,
+because it takes hours. The test's name avoids the word "Budget", which
+selects the wall-clock suites (PLAN section 0). Storage use per class is
 shown in settings. Pages are tracked for eviction by recording, for each
 back-pagination page, its `end` token on the page's oldest item
 (`timeline_page_boundary(sequence_id, order_key, token)`), so an evicted range
@@ -3339,7 +3354,7 @@ mechanism is backbone-wide and DC's part is named.
 | Sync: yield during a response | 6.3 step 5, backbone 3.3. | `yieldMidResponseFinishesFinalSegmentWithoutReRequest` [T P: a yield between segments of a flowing catch-up; the proxy sees that `since` requested once], `yieldBeforeFirstByteCancelsAtOnce` [T P] (attack R3-PERFORMANCE-04), BB-A33 |
 | Sync: oversized encrypted join | 6.4 step 5a, backbone 2.1. | `encryptedJoinOf40000TracksMembersPartByPart` [T N P: every part under 50 ms and 8 MB, at most 2,000 members tracked per transaction, each joined member tracked once; a variant with 64 KB member events splits parts at 2 MiB] (attack R3-PERFORMANCE-06) |
 | Sending: locked keychain | 12.2, 12.4, backbone 4.4. | `encryptedSendTypedWhileKeychainLockedStaysEditable` [T N: the custody mirror held unavailable; the send shows `waiting(.custodyMirrorWritable)`, an edit rewrites it in place and a cancel deletes it with no redaction; after unlock the remaining send goes out once and nothing was parked] (attack R3-INTEGRITY-11) |
-| Storage: unbounded growth | 16. | `simulatedYearStaysUnderBudget` (bench, 50,000 encrypted events a day for a simulated year with eviction on, residue included), `overBudgetCompactionDoesNotRetrigger` |
+| Storage: unbounded growth | 16. | `simulatedYearStaysUnderTheStoreLimit` (scaled store-level year, 50,000 encrypted events a day for a simulated year with eviction on, residue included), `overLimitCompactionDoesNotRetrigger` |
 | Storage: torn crash-safe files | backbone 2.4, 5.2. | BB-A29, `durabilityPragmasMatchFileKind` (`checkpoint_fullfsync=1` on every file) |
 | Storage: orphaned spill files | backbone 2.1; 16. | `spillDirectoryHoldsOneFilePerReaderAcrossFiftyEngineCrashes` [T P, single process: a crash point throws during parsing 50 times, the engine is rebuilt over a fresh lease from `LeaseAcquirer`; at most `sync.json` exists, and it is gone after each acquisition], `crashLoopOnLargeCatchUpKeepsOneSpillFile` [T P, system: the host process is killed during parsing 50 times], `succeededRepairLeavesNoSpillFile` [T] |
 | Storage: scratch read across owners | 6.9 `snapshotMissing`, backbone 2.1. | `repairResumesAfterHandoverBetweenStateChunks` [T: a 20,000-member state snapshot, a kill and a handover after chunk 4 of 10; the new owner refetches, completes, deletes keys absent from the new snapshot and leaves the room healthy], `bootstrapChunkInterruptedByAcquisitionReRunsFromPending` [T] (attacks R3-INTEGRITY-06, R3-PERFORMANCE-03, R3-PERFORMANCE-07) |

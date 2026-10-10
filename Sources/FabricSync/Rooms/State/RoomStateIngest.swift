@@ -11,8 +11,8 @@ package import FabricStore
 ///   legacy `state` is followed by the replay of the timeline's state events, and only then (D3, C85);
 /// - deltas never delete: a key missing from a delta says nothing, and only a complete snapshot deletes the
 ///   non-member keys it did not write (C49);
-/// - a state block that carries the room's `m.room.create` is complete whatever its scope (D24), so a join's
-///   own block needs no refresh;
+/// - a state block that carries the room's `m.room.create`, or a legacy block whose replayed timeline carries it,
+///   is complete whatever its scope (D24), so a join's own block needs no refresh;
 /// - invalid content takes its key and reads as absent (C47);
 /// - encryption is sticky (C62, C86).
 ///

@@ -172,4 +172,55 @@ struct ProxyProfileTests {
             #expect(joins.contains(room))
         }
     }
+
+    /// The fault-matrix sweep's scope (PLAN W13.1): a `skewed-age` profile scoped to the `Fabric/` user agent shifts
+    /// the timestamps a client calling itself Fabric reads, while the same request from another client (nio, the
+    /// harness's oracle requests) gets tuwunel's own timestamps through the same proxy.
+    @Test(
+        .disabled(
+            if: HarnessEnvironment.current.profileSweep != .off,
+            "it presents itself as Fabric to the proxies, so a sweep's own profile would change its view as well"))
+    func profileScopedToFabricLeavesOtherClientsTheServerAsItIs() async throws {
+        try await ProxyFixture.with { fixture in
+            // Arrange
+            let room = try await fixture.createRoom(name: "scoped")
+            try await fixture.send("scoped", to: room)
+            let asFabric = HarnessHTTP(baseURL: fixture.proxy.url, userAgent: "Fabric/0.0 (macOS 27.0.0)")
+            try await fixture.proxy.setProfiles(
+                [.skewedAge(age: .seconds(0), timestamp: .seconds(-300), date: nil)], for: .userAgentPrefix(ProfileSweep.fabricUserAgentPrefix))
+
+            // Act
+            let fabricView = try await asFabric.send(fixture.syncRequest(), bearer: fixture.alice.accessToken)
+            let otherView = try await fixture.viaProxy.send(fixture.syncRequest(), bearer: fixture.alice.accessToken)
+
+            // Assert
+            let original = try #require(
+                try SyncInspection(response: try await fixture.direct.send(fixture.syncRequest(), bearer: fixture.alice.accessToken))
+                    .events(of: room, withBody: "scoped").first)
+            let shifted = try #require(try SyncInspection(response: fabricView).events(of: room, withBody: "scoped").first)
+            let untouched = try #require(try SyncInspection(response: otherView).events(of: room, withBody: "scoped").first)
+            #expect(shifted.originServerTimestamp == original.originServerTimestamp - 300_000)
+            #expect(untouched.originServerTimestamp == original.originServerTimestamp)
+        }
+    }
+
+    /// `FABRIC_PROXY_PROFILE` picks the sweep's profile: the four profile names map to their profiles (`skewed-age`
+    /// with PN-S17's +70 s age and -300 s timestamps), absence or an empty value is no sweep, and any other value is
+    /// refused rather than read as no sweep.
+    @Test func sweepVariableNamesTheFourProfilesAndRefusesAnythingElse() {
+        // Arrange
+        let values: [String?] = [nil, "", "spec-minimum", "lazy-everywhere", "hostile", "skewed-age", "Hostile"]
+
+        // Act
+        let sweeps = values.map { value in
+            HarnessEnvironment(variables: value.map { ["FABRIC_PROXY_PROFILE": $0] } ?? [:]).profileSweep
+        }
+
+        // Assert
+        #expect(
+            sweeps == [
+                .off, .off, .on(.specMinimum), .on(.lazyEverywhere), .on(.hostile),
+                .on(.skewedAge(age: .seconds(70), timestamp: .seconds(-300), date: nil)), .refused("Hostile"),
+            ])
+    }
 }

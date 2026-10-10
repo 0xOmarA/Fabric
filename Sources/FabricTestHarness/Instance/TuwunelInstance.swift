@@ -8,14 +8,21 @@ package import Foundation
 /// lifeline and returns once it answers `/versions`. `stop` ends the server, puts the slot back where it came
 /// from and deletes the folder. Tests that must not leak a server use `withInstance`.
 ///
+/// Under the fault-matrix sweep (`HarnessEnvironment.profileSweep`) the instance also runs a `FaultProxy` in front
+/// of the server with the sweep's profile scoped to Fabric's requests, and `baseURL` is the proxy's address, so
+/// every Fabric client of every suite sees the profiled server while nio and the harness's own registration and
+/// admin requests (which go to `serverURL`) see tuwunel as it is.
+///
 /// ```swift
 /// try await TuwunelInstance.withInstance(InstanceVariant()) { instance in
 ///     let alice = try await instance.registerUser(prefix: "alice")
 /// }
 /// ```
 package actor TuwunelInstance {
-    /// Base URL, `http://127.0.0.1:<port>`.
+    /// Base URL, `http://127.0.0.1:<port>`: the server, or under a sweep the proxy in front of it.
     package nonisolated let baseURL: URL
+    /// The server's own address, never behind the sweep's proxy.
+    package nonisolated let serverURL: URL
     /// Server name of the instance.
     package nonisolated let serverName: String
     /// The run folder holding the configuration, database and log.
@@ -28,22 +35,26 @@ package actor TuwunelInstance {
     /// The HTTP client for raw requests.
     private let http: HarnessHTTP
     /// The token users register with.
-    private let registrationToken: String
+    let registrationToken: String
     /// The pool slot and where it goes back on stop.
     private let slot: SlotLease
     /// Users registered so far, the first one being the admin of an admin-room variant.
     private var accounts: [TestAccount] = []
     /// Whether the server is up or `stop` already ran.
     private var lifecycle = Lifecycle.running
+    /// The sweep's proxy in front of the server, absent outside a sweep.
+    private let sweepProxy: FaultProxy?
 
     /// Wraps a started server.
     private init(
-        variant: InstanceVariant, directory: URL, running: TuwunelLauncher.Running, slot: SlotLease
+        variant: InstanceVariant, directory: URL, running: TuwunelLauncher.Running, slot: SlotLease, sweepProxy: FaultProxy?
     ) {
         self.variant = variant
         self.directory = directory
         process = running.process
-        baseURL = running.baseURL
+        baseURL = sweepProxy?.url ?? running.baseURL
+        serverURL = running.baseURL
+        self.sweepProxy = sweepProxy
         serverName = variant.serverName
         http = HarnessHTTP(baseURL: running.baseURL)
         registrationToken = running.configuration.registrationToken
@@ -62,14 +73,23 @@ package actor TuwunelInstance {
         let environment = HarnessEnvironment.current
         let pool = HarnessPool.shared
         let slot = try await SlotLease.take(handedIn: slot, from: pool)
-        do {
+        do throws(HarnessFailure) {
             let directory = try await pool.allocateDirectory(suite: variant.suite)
             let launcher = TuwunelLauncher(environment: environment)
             let template = try await databaseSource(for: variant, pool: pool, launcher: launcher)
             try TemplateBuilder.clone(template, to: directory.appending(path: "db", directoryHint: .isDirectory))
             let token = UUID().uuidString.lowercased()
-            let running = try await launcher.start(variant: variant, directory: directory, registrationToken: token)
-            return TuwunelInstance(variant: variant, directory: directory, running: running, slot: slot)
+            let placement = try await SweepPlacement.of(variant, in: environment)
+            let running = try await launcher.start(
+                variant: variant, directory: directory, registrationToken: token, advertised: placement.advertised)
+            let proxy: FaultProxy?
+            do throws(HarnessFailure) {
+                proxy = try await sweepProxy(in: environment, upstream: running.baseURL, placement: placement)
+            } catch {
+                await TuwunelLauncher.terminate(running.process)
+                throw error
+            }
+            return TuwunelInstance(variant: variant, directory: directory, running: running, slot: slot, sweepProxy: proxy)
         } catch {
             await slot.end()
             throw error
@@ -158,6 +178,7 @@ package actor TuwunelInstance {
             return
         }
         lifecycle = .stopped
+        await sweepProxy?.stop()
         await TuwunelLauncher.terminate(process)
         await slot.end()
         switch (retaining, HarnessEnvironment.runDirectoryRetention) {
@@ -165,6 +186,27 @@ package actor TuwunelInstance {
             try? FileManager.default.removeItem(at: directory)
         case (.keep, _), (_, .keep):
             break
+        }
+    }
+
+    /// The sweep's proxy in front of `upstream`, or `nil` outside a sweep; a refused sweep value fails the start.
+    private static func sweepProxy(
+        in environment: HarnessEnvironment, upstream: URL, placement: SweepPlacement
+    ) async throws(HarnessFailure) -> FaultProxy? {
+        switch environment.profileSweep {
+        case .off:
+            return nil
+        case .refused(let value):
+            throw .invalidVariant(reason: "FABRIC_PROXY_PROFILE=\(value) names no proxy profile")
+        case .on(let profile):
+            let proxy = try await FaultProxy.start(upstream: upstream, port: placement.proxyPort)
+            do throws(HarnessFailure) {
+                try await proxy.setProfiles([profile], for: .userAgentPrefix(ProfileSweep.fabricUserAgentPrefix))
+            } catch {
+                await proxy.stop()
+                throw error
+            }
+            return proxy
         }
     }
 
@@ -183,6 +225,29 @@ package actor TuwunelInstance {
                 try await builder.build(for: variant, in: runDirectory)
             }
         }
+    }
+}
+
+/// Where the sweep's proxy listens and what the server advertises: a server whose variant must know its URL before
+/// it starts (`Listening.reserved`: native OAuth names it in its metadata) advertises the proxy's reserved port, so
+/// clients that follow the metadata stay behind the profile; any other server advertises itself and its proxy takes
+/// an ephemeral port.
+private struct SweepPlacement: Sendable {
+    /// What the server advertises.
+    let advertised: AdvertisedAddress
+    /// The proxy's port, `nil` for an ephemeral one.
+    let proxyPort: UInt16?
+
+    /// The placement for `variant` in `environment`.
+    static func of(_ variant: InstanceVariant, in environment: HarnessEnvironment) async throws(HarnessFailure) -> SweepPlacement {
+        guard case .on = environment.profileSweep, variant.listening == .reserved else {
+            return SweepPlacement(advertised: .ownAddress, proxyPort: nil)
+        }
+        let port = try await PortReservation.reserve()
+        guard let url = URL(string: "http://127.0.0.1:\(port)") else {
+            throw .portUnavailable(reason: "port \(port) does not form a URL")
+        }
+        return SweepPlacement(advertised: .proxy(url), proxyPort: port)
     }
 }
 

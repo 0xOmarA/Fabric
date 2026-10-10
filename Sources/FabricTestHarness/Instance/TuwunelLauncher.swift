@@ -27,30 +27,31 @@ struct TuwunelLauncher: Sendable {
         let baseURL: URL
     }
 
-    /// Starts a server in `directory` from the database already cloned to `directory/db`.
+    /// Starts a server in `directory` from the database already cloned to `directory/db`, telling clients
+    /// `advertised` as its address.
     func start(
-        variant: InstanceVariant, directory: URL, registrationToken: String
+        variant: InstanceVariant, directory: URL, registrationToken: String, advertised: AdvertisedAddress = .ownAddress
     ) async throws(HarnessFailure) -> Running {
         guard FileManager.default.isExecutableFile(atPath: environment.tuwunel.path()) else {
             throw .toolMissing(name: "tuwunel", path: environment.tuwunel.path())
         }
         switch variant.listening {
         case .ephemeral:
-            return try await attempt(variant: variant, directory: directory, port: nil, token: registrationToken)
+            return try await attempt(variant: variant, directory: directory, port: nil, token: registrationToken, advertised: advertised)
         case .reserved:
-            return try await startOnReservedPort(variant: variant, directory: directory, token: registrationToken)
+            return try await startOnReservedPort(variant: variant, directory: directory, token: registrationToken, advertised: advertised)
         }
     }
 
     /// Reserves a port and starts on it, trying a new port when the bind fails.
     private func startOnReservedPort(
-        variant: InstanceVariant, directory: URL, token: String
+        variant: InstanceVariant, directory: URL, token: String, advertised: AdvertisedAddress
     ) async throws(HarnessFailure) -> Running {
         var lastFailure = HarnessFailure.portUnavailable(reason: "no attempt was made")
         for _ in 0..<Self.reservedPortAttempts {
             let port = try await PortReservation.reserve()
             do {
-                return try await attempt(variant: variant, directory: directory, port: port, token: token)
+                return try await attempt(variant: variant, directory: directory, port: port, token: token, advertised: advertised)
             } catch let failure {
                 guard case .processExited(_, _, let tail) = failure, tail.contains(Self.bindFailureMarker) else {
                     throw failure
@@ -63,9 +64,10 @@ struct TuwunelLauncher: Sendable {
 
     /// Writes the configuration, launches and waits for readiness.
     private func attempt(
-        variant: InstanceVariant, directory: URL, port: UInt16?, token: String
+        variant: InstanceVariant, directory: URL, port: UInt16?, token: String, advertised: AdvertisedAddress
     ) async throws(HarnessFailure) -> Running {
-        let configuration = TuwunelConfiguration(variant: variant, directory: directory, port: port, registrationToken: token)
+        let configuration = TuwunelConfiguration(
+            variant: variant, directory: directory, port: port, registrationToken: token, advertised: advertised)
         let text = try configuration.rendered()
         do {
             try text.write(to: configuration.file, atomically: true, encoding: .utf8)

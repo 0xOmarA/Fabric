@@ -23,6 +23,8 @@ Faults (``kind`` plus its parameters):
                        closes the connection, so the client holds a partial download
     serve_ranges       answers ``Range`` requests from the upstream body (tuwunel serves no ranges): see
                        ranges.py for the parameters
+    record             keeps the answer's status and body for the ``recorded`` command (a test learns what the
+                       server handed the client, such as the tokens of a refresh)
 
 Every matching rule applies, in the order the rules were added. ``times`` limits how many requests a rule
 affects (omitted: unlimited).
@@ -44,6 +46,7 @@ KINDS = {
     "truncate": {"at_byte"},
     "drop_after_bytes": {"bytes"},
     "serve_ranges": set(),
+    "record": set(),
 }
 
 

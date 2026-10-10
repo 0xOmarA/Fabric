@@ -3245,7 +3245,7 @@ log_colors = false
 | `media: .createRateLimited` | `media_rc_create_per_second = 1`, `media_rc_create_burst_count = 1` | real 429 with retry delay (E11) |
 | `previews: .localFixtures` | `ip_range_denylist = []`, `url_preview_domain_explicit_allowlist = ["127.0.0.1"]` | URL preview suite |
 | `bundling: .editsAndReferences` | `bundle_edit_relations`, `bundle_reference_relations` | relations (DC) |
-| `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API through the harness's registration: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, a recent message per room) and cached as `.tools/templates/large-account-<seed script SHA-256>/`, then cloned per run like every template; `seed_traffic(hours:events:rooms:)` adds the 48 h backlog of ES-B19 through nio | ES-B18, ES-B19 (1.10) |
+| `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API with the server's registration token: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, 2,780 small rooms of the account and two others, 20 direct rooms of the account and the counterpart, a recent message per room; its manifest lists users, tokens and rooms) and cached as `.tools/templates/large-account-<seed script SHA-256>/` (`db/`, `manifest.json`), then cloned per run like every template (`LargeAccount.prepare`, `Sources/FabricTestHarness/Seeded/`); ES-B19's 48 h backlog is sent by the scenario: nio's encrypted share (100 encrypted rooms, 1,400 messages through `ext_soak_send`) and the small rooms' members over the raw API (1,400 rooms, 18,600 messages), BB CR-W13-2 | ES-B18, ES-B19 (1.10) |
 
 Lifecycle: `HarnessPool` caps concurrent instances at `FABRIC_MAX_SERVERS`
 (default 8); per (server name, admin room) a template database is created once
@@ -3329,6 +3329,18 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `serve_ranges(path)` | answer `Range` requests from its own buffered copy (resume oracle; weaker, 4.2) |
 | `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12) |
 | `log(since)`, `finishedLog(since, where)` | the request log; an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished |
+| `record(path)` | keeps the status and body of matching answers for `recordedResponses()`, so a test learns what the server handed the client (the tokens of every refresh, which the secrets audit searches the logs for, BB-A17) |
+| `set_profiles(profiles, user_agent_prefix)` | profiles applied only to requests whose `User-Agent` starts with the prefix (Fabric's transport sends `Fabric/<version> ...`), so Fabric sees a profiled server while nio and the harness's oracle requests see tuwunel as it is |
+
+The fault-matrix sweep (PLAN W13.1, BB CR-W13-2) runs whole suites under one
+profile: with `FABRIC_PROXY_PROFILE` set to `spec-minimum`, `lazy-everywhere`,
+`hostile` or `skewed-age` (PN-S17's +70 s age and −300 s timestamps), every
+`TuwunelInstance` the harness starts runs a proxy in front of its server with
+that profile scoped to Fabric's user agent and hands out the proxy's address
+as `baseURL` (registration and admin requests use `serverURL`, the server
+itself); any other value fails every server start, so a mistyped sweep never
+passes as a plain run. `FABRIC_PROXY_PROFILE=hostile scripts/test.sh
+integration` is one cell of the matrix.
 
 #### 1.13.4 Browser stand-in for OAuth and SSO
 

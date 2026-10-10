@@ -102,12 +102,16 @@ package struct HarnessHTTP: Sendable {
     private let session: URLSession
 
     /// A client for `baseURL`; a request fails when nothing arrives for `timeout` (long polls and delayed answers
-    /// need minutes, so the default is five).
-    package init(baseURL: URL, timeout: Duration = .seconds(300)) {
+    /// need minutes, so the default is five). `userAgent` replaces the system's `User-Agent`, so a test can
+    /// present itself as another client to a proxy whose profiles are scoped by it (`ProfileClients`).
+    package init(baseURL: URL, timeout: Duration = .seconds(300), userAgent: String? = nil) {
         self.baseURL = baseURL
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeout.fractionalSeconds
         configuration.waitsForConnectivity = false
+        if let userAgent {
+            configuration.httpAdditionalHeaders = ["User-Agent": userAgent]
+        }
         session = URLSession(configuration: configuration)
     }
 

@@ -13,9 +13,12 @@ struct StateSections {
     let replay: [StateItem]
     /// `state_after` rooms only: the timeline's `m.room.encryption` events, which never touch the state map.
     let timelineEncryption: [StateItem]
-    /// The block's `m.room.create`, when it carries a readable one.
+    /// The room's `m.room.create` the delta carries, readable: in the block, or for a legacy room in the replayed
+    /// timeline.
     let create: StateItem?
-    /// The scope the block is applied with: a block that carries the room's create event is complete (D24).
+    /// The scope the block is applied with: a block that carries the room's create event is complete (D24), and so
+    /// is a legacy block whose replayed timeline carries it, since that timeline then starts at the room's creation
+    /// and the block plus the replay is the whole state (a server without `state_after`, DC 6.10).
     let effectiveScope: SnapshotScope
     /// Block events that could not be applied.
     let skipped: [StateSkipReason]
@@ -40,15 +43,20 @@ struct StateSections {
         let readings = block.events.map { StateItem.reading($0, room: room) }
         self.block = Self.items(readings)
         skipped = Self.skips(readings)
-        create = self.block.last { item in
+        create = Self.create(in: self.block) ?? Self.create(in: replay)
+        switch (scope, create) {
+        case (.delta, .some): effectiveScope = .complete(types: StateTypeSelection(types: .all, members: .complete))
+        case (.delta, .none), (.complete, _): effectiveScope = scope
+        }
+    }
+
+    /// The last readable `m.room.create` of `items`.
+    private static func create(in items: [StateItem]) -> StateItem? {
+        items.last { item in
             guard item.type.rawValue == StateTypes.create, item.stateKey.rawValue.isEmpty, case .decoded = item.content else {
                 return false
             }
             return true
-        }
-        switch (scope, create) {
-        case (.delta, .some): effectiveScope = .complete(types: StateTypeSelection(types: .all, members: .complete))
-        case (.delta, .none), (.complete, _): effectiveScope = scope
         }
     }
 

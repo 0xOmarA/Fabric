@@ -1,5 +1,5 @@
 import FabricCore
-import FabricE2EE
+@testable import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
@@ -112,7 +112,59 @@ struct KeyMaintenanceTests {
         #expect(decisions == [.unchanged, .unchanged, .rotating])
         #expect(try await unit.intents(of: UploadKeysKind.id) == 1)
     }
+
+    /// An upload that carried no one-time keys and learns that the server holds fewer than 25 continues with a
+    /// replenish, whatever its purpose: a fallback rotation planned while the stored count still said "enough" (a
+    /// confirmation asked for meanwhile was a no-op beside it, found by W13.1's spec-minimum sweep) and a
+    /// confirmation alike. An upload that carried keys ends there, so a server that keeps answering a low count cannot
+    /// loop it, and a keyless upload that learns enough keys are left ends too.
+    @Test func keylessUploadThatLearnsALowCountContinuesWithAReplenish() async throws {
+        // Arrange
+        let unit = try await CoreUnitStore.make()
+        let kind = UploadKeysKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody())
+        let fallbackOnly: JSONValue = ["fallback_keys": ["signed_curve25519:AAAAAQ": "key"]]
+        let withKeys: JSONValue = ["one_time_keys": ["signed_curve25519:AAAAAg": "key"], "fallback_keys": ["signed_curve25519:AAAAAQ": "key"]]
+        let low = UploadKeysOutcome(signedCount: 0, serverDate: .known(ServerInstant(milliseconds: 1)))
+        let enough = UploadKeysOutcome(signedCount: 30, serverDate: .known(ServerInstant(milliseconds: 1)))
+        let rotation = Self.frozen(.replenish(.rotate), body: fallbackOnly)
+        let confirmation = Self.frozen(.confirmCount, body: [:])
+        let topUp = Self.frozen(.replenish(.asNeeded), body: withKeys)
+
+        // Act
+        let results = try await unit.write { txn throws(StoreFailure) in
+            [
+                try kind.record(.upload, low, rotation, in: &txn), try kind.record(.upload, low, confirmation, in: &txn),
+                try kind.record(.upload, low, topUp, in: &txn), try kind.record(.upload, enough, rotation, in: &txn),
+            ].map(Self.continuation)
+        }
+
+        // Assert
+        #expect(results == [.replenish, .replenish, .done, .done])
+    }
+
+    /// A frozen upload of `purpose` with `body`.
+    private static func frozen(_ purpose: UploadPurpose, body: JSONValue) -> UploadKeysPayload {
+        UploadKeysPayload(purpose: purpose, stage: .frozen(FrozenUpload(batch: IntentID.random(), body: body, output: .noOutboundOutput)))
+    }
+
+    /// What a record step's result asks for next.
+    private static func continuation(_ result: StepResult<UploadKeysStep, UploadKeysPayload>) -> UploadContinuation {
+        switch result {
+        case .next(.generate, let payload) where payload.purpose == .replenish(.asNeeded): .replenish
+        case .succeeded: .done
+        default: .other
+        }
+    }
 }
+
+/// What follows an upload's record step.
+private enum UploadContinuation: Equatable {
+    /// A replenish batch.
+    case replenish
+    /// Nothing: the intent succeeded.
+    case done
+    /// Anything else.
+    case other}
 
 /// Removes every intent: the upload the account creation queued is published by hand in these tests.
 private enum UnitIntentWipe: StoreStatement {

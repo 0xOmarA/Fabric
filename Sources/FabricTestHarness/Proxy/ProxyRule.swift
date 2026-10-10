@@ -91,6 +91,9 @@ package enum ProxyFault: Sendable, Equatable {
     /// `Content-Range`, 416 past the end, the whole body with 200 when `If-Range` no longer matches; every
     /// answer carries `Accept-Ranges: bytes` and the validators of `ranges`.
     case serveRanges(RangeServing)
+    /// Keeps the answer's status and body for `FaultProxy.recordedResponses()`: what the server handed the client,
+    /// such as the new tokens of a refresh, which the secrets audit must look for in the logs (BB-A17).
+    case record
 
     /// The wire form.
     var json: JSONValue {
@@ -122,6 +125,8 @@ package enum ProxyFault: Sendable, Equatable {
             ["kind": "drop_after_bytes", "bytes": .number(JSONNumber(count))]
         case .serveRanges(let serving):
             .object(JSONObject(members: [JSONObject.Member(key: "kind", value: "serve_ranges")] + serving.members))
+        case .record:
+            ["kind": "record"]
         }
     }
 }

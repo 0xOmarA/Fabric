@@ -32,6 +32,31 @@ struct OwnMembershipTests {
                         stateCoverage: .full(asOf: commit), memberCoverage: .complete(asOf: commit))))
     }
 
+    /// A server without `state_after` (DC 6.10) answers a new room's join with legacy `state` that is empty and a
+    /// timeline that starts at the room's create event: the block plus the replayed timeline is the whole state, so
+    /// the join is complete without a refresh, as a block carrying the create event is (D24; found by W13.1's
+    /// `spec-minimum` sweep, where such a join stayed stale with a partial member list).
+    @Test func legacyJoinWhoseTimelineStartsAtCreateIsCompleteWithoutRefresh() async throws {
+        // Arrange
+        let harness = try await RoomStateHarness.make()
+        let join = try RoomEvents.join(RoomEvents.legacy([]), timeline: try RoomEvents.baseRoom())
+
+        // Act
+        let outcome = try await harness.apply(join)
+        let presence = try await harness.meta(RoomEvents.room)
+        let commit = try await harness.commit()
+
+        // Assert
+        #expect(outcome.membership == .transition(OwnMembershipTransition(from: .unseen, to: .joined)))
+        #expect(outcome.refresh == .notNeeded)
+        #expect(
+            presence
+                == .known(
+                    RoomMeta(
+                        ownMembership: .joined, membershipEpoch: try MembershipEpoch(1), roomEpoch: try RoomEpoch(1), live: .sealed,
+                        stateCoverage: .full(asOf: commit), memberCoverage: .complete(asOf: commit))))
+    }
+
     /// A rejoin whose block has no create event seals the live end, makes the state stale since the new epoch,
     /// marks the member list not loaded, moves both epochs and asks for `sync.refreshRoomState` (DC 9.1).
     @Test func rejoinWithoutCreateSealsStaleAndAsksForRefresh() async throws {

@@ -7,12 +7,17 @@ presence did not already say, that is
 
 * the value carries no information (``null``, ``[]``, ``{}``, ``false``, ``0``), or
 * the property is bookkeeping a server may skip (``unsigned.age``, ``transaction_id``, ``prev_content``,
-  one-time-key counts, bundled aggregations).
+  bundled aggregations), or
+* it is ``device_one_time_keys_count``, whose zero counts a server may leave out (and the whole map when every
+  count is zero); a non-zero count is required, and ``device_unused_fallback_key_types`` is always required.
 
 Properties that name a continuation (``prev_batch``, ``next_batch``, ``end``) are kept while a
 continuation exists: dropping one makes history unreachable instead of testing optionality. ``end`` of
 ``/messages`` is omitted when the chunk is empty, the way a server answers at the room start. Fields the
-schema does not describe (event ``content``, extension fields) are never touched.
+schema does not describe (event ``content``, extension fields) are never touched, and neither are the entries
+of a map (``additionalProperties`` or ``patternProperties``): a key there is data, not an optional field, so
+``failures: {"dead.test": {}}`` or a user listed with no devices keeps meaning what the server said (PLAN
+W13.1's fault-matrix sweep found the profile turning an unreachable server into a server that answered).
 """
 
 from spec_schema import flatten, property_node
@@ -26,11 +31,11 @@ BOOKKEEPING = frozenset(
         "replaces_state",
         "redacted_because",
         "m.relations",
-        "device_one_time_keys_count",
-        "device_unused_fallback_key_types",
-        "one_time_key_counts",
     }
 )
+
+# Counts the spec lets a server omit only where they are zero (end-to-end encryption module, sync extensions).
+ZERO_OMISSIBLE_COUNTS = frozenset({"device_one_time_keys_count"})
 
 CONTINUATIONS = frozenset({"prev_batch", "next_batch", "end", "start", "next_token", "next_link"})
 
@@ -72,7 +77,9 @@ def _prune(index, value, node, depth=0):
                 result[key] = child
                 continue
             pruned = _prune(index, child, child_node, depth + 1)
-            if omissible(key, pruned, key in shape.required):
+            if key in ZERO_OMISSIBLE_COUNTS and isinstance(pruned, dict):
+                pruned = {name: count for name, count in pruned.items() if count != 0}
+            if key in shape.properties and omissible(key, pruned, key in shape.required):
                 continue
             result[key] = pruned
         return result

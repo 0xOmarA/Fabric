@@ -107,6 +107,8 @@ struct HostController: Sendable {
         case "paginate": return try await paginate(arguments)
         case "prune": return try await prune(arguments)
         case "evict": return try await evict(arguments)
+        case "storageSettings": return try await storageSettings(arguments)
+        case "logCanary": return try logCanary(arguments)
         default: throw .unknownCommand(request.command)
         }
     }
