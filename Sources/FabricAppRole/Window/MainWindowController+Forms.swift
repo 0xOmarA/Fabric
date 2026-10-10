@@ -10,7 +10,7 @@ extension MainWindowController {
         guard let session else {
             return
         }
-        let model = InviteModel(room: room, inviter: session.surface.admin.inviter)
+        let model = InviteModel(room: room, inviter: session.surface.admin.inviter, people: session.surface.admin.people)
         present(.invite(model), controller: FormHosting.invite(model) { [weak self] in self?.closeForm() })
     }
 

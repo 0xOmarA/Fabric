@@ -98,7 +98,7 @@ struct RegistryJournalTests {
     /// A keychain that cannot answer when the wipe deletes the sealing key (`-25244` in the agent) leaves the
     /// step at `wipingLocal` with the directory already gone; the next pass, with the keychain answering, deletes
     /// the key without taking the lease again (no store is left to own) and finishes the journal.
-    @Test func unavailableKeychainInWipeLeavesTheStepAndTheNextPassFinishes() async throws {
+    @Test func unavailableSecretStoreInWipeLeavesTheStepAndTheNextPassFinishes() async throws {
         // Arrange
         let fixture = try await JournalFixture.make()
         let journal = fixture.journal()

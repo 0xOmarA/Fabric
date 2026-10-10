@@ -1,6 +1,6 @@
 extension SyncTables {
     /// DC 3.4: receipts and the fully-read marker, account data, ignored users, decoded `m.direct`, outgoing
-    /// items and own receipts, shared-document echoes, bulk operations, fetch and lookup caches, the bootstrap
+    /// items and own receipts, the own typing states and presence choice to publish, shared-document echoes, bulk operations, fetch and lookup caches, the bootstrap
     /// plan, room health, and the compaction job's record and the rooms' last openings (DC 16).
     ///
     /// `account_data.room_nid`, `receipt.thread_root_nid` and `receipt_outbox.thread_root_nid` hold `-1` for
@@ -84,6 +84,24 @@ extension SyncTables {
           sent_key        BLOB,                   -- present iff a request for some position was acknowledged
           PRIMARY KEY (room_nid, kind, thread, thread_root_nid),
           CHECK ((thread = 3) = (thread_root_nid <> -1))
+        ) STRICT
+        """,
+        """
+        CREATE TABLE typing_outbox (
+          room_nid        INTEGER PRIMARY KEY,
+          desired         INTEGER NOT NULL,       -- OwnTyping
+          revision        INTEGER NOT NULL,       -- grows by one with every typing command of the room
+          sent_revision   INTEGER,                -- present iff a request for some revision was acknowledged
+          CHECK (revision > 0)
+        ) STRICT
+        """,
+        """
+        CREATE TABLE presence_outbox (
+          id              INTEGER PRIMARY KEY CHECK (id = 1),
+          desired         INTEGER NOT NULL,       -- OwnPresence
+          revision        INTEGER NOT NULL,       -- grows by one with every presence command
+          sent_revision   INTEGER,                -- present iff a request for some revision was acknowledged
+          CHECK (revision > 0)
         ) STRICT
         """,
         """

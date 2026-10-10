@@ -16,6 +16,20 @@ struct TuwunelConfiguration: Sendable, Equatable {
     let port: UInt16?
     /// The registration token users register with.
     let registrationToken: String
+    /// The upstream provider of a legacy SSO variant, registered before start; `nil` for every other variant.
+    let identityProvider: IdentityProviderSettings?
+
+    /// The configuration of `variant` in `directory`; a legacy SSO variant also needs its `identityProvider`.
+    init(
+        variant: InstanceVariant, directory: URL, port: UInt16?, registrationToken: String,
+        identityProvider: IdentityProviderSettings? = nil
+    ) {
+        self.variant = variant
+        self.directory = directory
+        self.port = port
+        self.registrationToken = registrationToken
+        self.identityProvider = identityProvider
+    }
 
     /// The file the configuration is written to.
     var file: URL {
@@ -144,7 +158,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
 
     /// The tables, after every scalar key.
     private func tableLines() throws(HarnessFailure) -> [String] {
-        try wellKnownLines() + identityProviderLines
+        try wellKnownLines() + (try identityProviderLines())
     }
 
     /// `[global.well_known]`, which native OAuth requires.
@@ -160,15 +174,23 @@ struct TuwunelConfiguration: Sendable, Equatable {
         }
     }
 
-    /// The upstream identity provider of a legacy SSO variant.
-    private var identityProviderLines: [String] {
+    /// The upstream identity provider of a legacy SSO variant. The brand is `appleoidc` because tuwunel's
+    /// userinfo endpoint answers only tokens of devices an upstream provider authenticated (`is_oidc_device`,
+    /// tuwunel 1.9.3), never a native account's, and for that brand the broker reads the identity from the signed
+    /// ID token instead, as it does for Apple; `name` keeps the provider shown as tuwunel.
+    private func identityProviderLines() throws(HarnessFailure) -> [String] {
         switch variant.sso {
         case .none:
-            []
+            return []
         case .upstream(let issuer):
-            [
-                "", "[[global.identity_provider]]", "brand = \"tuwunel\"", "client_id = \"fabric-test-upstream\"",
-                "client_secret = \"fabric-test-upstream-secret\"", "issuer_url = \(Self.string(issuer.absoluteString))",
+            guard let provider = identityProvider, provider.issuer == issuer else {
+                throw .invalidVariant(reason: "legacy SSO needs its client registered with the upstream before start")
+            }
+            return [
+                "", "[[global.identity_provider]]", "brand = \"appleoidc\"", "name = \"tuwunel\"",
+                "client_id = \(Self.string(provider.clientID))", "client_secret = \"fabric-test-upstream-secret\"",
+                "issuer_url = \(Self.string(issuer.absoluteString))",
+                "callback_url = \(Self.string(provider.callback.absoluteString))",
             ]
         }
     }

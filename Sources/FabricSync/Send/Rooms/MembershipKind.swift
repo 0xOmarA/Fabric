@@ -11,7 +11,8 @@ package import FabricWork
 /// The requests are effect-idempotent (backbone 4.5): repeated after a lost response they change nothing. The
 /// user's own join, leave and knock are applied to the store as soon as the server answered (Law 16, DC 9.1),
 /// with the epochs and the live-end seal a synced transition has; every change is then confirmed when the store
-/// shows it (`observation(30 s)`), else by reading the member event back (C50). Forget needs no observation.
+/// shows it (`observation(30 s)`), else by reading the member event back (C50). Forget needs no observation. A join
+/// that accepts a direct invite queues the `m.direct` edit that keeps the room direct (`AcceptedDirectInvites`).
 ///
 /// "Already in that membership" (backbone 4.5) is not a code servers send: tuwunel rejects a kick of a user who
 /// has left, an unban of one who is not banned and an invite of a banned user alike with `M_FORBIDDEN`, the code
@@ -20,7 +21,7 @@ package import FabricWork
 /// effect happened), otherwise the server's rejection stands. `interpret` therefore only sees real failures.
 ///
 /// ```swift
-/// try kinds.register(MembershipKind(device: own, sender: coordinator))
+/// try kinds.register(MembershipKind(device: own, sender: coordinator, kinds: kinds))
 /// ```
 package struct MembershipKind: IntentKind {
     /// `sync.membership`.
@@ -40,11 +41,15 @@ package struct MembershipKind: IntentKind {
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender
+    /// Queues the `m.direct` edit of an accepted direct invite.
+    private let documents: SharedDocumentImport
 
-    /// A kind sending for `device` through `sender`.
-    package init(device: OwnDevice, sender: any RequestSender) {
+    /// A kind sending for `device` through `sender`, queuing follow-up edits through `kinds` (which must hold the
+    /// shared-document edit kinds).
+    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry) {
         self.device = device
         self.sender = sender
+        documents = SharedDocumentImport(kinds: kinds)
     }
 
     /// One effect-idempotent request, observed in the store.
@@ -122,15 +127,20 @@ package struct MembershipKind: IntentKind {
         }
     }
 
-    /// Applies the user's own change at once, then waits for the store to show the change. A forget the server
-    /// accepted schedules the room's local history for deletion by the compaction job (DC 16 "Forgotten rooms"); the
-    /// user confirmed the forget where the command was submitted (backbone 5.4).
+    /// Applies the user's own change at once, then waits for the store to show the change. A join that accepts a
+    /// direct invite queues the `m.direct` edit listing the room under its inviter (DC 9.5), read before the join
+    /// deletes the invite. A forget the server accepted schedules the room's local history for deletion by the
+    /// compaction job (DC 16 "Forgotten rooms"); the user confirmed the forget where the command was submitted
+    /// (backbone 5.4).
     package func record(_ step: MembershipStep, _ response: MembershipAnswer, _ payload: MembershipCommand, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<MembershipStep, MembershipCommand>
     {
         let ingest = RoomStateIngest(account: device.user)
         switch payload.action {
-        case .join: _ = try ingest.applyOwnMembership(.joined, room: payload.room, in: &txn)
+        case .join:
+            let listing = try AcceptedDirectInvites.pendingListing(of: payload.room, account: device.user, in: txn)
+            let decision = try ingest.applyOwnMembership(.joined, room: payload.room, in: &txn)
+            try AcceptedDirectInvites.list(listing, after: decision, documents: documents, trace: TraceID.random(), in: &txn)
         case .leave: _ = try ingest.applyOwnMembership(.left, room: payload.room, in: &txn)
         case .knock: _ = try ingest.applyOwnMembership(.knocked, room: payload.room, in: &txn)
         case .forget:
@@ -172,18 +182,23 @@ package struct MembershipKind: IntentKind {
         return membership == expected.membership.wire ? .present(MembershipAnswer()) : .absent
     }
 
-    /// Observed once the store shows the membership.
+    /// Observed once the store shows the membership. The user's own membership is read from the room's row, which
+    /// `record` already wrote; it never waits for the user to be interned, which happens only when a member event
+    /// naming them is stored (a knock on a room never synced stores none).
     package func isObserved(_ step: MembershipStep, _ payload: MembershipCommand, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ObservationState
     {
         guard let expected = MembershipExpectation(payload.action, own: device.user) else {
             return .observed
         }
-        guard case .interned(let room) = try snapshot.lookup(payload.room), case .interned(let user) = try snapshot.lookup(expected.user) else {
+        guard case .interned(let room) = try snapshot.lookup(payload.room) else {
             return .notYet
         }
         if expected.user == device.user, case .known(let meta) = try RoomMetaStore.presence(of: room, in: snapshot) {
             return meta.ownMembership == expected.membership.own ? .observed : .notYet
+        }
+        guard case .interned(let user) = try snapshot.lookup(expected.user) else {
+            return .notYet
         }
         let stored = try snapshot.query(MemberMembershipQuery.ofMember, Parameters(room, user)).first?.membership
         return stored == expected.membership.stored ? .observed : .notYet

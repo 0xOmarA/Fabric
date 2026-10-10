@@ -103,7 +103,12 @@ struct InteractiveAuthProgressTests {
             DeactivateAccountOperation(erasure: .eraseContent), AdministrativeContactOperation.add(ValidatedContact(sid: "sid", clientSecret: "secret")),
             AdministrativeContactOperation.remove(medium: .email, address: "alice@example.org"),
             ProfileEditOperation.set(field: "displayname", value: "Alice"), ProfileEditOperation.remove(field: "avatar_url"),
-            AdminModerationOperation(user: try UserId("@spam:example.org"), action: .suspend(.on)),
+            AdminModerationOperation(user: try UserId("@spam:example.org"), action: .suspend(.on)), LogoutAllOperation(),
+            AdministrativeContactOperation.bind(
+                IdentityServerBinding(
+                    contact: ValidatedContact(sid: "sid", clientSecret: "secret"), identityServer: "id.example.org", identityServerToken: "token")),
+            AdministrativeContactOperation.unbind(medium: .msisdn, address: "447700900000", identityServer: .remembered),
+            AdministrativeContactOperation.unbind(medium: .email, address: "alice@example.org", identityServer: .named("id.example.org")),
         ]
 
         // Act

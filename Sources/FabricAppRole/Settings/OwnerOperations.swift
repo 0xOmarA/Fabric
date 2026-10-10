@@ -3,13 +3,16 @@ package import FabricAccount
 package import FabricAPI
 internal import FabricCore
 package import FabricStore
-package import FabricWork
+internal import FabricWork
 internal import os
 
 /// Runs one user-started intent in the account's owner to its end (EI 1.34, ES 1.8.11): the intent is inserted by the
 /// owner's writer, as the owner's command import inserts it, then followed through the account's change feed, and every
 /// time it parks for user-interactive authentication the user's answer is asked through a `UIAResponder` (the sheet)
 /// and applied to the parked intent in the owner, as the `account.provideInteractiveAuth` handler applies it.
+///
+/// It is FabricAccount's production `AccountOperationRunner`, so `AccountDeparture` runs deactivation and "Sign out
+/// everywhere" through it before entering the logout journal.
 ///
 /// The intent row exists from the insert's commit on, so a row that is gone afterwards means the intent succeeded (a
 /// succeeded row is deleted in its recording transaction); no timer is involved, every answer comes with the commit that
@@ -19,7 +22,7 @@ internal import os
 /// let end = await OwnerOperations(owner: surface.owner, readers: surface.readers, feed: surface.feed, context: uia)
 ///     .run(DeleteDevicesOperation(devices: [old]), responder: sheet)
 /// ```
-nonisolated package struct OwnerOperations: Sendable {
+nonisolated package struct OwnerOperations: AccountOperationRunner {
     /// The account's owner.
     private let owner: OwnerAccess
     /// The account's UI reader pool.
@@ -203,26 +206,4 @@ nonisolated private enum IntentReading: Sendable, Equatable {
     case ended(OperationIntentEnd)
     /// The store could not be read.
     case unreadable(StoreFailure)
-}
-
-/// How a user-started intent ended.
-nonisolated package enum OperationIntentEnd: Sendable, Equatable {
-    /// It did what it was for.
-    case succeeded
-    /// The user cancelled it (at the authentication sheet or before).
-    case cancelled
-    /// It failed for good.
-    case failed(TerminalReason)
-    /// It waits for something else than the user's authentication (a signed-out session, a restriction, repair).
-    case parked(ParkReason)
-}
-
-/// How running an operation in the owner ended.
-nonisolated package enum OwnerOperationEnd: Sendable, Equatable {
-    /// The intent ended this way.
-    case ended(OperationIntentEnd)
-    /// This process does not own the account now.
-    case notOwned
-    /// The account's store could not be read or written.
-    case storeUnreadable(StoreFailure)
 }

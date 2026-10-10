@@ -1,0 +1,80 @@
+package import FabricAPI
+package import FabricCore
+package import FabricSearch
+
+/// The server side of FabricSearch's people search for one account (DC 14.6, SEARCH-06): `POST
+/// /user_directory/search` for the directory and `GET /profile/{userId}` for the lookup that makes a typed user ID
+/// always yield that user, both through the request coordinator.
+///
+/// Profile lookups carry the coordinator's negative cache under `NegativeCacheKey.profile` (ES 1.3.5, `profile.yaml`
+/// "read with negative cache"), so a user the server does not know, or whose server keeps failing, is answered from
+/// the cache while typing instead of being requested on every keystroke; a remote user's lookup names that user's
+/// server for the per-server breakers, because the homeserver answers it over federation. Both reads fail at once
+/// while offline: the local people stay on screen and the failure is reported once (SEARCH-10), rather than the
+/// suggestions waiting for a network path.
+///
+/// ```swift
+/// let people = PeopleSearch(directory: DirectorySearch(readers: readers, damage: sink), server: ServerPeopleDirectory(account: key, user: me, sender: sender))
+/// ```
+package struct ServerPeopleDirectory: PeopleDirectorySource {
+    /// The account whose credentials the requests use.
+    private let account: AccountKey
+    /// The account's user, whose server is the homeserver.
+    private let user: UserId
+    /// The request coordinator.
+    private let sender: any RequestSender
+
+    /// The directory of `account`, whose user is `user`, read through `sender`.
+    package init(account: AccountKey, user: UserId, sender: any RequestSender) {
+        self.account = account
+        self.user = user
+        self.sender = sender
+    }
+
+    /// Up to `limit` people of the server's user directory matching `term`.
+    package func searchDirectory(_ term: UserText, limit: Int) async throws(PeopleDirectoryFailure) -> [DirectoryPerson] {
+        let request = SearchUserDirectoryRequest(searchTerm: term.revealForDisplay(), limit: Int64(clamping: limit))
+        let options = ReadOptions(base: SendOptions(priority: .userInitiated, whenOffline: .failImmediately, trace: .random()))
+        do {
+            let received = try await sender.read(SearchUserDirectory(request: request), scope: .account(account), options: options)
+            return received.value.results.map { DirectoryPerson(user: $0.userId, displayName: $0.displayName.map(UserText.init)) }
+        } catch {
+            throw Self.directoryFailure(error)
+        }
+    }
+
+    /// The profile of `user`: found with its display name, unknown to the server (`M_NOT_FOUND`), or failed.
+    package func profile(of user: UserId) async -> ProfileLookup {
+        let dependency: RemoteDependency = user.server == self.user.server ? .homeserverOnly : .remoteServer(user.server)
+        let options = ReadOptions(
+            base: SendOptions(priority: .userInitiated, dependency: dependency, whenOffline: .failImmediately, trace: .random()),
+            negativeCaching: .key(.profile(user)))
+        do {
+            let received = try await sender.read(GetUserProfile(userId: user), scope: .account(account), options: options)
+            return .found(received.value.displayname.map(UserText.init))
+        } catch {
+            return Self.lookup(error)
+        }
+    }
+
+    /// The people search failure of a directory request's failure.
+    private static func directoryFailure(_ failure: NetworkFailure) -> PeopleDirectoryFailure {
+        guard let failureClass = failure.failureClass else {
+            return .cancelled
+        }
+        return .failed(failureClass)
+    }
+
+    /// The lookup a profile request's failure means: only `M_NOT_FOUND` says the user does not exist; a refusal of
+    /// another kind (a server that limits profile lookups to users sharing a room answers `M_FORBIDDEN`) is a failed
+    /// lookup of a user who may well exist.
+    private static func lookup(_ failure: NetworkFailure) -> ProfileLookup {
+        if case .rejected(.notFound, _) = failure {
+            return .notFound
+        }
+        guard let failureClass = failure.failureClass else {
+            return .cancelled
+        }
+        return .failed(failureClass)
+    }
+}

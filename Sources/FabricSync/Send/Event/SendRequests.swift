@@ -69,11 +69,15 @@ struct SendRequests {
         }
     }
 
-    /// `POST /_matrix/media/v1/create`: a media ID reserved for the next file (backbone 4.5).
+    /// `POST /_matrix/media/v1/create`: a media ID reserved for the next file (backbone 4.5). A server that does
+    /// not recognise `create` (`M_UNRECOGNIZED`, or 404/405 without a Matrix body) gets `POST /upload` instead
+    /// (ES 1.3.8), so its answer switches the files to direct uploads rather than failing the send.
     private func createMedia(trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         do {
             let received = try await context.sender.send(CreateContent(), scope: context.device.scope, options: SendOptions(trace: trace))
             return .created(received.value.contentUri)
+        } catch .rejected(.unrecognized, status: _) {
+            return .createUnrecognized
         } catch {
             throw RemoteFailure(error)
         }
@@ -81,12 +85,11 @@ struct SendRequests {
 
     /// Uploads the thumbnail; a definitive refusal sends the message without it (C91).
     private func uploadThumbnail(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
-        guard case .files(let uploads) = payload.media, case .file(let thumbnail) = uploads.thumbnail, case .created(let uri) = thumbnail.state
-        else {
+        guard case .files(let uploads) = payload.media, case .file(let thumbnail) = uploads.thumbnail else {
             throw .classified(.localFault)
         }
         do {
-            return .uploaded(try await upload(thumbnail.staged, to: uri, mode: uploads.mode, part: .thumbnail, payload: payload, trace: trace))
+            return .uploaded(try await upload(thumbnail, mode: uploads.mode, part: .thumbnail, payload: payload, trace: trace))
         } catch .rejected, .classified(.permanent) {
             return .thumbnailSkipped
         }
@@ -94,17 +97,19 @@ struct SendRequests {
 
     /// Uploads the file.
     private func uploadFile(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
-        guard case .files(let uploads) = payload.media, case .created(let uri) = uploads.file.state else {
+        guard case .files(let uploads) = payload.media else {
             throw .classified(.localFault)
         }
-        return .uploaded(try await upload(uploads.file.staged, to: uri, mode: uploads.mode, part: .original, payload: payload, trace: trace))
+        return .uploaded(try await upload(uploads.file, mode: uploads.mode, part: .original, payload: payload, trace: trace))
     }
 
-    /// `PUT /_matrix/media/v3/upload/{server}/{mediaId}` of one staged file with a known `Content-Length`: the
+    /// One staged file with a known `Content-Length`: `PUT /_matrix/media/v3/upload/{server}/{mediaId}` to its
+    /// created media ID, or `POST /_matrix/media/v3/upload` when the server does not recognise `create`; the
     /// ciphertext as-is, or its decryption in a 0600 temporary file deleted when this step ends (DC 12.5).
     private func upload(
-        _ staged: StagedUpload, to uri: MxcUri, mode: UploadMode, part: TransferPart, payload: SendRoomEventPayload, trace: TraceID
+        _ upload: FileUpload, mode: UploadMode, part: TransferPart, payload: SendRoomEventPayload, trace: TraceID
     ) async throws(RemoteFailure) -> MxcUri {
+        let staged = upload.staged
         let plaintext: PlaintextUpload?
         let file: StagedFile
         switch mode {
@@ -119,10 +124,13 @@ struct SendRequests {
             throw .classified(.localFault)
         }
         defer { plaintext?.remove() }
-        let request = UploadRequest(
-            scope: context.device.scope,
-            operation: .toCreated(UploadContentToMXC(serverName: uri.server, mediaId: uri.mediaId, file: file)),
-            options: SendOptions(trace: trace))
+        let operation: UploadOperation
+        switch upload.state {
+        case .created(let uri): operation = .toCreated(UploadContentToMXC(serverName: uri.server, mediaId: uri.mediaId, file: file))
+        case .direct: operation = .direct(UploadContent(file: file))
+        case .pending, .uploaded: throw .classified(.localFault)
+        }
+        let request = UploadRequest(scope: context.device.scope, operation: operation, options: SendOptions(trace: trace))
         do {
             return try await context.transfers.upload(request, progress: TransferID(owner: payload.transaction.rawValue, part: part)).uri
         } catch {

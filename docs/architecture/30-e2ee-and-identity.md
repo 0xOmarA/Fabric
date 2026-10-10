@@ -1135,7 +1135,7 @@ errors per stage.
 | Legacy SSO | `GET /login/sso/redirect[/{idpId}]` through `WebAuthenticator` with the bundle-identifier callback `<bundle id>:/sso/callback` (the one scheme of OAuth and SSO, ES 1.4.3), then `POST /login` with `m.login.token`. | One exchange per callback; duplicate callbacks ignored. |
 | OAuth 2.0 | `GET /auth_metadata` (persisted with the session for offline refresh, C58); dynamic client registration with `response_types: ["code"]`, `grant_types: ["authorization_code", "refresh_token"]` and the custom-scheme redirect; authorisation code with PKCE S256, `state` single use, `response_mode=query`; scope `urn:matrix:client:api:* urn:matrix:client:device:<fresh 10-char ID>`; token exchange; `GET /account/whoami` for the user ID. The device authorisation grant is used when no browser session can be presented. `prompt=create` for sign-up. | No `openid` scope and no local-clock token validation (auth report A6); typed `OAuthFailure` per stage. |
 | Registration (legacy) | `POST /register` UIA flows: `m.login.registration_token` (with `GET .../validity`), `m.login.terms`, `m.login.email.identity` (`/register/email/requestToken`), `m.login.dummy`, unknown stages through the fallback page; `GET /register/available`. | Each stage is a `UIAStage` case; unknown stages use fallback, never a dead end. |
-| QR and login tokens | `POST /login/get_token` (UIA) to sign in another device; `m.login.token` accepted on this device. | Capability `m.get_login_token` gates the UI. |
+| QR and login tokens | `POST /login/get_token` (UIA) to sign in another device; `m.login.token` accepted on this device. | Capability `m.get_login_token` gates the UI, which is not built yet (ES 4.1 `login_token.yaml`); the executor is. |
 
 The UIA engine is one resumable state machine used by login, registration,
 cross-signing reset, device deletion, password change and deactivation.
@@ -2575,7 +2575,7 @@ Intent kinds (backbone 4.7), with profile, lane and verification:
 | `e2ee.readBackupVersion` | mustSucceed | independent | response |
 | `e2ee.backupFetch` | userVisible | independent | response |
 | `e2ee.shareHistory` | userVisible | independent | response |
-| `account.deleteDevices`, `account.changePassword`, `account.deactivate`, `account.renameDevice`, `account.administrativeContact` | userVisible | `.serial(.accountSecurity)` (userInteractive) | response; deletions read back with `GET /devices` |
+| `account.deleteDevices`, `account.changePassword`, `account.deactivate`, `account.logoutAll`, `account.renameDevice`, `account.administrativeContact` | userVisible | `.serial(.accountSecurity)` (userInteractive) | response; deletions read back with `GET /devices` |
 
 Only `.serial(.accountSecurity)` holds kinds with `userParking == .mayPark`;
 every lane that outbound crypto or the gate waits on is `automatic`, and lint
@@ -2597,7 +2597,31 @@ Commands (backbone 10.4, added): `startVerification`, `acceptVerification`,
 `importKeys`, `retryKeyShare`, `retrySecretTransfer`,
 `provideInteractiveAuth(intent, authData)`, `refreshCredentials`,
 `signOut`, `removeRetiredSessionData`, `deleteDevices`, `renameDevice`,
-`changePassword`, `deactivateAccount`.
+`changePassword`, `deactivateAccount`, `logoutAll`.
+
+Account departure (CR-W5-7). `account.deactivate` and `account.logoutAll`
+end this device's session on the server, so the settings flow runs them
+through `AccountDeparture` (FabricAccount): the confirmation dialog builds one
+`DestructiveConsent` for the account, the departure refuses a consent for any
+other subject before anything is sent, runs the operation as its intent in
+the owner (FabricAppRole's `OwnerOperations` is the `AccountOperationRunner`,
+UIA through the sheet), and only when the intent succeeded enters the logout
+journal (1.11) with that consent. A failed, cancelled or otherwise parked
+operation changes nothing local. After the success the token is dead, so the
+coordinator may already have retired the store; the journal accepts a retired
+account and its server logout finds the token ended (a 401 completes the
+step). `administrative_contact.yaml`'s binding and unbinding are
+`account.administrativeContact` actions too (`bind`, `unbind`).
+
+Reads and token requests (no intents, CR-W5-7): `AccountReads` reads one
+device (`GET /devices/{deviceId}`), the account's contacts
+(`GET /account/3pid`), and for a server administrator a user's whois, lock
+and suspension state (`admin.yaml`); `ValidationTokens` sends the
+non-idempotent validation-token requests (`requestTokenTo3PIDEmail`,
+`requestTokenTo3PIDMSISDN`, which return the `ValidatedContact` an add
+carries, and the "Forgot password" `requestTokenToResetPasswordEmail`,
+`requestTokenToResetPasswordMSISDN`, without a token), each with a fresh
+client secret and `send_attempt` 1.
 
 Projections: none. Decryption results and the undecryptable index are
 primary data (backbone 2.3); trust, authenticity, UTD reasons shown to users
@@ -2727,7 +2751,7 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | C69 | Unverified-device policy drops sends | Policy outcome stored on the queued send; `blocked` parks in order with named users; followers wait (1.18). | Element X evaluated policy as an error inside the send path and lost the first of two messages (element-x-ios#3473). | `blockedSendsQueueInOrderAndDeliverAfterAcknowledge` (IT; driver changes a verified nio identity; two sends 5 ms apart) |
 | C70 | Security properties of verification and key acceptance | Keys fixed at start from stored server data; exact key-ID set; unverified own devices cannot verify; secrets only to own cross-signed devices after requests; forwards and bundles only from allowed senders (1.22, 1.24, 1.30). | Element's rules were implicit and spread over paths (element-web#25720). | `sasWithMismatchedKeyIdCancelsKeyMismatch`, `sasWithKeyDifferentFromPublishedCancels`, `freshUnverifiedDevicesCannotVerifyEachOther`, `secretsNeverSentToUncrossSignedOwnDevice` (IT; vodozemac SAS driver) |
 | C71 | Secret storage and backup configuration drift | One aggregate, one verdict function, one repair per verdict, recomputed after repair; writer invariants (1.26); copies under non-default keys are a verdict of their own; Fabric's own reset never leaves its secrets under a non-default key for longer than steps 7 to 9 of 1.28, removes the superseded copies at step 11 and carries the backup forward without a restore at step 12; `resetBackup` keeps the old key in secret storage until the new version holds every key (1.27). | Element's detector and repair were computed differently and drifted (element-web#29164), and its reset wrote secrets long before switching keys. | `eachInconsistentConfigurationReportsVerdictAndRepairs` (IT; driver creates each configuration on tuwunel; Python checker confirms consistency), `resetIdentityCarriesBackupForwardWithoutRestore` (IT; 1,000 server keys, 10 local: after the reset the 4S backup key under N opens the unchanged version, which carries the new master's signature; no restore job ran and no version was created or deleted), `resetBackupKeepsOldKeyInSecretStorageUntilNewVersionHoldsEveryKey` (IT; restore and upload each held 10 minutes, checker reads 4S and both versions throughout: at every instant the 4S backup key under the default key opens a version holding all 1,000 keys; R3-NOTIFICATIONS-06) |
-| C72 | Backup work freezes large accounts | O(1) version change; chunked upload, restore, import, export off the writer and off main (1.27, 1.31). | Element rewrote every row in one transaction behind a global save lock (element-web#26892). | `backupVersionChangeIsConstantTime` (bench, 400,000 sessions), `uploadDoesNotDelaySends`, `importOf300MBStaysUnderMemoryCeiling`, `killAtHalfUploadResumesWithoutReupload` (IT; proxy counts uploads) |
+| C72 | Backup work freezes large accounts | O(1) version change; chunked upload, restore, import, export off the writer and off main (1.27, 1.31). | Element rewrote every row in one transaction behind a global save lock (element-web#26892). | `backupVersionChangeIsConstantTime` (bench, 400,000 sessions), `uploadDoesNotDelaySends`, `importOf300MBStaysUnderMemoryCeiling` (long), `scaledImportMergesEverySessionInTransactionsOfAtMost500` (IT; at most 500 sessions per transaction), `killAtHalfUploadResumesWithoutReupload` (IT; proxy counts uploads) |
 | C73 | Backups created, replaced or deleted unexpectedly | Versions created only by user operations with read, create, read-back, yield-to-winner; `M_WRONG_ROOM_KEYS_VERSION` re-reads; replacement only after full restore or consent with a count, and the old key stays in secret storage until the new version holds every key; an identity reset carries the backup forward instead of replacing it (1.27, 1.28). | Element's login path created versions (element-web#26814). There is no such path here. | `simultaneousBackupEnableYieldsOneVersion`, `freshLoginVerifiedByRecoveryKeyCreatesNoVersion`, `wrongRoomKeysVersionNeverCreates`, `resetWithServerOnlyKeysRestoresFirstOrNamesCount` (IT; two Fabric devices, proxy; the reset is `resetBackup`, since `resetIdentity` no longer replaces the backup) |
 | C74 | Decryption storms | Persisted decrypted payloads; to-device and keys before room decryption; concurrent pre-decryption; session-indexed re-decryption, no scans (1.20). | Element re-decrypted history at every launch (element-web#13266). | `coldStartPerformsZeroDecryptions`, `backupImportDecryptsOnlyAffectedSessions` (bench, IT) |
 | C95, C96 (decryption side) | Encrypted search misses events whose keys arrived late | Late keys mark `decryption`; DC's search marks consume it; one store, one key (1.20). | Element's separate index skipped UTDs and never revisited them. | `lateKeyMakesEventsSearchable` (IT; with DC) |
@@ -2793,12 +2817,12 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 |------|-----------|-----------|
 | `keys.yaml` | `uploadKeys`, `queryKeys`, `claimKeys`, `getKeysChanges` | EI: `KeyMaintenance` (1.13), `DeviceTracker` (1.14, `getKeysChanges` narrows the dirty set when DC re-syncs from an older stored token instead of marking every user), `OlmSessionManager` (1.15) |
 | `cross_signing.yaml` | `uploadCrossSigningKeys`, `uploadCrossSigningSignatures` | EI: `IdentityOperations` (1.28), `VerificationMachine` (1.24) |
-| `key_backup.yaml` | `postRoomKeysVersion`, `getRoomKeysVersionCurrent`, `getRoomKeysVersion`, `putRoomKeysVersion`, `deleteRoomKeysVersion`, `putRoomKeyBySessionId`, `getRoomKeyBySessionId`, `deleteRoomKeyBySessionId`, `putRoomKeysByRoomId`, `getRoomKeysByRoomId`, `deleteRoomKeysByRoomId`, `putRoomKeys`, `getRoomKeys`, `deleteRoomKeys` | EI: `KeyBackup` (1.27). Single-session and per-room GET for fetch and restore; bulk `putRoomKeys` for upload; the per-session and per-room PUT and DELETE variants are used by the repair of `backupKeyMismatchesBackupVersion` and by tests. |
+| `key_backup.yaml` | `postRoomKeysVersion`, `getRoomKeysVersionCurrent`, `getRoomKeysVersion`, `putRoomKeysVersion`, `deleteRoomKeysVersion`, `putRoomKeyBySessionId`, `getRoomKeyBySessionId`, `deleteRoomKeyBySessionId`, `putRoomKeysByRoomId`, `getRoomKeysByRoomId`, `deleteRoomKeysByRoomId`, `putRoomKeys`, `getRoomKeys`, `deleteRoomKeys` | EI: `KeyBackup` (1.27). Single-session and per-room GET for fetch and restore; bulk `putRoomKeys` for upload; `getRoomKeysVersionCurrent` for version reads and the version create, update and delete for the identity operations (1.28). No production path sends `getRoomKeysVersion`, `getRoomKeys` or the per-session, per-room and bulk DELETE and per-session and per-room PUT variants (the repairs of `backupKeyMismatchesBackupVersion` are adopting the key or `resetBackup`, which deletes whole versions): their typed endpoints are exercised against tuwunel by `keyBackupBehavesAgainstTuwunel` (ES 4.1). |
 | `to_device.yaml` | `sendToDevice` | EI: `e2ee.sendToDevice` (1.15) |
 | `device_management.yaml` | `getDevices`, `getDevice`, `updateDevice`, `deleteDevice`, `deleteDevices` | EI: `AccountManagement` (UIA for deletion) |
 | `login.yaml` | `getLoginFlows`, `login` | EI: `LoginFlows` (password, `m.login.token`, soft-logout re-login) |
 | `login_token.yaml` | `generateLoginToken` | EI: `LoginFlows` (UIA, gated by `m.get_login_token`) |
-| `logout.yaml` | `logout`, `logout_all` | EI: logout journal (1.11); `logout_all` offered in account settings with consent |
+| `logout.yaml` | `logout`, `logout_all` | EI: logout journal (1.11); `logout_all` offered in account settings with consent (`account.logoutAll` through `AccountDeparture`, 1.34) |
 | `refresh.yaml` | `refresh` | EI: `TokenRefresher` (1.10) |
 | `registration.yaml` | `register`, `requestTokenToRegisterEmail`, `requestTokenToRegisterMSISDN`, `checkUsernameAvailability` | EI: `LoginFlows` registration (MSISDN typed as unsupported by the server when it answers so) |
 | `registration_tokens.yaml` | `registrationTokenValidity` | EI: `LoginFlows` |
@@ -2806,7 +2830,7 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `oauth_server_metadata.yaml` | `getAuthMetadata` | EI: `LoginFlows` OAuth (persisted) |
 | `sso_login_redirect.yaml` | `redirectToSSO`, `redirectToIdP` | EI: `LoginFlows` legacy SSO via `WebAuthenticator` |
 | `wellknown.yaml`, `versions.yaml` | `getWellknown`, `getVersions` | EI: discovery at login. Runtime capability refresh is ES's. |
-| `account_deactivation.yaml` | `deactivateAccount` | EI: `AccountManagement`; followed by the logout journal |
+| `account_deactivation.yaml` | `deactivateAccount` | EI: `AccountManagement`; followed by the logout journal (`AccountDeparture`, 1.34) |
 | `password_management.yaml` | `changePassword`, `requestTokenToResetPasswordEmail`, `requestTokenToResetPasswordMSISDN` | EI: `AccountManagement` (UIA); `logout_devices` false by default |
 | `administrative_contact.yaml` | `getAccount3PIDs`, `post3PIDs` (deprecated, not called), `add3PID`, `bind3PID`, `delete3pidFromAccount`, `unbind3pidFromAccount`, `requestTokenTo3PIDEmail`, `requestTokenTo3PIDMSISDN` | EI: `AccountManagement` (UIA where required) |
 | `capabilities.yaml` | `getCapabilities` | uses (ES): `m.change_password`, `m.3pid_changes`, `m.get_login_token`, `m.account_moderation` gate EI's account actions |

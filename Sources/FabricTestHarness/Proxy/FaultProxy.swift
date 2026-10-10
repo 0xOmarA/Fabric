@@ -5,9 +5,10 @@ package import Foundation
 ///
 /// The proxy is `Tests/Peers/proxy/fault_proxy.py` (aiohttp) controlled over JSON lines. Fabric talks to
 /// `url`, the proxy forwards to the server and applies the rules and profiles set here. Rules delay (including
-/// the first byte of an answer), swallow, drop after forwarding, replace, throttle, duplicate, hold, rewrite
-/// and truncate; profiles make the whole server lazy, hostile, skewed or minimal. Counters tell what the
-/// client did, per path and per token.
+/// the first byte of an answer), swallow, drop after forwarding, replace, throttle, duplicate, hold, rewrite,
+/// truncate and route a path to another address; profiles make the whole server lazy, hostile, skewed or
+/// minimal. Answers pass through as they came, redirects included, so a browser behind the proxy follows them
+/// itself and keeps their cookies. Counters tell what the client did, per path and per token.
 ///
 /// Waits can run on a `ProxyClock.virtual` clock that only moves when the test calls `advanceClock`, so a test
 /// can show that an answer is withheld for 90 seconds in a fraction of a second.
