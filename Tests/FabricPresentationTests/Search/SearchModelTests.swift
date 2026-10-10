@@ -22,7 +22,7 @@ struct SearchModelTests {
             TestMessage("$review", in: room, body: "budget review notes", at: 1_700_000_200_000),
         ])
         let gate = GatedSearch(SearchSession(readers: store.readers, damage: IgnoredDamage()), holding: 1)
-        let search = SearchModel(session: gate)
+        let search = SearchModel(session: gate, server: .localOnly)
         search.query("budget", scope: .account)
         await gate.untilHeld()
 

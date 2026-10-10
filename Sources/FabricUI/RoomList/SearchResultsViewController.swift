@@ -10,6 +10,10 @@ internal import SwiftUI
 /// each room's coverage labelled beside its results, and a state line while searching, when nothing matched or when
 /// the query failed. Opening a result opens an event-focused timeline through navigation.
 ///
+/// When a searched room's older history is not stored here, a button under the results asks the server for older
+/// messages (DC 14.9, `SearchModel.searchServer()`); a result only the server returned is labelled as such, and a
+/// failed server page shows once on the state line while the button tries again.
+///
 /// Only the newest query's results ever reach the table: `SearchModel` discards answers for older sequence numbers,
 /// and the controller re-reads the model at each frame.
 ///
@@ -33,12 +37,16 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     package let table = RoomListTableView(identifier: "search")
     /// The state line.
     private let status = RowTextView()
+    /// "Search older messages on the server".
+    package let serverButton = NSButton(title: L10n.searchOnServer(), target: nil, action: nil)
     /// The search shown.
     private var model: SearchModel?
     /// The results the table shows.
     package private(set) var displayed: [SearchResultRow] = []
     /// The state line's text, if any.
     package private(set) var statusText: String?
+    /// How the server button shows.
+    package private(set) var serverOffer = ServerSearchOffer.hidden
     /// Whether a frame is asked for.
     private var frameRequest = ControllerFrameRequest.idle
 
@@ -63,18 +71,29 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         table.dataSource = self
         table.delegate = self
         table.setAccessibilityLabel(L10n.searchResultsLabel())
+        serverButton.target = self
+        serverButton.action = #selector(searchServer(_:))
+        serverButton.isHidden = true
         let container = NSView()
         container.addSubview(status)
         container.addSubview(scrollView)
+        container.addSubview(serverButton)
         view = container
     }
 
-    /// Frames the state line and the results.
+    /// Frames the state line, the results and the server button.
     package override func viewDidLayout() {
         super.viewDidLayout()
         let height: CGFloat = statusText == nil ? 0 : 22
+        let button: CGFloat = serverButton.isHidden ? 0 : 36
         status.frame = NSRect(x: 0, y: view.bounds.height - height, width: view.bounds.width, height: height)
-        scrollView.frame = NSRect(x: 0, y: 0, width: view.bounds.width, height: view.bounds.height - height)
+        serverButton.frame = NSRect(x: 8, y: 4, width: max(view.bounds.width - 16, 0), height: button == 0 ? 0 : 28)
+        scrollView.frame = NSRect(x: 0, y: button, width: view.bounds.width, height: max(view.bounds.height - height - button, 0))
+    }
+
+    /// The server button's action.
+    @objc private func searchServer(_ sender: NSButton) {
+        model?.searchServer()
     }
 
     /// Shows `model`'s results.
@@ -98,6 +117,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         }
         let rows = Self.rows(of: state)
         showStatus(Self.status(of: state))
+        showServerOffer(Self.serverOffer(of: state))
         guard rows != displayed else {
             return
         }
@@ -111,7 +131,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
             return []
         }
         return results.hits.map { hit in
-            SearchResultRow(hit: hit, coverage: results.coverage[hit.room].map(CoverageLabel.init) ?? .complete)
+            SearchResultRow(hit: hit, coverage: results.coverage[hit.room].map(CoverageLabel.init) ?? .complete, source: results.source(of: hit))
         }
     }
 
@@ -120,10 +140,40 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         switch state {
         case .idle: nil
         case .searching: L10n.searchSearching()
+        case .results(let results) where results.server == .searching: L10n.searchSearching()
+        case .results(let results) where Self.serverFailed(results.server): L10n.searchServerFailed()
         case .results(let results) where results.hits.isEmpty: L10n.searchNoResults()
         case .results: nil
         case .failed: L10n.searchFailed()
         }
+    }
+
+    /// Whether the server search's last page failed.
+    private static func serverFailed(_ progress: ServerSearchProgress) -> Bool {
+        if case .failed = progress { true } else { false }
+    }
+
+    /// How the server button shows for a state.
+    private static func serverOffer(of state: SearchState) -> ServerSearchOffer {
+        guard case .results(let results) = state else {
+            return .hidden
+        }
+        switch results.server {
+        case .notOffered, .finished: return .hidden
+        case .offered, .more, .failed: return .enabled
+        case .searching: return .disabled
+        }
+    }
+
+    /// Shows or hides the server button.
+    private func showServerOffer(_ offer: ServerSearchOffer) {
+        guard offer != serverOffer else {
+            return
+        }
+        serverOffer = offer
+        serverButton.isHidden = offer == .hidden
+        serverButton.isEnabled = offer == .enabled
+        view.needsLayout = true
     }
 
     /// Shows the state line.
@@ -188,6 +238,24 @@ nonisolated package struct SearchResultRow: Equatable {
     package let hit: SearchHit
     /// Its room's coverage.
     package let coverage: CoverageLabel
+    /// Where it was found (SEARCH-08).
+    package let source: SearchResultSource
+
+    /// The secondary line: the source label of a result only the server returned, then the room's coverage.
+    package var detail: String {
+        let label = source == .server ? L10n.searchFromServer() : ""
+        return [label, coverage.text].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+/// How the button that searches the server shows.
+nonisolated package enum ServerSearchOffer: Sendable, Equatable {
+    /// Nothing to search on the server.
+    case hidden
+    /// Shown and available.
+    case enabled
+    /// Shown while a page is on its way.
+    case disabled
 }
 
 /// What a result's coverage label says (backbone 5.5 "Search coverage").
@@ -219,7 +287,7 @@ nonisolated package enum CoverageLabel: Sendable, Equatable {
     }
 }
 
-/// One result row: the text and the coverage label, read together by VoiceOver.
+/// One result row: the text with its source and coverage labels, read together by VoiceOver.
 final class SearchResultRowView: NSTableRowView {
     /// The reuse identifier.
     static let reuseIdentifier = NSUserInterfaceItemIdentifier("search.row")
@@ -263,16 +331,16 @@ final class SearchResultRowView: NSTableRowView {
         texts.frame = bounds
         texts.show([
             RowLine(text: result.hit.text.revealForDisplay(), frame: NSRect(x: 12, y: 5, width: max(bounds.width - 24, 0), height: 18), style: .summary),
-            RowLine(text: result.coverage.text, frame: NSRect(x: 12, y: 24, width: max(bounds.width - 24, 0), height: 16), style: .secondary),
+            RowLine(text: result.detail, frame: NSRect(x: 12, y: 24, width: max(bounds.width - 24, 0), height: 16), style: .secondary),
         ])
     }
 
-    /// The text and the coverage.
+    /// The text, the source and the coverage.
     override func accessibilityLabel() -> String? {
         guard let result else {
             return nil
         }
         let text = result.hit.text.revealForDisplay()
-        return result.coverage.text.isEmpty ? text : "\(text), \(result.coverage.text)"
+        return result.detail.isEmpty ? text : "\(text), \(result.detail)"
     }
 }

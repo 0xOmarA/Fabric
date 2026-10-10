@@ -3141,6 +3141,19 @@ and indexed inline, so opening a result needs no further request and the
 next local query finds them. Errors are shown inline once per query without
 URLs or tokens; pagination stops on error until retried (SEARCH-10).
 
+FabricSearch sits below FabricAPI, so the account runtime implements the
+request (`AccountServerSearch`, FabricRuntime, one per lease) and FabricSync
+merges each page (`ServerSearchIslands`): every result with its context is
+merged at `MergeSite.island(focus:)` (folded where it overlaps stored events or
+another result's context), all of one page in one `.pagination(trace, .focus)`
+commit; a result naming a room the request did not filter on is left out. The
+filter's `limit` is 9 results (`ServerSearchRequest.resultLimit`, the inline
+budget of 64 documents divided by the 7 events of a result and its context),
+so every event a page stores is indexed by the commit that stores it. The
+search view labels each server result against the local hits shown when the
+page arrived (`.both` or `.server`), then runs the local query again, which now
+lists the results with their text (CR-W6-9).
+
 ---
 
 ## 15. Identity and store as one unit (DC side)

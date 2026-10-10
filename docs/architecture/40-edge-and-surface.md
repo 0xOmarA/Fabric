@@ -2720,7 +2720,9 @@ toggle). Verification sheets (SAS emoji with the generated localised table, QR
 display and scan via camera) and recovery setup are SwiftUI forms over EI's
 models. Search UI: one field, local results first with coverage labels (DC's
 coverage per room), server results for unencrypted history merged by event ID
-and labelled; queries carry sequence numbers and only current results apply;
+and labelled (a "Search Older Messages on the Server" button under the results
+while a searched room's stored history does not reach its start; each press
+asks for one page, CR-W6-9); queries carry sequence numbers and only current results apply;
 opening a result opens an event-focused timeline (DC) (SEARCH-05/08/09). The UI
 offers no relevance order: results are newest message first (DC 14.5, where
 `bm25()` carries no information, D23).
