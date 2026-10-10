@@ -6,7 +6,8 @@ import Testing
 /// The poster's working set over a large backlog (PN 1.8.3; backbone 9.1; BB-A22): a pass reads `L` a page at a time
 /// against the delivered list it read first and keeps decisions, not a header per live row, and the sightings key
 /// each pending first present by its numbers. Measured in an exit-test child, because the other suites of the target
-/// share this process; serialized so only one child runs at a time.
+/// share this process; serialized so only one child runs at a time. The child's workload is one scenario, audited
+/// (BB-A9, `ScenarioAudit`) before its scratch folder goes, since a suite trait does not reach an exit-test child.
 @Suite(.serialized, .scratchDirectory)
 struct ReconcilerFootprintTests {
     /// 24,000 first presents in 60 rooms are posted by back-to-back passes of 64 adds over a shared center's journal
@@ -23,7 +24,9 @@ struct ReconcilerFootprintTests {
 
         // Act
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) {
-            let report = try await withScratchDirectory(named: "backlog") { folder in try await BacklogWorkload.run(folder: folder) }
+            let report = try await withScratchDirectory(named: "backlog") { folder in
+                try await ScenarioAudit.scope { try await BacklogWorkload.run(folder: folder) }
+            }
             print(BacklogWorkload.reportMarker + String(decoding: try JSONEncoder().encode(report), as: UTF8.self))
         }
         let output = String(decoding: result?.standardOutputContent ?? [], as: UTF8.self)

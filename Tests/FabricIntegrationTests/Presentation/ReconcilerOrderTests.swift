@@ -10,7 +10,7 @@ import Testing
 /// it posted, adds each revision once, recovers inherited rows from the delivered list, adds stale first presents
 /// quietly, and learns dismissals instead of re-adding (PN 1.8.3, 1.8.4; R1-IC-04, R3-NOTIFICATIONS-04,
 /// R3-NOTIFICATIONS-05).
-@Suite(.scratchDirectory)
+@Suite(.scratchDirectory, .scenarioAudit)
 struct ReconcilerOrderTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")

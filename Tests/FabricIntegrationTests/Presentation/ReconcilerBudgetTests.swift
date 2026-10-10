@@ -10,7 +10,7 @@ import Testing
 ///
 /// Wall-clock budgets, so they run in the bench suite (`scripts/test.sh bench`, release, alone); the counts behind
 /// them (one add per row, one record commit per pass) are asserted in `ReconcilerOrderTests`.
-@Suite(.serialized, .scratchDirectory)
+@Suite(.serialized, .scratchDirectory, .scenarioAudit)
 struct ReconcilerBudgetTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")

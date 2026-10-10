@@ -8,7 +8,7 @@ import Testing
 
 /// PN 1.2.4's App Nap rule for the poster: each reconciler pass runs under one activity assertion, begun before the
 /// pass lists the delivered notifications and ended after it recorded its adds, so the agent is not napped inside it.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory, .scenarioAudit, .timeLimit(.minutes(1)))
 struct ReconcilerActivityTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")

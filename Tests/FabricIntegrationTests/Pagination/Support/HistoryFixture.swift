@@ -87,6 +87,7 @@ struct HistoryFixture: Sendable {
         let me = net.alice.userID
         let projections = Self.projections(for: me)
         let feed = ChangeFeed()
+        ScenarioAudit.register(store: store, sealing: keys, projections: projections)
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: feed)
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
         let settlement = FetchedEventSettlement(account: me, payloads: NoStoredPayloads())

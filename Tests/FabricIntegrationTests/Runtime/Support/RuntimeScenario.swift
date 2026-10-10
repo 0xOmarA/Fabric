@@ -48,8 +48,16 @@ final class RuntimeScenario: Sendable {
     /// The runtime's environment.
     let environment: RuntimeEnvironment
 
-    /// Runs `body` against a fresh server, proxy and environment on `time`, and tears everything down.
+    /// Runs `body` against a fresh server, proxy and environment on `time`, and tears everything down; the body is
+    /// one scenario, so the store of every account it signs in is audited when it ends (BB-A9, `ScenarioAudit`).
     static func with<Result: Sendable>(time: ScenarioTime, _ body: @Sendable (RuntimeScenario) async throws -> Result) async throws -> Result {
+        try await ScenarioAudit.scope {
+            try await run(time: time, body)
+        }
+    }
+
+    /// Starts the server, proxy and environment, runs `body` and tears everything down.
+    private static func run<Result: Sendable>(time: ScenarioTime, _ body: @Sendable (RuntimeScenario) async throws -> Result) async throws -> Result {
         let instance = try await TuwunelInstance.start(InstanceVariant(suite: "runtime"))
         let proxy: FaultProxy
         do {
@@ -113,6 +121,8 @@ final class RuntimeScenario: Sendable {
         else {
             throw RuntimeScenarioError.registry
         }
+        let context = AccountContext(account: active, role: environment.role, environment: environment)
+        ScenarioAudit.register(store: context.store, sealing: context.sealing, projections: try AccountComposition(context: context).projections)
         return RuntimeDevice(user: user, account: active)
     }
 

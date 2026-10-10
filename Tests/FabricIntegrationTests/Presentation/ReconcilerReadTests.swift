@@ -9,7 +9,7 @@ import Testing
 /// planned adds alone, each only at the revision the live read saw. A pass over hundreds of pending rows opens at
 /// most `ReconcilerPlan.addLimit` payloads, and a decision committed between the two reads leaves its row to the
 /// next pass.
-@Suite(.scratchDirectory)
+@Suite(.scratchDirectory, .scenarioAudit)
 struct ReconcilerReadTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")

@@ -27,10 +27,12 @@ struct LocalSearchStore {
         let modules = try AccountSchema.dataCoreModuleSet()
         _ = try AccountStoreFile.create(location, modules: modules, creator: .app)
         let keys = LocalSearchKeys()
-        let registry = try ProjectionRegistry([
+        let projections: [any Projection] = [
             RelationsIndex(ownUser: owner, plaintext: NoDecryptedPayloads()),
             SearchIndex(ownUser: owner, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(receiveLimit)),
-        ])
+        ]
+        let registry = try ProjectionRegistry(projections)
+        ScenarioAudit.register(store: location, sealing: keys, projections: projections)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(location, as: .app, wait: .immediate)
         return LocalSearchStore(
             writer: try FencedWriter(store: location, lease: lease, registry: registry, sealing: keys, feed: ChangeFeed()),

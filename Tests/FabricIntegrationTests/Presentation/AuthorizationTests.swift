@@ -9,7 +9,7 @@ import Testing
 /// `notDetermined`, `denied` and `alertsOff` a never-added row is rejected once it has waited 120 s of awake time
 /// (at once when inherited) while removals continue; a grant releases only decisions made since; and the monitor
 /// requests the permission by its role's rule (R2-NOTIFICATIONS-09, R3-NOTIFICATIONS-04).
-@Suite(.scratchDirectory)
+@Suite(.scratchDirectory, .scenarioAudit)
 struct AuthorizationTests {
     /// The other member.
     static let bob = try! UserId("@bob:example.org")

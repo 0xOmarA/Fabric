@@ -12,7 +12,7 @@ import Testing
 /// passed before it took over as soon as its first response is known, and a self-verification still waiting for
 /// secrets ends `verifiedWithoutSecrets` (C68). Time is a test clock under both the homeserver clock and the
 /// timer. Weaker oracle: Fabric's own store; no counterpart takes part in a timeout.
-@Suite(.scratchDirectory)
+@Suite(.scratchDirectory, .scenarioAudit)
 struct VerificationDeadlinesTests {
     /// Two requests wait for the user, due 10 and 20 minutes from now. Moving the clock 10 minutes ends the
     /// first timed out while the second still waits; 10 more minutes end the second.
