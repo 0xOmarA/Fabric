@@ -102,7 +102,7 @@ enum PresentationChildError: Error {
 }
 
 /// The child side: runs only in a process started by `PresentationChild.run`.
-@Suite(.serialized)
+@Suite(.serialized, .scenarioAudit)
 struct PresentationChildProcess {
     /// The child side of the presentation kill tests: enabled only in a process that `PresentationChild.run` launched,
     /// it runs its scenario on the parent's root until the armed crash point kills it; reaching the end writes the

@@ -129,6 +129,7 @@ struct ServerSearchFixture: Sendable {
             HistoryFixture.projections(for: me) + [
                 SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(LocalSearchStore.receiveLimit))
             ]
+        ScenarioAudit.register(store: store, sealing: keys, projections: projections)
         let writer = try FencedWriter(store: store, lease: lease, registry: try ProjectionRegistry(projections), sealing: keys, feed: ChangeFeed())
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
         let settlement = FetchedEventSettlement(account: me, payloads: NoStoredPayloads())
