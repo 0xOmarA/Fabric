@@ -313,3 +313,45 @@ enum RoomMembersQuery: StoreQuery {
     /// The sync module.
     var module: SchemaModuleID { .sync }
 }
+
+/// The joined and invited members a room's member index holds.
+struct MemberCounts: Sendable, Equatable, SQLRowDecodable {
+    /// Members with membership `join`.
+    let joined: Int64
+    /// Members with membership `invite`.
+    let invited: Int64
+
+    /// Counts from their parts.
+    init(joined: Int64, invited: Int64) {
+        self.joined = joined
+        self.invited = invited
+    }
+
+    /// Decodes `joined, invited`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        joined = try row.int64(0)
+        invited = try row.int64(1)
+    }
+}
+
+/// Counts a room's joined and invited members (the `room_member_by_membership` index).
+enum MemberCountsQuery: StoreQuery {
+    /// By room.
+    case byRoom
+
+    /// The room.
+    typealias Bindings = Parameters<RoomNid>
+    /// The counts.
+    typealias Row = MemberCounts
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT
+          (SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 1),
+          (SELECT count(*) FROM room_member WHERE room_nid = ?1 AND membership = 2)
+        """
+    }
+    /// The sync module.
+    var module: SchemaModuleID { .sync }
+}

@@ -80,7 +80,10 @@ struct RateLimitIntegrationTests {
     }
 
     /// "Join all rooms of this space" answered with 429 and `Retry-After: 30` on `joinRoom` holds only joins:
-    /// a message and a receipt in another room go out within a second, and the join waits its 30 s.
+    /// a message and a receipt in another room go out while the coordinator's test clock has not moved at all (the
+    /// pause can only end when the test advances that clock, so a send held by it would never finish), and the join
+    /// waits its 30 s. The clock, not a wall-clock second, is the oracle: the fault-matrix sweep found the one-second
+    /// bound failing on a loaded machine (1.16 s) with nothing held.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func joinRateLimitDoesNotDelayMessageSends() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-join")) { fixture in
@@ -101,7 +104,7 @@ struct RateLimitIntegrationTests {
             async let secondJoin = netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(JoinRoomById(roomId: joinTarget), scope: fixture.scope, options: fixture.options())
             }
-            let started = ContinuousClock.now
+            let pausedAt = fixture.clocks.continuous.now
             async let message = netOutcome { () throws(NetworkFailure) in
                 try await fixture.coordinator.send(
                     SendMessage(roomId: chat, eventType: messageType, txnId: TransactionId.generate(), content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: "during the join pause")])),
@@ -111,7 +114,7 @@ struct RateLimitIntegrationTests {
                 try await fixture.coordinator.send(PostReceipt(roomId: chat, receiptType: .mRead, eventId: lastEvent), scope: fixture.scope, options: fixture.options())
             }
             let sends = [await message.networkFailure, await receipt.networkFailure]
-            let sendTime = ContinuousClock.now - started
+            let clockAfterSends = fixture.clocks.continuous.now
             let joinsDuringPause = Self.count(try await fixture.proxy.counters().requests, "POST /_matrix/client/v3/rooms/", suffix: "/join")
             try await fixture.advance(by: .seconds(29), step: .seconds(1))
             try await Task.sleep(for: .milliseconds(200))
@@ -122,7 +125,7 @@ struct RateLimitIntegrationTests {
             // Assert
             #expect(firstJoin.networkFailure == .rateLimited(retryAfter: .seconds(30)))
             #expect(sends == [nil, nil])
-            #expect(sendTime < .seconds(1))
+            #expect(clockAfterSends == pausedAt)
             #expect(joinsDuringPause == 1)
             #expect(joinsBeforeDelay == 1)
             #expect(joined.networkFailure == nil)

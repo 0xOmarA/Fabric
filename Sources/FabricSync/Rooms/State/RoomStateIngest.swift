@@ -64,6 +64,7 @@ package struct RoomStateIngest: Sendable {
         }
         let refresh = try writeMembership(decision, delta: delta, meta: meta, scope: scope, delivery: delivery, context: context, in: &txn)
         if case .stream = delivery {
+            try checkMemberCounts(delta.hints.summary, context: context, in: &txn)
             try RoomMetaStore.touch(nid: nid, commit: commit, in: &txn)
         }
         return RoomStateOutcome(
@@ -179,6 +180,31 @@ package struct RoomStateIngest: Sendable {
             return .notNeeded
         }
         return .needed
+    }
+
+    /// A member list the stream holds complete whose member counts fall short of the counts the server sent with the
+    /// same batch (`m.joined_member_count`, `m.invited_member_count`) has lost member events to a server that
+    /// lazy-loads members it was not asked to (DC 6.10 "Lazy loading on incremental syncs", C17): the list becomes
+    /// partial, so an encrypted send fetches the members before it shares a key instead of leaving someone out.
+    /// The server sends a count only when it changed, so a list a later fetch completes is not marked partial again
+    /// until the server reports another change (found by W13.1's `lazy-everywhere` sweep).
+    private func checkMemberCounts(_ summary: RoomSummaryHints, context: StateWriteContext, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        let joined = summary.joinedMemberCount.value
+        let invited = summary.invitedMemberCount.value
+        guard joined != nil || invited != nil, case .known(let meta) = try RoomMetaStore.presence(of: context.nid, in: txn),
+            case .complete = meta.memberCoverage
+        else {
+            return
+        }
+        let held = try txn.query(MemberCountsQuery.byRoom, Parameters(context.nid)).first ?? MemberCounts(joined: 0, invited: 0)
+        let joinedShort = joined.map { held.joined < $0 } ?? false
+        let invitedShort = invited.map { held.invited < $0 } ?? false
+        guard joinedShort || invitedShort else {
+            return
+        }
+        try RoomMetaStore.updateMemberCoverage(.partial(.partialData), commit: context.commit, room: context.room, nid: context.nid, in: &txn)
     }
 
     /// Writes the coverage a complete snapshot proves, or the reset of a join without one; returns the

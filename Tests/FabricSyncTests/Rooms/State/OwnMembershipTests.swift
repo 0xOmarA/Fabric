@@ -57,6 +57,44 @@ struct OwnMembershipTests {
                         stateCoverage: .full(asOf: commit), memberCoverage: .complete(asOf: commit))))
     }
 
+    /// A server that lazy-loads members it was not asked to (DC 6.10, the `lazy-everywhere` profile) drops the member
+    /// event of a user who joined during a gap; the batch's summary still counts them. A complete member list whose
+    /// joined members fall short of `m.joined_member_count` becomes partial, so an encrypted send fetches the members
+    /// first (C17); the same counts with every member present leave it complete.
+    @Test func memberCountAboveTheIndexMarksTheListPartial() async throws {
+        // Arrange
+        let harness = try await RoomStateHarness.make()
+        try await harness.apply(try RoomEvents.join(RoomEvents.after(try RoomEvents.baseRoom())))
+        let afterJoin = Completeness.complete(asOf: try await harness.commit())
+        let matching = try Self.counted(joined: 2)
+        let short = try Self.counted(joined: 3)
+
+        // Act
+        try await harness.apply(matching)
+        let afterMatching = try await harness.meta(RoomEvents.room)
+        try await harness.apply(short)
+        let afterShort = try await harness.meta(RoomEvents.room)
+
+        // Assert
+        guard case .known(let kept) = afterMatching, case .known(let lowered) = afterShort else {
+            Issue.record("the room has no metadata: \(afterMatching), \(afterShort)")
+            return
+        }
+        #expect(kept.memberCoverage == afterJoin)
+        #expect(lowered.memberCoverage == .partial(.partialData))
+    }
+
+    /// An incremental join-section delta with no state and a summary of `joined` joined members.
+    private static func counted(joined: Int64) throws -> RoomDelta {
+        RoomDelta(
+            room: RoomEvents.room, section: .join, state: RoomEvents.after([]),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            accountData: [],
+            hints: ServerRoomHints(
+                summary: RoomSummaryHints(heroes: .absent, joinedMemberCount: .present(joined), invitedMemberCount: .present(0)),
+                unread: .none, threadUnread: .absent))
+    }
+
     /// A rejoin whose block has no create event seals the live end, makes the state stale since the new epoch,
     /// marks the member list not loaded, moves both epochs and asks for `sync.refreshRoomState` (DC 9.1).
     @Test func rejoinWithoutCreateSealsStaleAndAsksForRefresh() async throws {

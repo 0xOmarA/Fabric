@@ -126,6 +126,19 @@ package enum ProfileSweep: Sendable, Equatable {
     /// How Fabric's requests start their `User-Agent` (FabricNet's `URLSessionTransport`).
     package static let fabricUserAgentPrefix = "Fabric/"
 
+    /// Whether this sweep runs a profile of `kind`: a test whose oracle reads what that profile changes on purpose
+    /// (tuwunel's complete member events, its timeline as sent) is disabled for it with the reason, so the sweep's
+    /// remaining failures are findings.
+    package func runs(_ kind: ProfileKind) -> Bool {
+        switch (self, kind) {
+        case (.on(.specMinimum), .specMinimum), (.on(.lazyEverywhere), .lazyEverywhere), (.on(.hostile), .hostile),
+            (.on(.skewedAge), .skewedAge):
+            true
+        case (.on, _), (.off, _), (.refused, _):
+            false
+        }
+    }
+
     /// The sweep `variable` asks for: `off` when it is absent or empty.
     init(variable: String?) {
         switch variable {
@@ -144,4 +157,16 @@ package enum ProfileSweep: Sendable, Equatable {
             self = .refused(other)
         }
     }
+}
+
+/// The four profiles of the sweep by name, without their parameters.
+package enum ProfileKind: Sendable, Equatable {
+    /// `spec-minimum`.
+    case specMinimum
+    /// `lazy-everywhere`.
+    case lazyEverywhere
+    /// `hostile`.
+    case hostile
+    /// `skewed-age`.
+    case skewedAge
 }
