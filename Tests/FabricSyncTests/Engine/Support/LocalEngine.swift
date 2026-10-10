@@ -137,6 +137,8 @@ final class ScriptedSyncServer: RequestSender {
     private let chunkRequests = Mutex<[TraceID]>([])
     /// The `GET /joined_rooms` body, or none while that endpoint fails as a local fault.
     private let joinedRooms = Mutex<[UInt8]?>(nil)
+    /// The `GET /joined_rooms` requests received, answered or failed.
+    private let joinedRoomsReads = Mutex(0)
 
     /// An empty script.
     init() {}
@@ -185,6 +187,11 @@ final class ScriptedSyncServer: RequestSender {
         chunkRequests.withLock { $0 }
     }
 
+    /// The `GET /joined_rooms` requests so far, including those that failed.
+    var joinedRoomsRequests: Int {
+        joinedRoomsReads.withLock { $0 }
+    }
+
     /// Answers `/sync` and bootstrap chunks from the script.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let answer: ScriptedSyncAnswer?
@@ -195,6 +202,7 @@ final class ScriptedSyncServer: RequestSender {
             chunkRequests.withLock { $0.append(options.trace) }
             answer = .body(chunk(request.rooms))
         } else if endpoint is GetJoinedRooms {
+            joinedRoomsReads.withLock { $0 += 1 }
             answer = joinedRooms.withLock { $0 }.map(ScriptedSyncAnswer.body)
         } else {
             answer = nil
