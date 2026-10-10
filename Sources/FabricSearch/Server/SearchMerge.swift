@@ -58,6 +58,19 @@ package enum SearchMerge {
         }
         return merged.values.sorted(by: MergedEntry.newestFirst).map(\.hit)
     }
+
+    /// The labels of `server`'s results against the local hits shown when they arrived (SEARCH-08): `.both` for a
+    /// result the local page already held, `.server` for one only the server returned. Once a page is stored as
+    /// islands its results are local too, so the labels are taken against the hits shown before the page and kept
+    /// with the results, which the next local query then lists with their text.
+    package static func labels(of server: [ServerSearchResult], against local: [SearchHit]) -> [EventId: SearchResultSource] {
+        let shown = Set(local.map(\.event))
+        var labels: [EventId: SearchResultSource] = [:]
+        for result in server {
+            labels[result.event] = shown.contains(result.event) ? .both : .server
+        }
+        return labels
+    }
 }
 
 /// A merged hit with the key it sorts by.
@@ -89,7 +102,7 @@ private struct MergedEntry {
 ///
 /// ```swift
 /// let pager = ServerSearchPager(source: source, term: text, rooms: rooms)
-/// switch await pager.next() { case .page(let results): ...; case .failed(let failure): showOnce(failure); ... }
+/// switch await pager.next() { case .page(let results, _): ...; case .failed(let failure): showOnce(failure); ... }
 /// ```
 package actor ServerSearchPager {
     /// The transport.
@@ -120,10 +133,13 @@ package actor ServerSearchPager {
         do throws(ServerSearchFailure) {
             let page = try await source.search(ServerSearchRequest(term: term, rooms: rooms, batch: batch))
             switch page.continuation {
-            case .more(let next): state = .ready(next)
-            case .end: state = .finished
+            case .more(let next):
+                state = .ready(next)
+                return .page(page.results, .morePages)
+            case .end:
+                state = .finished
+                return .page(page.results, .lastPage)
             }
-            return .page(page.results)
         } catch {
             state = .failed(batch)
             return .failed(error)
@@ -140,14 +156,23 @@ package actor ServerSearchPager {
 
 /// What `ServerSearchPager.next` produced.
 package enum ServerSearchStep: Sendable, Equatable {
-    /// Results of one page.
-    case page([ServerSearchResult])
+    /// Results of one page, and whether the server offers another.
+    case page([ServerSearchResult], ServerSearchRemainder)
     /// No more pages.
     case end
     /// The page failed; shown once inline.
     case failed(ServerSearchFailure)
     /// A previous page failed and `retry` was not called.
     case stoppedAfterFailure
+}
+
+/// Whether a page was the server's last, so "search older messages on the server" is offered again only when
+/// another page exists.
+package enum ServerSearchRemainder: Sendable, Equatable {
+    /// The server offers another page.
+    case morePages
+    /// No more pages.
+    case lastPage
 }
 
 /// Where a pager stands.

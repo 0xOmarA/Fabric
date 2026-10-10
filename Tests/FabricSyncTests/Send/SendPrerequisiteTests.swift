@@ -12,8 +12,8 @@ import Foundation
 import Testing
 
 /// A send's prerequisites and staged media over a scripted homeserver (DC 12.4, 12.5, 16): the encryption state
-/// fetched when the store does not know it, the refusal of a room the user left, and the staged files kept for the
-/// media repository and swept once nothing refers to them.
+/// fetched when the store does not know it, the refusal of a room the user left, the direct upload of a server
+/// without `create`, and the staged files kept for the media repository and swept once nothing refers to them.
 @Suite(.scratchDirectory)
 struct SendPrerequisiteTests {
     /// A room whose encryption state the store never saw is read from the state endpoint first; its 404 confirms the
@@ -125,6 +125,31 @@ struct SendPrerequisiteTests {
         #expect(left == [queued.name, fresh.name].sorted())
     }
 
+    /// A server that does not recognise `POST /media/v1/create` gets `POST /media/v3/upload` instead (ES 1.3.8):
+    /// one direct upload per part, no `PUT` to a created ID, and the event references exactly the URIs the server
+    /// allocated, the file's as `url` and the thumbnail's as `info.thumbnail_url`.
+    @Test func unrecognizedMediaCreateFallsBackToDirectUploadPerPart() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        harness.server.refuseMediaCreation()
+        let file = try Self.stage(Data("a picture".utf8), into: harness.staging)
+        let thumbnail = try Self.stage(Data("a small picture".utf8), into: harness.staging)
+        let send = try Self.media(file, thumbnail: thumbnail)
+        try await harness.submit(send)
+
+        // Act
+        try await harness.runEngine(until: "the picture is recorded") { !harness.server.puts.isEmpty }
+        let body = try JSONDocument.parse(try #require(harness.server.puts.first).body).root
+        let url = try body.decode(String.self, at: "url")
+        let thumbnailURL = try body.member("info").decode(String.self, at: "thumbnail_url")
+
+        // Assert
+        let uploads = harness.server.uploads
+        #expect(uploads.map(\.method) == [.direct, .direct])
+        #expect(uploads.map(\.uri.rawValue) == [thumbnailURL, url])
+        #expect(harness.server.mediaCreations == 1)
+    }
+
     /// Stages `plaintext` as ciphertext under a random name.
     private static func stage(_ plaintext: Data, into staging: URL) throws -> StagedUpload {
         var sink = MemoryAttachmentSink()
@@ -137,11 +162,11 @@ struct SendPrerequisiteTests {
     }
 
     /// A media message of `file` into the harness's room.
-    private static func media(_ file: StagedUpload) throws -> SendRoomEventCommand {
+    private static func media(_ file: StagedUpload, thumbnail: StagedUpload? = nil) throws -> SendRoomEventCommand {
         SendRoomEventCommand(
             room: SendHarness.room, transaction: .generate(), eventType: try EventType("m.room.message"),
             content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.image"), JSONObject.Member(key: "body", value: "p.png")]),
-            kind: .media, attachment: .media(MediaFiles(file: file, thumbnail: nil)))
+            kind: .media, attachment: .media(MediaFiles(file: file, thumbnail: thumbnail)))
     }
 
     /// The `url` of a served `PUT`'s body.

@@ -6,9 +6,9 @@ package import FabricWork
 ///
 /// The registry passed to `register(into:)` must already hold EI's kinds the encryption service creates
 /// (`SendToDeviceKind`, `ClaimKeysKind`, `QueryKeysKind`, `CompleteSharesKind`) and the shared-document edit kinds
-/// `sync.openDM` queues its `m.direct` edit through; the handler registration takes the finished registry. EI's
-/// `VerificationService` reaches the pipeline through `VerificationRoomSends` (its in-room transport) and the
-/// context (a sent request's event ID).
+/// `sync.openDM` and an accepted direct invite's `sync.membership` queue their `m.direct` edits through; the handler
+/// registration takes the finished registry. EI's `VerificationService` reaches the pipeline through
+/// `VerificationRoomSends` (its in-room transport) and the context (a sent request's event ID).
 ///
 /// ```swift
 /// let pipeline = SendPipeline(context: context)
@@ -32,7 +32,7 @@ package struct SendPipeline: Sendable {
         try kinds.register(SendRoomEventKind(context: context, creator: IntentCreator(kinds: kinds)))
         try kinds.register(RedactKind(device: context.device, sender: context.sender))
         try kinds.register(SetStateKind(device: context.device, sender: context.sender))
-        try kinds.register(MembershipKind(device: context.device, sender: context.sender))
+        try kinds.register(MembershipKind(device: context.device, sender: context.sender, kinds: kinds))
         try kinds.register(CreateRoomKind(device: context.device, sender: context.sender, kinds: kinds))
         try kinds.register(OpenDMKind(device: context.device, sender: context.sender, kinds: kinds, verification: context.verification))
     }
