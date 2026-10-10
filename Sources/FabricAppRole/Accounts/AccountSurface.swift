@@ -31,6 +31,8 @@ nonisolated package struct AccountSurface: Sendable {
     package let relay: AccountFeedRelay
     /// History through the current lease.
     package let pagination: LeasePagination
+    /// Fetches by ID (reply targets, thread roots) through the current lease.
+    package let events: LeaseEventLoading
     /// Server search through the current lease (DC 14.9).
     package let serverSearch: LeaseServerSearch
     /// The outgoing items timelines render after their live end.
@@ -77,6 +79,7 @@ nonisolated package struct AccountSurface: Sendable {
             sealing: environment.custodian.sealingKey(for: account.key), clock: environment.time.continuous, position: position)
         let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
         let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
+        let events = LeaseEventLoading(account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let serverSearch = LeaseServerSearch(
             account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)
@@ -93,7 +96,8 @@ nonisolated package struct AccountSurface: Sendable {
         let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
         return .opened(
             AccountSurface(
-                account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, serverSearch: serverSearch, echoes: echoes,
+                account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
+                echoes: echoes,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
                 links: links, media: AccountMedia(account: account, environment: environment, readers: readers, shared: process.media), admin: admin,
                 owner: owner))

@@ -195,6 +195,15 @@ struct ListsNoEchoes: EchoSource {
     }
 }
 
+/// A loader stand-in for timelines whose rows quote no missing event: a fetch stores nothing and answers that the
+/// event is not available.
+struct ListsNoFetches: EventFetching {
+    /// Nothing is fetched.
+    func fetch(_ event: EventId, in room: RoomId) async -> EventLoad {
+        .unavailable(.ownershipLost)
+    }
+}
+
 /// A pagination controller stand-in that records demands and answers each at once with "nothing to fill".
 final class ListsPagination: PaginationRequesting {
     /// The demands received.

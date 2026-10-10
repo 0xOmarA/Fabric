@@ -310,7 +310,7 @@ extension MainWindowController: MenuCommandHandling {
         threads.show(
             ThreadListModel(
                 room: room, account: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed,
-                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)))
+                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), events: session.surface.events))
         inspect(.threads(room), controller: threads)
     }
 

@@ -31,7 +31,8 @@ struct ThreadListTests {
 
         // Act
         let threads = ThreadListModel(
-            room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter)
+            room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
+            events: RecordingFetches())
         let main = TimelineModel(context: context, room: Self.room, thread: .main)
         await frames.run { threads.statistics.applications == 1 && main.statistics.applications == 1 }
         guard case .loaded(let list) = threads.content else {
@@ -51,6 +52,43 @@ struct ThreadListTests {
         await store.release()
     }
 
+    /// A late joiner holds two replies of a thread but not its root (C89): the list shows the thread with a loading
+    /// placeholder for the root, fetches the root once by ID, and then shows the fetched root's message.
+    @Test func threadWithUnstoredRootShowsPlaceholderThenFetchedRoot() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice])
+        try await store.sync([Self.reply("$reply1", body: "tuesday", at: 1_700_000_200_000), Self.reply("$reply2", body: "works for me", at: 1_700_000_300_000)])
+        let root = try EventId("$root")
+        let server = ScriptedEventServer(events: [
+            root: #"{"event_id":"$root","room_id":"!threads:example.org","type":"m.room.message","sender":"@alice:example.org","origin_server_ts":1700000100000,"content":{"msgtype":"m.text","body":"shall we meet?"}}"#
+        ])
+        let frames = TestFrames()
+        let context = store.timelineContext(frames: frames)
+
+        // Act
+        let threads = ThreadListModel(
+            room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
+            events: store.loader(server: server))
+        await frames.run { threads.statistics.applications == 1 }
+        let placeholder = Self.items(of: threads).first?.root
+        await frames.run { if case .shown = Self.items(of: threads).first?.root { true } else { false } }
+        let resolved = Self.items(of: threads).first
+        await store.release()
+
+        // Assert
+        #expect(placeholder == .missing(.fetching))
+        #expect(resolved?.id == root)
+        #expect(resolved?.replies == .exact(2))
+        #expect(resolved.map { Self.document(of: $0.root) } == RichContent.document(plainBody: "shall we meet?"))
+        #expect(server.fetches(of: root) == 1)
+    }
+
+    /// The threads a list shows, none before its first application.
+    static func items(of threads: ThreadListModel) -> [ThreadListItem] {
+        if case .loaded(let output) = threads.content { output.items } else { [] }
+    }
+
     /// A thread reply of `$root`.
     static func reply(_ id: String, body: String, at timestamp: Int64) -> TestMessage {
         TestMessage(
@@ -60,7 +98,7 @@ struct ThreadListTests {
     }
 
     /// The document a thread root shows, if it is a message.
-    static func document(of root: ThreadRootContent) -> RichDocument? {
+    static func document(of root: ReferencedEvent) -> RichDocument? {
         if case .shown(.message(let message)) = root { message.document } else { nil }
     }
 

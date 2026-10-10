@@ -1,5 +1,7 @@
 package import FabricCore
 package import FabricE2EE
+internal import FabricJSON
+internal import FabricProtocol
 package import FabricStore
 package import FabricSync
 
@@ -81,6 +83,25 @@ nonisolated package struct SourceEvent: Sendable {
     package let thread: ThreadSummaryRead
     /// Which timeline the event belongs to.
     package let assignment: ThreadAssignmentRead
+    /// The event it replies to, with what the snapshot holds of it.
+    package let reply: ReplySource
+}
+
+/// The event a message replies to (DC 8.6), read in the row's snapshot.
+nonisolated package enum ReplySource: Sendable {
+    /// It replies to nothing, or only as a thread's fallback (`is_falling_back`), or it is a quoted event, whose
+    /// own target is not followed.
+    case none
+    /// It replies to this event.
+    case to(EventId, ReferencedSource)
+}
+
+/// What the snapshot holds of an event a row refers to (DC 8.5, 8.6): a reply's target, a thread's root.
+nonisolated package indirect enum ReferencedSource: Sendable {
+    /// Stored in the row's room, placed or unplaced, read as a row is (without reactions, thread or reply).
+    case stored(SourceEvent)
+    /// Not stored: where its fetch by ID stands.
+    case missing(MissingEvent)
 }
 
 /// The decryption of one event, without what it is computed from.
@@ -292,27 +313,97 @@ nonisolated struct SenderNames {
     }
 }
 
-/// Reads one event's relations, decryption and sender name.
+/// Reads one event's relations, decryption, reply target and sender name.
 nonisolated struct SourceEventReader {
     /// The event's room.
     let room: RoomId
     /// The page's sender names so far.
     var names: SenderNames
 
-    /// The event of `columns` with everything the snapshot knows about it.
+    /// The event of `columns` with everything the snapshot knows about it, the event it replies to included.
     func read(_ columns: EventColumns, nid: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SourceEventRead {
+        try read(columns, nid: nid, depth: .row, in: snapshot)
+    }
+
+    /// What the snapshot holds of `event`, referred to by a row of this room (DC 8.5, 8.6, 8.8): the stored event as a
+    /// quote reads it, or where its fetch stands in `event_fetch`.
+    func referenced(_ event: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReferencedRead {
+        switch try KnownFetch.read(event, in: room, snapshot) {
+        case .stored(let loaded):
+            guard let row = try snapshot.query(ReferencedEventQuery.byNid, loaded.nid.value).first else {
+                return ReferencedRead(source: .missing(.fetching), names: names)
+            }
+            let read = try read(row.columns(of: event), nid: loaded.nid, depth: .referenced, in: snapshot)
+            return ReferencedRead(source: .stored(read.event), names: read.names)
+        case .remembered(.notFound): return ReferencedRead(source: .missing(.notFound), names: names)
+        case .remembered(.forbidden): return ReferencedRead(source: .missing(.forbidden), names: names)
+        case .remembered(.failing): return ReferencedRead(source: .missing(.unavailable), names: names)
+        case .unknown: return ReferencedRead(source: .missing(.fetching), names: names)
+        }
+    }
+
+    /// The event of `columns`; a row's event follows its reply target once, a referenced event follows nothing and
+    /// reads no reactions or thread summary, which a quote does not show.
+    private func read(_ columns: EventColumns, nid: EventNid, depth: ReadDepth, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> SourceEventRead
+    {
         var names = names
         let senderName = try names.name(of: columns.sender, in: room, snapshot: snapshot)
         let decryption = try Self.decryption(of: columns, nid: nid, in: snapshot)
         let relational = Self.carriesRelations(columns, decryption: decryption)
+        var reply = ReplySource.none
+        if case .row = depth, relational, Self.isReadable(decryption), let target = Self.replyTarget(of: columns, decryption: decryption) {
+            let referenced = try SourceEventReader(room: room, names: names).referenced(target, in: snapshot)
+            names = referenced.names
+            reply = .to(target, referenced.source)
+        }
+        let rowRelations = relational && depth == .row
         let event = SourceEvent(
             id: columns.id, sender: columns.sender, senderName: senderName, type: columns.type, timestamp: columns.timestamp,
             decode: columns.decode, redaction: columns.redaction, raw: columns.raw, decryption: decryption,
             edit: relational ? try Self.edit(of: columns.id, in: snapshot) : .unedited,
-            reactions: relational ? try RelationsRead.reactions(on: columns.id, in: snapshot) : [],
-            thread: relational ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies,
-            assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot))
+            reactions: rowRelations ? try RelationsRead.reactions(on: columns.id, in: snapshot) : [],
+            thread: rowRelations ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies,
+            assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply)
         return SourceEventRead(event: event, names: names)
+    }
+
+    /// The event a message replies to (`m.relates_to.m.in_reply_to`), from the decrypted payload and else from the
+    /// clear content, where encrypted events carry their relation; none for a thread's fallback reply.
+    private static func replyTarget(of columns: EventColumns, decryption: DecryptionSource) -> EventId? {
+        if case .decrypted(let contents) = decryption, let relation = relation(inContent: contents.content.bytes) {
+            return replyTarget(of: relation)
+        }
+        guard let document = try? JSONDocument.parse(columns.raw), let content = try? document.root.member("content"),
+            let relation = relation(inContent: content.raw.bytes)
+        else {
+            return nil
+        }
+        return replyTarget(of: relation)
+    }
+
+    /// Whether the event's content can be read, so its row can show a quote: a placeholder row never does.
+    private static func isReadable(_ decryption: DecryptionSource) -> Bool {
+        switch decryption {
+        case .notEncrypted, .decrypted: true
+        case .undecryptable, .pending, .defective: false
+        }
+    }
+
+    /// The `m.relates_to` of a content object, when it has a readable one.
+    private static func relation(inContent bytes: [UInt8]) -> RelatesToContent? {
+        guard let document = try? JSONDocument.parse(bytes), let relation = try? document.root.member("m.relates_to") else {
+            return nil
+        }
+        return try? RelatesToContent(json: relation)
+    }
+
+    /// The reply target a relation names, unless it is a thread's fallback for clients without threads.
+    private static func replyTarget(of relation: RelatesToContent) -> EventId? {
+        if relation.relationType == .thread, relation.isFallingBack == true {
+            return nil
+        }
+        return relation.inReplyTo?.eventId
     }
 
     /// Whether an event can carry edits, reactions and a thread: a message-like event that is not redacted.
@@ -365,6 +456,22 @@ nonisolated struct SourceEventReader {
         }
         return .edited(.decrypted(contents))
     }
+}
+
+/// How far a read follows an event's references.
+nonisolated private enum ReadDepth: Equatable {
+    /// A row's event: its reactions, thread and reply target.
+    case row
+    /// An event a row refers to: its own content only.
+    case referenced
+}
+
+/// A referenced event read with the page's names after it.
+nonisolated struct ReferencedRead {
+    /// What the snapshot holds of it.
+    let source: ReferencedSource
+    /// The sender names, including its sender's.
+    let names: SenderNames
 }
 
 /// An event read with the page's names after it.
