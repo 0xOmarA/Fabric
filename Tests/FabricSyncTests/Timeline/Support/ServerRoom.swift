@@ -13,6 +13,13 @@ struct ServerRoom {
     let tag: String
     /// The number of events the server holds.
     var head: Int
+    /// The events `ServerRoom.other` sent; every other event is `ServerRoom.peer`'s.
+    var otherSender: Set<Int> = []
+
+    /// The sender of most events.
+    static let peer = try! UserId("@peer:server.example")
+    /// The sender of the events in `otherSender`.
+    static let other = try! UserId("@other:server.example")
 
     /// A room with `head` events.
     init(tag: String, head: Int) throws {
@@ -31,7 +38,7 @@ struct ServerRoom {
         let category: EventCategory = index == 0 ? .state(StateKey("")) : .message
         let type = try EventType(index == 0 ? "m.room.create" : "m.room.message")
         return BatchEvent(
-            id: try eventID(index), sender: try UserId("@peer:server.example"), type: type, category: category,
+            id: try eventID(index), sender: otherSender.contains(index) ? Self.other : Self.peer, type: type, category: category,
             originTimestamp: ServerInstant(milliseconds: 1_700_000_000_000 + Int64(index)), decode: .valid,
             raw: Array("{\"event_id\":\"$\(tag)e\(index)\"}".utf8))
     }
