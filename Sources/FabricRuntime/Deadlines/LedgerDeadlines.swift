@@ -16,7 +16,8 @@ internal import os
 /// | verification-alert expiry | continuous | `notify_alert.expires_at` against the homeserver's clock |
 ///
 /// Candidates waiting when the lease begins were decided by a previous owner whose arrival instants are gone:
-/// their decryption grace is treated as expired at once (the conservative path of PN 1.7.6). Open rings wait for
+/// their decryption grace is treated as expired at once (the conservative path of PN 1.7.6), and the ledger presents
+/// what that decides silently, since no owner remembers the arrival (CR-W7-12). Open rings wait for
 /// the new owner's first committed final segment (spec: signal only after a completed sync), whose `Date` gives
 /// the homeserver's time: `resumeRings` continues each ring with at least 10 s left or ends it as `expired`
 /// (PN 1.9 "Owner change"). There is no `RingAlerter`: a re-alert is a ledger decision the reconciler adds after

@@ -7,7 +7,7 @@ package import FabricStore
 /// | Row | In the delivered list | Not in it |
 /// |-----|-----------------------|-----------|
 /// | delivered | nothing | dismissed (under `codeIdentityBoundList`, re-added silently when another build added it) |
-/// | pending first present | recorded without a second add (added before a crash) | posting withheld: waits, rejected once stale; stale: added silently; otherwise added as decided |
+/// | pending first present | at revision 1 recorded without a second add (added before a crash); at a later revision added again quietly (the OS may show an older one) | posting withheld: waits, rejected once stale; stale: added silently; otherwise added as decided |
 /// | pending update or re-alert | added (replaces in place) | dismissed, never re-added (attack R1-B9) |
 ///
 /// The plan works on what `LiveScan` kept of `L` (PresentedSnapshot.scan): an add names the revision and how it

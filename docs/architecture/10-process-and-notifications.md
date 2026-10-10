@@ -1439,7 +1439,12 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
 - At most 50 live candidates per room wait for decryption; older ones become
   `suppressed(.expiredUndecrypted)` (they still count as unread, U7).
 - Candidates inherited from a previous owner have no arrival instant: the new
-  owner's first `notify.deadlinesDue` treats their grace as expired.
+  owner's first `notify.deadlinesDue` treats their grace as expired, and what
+  it presents for them (a placeholder, or a provisional decision after the
+  restarted context grace) is silent: like a late decision, a present sounds
+  only while its owner remembers the arrival, so an owner change never sounds
+  for a message of unknown age, and a key that arrives after the handover
+  never meets a sounding placeholder (CR-W7-12, PN-S9).
 - Undetermined evaluation (power levels, create event, member count or display
   name unknown, C4): `awaitingContext`, and DC's state fetch for that room is
   enqueued in the same transaction (5.1). When the state arrives (roomState
@@ -1790,7 +1795,9 @@ serial executor off the main thread. One pass:
 4. dismissed := delivered rows of L whose identifier ∉ D
 5. adds := pending rows of L, ring lane first, then ascending decision_seq, at most 64 per pass:
      first present (added_revision is NULL):
-       identifier ∈ D                         → it was added before a crash: record it, no second add
+       identifier ∈ D, revision 1             → it was added before a crash: record it, no second add
+       identifier ∈ D, a later revision       → added before a crash, then updated: the OS may show the older
+                                                revision, so add it again .passive and silent, in place (CR-W7-12)
        posting not allowed (1.8.1)             → wait; rejected(.notAuthorized) once stale
        stale                                   → add .passive and silent
        otherwise                               → add with the payload's sound and interruption
@@ -1799,8 +1806,10 @@ serial executor off the main thread. One pass:
                                                 silent, a ring re-alert's carries the ring sound)
        identifier ∉ D                         → dismissed; never re-added (attack R1-B9)
 6. one write transaction: for each completed add, added_revision = revision, added_build = own build,
-   state = delivered WHERE revision is unchanged (a newer decision leaves the row pending for the next
-   pass); dismissed rows; rejected rows (presenter refusal or missing permission, 1.8.1); for each
+   state = delivered WHERE revision is unchanged; a newer decision committed while the add ran leaves the
+   row pending at its newer revision with added_revision = the revision added (the OS shows that one),
+   so the next pass adds the newer revision as an update in place rather than taking the listed
+   identifier for a recorded add (CR-W7-12); dismissed rows; rejected rows (presenter refusal or missing permission, 1.8.1); for each
    dismissed summary or alert the ledger transition of 1.7.8 (a summary's candidates decided after
    its last add move to generation + 1); for each rejected one, its summary or alert row becomes
    withdrawn, so the next candidate or quarantine starts a new generation
@@ -1873,7 +1882,8 @@ ever adds (round 3: R3-NOTIFICATIONS-05).
   power cut can lose only the records of adds made since the last pass
   committed; at restart those rows are inherited and, because Notification
   Center persists delivered notifications, found in `D` and recorded without a
-  second add. A row whose add the OS itself lost is re-added silently. The
+  second add (a row updated since its unrecorded add is added again quietly,
+  in place, so the OS never keeps the older revision; CR-W7-12). A row whose add the OS itself lost is re-added silently. The
   worst case is one silent copy of a notification the user dismissed in the
   seconds between its add and the power cut.
 - Cost: no import commit and no mark commit before an add: the add follows the
@@ -2850,7 +2860,7 @@ System (`FabricSystemTests`: `FabricHost` processes, tuwunel with `client_sync_t
 | PN-S6c | `agentOnlyDeepGapMentionIsNotified` | Agent only, one group room receives 450 messages overnight with a mention at message 100: the gap fill continues past 200 events at `deep` priority and the mention is notified once; no "More messages" remains (round 2: R2-NOTIFICATIONS-02). |
 | PN-S7 | `limitedLiveBatchGapIsEvaluatedAfterCrash` | Kill at `afterGapWorkBeforeFill` and mid-fill: each gap event presented exactly once by whichever process finishes. |
 | PN-S8 | `lateRoomKeyUpgradesPlaceholderInPlace` | Key held 20 s: placeholder at 8 s, then one update with the same identifier; key held 5 s: no placeholder, one post. |
-| PN-S9 | `lateKeyAfterOwnerChangePostsSilently` | Key arrives after a handover: one silent individual post. |
+| PN-S9 | `lateKeyAfterOwnerChangePostsSilently` | Key arrives after a handover: one identifier, every add silent, the last with the text (one silent individual post, or the new owner's silent placeholder updated in place, whichever of the key and the new owner's first deadline transaction comes first; CR-W7-12). |
 | PN-S10 | `readElsewhereWithdrawsInEveryOwnershipLayout` | App only, agent only, handover between post and receipt in both directions (a notification posted by one role is withdrawn by the other); threaded, unthreaded and private receipts: withdrawn within one batch. |
 | PN-S11 | `focusedRoomAtLiveEdgeIsSuppressedOtherwisePosted` | Key and live edge: no post; not key, scrolled up, idle over 5 minutes, displays asleep, other thread: post. |
 | PN-S12 | `withdrawalsAndEditsReachNotificationsPostedByTheOtherRole` | The agent cannot read the sealing key, the app posts five DMs and quits with Quit Anyway; the key becomes readable and the agent owns: the second session reads the DMs and all five are removed while the app stays closed; Bob edits one the user had dismissed: nothing reappears (round 2: R2-NOTIFICATIONS-10). |
