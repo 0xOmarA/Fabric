@@ -11,7 +11,10 @@ internal import Observation
 /// live end, then moves it, so far rows leave memory without leaving the store (timeline mode 13, C77). A gap at the
 /// top asks DC's pagination controller for history, one request at a time; the page arrives as a commit and the
 /// window updates through the per-frame pipeline like any other change. Echoes come from the outgoing repository and
-/// render after the live end, keeping their transaction identity until the placed event replaces them (DC 7.7).
+/// render after the live end, keeping their transaction identity until the placed event replaces them (DC 7.7). A
+/// reply whose target the store lacks quotes a placeholder, and the model asks the account's `EventLoader` for the
+/// target once per window (DC 8.6, 8.8); the fetched event arrives as a commit and the quote resolves at the next
+/// frame, as does a remembered `notFound` or `forbidden`.
 ///
 /// ```swift
 /// let timeline = TimelineModel(context: context, room: room, thread: .main)
@@ -32,6 +35,8 @@ package final class TimelineModel: Observable {
     private let query: LiveQuery<TimelineDefinition>
     /// Where history is asked for.
     private let pagination: any PaginationRequesting
+    /// Where events the rows refer to but the store lacks are fetched by ID.
+    private let events: any EventFetching
     /// Where echoes are read.
     private let echoSource: any EchoSource
     /// The freshness reports.
@@ -56,6 +61,8 @@ package final class TimelineModel: Observable {
     private var lastEchoRead: UInt64 = 0
     /// The number of the echo read shown.
     private var shownEchoRead: UInt64 = 0
+    /// The reply targets whose fetch this model asked for and that have not answered yet.
+    private var fetching: Set<EventId> = []
 
     /// The timeline of `room` in `context`'s account, starting at `anchor`.
     package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd) {
@@ -63,6 +70,7 @@ package final class TimelineModel: Observable {
         self.room = room
         self.thread = thread
         pagination = context.pagination
+        events = context.events
         echoSource = context.echoes
         board = context.freshness
         warm = context.warm
@@ -261,7 +269,37 @@ package final class TimelineModel: Observable {
         if case .loaded(let loaded) = next, query.parameters.anchor == .liveEnd {
             warm.remember(loaded, for: key)
         }
+        if case .loaded(let loaded) = next {
+            fetchMissingTargets(of: loaded.output.items)
+        }
         refreshFreshness()
+    }
+
+    /// Asks the loader for every reply target the rows quote as missing and still to be fetched, unless this model's
+    /// request for it has not answered (DC 8.8); the answer arrives as a commit, so only the bookkeeping waits here.
+    private func fetchMissingTargets(of items: [TimelineItem]) {
+        for target in Self.missingTargets(of: items) where !fetching.contains(target) {
+            fetching.insert(target)
+            let events = events
+            let room = room
+            tasks.spawn { [weak self] in
+                _ = await events.fetch(target, in: room)
+                self?.fetching.remove(target)
+            }
+        }
+    }
+
+    /// The reply targets of `items` that are missing and need a fetch, each once, in row order.
+    private static func missingTargets(of items: [TimelineItem]) -> [EventId] {
+        var seen: Set<EventId> = []
+        return items.compactMap { item -> EventId? in
+            guard case .message(let message) = item.content, case .to(let quote) = message.reply, case .missing(let missing) = quote.target,
+                missing.needsFetch, seen.insert(quote.event).inserted
+            else {
+                return nil
+            }
+            return quote.event
+        }
     }
 
     /// Reads the echoes and shows them unless a later read was shown first.
@@ -343,6 +381,8 @@ package struct TimelineContext {
     package let scheduler: any FrameScheduling
     /// Where history is asked for.
     package let pagination: any PaginationRequesting
+    /// Where reply targets the store lacks are fetched by ID.
+    package let events: any EventFetching
     /// Where echoes are read.
     package let echoes: any EchoSource
     /// The freshness reports.
@@ -355,7 +395,8 @@ package struct TimelineContext {
     /// A context from its parts.
     package init(
         account: AccountKey, ownUser: UserId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
-        pagination: any PaginationRequesting, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines, formatter: TimeFormatter
+        pagination: any PaginationRequesting, events: any EventFetching, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines,
+        formatter: TimeFormatter
     ) {
         self.account = account
         self.ownUser = ownUser
@@ -363,6 +404,7 @@ package struct TimelineContext {
         self.feed = feed
         self.scheduler = scheduler
         self.pagination = pagination
+        self.events = events
         self.echoes = echoes
         self.freshness = freshness
         self.warm = warm

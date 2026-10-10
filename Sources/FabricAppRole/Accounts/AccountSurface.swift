@@ -31,6 +31,8 @@ nonisolated package struct AccountSurface: Sendable {
     package let relay: AccountFeedRelay
     /// History through the current lease.
     package let pagination: LeasePagination
+    /// Fetches by ID (reply targets, thread roots) through the current lease.
+    package let events: LeaseEventLoading
     /// Server search through the current lease (DC 14.9).
     package let serverSearch: LeaseServerSearch
     /// The threads panel's server thread lists through the current lease.
@@ -51,6 +53,10 @@ nonisolated package struct AccountSurface: Sendable {
     package let admin: RoomAdminBackends
     /// The account's owner, while this process owns it.
     package let owner: OwnerAccess
+    /// The account's message, room and people searches, every one reporting FTS5 damage to `searchDamage`.
+    package let searches: AccountSearches
+    /// Where the searches report FTS5 damage: the rebuild request written through the account's owner (DC 14.8).
+    package let searchDamage: AccountSearchDamage
 
     /// The account's key.
     package var key: AccountKey {
@@ -79,6 +85,7 @@ nonisolated package struct AccountSurface: Sendable {
             sealing: environment.custodian.sealingKey(for: account.key), clock: environment.time.continuous, position: position)
         let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
         let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
+        let events = LeaseEventLoading(account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let serverSearch = LeaseServerSearch(
             account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let threads = LeaseThreads(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
@@ -89,18 +96,21 @@ nonisolated package struct AccountSurface: Sendable {
         let owner = OwnerAccess(
             account: account.key, coordinator: process.runtime.coordinator, attention: process.environment.attention, time: environment.time,
             feed: feed)
+        let searchDamage = AccountSearchDamage(account: account.key, coordinator: process.runtime.coordinator)
+        let searches = AccountSearches(
+            account: account.key, user: account.userId, readers: readers, sender: environment.network.sender, damage: searchDamage)
         let admin = RoomAdminBackends(
             account: account.key, user: account.userId, commands: commands, readers: readers, sender: environment.network.sender, owner: owner,
-            time: environment.time)
+            time: environment.time, searches: searches)
         let submissions = OutgoingSubmissions()
         let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
         return .opened(
             AccountSurface(
-                account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, serverSearch: serverSearch,
+                account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
                 threads: threads, echoes: echoes,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
                 links: links, media: AccountMedia(account: account, environment: environment, readers: readers, shared: process.media), admin: admin,
-                owner: owner))
+                owner: owner, searches: searches, searchDamage: searchDamage))
     }
 
     /// The repository of outgoing items: submissions, then the account's inbox, then the store; without the inbox

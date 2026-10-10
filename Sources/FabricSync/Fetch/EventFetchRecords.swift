@@ -1,11 +1,13 @@
 internal import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import FabricProtocol
 package import FabricStore
 
 /// What the store knows about one ID before a fetch (DC 8.8): the event itself, a remembered outcome in
-/// `event_fetch`, or nothing.
-enum KnownFetch: Sendable, Equatable {
+/// `event_fetch`, or nothing. The loader reads it before it requests, and the views that render a referenced event
+/// (a reply's quote, a thread's root, DC 8.5 and 8.6) read it in their own snapshot, so a placeholder says whether the
+/// event is being fetched, was not found or is forbidden without a second hop.
+package enum KnownFetch: Sendable, Equatable {
     /// The event is stored in this room.
     case stored(LoadedEvent)
     /// A remembered outcome.
@@ -14,7 +16,7 @@ enum KnownFetch: Sendable, Equatable {
     case unknown
 
     /// The store's knowledge of `event` in `room`, read in one snapshot.
-    static func read(_ event: EventId, in room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KnownFetch {
+    package static func read(_ event: EventId, in room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KnownFetch {
         guard case .interned(let roomNid) = try snapshot.lookup(room) else {
             return .unknown
         }
@@ -33,7 +35,7 @@ enum KnownFetch: Sendable, Equatable {
 }
 
 /// An outcome `event_fetch` remembers.
-enum RememberedFetch: Sendable, Equatable {
+package enum RememberedFetch: Sendable, Equatable {
     /// 404, for good.
     case notFound
     /// 403, for good.

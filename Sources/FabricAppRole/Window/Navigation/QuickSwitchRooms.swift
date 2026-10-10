@@ -14,19 +14,23 @@ internal import os
 /// Titles come from the room summaries of the same snapshot, formatted as the room list formats them.
 ///
 /// ```swift
-/// let switcher = QuickSwitcherController(source: QuickSwitchRooms(readers: readers, listed: list.displayed, locale: locale))
+/// let switcher = QuickSwitcherController(source: QuickSwitchRooms(readers: readers, directory: searches.directory, listed: list.displayed, locale: locale))
 /// ```
 nonisolated package struct QuickSwitchRooms: QuickSwitcherSource {
     /// The account's reader pool.
     private let readers: ReaderPool
+    /// The account's room directory, which reports FTS5 damage to the account's search damage sink (DC 14.8).
+    private let directory: DirectorySearch
     /// The rooms the list showed when the switcher opened, in list order.
     private let listed: [RoomId]
     /// The locale titles are formatted in.
     private let locale: Locale
 
-    /// The rooms of the account read through `readers`; `listed` is offered for the empty query.
-    package init(readers: ReaderPool, listed: [RoomId], locale: Locale) {
+    /// The rooms of the account found by `directory` and titled through `readers`; `listed` is offered for the empty
+    /// query.
+    package init(readers: ReaderPool, directory: DirectorySearch, listed: [RoomId], locale: Locale) {
         self.readers = readers
+        self.directory = directory
         self.listed = listed
         self.locale = locale
     }
@@ -38,7 +42,7 @@ nonisolated package struct QuickSwitchRooms: QuickSwitcherSource {
             rooms = Array(listed.prefix(limit))
         } else {
             do {
-                rooms = try await DirectorySearch(readers: readers, damage: LoggedSearchDamage()).rooms(matching: UserText(query), limit: limit)
+                rooms = try await directory.rooms(matching: UserText(query), limit: limit)
             } catch {
                 Log.ui.error("the quick switcher could not search: \(String(describing: error), privacy: .public)")
                 return []
@@ -72,16 +76,4 @@ nonisolated private struct RoomTitledName: Sendable {
     let room: RoomId
     /// Its display name.
     let name: RoomDisplayName
-}
-
-/// Damage of the search tables found by a window's query: logged; the owner's search verification job finds the same
-/// damage and rebuilds the tables (DC 14.5, D15), which a reader cannot do.
-nonisolated package struct LoggedSearchDamage: SearchDamageSink {
-    /// A sink.
-    package init() {}
-
-    /// Logs the damaged target.
-    package func damaged(_ target: SearchRebuildTarget) async {
-        Log.ui.fault("a search query found damaged search tables: \(String(describing: target), privacy: .public)")
-    }
 }

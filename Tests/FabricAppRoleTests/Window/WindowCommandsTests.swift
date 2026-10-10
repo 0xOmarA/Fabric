@@ -345,7 +345,7 @@ struct WindowCommandsTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 3)
         open.window.perform(.quickSwitcher)
-        let source = QuickSwitchRooms(readers: open.session.surface.readers, listed: open.session.list.displayed.map(\.id), locale: Locale(identifier: "en_US_POSIX"))
+        let source = QuickSwitchRooms(readers: open.session.surface.readers, directory: open.session.surface.searches.directory, listed: open.session.list.displayed.map(\.id), locale: Locale(identifier: "en_US_POSIX"))
         let offered = await source.rooms(matching: "", limit: 50)
 
         // Act

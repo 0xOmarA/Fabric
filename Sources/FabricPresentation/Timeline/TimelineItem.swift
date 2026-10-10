@@ -180,12 +180,53 @@ nonisolated package enum MessageStyle: Sendable, Hashable {
     case serverNotice
 }
 
-/// Whether a message replies to another.
-nonisolated package enum ReplyMark: Sendable, Hashable {
+/// Whether a message replies to another (DC 8.6). A thread reply whose `m.in_reply_to` is only the fallback for
+/// clients without threads (`is_falling_back`) does not.
+nonisolated package enum ReplyMark: Sendable, Equatable {
     /// It does not.
     case none
-    /// It replies to this event.
-    case to(EventId)
+    /// It replies to this event, quoted as the store holds it now.
+    case to(ReplyQuote)
+}
+
+/// The event a reply quotes, read from the store at render time, so a later edit, redaction, decryption or fetch of
+/// the target shows in the quote (C90).
+nonisolated package struct ReplyQuote: Sendable, Equatable {
+    /// The target's ID.
+    package let event: EventId
+    /// What the store holds of it.
+    package let target: ReferencedEvent
+}
+
+/// How an event another row refers to shows (DC 8.5, 8.6): a reply's target, a thread's root.
+nonisolated package indirect enum ReferencedEvent: Sendable, Equatable {
+    /// Stored, placed or unplaced: as a timeline row would show it (its sender, its effective content, or its
+    /// `redacted` and `undecryptable` state). A quoted reply's own target is not followed.
+    case shown(TimelineItemContent)
+    /// Stored, but not a displayable event (unknown state, a folded relation).
+    case notShown
+    /// Not stored: a placeholder saying where the fetch by ID stands.
+    case missing(MissingEvent)
+}
+
+/// Where the fetch by ID of an event the store lacks stands (DC 8.8, `event_fetch`).
+nonisolated package enum MissingEvent: Sendable, Hashable {
+    /// Never fetched: the view's model asks the loader, and the placeholder shows it is loading.
+    case fetching
+    /// The server has no such event in this room (remembered for good).
+    case notFound
+    /// The server refused access (remembered for good).
+    case forbidden
+    /// The last fetch failed; the model asks again and the loader retries under the `bestEffort` profile.
+    case unavailable
+
+    /// Whether the view's model asks the loader for the event.
+    package var needsFetch: Bool {
+        switch self {
+        case .fetching, .unavailable: true
+        case .notFound, .forbidden: false
+        }
+    }
 }
 
 /// An image, video, audio clip, file or sticker.

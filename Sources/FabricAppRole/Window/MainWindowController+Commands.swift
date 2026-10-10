@@ -2,6 +2,7 @@ package import AppKit
 internal import FabricAccount
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricRuntime
 internal import FabricSearch
 internal import FabricSync
 internal import FabricTextLayout
@@ -158,7 +159,7 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let switcher = QuickSwitcherController(
-            source: QuickSwitchRooms(readers: session.surface.readers, listed: session.list.displayed.map(\.id), locale: parts.locale))
+            source: QuickSwitchRooms(readers: session.surface.readers, directory: session.surface.searches.directory, listed: session.list.displayed.map(\.id), locale: parts.locale))
         switcher.delegate = self
         quickSwitcher = switcher
         if case .onScreen = parts.presentation {
@@ -311,7 +312,8 @@ extension MainWindowController: MenuCommandHandling {
         threads.show(
             ThreadListModel(
                 room: room, account: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed,
-                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads))
+                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads,
+                events: session.surface.events))
         inspect(.threads(room), controller: threads)
     }
 
@@ -355,7 +357,7 @@ extension MainWindowController: MenuCommandHandling {
         }
         let readers = session.surface.readers
         let server = ServerSearchSession(readers: readers, source: session.surface.serverSearch)
-        let model = SearchModel(session: SearchSession(readers: readers, damage: LoggedSearchDamage()), server: .available(server))
+        let model = SearchModel(session: session.surface.searches.messageSession(), server: .available(server))
         let pane = SearchPaneController(model: model, results: results)
         inspect(.search, controller: pane)
         pane.focusField(in: window)

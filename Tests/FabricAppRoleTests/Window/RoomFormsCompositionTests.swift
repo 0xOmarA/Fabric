@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricRuntime
 import FabricSearch
 import FabricTestScratchTesting
 import FabricUI
@@ -47,6 +48,23 @@ struct RoomFormsCompositionTests {
         }
         #expect(results.map(\.user) == [try UserId("@bob:fabric.test"), AppScene.alice])
         #expect(results.map(\.outcome) == [.invited, .alreadyMember])
+    }
+
+    /// The account's searches report FTS5 damage to the account's owner (DC 14.8, CR-W6-3): while the app owns the
+    /// account (once the launch acquired it), damage a query met is committed as the rebuild request of the table family
+    /// it read.
+    @Test func searchDamageIsRecordedByTheAccountsOwner() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let owned = await open.session.surface.owner.runtime() != nil
+
+        // Act
+        let recording = await open.session.surface.searchDamage.record(.directories)
+        await open.close()
+
+        // Assert
+        #expect(owned)
+        #expect(recording == .requested)
     }
 
     /// The invite form's suggestions run the account's people search over the server: a pasted user ID nobody shares a
