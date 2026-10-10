@@ -107,6 +107,21 @@ package actor HealthBoard: AuthorizationSink, PosterHealthSink {
         broadcast.subscribe()
     }
 
+    /// The health subscribers should show now and every later change, taken in one actor turn so no change falls
+    /// between the two or reaches the follower twice. `current` holds every account whose published health is not
+    /// `healthy` (a subscriber takes an account nothing was published for as healthy). A subscriber that starts in a
+    /// task of its own can start after the process's first reports (an app shows a retired account's
+    /// `storeIntegrity` from the registry as soon as its runtime reads the account set, C13), and `changes()` alone
+    /// would never hand it those, since a change is published once.
+    package func follow() -> HealthFollowing {
+        let changes = broadcast.subscribe()
+        let current = reported.sorted { $0.rawValue < $1.rawValue }.compactMap { account -> HealthSnapshot? in
+            let health = health(of: account)
+            return health == .healthy ? nil : HealthSnapshot(account: account, health: health)
+        }
+        return HealthFollowing(current: current, changes: changes)
+    }
+
     /// The permission changed (`AuthorizationSink`): every account's health may change with it.
     package func authorizationChanged(_ value: PresenterAuthorization) async {
         let before = Dictionary(uniqueKeysWithValues: accounts.map { ($0, health(of: $0)) })
@@ -191,6 +206,14 @@ package struct HealthSnapshot: Sendable, Equatable {
     package let account: AccountKey
     /// Its health.
     package let health: DeliveryHealth
+}
+
+/// What `HealthBoard.follow()` hands a follower: the health to show now and every change after it.
+package struct HealthFollowing: Sendable {
+    /// Every account whose health is not `healthy` now, by account key.
+    package let current: [HealthSnapshot]
+    /// Every change published after `current` was read.
+    package let changes: AsyncStream<HealthSnapshot>
 }
 
 /// The permission as the board knows it.

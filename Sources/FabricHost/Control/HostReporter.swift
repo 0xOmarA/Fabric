@@ -12,36 +12,56 @@ internal import FabricStore
 /// ← {"event": "health", "data": {"account": "…", "health": "degraded(syncStalled)", "at": 9120}}
 /// ```
 struct HostReporter: Sendable {
-    /// The coordinator whose changes are reported.
-    let coordinator: OwnershipCoordinator
-    /// The health board whose changes are reported.
-    let board: HealthBoard
+    /// The coordinator's ownership changes, subscribed when the reporter was made.
+    private let ownership: AsyncStream<OwnershipChange>
+    /// The health board whose health is reported.
+    private let board: HealthBoard
     /// Where events go.
-    let output: HostOutput
+    private let output: HostOutput
 
-    /// Reports until the calling task is cancelled.
+    /// A reporter of `coordinator`'s and `board`'s changes. The ownership subscription is taken here, before the host
+    /// starts the runtime, because a subscription receives only what is published after it, and the coordinator
+    /// publishes each state once.
+    init(coordinator: OwnershipCoordinator, board: HealthBoard, output: HostOutput) {
+        ownership = coordinator.stateChanges()
+        self.board = board
+        self.output = output
+    }
+
+    /// Reports until the calling task is cancelled. Health starts with what the board shows when this task starts
+    /// (`HealthBoard.follow()`): the runtime runs beside this task and may report first (an app shows a retired
+    /// account's `storeIntegrity` as soon as it reads the account set, C13), and a change the board published
+    /// before a subscription existed is never published again.
     func run() async {
-        let coordinator = coordinator
-        let board = board
+        let ownership = ownership
+        let following = await board.follow()
         let output = output
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
-                for await change in coordinator.stateChanges() {
+                for await change in ownership {
                     output.event("ownership", Self.describe(account: change.account, state: change.state))
                 }
             }
             group.addTask {
-                for await snapshot in board.changes() {
-                    output.event(
-                        "health",
-                        JSONObject(members: [
-                            JSONObject.Member(key: "account", value: .string(snapshot.account.rawValue)),
-                            JSONObject.Member(key: "health", value: .string(String(describing: snapshot.health))),
-                        ]))
+                for snapshot in following.current {
+                    Self.reportHealth(snapshot, to: output)
+                }
+                for await snapshot in following.changes {
+                    Self.reportHealth(snapshot, to: output)
                 }
             }
             await group.waitForAll()
         }
+    }
+
+    /// Writes one account's health as a `health` event.
+    private static func reportHealth(_ snapshot: HealthSnapshot, to output: HostOutput) {
+        output.event(
+            "health",
+            JSONObject(members: [
+                JSONObject.Member(key: "account", value: .string(snapshot.account.rawValue)),
+                JSONObject.Member(key: "health", value: .string(String(describing: snapshot.health))),
+            ]))
     }
 
     /// The event data of one account's ownership state.

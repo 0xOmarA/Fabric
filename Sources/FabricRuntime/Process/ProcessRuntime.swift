@@ -65,9 +65,9 @@ package actor ProcessRuntime {
 
     /// Runs until `quit` was called and every account's lease ended.
     package func run() async {
+        let helpers = helpers()
         await prefixSweep()
         _ = await environment.authorization.read(.processStart)
-        let helpers = helpers()
         await withTaskGroup(of: ProcessChild.self) { group in
             for helper in helpers {
                 group.addTask {
@@ -130,7 +130,8 @@ package actor ProcessRuntime {
             helpers.append { await loopback.forwardPlatform() }
         }
         if case .writing(let store) = agentStatus {
-            helpers.append { [self] in await self.writeAgentAccounts(store) }
+            let ownership = coordinator.stateChanges()
+            helpers.append { [self] in await self.writeAgentAccounts(store, ownership: ownership) }
         }
         if case .agent(let noticer) = notices {
             let ownership = coordinator.stateChanges()
@@ -228,19 +229,27 @@ package actor ProcessRuntime {
     }
 
     /// Writes each account's ownership and health to `agent.sqlite` as they change (PN 1.10.2), so the app can show
-    /// them; nothing reads them as current without the status row's live pid.
-    private func writeAgentAccounts(_ store: AgentStatusStore) async {
+    /// them; nothing reads them as current without the status row's live pid. `ownership` was subscribed before
+    /// `run()` started any account; health starts with what the board shows when this task starts
+    /// (`HealthBoard.follow()`), since `run()` may report first (a retirement it reads from the registry) and the
+    /// board publishes a change once.
+    private func writeAgentAccounts(_ store: AgentStatusStore, ownership: AsyncStream<OwnershipChange>) async {
         let board = environment.board
         let coordinator = coordinator
+        let following = await board.follow()
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
-                for await change in coordinator.stateChanges() {
+                for await change in ownership {
                     let health = await board.health(of: change.account)
                     try? await store.writeAccount(change.account, ownership: change.state.code, problem: Self.report(of: health))
                 }
             }
             group.addTask {
-                for await snapshot in board.changes() {
+                for snapshot in following.current {
+                    let state = await coordinator.state(of: snapshot.account)
+                    try? await store.writeAccount(snapshot.account, ownership: state.code, problem: Self.report(of: snapshot.health))
+                }
+                for await snapshot in following.changes {
                     let state = await coordinator.state(of: snapshot.account)
                     try? await store.writeAccount(snapshot.account, ownership: state.code, problem: Self.report(of: snapshot.health))
                 }

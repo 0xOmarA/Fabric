@@ -49,4 +49,31 @@ struct HealthBoardTests {
         #expect(first?.account == marker)
         #expect(first?.health == .healthy)
     }
+
+    /// A follower that starts after a problem was reported (the host's reporter or the agent's `agent.sqlite` writer,
+    /// which start beside a runtime that may report first) is handed that problem as current, and the next change
+    /// only once: subscribing to `changes()` after the report would never deliver it, since the board publishes a
+    /// change once (PN-S42: an app that showed a retired account's `storeIntegrity` before its reporter subscribed
+    /// never reported it).
+    @Test(.timeLimit(.minutes(1)))
+    func followerStartedAfterAReportIsHandedItAsCurrent() async throws {
+        // Arrange
+        let board = HealthBoard()
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let healthy = try AccountKey("abcdefabcdefabcdefabcdefabcdefab")
+        let marker = try AccountKey("fedcba9876543210fedcba9876543210")
+        await board.authorizationChanged(.authorized)
+        await board.report(.problem(.syncStalled), from: .sync, account: account)
+        await board.report(.clear, from: .sync, account: healthy)
+
+        // Act
+        let following = await board.follow()
+        await board.forget(marker)
+        let next = await following.changes.first { _ in true }
+
+        // Assert
+        #expect(following.current.map(\.account) == [account])
+        #expect(following.current.map(\.health) == [.degraded(.syncStalled)])
+        #expect(next?.account == marker)
+    }
 }

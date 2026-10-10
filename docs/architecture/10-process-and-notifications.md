@@ -3086,8 +3086,10 @@ permission is read for the activation and asked for while `notDetermined`,
 
 Events on stdout: presenter calls with role and timestamp, ownership
 transitions, observation window, arrival class and episode per response,
-reconciler passes, activation requests and launches, health changes, receipts
-emitted, and each evaluation of the app host's receipt gate (`gate`: the number
+reconciler passes, activation requests and launches, health changes (starting
+with the health the process's `HealthBoard` shows when the reporter starts,
+`HealthBoard.follow()`, since the runtime runs beside the reporter and may report
+first; CR-W9-10), receipts emitted, and each evaluation of the app host's receipt gate (`gate`: the number
 of the publication whose facts it judged, read on the gate's main actor before
 any suspension, and how many receipts and marker moves it decided, empty
 evaluations included), so a test that shows the gate a state in which it must
