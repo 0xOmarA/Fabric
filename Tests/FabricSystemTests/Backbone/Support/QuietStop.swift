@@ -1,0 +1,78 @@
+import FabricCore
+import FabricTestHarness
+import Foundation
+
+/// Freezing a host with `SIGSTOP` at a moment it holds no lock another process of the root needs (BB-A3), so the
+/// test decides what the frozen host does before and after the other process acts, whatever work it has in hand.
+///
+/// A host frozen inside a write transaction would keep the database's write lock, and the next host's first
+/// transaction would end `busy`; a host frozen inside its momentary `flock(app.lock, LOCK_SH)` probe (backbone 3.3)
+/// would make an app's `LOCK_EX` fail as a duplicate launch. Both windows are short but load decides whether `SIGSTOP`
+/// lands in one, so the stop is checked and repeated until it lands outside them.
+///
+/// ```swift
+/// try await agent.stopHoldingNoLock(QuietStop.locks(of: account, in: scenario))
+/// ```
+enum QuietStop {
+    /// The locks a frozen owner of `account` must not hold while another host of `scenario`'s root starts and takes
+    /// the account over: the write locks of the root's databases and of the account's, and the app's role lock.
+    static func locks(of account: SystemAccount, in scenario: SystemScenario) -> HostLocks {
+        let accountFolder = scenario.root.appending(path: "accounts/\(account.key.rawValue)", directoryHint: .isDirectory)
+        return HostLocks(
+            databases: [
+                scenario.root.appending(path: "registry.sqlite", directoryHint: .notDirectory),
+                scenario.root.appending(path: "agent.sqlite", directoryHint: .notDirectory),
+                accountFolder.appending(path: "store.sqlite", directoryHint: .notDirectory),
+                accountFolder.appending(path: "inbox.sqlite", directoryHint: .notDirectory),
+            ],
+            roleLock: scenario.root.appending(path: "app.lock", directoryHint: .notDirectory))
+    }
+
+    /// Whether no process holds any of `locks` now: each existing database grants a second `sqlite3`, waiting for no
+    /// lock, a write transaction, and the role lock file grants an exclusive `flock` without waiting. A file that does
+    /// not exist holds no lock and is not created.
+    static func noneHeld(_ locks: HostLocks) throws -> Bool {
+        for database in locks.databases where FileManager.default.fileExists(atPath: database.path(percentEncoded: false)) {
+            if try DatabaseWriteLock.writeIsRefused(database) {
+                return false
+            }
+        }
+        return roleLockIsFree(locks.roleLock)
+    }
+
+    /// Whether an exclusive `flock` on `file` is granted at once (released right away); `true` when it does not exist.
+    private static func roleLockIsFree(_ file: URL) -> Bool {
+        guard let handle = FileHandle(forReadingAtPath: file.path(percentEncoded: false)) else {
+            return true
+        }
+        defer { try? handle.close() }
+        guard flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) == 0 else {
+            return false
+        }
+        flock(handle.fileDescriptor, LOCK_UN)
+        return true
+    }
+}
+
+/// The lock files and databases a frozen host must not hold (`QuietStop`).
+struct HostLocks: Sendable {
+    /// SQLite databases whose write lock must be free.
+    let databases: [URL]
+    /// The role lock file nobody may hold a `flock` on.
+    let roleLock: URL
+}
+
+extension SystemHost {
+    /// Freezes the host with `SIGSTOP` at a moment it holds none of `locks` (`QuietStop`): a stop that finds one held
+    /// lets the host run again, so it finishes that transaction or probe, and stops it anew.
+    func stopHoldingNoLock(_ locks: HostLocks, timeout: Duration = .seconds(60)) async throws {
+        try await eventually("\(controller.process.name) stops holding no lock", timeout: timeout, interval: .milliseconds(1)) {
+            try await controller.stop()
+            if try QuietStop.noneHeld(locks) {
+                return true
+            }
+            try await controller.resume()
+            return false
+        }
+    }
+}

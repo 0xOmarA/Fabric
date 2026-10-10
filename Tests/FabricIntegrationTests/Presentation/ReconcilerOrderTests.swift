@@ -77,6 +77,36 @@ struct ReconcilerOrderTests {
         await next.release()
     }
 
+    /// A row the previous owner added without a record and that was edited afterwards is listed by the OS at its
+    /// first revision: the next owner adds the edited revision again, quietly, rather than recording the listed
+    /// identifier as that revision (CR-W7-12).
+    @Test func inheritedFirstPresentListedAtALaterRevisionIsAddedAgainQuietly() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
+        let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
+        let request = try #require(try await fixture.presented().first { $0.row.identifier == identifier }?.request)
+        let renderer = NotificationTextRenderer(resolver: L10nResolverFixture.base)
+        try await fixture.presenter.add(PresenterRequest(presenting: request, sound: request.sound, interruption: request.interruption, renderer: renderer))
+        try await fixture.sync(Self.room, [.edit("$e1", from: Self.bob, of: "$m1", "first, edited")])
+        let next = try await fixture.reopened()
+
+        // Act
+        let outcome = try await next.reconciler.pass()
+        let adds = try next.center.state().adds(of: identifier)
+
+        // Assert
+        #expect(outcome.added.map(\.identifier) == [identifier])
+        #expect(adds.count == 2)
+        #expect(adds.last?.request.content.body.contains("edited") == true)
+        #expect(adds.last?.request.sound == NotificationSound.none)
+        #expect(adds.last?.request.interruption == .passive)
+        #expect(try await next.row(identifier)?.revision == 2)
+        #expect(try await next.row(identifier)?.state == .delivered)
+        await next.release()
+    }
+
     /// A row the previous owner decided but may or may not have added, and the OS does not list, is added once,
     /// silently and passively, by the next owner.
     @Test func unknownOutcomeReaddIsSilent() async throws {

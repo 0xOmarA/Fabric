@@ -124,6 +124,9 @@ struct LiveScan {
     /// Adds with posting withheld.
     private var withheld = AddRun()
 
+    /// The revision of a present decision; every update or re-alert takes the next one (PN 1.8.2).
+    private static let firstRevision: Int64 = 1
+
     /// A scan against `delivered`.
     init(delivered: DeliveredList, list: DeliveredListMode) {
         self.delivered = delivered
@@ -154,10 +157,19 @@ struct LiveScan {
     }
 
     /// One pending row, in pass order (ring lane first, then by decision).
+    ///
+    /// A first present the OS already lists was added without a record (a crash, a cut last pass): at its first
+    /// revision it is recorded without a second add; at a later one an update changed it after the unrecorded add,
+    /// so the OS may show the older revision, and it is added again quietly, in place (CR-W7-12).
     mutating func consumePending(_ row: PendingRowText, under prefix: String) {
         let listing: Listing = delivered.contains(row.identifier) ? .listed : .unlisted
         let revision = PresentedRevision(identifier: row.identifier, revision: row.revision)
         switch (row.addition, listing) {
+        case (.never, .listed) where row.revision > Self.firstRevision:
+            firstPresents.append(FirstPresent(key: PresentedKey(row.identifier, under: prefix), listing: .listed))
+            let add = ScannedAdd(revision: revision, record: .pendingRow, voice: .fixed(.quiet))
+            allowed.offer(add)
+            withheld.offer(add)
         case (.never, .listed):
             firstPresents.append(FirstPresent(key: PresentedKey(row.identifier, under: prefix), listing: .listed))
             recorded.append(revision)
