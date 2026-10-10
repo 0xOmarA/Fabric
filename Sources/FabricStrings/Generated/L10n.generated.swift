@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "5eb7cba6ef34949b440e551575138595db01ad87dd16ba047aba506402422bbf"
+    package static let baseDigest = "29ab9ab357423fd10c2642d8bbfbba43be33173a381288477a812e8bc7e97edf"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -856,6 +856,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Coverage label of a result whose room still has messages waiting for keys or indexing.
     case searchStillIndexing
+
+    /// Button under the search results that asks the server for older messages of rooms whose history is not all stored here.
+    case searchOnServer
+
+    /// Source label of a search result that only the server returned.
+    case searchFromServer
+
+    /// Line shown when a page of the server search failed; the button under the results tries again.
+    case searchServerFailed
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -2047,6 +2056,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchStillIndexing:
             L10nTemplate(segments: [
                 .literal("Some messages not searchable yet"),
+            ])
+        case .searchOnServer:
+            L10nTemplate(segments: [
+                .literal("Search Older Messages on the Server"),
+            ])
+        case .searchFromServer:
+            L10nTemplate(segments: [
+                .literal("From the server"),
+            ])
+        case .searchServerFailed:
+            L10nTemplate(segments: [
+                .literal("Server search failed"),
             ])
         }
     }
@@ -4361,5 +4382,29 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchStillIndexing(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchStillIndexing, arguments: [])
+    }
+
+    /// Button under the search results that asks the server for older messages of rooms whose history is not all stored here.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchOnServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchOnServer, arguments: [])
+    }
+
+    /// Source label of a search result that only the server returned.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchFromServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchFromServer, arguments: [])
+    }
+
+    /// Line shown when a page of the server search failed; the button under the results tries again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchServerFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchServerFailed, arguments: [])
     }
 }

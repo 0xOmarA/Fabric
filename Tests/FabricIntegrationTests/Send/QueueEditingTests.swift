@@ -79,6 +79,55 @@ struct QueueEditingTests {
         }
     }
 
+    /// The user redacts a message Fabric sent: `sync.redact` issues one `PUT /rooms/{room}/redact/{event}/{txnId}`
+    /// under the redaction's transaction ID with the reason, sync brings the redaction back and reconciles its row,
+    /// and tuwunel serves Alice's only message with its content stripped and her redaction with the reason.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    func redactionOfSentMessageRedactsItOnTheServer() async throws {
+        try await EngineFixture.with(suite: "w71-redact") { fixture in
+            // Arrange
+            let bob = try await fixture.peer("bob")
+            let room = try await fixture.sharedRoom(with: bob, encrypted: false)
+            await bob.stop()
+            let setup = SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain"))
+            let owner = try await SendOwner.acquire(fixture, setup: setup)
+            try await owner.awaitJoin(room)
+            let send = try SendRoomEventCommand.text("regrettable", in: room)
+            let redaction = TransactionId.generate()
+            try await fixture.net.proxy.resetCounters()
+
+            // Act
+            try await owner.running { _ in
+                try await owner.submit(send)
+                try await owner.waitForPhase(send.transaction, "the message is recorded") { isSent($0) || $0 == nil }
+                try await owner.submit(
+                    RedactCommand(room: room, target: .pending(send.transaction), reason: .stated("typo"), transaction: redaction), lane: .serial(.room(room)))
+                try await owner.waitForPhase(redaction, "the redaction is reconciled", timeout: .seconds(90)) { $0 == nil }
+            }
+            await owner.release()
+            let history = try await fixture.history(of: room)
+            let redactions = try await fixture.net.proxy.log().filter { $0.method == "PUT" && $0.path.contains("/redact/") }
+
+            // Assert
+            let messages = history.filter { $0.type == "m.room.message" && $0.sender == fixture.alice }
+            #expect(messages.count == 1)
+            let original = try #require(messages.first)
+            let redactionEvent = try #require(history.first { $0.type == "m.room.redaction" && $0.sender == fixture.alice })
+            #expect(original.content == .object(JSONObject()))
+            #expect(Self.member("reason", of: redactionEvent) == "typo")
+            #expect(redactions.map(\.status) == [200])
+            #expect(redactions.map(\.path).allSatisfy { $0.hasSuffix("/\(redaction.rawValue)") })
+        }
+    }
+
+    /// The member `key` of an event's content.
+    private static func member(_ key: JSONKey, of event: ServerEvent) -> JSONValue? {
+        guard case .object(let content) = event.content else {
+            return nil
+        }
+        return content[key]
+    }
+
     /// The intent row behind `transaction`'s outgoing item, as the store holds it now.
     private static func intentHeader(of transaction: TransactionId, owner: SendOwner) async throws -> IntentHeader? {
         guard case .found(let record) = try await owner.outgoing(transaction), case .found(let header) = try await owner.intent(record.intent) else {

@@ -2381,7 +2381,7 @@ is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 | Element | Rule |
 |---------|------|
 | Parsing `m.direct` | Per entry into `direct_entry`, keeping invalid keys and values verbatim (C22, M5). |
-| Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. |
+| Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. Accepting such an invite keeps it direct: the transition into `joined` (the join intent's recording, or the stream's join when it comes first or another client accepted) queues `sharedDocumentEdit(m.direct, add(inviter, room))`, read before the join deletes the invite (`AcceptedDirectInvites`, CR-W7-13; spec "Direct Messaging": the invitee's client records the room too). |
 | `openDM(user)` | One function: find a joined or invited room flagged direct whose other members (joined or invited) are exactly `user`, preferring the most recently active (`DirectRooms.existing(with:account:presence:in:)`: `.joinedOrInvited` opens a chat, `.joined` finds one to send into, CR-W7-9); else intent `sync.openDM`: `createRoom` with `is_direct: true`, `invite: [user]`, `preset: trusted_private_chat`, `initial_state: [m.room.encryption]` and the idempotency key (backbone 4.5), then a `sharedDocumentEdit(m.direct, add(user, room))` with a `mustAttemptFirst` dependency on the creation. Neither creation applies the own join locally: the settle step queues the `m.direct` edit and then waits as an observation until sync places the join, and the handle resolves only then (CR-W7-7). |
 | Drafts before the room exists | Kept in `ui.sqlite` keyed by `DraftTarget.user(UserId)` and moved to `.room(RoomId)` when the creation is observed (M6). |
 | First message | A send queued into the pending DM depends (`mustSucceedFirst`) on the creation intent and then waits for the prerequisites of 12.4 (own join observed, encryption observed, invitee member and device list known), so it is never encrypted for only the sender (C35, C50). |
@@ -2847,8 +2847,8 @@ event's (C94). DC's steps:
 |------|-----------|--------|
 | `checkLimits` | local | Compare sizes with the cached `m.upload.size` (ES capability cache); over the limit: `blocked(.tooLarge(limit))` before any transfer (C91). |
 | `decryptForUpload` | local (room confirmed unencrypted only) | After `decide`: streams the staged ciphertext through EI's `AttachmentDecryptor` (EI 1.29) into a 0600 temporary file under `TMPDIR/Fabric-<pid>/` (used only after `finish()` reports `.hashMatches`), used by the upload and deleted when the upload step ends; the launch sweep removes leftovers. An encrypted room skips this step and uploads the staged ciphertext as-is. |
-| `createMedia` | remote | `POST /_matrix/media/v1/create` returns an `mxc` reserved for the upload; persisted (backbone 4.5). |
-| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` with known `Content-Length`, progress into `outgoing.progress` (coarse: at the start and end of each file; live progress stays on the transfer board, CR-W7-7), inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
+| `createMedia` | remote | `POST /_matrix/media/v1/create` returns an `mxc` reserved for the upload; persisted (backbone 4.5). A server answering `M_UNRECOGNIZED` (or 404/405 without a Matrix body) switches every part still without one to `direct` (ES 1.3.8, CR-W7-13). |
+| `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` (a `direct` part: `POST /_matrix/media/v3/upload`, recording the URI the server allocated; an outcome-unknown repeat may orphan one media object, the event references exactly one URI per part) with known `Content-Length`, progress into `outgoing.progress` (coarse: at the start and end of each file; live progress stays on the transfer board, CR-W7-7), inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
 | then | | `encrypt`/`freeze`, `transmit`, `record` as 12.4. |
 
 `OutgoingMediaReader.stagedFile(for: MxcUri)` returns
@@ -3160,6 +3160,19 @@ Results and their context are merged as islands (7.5, `Arrival.serverSearch`)
 and indexed inline, so opening a result needs no further request and the
 next local query finds them. Errors are shown inline once per query without
 URLs or tokens; pagination stops on error until retried (SEARCH-10).
+
+FabricSearch sits below FabricAPI, so the account runtime implements the
+request (`AccountServerSearch`, FabricRuntime, one per lease) and FabricSync
+merges each page (`ServerSearchIslands`): every result with its context is
+merged at `MergeSite.island(focus:)` (folded where it overlaps stored events or
+another result's context), all of one page in one `.pagination(trace, .focus)`
+commit; a result naming a room the request did not filter on is left out. The
+filter's `limit` is 9 results (`ServerSearchRequest.resultLimit`, the inline
+budget of 64 documents divided by the 7 events of a result and its context),
+so every event a page stores is indexed by the commit that stores it. The
+search view labels each server result against the local hits shown when the
+page arrived (`.both` or `.server`), then runs the local query again, which now
+lists the results with their text (CR-W6-11).
 
 ---
 

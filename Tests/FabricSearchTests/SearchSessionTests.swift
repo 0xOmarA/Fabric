@@ -57,6 +57,28 @@ struct SearchSessionTests {
         await store.close()
     }
 
+    /// DC 14.9, SEARCH-08: a server page's results are labelled against the local hits shown when it arrived, a result
+    /// the local page held as found by both and one only the server returned as found by the server; local hits the
+    /// server did not return get no label.
+    @Test func serverLabelsTakenAgainstShownLocalHits() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let room = TestIDs.room("r")
+        try await store.store([TestEvent.text("new", "report", at: 9_000), TestEvent.text("mid", "report", at: 5_000)], in: room)
+        let local = try await store.search("report").hits
+        let server = [
+            ServerSearchResult(event: TestIDs.event("mid"), room: room, originServerTimestamp: 5_000),
+            ServerSearchResult(event: TestIDs.event("old"), room: room, originServerTimestamp: 1_000),
+        ]
+
+        // Act
+        let labels = SearchMerge.labels(of: server, against: local)
+
+        // Assert
+        #expect(labels == [TestIDs.event("mid"): .both, TestIDs.event("old"): .server])
+        await store.close()
+    }
+
     /// SEARCH-10: a failed server page is reported once; the pager then stops until `retry`, which resumes from the
     /// page that failed, without URLs or tokens in the failure.
     @Test func serverSearchFailureIsReportedOnceAndStopsUntilRetry() async throws {
@@ -73,10 +95,10 @@ struct SearchSessionTests {
         let end = await pager.next()
 
         // Assert
-        #expect(first == .page([ServerSearchResult(event: TestIDs.event("p1"), room: TestIDs.room("r"), originServerTimestamp: 1)]))
+        #expect(first == .page([ServerSearchResult(event: TestIDs.event("p1"), room: TestIDs.room("r"), originServerTimestamp: 1)], .morePages))
         #expect(failed == .failed(.failed(.serverTransient)))
         #expect(stopped == .stoppedAfterFailure)
-        #expect(resumed == .page([ServerSearchResult(event: TestIDs.event("p2"), room: TestIDs.room("r"), originServerTimestamp: 2)]))
+        #expect(resumed == .page([ServerSearchResult(event: TestIDs.event("p2"), room: TestIDs.room("r"), originServerTimestamp: 2)], .lastPage))
         #expect(end == .end)
         #expect(source.batches == [nil, "b2", "b2"])
     }

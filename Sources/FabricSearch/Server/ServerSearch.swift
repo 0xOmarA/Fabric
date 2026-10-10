@@ -6,14 +6,19 @@ package import FabricStore
 /// `event_context` of 3 events before and after, and a filter restricted to those rooms.
 ///
 /// FabricSearch sits below FabricAPI (backbone 1.1), so the request goes through `ServerSearchSource`, which the
-/// account runtime implements over the generated `search` endpoint; the same adapter merges the results and
-/// their context as islands (`Arrival.serverSearch`, DC 7.5) in a transaction, where `SearchIndex` indexes them
-/// inline, so the next local query finds them and opening a result needs no further request.
+/// account runtime implements over the generated `search` endpoint (`AccountServerSearch`); the same adapter merges
+/// the results and their context as islands (`Arrival.serverSearch`, DC 7.5, FabricSync's `ServerSearchIslands`) in
+/// a transaction, where `SearchIndex` indexes them inline, so the next local query finds them and opening a result
+/// needs no further request.
 package struct ServerSearchRequest: Sendable, Equatable {
     /// Events of context requested before each result.
     package static let contextBefore = 3
     /// Events of context requested after each result.
     package static let contextAfter = 3
+    /// The results asked of one page (the filter's `limit`): as many as fit, each with its full context, in one
+    /// transaction's inline indexing budget, so every event a page stores is indexed in the commit that stores it
+    /// (64 / 7 = 9 results).
+    package static let resultLimit = InlineIndexBudget.eventLimit / (1 + contextBefore + contextAfter)
 
     /// The user's text, sent as `search_term`.
     package let term: UserText
