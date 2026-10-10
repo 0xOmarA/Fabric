@@ -14,7 +14,8 @@ import Foundation
 
 /// One ownership of Alice's store with the send pipeline wired as the account runtime will wire it (DC 12,
 /// backbone 10.3): DC's projections, the sync engine's kinds, EI's kinds with the encryption service, EI's
-/// verification flows over DC's in-room transport (EI 1.24), the shared-document edits, the send kinds and their
+/// verification flows over DC's in-room transport (EI 1.24), the shared-document edits, the typing and presence kinds with their
+/// handlers (DC 12.1), the send kinds and their
 /// command handlers, and the inbox with its submitter and importer. The engines run in `running(_:)`; leaving it stops them the way a killed process stops, so whatever
 /// step was in flight never records.
 struct SendOwner: Sendable {
@@ -86,6 +87,8 @@ struct SendOwner: Sendable {
         let editor = SharedDocumentEditor(account: me, accountKey: net.account, sender: sender)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
+        try kinds.register(PublishTypingKind(account: me, accountKey: net.account, sender: sender))
+        try kinds.register(PublishPresenceKind(account: me, accountKey: net.account, sender: sender))
         let staging = fixture.store.paths.staging
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         let encryption = EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds))
@@ -105,6 +108,7 @@ struct SendOwner: Sendable {
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
+        try OwnEphemeralImport(kinds: kinds).register(into: &handlers)
         let inbox = try await InboxWriter.open(fixture.store.paths, profile: ConnectionProfile(.app), sealing: fixture.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(inbox: inbox, account: net.account, role: .app, signals: SendQuietSignals(), localImports: ImportTrigger())
         let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: VisibleMembershipAtEvent(), relevance: NotifyingRelevance(), backup: NoKeyBackup())

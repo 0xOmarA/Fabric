@@ -2555,7 +2555,12 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
 11. Typing notifications start on the first committed keystroke, refresh every
     20 s and stop on send or clear (a best-effort DC command, at most one per
     4 s). "Started composing in room R" is one debounced signal per room per
-    30 s to EI for key pre-sharing, never per key event (PERF-04).
+    30 s to EI for key pre-sharing, never per key event (PERF-04). The account
+    session's `ComposingCommands` is the signal sink of every composer it builds:
+    it submits each typing notification as DC's `SetTypingCommand` on the
+    independent lane, in the order the composer produced them (DC 12.1
+    `sync.typing`). The "started composing" signal has no receiver yet, since
+    EI offers no pre-share entry point (EI 1.17 shares at send time; CR-W6-10).
 
 ```swift
 /// What the composer will send.

@@ -81,7 +81,8 @@ package actor SyncEngine {
             if case .neverLoaded = snapshot.freshness {
                 report(freshness: .neverLoaded)
             }
-            let plan = timing.plan(snapshot.position, lifecycle: snapshot.lifecycle, role: parts.role, issuedAt: snapshot.commit)
+            let plan = timing.plan(
+                snapshot.position, lifecycle: snapshot.lifecycle, role: parts.role, chosen: snapshot.presence, issuedAt: snapshot.commit)
             parts.observer.activity(.polling(plan.phase))
             switch await issue(plan) {
             case .stopped(let reason):
@@ -189,12 +190,14 @@ package actor SyncEngine {
         }
     }
 
-    /// The stored position, the store's lifecycle and commit, read in one snapshot.
+    /// The stored position, the store's lifecycle and commit, and the user's presence choice, read in one snapshot.
     private func readPosition() async throws(StoreFailure) -> PositionSnapshot {
         let read = try await parts.readers.read { snapshot throws(StoreFailure) in
-            PositionRead(position: try snapshot.streamPosition(), lifecycle: try snapshot.storeMeta().lifecycle)
+            PositionRead(
+                position: try snapshot.streamPosition(), lifecycle: try snapshot.storeMeta().lifecycle, presence: try PresenceOutbox.chosen(in: snapshot))
         }
-        return PositionSnapshot(position: read.value.position, lifecycle: read.value.lifecycle, commit: read.version.commitSeq)
+        return PositionSnapshot(
+            position: read.value.position, lifecycle: read.value.lifecycle, presence: read.value.presence, commit: read.version.commitSeq)
     }
 
     /// Reports `health` when it changed.
@@ -238,6 +241,8 @@ struct PositionSnapshot {
     let position: StoredStreamPosition
     /// The store's lifecycle.
     let lifecycle: StoreLifecycle
+    /// The presence the user chose, which the request sends as `set_presence` in the app.
+    let presence: OwnPresence
     /// The snapshot's commit, which a request issued now records.
     let commit: CommitSeq
 
@@ -256,4 +261,6 @@ private struct PositionRead: Sendable {
     let position: StoredStreamPosition
     /// The lifecycle.
     let lifecycle: StoreLifecycle
+    /// The presence the user chose.
+    let presence: OwnPresence
 }

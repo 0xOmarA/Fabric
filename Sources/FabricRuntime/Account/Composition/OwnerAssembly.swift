@@ -98,6 +98,8 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(RefreshRoomStateKind(steps: steps))
             try kinds.register(ResolveSendersKind(sender: sender, account: context.key))
             try kinds.register(PublishMarkerKind(account: me, accountKey: context.key, sender: sender))
+            try kinds.register(PublishTypingKind(account: me, accountKey: context.key, sender: sender))
+            try kinds.register(PublishPresenceKind(account: me, accountKey: context.key, sender: sender))
             let exchange = PageExchange(
                 sender: sender, account: context.key, writer: lease.writer,
                 settlement: FetchedEventSettlement(account: me, payloads: DecryptionPayloads(decryption: services.decryption)),
@@ -158,6 +160,7 @@ package struct OwnerAssembly: Sendable {
             try SendPipeline(context: sendContext(context: context, lease: lease, services: services)).register(into: &handlers, kinds: kinds)
             try roomAdmin(context: context, lease: lease).register(into: &handlers, kinds: kinds)
             try MarkerImport(account: context.user, kinds: kinds).register(into: &handlers)
+            try OwnEphemeralImport(kinds: kinds).register(into: &handlers)
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
