@@ -51,18 +51,25 @@ struct OwnershipSystemTests {
     }
 
     /// BB-A3: while the agent owns (its silent cross-signing bootstrap over, so it has nothing left to commit), the
-    /// test unlinks `owner.lock` and creates a new one; an app host then takes the new
-    /// file's lock at once and its first transaction bumps the generation. A message nio sends next makes the agent's
-    /// long poll return, and the agent's commit of it is fenced: the agent yields as `fenced`, while the app keeps the
-    /// account with the next generation and stores the message once.
+    /// test unlinks `owner.lock` and creates a new one; an app host then takes the new file's lock at once and its
+    /// first transaction bumps the generation. The app starts with its runtime held, and a send written to the inbox
+    /// through it while it holds `app.lock` and before that first transaction is work the agent has in hand at the
+    /// takeover. A message nio sends next makes the agent's long poll return, and the agent's next write (the import
+    /// of that command, the commit of that response or a step of other work in hand) is fenced: the agent yields as `fenced`, while the app keeps
+    /// the account with the next generation and stores the message once.
     ///
     /// The agent's long poll is held at the proxy (`SyncGate`) from before the lock is replaced until the app owns and
-    /// nio has sent, so the agent's next commit is that response's and comes after the app's first transaction. An
-    /// agent free to run would otherwise reach a commit or a request while the app holds `app.lock` and before its
-    /// first transaction, at a moment the machine's load decides, and yield as asked (backbone 3.3) without ever being
-    /// fenced. The sync point of the refused write is the agent's lease ending (its `observing` transition after it
-    /// owned); the write itself is the agent's own record (`HostLog`, a weaker oracle: the runtime publishes no yielding
-    /// state), logged before the lease ends; the store's ownership row names the app.
+    /// nio has sent, and the agent itself is frozen with `SIGSTOP` over the same span, at a moment it holds no
+    /// database write lock and no probe of `app.lock` (`QuietStop`; the marker that closes the gate also leaves it
+    /// intent steps and a reconciler pass in hand for a moment): every commit or request it makes then comes after the
+    /// app's first transaction. An agent free to run would otherwise reach a commit or a request while the app holds
+    /// `app.lock` and before its first transaction, at a moment the machine's load decides (the command in its inbox
+    /// makes that likely), and yield as asked (backbone 3.3) without ever being fenced. The frozen span stays well
+    /// inside the held long poll's first-byte deadline (the server timeout plus 15 s), whose expiry would make the
+    /// agent repeat the request and yield as asked. The sync point of the refused write is the agent's lease ending
+    /// (its `observing` transition after it owned); the write itself is the agent's own record (`HostLog`, a weaker
+    /// oracle: the runtime publishes no yielding state), logged before the lease ends; the store's ownership row names
+    /// the app.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
     func replacedLockFileStillFencesStaleOwner() async throws {
         try await SystemScenario.with(proxyClock: .virtual) { scenario in
@@ -74,14 +81,18 @@ struct OwnershipSystemTests {
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
             try await scenario.waitForCrossSigning(of: account, through: agent)
             let gate = try await SyncGate.close(scenario, account: account, through: agent) { try await bob.sendText("before the lock is replaced", to: room) }
+            try await agent.stopHoldingNoLock(QuietStop.locks(of: account, in: scenario))
             let lock = scenario.root.appending(path: "accounts/\(account.key.rawValue)/owner.lock", directoryHint: .notDirectory)
             try FileManager.default.removeItem(at: lock)
             _ = FileManager.default.createFile(atPath: lock.path(percentEncoded: false), contents: Data())
 
             // Act
-            let app = try await scenario.launch(.app)
+            let app = try await scenario.launch(.app, arguments: ["--runtime", "held"])
+            try await app.submitText("in hand at the takeover", to: room, account: account.key)
+            try await app.command("start")
             let fresh = try await app.waitForOwning(account.key)
             let sent = try await bob.sendText("after the lock was replaced", to: room)
+            try await agent.controller.resume()
             try await gate.open()
             try await agent.waitForLeaseEnd(of: account.key, timeout: .seconds(90))
             let fenced = try await eventuallyFinds("the agent's fenced write is logged", timeout: .seconds(120), interval: .seconds(1)) {

@@ -24,8 +24,9 @@ final class DatabaseWriteLock: Sendable {
     }
 
     /// Whether a second `sqlite3`, waiting for no lock, is refused a write transaction on `file` (`sqlite3`'s output to
-    /// a pipe is buffered, so the holder's own answer is not a signal).
-    private static func writeIsRefused(_ file: URL) throws -> Bool {
+    /// a pipe is buffered, so the holder's own answer is not a signal); also how `QuietStop` sees that a frozen host
+    /// holds the file's write lock.
+    static func writeIsRefused(_ file: URL) throws -> Bool {
         let probe = Process()
         probe.executableURL = URL(filePath: "/usr/bin/sqlite3")
         probe.arguments = [file.path(percentEncoded: false), "PRAGMA busy_timeout = 0; BEGIN IMMEDIATE; ROLLBACK;"]
