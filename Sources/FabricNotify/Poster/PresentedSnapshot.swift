@@ -60,7 +60,7 @@ enum PresentedSnapshot {
             var pending = try snapshot.query(PendingPage.first, Parameters(build.bytes, lane, pageSize))
             while true {
                 for row in pending {
-                    scan.consumePending(row, under: prefix)
+                    scan.consumePending(row, lane: lane, under: prefix)
                 }
                 guard pending.count == pageSize, let last = pending.last else {
                     break

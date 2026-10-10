@@ -156,12 +156,17 @@ struct LiveScan {
         }
     }
 
-    /// One pending row, in pass order (ring lane first, then by decision).
+    /// One pending row of `lane`, in pass order (ring lane first, then by decision).
     ///
     /// A first present the OS already lists was added without a record (a crash, a cut last pass): at its first
     /// revision it is recorded without a second add; at a later one an update changed it after the unrecorded add,
     /// so the OS may show the older revision, and it is added again quietly, in place (CR-W7-12).
-    mutating func consumePending(_ row: PendingRowText, under prefix: String) {
+    ///
+    /// A later revision of a row the OS was given is added in place: quietly in the message lane, where the user had
+    /// the row's one alert already (an update made before the earlier add was recorded keeps the present's sound,
+    /// `PresentedDecisions.update`, and must not sound again), and as decided in the ring lane, whose re-alerts carry
+    /// the ring sound.
+    mutating func consumePending(_ row: PendingRowText, lane: PresentLane, under prefix: String) {
         let listing: Listing = delivered.contains(row.identifier) ? .listed : .unlisted
         let revision = PresentedRevision(identifier: row.identifier, revision: row.revision)
         switch (row.addition, listing) {
@@ -178,7 +183,12 @@ struct LiveScan {
             firstPresents.append(FirstPresent(key: key, listing: .unlisted))
             allowed.offer(ScannedAdd(revision: revision, record: .pendingRow, voice: .firstPresent(key)))
         case (.added, .listed):
-            let add = ScannedAdd(revision: revision, record: .pendingRow, voice: .fixed(.asDecided))
+            let voice: AddVoice =
+                switch lane {
+                case .messages: .quiet
+                case .ringing: .asDecided
+                }
+            let add = ScannedAdd(revision: revision, record: .pendingRow, voice: .fixed(voice))
             allowed.offer(add)
             withheld.offer(add)
         case (.added(let build), .unlisted):

@@ -110,7 +110,8 @@ struct IdentityOperationSystemTests {
     }
 
     /// C73: two devices of the user (two accounts of one root) enable the backup at the same moment: the server ends with
-    /// exactly one backup version, and both devices use it.
+    /// exactly one backup version, and both devices use it: each operation ends `succeeded` (the loser adopted the
+    /// winner's version instead of failing after deleting its own) and each store holds that one version.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func simultaneousBackupEnableYieldsOneVersion() async throws {
         try await SystemScenario.with { scenario in
@@ -126,10 +127,13 @@ struct IdentityOperationSystemTests {
             async let enableSecond = app.identity("enableBackup", account: second)
             let answers = [try await enableFirst, try await enableSecond]
             let versions = try await BackupVersions.all(of: first.user, in: scenario)
+            let outcomes = try answers.map { try $0.decode(String.self, at: "outcome") }
+            let stored = answers.map { try? $0.decode(String.self, at: "version") }
 
             // Assert
             #expect(versions.count == 1)
-            #expect(Set(answers.compactMap { try? $0.decode(String.self, at: "version") }) == Set(versions))
+            #expect(outcomes == ["succeeded", "succeeded"])
+            #expect(stored == [versions.first, versions.first])
         }
     }
 
