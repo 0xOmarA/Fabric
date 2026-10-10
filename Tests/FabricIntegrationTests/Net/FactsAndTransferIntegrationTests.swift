@@ -118,6 +118,48 @@ struct FactsAndTransferIntegrationTests {
         }
     }
 
+    /// `getContentOverrideNameAuthed` through the coordinator: a file uploaded as `blob.bin` and downloaded
+    /// with the name `report final.pdf` arrives byte for byte, the proxy sees the request on the authenticated
+    /// download path that carries the name, and the server's `Content-Disposition` for that request names
+    /// the override, not the upload name (read without Fabric code).
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    func authedContentRepoDownloadWithOverrideNameBehavesAgainstTuwunel() async throws {
+        try await NetFixture.with(variant: InstanceVariant(suite: "net-transfer-named")) { fixture in
+            // Arrange
+            let bytes = Data((0..<20_000).map { UInt8(($0 * 11) % 256) })
+            let staged = try RateLimitIntegrationTests.stagedFile(bytes: 0)
+            try bytes.write(to: staged.url)
+            let file = StagedFile(url: staged.url, byteCount: UInt64(bytes.count))
+            let locator = MediaLocator(generation: .authenticated)
+            let created = try await fixture.coordinator.send(locator.create(), scope: fixture.scope, options: fixture.options()).value.contentUri
+            _ = try await fixture.coordinator.upload(
+                UploadRequest(scope: fixture.scope, operation: .toCreated(locator.upload(created, file, .named("blob.bin"))), options: fixture.options()),
+                progress: TransferID(owner: "named-test", part: .original))
+            let download = locator.download(created, name: .named("report final.pdf"))
+            let namedPath = "/_matrix/client/v1/media/download/\(created.server.rawValue)/\(created.mediaId)/report final.pdf"
+            let destination = try TestScratch.newFolder(named: "named").appending(path: "download.bin", directoryHint: .notDirectory)
+
+            // Act
+            let downloaded = try await fixture.coordinator.download(
+                DownloadRequest(scope: fixture.scope, download: download, options: fixture.options(.visible)),
+                into: DownloadTarget(destination: destination), progress: TransferID(owner: "named-test", part: .thumbnail))
+            let seen = try await fixture.proxy.counters().requests
+                .filter { ($0.key.removingPercentEncoding ?? $0.key) == "GET \(namedPath)" }.values.reduce(0, +)
+            let raw = try await fixture.instance.request(RawAdminRequest(method: .get, path: download.path.encoded), as: fixture.alice)
+                .requiring(status: 200..<300, path: "named download")
+            let disposition = raw.headers["content-disposition"] ?? ""
+
+            // Assert
+            #expect(download.operation == GetContentOverrideNameAuthed.operation)
+            #expect(downloaded.byteCount == UInt64(bytes.count))
+            #expect((try? Data(contentsOf: destination)) == bytes)
+            #expect(seen == 1)
+            #expect(raw.body == bytes)
+            #expect(disposition.contains("report final.pdf") || disposition.contains("report%20final.pdf"))
+            #expect(!disposition.contains("blob.bin"))
+        }
+    }
+
     /// A download onto a destination that already holds a file replaces it in place (ES 1.3.8 atomic
     /// rename): the destination holds exactly the server's bytes afterwards and no temporary file is left in
     /// the destination's directory.
