@@ -197,9 +197,11 @@ package actor BootstrapJob {
             let current = ledger
             let began = ContinuousClock.now
             do {
-                ledger = try await write(JobName("bootstrap"), trace) { txn throws(StoreFailure) in
+                let outcome = try await write(JobName("bootstrap"), trace) { txn throws(StoreFailure) in
                     try applier.apply(unit, delivery: delivery, ledger: current, prepared: .none, in: &txn)
-                }.ledger
+                }
+                ledger = outcome.ledger
+                outcome.malformedTimeline.log(trace: trace)
             } catch {
                 await returnToPending(planned)
                 return .failed(Self.jobFailure(error))

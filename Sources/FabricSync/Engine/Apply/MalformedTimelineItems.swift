@@ -1,7 +1,12 @@
+internal import FabricCore
 internal import FabricJSON
+internal import os
 
 /// The malformed timeline items (`Decoded.malformed`, backbone 8.2) of one room's or one unit's sync timelines, counted
 /// so the unit can write one `error` line for them (backbone 7.1, DC 6.4 "Item isolation"; PN-S15).
+///
+/// The line is written after the unit's transaction committed, never inside its body: a body that logged would log
+/// again for every attempt that rolled back and was applied again, and would log events that were never stored.
 ///
 /// A malformed item never fails its batch or its room, so without this count a server that sends broken events would
 /// leave no trace in the owner's log. The count is per unit, not per event: a hostile batch of thousands of broken
@@ -11,6 +16,8 @@ internal import FabricJSON
 /// var items = MalformedTimelineItems()
 /// items.record(error.failure, as: .keptInert)
 /// items.add(otherRoom)
+/// // after the unit committed:
+/// items.log(trace: response.trace)
 /// ```
 package struct MalformedTimelineItems: Sendable, Equatable {
     /// Malformed events whose identity still read, kept inert with their bytes (they render as unsupported).
@@ -32,6 +39,20 @@ package struct MalformedTimelineItems: Sendable, Equatable {
     /// names and counts, so the whole text is public (backbone 7.2).
     var reasonSummary: String {
         MalformedItemReason.allCases.compactMap { reason in reasons[reason].map { "\(reason.rawValue)=\($0)" } }.joined(separator: " ")
+    }
+
+    /// Writes the committed unit's one `error` line, none when no item was malformed (backbone 7.1: a per-unit count,
+    /// never a line per event; PN-S15). Called only after the unit's transaction committed, so each committed unit
+    /// logs once however many attempts rolled back before it. `trace` is the request's (backbone 7.4), so the line
+    /// correlates with the request's network line and the commit's origin. Only counts, reason names and the trace are
+    /// logged, all public (backbone 7.2).
+    func log(trace: TraceID) {
+        guard !isEmpty else {
+            return
+        }
+        Log.sync.error(
+            "malformed timeline events: \(keptInert, privacy: .public) kept inert, \(dropped, privacy: .public) dropped (\(reasonSummary, privacy: .public)), trace \(trace.description, privacy: .public)"
+        )
     }
 
     /// Records one malformed item refused for `failure`, kept or dropped as `disposition` says.
