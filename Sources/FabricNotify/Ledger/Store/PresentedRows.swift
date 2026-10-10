@@ -227,11 +227,28 @@ struct PresentedDecisions {
         return 1
     }
 
-    /// Updates a live row with `request` as a silent, passive update; returns the new revision, or `nil` when the
-    /// row is not live (dismissed, withdrawn, rejected or absent rows are never updated).
+    /// Updates a live row with `request`; returns the new revision, or `nil` when the row is not live (dismissed,
+    /// withdrawn, rejected or absent rows are never updated).
+    ///
+    /// An update of a row the OS was given is silent and passive: the user already had the present's alert. A row no
+    /// revision of which was ever added (still `pending`, no add recorded) has alerted nobody yet, so its update keeps
+    /// the sound and interruption of the revision it replaces: its first add is then this revision, and a sender name
+    /// or an edit that commits before the reconciler's pass cannot silence a highlight (PN 1.7.8). When the OS was given
+    /// the earlier revision without a record (a cut pass), the reconciler finds it listed and adds this one quietly
+    /// (`LiveScan`), so nothing sounds twice.
     @discardableResult
     mutating func update(_ request: PresentationRequest, in txn: inout WriteTransaction) throws(StoreFailure) -> Int64? {
-        try revise(request.silentUpdate, in: &txn)
+        guard let row = try txn.query(PresentedQuery.byIdentifier, request.identifier.rawValue).first, row.state == .pending || row.state == .delivered
+        else {
+            return nil
+        }
+        let revised: PresentationRequest
+        if case .pending = row.state, row.added == nil, let replaced = try PresentedPayload.request(of: row, in: txn) {
+            revised = request.with(sound: replaced.sound, interruption: replaced.interruption)
+        } else {
+            revised = request.silentUpdate
+        }
+        return try revise(revised, of: row, in: &txn)
     }
 
     /// A ring re-alert: the same request with the ring sound and `.active`, only while the row is `delivered`.
@@ -240,7 +257,7 @@ struct PresentedDecisions {
         guard let row = try txn.query(PresentedQuery.byIdentifier, request.identifier.rawValue).first, row.state == .delivered else {
             return nil
         }
-        return try revise(request.with(sound: .ring, interruption: .active), in: &txn)
+        return try revise(request.with(sound: .ring, interruption: .active), of: row, in: &txn)
     }
 
     /// Withdraws a live row; returns whether it was live.
@@ -294,12 +311,8 @@ struct PresentedDecisions {
         try txn.execute(DecisionSeqWrite.set, next, effect: Self.effect)
     }
 
-    /// Revises a live row's payload.
-    private mutating func revise(_ request: PresentationRequest, in txn: inout WriteTransaction) throws(StoreFailure) -> Int64? {
-        guard let row = try txn.query(PresentedQuery.byIdentifier, request.identifier.rawValue).first, row.state == .pending || row.state == .delivered
-        else {
-            return nil
-        }
+    /// Revises the payload of `row`, which the caller read in this transaction and found live.
+    private mutating func revise(_ request: PresentationRequest, of row: PresentedRow, in txn: inout WriteTransaction) throws(StoreFailure) -> Int64 {
         let revision = row.revision &+ 1
         let payload = try seal(request, in: txn)
         try txn.execute(PresentedWrite.revise, Parameters(request.identifier.rawValue, row.lane, take(), revision, payload), effect: Self.effect)
