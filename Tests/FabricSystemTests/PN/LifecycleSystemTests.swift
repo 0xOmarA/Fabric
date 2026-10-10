@@ -47,8 +47,10 @@ struct LifecycleSystemTests {
     }
 
     /// PN-S34. `stopped`: the agent owner is stopped (`SIGSTOP`); an app launches and waits through two minutes of its
-    /// awake time and a two-hour clock jump without acquiring and without ending the stopped agent; on `SIGCONT` the
-    /// agent yields (it never received `SIGTERM`: it is still running) and the app owns. `ignoresYields`: an agent that
+    /// awake time and a two-hour clock jump without acquiring and without ending the stopped agent: the sync point is
+    /// the app's escalation probing the stopped holder once more after the jump (its `holderProbe` event, PN 4.4), so
+    /// the app has acted on the jump; on `SIGCONT` the agent yields as asked (its `yielding(requested)` state, then
+    /// `observing`, while it keeps running: it never received `SIGTERM`) and the app owns. `ignoresYields`: an agent that
     /// ignores yield requests (the host's `--ignore-yields`) and has nothing to commit still owns after 8 s of the app's
     /// awake time since it asked, and gets `SIGTERM` after 10 s.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: StoppedOwner.allCases)
@@ -75,7 +77,9 @@ struct LifecycleSystemTests {
     /// is shown again meanwhile (a platform removal the kill lost), and the next agent repeats the removal at resume:
     /// the directory goes and nothing of the account is delivered. `softLoggedOut`: every request answered
     /// `M_UNKNOWN_TOKEN` with `soft_logout`; the account's three delivered notifications survive ten agent restarts and
-    /// an app launch, still delivered, never removed, and none recorded dismissed.
+    /// an app launch, still delivered, never removed, and none recorded dismissed: each of those owners completes a
+    /// reconciler pass (its `reconcilerPass` event, PN 4.4) before the next step, so every one had the chance to remove
+    /// or dismiss them.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)), arguments: LogoutCase.allCases)
     func logoutRemovesEveryNotificationOfTheAccount(logout: LogoutCase) async throws {
         try await SystemScenario.with { scenario in
@@ -318,12 +322,17 @@ enum StoppedOwner: String, Sendable, CaseIterable, CustomTestStringConvertible {
             let app = try await scenario.launch(.app)
             try await app.advanceAwake(by: .seconds(120), step: .seconds(10))
             try await app.command("advanceClock", ["milliseconds": 7_200_000])
-            try await Task.sleep(for: .seconds(3))
+            let probesBeforeJump = app.holderProbes().count
+            try await app.advanceAwake(by: .seconds(12), step: .seconds(2))
+            try await eventually("the app's escalation probes the stopped agent after the clock jump", timeout: .seconds(60), interval: .milliseconds(20)) {
+                app.holderProbes().dropFirst(probesBeforeJump).contains { $0.pid == agent.pid }
+            }
             let acquired = app.ownership(of: account.key).contains { $0.state == "owning" }
             try await agent.controller.resume()
             try await app.waitForOwning(account.key, timeout: .seconds(60))
-            try await Task.sleep(for: .seconds(2))
-            return StoppedOutcome(appAcquiredWhileBlocked: acquired, appOwnsAtEnd: true, agentEnding: agent.hasExited ? .terminated : .yielded)
+            let ending = try await agent.waitForLeaseEnding(of: account.key)
+            return StoppedOutcome(
+                appAcquiredWhileBlocked: acquired, appOwnsAtEnd: true, agentEnding: ending == .yielded(reason: "requested") ? .yielded : .terminated)
         case .ignoresYields:
             let quiet = try await Self.quietOwner(agent, account: account, scenario: scenario)
             let app = try await scenario.launch(.app)
@@ -466,12 +475,11 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
             for _ in 0..<10 {
                 try await current.quit()
                 current = try await scenario.launch(.agent)
-                _ = try await current.channel.waitForEvent(named: "ownership", timeout: .seconds(30))
+                try await current.waitForCompletedPass(of: account.key)
             }
             try await current.quit()
             let app = try await scenario.launch(.app)
-            _ = try await app.channel.waitForEvent(named: "ownership", timeout: .seconds(30))
-            try await Task.sleep(for: .seconds(5))
+            try await app.waitForCompletedPass(of: account.key)
             let state = try center.state()
             let dismissed = try StoreRows(account, in: scenario).presentedStates().filter { identifiers.map(\.rawValue).contains($0.key) && $0.value == .dismissed }
             return LogoutOutcome(

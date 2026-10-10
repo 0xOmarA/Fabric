@@ -7,7 +7,8 @@ import Testing
 
 /// One acknowledging `/sync` stream per account across processes (backbone 2.6, 3.3; C12, C55): whatever the
 /// handovers, at no moment do two `FabricHost` processes have a `since`-carrying `/sync` open for the account's token,
-/// and nothing nio sends meanwhile is lost or duplicated.
+/// nothing nio sends meanwhile is lost or duplicated, and a process that does not own the account sends no `/sync` at
+/// all.
 @Suite(.serialized, .scratchDirectory)
 struct SyncExclusivitySystemTests {
     /// BB-A6: 50 handovers half a second apart (an app launches, quits, launches and is killed, and the owning agent is killed and started
@@ -77,6 +78,57 @@ struct SyncExclusivitySystemTests {
             #expect(sent.count >= 40)
             #expect(sent.allSatisfy { event in timeline.filter { $0.event == event.rawValue }.count == 1 })
             #expect(sent.allSatisfy { event in timeline.first { $0.event == event.rawValue }?.body != nil })
+        }
+    }
+
+    /// C55 `nonOwnerProcessIssuesNoSyncRequests` (ES 2.1; backbone 2.6): the agent owns the account, whose homeserver
+    /// is a relay naming the process behind every `/sync` (`SyncAttribution.byProcess`), and is frozen with `SIGSTOP`
+    /// at a moment it holds no lock (`QuietStop`), so it keeps its lease. An app host then launches and asks for the
+    /// account, answers store probes, writes a command to the inbox and, ten seconds of awake time later, escalates and
+    /// is refused (its probe answers the stopped holder `unconfirmed`: the `holderProbe` event, PN 4.4): a stopped
+    /// holder is never confirmed or signalled (PN 1.3.3), so the app keeps waiting. Over that
+    /// window, from the app's launch to the refusal, no `/sync` of the token, with or without `since`, comes from the
+    /// app, and none arrives without a sender. Once the agent runs again it yields, and the app's own `/sync` requests
+    /// as the owner are attributed to it, so the relay does see that process when it syncs.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    func nonOwnerProcessIssuesNoSyncRequests() async throws {
+        try await SystemScenario.with { scenario in
+            // Arrange
+            let relay = try await SyncRelay.start(upstream: scenario.proxy.url, folder: scenario.folder, attribution: .byProcess)
+            let agent = try await scenario.launch(.agent)
+            let account = try await scenario.signIn("nonowner", through: agent, homeserver: relay.url)
+            let token = account.user.accessToken
+            try await agent.waitForOwning(account.key)
+            try await relay.waitForSync(of: token, from: agent.pid)
+            try await agent.stopHoldingNoLock(QuietStop.locks(of: account, in: scenario))
+            let windowStart = try await relay.syncs(of: token).count
+
+            // Act
+            let app = try await scenario.launch(.app)
+            try await eventually("the app asks for the account", timeout: .seconds(60), interval: .milliseconds(20)) {
+                app.ownership(of: account.key).contains { $0.state == "acquiring" }
+            }
+            for probe in ["position", "ownership", "intents", "deviceBootstrap"] {
+                _ = try await app.probe(probe, account: account.key)
+            }
+            try await app.command("submit", ["account": .string(account.key.rawValue), "createRoom": ["name": "c55"]])
+            try await app.advanceAwake(by: .seconds(12), step: .seconds(2))
+            try await eventually("the app's escalation is refused", timeout: .seconds(60), interval: .milliseconds(20)) {
+                app.holderProbes().contains { $0.pid == agent.pid && $0.answer == "unconfirmed" }
+            }
+            let window = try await relay.syncs(of: token).dropFirst(windowStart)
+            let ownedInWindow = app.ownership(of: account.key).contains { $0.state == "owning" }
+            let windowEnd = windowStart + window.count
+            try await agent.controller.resume()
+            try await app.waitForOwning(account.key, timeout: .seconds(90))
+            try await relay.waitForSync(of: token, from: app.pid, skipping: windowEnd, timeout: .seconds(90))
+            let afterHandover = try await relay.syncs(of: token).dropFirst(windowEnd)
+
+            // Assert
+            #expect(!ownedInWindow)
+            #expect(window.allSatisfy { $0.sender != .process(app.pid) })
+            #expect(window.allSatisfy { $0.sender != .unattributed })
+            #expect(afterHandover.contains { $0.sender == .process(app.pid) })
         }
     }
 }

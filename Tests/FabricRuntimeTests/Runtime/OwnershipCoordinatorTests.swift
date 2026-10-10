@@ -169,4 +169,29 @@ struct OwnershipCoordinatorTests {
         #expect(RuntimeKinds.expected.subtracting(registered).isEmpty)
         #expect(registered.count > RuntimeKinds.expected.count)
     }
+
+    /// PN 1.3.2: an owner asked to yield is published as `yielding(.requested)` as soon as its run sees the request,
+    /// between its `owning` state and what follows the release (here the app's next acquisition), so the host's
+    /// ownership events and `agent.sqlite` show the yield while the lease still tears down.
+    @Test(.timeLimit(.minutes(1)))
+    func requestedYieldIsPublishedBetweenOwningAndTheNextAcquisition() async throws {
+        // Arrange
+        let unit = try await RuntimeUnit.make()
+        let account = try await unit.signIn()
+        let coordinator = try OwnershipCoordinator(environment: unit.environment, conditions: ProcessConditions(), crashLoop: .notTracked)
+        let recorder = OwnershipRecorder(coordinator, account: account.key)
+        let running = Task { await coordinator.run(account) }
+        let owned = await recorder.waitForOwning()
+
+        // Act
+        await coordinator.yield(account.key, reason: .requested)
+        let history = await recorder.waitFor { $0.isOwning && $0 != owned.last }
+        await coordinator.yieldAll(.terminating)
+        await running.value
+
+        // Assert
+        #expect(history.drop { !$0.isOwning }.dropFirst().first == .yielding(.requested))
+        #expect(history.filter { $0 == .yielding(.requested) }.count == 1)
+        #expect(history.filter(\.isOwning).count == 2)
+    }
 }

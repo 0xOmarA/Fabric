@@ -4,9 +4,9 @@ import Foundation
 /// A host's own unified-log records (backbone 7.1: every Fabric process logs under the bundle identifier), read with
 /// `/usr/bin/log show`: the observation of what only the host itself sees, such as a write its fenced writer refused.
 ///
-/// The runtime does not publish a lease's end reason as an ownership state yet (`OwnershipState.yielding` is only
-/// logged), so the fence of BB-A3 is observed here; this is a weaker oracle than an event, and the tests that use it
-/// say so.
+/// No event carries a write the fenced writer refused (the lease's `yielding(fenced)` state says only that the lease
+/// ended fenced), so that write of BB-A3 is observed here; this is a weaker oracle than an event, and the tests that
+/// use it say so.
 enum HostLog {
     /// The messages of process `pid` in the last `window` whose text contains `fragment`.
     static func messages(of pid: Int32, containing fragment: String, window: Duration = .seconds(900)) throws -> [String] {

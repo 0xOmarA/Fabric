@@ -92,7 +92,7 @@ struct OwnerParts: Sendable {
             parts: ReconcilerParts(
                 account: context.key, presenter: environment.presenter, authorization: environment.authorization, ledger: composition.ledger,
                 writer: writer, readers: readers, feed: feed, renderer: environment.renderer, build: environment.build, list: environment.deliveredList,
-                health: environment.board, activity: environment.activity),
+                health: environment.board, activity: environment.activity, passes: environment.reconcilerPasses),
             time: environment.time)
         let inbox: InboxWriter
         do {

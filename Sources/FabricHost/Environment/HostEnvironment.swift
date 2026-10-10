@@ -143,8 +143,8 @@ struct HostEnvironment: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: paths.root.appending(path: "host-plaintext", directoryHint: .isDirectory)),
-            uploadLimit: UnknownUploadLimit(), deliveredList: options.deliveredList, probe: options.role.holderProbe, registrations: options.registrations,
-            boundaryYield: options.yieldRequests.boundaryYield)
+            uploadLimit: UnknownUploadLimit(), deliveredList: options.deliveredList, probe: options.role.holderProbe(output: output),
+            registrations: options.registrations, boundaryYield: options.yieldRequests.boundaryYield, reconcilerPasses: HostReconcilerPasses(output: output))
         return HostEnvironment(
             options: options, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals,
             platformSignals: platformSignals, preferences: preferences, registry: registry, logouts: logouts, coordinator: coordinator,
@@ -186,11 +186,11 @@ extension HostRole {
         }
     }
 
-    /// How the role confirms a lock holder before escalating a yield: the app host from the process table, the agent
-    /// host never (it never escalates).
-    var holderProbe: any HolderProbe {
+    /// How the role confirms a lock holder before escalating a yield: the app host from the process table, reporting
+    /// each answer to `output`, the agent host never (it never escalates).
+    func holderProbe(output: HostOutput) -> any HolderProbe {
         switch self {
-        case .app: HostHolderProbe()
+        case .app: HostHolderProbe(output: output)
         case .agent: NoHolderProbe()
         }
     }

@@ -212,7 +212,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         if slot.quitting {
             runtime.requestTeardown(TeardownRequest(reason: .terminating, lock: .release))
         }
-        let end = await runtime.run()
+        let end = await runtime.run { [self] state in await self.set(state, for: key) }
         slot.runtime = nil
         environment.census.ended(key, generation: runtime.generation)
         deliver(end, to: slot)

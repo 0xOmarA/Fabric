@@ -3088,7 +3088,7 @@ the process table, a running process of the host's own executable started with
 a stopped process is never confirmed, so `SIGTERM` is never sent while the
 holder is stopped (PN-S34). Every host records its lock holder role as `host`,
 so `OwnershipCoordinator`'s escalation leaves a `host` holder, like an `agent`
-one, to the probe; no production process records `host`. The `identity` line runs only the operation it names; EI 1.12's
+one, to the probe; no production process records `host` (CR-W10-9). The `identity` line runs only the operation it names; EI 1.12's
 `crossSigningReady` item (the silent `bootstrapCrossSigning` of a fresh
 account) is driven by the owner itself (CR-W9-9), so the EI system tests wait
 until tuwunel lists the identity and this device signed and the `probe` line's
@@ -3099,8 +3099,18 @@ permission is read for the activation and asked for while `notDetermined`,
 1.8.1; CR-W11-14).
 
 Events on stdout: presenter calls with role and timestamp, ownership
-transitions, observation window, arrival class and episode per response,
-reconciler passes, activation requests and launches, health changes (starting
+transitions (`yielding` with its reason included: the account runtime hands
+the state to the coordinator as soon as its run sees the teardown request, and
+again as `fenced` when the writer turns out fenced, so it is published between
+`owning` and the state after the release; CR-W10-9), observation window,
+arrival class and episode per response, reconciler passes (`reconcilerPass`:
+every pass a lease's reconciler ended, with its kind `regular` or `last`, its
+ending `completed`, `stopped` or `presenterFailed`, its accepted adds and its
+recorded adds, told by FabricNotify's `ReconcilerPassObserver`, which only the
+host supplies through `RuntimeEnvironment.reconcilerPasses`; CR-W10-9), each
+answer of the app host's holder probe (`holderProbe`: the pid and the answer,
+so a test waits for the escalation that would have signalled instead of a
+fixed time; CR-W10-9), activation requests and launches, health changes (starting
 with the health the process's `HealthBoard` shows when the reporter starts,
 `HealthBoard.follow()`, since the runtime runs beside the reporter and may report
 first; CR-W9-10), receipts emitted, and each evaluation of the app host's receipt gate (`gate`: the number

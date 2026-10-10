@@ -61,14 +61,15 @@ struct PosterFixture: Sendable {
     /// A fresh store and center.
     static func make(
         build: BuildStamp = BuildStamp(bytes: [1]), list: DeliveredListMode = .shared, center: SharedNotificationCenter = SharedNotificationCenter(),
-        role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil, activity: any ActivityAssertions = NoActivityAssertions()
+        role: AuthorizationRole = .headless, health: (any PosterHealthSink)? = nil, activity: any ActivityAssertions = NoActivityAssertions(),
+        passes: any ReconcilerPassObserver = NoReconcilerPassObserver()
     ) async throws -> PosterFixture {
         let root = try TestScratch.newFolder(named: "poster")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
         return try await open(
             store, center: center, build: build, list: list, role: role, health: health, plaintext: PosterPlaintext(), homeserver: PosterHomeserverClock(),
-            time: TestTimeSource(), activity: activity)
+            time: TestTimeSource(), activity: activity, passes: passes)
     }
 
     /// A fresh store under `root`, for a test that hands the store to a child process.
@@ -103,7 +104,7 @@ struct PosterFixture: Sendable {
     private static func open(
         _ store: StoreLocation, center: SharedNotificationCenter, build: BuildStamp, list: DeliveredListMode, role: AuthorizationRole,
         health: (any PosterHealthSink)?, plaintext: PosterPlaintext, homeserver: PosterHomeserverClock, time: TestTimeSource,
-        activity: any ActivityAssertions = NoActivityAssertions()
+        activity: any ActivityAssertions = NoActivityAssertions(), passes: any ReconcilerPassObserver = NoReconcilerPassObserver()
     ) async throws -> PosterFixture {
         let modules = try modules()
         let keys = PosterKeys()
@@ -125,7 +126,8 @@ struct PosterFixture: Sendable {
         let authorization = AuthorizationMonitor(presenter: presenter, role: role, presence: idle, time: time.timeSource, sink: nil)
         let parts = ReconcilerParts(
             account: account, presenter: presenter, authorization: authorization, ledger: ledger, writer: writer, readers: readers, feed: feed,
-            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: health, activity: activity)
+            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])), build: build, list: list, health: health, activity: activity,
+            passes: passes)
         return PosterFixture(
             store: store, writer: writer, readers: readers, readerKeys: readerKeys, feed: feed, ledger: ledger, plaintext: plaintext, homeserver: homeserver, center: center,
             presenter: presenter, time: time, idle: idle, authorization: authorization,
