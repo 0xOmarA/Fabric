@@ -64,6 +64,14 @@ nonisolated package enum AppCopy {
     package static let threadsLabel = "Threads"
     /// A thread whose root cannot be shown.
     package static let threadRootHidden = "Message not shown"
+    /// A thread whose root is not stored and is being fetched (C89).
+    package static let threadRootLoading = "Loading message…"
+    /// A thread whose root the server does not have.
+    package static let threadRootNotFound = "Message not found"
+    /// A thread whose root the server refused to give.
+    package static let threadRootForbidden = "You can't see this message"
+    /// A thread whose root's fetch keeps failing; it is retried.
+    package static let threadRootUnavailable = "Message can't be loaded right now"
 
     /// The question of a row's Delete.
     package static let deleteQuestion = "Delete this message?"

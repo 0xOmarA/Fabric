@@ -379,7 +379,7 @@ package struct SessionServices {
     func context(for surface: AccountSurface) -> TimelineContext {
         TimelineContext(
             account: surface.key, ownUser: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
-            pagination: surface.pagination, echoes: surface.echoes, freshness: freshness, warm: warm,
+            pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale))
     }
 }

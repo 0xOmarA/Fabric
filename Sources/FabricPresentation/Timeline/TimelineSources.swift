@@ -28,3 +28,21 @@ extension OutgoingRepository: EchoSource {
         try await items(in: room)
     }
 }
+
+/// Where a view asks for an event it references but the store lacks (DC 8.6, 8.8): a reply's target, a thread's root.
+/// The account's `EventLoader` answers; a found event is stored unplaced and reaches the view as a commit, a 404 or
+/// 403 is remembered in `event_fetch`, so the view reads the outcome from the store like any other row. Views ask
+/// from their models after a frame was applied, never from layout or a read, so nothing on the first-frame path
+/// waits for a fetch (Law 13).
+nonisolated package protocol EventFetching: Sendable {
+    /// Fetches `event` of `room` unless the store already answers for it, and reports how the load ended.
+    func fetch(_ event: EventId, in room: RoomId) async -> EventLoad
+}
+
+/// The account's loader serves views; each fetch is a trace of its own.
+extension EventLoader: EventFetching {
+    /// Loads `event` of `room` under a new trace.
+    package func fetch(_ event: EventId, in room: RoomId) async -> EventLoad {
+        await load(event, in: room, trace: .random())
+    }
+}

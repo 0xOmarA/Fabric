@@ -1,4 +1,6 @@
+import FabricAPI
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricStore
 import FabricSync
@@ -87,13 +89,92 @@ extension PresentationStore {
     @MainActor
     func timelineContext(
         frames: TestFrames, pagination: RecordingPagination = RecordingPagination(), warm: WarmTimelines = WarmTimelines(),
-        reader: (any SnapshotReading)? = nil
+        reader: (any SnapshotReading)? = nil, events: any EventFetching = RecordingFetches()
     ) -> TimelineContext {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         return TimelineContext(
             account: Self.account, ownUser: Self.me, reader: reader ?? readers, feed: feed, scheduler: frames, pagination: pagination,
-            echoes: NoEchoes(), freshness: FreshnessBoard(), warm: warm,
+            events: events, echoes: NoEchoes(), freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
+    }
+}
+
+/// A loader stand-in that records every fetch and stores nothing, answering that the event is not available.
+final class RecordingFetches: EventFetching {
+    /// The fetches asked for, in order.
+    private let asked = Mutex<[FetchRequest]>([])
+
+    /// A recorder with nothing asked.
+    init() {}
+
+    /// The fetches asked for, in order.
+    var requests: [FetchRequest] {
+        asked.withLock { $0 }
+    }
+
+    /// Records the fetch.
+    func fetch(_ event: EventId, in room: RoomId) async -> EventLoad {
+        asked.withLock { $0.append(FetchRequest(event: event, room: room)) }
+        return .unavailable(.ownershipLost)
+    }
+}
+
+/// One fetch a view asked for.
+struct FetchRequest: Sendable, Equatable {
+    /// The event.
+    let event: EventId
+    /// Its room.
+    let room: RoomId
+}
+
+/// A homeserver that answers `GET /rooms/{room}/event/{id}` from a script (an event's JSON text by ID, 404 for every
+/// other ID) and refuses every other request, counting the fetches of each ID.
+final class ScriptedEventServer: RequestSender {
+    /// The events it holds, by ID.
+    private let events: [EventId: String]
+    /// The fetches answered, by ID.
+    private let fetched = Mutex<[EventId: Int]>([:])
+
+    /// A server holding `events`.
+    init(events: [EventId: String]) {
+        self.events = events
+    }
+
+    /// How many times `event` was fetched.
+    func fetches(of event: EventId) -> Int {
+        fetched.withLock { $0[event] ?? 0 }
+    }
+
+    /// Answers a fetch by ID from the script.
+    func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        guard E.operation == .getOneRoomEvent, let fetch = endpoint as? GetOneRoomEvent else {
+            throw .rejected(.unrecognized, status: 404)
+        }
+        fetched.withLock { $0[fetch.eventId, default: 0] += 1 }
+        guard let json = events[fetch.eventId] else {
+            throw .rejected(.notFound, status: 404)
+        }
+        do throws(ResponseDecodingError) {
+            let value = try E.decode(HTTPResponse(status: 200, body: .memory(Array(json.utf8))))
+            return Received(value: value, receivedAt: .now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+        } catch {
+            throw .protocolViolation(error)
+        }
+    }
+
+    /// Reads go through `send`.
+    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        try await send(endpoint, scope: scope, options: options.base)
+    }
+}
+
+/// The store's loader of events by ID.
+extension PresentationStore {
+    /// DC's `EventLoader` over this store, fetching from `server` on the system clocks.
+    func loader(server: ScriptedEventServer) -> EventLoader {
+        EventLoader(
+            sender: server, account: Self.account, readers: readers, writer: writer,
+            settlement: FetchedEventSettlement(account: Self.me, payloads: NoStoredPayloads()), time: .system)
     }
 }
