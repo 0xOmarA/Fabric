@@ -232,7 +232,7 @@ nonisolated struct ThreadRow: SQLRowDecodable, Sendable {
                     id: id, nid: nid, sender: sender, type: type, originTimestamp: ServerInstant(milliseconds: try row.int64(7)),
                     decode: try row.code(DecodeOutcome.self, 8), redaction: try row.code(RedactionState.self, 9), raw: try row.blob(10)))
         case .none:
-            content = .gap(try row.gapID(3), try row.code(GapFill.self, 11))
+            content = .gap(try row.threadGapID(3), try row.code(GapFill.self, 11))
         }
     }
 }
@@ -242,7 +242,7 @@ nonisolated enum ThreadRowContent: Sendable {
     /// An event.
     case event(ThreadEventColumns)
     /// A thread gap and its fill state.
-    case gap(GapID, GapFill)
+    case gap(ThreadGapID, GapFill)
 }
 
 /// The event columns of a thread row.

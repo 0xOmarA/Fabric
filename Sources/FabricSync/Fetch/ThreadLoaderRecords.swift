@@ -40,7 +40,8 @@ struct ThreadGapTarget: Sendable, Equatable {
 
 /// Places a page of replies before a thread gap's newer side.
 enum ThreadPlacement {
-    /// Places `sorted`'s replies not yet in the thread and closes or moves the gap.
+    /// Places `sorted`'s replies not yet in the thread and closes or moves the gap; a page that places nothing and
+    /// names the gap's own newer side as its `next_batch` leaves the gap as it was (DC 7.4 "Progress required").
     static func place(_ sorted: ReceivedRoomEvents, into target: ThreadGapTarget, next: String?, in txn: inout WriteTransaction) throws(StoreFailure)
         -> ThreadFill
     {
@@ -76,6 +77,9 @@ enum ThreadPlacement {
             try txn.execute(ThreadGapItemDelete.byGap, Parameters(target.rootNid, target.key), effect: marks)
             try txn.execute(ThreadGapDelete.byID, target.gap.value, effect: marks)
             return .placed(replies: unknown.count, gap: .closed)
+        }
+        guard !unknown.isEmpty || token != target.from else {
+            return .noProgress
         }
         try txn.execute(ThreadGapFromUpdate.byID, Parameters(token.rawValue, target.gap.value), effect: marks)
         return .placed(replies: unknown.count, gap: .open)

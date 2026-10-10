@@ -213,27 +213,23 @@ package final class TimelineModel: Observable {
         query.refresh()
     }
 
-    /// Asks DC to fill `gap`, unless a backward request is in flight.
-    private func requestHistory(_ gap: GapID) {
+    /// Asks DC to fill `gap`, unless a backward request is in flight: a room gap through `/messages`, a thread gap
+    /// through `/relations` (DC 8.5).
+    private func requestHistory(_ gap: HistoryGap) {
         guard case .idle = storedBackward, let target = try? VisibleItemTarget(Self.pageTarget) else {
             return
         }
         setBackward(.loading(gap))
         let pagination = pagination
         tasks.spawn { [weak self] in
-            let result = await pagination.paginate(.visibleGap(gap, targetVisibleItems: target))
+            let result = await pagination.paginate(gap.demand(target: target))
             self?.paginated(result, gap: gap)
         }
     }
 
     /// Takes the end of a history request; the pages themselves arrived as commits.
-    private func paginated(_ result: PaginationResult, gap: GapID) {
-        switch result {
-        case .paged, .nothingToFill, .focused: setBackward(.idle)
-        case .unavailable(let unavailable): setBackward(.unavailable(unavailable))
-        case .failing(let failing, let failure): setBackward(.failing(failing, failure))
-        case .storeFailed: setBackward(.failing(gap, .storageTransient))
-        }
+    private func paginated(_ result: PaginationResult, gap: HistoryGap) {
+        setBackward(PaginationActivity.after(result, of: gap))
     }
 
     /// Replaces the backward request state.
@@ -403,9 +399,30 @@ package enum PaginationActivity: Equatable {
     /// No request in flight.
     case idle
     /// Filling this gap.
-    case loading(GapID)
+    case loading(HistoryGap)
     /// The last request failed with this class; the next scroll asks again.
-    case failing(GapID, FailureClass)
+    case failing(HistoryGap, FailureClass)
     /// The server cannot fill this gap ("history unavailable here").
-    case unavailable(GapID)
+    case unavailable(HistoryGap)
+
+    /// The state after a request into `gap` ended with `result`: idle unless the gap failed or cannot be filled.
+    package static func after(_ result: PaginationResult, of gap: HistoryGap) -> PaginationActivity {
+        switch result {
+        case .paged, .nothingToFill, .focused, .threadListed, .threadListFailing: .idle
+        case .unavailable(let unavailable): .unavailable(.room(unavailable))
+        case .failing(let failing, let failure): .failing(.room(failing), failure)
+        case .threadFailing(let failing, let failure): .failing(.thread(failing), failure)
+        case .storeFailed: .failing(gap, .storageTransient)
+        }
+    }
+}
+
+extension HistoryGap {
+    /// The demand that fills this gap for a view that wants `target` more rows.
+    package func demand(target: VisibleItemTarget) -> PaginationDemand {
+        switch self {
+        case .room(let gap): .visibleGap(gap, targetVisibleItems: target)
+        case .thread(let gap): .threadGap(gap, targetReplies: target)
+        }
+    }
 }

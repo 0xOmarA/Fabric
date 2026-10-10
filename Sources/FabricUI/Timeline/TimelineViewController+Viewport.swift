@@ -69,9 +69,10 @@ extension TimelineViewController {
         }
     }
 
-    /// Fills `gap`, a gap inside the window, through the account's pagination controller, one request at a time; the
-    /// pages arrive as commits and the window updates through the model like any other change.
-    func requestGap(_ gap: GapID) {
+    /// Fills `gap`, a gap inside the window, through the account's pagination controller, one request at a time (a
+    /// thread's gap through `/relations`, DC 8.5); the pages arrive as commits and the window updates through the
+    /// model like any other change.
+    func requestGap(_ gap: HistoryGap) {
         guard let history, !gapRequests.values.contains(where: { if case .loading = $0 { true } else { false } }),
             gapRequests[gap] == nil, let target = try? VisibleItemTarget(TimelineModel.pageTarget)
         else {
@@ -81,19 +82,17 @@ extension TimelineViewController {
         statistics.gapRequests += 1
         requestFrame()
         tasks.spawn { [weak self] in
-            let result = await history.paginate(.visibleGap(gap, targetVisibleItems: target))
+            let result = await history.paginate(gap.demand(target: target))
             self?.gapFinished(gap, result)
         }
     }
 
     /// Takes the end of a gap request: a gap the server cannot fill or a failing one keeps its state on the row; any
     /// other end clears it, so a gap that remains near the viewport is asked for again.
-    private func gapFinished(_ gap: GapID, _ result: PaginationResult) {
-        switch result {
-        case .paged, .nothingToFill, .focused: gapRequests[gap] = nil
-        case .unavailable(let unavailable): gapRequests[gap] = .unavailable(unavailable)
-        case .failing(let failing, let failure): gapRequests[gap] = .failing(failing, failure)
-        case .storeFailed: gapRequests[gap] = .failing(gap, .storageTransient)
+    private func gapFinished(_ gap: HistoryGap, _ result: PaginationResult) {
+        switch PaginationActivity.after(result, of: gap) {
+        case .idle, .loading: gapRequests[gap] = nil
+        case let activity: gapRequests[gap] = activity
         }
         requestFrame()
     }

@@ -18,6 +18,9 @@ package import FabricStore
 /// The thread list stores each root and the relating events bundled in it (the latest reply), which feed
 /// `thread_summary` through the relations index; its order is the summaries' activity, never timestamps.
 ///
+/// The lease's `PaginationController` holds the loader and runs both for views: an open thread view's
+/// `PaginationDemand.threadGap` and the thread list's `PaginationDemand.threadList` (DC 7.4, 8.5).
+///
 /// ```swift
 /// let filled = try await threads.fill(gap, trace: .random())
 /// let page = try await threads.threadList(of: room, from: nil, trace: .random())
@@ -136,6 +139,9 @@ package enum ThreadFill: Sendable, Equatable {
     case gapGone
     /// The gap's tokens changed while the request ran: nothing was written.
     case discardedStale
+    /// The page placed nothing and its `next_batch` is the gap's own newer side: the gap is unchanged, and asking
+    /// again at once would get the same page (DC 7.4 "Progress required").
+    case noProgress
 }
 
 /// A thread gap after a fill.
@@ -152,6 +158,12 @@ package struct ThreadListPage: Sendable, Equatable {
     package let roots: [EventId]
     /// The token of the next page, when there is one.
     package let next: PaginationToken?
+
+    /// A page of `roots`, followed by the page `next` names when there is one.
+    package init(roots: [EventId], next: PaginationToken?) {
+        self.roots = roots
+        self.next = next
+    }
 }
 
 /// Why a thread request failed.

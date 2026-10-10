@@ -82,6 +82,8 @@ package enum TimelineItemID: Sendable, Hashable {
     case outgoing(TransactionId)
     /// A gap.
     case gap(GapID)
+    /// A gap of a thread's order (DC 8.5): its own rowid space, so never a `gap`.
+    case threadGap(ThreadGapID)
     /// A boundary of a sequence.
     case boundary(SequenceID, TimelineBoundary)
     /// A synthetic separator, derived deterministically from its neighbours by presentation.

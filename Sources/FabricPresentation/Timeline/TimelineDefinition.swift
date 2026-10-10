@@ -138,7 +138,7 @@ nonisolated package struct TimelineOutput: Sendable {
 /// What lies before a window's first row.
 nonisolated package enum OlderHistory: Sendable, Equatable {
     /// A gap: scrolling up asks DC to fill it.
-    case gap(GapID)
+    case gap(HistoryGap)
     /// The start of reachable history.
     case boundary(TimelineBoundary)
     /// More stored rows: scrolling up moves the window.
