@@ -209,6 +209,138 @@ struct TimelineModelWindowTests {
         await store.release()
     }
 
+    /// DC 9.9 "Ignored users" in a window focused on an event (a permalink, a search result): bob's stored messages on
+    /// both sides of the focused message, one before it and one after, leave the window when he is ignored and come
+    /// back when he is unignored.
+    @Test func ignoringASenderHidesTheirMessagesOnBothSidesOfAFocusedEvent() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Ignore", members: [PresentationStore.alice, PresentationStore.bob])
+        try await store.sync(Self.alternating(["$a0", "$b1", "$a2", "$focus", "$a4", "$b5", "$a6"]))
+        let frames = TestFrames()
+        let model = TimelineModel(
+            context: store.timelineContext(frames: frames), room: Self.room, thread: .main, anchor: .around(try EventId("$focus")))
+        await frames.run { model.statistics.applications == 1 }
+        let before = Self.shownMessages(model).map(\.event)
+
+        // Act
+        try await Self.setIgnored(.insert, in: store)
+        await frames.run { model.statistics.applications == 2 }
+        let ignored = Self.shownMessages(model).map(\.event)
+        try await Self.setIgnored(.delete, in: store)
+        await frames.run { model.statistics.applications == 3 }
+        let restored = Self.shownMessages(model).map(\.event)
+
+        // Assert
+        #expect(before == ["$a0", "$b1", "$a2", "$focus", "$a4", "$b5", "$a6"])
+        #expect(ignored == ["$a0", "$a2", "$focus", "$a4", "$a6"])
+        #expect(restored == before)
+        await store.release()
+    }
+
+    /// DC 9.9 "Ignored users" in the windows scrolling moves to: a window before the newest row (scrolled toward older
+    /// rows) and a window after the oldest row (scrolled back toward newer rows) both leave out bob's stored messages
+    /// while he is ignored and show them again when he is unignored.
+    @Test func ignoringASenderHidesTheirMessagesInWindowsMovedBeforeAndAfterACursor() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Ignore", members: [PresentationStore.alice, PresentationStore.bob])
+        try await store.sync(Self.alternating(["$a0", "$b1", "$a2", "$b3", "$a4"]))
+        let frames = TestFrames()
+        let live = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+        await frames.run { live.statistics.applications == 1 }
+        let cursors: [RowCursorPosition] = if case .loaded(let loaded) = live.content { loaded.output.cursors } else { [] }
+        guard case .main(let oldest) = cursors.first, case .main(let newest) = cursors.last else {
+            Issue.record("the live window has no main-sequence cursors: \(cursors)")
+            return
+        }
+        let older = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main, anchor: .before(newest))
+        let newer = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main, anchor: .after(oldest))
+        await frames.run { older.statistics.applications == 1 && newer.statistics.applications == 1 }
+        let shownBefore = Self.shownMessages(older).map(\.event)
+        let shownAfter = Self.shownMessages(newer).map(\.event)
+
+        // Act
+        try await Self.setIgnored(.insert, in: store)
+        await frames.run { older.statistics.applications == 2 && newer.statistics.applications == 2 }
+        let ignoredBefore = Self.shownMessages(older).map(\.event)
+        let ignoredAfter = Self.shownMessages(newer).map(\.event)
+        try await Self.setIgnored(.delete, in: store)
+        await frames.run { older.statistics.applications == 3 && newer.statistics.applications == 3 }
+        let restoredBefore = Self.shownMessages(older).map(\.event)
+        let restoredAfter = Self.shownMessages(newer).map(\.event)
+
+        // Assert
+        #expect(shownBefore == ["$a0", "$b1", "$a2", "$b3"])
+        #expect(shownAfter == ["$a0", "$b1", "$a2", "$b3", "$a4"])
+        #expect(ignoredBefore == ["$a0", "$a2"])
+        #expect(ignoredAfter == ["$a0", "$a2", "$a4"])
+        #expect(restoredBefore == shownBefore)
+        #expect(restoredAfter == shownAfter)
+        await store.release()
+    }
+
+    /// DC 9.9 "Ignored users" in an open thread: bob's reply between two of alice's leaves the thread's timeline when he
+    /// is ignored and comes back when he is unignored. The replies are appended to the thread's order as the sync merge
+    /// appends them (`ThreadOrder.appendLive`).
+    @Test func ignoringASenderHidesTheirRepliesInTheOpenThread() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Ignore", members: [PresentationStore.alice, PresentationStore.bob])
+        try await store.sync([
+            TestMessage("$root", in: Self.room, body: "shall we meet?", at: Self.dayTwo),
+            Self.threadReply("$t1", from: PresentationStore.alice, at: Self.dayTwo + 1),
+            Self.threadReply("$t2", from: PresentationStore.bob, at: Self.dayTwo + 2),
+            Self.threadReply("$t3", from: PresentationStore.alice, at: Self.dayTwo + 3),
+        ])
+        let replies = try ["$t1", "$t2", "$t3"].map { ThreadLiveReply(event: try EventId($0), root: try EventId("$root")) }
+        let batch = ThreadLiveBatch(room: Self.room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+        try await store.write { txn throws(StoreFailure) in try ThreadOrder.appendLive(replies, batch: batch, in: &txn) }
+        let frames = TestFrames()
+        let thread = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .thread(root: try EventId("$root")))
+        await frames.run { thread.statistics.applications == 1 }
+        let before = Self.shownMessages(thread).map(\.event)
+
+        // Act
+        try await Self.setIgnored(.insert, in: store)
+        await frames.run { thread.statistics.applications == 2 }
+        let ignored = Self.shownMessages(thread).map(\.event)
+        try await Self.setIgnored(.delete, in: store)
+        await frames.run { thread.statistics.applications == 3 }
+        let restored = Self.shownMessages(thread).map(\.event)
+
+        // Assert
+        #expect(before == ["$t1", "$t2", "$t3"])
+        #expect(ignored == ["$t1", "$t3"])
+        #expect(restored == before)
+        await store.release()
+    }
+
+    /// Messages one second apart from `dayTwo`, from bob when the ID starts with `$b`, else from alice.
+    private static func alternating(_ ids: [String]) -> [TestMessage] {
+        ids.enumerated().map { index, id in
+            TestMessage(
+                id, in: room, from: id.hasPrefix("$b") ? PresentationStore.bob : PresentationStore.alice, body: id, at: dayTwo + Int64(index) * 1_000)
+        }
+    }
+
+    /// A reply of `sender` in the thread of `$root`.
+    private static func threadReply(_ id: String, from sender: UserId, at timestamp: Int64) -> TestMessage {
+        TestMessage(
+            id, in: room, from: sender,
+            content: #"{"msgtype":"m.text","body":"\#(id)","m.relates_to":{"rel_type":"m.thread","event_id":"$root","is_falling_back":true,"m.in_reply_to":{"event_id":"$root"}}}"#,
+            at: timestamp)
+    }
+
+    /// Ignores or unignores bob as the sync write of `m.ignored_user_list` does: the `ignored_user` row, with
+    /// `accountData` marked at the account and at the room bob is joined to.
+    private static func setIgnored(_ write: IgnoredUserWrite, in store: PresentationStore) async throws {
+        let marks: [InputKind: Set<DirtyScope>] = [.accountData: [.account, .room(room)]]
+        try await store.write { txn throws(StoreFailure) in
+            try txn.execute(write, try txn.intern(PresentationStore.bob), effect: .changes(marks))
+        }
+    }
+
     /// The live end of the model's loaded window.
     private static func liveEdge(_ model: TimelineModel) -> LiveEdgeState? {
         guard case .loaded(let loaded) = model.content else {
