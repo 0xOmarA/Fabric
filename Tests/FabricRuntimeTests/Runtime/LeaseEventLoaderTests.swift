@@ -39,9 +39,7 @@ struct LeaseEventLoaderTests {
         let load = await loader.load(history.paged, in: room, trace: .random())
         let again = await loader.load(history.paged, in: room, trace: .random())
         let reason = try await history.reason(through: owner)
-        let keyRequests = try await owner.readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(KeyRequestCount.all, RequestKeyKind.id.rawValue).first ?? 0
-        }.value
+        let ledger = try await KeyRequestLedger.reading(of: history.session, in: room, through: owner)
         let fetches = server.fetches
         await runtime.quit(.terminating)
         await running.value
@@ -56,7 +54,7 @@ struct LeaseEventLoaderTests {
         #expect(kept === loader)
         #expect(fetches == 1)
         #expect(reason == .keyNotYetReceived)
-        #expect(keyRequests == 1)
+        #expect(ledger == KeyRequestLedgerReading(rows: 1, session: .openedAndNotSent))
     }
 }
 

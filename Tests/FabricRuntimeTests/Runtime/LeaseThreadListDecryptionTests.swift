@@ -42,9 +42,7 @@ struct LeaseThreadListDecryptionTests {
         // Act
         let page = try await loader.threadList(of: room, from: nil, trace: .random())
         let stored = try await thread.stored(through: owner)
-        let keyRequests = try await owner.readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(ThreadKeyRequestCount.all, RequestKeyKind.id.rawValue).first ?? 0
-        }.value
+        let ledger = try await KeyRequestLedger.reading(of: thread.session, in: room, through: owner)
         let requests = server.requests
         await runtime.quit(.terminating)
         await running.value
@@ -55,7 +53,7 @@ struct LeaseThreadListDecryptionTests {
         #expect(stored.placement == .unplaced)
         #expect(stored.reason == .keyNotYetReceived)
         #expect(stored.latestReply == thread.reply)
-        #expect(keyRequests == 1)
+        #expect(ledger == KeyRequestLedgerReading(rows: 1, session: .openedAndNotSent))
     }
 }
 
@@ -75,6 +73,8 @@ private struct ThreadListHistory: Sendable {
     let root: EventId
     /// Bob's reply.
     let reply: EventId
+    /// The Megolm session of Bob's root, whose key request the page opens.
+    let session: FabricCore.MegolmSessionId
 
     /// The thread of `room` for `owner`.
     init(room: RoomId, owner: UserId) throws {
@@ -82,11 +82,11 @@ private struct ThreadListHistory: Sendable {
         self.owner = owner
         root = try EventId("$thread-root")
         reply = try EventId("$thread-reply")
-        let session = try Megolm.newOutbound()
+        let outbound = try Megolm.newOutbound()
+        session = try FabricCore.MegolmSessionId(outbound.sessionId.value)
         let payload: JSONValue = ["type": "m.room.message", "content": ["msgtype": "m.text", "body": "never readable"], "room_id": room.jsonValue()]
-        let encryption = try Megolm.encrypt(session, payload.encoded())
-        let content = EncryptedEventContent(
-            payload: .megolm(MegolmCiphertext(ciphertext: encryption.message.base64, sessionId: try FabricCore.MegolmSessionId(session.sessionId.value))))
+        let encryption = try Megolm.encrypt(outbound, payload.encoded())
+        let content = EncryptedEventContent(payload: .megolm(MegolmCiphertext(ciphertext: encryption.message.base64, sessionId: session)))
         let latest: JSONValue = .object(
             JSONObject(members: [
                 JSONObject.Member(key: "event_id", value: .string(reply.rawValue)),
@@ -246,21 +246,4 @@ private final class ThreadListServer: RequestSender {
     func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
         try await send(endpoint, scope: scope, options: options.base)
     }
-}
-
-/// Counts the intents of one kind, in any state.
-private enum ThreadKeyRequestCount: StoreQuery {
-    /// Every row of the kind.
-    case all
-
-    /// The kind.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ?" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }
