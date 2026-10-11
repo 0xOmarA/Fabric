@@ -24,17 +24,19 @@ struct PagedHistory: Sendable {
     let page: JSONValue
     /// Bob's message.
     let paged: EventId
+    /// The Megolm session of Bob's message, whose key request the page opens.
+    let session: FabricCore.MegolmSessionId
 
     /// The history of `room` for `owner`.
     init(room: RoomId, owner: UserId) throws {
         self.room = room
         self.owner = owner
         paged = try EventId("$paged-encrypted")
-        let session = try Megolm.newOutbound()
+        let outbound = try Megolm.newOutbound()
+        session = try FabricCore.MegolmSessionId(outbound.sessionId.value)
         let payload: JSONValue = ["type": "m.room.message", "content": ["msgtype": "m.text", "body": "never readable"], "room_id": room.jsonValue()]
-        let encryption = try Megolm.encrypt(session, payload.encoded())
-        let content = EncryptedEventContent(
-            payload: .megolm(MegolmCiphertext(ciphertext: encryption.message.base64, sessionId: try FabricCore.MegolmSessionId(session.sessionId.value))))
+        let encryption = try Megolm.encrypt(outbound, payload.encoded())
+        let content = EncryptedEventContent(payload: .megolm(MegolmCiphertext(ciphertext: encryption.message.base64, sessionId: session)))
         let event: JSONValue = .object(
             JSONObject(members: [
                 JSONObject.Member(key: "event_id", value: .string(paged.rawValue)),
@@ -197,21 +199,4 @@ final class PagedHistoryServer: RequestSender {
             if case .object(let fields) = event, case .string(let eventId)? = fields["event_id"] { eventId == id.rawValue } else { false }
         }
     }
-}
-
-/// Counts the intents of one kind, in any state.
-enum KeyRequestCount: StoreQuery {
-    /// Every row of the kind.
-    case all
-
-    /// The kind.
-    typealias Bindings = String
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = ?" }
-
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
 }

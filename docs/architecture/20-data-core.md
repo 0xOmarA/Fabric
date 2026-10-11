@@ -2197,8 +2197,10 @@ never used as the quote (relations mode 9). Previews are computed at render
 time from the store, so a later edit or redaction of the target is reflected
 everywhere (C90).
 
-The target is read from the decrypted payload, else from the clear content
-(where an encrypted event carries its relation); a thread event's
+The target is read from the event's clear content only: an encrypted event's
+relation is its cleartext `m.relates_to`, and a copy inside the payload is
+ignored, also when there is no cleartext copy (spec "Forming relationships
+between events"; EI S7 removes it from the stored payload, CR-W10-10); a thread event's
 `m.in_reply_to` with `is_falling_back: true` is the fallback for clients
 without threads and quotes nothing. The timeline's snapshot reads the target in
 the row's own hop (`KnownFetch.read`: the stored event in the row's room, else

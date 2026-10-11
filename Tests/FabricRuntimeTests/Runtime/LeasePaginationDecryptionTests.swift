@@ -42,9 +42,7 @@ struct LeasePaginationDecryptionTests {
         // Act
         let result = await controller.paginate(.visibleGap(gap, targetVisibleItems: try VisibleItemTarget(50)))
         let reason = try await history.reason(through: owner)
-        let keyRequests = try await owner.readers.read { snapshot throws(StoreFailure) in
-            try snapshot.query(KeyRequestCount.all, RequestKeyKind.id.rawValue).first ?? 0
-        }.value
+        let ledger = try await KeyRequestLedger.reading(of: history.session, in: room, through: owner)
         let pages = server.pages
         await runtime.quit(.terminating)
         await running.value
@@ -53,7 +51,7 @@ struct LeasePaginationDecryptionTests {
         #expect(pages == 1)
         #expect(result.paged)
         #expect(reason == .keyNotYetReceived)
-        #expect(keyRequests == 1)
+        #expect(ledger == KeyRequestLedgerReading(rows: 1, session: .openedAndNotSent))
     }
 }
 

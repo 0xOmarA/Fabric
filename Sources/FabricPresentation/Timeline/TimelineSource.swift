@@ -368,7 +368,7 @@ nonisolated struct SourceEventReader {
         let decryption = try Self.decryption(of: columns, nid: nid, in: snapshot)
         let relational = Self.carriesRelations(columns, decryption: decryption)
         var reply = ReplySource.none
-        if case .row = depth, relational, Self.isReadable(decryption), let target = Self.replyTarget(of: columns, decryption: decryption) {
+        if case .row = depth, relational, Self.isReadable(decryption), let target = Self.replyTarget(of: columns) {
             let referenced = try SourceEventReader(room: room, names: names).referenced(target, in: snapshot)
             names = referenced.names
             reply = .to(target, referenced.source)
@@ -384,12 +384,11 @@ nonisolated struct SourceEventReader {
         return SourceEventRead(event: event, names: names)
     }
 
-    /// The event a message replies to (`m.relates_to.m.in_reply_to`), from the decrypted payload and else from the
-    /// clear content, where encrypted events carry their relation; none for a thread's fallback reply.
-    private static func replyTarget(of columns: EventColumns, decryption: DecryptionSource) -> EventId? {
-        if case .decrypted(let contents) = decryption, let relation = relation(inContent: contents.content.bytes) {
-            return replyTarget(of: relation)
-        }
+    /// The event a message replies to (`m.relates_to.m.in_reply_to`), read from the event's clear content only: an
+    /// encrypted event's relation is its cleartext copy, and a copy inside the payload is ignored (spec "Forming
+    /// relationships between events", EI S7: EI removes it from the stored payload); none for a thread's fallback
+    /// reply.
+    private static func replyTarget(of columns: EventColumns) -> EventId? {
         guard let document = try? JSONDocument.parse(columns.raw), let content = try? document.root.member("content"),
             let relation = relation(inContent: content.raw.bytes)
         else {
