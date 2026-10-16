@@ -398,10 +398,11 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
             let ring = try await call.ring("s18-poll", lifetime: 60_000)
             try await call.waitWithdrawn(ring, timeout: .seconds(90))
             try await center.waitForAdd("the missed call") { $0.kind == .missedCall }
-            let syncs = try await call.scenario.syncLog(since: mark).count
+            let syncs = try await call.scenario.syncLog(since: mark)
+            #expect(syncs.count <= 6, "\(syncs.count) /sync requests from the ring's start: \(syncs.map { "\($0.query["timeout"] ?? "-")/\($0.status.map(String.init) ?? "-")" })")
             return RingEndOutcome(
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count, ringAddsAfterWithdrawal: try call.addsAfterWithdrawal(of: ring),
-                extraExpectation: syncs <= 6, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
+                extraExpectation: syncs.count <= 6, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
         case .busy:
             let carol = try await call.scenario.peer("carol")
             let ownRoom = try await call.scenario.sharedRoom(call.account, with: carol, encryption: .plain)
