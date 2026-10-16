@@ -5,6 +5,7 @@ import FabricJSON
 import FabricStore
 import FabricTestHarness
 import FabricWork
+import Foundation
 import Testing
 
 /// `enableBackup` and `resetBackup` against tuwunel with the backup jobs as a double (EI 1.27; the variants with
@@ -272,6 +273,137 @@ extension IdentityOperationTests {
             #expect(device.sender.requests.filter { $0.operation == .postRoomKeysVersion || $0.operation == .deleteRoomKeysVersion } == [])
             #expect(device.sender.hookFailures == [])
         }
+    }
+
+    /// C73, EI 1.27: Fabric's version wins its read-back, then alice's other device, which read no version before
+    /// Fabric's existed, creates a later one: Fabric's read before adopting its own version finds the later one current,
+    /// so Fabric deletes its own, writes no key, waits for the other device's key (stored after Fabric's first read of
+    /// `m.megolm_backup.v1`) and adopts that version; one version remains.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func enableBackupWhoseVersionIsSupersededBeforeAdoptionYieldsToTheLaterVersion() async throws {
+        try await IdentityScenario.with { scenario in
+            // Arrange
+            let identity = try await scenario.establishIdentity()
+            let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
+            let device = scenario.device
+            let later = Recorded<WinnerBackup>()
+            device.sender.after(RequestMatch(.postRoomKeysVersion)) {
+                device.sender.after(RequestMatch(.getRoomKeysVersionCurrent)) {
+                    later.record(try WinnerBackup(try await scenario.driver.send("create_backup")))
+                }
+            }
+            device.sender.after(RequestMatch(.getAccountData, targetContains: "m.megolm_backup.v1")) {
+                try await Self.storeKey(of: try WinnerBackup.recorded(in: later), keyId: keyId, identity: identity, in: scenario)
+            }
+            let unlocked = try await scenario.unlock(identity.recoveryKey)
+
+            // Act
+            let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
+            let outcome = try await scenario.settled(run)
+
+            // Assert
+            let winner = try #require(later.first)
+            let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
+            let held = try await device.heldKeys()
+            #expect(outcome == .succeeded)
+            #expect(current == winner.version)
+            #expect(device.jobs.recorded.last == .adopted(try BackupVersionID(winner.version)))
+            #expect(held[.backupDecryption] == winner.publicKey)
+            #expect(device.sender.requests.filter { $0.operation == .deleteRoomKeysVersion }.count == 1)
+            #expect(device.sender.requests.filter { $0.operation == .setAccountData && $0.target.contains("m.megolm_backup.v1") } == [])
+            #expect(device.sender.hookFailures == [])
+        }
+    }
+
+    /// C73, EI 1.27: alice's other device creates its later version only after Fabric adopted its own (Fabric's read
+    /// before adoption still found its own current): Fabric stores its key, its read after the write finds the later
+    /// version current, so Fabric deletes its own version and adopts the later one with the key the other device
+    /// stores once Fabric's delete is answered; one version remains, opened by secret storage (the other device did
+    /// not sign its version with the master key, the one problem the checker may name).
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func enableBackupWhoseVersionIsSupersededAfterItsKeyWriteYieldsToTheLaterVersion() async throws {
+        try await IdentityScenario.with { scenario in
+            // Arrange
+            let identity = try await scenario.establishIdentity()
+            let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
+            let device = scenario.device
+            let later = Recorded<WinnerBackup>()
+            device.sender.after(RequestMatch(.postRoomKeysVersion)) {
+                device.sender.after(RequestMatch(.getRoomKeysVersionCurrent)) {
+                    device.sender.after(RequestMatch(.getRoomKeysVersionCurrent)) {
+                        later.record(try WinnerBackup(try await scenario.driver.send("create_backup")))
+                    }
+                }
+            }
+            device.sender.after(RequestMatch(.deleteRoomKeysVersion)) {
+                try await Self.storeKey(of: try WinnerBackup.recorded(in: later), keyId: keyId, identity: identity, in: scenario)
+            }
+            let unlocked = try await scenario.unlock(identity.recoveryKey)
+
+            // Act
+            let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
+            let outcome = try await scenario.settled(run)
+
+            // Assert
+            let winner = try #require(later.first)
+            let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
+            let report = try await scenario.checker.check(keys: [identity.keyBase64])
+            let held = try await device.heldKeys()
+            #expect(outcome == .succeeded)
+            #expect(current == winner.version)
+            #expect(device.jobs.recorded.last == .adopted(try BackupVersionID(winner.version)))
+            #expect(held[.backupDecryption] == winner.publicKey)
+            #expect(device.sender.requests.filter { $0.operation == .setAccountData && $0.target.contains("m.megolm_backup.v1") }.count == 1)
+            #expect(device.sender.requests.filter { $0.operation == .deleteRoomKeysVersion }.count == 1)
+            #expect(report.problems.filter { !$0.contains("not signed by the published master key") } == [], "\(report.problems)")
+            #expect(report.backup?.version == current)
+            #expect(device.sender.hookFailures == [])
+        }
+    }
+
+    /// EI 1.27: Fabric's version wins, and right after Fabric's key write was read back another device overwrites the
+    /// copy under the default key with a key that opens no version (as a device that lost late does before it reads
+    /// the later version): Fabric's read after the write finds its version current but not opened by secret storage,
+    /// stores its key again, and ends `succeeded` with secret storage opening the one version.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func enableBackupWhoseKeyIsOverwrittenAfterItsReadBackStoresItAgain() async throws {
+        try await IdentityScenario.with { scenario in
+            // Arrange
+            let identity = try await scenario.establishIdentity()
+            let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
+            let device = scenario.device
+            var generator = SystemRandomNumberGenerator()
+            let stray = Data((0..<32).map { _ in UInt8.random(in: 0...255, using: &generator) }).base64EncodedString().replacingOccurrences(of: "=", with: "")
+            device.sender.after(RequestMatch(.setAccountData, targetContains: "m.megolm_backup.v1")) {
+                device.sender.after(RequestMatch(.getAccountData, targetContains: "m.megolm_backup.v1")) {
+                    try await scenario.driver.send(
+                        "store_secret",
+                        ["name": "m.megolm_backup.v1", "key_id": .string(keyId), "key": .string(identity.keyBase64), "secret": .string(stray)])
+                }
+            }
+            let unlocked = try await scenario.unlock(identity.recoveryKey)
+
+            // Act
+            let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
+            let outcome = try await scenario.settled(run)
+
+            // Assert
+            let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
+            let report = try await scenario.checker.check(keys: [identity.keyBase64])
+            #expect(outcome == .succeeded)
+            #expect(device.jobs.recorded.last == .adopted(try BackupVersionID(current)))
+            #expect(device.sender.requests.filter { $0.operation == .setAccountData && $0.target.contains("m.megolm_backup.v1") }.count == 2)
+            #expect(report.consistent, "\(report.problems)")
+            #expect(report.backup?.version == current)
+            #expect(device.sender.hookFailures == [])
+        }
+    }
+
+    /// The other device stores `backup`'s key under `keyId` as `m.megolm_backup.v1`, replacing the document.
+    private static func storeKey(of backup: WinnerBackup, keyId: String, identity: EstablishedIdentity, in scenario: IdentityScenario) async throws {
+        try await scenario.driver.send(
+            "store_secret",
+            ["name": "m.megolm_backup.v1", "key_id": .string(keyId), "key": .string(identity.keyBase64), "secret": .string(backup.privateKey)])
     }
 
     /// EI 1.27: Fabric loses to a version whose key the other device never stores: Fabric reads `m.megolm_backup.v1`

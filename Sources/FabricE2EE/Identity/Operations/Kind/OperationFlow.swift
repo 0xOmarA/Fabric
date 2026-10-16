@@ -76,6 +76,24 @@ struct OperationFlow {
         return .next(.plan, payload.entering(.main(index)))
     }
 
+    /// `enableBackup` whose version won its read-back found `current`, a later version another device created, in its
+    /// place (EI 1.27): ours lost late. The operation goes back to step 5 with `current` as the winner, which deletes
+    /// ours and adopts `current` with its key from secret storage, read until the other device stored it.
+    func yieldLate(to current: ServerBackupVersion, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        guard let index = Self.phaseIndex(.deleteBackup(.ourLosingVersion), in: payload.kind) else {
+            return .failed(.localFault)
+        }
+        Log.backup.notice("a later backup version won after ours; ours is deleted")
+        return try jump(to: index, payload.updatingFacts { $0.backup.winner = .theirs(current) }, in: &txn)
+    }
+
+    /// The program index of the first phase equal to `phase`.
+    static func phaseIndex(_ phase: Phase, in kind: IdentityOperationKind) -> Int? {
+        OperationProgram.steps(for: kind).firstIndex { $0.phase == phase }
+    }
+
     /// Undoes the operation's secret-storage entries, then ends with `end` (EI 1.28 compensation); with nothing
     /// to undo it ends at once.
     func compensate(_ payload: IdentityOperationPayload, then end: IdentityOperationEnd, in txn: inout WriteTransaction)
