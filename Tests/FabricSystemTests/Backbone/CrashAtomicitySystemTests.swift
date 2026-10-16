@@ -11,8 +11,10 @@ struct CrashAtomicitySystemTests {
     /// with no host running, nio changes the topic and sends three messages in new Megolm sessions, a state-part round
     /// also joins a room whose state the proxy inflates past one part; an app host armed at the point dies there and the
     /// next applies the batch again). Every point killed a host; every message decrypts and is placed exactly once and
-    /// is presented exactly once, no message alerting twice (PN 1.8.3). A stored position ahead of its effects would lose
-    /// messages and one behind them would place them twice.
+    /// is presented exactly once, no message alerting twice (PN 1.8.3); every joined state-part room holds its join's
+    /// timeline and every member of its state parts, the account joined; a host killed before its batch's final unit
+    /// left the stored position at the batch's `since` (CR-W10-11). A stored position ahead of its effects would lose
+    /// messages and room units, and one behind them would place them twice.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(30)))
     func syncBatchIsAtomicAtEveryCrashPoint() async throws {
         try await SystemScenario.with { scenario in
@@ -28,6 +30,9 @@ struct CrashAtomicitySystemTests {
             #expect(run.outcome.duplicatePlacements.isEmpty)
             #expect(run.outcome.presentations.allSatisfy { $0 == 1 }, "adds per placed event: \(run.outcome.presentations), crashes per point: \(run.crashes)")
             #expect(run.outcome.alertCounts.allSatisfy { $0 <= 1 })
+            #expect(run.inflatedRooms.count == 2)
+            #expect(run.inflatedRooms.allSatisfy { $0.isComplete }, "inflated rooms: \(run.inflatedRooms)")
+            #expect(run.positionsAtDeath.allSatisfy { $0.isKept }, "positions at death: \(run.positionsAtDeath)")
         }
     }
 
@@ -39,7 +44,9 @@ struct CrashAtomicitySystemTests {
     /// messages and withdraw their notifications), a key-upload round first drains its one-time keys; an app host armed at the point dies there and the next completes the round). Every point killed a host;
     /// every nio message is decrypted and placed once and presented once (position equals applied effects), nio decrypts
     /// each of the account's messages exactly once (Olm and Megolm agree with nio, nothing went out without its keys),
-    /// no key share is left owing its to-device request and no send intent is left live.
+    /// the server holds one event of the account per message (a resend under a new transaction ID reaches nio only as an
+    /// undecryptable replay, CR-W10-11), no key share is left owing its to-device request and no send intent is left
+    /// live.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(30)))
     func cryptoEffectsAndPositionAtomicAtEveryKillPoint() async throws {
         try await SystemScenario.with { scenario in
@@ -55,6 +62,7 @@ struct CrashAtomicitySystemTests {
             #expect(run.outcome.duplicatePlacements.isEmpty)
             #expect(run.outcome.presentations.allSatisfy { $0 == 1 }, "adds per placed event: \(run.outcome.presentations), crashes per point: \(run.crashes)")
             #expect(run.peerDecryptedEachOnce)
+            #expect(run.serverHoldsOneEventPerMessage, "account events at the server: \(run.accountEventsAtServer.count), messages written: \(run.written.count)")
             #expect(run.outcome.openShares.isEmpty)
             #expect(run.outcome.liveSends.isEmpty)
         }
