@@ -48,3 +48,47 @@ package enum ProcessFootprintFailure: Error, Sendable, Equatable {
     /// current footprint.
     case implausible(current: UInt64, lifetimeMaximum: UInt64)
 }
+
+/// Anonymous pages a test maps, writes and unmaps again: a footprint peak the process gives back to the system, so a
+/// footprint test can tell the lifetime maximum from the current footprint.
+///
+/// Memory from the Swift allocator does not serve: the system allocator keeps a freed 128 MiB block in its cache,
+/// so the footprint stays at the peak after the free and a reading that answered the current footprint as the
+/// lifetime maximum would pass. `munmap` returns the pages at once, so the current footprint drops by about the
+/// mapped size while the lifetime maximum keeps it. The mapping is a raw pointer, which is why this lives in the
+/// island file.
+///
+/// ```swift
+/// let sample = try TransientPages.touchAndRelease(bytes: 128 << 20)
+/// ```
+package enum TransientPages {
+    /// Maps `bytes` of anonymous memory, writes every byte, reads one back and unmaps the mapping, returning the byte
+    /// read so the writes cannot be dropped.
+    package static func touchAndRelease(bytes: Int) throws(TransientPagesFailure) -> UInt8 {
+        guard bytes > 0 else {
+            throw .emptyRequest
+        }
+        guard let mapping = unsafe mmap(nil, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0),
+              unsafe mapping != MAP_FAILED
+        else {
+            throw .unmappable(errno: errno)
+        }
+        unsafe memset(mapping, 1, bytes)
+        let sample = unsafe mapping.load(fromByteOffset: bytes / 2, as: UInt8.self)
+        guard unsafe munmap(mapping, bytes) == 0 else {
+            throw .unreleasable(errno: errno)
+        }
+        return sample
+    }
+}
+
+/// Why the transient pages could not be used; every failure throws, so a test never measures a peak that was not
+/// made or a release that did not happen.
+package enum TransientPagesFailure: Error, Sendable, Equatable {
+    /// The request asked for no memory, which raises no peak.
+    case emptyRequest
+    /// `mmap` failed with this `errno`.
+    case unmappable(errno: Int32)
+    /// `munmap` failed with this `errno`, so the pages were not given back.
+    case unreleasable(errno: Int32)
+}
