@@ -2861,7 +2861,7 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
     delivery), and stop on send or clear (a best-effort DC command). Starts are
     at most one per 4 s, counted from the notification before; once a start was
     sent, a send or clear always sends the stop at once, so other clients stop
-    showing the user as typing when the message arrives (CR-W10-12).
+    showing the user as typing when the message arrives (CR-W10-13).
     "Started composing in room R" is one debounced signal per room per 30 s to
     EI for key pre-sharing, never per key event (PERF-04). The account
     session's `ComposingCommands` is the signal sink of every composer it builds:
