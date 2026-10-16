@@ -33,7 +33,7 @@ internal import os
 ///
 /// ```swift
 /// let runtime = try await AccountRuntime.start(context: context, environment: environment, lease: lease, identity: identity)
-/// let end = await runtime.run()                 // in the coordinator's task tree
+/// let end = await runtime.run { state in await coordinator.set(state, for: key) }   // in the coordinator's task tree
 /// runtime.requestTeardown(TeardownRequest(reason: .requested, lock: .release))
 /// ```
 package actor AccountRuntime {
@@ -134,6 +134,13 @@ package actor AccountRuntime {
         owner.assembly.kinds
     }
 
+    /// The lease's one decryption service (EI 1.20), over the lease's own kinds and sources: what the deferred jobs
+    /// and the fetch loaders of the lease decrypt and evict through, and what the test host's `evict` line hands the
+    /// compaction job, so no second service with its own ratchet cache and meter stands beside it.
+    package nonisolated var decryption: DecryptionService {
+        owner.assembly.services.decryption
+    }
+
     /// Asks the importer to run (another process submitted a command).
     package nonisolated func commandsSubmitted() {
         owner.importWakeups.publish(())
@@ -222,8 +229,10 @@ package actor AccountRuntime {
     }
 
     /// Runs the owner loops until a teardown is requested or the writer is fenced, then tears down in order and
-    /// returns how the lease ended.
-    package func run() async -> AccountRunEnd {
+    /// returns how the lease ended. `announce` hears the lease's `yielding` state as soon as the run sees the request
+    /// (PN 1.3.2), and once more with `fenced` when the writer turns out fenced during the teardown, so the
+    /// coordinator publishes it between `owning` and the state that follows the release.
+    package func run(announcing announce: @escaping @Sendable (OwnershipState) async -> Void) async -> AccountRunEnd {
         let owner = owner
         let reconcilerStop = WakeSignal()
         let workStop = WakeSignal()
@@ -300,6 +309,7 @@ package actor AccountRuntime {
             let request = teardown.current ?? TeardownRequest(reason: .terminating, lock: .release)
             attachments.end()
             await notice(.yielding(request.reason))
+            await announce(.yielding(request.reason))
             if request.reason == .requested {
                 _ = await environment.network.control.cancelByteLessSync(of: account)
             }
@@ -322,6 +332,10 @@ package actor AccountRuntime {
                 }
             }
             let reason = fence.isFenced ? YieldReason.fenced : request.reason
+            if reason != request.reason {
+                await notice(.yielding(reason))
+                await announce(.yielding(reason))
+            }
             if case .run = reason.finalPass {
                 await finalPass()
             }

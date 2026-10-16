@@ -3,7 +3,8 @@ import FabricTestHarness
 import Foundation
 
 /// A relay in front of the fault proxy that counts, per access token, the `/sync` requests carrying `since` whose
-/// client is still connected (BB-A6, C12, C55).
+/// client is still connected (BB-A6, C12, C55), and, when started `attributing` them, names the process that sent each
+/// `/sync`, with or without `since` (C55 `nonOwnerProcessIssuesNoSyncRequests`).
 ///
 /// The harness's fault proxy keeps a request's upstream exchange running after its client hung up (it never cancels
 /// a handler), so a long poll a yielding owner cancelled at once still counts as in flight there for up to its 30 s.
@@ -11,19 +12,30 @@ import Foundation
 /// `/sync` open for one token. This relay (aiohttp, run with handler cancellation, so a client's disconnect ends its
 /// request) counts exactly that and forwards everything else unchanged. The script is written into the run folder from
 /// `SyncRelay.source`.
+///
+/// Every host of a root signs its accounts in with one homeserver URL and sends the same access token, so neither the
+/// address nor the token tells two processes apart. An attributing relay asks `lsof` (which lists open files from the
+/// process table and never attaches to a process) which process holds the client end of the connection each `/sync`
+/// arrived on, while that request is still open, and records the pid; `syncs()` waits for the lookups still running.
 final class SyncRelay: Sendable {
     /// The address hosts use.
     let url: URL
     /// The relay process.
     private let channel: JSONLinePeer
 
-    /// Starts a relay forwarding to `upstream`, logging into `folder`.
-    static func start(upstream: URL, folder: URL) async throws -> SyncRelay {
+    /// Starts a relay forwarding to `upstream`, logging into `folder`, recording senders as `attribution` says.
+    static func start(upstream: URL, folder: URL, attribution: SyncAttribution = .none) async throws -> SyncRelay {
         let script = folder.appending(path: "bb_sync_relay.py", directoryHint: .notDirectory)
         try Data(source.utf8).write(to: script)
+        let mode =
+            switch attribution {
+            case .none: "count"
+            case .byProcess: "attribute"
+            }
         let process = try ManagedProcess.launch(
             ProcessSpec(
-                name: "sync-relay", executable: HarnessEnvironment.current.python, arguments: [script.path(percentEncoded: false), upstream.absoluteString],
+                name: "sync-relay", executable: HarnessEnvironment.current.python,
+                arguments: [script.path(percentEncoded: false), upstream.absoluteString, mode],
                 environment: ["PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": folder.path(percentEncoded: false)],
                 logFile: folder.appending(path: "sync-relay.log", directoryHint: .notDirectory), input: .commands, output: .lines))
         let channel = JSONLinePeer(process: process)
@@ -49,6 +61,22 @@ final class SyncRelay: Sendable {
         return RelayCounts(maxInFlight: maximum, total: total)
     }
 
+    /// Every `/sync` of `token` the relay received, in arrival order, each with the process that sent it; empty unless
+    /// the relay was started attributing.
+    func syncs(of token: String) async throws -> [RelaySync] {
+        try await channel.send("syncs", ["token": .string(token)]).member("syncs").elements().map { element in
+            let pid = (try? element.decode(Int.self, at: "pid")).flatMap { Int32(exactly: $0) }
+            return RelaySync(sender: pid.map(SyncSender.process) ?? .unattributed, since: try element.decode(Bool.self, at: "since"))
+        }
+    }
+
+    /// Waits until the relay received a `/sync` of `token` from process `pid` among the ones after the first `skipping`.
+    func waitForSync(of token: String, from pid: Int32, skipping: Int = 0, timeout: Duration = .seconds(60)) async throws {
+        try await eventually("a /sync from pid \(pid) reaches the relay", timeout: timeout, interval: .milliseconds(100)) {
+            try await syncs(of: token).dropFirst(skipping).contains { $0.sender == .process(pid) }
+        }
+    }
+
     /// Stops the relay.
     func stop() async {
         await channel.stop()
@@ -56,10 +84,12 @@ final class SyncRelay: Sendable {
 
     /// The relay script.
     static let source = #"""
-        """Counting relay: per access token, the /sync requests carrying since whose client is still connected."""
+        """Counting relay: per access token, the /sync requests carrying since whose client is still connected, and, in
+        mode attribute, the process that sent every /sync."""
 
         import asyncio
         import json
+        import os
         import sys
 
         import aiohttp
@@ -70,17 +100,56 @@ final class SyncRelay: Sendable {
 
 
         class Relay:
-            def __init__(self, upstream):
+            def __init__(self, upstream, attributing):
                 self.upstream = upstream.rstrip("/")
+                self.attributing = attributing
                 self.in_flight = {}
                 self.max_in_flight = {}
                 self.total = {}
+                self.syncs = {}
+                self.lookups = set()
                 self.session = None
+
+            async def sender(self, client, server):
+                """The pid holding the client end of the connection client -> server, None when no process does."""
+                name = "%s:%d->%s:%d" % (client[0], client[1], server[0], server[1])
+                process = await asyncio.create_subprocess_exec(
+                    "/usr/sbin/lsof", "-nP", "-iTCP@%s:%d" % (client[0], client[1]), "-Fpn",
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                )
+                output, _ = await process.communicate()
+                pid = None
+                for line in output.decode().splitlines():
+                    if line.startswith("p"):
+                        pid = int(line[1:])
+                    elif line.startswith("n") and line[1:] == name and pid != os.getpid():
+                        return pid
+                return None
+
+            async def attribute(self, record, client, server):
+                record["pid"] = await self.sender(client, server)
+
+            def record_sync(self, request, token):
+                record = {"pid": None, "since": "since" in request.query}
+                self.syncs.setdefault(token, []).append(record)
+                client = request.transport.get_extra_info("peername") if request.transport else None
+                server = request.transport.get_extra_info("sockname") if request.transport else None
+                if client and server:
+                    lookup = asyncio.ensure_future(self.attribute(record, client, server))
+                    self.lookups.add(lookup)
+                    lookup.add_done_callback(self.lookups.discard)
+
+            async def attributed(self, token):
+                if self.lookups:
+                    await asyncio.gather(*list(self.lookups), return_exceptions=True)
+                return self.syncs.get(token, [])
 
             async def handle(self, request):
                 authorization = request.headers.get("Authorization", "")
                 token = authorization[7:] if authorization.startswith("Bearer ") else request.query.get("access_token", "")
                 counted = request.path == "/_matrix/client/v3/sync" and "since" in request.query
+                if self.attributing and request.path == "/_matrix/client/v3/sync":
+                    self.record_sync(request, token)
                 if counted:
                     self.in_flight[token] = self.in_flight.get(token, 0) + 1
                     self.total[token] = self.total.get(token, 0) + 1
@@ -106,7 +175,7 @@ final class SyncRelay: Sendable {
 
 
         async def main():
-            relay = Relay(sys.argv[1])
+            relay = Relay(sys.argv[1], len(sys.argv) > 2 and sys.argv[2] == "attribute")
             relay.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None), auto_decompress=False)
             application = web.Application(client_max_size=1024**3)
             application.router.add_route("*", "/{tail:.*}", relay.handle)
@@ -125,6 +194,9 @@ final class SyncRelay: Sendable {
                 command = json.loads(line)
                 if command.get("cmd") == "counts":
                     emit({"id": command["id"], "ok": True, "result": {"max_in_flight": relay.max_in_flight, "total": relay.total}})
+                elif command.get("cmd") == "syncs":
+                    syncs = await relay.attributed(command.get("args", {}).get("token", ""))
+                    emit({"id": command["id"], "ok": True, "result": {"syncs": syncs}})
                 else:
                     emit({"id": command.get("id"), "ok": False, "error": {"kind": "unknown_command", "message": str(command.get("cmd"))}})
             await runner.cleanup()
@@ -141,4 +213,28 @@ struct RelayCounts: Sendable, Equatable {
     let maxInFlight: Int
     /// How many there were.
     let total: Int
+}
+
+/// Whether a relay names the process behind each `/sync`.
+enum SyncAttribution: Sendable {
+    /// It only counts.
+    case none
+    /// It records the pid holding the client end of each `/sync`'s connection.
+    case byProcess
+}
+
+/// One `/sync` an attributing relay received.
+struct RelaySync: Sendable, Equatable {
+    /// The process that sent it.
+    let sender: SyncSender
+    /// Whether it carried `since`.
+    let since: Bool
+}
+
+/// Who sent a `/sync`.
+enum SyncSender: Sendable, Equatable {
+    /// The process with this pid held the connection's client end.
+    case process(Int32)
+    /// No process held it by the time the relay looked (the client hung up at once).
+    case unattributed
 }

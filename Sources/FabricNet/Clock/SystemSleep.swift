@@ -1,7 +1,7 @@
 internal import Foundation
 internal import Synchronization
 
-/// A sleep on the system's continuous clock whose cancellation releases everything it holds at once (BB CR-W13-2).
+/// A sleep on the system's continuous clock whose cancellation releases everything it holds at once (BB CR-W13-3).
 ///
 /// `ContinuousClock.sleep` schedules a job of its own that stays scheduled until the original deadline when the
 /// sleeping task is cancelled, and that job keeps a task, its allocator slab and a dispatch timer alive until then. The

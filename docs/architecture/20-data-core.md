@@ -101,7 +101,7 @@ means `.tools/src/tuwunel` at v1.9.3.
 | D21 | tuwunel serialises the `/sync` body in ruma's field order: `next_batch`, `rooms`, `presence`, `account_data`, `to_device`, `device_lists`, key counts; the room section precedes every head section. | round-two attack R3, ruma `sync_events/v3.rs` | The stream reader indexes the body before applying, so head sections apply first whatever the byte order (6.4, backbone 2.1). |
 | D22 | A room joined inside the sync window is not `incremental` for tuwunel (`calculate_state_changes`): its state is the complete state, and with lazy loading off every member event is kept. An incremental response with lazy loading off carries only `state_added(since, horizon)`: member events of timeline senders whose membership did not change are never sent. | round-two attack R4, `.tools/src/tuwunel/src/api/client/sync/v3.rs` 1262-1300, 2207-2340 | A join can deliver tens of thousands of member events in one room delta (bounded state parts, 6.4); senders of never-complete rooms are resolved on demand (9.3). |
 | D23 | On a contentless `detail=none` FTS5 table, `bm25()` returns 0.0 for every row; a room-scoped query driven by account-wide candidates in `rowid DESC` order probes `search_doc` once per candidate (240,000 probes, 67 ms warm at 400,000 rows), while the same query account-wide with `LIMIT 30` takes 0.2 ms. | round-two attack R1, R2, `.tools/experiments/attack-perf-r2/scoped.py` | Search has no relevance order; the room is a blind token inside the FTS5 match, and the FTS5 rowid is a time-ordered document key (14.3, 14.5). |
-| D24 | Spec deduction (`sync.yaml` `state`, `state_after`): state in a sync response is "updates between `since` and the timeline", or all state when `since` is absent or `full_state` is set. A state block that contains the room's `m.room.create` event is therefore complete: either the server sent full state, or the room was created after `since`, in which case every state event of the room happened after `since` and is in the block. With legacy `state` (no `state_after`, 6.10) the room's state events up to the timeline are in the block and those of the timeline follow it, so a create event in the timeline makes the block plus the replayed timeline complete in the same way (W13.1's `spec-minimum` sweep, BB CR-W13-2). | spec source | A join whose state block, or whose legacy block's timeline, carries `m.room.create` needs no `GET /state` refresh (9.1). |
+| D24 | Spec deduction (`sync.yaml` `state`, `state_after`): state in a sync response is "updates between `since` and the timeline", or all state when `since` is absent or `full_state` is set. A state block that contains the room's `m.room.create` event is therefore complete: either the server sent full state, or the room was created after `since`, in which case every state event of the room happened after `since` and is in the block. With legacy `state` (no `state_after`, 6.10) the room's state events up to the timeline are in the block and those of the timeline follow it, so a create event in the timeline makes the block plus the replayed timeline complete in the same way (W13.1's `spec-minimum` sweep, BB CR-W13-3). | spec source | A join whose state block, or whose legacy block's timeline, carries `m.room.create` needs no `GET /state` refresh (9.1). |
 
 ---
 
@@ -1021,7 +1021,7 @@ Account-scope changes:
 | Change | Affected projection | Bounded handling |
 |--------|---------------------|------------------|
 | Push rules (`pushRules` at `.account`) | UnreadCounts | No recount in the delivering transaction: every room with `unread > 0` gets `certainty |= rulesChanged` and a `recount` job mark (`anyOwner`, chunks under 50 ms, rooms with notifications first). Events evaluated after the change already use the new rules (backbone 2.2 step 4); only older unread events wait for the job (attack R1-P6). |
-| `m.ignored_user_list` | RoomSummary, RoomListOrder, UnreadCounts | `ignored_user` diff gives the changed users; their invite rooms are marked `membership` (RoomListOrder hides or shows the invite), their DM rooms and the joined rooms they are joined to `accountData` (re-summarised, open timelines read again); timelines and reaction counts filter ignored senders at read time, so no event, relation or aggregate rows change; an unignored user's joined rooms get `sync.refreshRoomState` (9.9). |
+| `m.ignored_user_list` | RoomSummary, RoomListOrder, UnreadCounts | `ignored_user` diff gives the changed users; their invite rooms, their DM rooms and the joined rooms they are joined to are marked `accountData` (RoomListOrder rewrites an invite's entry, hiding or showing it; rooms are re-summarised; open timelines read again); timelines and reaction counts filter ignored senders at read time, so no event, relation or aggregate rows change; an unignored user's joined rooms get `sync.refreshRoomState` (9.9). |
 | `m.direct` | RoomSummary (`directness`) | `direct_entry` diff gives the rooms whose directness changed. |
 | `m.invite_permission_config` | RoomListOrder, NotificationLedger (PN) | Only a change between blocking and not blocking marks `accountData` at the rooms with a `room_invite` row (a scan of `room_invite`, one row per pending invite or knock); the ledger reads the `.account` mark (PN 1.7.8). |
 | Global account data used by the list (`m.tag` is per room) | none | |
@@ -1670,7 +1670,7 @@ resumes safely. A repair that ends `failed` stays visible with the room's
 
 | Behaviour Fabric must survive (tuwunel and the spec-minimum proxy profile exercise it) | Handling |
 |--------------------------------------------------------------------------------------------|----------|
-| Lazy loading on incremental syncs, own member event absent, leave echoes never sent (rooms M14) | Member coverage tracking (6.7); own membership machine (9.1); fetch own member via `GET /state/m.room.member/{self}` when needed. A complete member list whose joined or invited members fall short of the `m.joined_member_count` or `m.invited_member_count` the same batch reports becomes `partial(partialData)`, so an encrypted send fetches the members first instead of leaving a member out; the server sends a count only when it changed, so a list a fetch completed is not marked again until the next change (W13.1's `lazy-everywhere` sweep, BB CR-W13-2). |
+| Lazy loading on incremental syncs, own member event absent, leave echoes never sent (rooms M14) | Member coverage tracking (6.7); own membership machine (9.1); fetch own member via `GET /state/m.room.member/{self}` when needed. A complete member list whose joined or invited members fall short of the `m.joined_member_count` or `m.invited_member_count` the same batch reports becomes `partial(partialData)`, so an encrypted send fetches the members first instead of leaving a member out; the server sends a count only when it changed, so a list a fetch completed is not marked again until the next change (W13.1's `lazy-everywhere` sweep, BB CR-W13-3). |
 | `end` omitted at room start in `/messages` (C46) | Pagination termination rules (7.4). |
 | `device_one_time_keys_count` omitted when zero | EI (`Knowledge<...>`). |
 | Empty arrays omitted, `null` for optional lists | Response models follow OpenAPI optionality; absent collections decode empty only where the spec gives no other meaning (backbone 8.2). |
@@ -1687,7 +1687,7 @@ Proxy profiles (`FabricTestHarness.ProxyProfile`) run the integration suite:
 start, omit zero OTK counts, remove `state_after` support by dropping
 `use_state_after` from requests; the entries of maps such as `failures` and a
 non-zero OTK count or the unused fallback key types, which the spec requires,
-stay, BB CR-W13-2), `lazy-everywhere` (strip member events not
+stay, BB CR-W13-3), `lazy-everywhere` (strip member events not
 required by spec from every response, including encrypted rooms), and
 `hostile` (duplicates, cross-section rooms, future timestamps, malformed
 items).
@@ -1834,7 +1834,7 @@ Algorithm for batch B (oldest first) at a site:
    Placed before it, events delivered now would sit below the room's
    notification horizon and away from the live end for good. A gap (or
    nothing) right before the known event keeps the rule above: the run fills
-   that gap (BB CR-W13-2).
+   that gap (BB CR-W13-3).
 3. **Merge sequences.** If B's known events lie in more than one sequence
    (for example `main` and an island), the island's items are re-keyed into
    `main` around the known anchor (O(island)), the island's facing gap is
@@ -2209,8 +2209,10 @@ never used as the quote (relations mode 9). Previews are computed at render
 time from the store, so a later edit or redaction of the target is reflected
 everywhere (C90).
 
-The target is read from the decrypted payload, else from the clear content
-(where an encrypted event carries its relation); a thread event's
+The target is read from the event's clear content only: an encrypted event's
+relation is its cleartext `m.relates_to`, and a copy inside the payload is
+ignored, also when there is no cleartext copy (spec "Forming relationships
+between events"; EI S7 removes it from the stored payload, CR-W10-10); a thread event's
 `m.in_reply_to` with `is_falling_back: true` is the fallback for clients
 without threads and quotes nothing. The timeline's snapshot reads the target in
 the row's own hop (`KnownFetch.read`: the stored event in the row's room, else
@@ -2479,7 +2481,7 @@ predecessor is read (rooms M8, unread U11).
 
 | Feature | Design |
 |---------|--------|
-| Ignored users | `ignored_user` from `m.ignored_user_list`; timelines hide their events at read time (no rows change): every main, cursor, around and thread window statement (DC's `TimelineWindows` and presentation's in-snapshot copies) leaves out events whose sender is in `ignored_user`, so a window holds the requested number of shown rows and its live edge is judged by the newest row it may show; reaction groups subtract the distinct ignored senders among their counted annotations at read time (a group left with no sender and no own reaction is not shown; its display key comes from a shown sender), so the stored aggregates never change. Invites from them are hidden. A change of a user's ignored state marks `accountData` at the account and at the rooms that user invited the account to, shares a DM with, or is joined to in a joined room (an open timeline of that room reads again; ES's timeline query takes `accountData` at its own room only), and `membership` at the invites, so `RoomListOrder` hides or shows them in the same commit. Unignoring queues `sync.refreshRoomState` (idempotent per room) only for the joined rooms the user is joined to, not a global resync (ignore_users.md, STARTUP-05). |
+| Ignored users | `ignored_user` from `m.ignored_user_list`; timelines hide their events at read time (no rows change): every main, cursor, around and thread window statement (DC's `TimelineWindows` and presentation's in-snapshot copies) leaves out events whose sender is in `ignored_user`, so a window holds the requested number of shown rows and its live edge is judged by the newest row it may show; reaction groups subtract the distinct ignored senders among their counted annotations at read time (a group left with no sender and no own reaction is not shown; its display key comes from a shown sender), so the stored aggregates never change. Invites from them are hidden. A change of a user's ignored state marks `accountData` at the account and at the rooms that user invited the account to, shares a DM with, or is joined to in a joined room (an open timeline of that room reads again; ES's timeline query takes `accountData` at its own room only); at an invite that mark is what makes `RoomListOrder`, which takes `accountData`, hide or show it in the same commit, and the live room list reads again on the entry's `roomListOrder` mark. No `membership` is marked: no membership changed. Unignoring queues `sync.refreshRoomState` (idempotent per room) only for the joined rooms the user is joined to, not a global resync (ignore_users.md, STARTUP-05). |
 | Room previews | `GET /room_summary/{roomIdOrAlias}`, and for world-readable rooms `GET /rooms/{roomId}/initialSync` / `GET /events?room_id=` (peeking): idempotent reads whose results the view model holds in memory; nothing is written to the account store, so a preview never creates membership-epoch confusion. |
 | Server notices | `m.server_notice` messages in rooms tagged `m.server_notice` render in their own section. `ServerNoticeRoom` (`tagged`, `untagged`, read from the room's stored `m.tag`) is the one predicate: outside the tagged room the msgtype must be ignored (server_notices.md), so counts leave it uncounted (11.2), PN's ledger records it `suppressed(.serverNoticeOutsideNoticeRoom)` and the timeline hides it, and an edit into one is ignored (CR-W7-14). |
 | Aliases, directory | `PUT/DELETE /directory/room/{alias}`, `GET /rooms/{roomId}/aliases`, visibility endpoints: `userVisible` intents; `GET /publicRooms`/`POST /publicRooms`: idempotent reads. Alias joins resolve to a room ID first and reuse an existing record (M4). |
@@ -3287,7 +3289,7 @@ able to make progress (attack R2-PERFORMANCE-07). The budget test
 `simulatedYearStaysUnderTheStoreLimit` runs a simulated year at round one's R1-P13
 volume (50,000 encrypted events a day, eviction on) and asserts the store
 stays under 4 GB with the residue classes above included. As built (W13.1, BB
-CR-W13-2) the year runs at the store level through the production writers
+CR-W13-3) the year runs at the store level through the production writers
 (sync batches merged at the live end with their page boundaries, Megolm
 sessions rotating every 100 messages delivered and every event decrypted by
 EI's ingest, the account's read receipt at the newest event) with the jobs an

@@ -36,18 +36,29 @@ final class RecordingPagination: PaginationRequesting {
         }
     }
 
-    /// Suspends until a request waits for release.
+    /// Suspends until a request waits for release, or until the calling task is cancelled (the suite's time limit
+    /// cancels a test whose model never asks, which then fails on its demands instead of hanging the run).
     func untilWaiting() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let ready = state.withLock { state -> Bool in
-                guard state.waiting.isEmpty else {
-                    return true
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let ready = state.withLock { state -> Bool in
+                    guard state.waiting.isEmpty, !Task.isCancelled else {
+                        return true
+                    }
+                    state.watchers.append(continuation)
+                    return false
                 }
-                state.watchers.append(continuation)
-                return false
+                if ready {
+                    continuation.resume()
+                }
             }
-            if ready {
-                continuation.resume()
+        } onCancel: {
+            let watchers = state.withLock { state in
+                defer { state.watchers.removeAll() }
+                return state.watchers
+            }
+            for watcher in watchers {
+                watcher.resume()
             }
         }
     }

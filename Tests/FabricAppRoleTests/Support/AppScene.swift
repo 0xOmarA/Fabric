@@ -37,6 +37,9 @@ final class AppScene {
     nonisolated static let me = try! UserId("@me:fabric.test")
     /// Another member.
     nonisolated static let alice = try! UserId("@alice:fabric.test")
+    /// The access token the signed-in account's credentials hold, so a test can tell the account's requests from
+    /// unauthenticated ones.
+    nonisolated static let accessToken = AccessToken("app-role-token")
 
     /// The data root.
     let paths: FabricPaths
@@ -178,7 +181,7 @@ final class AppScene {
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: UnreachableServer(), custody: OpenCustody()))
         let keys = KeyMaintenance(creator: IntentCreator(kinds: kinds))
-        let tokens = IssuedTokens(access: AccessToken("app-role-token"), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
+        let tokens = IssuedTokens(access: Self.accessToken, refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
         try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)
         }
@@ -215,8 +218,9 @@ final class AppScene {
         }
     }
 
-    /// Places `messages` at the live ends of their rooms in one live sync commit, published to `feed`.
-    func sync(_ messages: [SceneMessage], in account: AccountKey, feed: ChangeFeed = ChangeFeed()) async throws {
+    /// Places `messages` at the live ends of their rooms in one live sync commit, published to `feed`; `history` says
+    /// whether the batch follows on from what the store holds or is a limited batch with older history above it.
+    func sync(_ messages: [SceneMessage], in account: AccountKey, history: SceneSyncHistory = .continuous, feed: ChangeFeed = ChangeFeed()) async throws {
         var order: [RoomId] = []
         var byRoom: [RoomId: [SceneMessage]] = [:]
         for message in messages {
@@ -225,7 +229,12 @@ final class AppScene {
             }
             byRoom[message.room, default: []].append(message)
         }
-        let edges = SyncTimelineEdges(limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(1_000), since: try SyncToken("s0"), epoch: 1)
+        let edges: SyncTimelineEdges =
+            switch history {
+            case .continuous: SyncTimelineEdges(limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(1_000), since: try SyncToken("s0"), epoch: 1)
+            case .gapAbove(let token):
+                SyncTimelineEdges(limited: .limited, prevBatch: try PaginationToken(token), requestedLimit: try TimelineLimit(1_000), since: try SyncToken("s0"), epoch: 1)
+            }
         let batches = try order.map { room in
             try ServerOrderedBatch(room: room, events: try (byRoom[room] ?? []).map { try $0.batchEvent() }, arrival: .liveSync, edges: .sync(edges))
         }
@@ -428,6 +437,14 @@ struct SceneRoom: Sendable {
         self.avatar = avatar
         self.state = state
     }
+}
+
+/// How a scene's sync batch meets the history the store already holds.
+enum SceneSyncHistory: Sendable {
+    /// The batch follows on from the stored live end (not limited).
+    case continuous
+    /// A limited batch: older history the store lacks lies above it, reachable from this `prev_batch` token.
+    case gapAbove(String)
 }
 
 /// One further state event of a scene room, with an empty state key.

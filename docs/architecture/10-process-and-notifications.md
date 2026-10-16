@@ -2893,7 +2893,7 @@ System (`FabricSystemTests`: `FabricHost` processes, tuwunel with `client_sync_t
 | PN-S27 | `masterRuleAndDeviceSwitchShowOffWithoutWritingRules` | Master enabled by nio: off state, no posts; device switch: no push-rule write in the proxy log. |
 | PN-S28 | `agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers` | Long suite: 1,000,000 events (nio driven), 200 handovers and one 50 MB catch-up response; physical footprint under 40 MB at every hourly sample and the second-half slope under 1 MB per 100,000 events (backbone 9.1, attack R1-P8); idle CPU and idle request count of 1.15; previous owner components deallocated after each handover (weak references). The long run is the `gui` suite's (bundle variant, opt-in): the agent is the bundled `Fabric` executable started by launchd, which has no control channel, so it samples that process with `/usr/bin/footprint -j` from outside (`AgentFootprint`, backbone 9.1). A 10,000-event variant runs in `system` (its footprint and idle-CPU budgets in the `bench` run) under an agent-role `FabricHost`; that variant reads the host's footprint from the host's own `footprint` line (4.3), never with a tool that inspects the host from outside (CR-W11-15). |
 | PN-S28b | `agentIdleSoakHasNoTimeDrivenGrowth` | `gui` suite (bundle variant, scratch identifier): the bundled `Fabric` executable started by launchd in the agent role from the rendered plist (the platform plist adds `FABRIC_TIMING=accelerated`, honoured only by bundles signed for the test suites: safety pass every 300 ms, 1 s long polls against tuwunel with `client_sync_timeout_min = 0`, a sleep and wake every 20 s, a path change every 30 s, a handover to a `FabricHost --host-role=app` every 2 minutes), owning one account, with the real `UserNotificationPresenter` (`notificationSettings()`, `deliveredNotifications()`, adds and removals of real notifications) inside `AgentRole`'s run loop and autorelease pools: 2 hours of real time give about 24,000 safety passes, about 7,000 empty polls, 360 wakes and 60 handovers; footprint sampled every minute stays under 40 MB, and the least-squares growth over the last hour stays under 1 MB per hour (backbone 9.1). Runs in PLAN W11.1, after the presenter (W10.1) and the agent role exist (round 2: R2-PERFORMANCE-08; round 3: R3-PERFORMANCE-02). |
-| PN-S28c | `hostIdleSoakHasNoTimeDrivenGrowth` | The same schedule under `FabricHost --host-role=agent --timing accelerated` with `RecordingPresenter`, in the long suite (10-minute variant in `system`), with the same bounds; the footprint is the host's own reading (its `footprint` line, 4.3), and the app host of each handover runs at production timing (an accelerated app escalates after 10 ms of real time and would terminate the agent instead of letting it yield, CR-W11-13). Scope, stated: it covers the runtime, sync, ledger and reconciler logic early (PLAN W11.6), never UserNotifications objects or the agent role's run loop and pools, which only PN-S28b exercises. As run (W13.1, BB CR-W13-2): the host asks for 30 s long polls on real clocks while its watchdog judges them on the accelerated awake clock, so it restarts the sync loop about every 300 ms of real time (twice the long poll's first-byte deadline in awake time) and the soak makes about ten requests a second rather than 1 s polls; their deadline watches are why the coordinator's system-clock sleeps release their timers on cancellation (ES 1.2.1). |
+| PN-S28c | `hostIdleSoakHasNoTimeDrivenGrowth` | The same schedule under `FabricHost --host-role=agent --timing accelerated` with `RecordingPresenter`, in the long suite (10-minute variant in `system`), with the same bounds; the footprint is the host's own reading (its `footprint` line, 4.3), and the app host of each handover runs at production timing (an accelerated app escalates after 10 ms of real time and would terminate the agent instead of letting it yield, CR-W11-13). Scope, stated: it covers the runtime, sync, ledger and reconciler logic early (PLAN W11.6), never UserNotifications objects or the agent role's run loop and pools, which only PN-S28b exercises. As run (W13.1, BB CR-W13-3): the host asks for 30 s long polls on real clocks while its watchdog judges them on the accelerated awake clock, so it restarts the sync loop about every 300 ms of real time (twice the long poll's first-byte deadline in awake time) and the soak makes about ten requests a second rather than 1 s polls; their deadline watches are why the coordinator's system-clock sleeps release their timers on cancellation (ES 1.2.1). |
 | PN-S29 | `receiptsOnlyAfterAttentiveDisplay` | Window not key for 120 s: no `/receipt` or `/read_markers`, a post exists; key and scrolled: one receipt; locked, displays-asleep and idle variants. |
 | PN-S30 | `offlineReadsAreFlushedByTheAgentAfterQuit` | Read three rooms offline, quit, network back with only the agent: three receipts of the configured type, rooms read for the second session, marked-unread flags cleared. |
 | PN-S31 | `localCountsIgnoreInjectedServerCounts` | Proxy rewrites `unread_notifications` to 99/42: per-room counts and badge equal the oracle. |
@@ -3074,8 +3074,8 @@ while it runs:
 | `paginate` (`account`, `room`, `pages`, `visibleItems`; *owner*) | `pages` scrolls into the room's newest gap of main, each a `visibleGap` demand of the lease's one `PaginationController` (DC 7.4; PN-S46, PN-S47), which the lease keeps (`leaseScoped`, 1.3.5) so it goes with the lease |
 | `prune` (`account`, `retainedDecisions`, `retainedCommits`; *owner*) | `notify.prune` (1.7.1) run until drained at lowered retention (PN-S12a) |
 | `evict` (`account`, `budgetBytes`, optional `keptNewestEvents` (5,000), optional `everyRoom` (false); *owner*) | one run of DC 16's `compaction` job with the store budget lowered to `budgetBytes`, the newest `keptNewestEvents` events of a room kept and, with `everyRoom`, rooms opened recently evictable too, built by the runtime's `AccountCompaction` over the real participants; answers `chunks` and `rows` (PN-S47) |
-| `storageSettings` (`account`, `budgetBytes`, `keepAllEncryptedHistory`) | the Storage pane's settings (DC 16): `sync.setStorageSettings` in the inbox, imported by the owner; the owner's own compaction trigger then decides when the job runs (W13.1's `overLimitCompactionDoesNotRetrigger`, BB CR-W13-2) |
-| `logCanary` (`text`) | nothing a user does: one `debug` entry with the text as `.private` data, the control canary of backbone 7.6's secrets audit (BB-A17), which the audit must find to show its run persisted debug entries and private data (BB CR-W13-2) |
+| `storageSettings` (`account`, `budgetBytes`, `keepAllEncryptedHistory`) | the Storage pane's settings (DC 16): `sync.setStorageSettings` in the inbox, imported by the owner; the owner's own compaction trigger then decides when the job runs (W13.1's `overLimitCompactionDoesNotRetrigger`, BB CR-W13-3) |
+| `logCanary` (`text`) | nothing a user does: one `debug` entry with the text as `.private` data, the control canary of backbone 7.6's secrets audit (BB-A17), which the audit must find to show its run persisted debug entries and private data (BB CR-W13-3) |
 | `--ignore-yields true\|false` | an owner whose loop never handles `yieldRequested`: the host drops those signals, and its owner never yields at its own boundaries either (the `app.lock` check at every commit and before every sync request, backbone 3.3's stand-in for a lost signal; `RuntimeEnvironment.boundaryYield` `never`, CR-W9-11), so only the requester's escalation ends its ownership however much the owner still commits (1.3.3; PN-S34) |
 | `footprint` | the host's own physical footprint (`phys_footprint` and its lifetime maximum from `proc_pid_rusage` on its own pid, read in the host's BB 1.6 island `OwnFootprintIsland.swift`), which PN-S28's 10,000-event `system` variant and PN-S28c sample instead of inspecting the host from outside (CR-W11-13, CR-W11-15; PN-S28's long `gui` run measures the bundled agent, not a host) |
 | `leases` (W11.1) | the runtime's lease census (`LeaseCensus`): every watched lease's generation, whether it ended, and the names of its owner components still allocated, held through weak references; PN-S28 checks after each handover that nothing of the previous lease is left (MP14). The same census logs a fault at each safety pass for a lease that ended before the previous pass and still has a live component, which is how the bundled agent's run of PN-S28 sees it |
@@ -3097,7 +3097,7 @@ the process table, a running process of the host's own executable started with
 a stopped process is never confirmed, so `SIGTERM` is never sent while the
 holder is stopped (PN-S34). Every host records its lock holder role as `host`,
 so `OwnershipCoordinator`'s escalation leaves a `host` holder, like an `agent`
-one, to the probe; no production process records `host`. The `identity` line runs only the operation it names; EI 1.12's
+one, to the probe; no production process records `host` (CR-W10-9). The `identity` line runs only the operation it names; EI 1.12's
 `crossSigningReady` item (the silent `bootstrapCrossSigning` of a fresh
 account) is driven by the owner itself (CR-W9-9), so the EI system tests wait
 until tuwunel lists the identity and this device signed and the `probe` line's
@@ -3108,10 +3108,16 @@ permission is read for the activation and asked for while `notDetermined`,
 1.8.1; CR-W11-14).
 
 Events on stdout: presenter calls with role and timestamp, ownership
-transitions, observation window, arrival class and episode per response,
-reconciler passes (`activity`: the beginning and end of each reconciler pass and
-each sync batch, the host's activity assertions of 1.2.4, so a test waits until a
-pass it caused has ended instead of a fixed time; CR-W11-18), activation requests and launches, health changes (starting
+transitions (`yielding` with its reason included: the account runtime hands
+the state to the coordinator as soon as its run sees the teardown request, and
+again as `fenced` when the writer turns out fenced, so it is published between
+`owning` and the state after the release; CR-W10-9), observation window,
+arrival class and episode per response, reconciler passes (`activity`: the
+beginning and end of each reconciler pass and each sync batch, the host's
+activity assertions of 1.2.4, so a test waits until a pass it caused has ended
+instead of a fixed time; CR-W11-18), each answer of the app host's holder probe
+(`holderProbe`: the pid and the answer, so a test waits for the escalation that
+would have signalled instead of a fixed time; CR-W10-9), activation requests and launches, health changes (starting
 with the health the process's `HealthBoard` shows when the reporter starts,
 `HealthBoard.follow()`, since the runtime runs beside the reporter and may report
 first; CR-W9-10), receipts emitted, and each evaluation of the app host's receipt gate (`gate`: the number
@@ -3132,7 +3138,7 @@ reader (DC 2.1, 1.15), and the harness starts a host in that role with the
 launch-agent plist's `EnvironmentVariables` (the space-efficient allocator
 mode, 1.2.1, F-PN33), so the agent's footprint budget measured on it (BB-A22,
 PN-S28c) is measured with the agent's SQLite caches (CR-W6-5) and allocator
-(CR-W11-11).
+(CR-W11-20).
 Role `app` runs the same `ProcessRuntime(role: .app)`, `OwnershipCoordinator`,
 reconciler and gate as the real UI role, minus views; the real executable's
 role dispatch, `applicationShouldTerminate`, `app.lock` activation and URL

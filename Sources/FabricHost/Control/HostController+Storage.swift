@@ -100,7 +100,8 @@ extension HostController {
         return ["command": .string(String(describing: receipt.id))]
     }
 
-    /// The account's device and a decryption service over the owner's kinds, as the pagination line builds them.
+    /// The account's device, from its registry row, and the owner's own decryption service (`AccountRuntime.decryption`),
+    /// whose eviction step the job calls as the owner's registered compaction job does (DC 16).
     private func evictionParts(of account: AccountKey) async throws(ControlFailure) -> EvictionParts {
         let lookup: RegistryLookup
         do throws(RegistryFailure) {
@@ -112,13 +113,7 @@ extension HostController {
             throw .hostFailure("the registry has no row for the account")
         }
         let owner = try await owned(account, for: "evict")
-        let own = OwnDevice(user: row.userId, device: row.deviceId, account: account)
-        let decryption = DecryptionService(
-            device: own, creator: IntentCreator(kinds: owner.kinds),
-            sources: DecryptionSources(
-                events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: own.user), relevance: LedgerRelevance(),
-                backup: KeyBackupStatus()))
-        return EvictionParts(own: own, decryption: decryption)
+        return EvictionParts(own: OwnDevice(user: row.userId, device: row.deviceId, account: account), decryption: owner.decryption)
     }
 }
 

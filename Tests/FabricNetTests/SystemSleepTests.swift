@@ -3,7 +3,7 @@ import FabricCore
 import FabricNet
 import Testing
 
-/// The coordinator's sleeps on the system clock (BB CR-W13-2): a cancelled sleep releases its timer at once, so the
+/// The coordinator's sleeps on the system clock (BB CR-W13-3): a cancelled sleep releases its timer at once, so the
 /// deadline watch every exchange ends when it completes leaves nothing behind for the rest of its deadline (W13.1's
 /// idle soak found about 2,000 such leftovers of `ContinuousClock.sleep`).
 ///

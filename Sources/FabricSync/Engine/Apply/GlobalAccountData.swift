@@ -115,9 +115,9 @@ enum DirectEntries {
 /// read (`TimelineWindows`, `RelationsRead`), so ignoring and unignoring rewrite no event, relation or aggregate.
 enum IgnoredUserList {
     /// Replaces the rows with the keys of `ignored_users`; each removed or added user marks `accountData` at the
-    /// account and at the rooms whose display depends on that user: invites they sent (also `membership`, so the
-    /// room list hides or shows them), DMs with them, and the joined rooms they are joined to, whose open timelines
-    /// read again. Each removed user also queues
+    /// account and at the rooms whose display depends on that user: invites they sent (`RoomListOrder` hides or
+    /// shows them), DMs with them, and the joined rooms they are joined to, whose open timelines read again. Each
+    /// removed user also queues
     /// `sync.refreshRoomState` for every joined room they are joined to, and for no other room: the server
     /// withheld their events while they were ignored, and a refresh of those rooms is all an unignore costs,
     /// never a resync of the account (DC 9.9, STARTUP-05). A refresh already live for a room is reused.
@@ -161,15 +161,12 @@ private struct IgnoredUserRooms {
         shared = try txn.query(IgnoredUserRoomsQuery.shared, user).compactMap { try? RoomId($0) }
     }
 
-    /// The marks of the change: `accountData` at the account and at every room, and `membership` at the invites,
-    /// whose listing depends on the inviter's ignored state: `RoomListOrder` reads membership, not account data, so
-    /// this is the mark that shows or hides the invite in the same commit (DC 4.2 "Account-scope changes", 10.5).
+    /// The marks of the change: `accountData` at the account and at every room. At an invite it is the mark that
+    /// hides or shows the invite in the same commit: `RoomListOrder` takes `accountData` and rewrites the entry of a
+    /// room it marks, and the room list reads again on the entry's `roomListOrder` mark (DC 4.2 "Account-scope
+    /// changes", 9.2). No membership changed, so none is marked.
     var effect: StatementEffect {
-        var marks: [InputKind: Set<DirtyScope>] = [.accountData: Set([DirtyScope.account] + (invites + directs + shared).map(DirtyScope.room))]
-        if !invites.isEmpty {
-            marks[.membership] = Set(invites.map(DirtyScope.room))
-        }
-        return .changes(marks)
+        .changes([.accountData: Set([DirtyScope.account] + (invites + directs + shared).map(DirtyScope.room))])
     }
 }
 

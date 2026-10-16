@@ -14,7 +14,9 @@ internal import Observation
 /// render after the live end, keeping their transaction identity until the placed event replaces them (DC 7.7). A
 /// reply whose target the store lacks quotes a placeholder, and the model asks the account's `EventLoader` for the
 /// target once per window (DC 8.6, 8.8); the fetched event arrives as a commit and the quote resolves at the next
-/// frame, as does a remembered `notFound` or `forbidden`.
+/// frame, as does a remembered `notFound` or `forbidden`. A window focused on an event (a permalink, a search result)
+/// reads the event's own sequence, `main` or an island; an event the store has not placed is asked for once through
+/// `PaginationDemand.focus`, whose `/context` island arrives as a commit (DC 7.5).
 ///
 /// ```swift
 /// let timeline = TimelineModel(context: context, room: room, thread: .main)
@@ -63,6 +65,8 @@ package final class TimelineModel: Observable {
     private var shownEchoRead: UInt64 = 0
     /// The reply targets whose fetch this model asked for and that have not answered yet.
     private var fetching: Set<EventId> = []
+    /// Whether this model asked DC to place the event it is focused on.
+    private var focusRequest = FocusRequest.notAsked
 
     /// The timeline of `room` in `context`'s account, starting at `anchor`.
     package init(context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd) {
@@ -211,14 +215,35 @@ package final class TimelineModel: Observable {
         query.update(query.parameters.moved(to: .liveEnd, rows: .page))
     }
 
-    /// Shows the rows around `event` (a permalink, a search result).
+    /// Shows the rows around `event` (a permalink, a search result), wherever the store placed it; an event the store
+    /// has not placed is asked for once (DC 7.5).
     package func focus(on event: EventId) {
+        focusRequest = .notAsked
         query.update(query.parameters.moved(to: .around(event), rows: .maximum))
     }
 
-    /// Reads again at the next frame (after a failure).
+    /// Reads again at the next frame (after a failure); a focused event still not placed is asked for again.
     package func refresh() {
+        focusRequest = .notAsked
         query.refresh()
+    }
+
+    /// Asks DC to place the focused event when the window does not show it (DC 7.5): served from the store when the
+    /// event is placed in any sequence, otherwise one `/context` request whose island arrives as a commit, which the
+    /// window then reads like any other change. Asked once per focus: a failed request is asked again by the next
+    /// `focus(on:)` or `refresh()`, never by every commit.
+    private func placeFocusedEvent(missingFrom items: [TimelineItem]) {
+        guard case .around(let event) = query.parameters.anchor, case .main = thread, focusRequest != .asked(event),
+            !items.contains(where: { $0.id == .item(.event(event)) })
+        else {
+            return
+        }
+        focusRequest = .asked(event)
+        let pagination = pagination
+        let room = room
+        tasks.spawn {
+            _ = await pagination.paginate(.focus(room, event))
+        }
     }
 
     /// Asks DC to fill `gap`, unless a backward request is in flight: a room gap through `/messages`, a thread gap
@@ -267,6 +292,7 @@ package final class TimelineModel: Observable {
         }
         if case .loaded(let loaded) = next {
             fetchMissingTargets(of: loaded.output.items)
+            placeFocusedEvent(missingFrom: loaded.output.items)
         }
         refreshFreshness()
     }
@@ -361,6 +387,14 @@ package final class TimelineModel: Observable {
             storedFreshness = current
         }
     }
+}
+
+/// Whether a timeline asked DC to place the event it is focused on (DC 7.5).
+private enum FocusRequest: Equatable {
+    /// Not asked since the last focus or refresh.
+    case notAsked
+    /// Asked for this event.
+    case asked(EventId)
 }
 
 /// Everything a timeline of one account reads from: built once per account by the composition root.

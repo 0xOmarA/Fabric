@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricJSON
 internal import FabricRuntime
 internal import Foundation
 internal import os
@@ -19,22 +20,45 @@ internal import os
 /// The table is read with `/bin/ps -o stat= -o comm=` and `-o args=` for the pid, which only list the process (they
 /// never attach to it). The agent host keeps `NoHolderProbe`: the agent never escalates.
 ///
+/// Every answer is also written as the event `holderProbe` (PN 4.4): the escalation asks only once its threshold of
+/// awake time passed, so a test that must show the app still waiting after that moment (a stopped holder, PN-S34)
+/// waits for the probe's answer instead of a fixed time.
+///
 /// ```swift
-/// let probe = HostHolderProbe()
+/// let probe = HostHolderProbe(output: output)
 /// if case .headlessRole = await probe.identify(pid: holder) { await probe.terminate(pid: holder) }
+/// ```
+///
+/// ```
+/// ← {"event": "holderProbe", "data": {"pid": 4242, "answer": "unconfirmed", "at": 812}}
 /// ```
 struct HostHolderProbe: HolderProbe {
     /// This host's executable, symlinks resolved.
     private let executable: URL
+    /// Where the answers go as events.
+    private let output: HostOutput
 
-    /// A probe for the executable this process was started from.
-    init() {
+    /// A probe for the executable this process was started from, reporting to `output`.
+    init(output: HostOutput) {
         let started = Bundle.main.executableURL ?? URL(filePath: ProcessInfo.processInfo.arguments.first ?? ProcessInfo.processInfo.processName)
         executable = started.resolvingSymlinksInPath()
+        self.output = output
     }
 
-    /// What process `pid` is.
+    /// What process `pid` is, reported as an event.
     func identify(pid: Int32) async -> ProbedProcess {
+        let answer = await answer(for: pid)
+        output.event(
+            "holderProbe",
+            JSONObject(members: [
+                JSONObject.Member(key: "pid", value: .number(JSONNumber(Int64(pid)))),
+                JSONObject.Member(key: "answer", value: .string(Self.name(of: answer))),
+            ]))
+        return answer
+    }
+
+    /// What the process table says process `pid` is.
+    private func answer(for pid: Int32) async -> ProbedProcess {
         if kill(pid, 0) != 0, errno == ESRCH {
             return .notRunning
         }
@@ -45,6 +69,16 @@ struct HostHolderProbe: HolderProbe {
             return .unconfirmed
         }
         return row.isAgentHost ? .headlessRole : .uiRole
+    }
+
+    /// The event's name of an answer.
+    private static func name(of answer: ProbedProcess) -> String {
+        switch answer {
+        case .headlessRole: "headlessRole"
+        case .uiRole: "uiRole"
+        case .unconfirmed: "unconfirmed"
+        case .notRunning: "notRunning"
+        }
     }
 
     /// Sends `SIGTERM` to `pid`; the caller confirmed it is an agent host.
