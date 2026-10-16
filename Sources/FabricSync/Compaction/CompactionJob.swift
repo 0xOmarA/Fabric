@@ -160,7 +160,7 @@ package struct CompactionJob: DeferredJob {
     private func perform(_ phase: CompactionPhase, progress: inout RunProgress, in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
         switch phase {
         case .forgottenRooms:
-            return try ForgottenRooms.deleteChunk(rows: policy.rowsPerChunk, participants: participants, in: &txn)
+            return try ForgottenRooms.deleteChunk(rows: policy.rowsPerChunk, participants: participants, scan: &progress.forgotten, in: &txn)
         case .pruning:
             return try StoragePruning.pruneChunk(commit: try txn.storeMeta().commitSeq.value, policy: policy, in: &txn)
         case .eviction:
@@ -285,6 +285,8 @@ enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
 struct RunProgress: Sendable, Equatable {
     /// Rooms with nothing more to evict in this run.
     var exhausted: Set<RoomNid> = []
+    /// Where the deletion of the forgotten room being deleted stands; absent before its first chunk.
+    var forgotten: ForgottenScan?
     /// Whether the maintenance step ran.
     var maintained = false
 }

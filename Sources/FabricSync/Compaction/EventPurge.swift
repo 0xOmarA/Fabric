@@ -32,6 +32,7 @@ struct EventPurge {
         }
         let pinned = try pins(of: events, in: txn)
         let doomed = events.filter { !pinned.contains($0) }
+        let namedRedactions = try redactionsNamedByKeptRows(among: doomed, in: txn)
         for event in doomed {
             for statement in EventPurgeStatement.allCases {
                 try txn.execute(statement, event, effect: statement == .timelineItem ? .changes([.timeline: [.room(room)]]) : .bookkeeping)
@@ -41,7 +42,7 @@ struct EventPurge {
         for participant in participants {
             try participant.eventsDeleted(deletion, in: &txn)
         }
-        let kept = try referenced(doomed, in: txn)
+        let kept = try referenced(doomed, in: txn).union(namedRedactions)
         var released = 0
         for event in doomed where !kept.contains(event) {
             try txn.releaseEventReference(event)
@@ -96,6 +97,31 @@ struct EventPurge {
         return result
     }
 
+    /// The redactions among `doomed` whose target stays and names them in `redacted_by`, read before the rows go.
+    ///
+    /// Only a forgotten room deletes redactions (eviction pins them all), and its kept rows are its state events, so
+    /// each doomed redaction's own target is looked at: one seek per redaction, never a walk of the room's events,
+    /// which would grow with the state the room keeps (Law 11, DC 17). A target deleted in the same chunk names
+    /// nothing afterwards.
+    private func redactionsNamedByKeptRows(among doomed: [EventNid], in txn: borrowing WriteTransaction) throws(StoreFailure) -> Set<EventNid> {
+        guard case .forgottenRoom = cause else {
+            return []
+        }
+        let leaving = Set(doomed)
+        var named = Set<EventNid>()
+        for event in doomed {
+            guard let shape = try txn.query(EventShapeQuery.byNid, event).first, shape.isRedaction,
+                let redaction = try txn.query(RelationEventQuery.byNid, event).first, case .redacts(let target) = redaction.link,
+                case .interned(let reference) = try txn.lookup(target), !leaving.contains(reference.nid),
+                let stored = try txn.query(RelationEventQuery.byNid, reference.nid).first, stored.redaction == .redacted(by: event)
+            else {
+                continue
+            }
+            named.insert(event)
+        }
+        return named
+    }
+
     /// The deleted events whose integer a kept row still names: an own receipt or marker, the fully-read marker, a
     /// relation, a thread, an `event_fetch` row, or a participant's row (a notification candidate).
     private func referenced(_ events: [EventNid], in txn: borrowing WriteTransaction) throws(StoreFailure) -> Set<EventNid> {
@@ -106,9 +132,6 @@ struct EventPurge {
         var roomNamed = Set<EventNid>()
         for query in RoomEventReferenceQuery.integerNames {
             roomNamed.formUnion(try txn.query(query, roomNid))
-        }
-        if case .forgottenRoom = cause {
-            roomNamed.formUnion(try txn.query(RoomEventReferenceQuery.redactions, roomNid))
         }
         for event in events where try isNamed(event, roomNamed: roomNamed, in: txn) {
             kept.insert(event)
@@ -201,9 +224,6 @@ enum RoomEventReferenceQuery: StoreQuery {
     case receiptThreads
     /// Thread roots of the room's desired own markers.
     case outboxThreads
-    /// Redactions named by the room's redacted events (read for a forgotten room only: eviction keeps every
-    /// redaction's row, and this read walks the room's events).
-    case redactions
 
     /// The queries whose rows name integers that keep an `event_ref` row.
     static let integerNames: [RoomEventReferenceQuery] = [.receipts, .fullyRead, .receiptOutbox, .threadSummaries, .receiptThreads, .outboxThreads]
@@ -229,7 +249,6 @@ enum RoomEventReferenceQuery: StoreQuery {
             "SELECT root_nid FROM thread_summary WHERE room_nid = ?1 UNION SELECT latest_nid FROM thread_summary WHERE room_nid = ?1"
         case .receiptThreads: "SELECT thread_root_nid FROM receipt WHERE room_nid = ?1 AND thread = 3"
         case .outboxThreads: "SELECT thread_root_nid FROM receipt_outbox WHERE room_nid = ?1 AND thread = 3"
-        case .redactions: "SELECT redacted_by FROM event WHERE room_nid = ?1 AND redacted_by IS NOT NULL"
         }
     }
     /// `sync`.
