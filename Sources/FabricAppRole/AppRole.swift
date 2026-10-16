@@ -150,7 +150,7 @@ package enum AppRole {
         guard let scenario = recording as? PerfScenarioRecording, let name = scenario.scenario, name != .coldLaunch else {
             return .none
         }
-        return .drive(name, recording: scenario, meter: FrameMeter(base: DisplayLinkFrames()), pacing: .bench)
+        return .drive(name, recording: scenario, meter: FrameMeter(base: DisplayLinkFrames(), pace: .displayLink), pacing: .bench)
     }
 
     /// Logs which activation request a launch by the relay names (PN 1.8.7 step 2); a malformed argument is a fault and
