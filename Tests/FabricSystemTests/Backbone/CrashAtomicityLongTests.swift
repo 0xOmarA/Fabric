@@ -7,6 +7,10 @@ import Testing
 /// every point (CR-W10-8).
 @Suite(.serialized, .scratchDirectory)
 struct CrashAtomicityLongTests {
+    /// The soak's rounds at each BB-A4 point: 200, 1,200 in all, so a state-part round's joined room is checked 200
+    /// times.
+    static let syncBatchRoundsPerPoint = 200
+
     /// BB-A4 (system variant, soak): 200 rounds at each of `sync.afterParse`, `e2ee.afterToDevice(k)`,
     /// `sync.afterSegment(k)`, `sync.afterStatePart(k)`, `sync.beforeCommit` and `sync.afterCommitBeforePublish`
     /// (`CrashFixture.syncBatchRounds`). Every message decrypts and is placed exactly once, and each is presented exactly
@@ -22,7 +26,7 @@ struct CrashAtomicityLongTests {
             let fixture = try await CrashFixture.start(scenario, prefix: "atomic", rotation: .roomDefault)
 
             // Act
-            let run = try await fixture.syncBatchRounds(perPoint: 200)
+            let run = try await fixture.syncBatchRounds(perPoint: Self.syncBatchRoundsPerPoint)
 
             // Assert
             #expect(run.diedAtEvery(CrashFixture.syncBatchPoints), "crashes per point: \(run.crashes)")
@@ -30,7 +34,7 @@ struct CrashAtomicityLongTests {
             #expect(run.outcome.duplicatePlacements.isEmpty)
             #expect(run.outcome.presentations.allSatisfy { $0 == 1 }, "adds per placed event: \(run.outcome.presentations), crashes per point: \(run.crashes)")
             #expect(run.outcome.alertCounts.allSatisfy { $0 <= 1 })
-            #expect(run.inflatedRooms.count == 2)
+            #expect(run.inflatedRooms.count == CrashFixture.inflatedRoomCount(perPoint: Self.syncBatchRoundsPerPoint), "inflated rooms: \(run.inflatedRooms.count)")
             #expect(run.inflatedRooms.allSatisfy { $0.isComplete }, "inflated rooms: \(run.inflatedRooms)")
             #expect(run.positionsAtDeath.allSatisfy { $0.isKept }, "positions at death: \(run.positionsAtDeath)")
         }
