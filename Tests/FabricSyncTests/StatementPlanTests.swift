@@ -171,6 +171,40 @@ struct StatementPlanTests {
         #expect(countPlans.first?.contains { $0.hasPrefix("SCAN") } == false, "\(countPlans)")
     }
 
+    /// Law 11 for a compaction chunk (DC 16 "Interning", 17): whether a kept receipt, own marker or thread summary
+    /// names a deleted event is one seek of `receipt_event`, `receipt_thread_root`, `receipt_outbox_event`,
+    /// `receipt_outbox_thread_root`, `thread_summary_latest` or `thread_summary`'s key, so no probe reads the room's
+    /// receipts, markers or threads.
+    @Test func eventReferenceProbesSeekTheirIndexes() throws {
+        // Arrange
+        let sources = try SourceStatements.scan(root: Repository.root)
+        let probe = try StatementPlanProbe(
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let purge = sources.statements.filter { $0.file.hasSuffix("Compaction/EventPurge.swift") }
+        let probes = purge.filter {
+            $0.sql.hasPrefix("SELECT 1 FROM receipt") || $0.sql.hasPrefix("SELECT 1 FROM thread_summary")
+        }
+
+        // Act
+        let plans = try probes.map { statement in (sql: statement.sql, details: try probe.plan(statement.sql).details) }
+
+        // Assert
+        #expect(plans.count == 6, "\(probes.map(\.sql))")
+        let expected = [
+            "SEARCH receipt USING COVERING INDEX receipt_event (event_nid=?)",
+            "SEARCH receipt USING COVERING INDEX receipt_thread_root (thread_root_nid=?)",
+            "SEARCH receipt_outbox USING COVERING INDEX receipt_outbox_event (event_nid=?)",
+            "SEARCH receipt_outbox USING COVERING INDEX receipt_outbox_thread_root (thread_root_nid=?)",
+            "SEARCH thread_summary USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH thread_summary USING COVERING INDEX thread_summary_latest (latest_nid=?)",
+        ]
+        #expect(Set(plans.flatMap(\.details)) == Set(expected), "\(plans)")
+        for plan in plans {
+            #expect(plan.details.count == 1, "\(plan.sql): \(plan.details)")
+        }
+    }
+
     /// The summary's send-queue read (DC 12.3) runs for every summarised room, so it probes `outgoing_room` and
     /// builds no temporary b-tree: a `DISTINCT` over the phases opened and freed one per room.
     @Test func sendQueueReadProbesItsRoomIndexWithoutTemporaryTree() throws {

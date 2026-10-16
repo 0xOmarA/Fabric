@@ -219,6 +219,22 @@ struct CompactionStore: Sendable {
         }
     }
 
+    /// Records the unthreaded `m.read` receipts of `count` members (`@r<k>:example.org`) at `event` in one transaction,
+    /// as a large room's receipts arrive.
+    func receipts(ofMembers count: Int, at event: EventId, in room: RoomId) async throws {
+        let readers = try (0..<count).map { try UserId("@r\($0):example.org") }
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            guard case .interned(let reference) = try txn.lookup(event) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the read event is not stored"))
+            }
+            for reader in readers {
+                let user = try txn.intern(reader)
+                try txn.execute(TestReceiptWrite.ownRead, Parameters(roomNid, user, reference.nid), effect: .changes([.receipts: [.room(room)]]))
+            }
+        }
+    }
+
     /// Ends every notification gap fill, as a finished fill does (PN 1.7.7): the ledger opened one for the gap the
     /// first sync batch left before the history.
     func endGapWork() async throws {
@@ -309,6 +325,40 @@ struct CompactionStore: Sendable {
                 throw CompactionStoreError.neverDrained
             }
         }
+    }
+
+    /// Commits `chunks` chunks of `job`, fewer when it drains first.
+    func commit(_ chunks: Int, chunksOf job: CompactionJob) async throws {
+        for _ in 0..<chunks {
+            let planning = try await read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+            guard case .chunk(let plan) = planning else {
+                return
+            }
+            let output = try await job.compute(plan)
+            _ = try await writer.write(.job(CompactionJob.name, TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+                try job.commit(output, in: &txn)
+            }
+        }
+    }
+
+    /// Runs `job`'s next chunk to the end of its body and then fails its transaction, as a failed `COMMIT` or a process
+    /// that dies before it does: the chunk's writes roll back whole while the job's memory has already moved on.
+    /// Returns whether there was a chunk to fail.
+    func failNextChunk(of job: CompactionJob) async throws -> Bool {
+        let planning = try await read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        guard case .chunk(let plan) = planning else {
+            return false
+        }
+        let output = try await job.compute(plan)
+        do {
+            _ = try await writer.write(.job(CompactionJob.name, TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+                _ = try job.commit(output, in: &txn)
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the chunk's transaction failed before COMMIT"))
+            }
+        } catch {
+            return true
+        }
+        return false
     }
 
     /// The items of `room`'s main sequence, oldest first.

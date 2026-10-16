@@ -1,4 +1,6 @@
 import FabricCore
+import FabricE2EE
+import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricWork
@@ -49,6 +51,37 @@ extension CompactionStore {
     /// Whether the `event` row of `event` is stored.
     func isStored(_ event: EventId) async throws -> Bool {
         try await read { snapshot throws(StoreFailure) in !(try snapshot.query(RuleProbe.eventRow, event.rawValue)).isEmpty }
+    }
+
+    /// Places Alice's `m.room.redaction` `id` of `target` at the live end in one sync batch and applies it in the same
+    /// transaction, as the sync batch applier's settlement does (DC 8.7), so `target`'s row is stored redacted with
+    /// `redacted_by` naming the redaction.
+    func redact(_ target: EventId, with id: String, in room: RoomId) async throws {
+        let redaction = TestEvent(
+            id: id, sender: Self.alice, type: "m.room.redaction", content: #"{"redacts":"\#(target.rawValue)"}"#, timestamp: 1_700_000_900_000)
+        let edges = SyncTimelineEdges(
+            limited: .notLimited, prevBatch: try PaginationToken("\(id)-p"), requestedLimit: try TimelineLimit(10_000),
+            since: try SyncToken("\(id)-s"), epoch: 1)
+        let merged = try ServerOrderedBatch(room: room, events: [try redaction.batchEvent(in: room)], arrival: .liveSync, edges: .sync(edges))
+        let cascade = RedactionCascade(eraser: DecryptionPayloads(decryption: crypto.decryption))
+        let stored = try EventId(id)
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
+        _ = try await writer.write(origin, context: Self.context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                let evidence = ContinuityEvidence.ofSync(edges, eventCount: 1, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
+                guard case .applied = try TimelineMerge.apply(merged, at: .liveEnd, evidence: evidence, in: &txn) else {
+                    throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a live-end merge found no site"))
+                }
+                _ = try cascade.settle(stored: [stored], room: room, rules: KnownRoomVersion.v11.rules, in: &txn)
+            }
+        }
+    }
+
+    /// The ID `event`'s `redacted_by` resolves to through `event_ref`; nothing when the event is not redacted or the
+    /// redaction's integer no longer has an `event_ref` row.
+    func redactor(of event: EventId) async throws -> String? {
+        try await read { snapshot throws(StoreFailure) in try snapshot.query(RedactorProbe.ofEvent, event.rawValue).first }
     }
 
     /// The room's unread rows (scope, counts and certainty), in key order.
@@ -214,6 +247,27 @@ enum RuleProbe: StoreQuery {
             WHERE e.room_nid = (SELECT room_nid FROM room_ref WHERE room_id = ?1)
             """
         }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Resolves an event's `redacted_by` through `event_ref`.
+enum RedactorProbe: StoreQuery {
+    /// By the redacted event's ID.
+    case ofEvent
+
+    /// The event ID.
+    typealias Bindings = String
+    /// The redaction's event ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT b.event_id FROM event AS e JOIN event_ref AS t ON t.event_nid = e.event_nid JOIN event_ref AS b ON b.event_nid = e.redacted_by
+        WHERE t.event_id = ?1
+        """
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }

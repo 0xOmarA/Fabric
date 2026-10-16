@@ -74,6 +74,7 @@ extension SyncTables {
         ) STRICT
         """,
         "CREATE INDEX thread_summary_room ON thread_summary (room_nid, activity_commit)",
+        "CREATE INDEX thread_summary_latest ON thread_summary (latest_nid)",
         """
         CREATE TABLE room_summary (
           room_nid          INTEGER PRIMARY KEY,
