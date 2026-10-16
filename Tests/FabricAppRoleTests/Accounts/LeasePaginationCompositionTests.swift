@@ -574,25 +574,6 @@ private enum KeyRequestsOfSession: StoreQuery {
     var module: SchemaModuleID { SchemaModuleID("e2ee") }
 }
 
-extension OpenWindow {
-    /// Returns once this process owns the account (the launch only waits for the runtime to start), so history is owner
-    /// work this process does; the suite's time limit ends a wait for ownership that never comes.
-    func waitUntilOwned() async {
-        guard let coordinator = composition.process?.runtime.coordinator else {
-            return
-        }
-        let changes = coordinator.stateChanges()
-        guard await coordinator.runtime(of: account.key) == nil else {
-            return
-        }
-        for await change in changes where change.account == account.key {
-            if case .owning = change.state {
-                return
-            }
-        }
-    }
-}
-
 extension PaginationResult {
     /// Whether the demand fetched and placed pages.
     fileprivate var paged: Bool {
