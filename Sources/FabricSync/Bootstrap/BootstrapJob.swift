@@ -102,7 +102,8 @@ package actor BootstrapJob {
             let read = try await parts.readers.read { snapshot throws(StoreFailure) -> ChunkRead in
                 ChunkRead(
                     lifecycle: try snapshot.storeMeta().lifecycle, position: try snapshot.streamPosition(),
-                    pending: try BootstrapPlanStore.pending(limit: BootstrapChunk.roomLimit, in: snapshot))
+                    pending: try BootstrapPlanStore.pending(limit: BootstrapChunk.roomLimit, in: snapshot),
+                    presence: try PresenceOutbox.chosen(in: snapshot))
             }
             guard read.value.lifecycle == .initialized else {
                 return nil
@@ -111,7 +112,9 @@ package actor BootstrapJob {
             guard !chunk.rooms.isEmpty else {
                 return nil
             }
-            return PlannedChunk(chunk: chunk, issuedAt: read.version.commitSeq, epoch: read.value.position.planned.epoch)
+            return PlannedChunk(
+                chunk: chunk, issuedAt: read.version.commitSeq, epoch: read.value.position.planned.epoch,
+                presence: RequestTiming.setPresence(role: parts.role, chosen: read.value.presence))
         } catch {
             throw Self.exit(for: error) ?? .storageUnavailable(error)
         }
@@ -130,7 +133,7 @@ package actor BootstrapJob {
         let received: Received<RawResponseBody>
         do {
             received = try await parts.sender.send(
-                BootstrapSyncRequest(rooms: planned.chunk.rooms, attempt: attempt), scope: .account(parts.store.account),
+                BootstrapSyncRequest(rooms: planned.chunk.rooms, presence: planned.presence, attempt: attempt), scope: .account(parts.store.account),
                 options: SendOptions(priority: .maintenance, trace: trace))
         } catch {
             if case .cancelled = error, case .stopping = stop.current {
@@ -324,6 +327,8 @@ private struct PlannedChunk: Sendable {
     let issuedAt: CommitSeq
     /// The stream's continuity epoch.
     let epoch: ContinuityEpoch
+    /// The `set_presence` of the chunk: the role's, from the user's choice in the same snapshot (DC 6.3 step 2).
+    let presence: SyncSetPresence
 }
 
 /// What one snapshot read for the next chunk.
@@ -334,6 +339,8 @@ private struct ChunkRead: Sendable {
     let position: StoredStreamPosition
     /// The pending rooms.
     let pending: [PlannedRoom]
+    /// The presence the user chose.
+    let presence: OwnPresence
 }
 
 /// How one chunk ended.

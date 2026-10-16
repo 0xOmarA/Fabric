@@ -50,19 +50,25 @@ final class RuntimeScenario: Sendable {
     let environment: RuntimeEnvironment
 
     /// Runs `body` against a fresh server, proxy and environment on `time`, and tears everything down; the body is
-    /// one scenario, so the store of every account it signs in is audited when it ends (BB-A9, `ScenarioAudit`).
-    static func with<Result: Sendable>(time: ScenarioTime, _ body: @Sendable (RuntimeScenario) async throws -> Result) async throws -> Result {
+    /// one scenario, so the store of every account it signs in is audited when it ends (BB-A9, `ScenarioAudit`). The
+    /// proxy's delays wait on `proxyClock`: a test that holds requests at the proxy until it lets them go uses the
+    /// virtual clock.
+    static func with<Result: Sendable>(
+        time: ScenarioTime, proxyClock: ProxyClock = .real, _ body: @Sendable (RuntimeScenario) async throws -> Result
+    ) async throws -> Result {
         try await ScenarioAudit.scope {
-            try await run(time: time, body)
+            try await run(time: time, proxyClock: proxyClock, body)
         }
     }
 
     /// Starts the server, proxy and environment, runs `body` and tears everything down.
-    private static func run<Result: Sendable>(time: ScenarioTime, _ body: @Sendable (RuntimeScenario) async throws -> Result) async throws -> Result {
+    private static func run<Result: Sendable>(
+        time: ScenarioTime, proxyClock: ProxyClock, _ body: @Sendable (RuntimeScenario) async throws -> Result
+    ) async throws -> Result {
         let instance = try await TuwunelInstance.start(InstanceVariant(suite: "runtime"))
         let proxy: FaultProxy
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+            proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: proxyClock)
         } catch {
             await instance.stop(retaining: .keep)
             throw error
