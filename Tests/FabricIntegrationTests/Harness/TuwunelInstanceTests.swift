@@ -94,7 +94,8 @@ struct TuwunelInstanceTests {
         }
     }
 
-    /// A third caller of a two-slot pool waits until a slot is released.
+    /// A third caller of a two-slot pool waits until a slot is released: the pool counts it as waiting (the
+    /// observable state, no pause of a guessed length) and it holds no slot until the first is released.
     @Test func poolWaitsForAReleasedSlotWhenAllAreHeld() async throws {
         // Arrange
         let pool = HarnessPool(environment: HarnessEnvironment(variables: ["FABRIC_MAX_SERVERS": "2"]))
@@ -108,7 +109,7 @@ struct TuwunelInstanceTests {
             thirdHasSlot.raise()
             await slot.release()
         }()
-        try await Task.sleep(for: .milliseconds(200))
+        try await eventually("the third caller waits") { await pool.waitingCallers == 1 }
         let heldWhileWaiting = await pool.heldSlots
         let acquiredWhileFull = thirdHasSlot.isRaised
         await first.release()

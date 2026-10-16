@@ -3314,7 +3314,25 @@ template and takes its `n` slots together (`HarnessPool.reserve`) in the test
 function's scope, which Swift Testing runs outside the time limit of each case,
 and the instances the test starts borrow those slots (`SlotReservation`), so the
 limit never counts the wait for other tests' servers; a server beyond the `n` is
-refused.
+refused. The scenario fixtures every timed server test goes through
+(`NetFixture.with` of the integration suite, `SystemScenario.with` of the
+system suite) refuse at once, with `ServerSlotFailure.unreservedTimedTest`
+naming the test, a test whose time limit (its own or its suite's,
+`Test.current.timeLimit`) has no reservation, instead of waiting for a slot
+inside the limit; the check lives in the test targets because lint L1 keeps
+`Testing` out of the harness. Every other shared wait a scenario makes is
+taken in the same scope: the integration suite's engine gate (crash tests arm
+process-wide crash points and hold it exclusively for minutes, every other
+sync-engine scenario holds it shared) is taken by the `.engineGate(mode)`
+trait, and `EngineFixture.with` (and its ledger and media variants) only
+checks that the test holds it in a covering mode, failing at once with
+`EngineGateFailure` otherwise (CR-W0-15). A timing test that must run alone
+holds every slot through `HarnessPool.withEverySlot`, which lends one slot to
+the instance it starts (`withInstance(_:using:)`) and returns them all whether
+the body returns or throws. Footprint budgets of in-process workloads read the
+test process's own `phys_footprint` and lifetime maximum in-process
+(`ProcessFootprint`, `proc_pid_rusage` on its own pid, BB 1.6), never with a
+tool that inspects the process from outside.
 
 #### 1.13.2 Peers over JSON lines
 
@@ -3429,6 +3447,9 @@ dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand al
    matched against a test's ID, which holds its suites' IDs; a suite selected
    by skips alone (`unit`) takes them as they are, and `bench` narrows its
    Budget run and hands its other extra arguments to `bench.sh` (CR-W0-13).
+   The dispatch-only subcommands (`profile`, `gui-automation`, `gui-notify`)
+   run no `swift test` of the runner's, so they refuse a `--filter` instead of
+   dropping it and running everything (CR-W0-15).
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays
    changed is named and fails the run); kill any process still holding a

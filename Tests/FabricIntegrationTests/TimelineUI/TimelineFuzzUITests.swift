@@ -17,7 +17,7 @@ struct TimelineFuzzUITests {
     /// Every one of the 10,000 events renders as one row with a height and a VoiceOver label; content that fails its
     /// schema and unknown types render as unsupported rows, everything else as its message or media row; nothing
     /// crashes and no row is missing.
-    @Test(.timeLimit(.minutes(30))) func fuzzCorpusOf10000EventsRendersEveryRow() async throws {
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(30))) func fuzzCorpusOf10000EventsRendersEveryRow() async throws {
         try await HistoryFixture.with(suite: "w112-fuzz") { fixture in
             // Arrange
             let room = try await fixture.sharedRoom(name: "fuzz")

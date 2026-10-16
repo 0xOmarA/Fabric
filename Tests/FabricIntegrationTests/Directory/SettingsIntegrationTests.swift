@@ -29,7 +29,7 @@ struct SettingsIntegrationTests {
     /// back through Fabric's readers after sync: the pack a user enabled globally comes before the room's own pack,
     /// recent emoji are ordered by recency and by count, a blocked-invites setting reads as blocking, a room opened
     /// to guests reads as `can_join`, and the ACL reads as its lists with the literal flag.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
     func settingsRoundTripThroughTuwunelSyncAndReaders() async throws {
         try await EngineFixture.with(suite: "w122-settings") { fixture in
             // Arrange
@@ -86,7 +86,7 @@ struct SettingsIntegrationTests {
 
     /// Blocking invitations through Fabric's edit of `m.invite_permission_config` makes tuwunel refuse another user's
     /// invitation with `M_INVITE_BLOCKED`, and lifting it lets the same invitation through.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func invitePermissionBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with(suite: "w122-invite-permission") { fixture in
             // Arrange

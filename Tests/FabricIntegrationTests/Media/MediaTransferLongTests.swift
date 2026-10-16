@@ -184,8 +184,8 @@ struct FootprintPeak<Value: Sendable>: Sendable {
     let footprint: UInt64
 }
 
-/// Reads this test process's physical footprint with `/usr/bin/footprint` (the in-process route needs
-/// `unsafe`, which lint L2 confines to the island files), and samples it while work runs.
+/// Reads this test process's physical footprint in-process (`ProcessFootprint`, `proc_pid_rusage` on its own
+/// pid, so no tool inspects the process from outside), and samples it while work runs.
 struct FootprintSampler: Sendable {
     /// The interval between samples.
     static let interval = Duration.milliseconds(500)
@@ -213,24 +213,9 @@ struct FootprintSampler: Sendable {
         }
     }
 
-    /// The current physical footprint of this process in bytes.
-    func physicalFootprint() throws -> UInt64 {
-        let report = try TestScratch.folder().appending(path: "footprint-\(UUID().uuidString).json", directoryHint: .notDirectory)
-        defer { try? FileManager.default.removeItem(at: report) }
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/footprint")
-        process.arguments = ["--pid", String(ProcessInfo.processInfo.processIdentifier), "--noCategories", "--json", report.path(percentEncoded: false)]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        let document = try JSONSerialization.jsonObject(with: Data(contentsOf: report)) as? [String: Any]
-        let processes = document?["processes"] as? [[String: Any]] ?? []
-        let entry = processes.first { ($0["pid"] as? Int).map(Int32.init) == ProcessInfo.processInfo.processIdentifier }
-        guard let footprint = ((entry?["auxiliary"] as? [String: Any])?["phys_footprint"] as? NSNumber)?.uint64Value, footprint > 0 else {
-            throw FootprintFailure.unreadableReport
-        }
-        return footprint
+    /// The current physical footprint of this process in bytes, read in-process (`ProcessFootprint`).
+    func physicalFootprint() throws(ProcessFootprintFailure) -> UInt64 {
+        try ProcessFootprint.read().current
     }
 }
 
@@ -244,8 +229,6 @@ private enum FootprintSample<Value: Sendable>: Sendable {
 
 /// Why the footprint could not be measured.
 enum FootprintFailure: Error {
-    /// The report did not name this process's footprint.
-    case unreadableReport
     /// The sampler ended before the work.
     case workDidNotFinish
 }

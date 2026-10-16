@@ -20,7 +20,7 @@ struct SyncEngineEvictionTests {
     /// module; the room's newest 40 kept, a 1-byte budget) evicts the older pages: an evicted message's decrypted
     /// payload goes with it and a kept one's stays. Paging back into the eviction gap brings the evicted range again from tuwunel: every message is placed
     /// and decrypts to what Bob sent, with the same inbound sessions and no key request.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(8)))
     func evictedRangePaginatesAgainAndDecryptsLocally() async throws {
         try await EngineFixture.with(suite: "w123-evict", schema: .production) { fixture in
             // Arrange

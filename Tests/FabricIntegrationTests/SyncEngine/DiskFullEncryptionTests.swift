@@ -23,7 +23,7 @@ struct DiskFullEncryptionTests {
     /// disk. While the engine is `blocked(.storage(.full))` the room's encryption, as DC's room facts give it to EI's
     /// send decision, reads `unknown` or `encrypted`, and no snapshot taken after any commit of the run reads
     /// `unencrypted`; once space is released the room reads `encrypted` with the algorithm tuwunel's `/state` holds.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
     func diskFullNeverShowsUnencryptedForEncryptedRoom() async throws {
         let disk = try DiskImage.create(in: try TestScratch.newFolder(named: "volume"))
         defer { disk.detach() }

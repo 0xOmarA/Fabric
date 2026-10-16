@@ -16,7 +16,7 @@ struct ScenarioAuditTests {
     /// BB-A9 in the fixtures: a sync engine scenario against tuwunel whose body leaves a room's unread counts
     /// different from what a rebuild computes (a write that bypasses `UnreadCounts`, as a bug in an incremental
     /// `apply` would leave them) ends with the audit naming `UnreadCounts` of that room, and nothing outside it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func engineScenarioEndingWithDriftedCountsReportsTheProjectionOfThatRoom() async throws {
         // Arrange
         let findings = ScenarioAuditFindings()
@@ -46,7 +46,7 @@ struct ScenarioAuditTests {
     /// the owner runs no deferred jobs) differs from the rebuild only in that room's `UnreadCounts`, which the recount
     /// replaces with its rebuild; the end-of-scenario audit, which compares what production compares after the
     /// recount, reports nothing.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func engineScenarioEndingWithAQueuedRecountLeavesThoseCountsToTheRecount() async throws {
         // Arrange
         let findings = ScenarioAuditFindings()

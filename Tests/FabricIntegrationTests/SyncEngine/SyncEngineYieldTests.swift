@@ -20,7 +20,7 @@ import Testing
 struct SyncEngineYieldTests {
     /// A yield while the request has received no byte (black-holed by the proxy) cancels it at once: the engine
     /// returns within a second, the stored position is unchanged and no further request is issued.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func yieldBeforeFirstByteCancelsAtOnce() async throws {
         try await EngineFixture.with(suite: "w61-yield-idle") { fixture in
             // Arrange
@@ -57,7 +57,7 @@ struct SyncEngineYieldTests {
     /// zero delay rule tags in the proxy's log, so the oracle reads only the tagged entry and the black-holed one:
     /// the arrange's own engine may still send its real long poll at any moment, and that untagged entry is ignored.
     /// An untagged long poll sent first stands for that real one, so every run holds an untagged entry after `mark`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func yieldBeforeFirstByteIgnoresPreviousEngineLongPollArrivingLate() async throws {
         try await EngineFixture.with(suite: "w61-yield-late") { fixture in
             // Arrange
@@ -102,7 +102,7 @@ struct SyncEngineYieldTests {
 
     /// A yield while the response is arriving (throttled by the proxy to 20 KB/s) lets it finish: every unit commits,
     /// the position advances to its `next_batch`, and the engine returns without requesting again.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func yieldMidResponseFinishesFinalSegmentWithoutReRequest() async throws {
         try await EngineFixture.with(suite: "w61-yield-flowing") { fixture in
             // Arrange

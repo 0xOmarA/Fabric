@@ -22,7 +22,7 @@ struct InRoomVerificationTests {
     /// bob, from Alice's device, offering SAS), and
     /// creates Alice's flow under its event ID; bob's in-room `ready` moves that flow to `ready` with bob's device
     /// fixed as the peer.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func verificationWithAUserCreatesTheirChatSendsTheRequestAndFollowsTheirReady() async throws {
         try await EngineFixture.with(suite: "irv-dm") { fixture in
             // Arrange

@@ -11,7 +11,7 @@ import Testing
 ///
 /// They run in the `gui` suite only (`scripts/test.sh gui --opt-in`, hours long, the owner at the Mac). The scale can be
 /// lowered for a trial run with `FABRIC_SOAK_MINUTES` and `FABRIC_SOAK_EVENTS`; the budgets apply to the full scale.
-@Suite(.scratchDirectory, .serialized, .timeLimit(.minutes(600)), .enabled(if: GuiSuite.isOptedIn))
+@Suite(.scratchDirectory, .serialized, .reservedServerSlots(1), .timeLimit(.minutes(600)), .enabled(if: GuiSuite.isOptedIn))
 struct AgentSoakGuiTests {
     /// PN-S28b `agentIdleSoakHasNoTimeDrivenGrowth`: under accelerated timing (the safety pass every 300 ms) the agent
     /// owns one account for two hours of real time with no events, handing it to an app-role host and back every two

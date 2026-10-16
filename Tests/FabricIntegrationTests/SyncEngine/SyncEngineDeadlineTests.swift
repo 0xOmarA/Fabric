@@ -18,7 +18,7 @@ import Testing
 struct SyncEngineDeadlineTests {
     /// A long poll black-holed until its first-byte deadline (30 s + 15 s) is repeated from the same position as a
     /// long poll with the next attempt's deadline (30 s + 120 s), never as a computed request.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func longPollFirstByteTimeoutEscalatesDeadline() async throws {
         try await EngineFixture.with(suite: "w61-firstbyte") { fixture in
             // Arrange
@@ -51,7 +51,7 @@ struct SyncEngineDeadlineTests {
 
     /// A long poll black-holed on a dead connection is cancelled by the network epoch an interface change opens
     /// (after its 2 s debounce), and the engine's reissue reaches the server within two seconds of the epoch.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func blackHoledLongPollThenInterfaceChangeReissuesWithinTwoSeconds() async throws {
         try await EngineFixture.with(suite: "w61-interface") { fixture in
             // Arrange
@@ -85,7 +85,7 @@ struct SyncEngineDeadlineTests {
     /// The first request after acquisition asks the server not to wait; tuwunel taking 90 s before its first byte does
     /// not make the engine or the coordinator cancel or reissue it: one request, applied (single-process variant of
     /// BB-A24: one runtime, no agent role, no watchdog, no ledger or poster; the full test runs in W10.3).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func computedFirstByteAfterNinetySecondsIsNotCutBySyncEngine() async throws {
         try await EngineFixture.with(suite: "w61-computed", proxyClock: .virtual) { fixture in
             // Arrange
@@ -123,7 +123,7 @@ struct SyncEngineDeadlineTests {
 
     /// The skeleton of a new store whose first byte takes 90 s completes as one request: the store becomes
     /// `initialized` and the proxy saw one request without `since` (attack R1-P1).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func slowFirstByteSkeletonCompletes() async throws {
         try await EngineFixture.with(suite: "w61-skeleton", proxyClock: .virtual) { fixture in
             // Arrange
@@ -152,7 +152,7 @@ struct SyncEngineDeadlineTests {
 
     /// Three consecutive `M_UNKNOWN_POS` rejections of the stored position make a continuity loss: the stream starts
     /// again with a skeleton in the next epoch, and nothing stored is deleted (DC 6.8).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func positionRejectedTriggersStreamResetKeepingData() async throws {
         try await EngineFixture.with(suite: "w61-unknownpos") { fixture in
             // Arrange

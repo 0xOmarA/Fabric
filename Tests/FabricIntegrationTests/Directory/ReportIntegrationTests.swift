@@ -18,7 +18,7 @@ import Testing
 struct ReportIntegrationTests {
     /// The three reports reach the server's administrators with their reasons and the reported event; an event the
     /// server has never seen is refused as unknown and the intent fails with that code.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func reportContentBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with(suite: "w122-report") { fixture in
             // Arrange
