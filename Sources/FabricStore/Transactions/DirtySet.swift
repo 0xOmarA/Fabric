@@ -45,6 +45,9 @@ package enum InputKind: Sendable, Hashable, CaseIterable {
     case searchCoverage
     /// Store health records (storage, room health, quarantine).
     case health
+    /// What Fabric knows about the account's homeserver (`ServerFacts`, ES 1.2.5): read by the window's media
+    /// repository for the endpoint generation (C92); no projection declares it.
+    case serverFacts
 }
 
 /// The smallest scope a change applies to.

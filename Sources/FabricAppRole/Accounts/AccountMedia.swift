@@ -6,6 +6,7 @@ package import FabricRuntime
 package import FabricStore
 package import FabricSync
 package import Foundation
+internal import os
 
 /// The media of one account as the window shows and sends it (ES 1.5): FabricMedia's repository over the account's
 /// content-addressed disk cache, downloading through the request coordinator with the account's stored token (an
@@ -14,12 +15,17 @@ package import Foundation
 /// (DC's `OutgoingMediaRecords`, through `StagedUploads`); and the preparer that stages a file the user sends as
 /// ciphertext before the send command exists (ES 1.5.7).
 ///
+/// The repository starts with the media endpoint generation of the account's stored server facts (C92, ES 1.2.5) and
+/// follows every later change to them (`ServerFactsFollower`): a server that advertises v1.11 or later is asked only at
+/// the authenticated endpoints, a legacy-only one at the legacy endpoints, and only while `/versions` is unknown does an
+/// unrecognised authenticated read fall back once.
+///
 /// Nothing here runs before the first frame: the repository's work starts in the composition's running group, and
 /// a subscription made earlier waits for it (ES 1.9, C83).
 ///
 /// ```swift
-/// let media = AccountMedia(account: row, environment: environment, readers: readers, shared: process.media)
-/// group.addTask { await media.repository.run(memoryPressure: MemoryPressureFeed.system()) }
+/// let media = AccountMedia(account: row, environment: environment, readers: readers, feed: feed, facts: stored, shared: process.media)
+/// group.addTask { await media.run(memoryPressure: MemoryPressureFeed.system()) }
 /// ```
 nonisolated package struct AccountMedia: Sendable {
     /// The repository.
@@ -30,22 +36,82 @@ nonisolated package struct AccountMedia: Sendable {
     package let preparer: MediaPreparer
     /// Where this process's decrypted and rewritten files live while they are used.
     package let temporary: TemporaryPlaintextArea
+    /// Keeps the repository's endpoint generation on the stored server facts.
+    private let follower: ServerFactsFollower
 
-    /// The media of `account` over `environment`, reading the account's staged uploads through `readers`, sharing the
-    /// process's decode gate and decoded images in `shared`.
-    package init(account: RegisteredAccount, environment: RuntimeEnvironment, readers: ReaderPool, shared: SharedMedia) {
+    /// The media of `account` over `environment`, reading the account's staged uploads through `readers`, starting with
+    /// the endpoint generation of `facts` (the stored server facts the surface read) and following `feed` for later ones,
+    /// sharing the process's decode gate and decoded images in `shared`.
+    package init(
+        account: RegisteredAccount, environment: RuntimeEnvironment, readers: ReaderPool, feed: ChangeFeed, facts: StoredServerFacts,
+        shared: SharedMedia
+    ) {
         let paths = environment.paths.account(account.key)
         let temporary = TemporaryPlaintextArea(root: environment.temporary.url, processID: ProcessInfo.processInfo.processIdentifier)
         let cache = DiskMediaCache(directory: paths.mediaCache)
         self.cache = cache
         self.temporary = temporary
         preparer = MediaPreparer(staging: paths.staging, temporary: temporary, mediaConfig: .unknown(.notYetLoaded))
-        repository = MediaRepository(
+        let repository = MediaRepository(
             MediaDependencies(
-                scope: .account(account.key), homeserver: account.userId.server, generation: .unknown, transfers: environment.network.transfers,
-                cache: cache, decoded: shared.decoded, gate: shared.gate,
+                scope: .account(account.key), homeserver: account.userId.server, generation: facts.mediaEndpointGeneration,
+                transfers: environment.network.transfers, cache: cache, decoded: shared.decoded, gate: shared.gate,
                 outgoing: StagedUploads(records: OutgoingMediaRecords(readers: readers, staging: paths.staging), staging: paths.staging),
                 temporary: temporary, time: environment.time))
+        self.repository = repository
+        follower = ServerFactsFollower(readers: readers, feed: feed, repository: repository)
+    }
+
+    /// Runs the repository's fetches, decodes and cache upkeep, purging decoded images on `memoryPressure`, and follows
+    /// the stored server facts, until the calling task is cancelled.
+    package func run(memoryPressure: AsyncStream<MemoryPressure>) async {
+        let repository = repository
+        let follower = follower
+        await withDiscardingTaskGroup { group in
+            group.addTask { await repository.run(memoryPressure: memoryPressure) }
+            group.addTask { await follower.run() }
+        }
+    }
+}
+
+/// Keeps a media repository's endpoint generation on the account's stored server facts (C92, ES 1.2.5): whichever
+/// process owns the account records a refresh that changed them with a `serverFacts` mark, which reaches the window's
+/// feed precisely from this process's owner and as a coarse record from another process's commit.
+///
+/// It subscribes before its first read, so a change recorded between the surface's read and this one is never missed.
+nonisolated struct ServerFactsFollower: Sendable {
+    /// The UI's readers.
+    private let readers: ReaderPool
+    /// The window's feed of the account.
+    private let feed: ChangeFeed
+    /// The repository it keeps current.
+    private let repository: MediaRepository
+
+    /// A follower of the facts `readers` read, woken by `feed`, applying them to `repository`.
+    init(readers: ReaderPool, feed: ChangeFeed, repository: MediaRepository) {
+        self.readers = readers
+        self.feed = feed
+        self.repository = repository
+    }
+
+    /// Applies the stored facts now and after every change to them, until the calling task is cancelled.
+    func run() async {
+        let subscription = feed.subscribe([.serverFacts])
+        await apply()
+        for await _ in subscription.wakeups {
+            _ = subscription.drain()
+            await apply()
+        }
+    }
+
+    /// Reads the stored facts once and hands their generation to the repository; a failed read keeps the current one.
+    private func apply() async {
+        do {
+            let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
+            await repository.useEndpointGeneration(stored.mediaEndpointGeneration)
+        } catch {
+            Log.media.error("stored server facts unreadable for media: \(String(describing: error), privacy: .public)")
+        }
     }
 }
 

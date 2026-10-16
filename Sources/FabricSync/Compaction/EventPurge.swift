@@ -123,12 +123,15 @@ struct EventPurge {
     }
 
     /// The deleted events whose integer a kept row still names: an own receipt or marker, the fully-read marker, a
-    /// relation, a thread, an `event_fetch` row, or a participant's row (a notification candidate).
+    /// relation, a thread's latest reply or unread scope, an `event_fetch` row, or a participant's row (a notification
+    /// candidate).
     ///
     /// Each event is looked up through an index of the naming table (`receipt_event`, `receipt_thread_root`,
     /// `receipt_outbox_event`, `receipt_outbox_thread_root`, `thread_summary_latest` and the tables' own keys), a
     /// handful of seeks per event, never a read of every receipt, own marker or thread of the room, so a chunk's cost
-    /// does not grow with the members holding a receipt or the threads the room has (Law 11, DC 17).
+    /// does not grow with the members holding a receipt or the threads the room has (Law 11, DC 17). It runs after
+    /// the purge statements, so a thread rooted at a deleted event (its summary and its order) is gone by then and
+    /// names nothing: no probe asks for it.
     private func referenced(_ events: [EventNid], in txn: borrowing WriteTransaction) throws(StoreFailure) -> Set<EventNid> {
         guard !events.isEmpty else {
             return []
@@ -236,8 +239,6 @@ enum RoomEventReferenceQuery: StoreQuery {
 enum EventReferenceProbe: StoreQuery, CaseIterable {
     /// A relation targets it.
     case relationTarget
-    /// A thread order is rooted at it.
-    case threadRoot
     /// A receipt names it (`receipt_event`).
     case receipt
     /// A threaded receipt's thread is rooted at it (`receipt_thread_root`).
@@ -246,8 +247,6 @@ enum EventReferenceProbe: StoreQuery, CaseIterable {
     case ownMarker
     /// A desired own marker's thread is rooted at it (`receipt_outbox_thread_root`).
     case ownMarkerThread
-    /// A thread summary is rooted at it (the table's key).
-    case threadSummaryRoot
     /// A thread summary's latest reply is it (`thread_summary_latest`).
     case threadSummaryLatest
 
@@ -260,12 +259,10 @@ enum EventReferenceProbe: StoreQuery, CaseIterable {
     var sql: StaticString {
         switch self {
         case .relationTarget: "SELECT 1 FROM event_relation WHERE target_nid = ?1 LIMIT 1"
-        case .threadRoot: "SELECT 1 FROM thread_item WHERE root_nid = ?1 LIMIT 1"
         case .receipt: "SELECT 1 FROM receipt WHERE event_nid = ?1 LIMIT 1"
         case .receiptThread: "SELECT 1 FROM receipt WHERE thread = 3 AND thread_root_nid = ?1 LIMIT 1"
         case .ownMarker: "SELECT 1 FROM receipt_outbox WHERE event_nid = ?1 LIMIT 1"
         case .ownMarkerThread: "SELECT 1 FROM receipt_outbox WHERE thread = 3 AND thread_root_nid = ?1 LIMIT 1"
-        case .threadSummaryRoot: "SELECT 1 FROM thread_summary WHERE root_nid = ?1"
         case .threadSummaryLatest: "SELECT 1 FROM thread_summary WHERE latest_nid = ?1 LIMIT 1"
         }
     }
