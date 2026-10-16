@@ -591,7 +591,7 @@ enum CallSkew: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// Under the sweep's `spec-minimum` profile the server sends no `unsigned.age` (bookkeeping a server may omit) and a
     /// skew has none to shift, so the invite's age is unknown and it rings its whole lifetime (PN 1.9 "Unknown age").
     func acceptsAgedInviteEnd(_ elapsed: Duration) -> Bool {
-        let ageSent = !HarnessEnvironment.current.profileSweep.runs(.specMinimum)
+        let ageSent = HarnessEnvironment.current.profileSweep.age != .omitted
         let cut: Duration =
             switch self {
             case .unskewed, .slow: ageSent ? .seconds(10) : .zero

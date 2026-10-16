@@ -73,6 +73,20 @@ struct ProxyProfileTests {
         }
     }
 
+    /// The age a sweep hands Fabric, which age-classifying oracles read (`ProfileSweep.age`): `spec-minimum` sends none
+    /// (the profile strips `unsigned.age`, above), `skewed-age` shifts it by the sweep's own shift, and the other
+    /// profiles and a run without a sweep leave it alone.
+    @Test func sweptAgeFollowsTheSweepProfile() {
+        // Arrange
+        let sweeps: [ProfileSweep] = [.off, .on(.specMinimum), .on(.skewedAge(age: .seconds(70), timestamp: .seconds(-300), date: nil)), .on(.hostile), .on(.lazyEverywhere)]
+
+        // Act
+        let ages = sweeps.map(\.age)
+
+        // Assert
+        #expect(ages == [.unchanged, .omitted, .shifted(.seconds(70)), .unchanged, .unchanged])
+    }
+
     /// The oracle itself is not vacuous: a sync response without its required `next_batch` is invalid.
     @Test func specOracleRejectsASyncResponseMissingItsRequiredField() throws {
         // Arrange

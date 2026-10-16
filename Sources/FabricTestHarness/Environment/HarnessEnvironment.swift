@@ -139,6 +139,16 @@ package enum ProfileSweep: Sendable, Equatable {
         }
     }
 
+    /// What the sweep does to the `unsigned.age` of the events Fabric receives, for oracles that classify events by
+    /// their age (PN 1.3.4): `spec-minimum` leaves it out (bookkeeping a server may skip), `skewed-age` shifts it.
+    package var age: SweptAge {
+        switch self {
+        case .on(.specMinimum): .omitted
+        case .on(.skewedAge(let age, _, _)): .shifted(age)
+        case .on(.lazyEverywhere), .on(.hostile), .off, .refused: .unchanged
+        }
+    }
+
     /// The sweep `variable` asks for: `off` when it is absent or empty.
     init(variable: String?) {
         switch variable {
@@ -157,6 +167,16 @@ package enum ProfileSweep: Sendable, Equatable {
             self = .refused(other)
         }
     }
+}
+
+/// What a sweep does to the `unsigned.age` Fabric reads (`ProfileSweep.age`).
+package enum SweptAge: Sendable, Equatable {
+    /// The server's age, as sent.
+    case unchanged
+    /// The server's age plus this shift.
+    case shifted(Duration)
+    /// No age at all.
+    case omitted
 }
 
 /// The four profiles of the sweep by name, without their parameters.

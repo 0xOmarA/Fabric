@@ -22,9 +22,10 @@ struct CatchUpSystemTests {
     /// first request after the outage: with the path unsatisfied (no request leaves), the black hole gives way to a hold
     /// of the next answer, so the server made that answer after `before` (the path coming back) and before `restored`
     /// (the hold seen); each message was stamped after its send began and before it returned. A message counted live is
-    /// younger than 110 s at the answer, one counted caught up older than 130 s. Under the sweep's `spec-minimum`
-    /// profile the server sends no `unsigned.age`, and an event of unknown age in a window over 120 s is catch-up
-    /// (PN 1.3.4: nothing proves it young), so every message counts as caught up.
+    /// younger than 110 s at the answer, one counted caught up older than 130 s, by the age Fabric reads: the sweep's
+    /// `skewed-age` profile adds its shift to every age, and under `spec-minimum` the server sends no `unsigned.age`, so
+    /// an event of unknown age in a window over 120 s is catch-up (PN 1.3.4: nothing proves it young) and every message
+    /// counts as caught up.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
     func blackholedNetworkWhileAwakeNotifiesEveryEventOnceUnderThe120sRule() async throws {
         try await SystemScenario.with { scenario in
@@ -66,9 +67,14 @@ struct CatchUpSystemTests {
                 try store.notifiedCount(of: sends.map(\.event)) == 20
             }
             let byText = try CenterRecords(file: scenario.center).eventAdds(byText: sends.map(\.text))
-            let ageSent = !HarnessEnvironment.current.profileSweep.runs(.specMinimum)
-            let live = ageSent ? sends.filter { $0.began.duration(to: restored) < .seconds(110) } : []
-            let caughtUp = ageSent ? sends.filter { $0.at.duration(to: before) > .seconds(130) } : sends
+            let shift: Duration? =
+                switch HarnessEnvironment.current.profileSweep.age {
+                case .unchanged: .zero
+                case .shifted(let shift): shift
+                case .omitted: nil
+                }
+            let live = shift.map { shift in sends.filter { $0.began.duration(to: restored) + shift < .seconds(110) } } ?? []
+            let caughtUp = shift.map { shift in sends.filter { $0.at.duration(to: before) + shift > .seconds(130) } } ?? sends
             let sounding = try CenterRecords(file: scenario.center).adds().filter { $0.kind == .event || $0.kind == .summary }.sounding
 
             // Assert
