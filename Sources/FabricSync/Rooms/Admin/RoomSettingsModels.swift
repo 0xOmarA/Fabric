@@ -38,28 +38,36 @@ package enum InvitePermissionSetting: Sendable, Equatable {
 /// The emoji picker's two orders (`recent_emoji.md`): the last-used order the document keeps, and the order of
 /// how often each was used.
 ///
-/// Entries the specification tells a client to drop (a negative or zero count) never appear; entries whose emoji a
-/// picker does not know still do, because the picker decides what it can show and the document keeps them.
+/// The specification asks clients to remove the elements that do not conform to the event schema, and the schema
+/// allows any `total` that is a non-negative integer below 2^53, so an entry with a total of 0 conforms and appears
+/// (last in the frequency order, as the least used); only non-conforming elements (a negative or too large total, a
+/// missing or non-integer total, an emoji that is not a string, an element that is not an object) are hidden, exactly
+/// those the merge drops when it rewrites the array (`RecentEmojiPatch.conformingEntry`). One such element never hides
+/// the others. Entries whose emoji a picker does not know still appear, because the picker decides what it can show
+/// and the document keeps them.
 package struct RecentEmojiOrder: Sendable, Equatable {
     /// The emoji from the most recently used to the least, as the document lists them.
     package let recent: [String]
     /// The emoji from the most used to the least; equal counts keep their recency order.
     package let frequent: [String]
 
-    /// The orders of `content`.
+    /// The orders of `content`, without its entries whose total the schema does not allow.
     package init(_ content: RecentEmojiContent) {
-        let valid = content.recentEmoji.filter { $0.total > 0 }
+        let valid = content.recentEmoji.filter { RecentEmojiPatch.allows(total: $0.total) }
         recent = valid.map(\.emoji)
         frequent = valid.enumerated().sorted { $0.element.total != $1.element.total ? $0.element.total > $1.element.total : $0.offset < $1.offset }
             .map(\.element.emoji)
     }
 
-    /// The orders the account's document gives; without one both are empty.
+    /// The orders the account's document gives; without one, or with a `recent_emoji` that is not an array, both are
+    /// empty. Elements are judged one by one, so a non-conforming element is skipped rather than emptying the list.
     package static func read<Store: RoomStateQuerying & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> RecentEmojiOrder {
-        guard let document = try RoomSettingsReading.globalContent("m.recent_emoji", in: store), let content = try? RecentEmojiContent(json: document.root) else {
+        guard let document = try RoomSettingsReading.globalContent("m.recent_emoji", in: store), let object = try? JSONObject(json: document.root),
+            case .present(let elements) = object.arrayMember("recent_emoji")
+        else {
             return RecentEmojiOrder(RecentEmojiContent(recentEmoji: []))
         }
-        return RecentEmojiOrder(content)
+        return RecentEmojiOrder(RecentEmojiContent(recentEmoji: elements.compactMap(RecentEmojiPatch.conformingEntry)))
     }
 }
 

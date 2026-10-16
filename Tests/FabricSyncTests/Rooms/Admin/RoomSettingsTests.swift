@@ -102,22 +102,44 @@ struct RoomSettingsTests {
     }
 
     /// The recent-emoji orders: last used first as the document lists them, and most used first with ties kept in
-    /// recency order; entries with no use left are dropped.
-    @Test func recentEmojiOrdersByRecencyAndByCount() async throws {
+    /// recency order; an entry with a total of 0 conforms to the schema (a non-negative integer below 2^53), so it is
+    /// shown, last among the most used, while a negative total is hidden.
+    @Test func recentEmojiOrdersByRecencyAndByCountKeepingAZeroTotal() async throws {
         // Arrange
         let harness = try await AdminHarness.make()
         try await harness.setGlobalAccountData(
             type: "m.recent_emoji",
-            content: #"{"recent_emoji":[{"emoji":"🙂","total":2},{"emoji":"🎉","total":9},{"emoji":"👍","total":2},{"emoji":"💥","total":-3},{"emoji":"🚀","total":0}]}"#)
+            content: #"{"recent_emoji":[{"emoji":"🙂","total":2},{"emoji":"🚀","total":0},{"emoji":"🎉","total":9},{"emoji":"👍","total":2},{"emoji":"💥","total":-3}]}"#)
 
         // Act
         let order = try await harness.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot) }
         let empty = try await AdminHarness.make().read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot) }
 
         // Assert
-        #expect(order.recent == ["🙂", "🎉", "👍"])
-        #expect(order.frequent == ["🎉", "🙂", "👍"])
+        #expect(order.recent == ["🙂", "🚀", "🎉", "👍"])
+        #expect(order.frequent == ["🎉", "🙂", "👍", "🚀"])
         #expect(empty == RecentEmojiOrder(RecentEmojiContent(recentEmoji: [])))
+    }
+
+    /// The picker hides exactly the elements the merge drops as not conforming to the schema (not an object, an emoji
+    /// that is not a string, no total, a fractional total, a total of 2^53 or more), one by one: such an element never
+    /// empties the list, and the entries around it keep their places.
+    @Test func recentEmojiOrderSkipsEachNonConformingElementAndKeepsTheRest() async throws {
+        // Arrange
+        let harness = try await AdminHarness.make()
+        try await harness.setGlobalAccountData(
+            type: "m.recent_emoji",
+            content: #"""
+                {"recent_emoji":[{"emoji":"🙂","total":1},"junk",{"emoji":7,"total":1},{"emoji":"🚀"},{"emoji":"🌈","total":1.5},\#
+                {"emoji":"🔥","total":9007199254740992},{"emoji":"🦄","total":9007199254740991},{"emoji":"🎉","total":0}]}
+                """#)
+
+        // Act
+        let order = try await harness.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot) }
+
+        // Assert
+        #expect(order.recent == ["🙂", "🦄", "🎉"])
+        #expect(order.frequent == ["🦄", "🙂", "🎉"])
     }
 
     /// Image packs are offered in the specified priority: the globally enabled ones first (in the document's order),
