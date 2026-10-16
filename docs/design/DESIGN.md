@@ -2600,13 +2600,24 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   guest account?", the sentence that it can't be signed into again, a "Leave
   conversations" checkbox (on by default, for a signed-in guest) with the
   line "Other people will see that you left.", Remove (destructive) and
-  Cancel (default). For a guest whose upgrade was interrupted the sentence is
-  "If example.org already created your account, you can still sign in as
-  @p77w6be7nt:example.org with the password you chose. Otherwise this guest
-  account can't be signed into again."
+  Cancel (default). For a guest whose upgrade is unresolved (interrupted, or
+  ended with its result unknown) the sentence is "If example.org already
+  created your account, you can still sign in as @p77w6be7nt:example.org with
+  the password you chose. Otherwise this guest account can't be signed into
+  again." and there is no checkbox. While Create an Account is still working,
+  Remove Guest Account… is disabled with the help text "Creating your
+  account…".
 - A guest invites, removes and bans people with the same sheets and menu
   items as anyone (ES 1.4.7); only what needs an upload or a full account's
-  routes shows the "Needs a full account" sheet.
+  routes shows the "Needs a full account" sheet. When a guest adds someone on
+  another server, the person's row in the invite sheet (Add) shows a
+  secondary-text line: "Invitations from a guest account may not reach people
+  on other servers. A full account can invite them reliably." It is a hint,
+  not an error: no icon, no red, and Invite stays enabled.
+- A guest turning a room's guest access off gets an alert first: "Stop
+  Allowing Guests?", "Everyone using a guest account, including you, will
+  leave this room. You'll need a full account to join it again.", Stop
+  Allowing Guests (destructive) and Cancel (default).
 - Finish creating your account (a guest whose upgrade was interrupted): the
   re-authentication sheet with "Finish creating your account", the password
   field and Sign In; a refused password asks again; Remove Guest Account…

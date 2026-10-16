@@ -1300,7 +1300,7 @@ authorisation server are ever contacted (A9, STARTUP-04).
 | OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
 | Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3); the callback's `loginToken` goes to `POST /login {type: m.login.token}`. |
 | Registration | OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
-| Guest | Offered on the method page beside registration when the server's legacy registration may be used (no `m.login.sso` with `oauth_aware_preferred`, EI S14) and the server advertises v1.2 or later (EI 1.36). `POST /register?kind=guest` with only `initial_device_display_name` (`SignInFlows.signInAsGuest`, CR-W12-16); a refusal (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) is `methodNotOffered` and the page says the server does not allow guests. The `GuestSession` becomes a stored guest account (`AccountGrant.guest`, EI 1.36); an optional name typed on the page is queued in the store's creation transaction and set as the display name once the account's owner runs. The headless parts are W12.4's and the pages W14.11's: `SignInOptions.guest` (from the discovery profile's versions and flows) decides whether the method page offers it, `SignInModel.continueAsGuest(name:)` runs it as `SignInWork.guest` and ends in `signedIn` like any method, `SignInBackend` gains `signInAsGuest(on:deviceName:)` (`SignInFlows` conforms already) and `AccountCompleting` takes an `AccountGrant`. |
+| Guest | Offered on the method page beside registration when the server's legacy registration may be used (no `m.login.sso` with `oauth_aware_preferred`, EI S14) and the server advertises v1.2 or later (EI 1.36). `POST /register?kind=guest` with only `initial_device_display_name` (`SignInFlows.signInAsGuest`, CR-W12-16); a refusal (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) is `methodNotOffered` and the page says the server does not allow guests. The `GuestSession` becomes a stored guest account (`AccountGrant.guest`, EI 1.36); an optional name typed on the page is queued in the store's creation transaction as an `edge.profileEdit` intent (`set` of `displayname`, the account-security lane's existing profile writer, 3.2) and set as the display name once the account's owner runs. The headless parts are W12.4's and the pages W14.11's: `SignInOptions.guest` (from the discovery profile's versions and flows) decides whether the method page offers it, `SignInModel.continueAsGuest(name:)` runs it as `SignInWork.guest` and ends in `signedIn` like any method, `SignInBackend` gains `signInAsGuest(on:deviceName:)` (`SignInFlows` conforms already) and `AccountCompleting` takes an `AccountGrant`. |
 | Guest upgrade | From the guest account (1.4.7): `POST /register` with `guest_access_token`, `username` = the guest's localpart, the new password and `device_id` = the guest's device, through the same UIA planner as registration; EI's `GuestUpgrade` runs it as its journal and returns a `GuestUpgradeOutcome` (EI 1.36). |
 
 Store creation after the first successful sign-in is EI's and DC's (backbone
@@ -1430,7 +1430,7 @@ reason in each row is EI S12's list):
 |------|--------------------|----------------------|
 | Messages | text, replies, threads, reactions, edits, polls, location, stickers from room packs; redaction on servers that advertise v1.18 or later (EI S13) | photos, files, voice messages and every other upload; redaction on older servers; reports |
 | Conversations | joining a room whose guest access is `can_join` (or not yet known) from a link, an alias, a preview or the directory; accepting an invite, whose room's guest access is usually unknown (below); joining the room that replaced an upgraded one (DC 9.10); previews and peeking of world-readable rooms; leaving; declining an invite; inviting, removing, banning and unbanning people as power levels allow, through the listed state write (`PUT /state/m.room.member/{userId}`, EI S12, DC 9.10) | New Message, New Room, starting a direct chat, asking to join (knock), forgetting a room |
-| Room settings | name, topic, join rules, history visibility, guest access, encryption, pins and power levels, and removing the room photo (a state write without an upload), as power levels allow | setting a room photo (an upload), addresses and directory visibility (the directory routes are not listed), room upgrade |
+| Room settings | name, topic, join rules, history visibility, guest access (turning it off asks first, below), encryption, pins and power levels, and removing the room photo (a state write without an upload), as power levels allow | setting a room photo (an upload), addresses and directory visibility (the directory routes are not listed), room upgrade |
 | Organising | mark as read and as unread (kept on the Mac, DC 9.10) | favourites and low priority (tags), per-room notification levels, blocking people |
 | Finding | local search, the public directory list and people's profiles where the server answers them without a token, jump to an event | server search, directory search terms, the user directory, space browsing, mutual rooms, third-party networks, jump to a date |
 | Calls | calls in two-member rooms, without a relay: a guest never asks for TURN credentials, so only direct paths connect | none |
@@ -1445,7 +1445,9 @@ one explanation sheet with a sentence for that action
 ("Guest accounts can't send photos or files."), Create Account… and Not Now.
 Settings rows that need a full account are drawn disabled with that sentence
 as help text. When several accounts are open, the New Message "From" pop-up
-lists only full accounts.
+lists only full accounts. A verification request someone sends a guest
+notifies exactly as a member's does (PN 1.3.7): the same title, body and
+Verify action, with nothing marking the account as a guest.
 
 Sign-in. The guest page (from "Continue as Guest" on the method page, 1.4.3)
 says what a guest is in two sentences: it can read and join rooms that allow
@@ -1456,18 +1458,28 @@ verify and no recovery to set up.
 
 Accounts pane. A guest's row reads "Guest" under its name. Its form has
 Create Account… (the upgrade sheet), the display name and this Mac's device
-name, and Remove Guest Account…. Removal's confirmation names the loss: the
-guest account cannot be signed into again. For a guest in
-`softLoggedOut(.upgradeInterrupted)` that sentence may be false, since the
-server may already have created the account with the password the user chose
-(EI 1.36), so its confirmation says instead: "If <server> already created your
-account, you can still sign in as <user ID> with the password you chose.
-Otherwise this guest account can't be signed into again." For an `active` guest it has a
-"Leave conversations" checkbox, on by default, with the line "Other people
+name, and Remove Guest Account…, which is disabled with the help text
+"Creating your account…" while an upgrade attempt or its recovery runs (EI
+1.36). Removal's confirmation names the loss: the guest account cannot be
+signed into again. While an upgrade is unresolved (the store holds a
+`guest_upgrade` row, which every `softLoggedOut(.upgradeInterrupted)` guest
+does, and also an `active` guest whose attempt ended with its outcome unknown,
+offline for example) that sentence may be false, since the server may already
+have created the account with the password the user chose (EI 1.36), so its
+confirmation says instead: "If <server> already created your account, you can
+still sign in as <user ID> with the password you chose. Otherwise this guest
+account can't be signed into again." An `active` guest without such a row has
+a "Leave conversations" checkbox, on by default, with the line "Other people
 will see that you left." Kept on, the journal leaves every room and declines
 every invite after the local wipe, so peers stop sharing messages with a
 device that will never return; turned off, the guest stays in its rooms on
-the server, as before. The confirmation builds the `DestructiveConsent`
+the server, as before. A guest whose upgrade is unresolved gets no checkbox
+and leaves nothing: its token may already be the full account's, and a leave
+would take that account out of the room (EI 1.11). When the server had in fact
+finished the upgrade on another device, confirming finishes it instead of
+removing anything (EI 1.36, "Removal during an upgrade"): the sheet closes,
+Settings shows the new account, and the guest's data appears under "Old
+session data". The confirmation builds the `DestructiveConsent`
 (backbone 5.4); the journal never sends `/logout` (EI 1.11).
 
 Upgrade sheet. A sheet on the main window: "Create an Account", one sentence
@@ -1497,8 +1509,14 @@ Invitations, removals and bans. They use the same sheets and menu items as a
 member's and go through the state write (DC 9.10). An invite shows as sent
 once its member event is in the room; a server whose state write skips the
 federation invite never delivers one to a user of another server that is not
-in the room (tuwunel, EI T6), which Fabric cannot see and does not word. A
-tombstoned room's "Join the new room" works as any guest join below.
+in the room (tuwunel, EI T6), which Fabric cannot see. So when a guest adds
+someone whose user ID names a server other than the guest's own, the invite
+sheet shows, under that person, the secondary-text hint "Invitations from a
+guest account may not reach people on other servers. A full account can
+invite them reliably." It is a hint, not an error: Invite stays enabled, and
+nothing else changes. A tombstoned room's "Join the new room" works as any
+guest join below; on tuwunel a guest gets into the successor of an
+invite-only room only once a member invites it there (DC 9.10).
 
 Joins. The error code is not enough to word a guest's failed join, because
 tuwunel answers `M_FORBIDDEN` both for a room that does not allow guests and
@@ -1520,7 +1538,13 @@ with the alias's servers.
 
 Rooms that stop allowing guests. When a room's guest access stops being
 `can_join`, a compliant server sets the guest's membership to `leave` (the
-module's MUST), in the guest's own name. A leave this device did not request,
+module's MUST), in the guest's own name. A guest may turn the room's guest
+access off itself (Room Settings, as power levels allow, REQUIREMENTS 6), so
+the switch asks first: the alert "Stop Allowing Guests?" says "Everyone using
+a guest account, including you, will leave this room. You'll need a full
+account to join it again." with Stop Allowing Guests (destructive) and Cancel
+(default). Confirmed, Fabric writes the change as for a member; the leave the
+server then writes is shown as below. A leave this device did not request,
 whose sender is the guest itself, in a room whose guest access is no longer
 `can_join`, shows the room as left with the line "This room no longer allows
 guests." and Create Account… instead of the line a member gets for leaving
@@ -3971,7 +3995,7 @@ persisted metadata (1.2.1).
 | `event_annotations.md` | Reaction picker and rendering, byte-exact keys | DC aggregation |
 | `event_context.md` | Jump to event | DC |
 | `event_replacements.md` | Edit composer, lossless round trip | DC applies edits |
-| `guest_access.md` | Guest sign-in when the server allows guest registration (`SignInFlows.signInAsGuest`, 1.4.3), stored as a guest account (EI 1.36, owner decision 13; the guest mode CR-W12-16 left open); `GuestAdmission` and the coordinator's guest rule (1.2.7, 1.3.7), so a guest token goes only with the module's 26 operations, and the entries the module added later only on servers that advertise their version; offered only on servers that advertise v1.2 or later; `AccountCapabilities`, the guest pages, the explanation sheet, the upgrade sheet, invitations, removals and bans through the listed state write, the join failures and the room that stops allowing guests, and the removal's "Leave conversations" (1.4.7); no URL previews for a guest (1.5.8); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`) | DC (9.10), EI (1.36), PN (1.3.7) |
+| `guest_access.md` | Guest sign-in when the server allows guest registration (`SignInFlows.signInAsGuest`, 1.4.3), stored as a guest account (EI 1.36, owner decision 13; the guest mode CR-W12-16 left open); `GuestAdmission` and the coordinator's guest rule (1.2.7, 1.3.7), so a guest token goes only with the module's 26 operations, and the entries the module added later only on servers that advertise their version; offered only on servers that advertise v1.2 or later; `AccountCapabilities`, the guest pages, the explanation sheet, the upgrade sheet, invitations, removals and bans through the listed state write (with the invite sheet's hint for a guest inviting someone on another server), the join failures and the room that stops allowing guests, and the removal's "Leave conversations", withheld while an upgrade is unresolved (1.4.7); no URL previews for a guest (1.5.8); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`), whose change away from `can_join` made by a guest asks first, because the server then removes every guest, the guest included (1.4.7) | DC (9.10), EI (1.36), PN (1.3.7) |
 | `history_visibility.md` | Room settings; "history may be shared" indicator | DC, EI |
 | `ignore_users.md` | Ignore actions and hidden rendering | DC |
 | `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2) | DC account and room data |
