@@ -375,10 +375,11 @@ struct ComposerControllerFixture {
     /// The prompts.
     let prompts = ScriptedComposerPrompts()
 
-    /// A controller whose sends end with `failure` once `sendGate` opens (open by default).
+    /// A controller whose sends end with `failure` once `sendGate` opens (open by default), measuring composing signals
+    /// with `clock`.
     init(
         failing failure: CommandSubmitFailure? = nil, sendGate: ComposerGate = ComposerGate(), openSends: Bool = true, drafts: RecordingDrafts = RecordingDrafts(),
-        suggestions: ListSuggestions = ListSuggestions(names: [])
+        suggestions: ListSuggestions = ListSuggestions(names: []), clock: ComposerSignalClock = ComposerSignalClock()
     ) {
         if openSends {
             sendGate.open()
@@ -389,7 +390,7 @@ struct ComposerControllerFixture {
         controller = ComposerController(
             configuration: ComposerConfiguration(
                 model: model, draftKey: ComposerFixture.draftKey, drafts: drafts, suggestions: suggestions,
-                wait: { _ in await draftWait.pass() }))
+                wait: { _ in await draftWait.pass() }, now: { clock.now }))
         self.sender = sender
         self.drafts = drafts
         self.draftWait = draftWait
@@ -412,4 +413,36 @@ struct ComposerControllerFixture {
     func pressReturn() {
         controller.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
     }
+}
+
+/// The instants a composer's signals are measured with, moved only by the test.
+@MainActor
+final class ComposerSignalClock {
+    /// The current instant.
+    private(set) var now = ContinuousClock.now
+
+    /// Moves the clock `duration` forward.
+    func advance(by duration: Duration) {
+        now += duration
+    }
+}
+
+/// A composing signal sink that keeps what it hears.
+@MainActor
+final class RecordingSignalSink: ComposingSignalSink {
+    /// The signals heard, in order, with their room.
+    private(set) var delivered: [RoomSignal] = []
+
+    /// Keeps `signal`.
+    func deliver(_ signal: ComposingSignal, in room: RoomId) {
+        delivered.append(RoomSignal(room: room, signal: signal))
+    }
+}
+
+/// One composing signal and its room.
+struct RoomSignal: Equatable {
+    /// The room.
+    let room: RoomId
+    /// The signal.
+    let signal: ComposingSignal
 }

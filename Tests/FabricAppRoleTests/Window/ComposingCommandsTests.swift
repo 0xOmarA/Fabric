@@ -29,7 +29,7 @@ struct ComposingCommandsTests {
 
         // Act
         composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0))
-        let state = try await open.scene.waitForTypingState(of: room, account: account, feed: open.session.surface.feed)
+        let state = try await open.scene.waitForTypingState(.typing, of: room, account: account, feed: open.session.surface.feed)
         let kinds = try await open.scene.intentKinds(of: account)
         await open.close()
 
@@ -38,18 +38,44 @@ struct ComposingCommandsTests {
         #expect(state == .typing)
         #expect(kinds.contains("sync.typing"))
     }
+
+    /// Return pressed right after the first keystroke sends the message and records the room's typing state as
+    /// stopped: the stop follows the start although the start is less than 4 s old, so other clients stop showing the
+    /// user as typing when the message arrives.
+    @Test func sendRightAfterTheFirstKeystrokeRecordsTheRoomsTypingStateAsStopped() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        guard case .room(_, _, let composer) = open.session.shown else {
+            Issue.record("the room is not shown")
+            return
+        }
+        let room = open.rooms[0]
+        let account = open.account.key
+        composer.textView.insertText("h", replacementRange: NSRange(location: NSNotFound, length: 0))
+
+        // Act
+        composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        let state = try await open.scene.waitForTypingState(.stopped, of: room, account: account, feed: open.session.surface.feed)
+        await composer.sendsSettled()
+        await open.close()
+
+        // Assert
+        #expect(composer.textView.string.isEmpty)
+        #expect(state == .stopped)
+    }
 }
 
 /// Reads of the typing state the owner imported.
 extension AppScene {
-    /// Waits until `account`'s store holds a typing state for `room`, reading again at every commit `feed` carries;
-    /// the suite's time limit bounds the wait.
-    func waitForTypingState(of room: RoomId, account: AccountKey, feed: ChangeFeed) async throws -> OwnTyping? {
+    /// Waits until `account`'s store holds `expected` as the typing state of `room`, reading again at every commit
+    /// `feed` carries; the suite's time limit bounds the wait.
+    func waitForTypingState(_ expected: OwnTyping, of room: RoomId, account: AccountKey, feed: ChangeFeed) async throws -> OwnTyping? {
         let subscription = feed.subscribeToEveryCommit()
         var wakeups = subscription.wakeups.makeAsyncIterator()
         while true {
             let state = try await read(account) { snapshot throws(StoreFailure) in try snapshot.query(TypingStateProbe.ofRoom, room.rawValue).first?.state }
-            if let state {
+            if state == expected {
                 return state
             }
             guard await wakeups.next() != nil else {
