@@ -216,10 +216,16 @@ package final class TimelineModel: Observable {
     }
 
     /// Shows the rows around `event` (a permalink, a search result), wherever the store placed it; an event the store
-    /// has not placed is asked for once (DC 7.5).
+    /// has not placed is asked for once (DC 7.5). Focusing again on the event the window is already focused on reads
+    /// again, so an event a failed request left unplaced is asked for once more rather than only at the next commit.
     package func focus(on event: EventId) {
         focusRequest = .notAsked
-        query.update(query.parameters.moved(to: .around(event), rows: .maximum))
+        let focused = query.parameters.moved(to: .around(event), rows: .maximum)
+        if focused == query.parameters {
+            query.refresh()
+        } else {
+            query.update(focused)
+        }
     }
 
     /// Reads again at the next frame (after a failure); a focused event still not placed is asked for again.
