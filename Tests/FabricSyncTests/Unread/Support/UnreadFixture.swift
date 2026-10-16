@@ -101,12 +101,33 @@ struct UnreadFixture {
     func receipt(_ room: RoomId, from user: UserId, at event: EventId, type: String = "m.read", thread: ReceiptThreadText = .unthreaded)
         async throws -> CommitRecord
     {
-        let threadMember = thread.json.map { ",\"thread_id\":\"\($0)\"" } ?? ""
-        let json = "{\"\(event.rawValue)\":{\"\(type)\":{\"\(user.rawValue)\":{\"ts\":1700000000000\(threadMember)}}}}"
-        let entries = ReceiptEntry.entries(of: try EventContentView(try JSONDocument.parse(Array(json.utf8)).root)).compactMap { decoded -> ReceiptEntry? in guard case .valid(let entry, _) = decoded else { return nil }; return entry }
+        let entries = try Self.receiptEntries(from: user, at: event, type: type, thread: thread)
         return try await writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
             try ReceiptIngest(account: Self.me).apply(entries, room: room, in: &txn)
         }.record
+    }
+
+    /// Stores one sync batch's unthreaded `m.read` receipt of `user` and then its room account-data document, in
+    /// one transaction and in the order the room ingest applies them (DC 6.4 step 5d, then 5e).
+    func receiptThenRoomAccountData(_ room: RoomId, from user: UserId, at event: EventId, type: String, content: String) async throws {
+        let entries = try Self.receiptEntries(from: user, at: event, type: "m.read", thread: .unthreaded)
+        let document = try Self.roomAccountData(type: type, content: content)
+        try await write { txn throws(StoreFailure) in
+            try ReceiptIngest(account: Self.me).apply(entries, room: room, in: &txn)
+            try RoomAccountDataIngest.apply([document], room: room, account: Self.me, in: &txn)
+        }
+    }
+
+    /// The entries of an `m.receipt` content holding one receipt of `user` at `event`.
+    private static func receiptEntries(from user: UserId, at event: EventId, type: String, thread: ReceiptThreadText) throws -> [ReceiptEntry] {
+        let threadMember = thread.json.map { ",\"thread_id\":\"\($0)\"" } ?? ""
+        let json = "{\"\(event.rawValue)\":{\"\(type)\":{\"\(user.rawValue)\":{\"ts\":1700000000000\(threadMember)}}}}"
+        return ReceiptEntry.entries(of: try EventContentView(try JSONDocument.parse(Array(json.utf8)).root)).compactMap { decoded -> ReceiptEntry? in guard case .valid(let entry, _) = decoded else { return nil }; return entry }
+    }
+
+    /// A room account-data event of `type` with `content` (a JSON object), as a sync response carries it.
+    static func roomAccountData(type: String, content: String) throws -> Decoded<AccountDataEvent> {
+        Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"\#(type)","content":\#(content)}"#.utf8)).root)
     }
 
     /// Records the decrypted payload of `event` and marks `decryption` at it, as EI does when a key arrives.

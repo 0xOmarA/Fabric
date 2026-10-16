@@ -1,5 +1,6 @@
 extension SyncTables {
-    /// DC 3.4: receipts and the fully-read marker, account data, ignored users, decoded `m.direct`, outgoing
+    /// DC 3.4: receipts and the fully-read marker, account data, the rooms whose `m.marked_unread` flag an own
+    /// receipt cleared only locally, ignored users, decoded `m.direct`, outgoing
     /// items and own receipts, the own typing states and presence choice to publish, shared-document echoes, bulk operations, fetch and lookup caches, the bootstrap
     /// plan, room health, and the compaction job's record and the rooms' last openings (DC 16).
     ///
@@ -44,6 +45,7 @@ extension SyncTables {
           CHECK ((scope = 1) = (room_nid = -1))
         ) STRICT, WITHOUT ROWID
         """,
+        "CREATE TABLE marked_unread_clear (room_nid INTEGER PRIMARY KEY) STRICT",
         "CREATE TABLE ignored_user (user_nid INTEGER PRIMARY KEY, since_commit INTEGER NOT NULL) STRICT",
         """
         CREATE TABLE direct_entry (

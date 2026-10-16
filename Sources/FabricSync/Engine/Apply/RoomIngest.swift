@@ -65,12 +65,7 @@ struct RoomIngest {
         let settled = try settlement.settle(merge, timeline: events, stateEvents: stateEvents, room: room, arrival: arrival, in: &txn)
         try appendThreads(events, room: room, merge: merge, delivery: delivery, in: &txn)
         try ReceiptIngest(account: account).apply(delta.receipts.compactMap(\.validEntry), room: room, in: &txn)
-        for decoded in delta.accountData {
-            guard case .valid(let event, let raw) = decoded else {
-                continue
-            }
-            try ResidueAccountData.write(event, raw: raw.bytes, room: room, account: account, in: &txn)
-        }
+        try RoomAccountDataIngest.apply(delta.accountData, room: room, account: account, in: &txn)
         try ServerHintWrites.write(delta.hints, room: room, in: &txn)
         try crypto.applyMembershipChanges(
             MembershipChanges(

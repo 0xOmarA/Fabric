@@ -51,7 +51,8 @@ package struct MarkerImport: Sendable {
     /// Imports a receipt at an event known to be placed. An unthreaded receipt whose echo clears the room's
     /// marked-unread flag (DC 11.3) also publishes the reset: the spec asks a client that marks a room read with a
     /// receipt to reset the flag at the same time, so the server and the user's other clients stop showing the room
-    /// as marked unread (PN 1.11.3).
+    /// as marked unread (PN 1.11.3). The reset's intent publishes the cleared value, so the clear is no longer only
+    /// local and opening the room before the server's echo adds nothing (`MarkedUnreadStanding`).
     func receipt(
         _ kind: OwnReceiptKind, placed: PlacedMarkerEvent, scope: ReceiptScope, thread: MarkerThread, command: ImportedCommandContext,
         in txn: inout WriteTransaction
@@ -62,6 +63,7 @@ package struct MarkerImport: Sendable {
         try ensureIntent(room: placed.room, target: .receipt(kind, thread), command: command, in: &txn)
         if case .marked = markedBefore, try MarkedUnreadFlag.read(room: placed.roomNid, in: txn) == .no {
             try ensureResetIntent(room: placed.room, command: command, in: &txn)
+            try MarkedUnreadEcho.settle(placed.roomNid, in: &txn)
         }
     }
 
@@ -95,7 +97,7 @@ package struct MarkerImport: Sendable {
         throws(StoreFailure)
     {
         let nid = try txn.intern(room)
-        if case .agreed(let held) = try MarkedUnreadStanding.read(room: nid, account: account, in: txn), held == flag {
+        if case .agreed(let held) = try MarkedUnreadStanding.read(room: nid, in: txn), held == flag {
             return
         }
         try MarkedUnreadEcho.write(flag, room: room, nid: nid, in: &txn)
