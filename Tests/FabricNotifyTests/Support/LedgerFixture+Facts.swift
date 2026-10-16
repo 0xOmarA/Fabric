@@ -15,6 +15,15 @@ extension LedgerFixture {
         }
     }
 
+    /// Makes the room's member list partial with no joined-count hint, so its joined member count is unknown and a
+    /// condition on it leaves an evaluation undetermined (PN 1.7.6).
+    func unknownMemberCount(_ room: RoomId) async throws {
+        try await write(.commandImport(.random())) { txn throws(StoreFailure) in
+            let nid = try txn.intern(room)
+            try txn.execute(TestFactsWrite.partialMembers, nid, effect: .changes([.membership: [.room(room)]]))
+        }
+    }
+
     /// Records a pending sender lookup of `user` in `room` (DC 9.3).
     func pendingLookup(_ room: RoomId, of user: UserId) async throws {
         try await write(.commandImport(.random())) { txn throws(StoreFailure) in

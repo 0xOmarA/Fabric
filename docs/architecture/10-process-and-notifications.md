@@ -1503,7 +1503,12 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
   restarted context grace) is silent: like a late decision, a present sounds
   only while its owner remembers the arrival, so an owner change never sounds
   for a message of unknown age, and a key that arrives after the handover
-  never meets a sounding placeholder (CR-W7-12, PN-S9).
+  never meets a sounding placeholder (CR-W7-12, PN-S9). The arrival instant is
+  the one the owner saw when it first placed the candidate: a re-evaluation
+  never sets it, so an inherited candidate whose key comes before the new
+  owner's first deadline and whose context is still missing waits for the
+  restarted context grace without an arrival, and a key that needs context
+  never restarts the 30 minutes of a remembered one.
 - Undetermined evaluation (power levels, create event, member count or display
   name unknown, C4): `awaitingContext`, and DC's state fetch for that room is
   enqueued in the same transaction (5.1). When the state arrives (roomState

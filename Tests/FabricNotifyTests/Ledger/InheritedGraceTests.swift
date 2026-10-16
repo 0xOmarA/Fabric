@@ -1,4 +1,5 @@
 import FabricCore
+import FabricJSON
 import FabricNotify
 import FabricStore
 import FabricSync
@@ -25,6 +26,155 @@ struct InheritedGraceTests {
         try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
             try fixture.ledger.deadlinesDue(deadlines, in: &txn)
         }
+    }
+
+    /// The clear text the held DM decrypts to: with the joined member count unknown, `.m.rule.room_one_to_one`
+    /// (sound) and `.m.rule.message` (no sound) cannot be told apart, so the evaluation is undetermined.
+    static let hello: JSONValue = ["msgtype": "m.text", "body": "hello"]
+
+    /// The present of the held DM, which is the only present of these tests.
+    static func onlyPresent(_ fixture: LedgerFixture) async throws -> PresentedNotification? {
+        let presented = try await fixture.presented()
+        return presented.count == 1 ? presented.first : nil
+    }
+
+    /// The direct room with its joined member count unknown, and the held DM placed live by `fixture`.
+    static func heldWithUnknownCount(_ fixture: LedgerFixture, receivedAt: ContinuousClock.Instant? = nil) async throws {
+        try await fixture.createRoom(Self.room, members: [Self.alice])
+        try await fixture.unknownMemberCount(Self.room)
+        try await fixture.sync(Self.room, [.encrypted("$held", from: Self.alice)], origin: LedgerOrigins.live(), receivedAt: receivedAt)
+    }
+
+    /// An inherited candidate whose key reaches the new owner before its first deadline, with its push context still
+    /// missing, waits for the restarted context grace; the grace expiry presents the provisional decision silently,
+    /// since the key's re-evaluation gives the candidate no arrival of its own (CR-W7-12).
+    @Test func inheritedCandidateWhoseKeyNeedsContextPresentsSilentlyAtTheContextGrace() async throws {
+        // Arrange
+        let previous = try await LedgerFixture.make()
+        try await Self.heldWithUnknownCount(previous)
+        let owner = try await previous.reopened()
+        try await owner.decrypt(Self.room, try EventId("$held"), type: "m.room.message", content: Self.hello)
+        let waiting = try await owner.candidate(Self.room, try EventId("$held"))
+        let graces = try await Self.pendingGraces(owner)
+
+        // Act
+        try await Self.expire(graces, in: owner)
+        let candidate = try await owner.candidate(Self.room, try EventId("$held"))
+        let present = try await Self.onlyPresent(owner)
+
+        // Assert
+        #expect(waiting?.state == .awaitingContext)
+        #expect(graces.count == 1)
+        #expect(candidate?.state == .shown(.individual))
+        #expect(present?.request?.category == .message)
+        #expect(present?.request?.sound == NotificationSound.none)
+        await owner.release()
+    }
+
+    /// The same inherited candidate whose context arrives before the restarted grace ends: the late decision is
+    /// presented silently.
+    @Test func inheritedCandidateWhoseKeyNeedsContextPresentsSilentlyWhenTheContextArrives() async throws {
+        // Arrange
+        let previous = try await LedgerFixture.make()
+        try await Self.heldWithUnknownCount(previous)
+        let owner = try await previous.reopened()
+        try await owner.decrypt(Self.room, try EventId("$held"), type: "m.room.message", content: Self.hello)
+        let waiting = try await owner.candidate(Self.room, try EventId("$held"))
+
+        // Act
+        try await owner.partialMembers(Self.room, joined: 2)
+        let candidate = try await owner.candidate(Self.room, try EventId("$held"))
+        let present = try await Self.onlyPresent(owner)
+
+        // Assert
+        #expect(waiting?.state == .awaitingContext)
+        #expect(candidate?.state == .shown(.individual))
+        #expect(present?.request?.category == .message)
+        #expect(present?.request?.sound == NotificationSound.none)
+        await owner.release()
+    }
+
+    /// A key within the grace (PN 1.7.6): the owner that saw the DM arrive presents the clear message as live, with
+    /// `.m.rule.room_one_to_one`'s sound.
+    @Test func ownerThatSawTheArrivalSoundsForAKeyWithinTheGrace() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make()
+        try await owner.createRoom(Self.room, members: [Self.alice])
+        try await owner.sync(Self.room, [.encrypted("$held", from: Self.alice)], origin: LedgerOrigins.live())
+
+        // Act
+        try await owner.decrypt(Self.room, try EventId("$held"), type: "m.room.message", content: Self.hello)
+        let candidate = try await owner.candidate(Self.room, try EventId("$held"))
+        let present = try await Self.onlyPresent(owner)
+
+        // Assert
+        #expect(candidate?.state == .shown(.individual))
+        #expect(present?.request?.category == .message)
+        #expect(present?.request?.sound == .standard)
+        await owner.release()
+    }
+
+    /// The same key reaching a new owner that inherited the candidate: the message is presented silently.
+    @Test func newOwnerPresentsAnInheritedCandidatesKeySilently() async throws {
+        // Arrange
+        let previous = try await LedgerFixture.make()
+        try await previous.createRoom(Self.room, members: [Self.alice])
+        try await previous.sync(Self.room, [.encrypted("$held", from: Self.alice)], origin: LedgerOrigins.live())
+        let owner = try await previous.reopened()
+
+        // Act
+        try await owner.decrypt(Self.room, try EventId("$held"), type: "m.room.message", content: Self.hello)
+        let candidate = try await owner.candidate(Self.room, try EventId("$held"))
+        let present = try await Self.onlyPresent(owner)
+
+        // Assert
+        #expect(candidate?.state == .shown(.individual))
+        #expect(present?.request?.category == .message)
+        #expect(present?.request?.sound == NotificationSound.none)
+        await owner.release()
+    }
+
+    /// The owner that saw the DM arrive, whose key needs context, presents the late decision with
+    /// `.m.rule.room_one_to_one`'s sound when the context arrives soon after.
+    @Test func ownerThatSawTheArrivalSoundsWhenTheContextArrives() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make()
+        try await Self.heldWithUnknownCount(owner)
+        try await owner.decrypt(Self.room, try EventId("$held"), type: "m.room.message", content: Self.hello)
+        let waiting = try await owner.candidate(Self.room, try EventId("$held"))
+
+        // Act
+        try await owner.partialMembers(Self.room, joined: 2)
+        let candidate = try await owner.candidate(Self.room, try EventId("$held"))
+        let present = try await Self.onlyPresent(owner)
+
+        // Assert
+        #expect(waiting?.state == .awaitingContext)
+        #expect(candidate?.state == .shown(.individual))
+        #expect(present?.request?.sound == .standard)
+        await owner.release()
+    }
+
+    /// A key that needs context keeps the arrival the owner saw: a DM that arrived 31 minutes before its key, whose
+    /// context then arrives, is past the late-sound window and is presented silently (the key's transaction does not
+    /// restart the window).
+    @Test func keyNeedingContextKeepsTheOriginalArrival() async throws {
+        // Arrange
+        let owner = try await LedgerFixture.make()
+        try await Self.heldWithUnknownCount(owner, receivedAt: ContinuousClock.now - .seconds(31 * 60))
+        try await owner.decrypt(Self.room, try EventId("$held"), type: "m.room.message", content: Self.hello)
+        let waiting = try await owner.candidate(Self.room, try EventId("$held"))
+
+        // Act
+        try await owner.partialMembers(Self.room, joined: 2)
+        let candidate = try await owner.candidate(Self.room, try EventId("$held"))
+        let present = try await Self.onlyPresent(owner)
+
+        // Assert
+        #expect(waiting?.state == .awaitingContext)
+        #expect(candidate?.state == .shown(.individual))
+        #expect(present?.request?.sound == NotificationSound.none)
+        await owner.release()
     }
 
     /// An undecryptable live DM placed by the previous owner: the new owner's first deadline transaction presents the
