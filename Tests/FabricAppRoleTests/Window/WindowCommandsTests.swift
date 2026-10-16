@@ -473,6 +473,24 @@ struct OpenWindow {
         return OpenWindow(scene: scene, composition: composition, run: run, account: account, rooms: rooms)
     }
 
+    /// Returns once this process owns the account (the launch only waits for the runtime to start), so owner work the
+    /// test drives (history, the thread list) is work this process does rather than a `notOwned` answer that depends on
+    /// how fast the lease is acquired; the suite's time limit ends a wait for ownership that never comes.
+    func waitUntilOwned() async {
+        guard let coordinator = composition.process?.runtime.coordinator else {
+            return
+        }
+        let changes = coordinator.stateChanges()
+        guard await coordinator.runtime(of: account.key) == nil else {
+            return
+        }
+        for await change in changes where change.account == account.key {
+            if case .owning = change.state {
+                return
+            }
+        }
+    }
+
     /// Shows `room` and runs frames until its timeline shows rows.
     func showRoomWithRows(_ room: RoomId) async throws {
         session.open(room, origin: .keyboard)
