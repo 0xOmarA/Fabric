@@ -59,6 +59,7 @@ struct LocalEngine: Sendable {
         try kinds.register(RepairRoomKind(steps: steps, account: me, projections: projections))
         try kinds.register(RefreshRoomStateKind(steps: steps))
         try kinds.register(ResolveSendersKind(sender: server, account: fixture.store.account))
+        try kinds.register(VerifyOwnMembershipKind(sender: server, account: fixture.store.account, user: me, kinds: kinds))
         try kinds.register(QueryKeysKind(device: own, sender: server))
         let sources = DecryptionSources(events: StoredEncryptedEvents(), membership: LocalMembership(), relevance: LocalRelevance(), backup: NoKeyBackup())
         return LocalEngine(
@@ -142,6 +143,10 @@ final class ScriptedSyncServer: RequestSender {
     private let joinedRooms = Mutex<[UInt8]?>(nil)
     /// The `GET /joined_rooms` requests received, answered or failed.
     private let joinedRoomsReads = Mutex(0)
+    /// The answer to `GET /rooms/{roomId}/state/m.room.member/{userId}`: the content, or none for a 404.
+    private let memberState = Mutex<ScriptedMemberState>(.unscripted)
+    /// The member state reads received, answered or failed.
+    private let memberStateReads = Mutex(0)
 
     /// An empty script.
     init() {}
@@ -170,6 +175,16 @@ final class ScriptedSyncServer: RequestSender {
     func answerJoinedRooms(_ rooms: [String]) {
         let listed = rooms.map { "\"\($0)\"" }.joined(separator: ",")
         joinedRooms.withLock { $0 = Array("{\"joined_rooms\":[\(listed)]}".utf8) }
+    }
+
+    /// Answers every member state read with `content` (a member event's content), or with 404 when it is `nil`.
+    func answerMemberState(_ content: String?) {
+        memberState.withLock { $0 = content.map { .content(Array($0.utf8)) } ?? .notFound }
+    }
+
+    /// The member state reads so far, including those that failed.
+    var memberStateRequests: Int {
+        memberStateReads.withLock { $0 }
     }
 
     /// The chunk response for `rooms`.
@@ -211,6 +226,13 @@ final class ScriptedSyncServer: RequestSender {
         } else if let request = endpoint as? BootstrapSyncRequest {
             chunkRequests.withLock { $0.append(ScriptedChunkRequest(presence: request.presence, trace: options.trace)) }
             answer = .body(chunk(request.rooms))
+        } else if endpoint is GetRoomStateWithKey {
+            memberStateReads.withLock { $0 += 1 }
+            switch memberState.withLock({ $0 }) {
+            case .unscripted: answer = nil
+            case .content(let bytes): answer = .body(bytes)
+            case .notFound: throw .rejected(.notFound, status: 404)
+            }
         } else if endpoint is GetJoinedRooms {
             joinedRoomsReads.withLock { $0 += 1 }
             answer = joinedRooms.withLock { $0 }.map(ScriptedSyncAnswer.body)
@@ -249,6 +271,16 @@ final class ScriptedSyncServer: RequestSender {
             return first
         }
     }
+}
+
+/// How the scripted server answers a member state read.
+enum ScriptedMemberState: Sendable {
+    /// Not scripted: a local fault.
+    case unscripted
+    /// 200 with this content.
+    case content([UInt8])
+    /// 404 `M_NOT_FOUND`.
+    case notFound
 }
 
 /// One scripted answer.

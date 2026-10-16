@@ -2346,7 +2346,7 @@ package enum OwnMembership: Int64, PersistedCode {
 
 | Input | Transition |
 |-------|------------|
-| Own `m.room.member` in `state_after`, legacy state or replayed timeline | To the event's membership. A section without an own member event keeps the current value unless the section contradicts it, which raises `ownMembershipMismatch` and a targeted `GET /rooms/{roomId}/state/m.room.member/{self}` (an intent read) before changing anything (C49, M3). |
+| Own `m.room.member` in `state_after`, legacy state or replayed timeline | To the event's membership. A section without an own member event keeps the current value unless the section contradicts it, which raises `ownMembershipMismatch` and a targeted `GET /rooms/{roomId}/state/m.room.member/{self}` (the intent read `sync.verifyOwnMembership`) before changing anything (C49, M3). The read's membership is applied as definitive (the row below), and only while the room still holds the membership the mismatch saw, so an own member event the stream delivered meanwhile is never overwritten by an older read; a 404 or 403 reads as `left` (BB CR-W13-3). |
 | Section `invite`/`knock` (stripped) | `invited`/`knocked`; `room_invite` replaced; dismissal kept only if the digest matches. |
 | Intent outcome (join, leave, reject, knock) recorded definitively | The matching value, applied locally at once (Law 16: "applies its own membership changes locally"), with the same epoch increments and, for a join, the same live-end seal as a synced transition (below); sync later confirms. |
 | Skeleton without the room (6.8) | `left` after `GET /joined_rooms` confirms. |
@@ -2901,6 +2901,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | repair room | `sync.repairRoom` (6.9) | `.independent` | `maintenance` | local |
 | (internal) refresh state after rejoin or unignore | `sync.refreshRoomState` (9.1) | `.independent` | `maintenance` | local (snapshot apply) |
 | (internal) resolve unknown senders of a partially loaded room | `sync.resolveSenders` (9.3) | `.independent` | `userVisible` | local (state apply with the stream-wins rule) |
+| (internal) verify the own membership after a mismatch | `sync.verifyOwnMembership` (9.1; idempotency key `ownMembership:<room>`) | `.independent` | `mustSucceed` | local (the definitive own membership, while the stored one is still the one the mismatch saw) |
 | (internal) carry settings to an upgraded room | `sync.migrateRoomSettings` (9.8) | `.independent` | `userVisible` | creates shared-document edits (13); a guest's copies its held direct flags instead (9.10) |
 | (internal) notification gap fill | `sync.notificationGapFill` (7.4) | `.independent` | `mustSucceed` | local |
 | report, alias, directory visibility, upgrade room | `sync.roomAdmin` | `.independent` | `userVisible` | `response` |

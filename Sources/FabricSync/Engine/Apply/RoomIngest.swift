@@ -107,13 +107,16 @@ struct RoomIngest {
         try txn.runProjections([.perEvent, .perRoom], restrictedTo: .room(part.room))
     }
 
-    /// The anomaly and the state refresh a stream application asks for (DC 6.9, 9.1).
+    /// The anomaly, the targeted own-membership read and the state refresh a stream application asks for (DC 6.9, 9.1).
     private func followUp(_ state: RoomStateOutcome, delta: RoomDelta, delivery: ApplyDelivery, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .stream(let response) = delivery else {
             return
         }
         if let anomaly = AnomalyDetectors.ingestAnomaly(of: state) {
             try anomalies.report(anomaly, room: delta.room, trace: response.trace, in: &txn)
+        }
+        if case .mismatch(let mismatch) = state.membership {
+            try VerifyOwnMembershipKind.enqueue(delta.room, stored: mismatch.stored, creator: creator, trace: response.trace, in: &txn)
         }
         if case .needed = state.refresh {
             _ = try RefreshRoomStateKind.enqueue(delta.room, creator: creator, trace: response.trace, in: &txn)
