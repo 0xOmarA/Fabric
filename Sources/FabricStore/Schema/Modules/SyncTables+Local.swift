@@ -24,6 +24,8 @@ extension SyncTables {
           CHECK ((thread = 3) = (thread_root_nid <> -1))
         ) STRICT
         """,
+        "CREATE INDEX receipt_event ON receipt (event_nid)",
+        "CREATE INDEX receipt_thread_root ON receipt (thread_root_nid) WHERE thread = 3",
         """
         CREATE TABLE fully_read (
           room_nid     INTEGER PRIMARY KEY,
@@ -88,6 +90,8 @@ extension SyncTables {
           CHECK ((thread = 3) = (thread_root_nid <> -1))
         ) STRICT
         """,
+        "CREATE INDEX receipt_outbox_event ON receipt_outbox (event_nid)",
+        "CREATE INDEX receipt_outbox_thread_root ON receipt_outbox (thread_root_nid) WHERE thread = 3",
         """
         CREATE TABLE typing_outbox (
           room_nid        INTEGER PRIMARY KEY,

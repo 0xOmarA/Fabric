@@ -107,10 +107,10 @@ final class AppScene {
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
-    /// A composition driving `scenario` at `pacing` over refreshes timed by a meter of the scene's frames, writing its
-    /// result into `root`.
-    func composition(scenario: PerfScenarioName, root: URL, pacing: PerfScenarioPacing) -> ScenarioLaunch {
-        let meter = FrameMeter(base: frames)
+    /// A composition driving `scenario` at `pacing` over refreshes timed by a meter of the scene's frames, which dates
+    /// them at `pace`, writing its result into `root`.
+    func composition(scenario: PerfScenarioName, root: URL, pacing: PerfScenarioPacing, pace: RefreshPace) -> ScenarioLaunch {
+        let meter = FrameMeter(base: frames, pace: pace)
         let parts = InterfaceParts(
             frames: meter, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
