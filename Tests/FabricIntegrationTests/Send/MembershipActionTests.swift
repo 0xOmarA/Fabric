@@ -75,7 +75,11 @@ struct MembershipActionTests {
     /// Alice bans Bob through `sync.membership`: one `POST /ban` answered 200, the intent confirmed (by the store
     /// showing Bob banned, or after the observation deadline by the member event read back), sync stores Bob's
     /// `ban`, and tuwunel's member event states it; the unban that follows leaves both `leave`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(
+        .reservedServerSlots(1), .timeLimit(.minutes(5)),
+        .disabled(
+            if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
+            "its oracle is Bob's stored member event, which a lazy server leaves out of `state_after` while Bob sends nothing"))
     func banThenUnbanBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with(suite: "w71-ban") { fixture in
             // Arrange

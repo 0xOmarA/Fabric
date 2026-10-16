@@ -39,13 +39,14 @@ struct PresenceRuntimeTests {
             }
             let puts = try await scenario.presencePuts(by: device)
             let server = try await scenario.presence(of: device)
+            let syncsAfter = try await scenario.proxy.log().filter { $0.path == RuntimeScenario.syncPath && $0.index > (answered.last?.index ?? 0) }
             await runtime.quit(.terminating)
             await running.value
 
             // Assert
             #expect(answered.map(\.status) == [200])
             #expect(puts.count == 1)
-            #expect(server == "unavailable")
+            #expect(server == "unavailable", "the /sync requests after the PUT carried set_presence \(syncsAfter.map { $0.query["set_presence"] ?? "none" })")
         }
     }
 }

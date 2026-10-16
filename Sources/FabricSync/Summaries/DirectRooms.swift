@@ -1,11 +1,18 @@
 package import FabricCore
 package import FabricStore
+internal import FabricJSON
 
 /// The lookup half of `openDM(user)` (DC 9.5): an existing direct room whose other joined or invited members are
 /// exactly `user`, the most recently active first, among the rooms the user's own membership qualifies: joined
 /// or invited for opening the chat (an invite opens as its invite), joined only for sending into it, since a send
 /// waits for the own join (DC 12.4) and an invite the user never accepts would hold it forever. When none exists
 /// the caller creates one through the `sync.openDM` intent (W7.1).
+///
+/// A lazy-loading server sends only the member events of a batch's senders (spec "Lazy-loading room members"), so a
+/// room whose member list is partial may hold no row for `user` at all. Such a room still qualifies when the server's
+/// summary names `user` as its one hero and counts exactly two joined or invited members, and no stored row names a
+/// third: otherwise every lazily loaded direct chat looked like no chat with `user`, and opening one created a second
+/// room (W13.1's `lazy-everywhere` sweep, BB CR-W13-3).
 ///
 /// ```swift
 /// switch try DirectRooms.existing(with: bob, account: me, presence: .joinedOrInvited, in: snapshot) {
@@ -20,9 +27,11 @@ package enum DirectRooms {
     package static func existing<Store: RelationsReading & ~Copyable>(
         with user: UserId, account: UserId, presence: DirectRoomPresence, in snapshot: borrowing Store
     ) throws(StoreFailure) -> DirectRoomLookup {
-        guard case .interned(let userNid) = try snapshot.lookup(user) else {
-            return .none
-        }
+        let userNid: UserNid? =
+            switch try snapshot.lookup(user) {
+            case .interned(let nid): nid
+            case .notInterned: nil
+            }
         let accountNid: UserNid? =
             switch try snapshot.lookup(account) {
             case .interned(let nid): nid
@@ -35,11 +44,72 @@ package enum DirectRooms {
             }
         for candidate in candidates {
             let others = try snapshot.query(PresentMembersQuery.others, Parameters(candidate.room, accountNid))
-            if others == [userNid] {
+            if let userNid, others == [userNid] {
+                return .existing(candidate.id)
+            }
+            if others.allSatisfy({ $0 == userNid }),
+                let hint = try snapshot.query(PartialMemberHintQuery.ofRoom, candidate.room).first,
+                hint.namesOnly(user, besides: account)
+            {
                 return .existing(candidate.id)
             }
         }
         return .none
+    }
+}
+
+/// The server's summary of a room whose member list is partial, read when the stored members cannot say who shares
+/// the room (`DirectRooms`).
+private enum PartialMemberHintQuery: StoreQuery {
+    /// By room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The summary.
+    typealias Row = PartialMemberHint
+
+    /// The SQL; `member_coverage` 1 is partial.
+    var sql: StaticString {
+        """
+        SELECT h.heroes, h.joined_count, h.invited_count FROM room_meta AS m JOIN server_hint AS h ON h.room_nid = m.room_nid
+        WHERE m.room_nid = ?1 AND m.member_coverage = 1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// `m.heroes` and the member counts of a room whose member list is partial.
+private struct PartialMemberHint: Sendable, SQLRowDecodable {
+    /// `m.heroes` as sent, when sent.
+    let heroes: [UInt8]?
+    /// `m.joined_member_count`, when sent.
+    let joined: Int64?
+    /// `m.invited_member_count`, when sent.
+    let invited: Int64?
+
+    /// Decodes `heroes, joined_count, invited_count`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        heroes = try row.optionalBlob(0)
+        joined = try row.optionalInt64(1)
+        invited = try row.optionalInt64(2)
+    }
+
+    /// Whether the summary says the room holds `account` and `user` alone: `user` is its one hero besides `account`, and
+    /// the joined and invited members are two (a server sends a count when it changes, so an invited count never sent
+    /// is none).
+    func namesOnly(_ user: UserId, besides account: UserId) -> Bool {
+        guard let heroes, let joined else {
+            return false
+        }
+        let present = joined.addingReportingOverflow(invited ?? 0)
+        guard !present.overflow, present.partialValue == 2 else {
+            return false
+        }
+        let elements = (try? JSONDocument.parse(heroes).root.elements()) ?? []
+        let named = elements.compactMap { try? UserId(json: $0) }.filter { $0 != account }
+        return named == [user]
     }
 }
 
