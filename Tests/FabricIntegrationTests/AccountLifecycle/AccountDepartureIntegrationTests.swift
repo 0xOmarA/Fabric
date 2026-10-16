@@ -25,7 +25,8 @@ struct AccountDepartureIntegrationTests {
             let device = try await scenario.signIn("leaver")
             let sender = try scenario.sender(for: device)
             let runner = try await EngineOperationRunner.make(account: device.account, user: device.user.userID, homeserver: scenario.homeserver, sender: sender)
-            let departure = AccountDeparture(account: device.account, runner: runner, journal: scenario.journal())
+            let departure = AccountDeparture(
+                account: device.account, runner: runner, journal: scenario.journal(), session: RegistrySessionWatch(registry: scenario.registry, signals: scenario.signals))
             let acceptedBefore = try await scenario.tokenAccepted(device)
 
             // Act
@@ -64,7 +65,8 @@ struct AccountDepartureIntegrationTests {
             let other = try await scenario.secondDevice(of: device)
             let sender = try scenario.sender(for: device)
             let runner = try await EngineOperationRunner.make(account: device.account, user: device.user.userID, homeserver: scenario.homeserver, sender: sender)
-            let departure = AccountDeparture(account: device.account, runner: runner, journal: scenario.journal())
+            let departure = AccountDeparture(
+                account: device.account, runner: runner, journal: scenario.journal(), session: RegistrySessionWatch(registry: scenario.registry, signals: scenario.signals))
             let acceptedBefore = [try await scenario.tokenAccepted(device), try await scenario.tokenAccepted(other)]
 
             // Act

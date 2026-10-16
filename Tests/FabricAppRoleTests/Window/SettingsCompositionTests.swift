@@ -126,6 +126,39 @@ struct SettingsCompositionTests {
         #expect(deletes == 2)
     }
 
+    /// An account operation the server refuses for good is shown as failed and leaves `.serial(.accountSecurity)`: the
+    /// user's next operation (another rename) goes out and succeeds instead of waiting behind the failed head (C54).
+    @Test func renameAfterARefusedRenameIsSentAndSucceeds() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let transport = open.scene.transport
+        let path = "/_matrix/client/v3/devices/OLDLAPTOP"
+        transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["OLDLAPTOP", "APPROLEDEV"]))
+        transport.answer(.put, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"not yours"}"#)
+        open.window.openSettings(.accounts)
+        let sessions = open.session.settings.sessions
+        await open.scene.settle { if case .listed = sessions.state.listing { true } else { false } }
+        sessions.rename(try DeviceId("OLDLAPTOP"), to: "Old laptop")
+        await open.scene.settle { sessions.state.notice != nil }
+        let refused = sessions.state.notice
+        transport.answer(.put, path, status: 200, body: "{}")
+
+        // Act
+        sessions.rename(try DeviceId("OLDLAPTOP"), to: "Old laptop")
+        await open.scene.settle { sessions.state.notice != nil }
+        let renamed = sessions.state.notice
+        let puts = transport.count(.put, path)
+        await open.close()
+
+        // Assert
+        guard case .failed = refused else {
+            Issue.record("the refused rename was not shown as failed: \(String(describing: refused))")
+            return
+        }
+        #expect(renamed == .renamed)
+        #expect(puts == 2)
+    }
+
     /// Notifications › "Notifications on this Mac" is written to the account's ledger by its owner, and the pane shows the
     /// setting it reads back.
     @Test func turningNotificationsOffOnThisMacWritesTheLedgerAndShowsIt() async throws {
