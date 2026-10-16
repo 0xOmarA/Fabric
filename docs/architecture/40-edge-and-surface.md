@@ -3447,7 +3447,10 @@ dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand al
 
 Conventions: polling only through `eventually(timeout:)` (no sleeps; its
 deadline and pauses run on a `clock:` that defaults to `ContinuousClock`, and
-the harness's own tests of polling hand in a clock they drive, CR-W0-13);
+the harness's own tests of polling hand in a clock they drive, CR-W0-13); a
+wait that is no condition to poll (an engine's `outcome()`) goes through
+`withinDeadline`, which fails at its deadline even while the awaited body
+ignores cancellation (CR-W4-8);
 `// Arrange`, `// Act`, `// Assert`; failing tests attach the last 200 lines of
 every server and peer log.
 

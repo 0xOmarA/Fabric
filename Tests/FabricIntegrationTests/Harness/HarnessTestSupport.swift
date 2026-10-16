@@ -67,3 +67,68 @@ final class SteppedClock: Clock, Sendable {
         current.withLock { $0 = max($0, deadline) }
     }
 }
+
+/// A body that ignores cancellation and ends only when the test lets it go, standing for an intent engine's
+/// `outcome()` wait that does not end on cancellation; the tests of `withinDeadline` bound it.
+final class StuckBody: Sendable {
+    /// The waiters while the body is held, or that it was let go.
+    private let state = Mutex(StuckBodyState.held([]))
+    /// Raised once a wait has ended.
+    let ended = Flag()
+
+    /// Waits, whatever cancellation says, until `letGo()`.
+    func wait() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let free = state.withLock { state -> Bool in
+                switch state {
+                case .held(let waiters):
+                    state = .held(waiters + [continuation])
+                    return false
+                case .letGo:
+                    return true
+                }
+            }
+            if free {
+                continuation.resume()
+            }
+        }
+        ended.raise()
+    }
+
+    /// Ends every wait, present and future.
+    func letGo() {
+        let waiters = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+            switch state {
+            case .held(let waiters):
+                state = .letGo
+                return waiters
+            case .letGo:
+                return []
+            }
+        }
+        waiters.forEach { $0.resume() }
+    }
+
+    /// Lets the body go after `limit` on the continuous clock unless the returned task is cancelled first: a guard
+    /// against a hang, never a synchronisation, so a wait that would block until the body ends fails its test after
+    /// `limit` instead of hanging the run.
+    func letGo(after limit: Duration) -> Task<Void, Never> {
+        Task {
+            do {
+                try await Task.sleep(for: limit)
+            } catch {
+                /* cancelled: the test ended first and lets the body go itself */
+                return
+            }
+            letGo()
+        }
+    }
+}
+
+/// Whether a `StuckBody` still holds its waiters.
+private enum StuckBodyState {
+    /// Held, with the waits so far.
+    case held([CheckedContinuation<Void, Never>])
+    /// Let go: every wait ends at once.
+    case letGo
+}
