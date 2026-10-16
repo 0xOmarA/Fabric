@@ -71,14 +71,15 @@ struct LocalEngine: Sendable {
             server: server)
     }
 
-    /// The engine's parts, with the attention facts of `contexts`, publishing typing and presence to `ephemeral`.
+    /// The engine's parts for `role` (the app unless a test checks the agent's rules), with the attention facts of
+    /// `contexts`, publishing typing and presence to `ephemeral`.
     func parts(
-        observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system, contexts: CommitContextSource = .withoutAttention,
-        ephemeral: EphemeralState = EphemeralState()
+        role: SyncRole = .app, observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system,
+        contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState()
     ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto,
-            verification: verification, kinds: kinds, user: Self.me, role: .app, time: time, observer: observer, contexts: contexts,
+            verification: verification, kinds: kinds, user: Self.me, role: role, time: time, observer: observer, contexts: contexts,
             ephemeral: ephemeral, jitter: .none)
     }
 
@@ -298,13 +299,14 @@ struct LocalRelevance: NotificationRelevance {
 
 /// Runs of an engine that end on an observed condition rather than a store state.
 extension LocalEngine {
-    /// Runs an engine until `condition` holds (or `timeout` passes, which fails), stops it, and returns how it ended.
+    /// Runs an engine of `role` until `condition` holds (or `timeout` passes, which fails), stops it, and returns how it
+    /// ended.
     func run(
-        observer: LoopObserver, time: TimeSource, contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(),
-        timeout: Duration = .seconds(60), until condition: @escaping @Sendable () -> Bool
+        role: SyncRole = .app, observer: LoopObserver, time: TimeSource, contexts: CommitContextSource = .withoutAttention,
+        ephemeral: EphemeralState = EphemeralState(), timeout: Duration = .seconds(60), until condition: @escaping @Sendable () -> Bool
     ) async throws -> Result<SyncStopReason, SyncEngineFailure> {
         let stop = SyncStopSwitch()
-        let engine = SyncEngine(parts: parts(observer: observer, time: time, contexts: contexts, ephemeral: ephemeral), stop: stop)
+        let engine = SyncEngine(parts: parts(role: role, observer: observer, time: time, contexts: contexts, ephemeral: ephemeral), stop: stop)
         let task = Task { () async throws -> SyncStopReason in try await engine.run() }
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while !condition() {
