@@ -16,7 +16,7 @@ import Testing
 struct RoomCreationTests {
     /// BB-A19 (C50): the proxy forwards `POST /createRoom` and drops the response; Fabric finds the room by the key in
     /// its `m.room.create`, records it, and never posts a second creation.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func createRoomOutcomeUnknownIsVerifiedBeforeRetry() async throws {
         try await EngineFixture.with(suite: "w71-create") { fixture in
             // Arrange

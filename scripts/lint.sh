@@ -361,6 +361,7 @@ Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift
 Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift
 Sources/FabricHost/Environment/OwnFootprintIsland.swift
 Sources/FabricAppRole/Launch/OwnFootprintIsland.swift
+Sources/FabricTestHarness/Process/OwnFootprintIsland.swift
 "
 
 rule_L2() {

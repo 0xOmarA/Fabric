@@ -138,7 +138,7 @@ struct AccountReadsIntegrationTests {
 
     /// An invitation by a third-party identifier is refused by tuwunel with `M_THREEPID_DENIED`, and the intent fails
     /// with that code instead of retrying.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func thirdPartyMembershipBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with(suite: "w122-3pid-invite") { fixture in
             // Arrange

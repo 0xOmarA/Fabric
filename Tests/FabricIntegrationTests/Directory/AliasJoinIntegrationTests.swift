@@ -21,7 +21,7 @@ struct AliasJoinIntegrationTests {
     /// with the proxy answering the first join 504 after forwarding it, and clicks "join" twice: she ends joined
     /// once, the room list holds one entry for it, the server counts one membership, and joining by the alias
     /// again finds the room already joined and queues nothing.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func aliasJoinNoDuplicateAndJoin504StillJoins() async throws {
         try await EngineFixture.with(suite: "w122-alias-join") { fixture in
             // Arrange

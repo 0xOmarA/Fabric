@@ -20,7 +20,7 @@ struct RoomStateSendTests {
     /// C86: Alice only knows the room from its invite's stripped state, which never decides encryption; she joins and
     /// sends before any sync delivers the room's state, so the send reads `m.room.encryption` from the state endpoint
     /// and goes out encrypted, never in clear.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func strippedEncryptionStillSendsEncryptedAfterStateGet() async throws {
         try await EngineFixture.with(suite: "w71-c86") { fixture in
             // Arrange
@@ -62,7 +62,7 @@ struct RoomStateSendTests {
 
     /// C85: Alice kicks Bob, invites him again and he rejoins, all through Fabric's membership intents and nio; the
     /// member list Fabric holds equals the server's joined members, and Bob decrypts Alice's next message.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func kickReinviteRejoinMatchesJoinedMembersAndBobDecrypts() async throws {
         try await EngineFixture.with(suite: "w71-c85") { fixture in
             // Arrange
@@ -107,7 +107,7 @@ struct RoomStateSendTests {
     /// C17, R1-P10: a large encrypted room whose timeline went limited while Alice was away, with a member joining
     /// during the gap; incremental deltas carried every membership change, so the next send needs no `GET /members`
     /// and the member who joined during the gap decrypts it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
     func gapInLargeEncryptedRoomNeedsNoMembersRefetch() async throws {
         try await EngineFixture.with(suite: "w71-c17") { fixture in
             // Arrange
@@ -169,7 +169,7 @@ struct RoomStateSendTests {
     /// messages follow for the next batch to be limited. The incremental deltas carry both membership changes, so the
     /// member list equals tuwunel's joined members without `GET /members`; Alice's next send shares its session with
     /// Carol's current device, which decrypts it; and Carol's first message after the rejoin decrypts for Alice.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
     func carolLeftAndRejoinedDuringGapDecrypts() async throws {
         try await EngineFixture.with(suite: "w71-c17-rejoin") { fixture in
             // Arrange
@@ -238,7 +238,7 @@ struct RoomStateSendTests {
     /// chat waits, without any request, until sync shows the join (the creation applies nothing locally); the message
     /// after the join reads the encryption state and the member list it lacks. Every message goes out as
     /// `m.room.encrypted`, never in clear, its Megolm session is shared with Bob's device, and nio decrypts both.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
     func delayedSyncAfterCreateAndJoinStillEncryptsForAll() async throws {
         try await EngineFixture.with(suite: "w71-c50") { fixture in
             // Arrange
@@ -313,7 +313,7 @@ struct RoomStateSendTests {
     /// C35: the first message into a new direct chat is submitted the moment the chat's creation succeeded, which is
     /// when sync placed the join (the creation's observation step): it goes out encrypted for the invitee, never for
     /// the sender alone, and nio, joining later, decrypts it. `m.direct` lists the chat afterwards (DC 9.5).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func encryptedDmFirstMessageWithin10msDecryptsForNio() async throws {
         try await EngineFixture.with(suite: "w71-c35") { fixture in
             // Arrange

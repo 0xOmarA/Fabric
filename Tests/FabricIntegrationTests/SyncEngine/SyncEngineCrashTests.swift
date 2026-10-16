@@ -19,7 +19,7 @@ import Testing
 struct SyncEngineCrashTests {
     /// Six crash points, each armed while a response with 600 to-device events (two units) and two of Bob's encrypted
     /// messages is applied; after each, the engine converges.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
+    @Test(.engineGate(.exclusive), .reservedServerSlots(1), .timeLimit(.minutes(8)))
     func syncBatchIsAtomicAtEveryCrashPoint() async throws {
         try await EngineFixture.with(suite: "w61-crash", gate: .exclusive) { fixture in
             // Arrange

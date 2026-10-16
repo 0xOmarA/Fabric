@@ -28,7 +28,7 @@ struct ReplyAlertIntegrationTests {
     /// The parked reply has one pending `responseNotSent` notification for the room with the reason
     /// `blockedByPolicy`; after the acknowledgement the reply is sent, nio decrypts it, and that one
     /// notification is withdrawn with no other presented.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func notificationReplyThatParksRaisesOneNotSentAlert() async throws {
         try await LedgerEngine.with(suite: "w85-reply") { fixture in
             // Arrange

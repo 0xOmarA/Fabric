@@ -19,7 +19,7 @@ struct SyncEngineRecoveryTests {
     /// disk under its store (the last free blocks taken too, and a 1.5 MB response that outgrows the write-ahead
     /// log the store already has) and a suspended server; after each fault the next message Alice sends reaches the store,
     /// and the loop never exits.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
     func syncRecoversFromHangHtml500DiskFullAndSuspension() async throws {
         let disk = try DiskImage.create(in: try TestScratch.newFolder(named: "volume"))
         defer { disk.detach() }
@@ -75,7 +75,7 @@ struct SyncEngineRecoveryTests {
     /// from the lease acquirer. Every acquisition finds the spill folder empty, at most `sync.json` exists after each
     /// crash, and once the crashes stop the final message is applied; the stop that ends that run may cut the response
     /// before its final unit and leave its `sync.json`, which the next acquisition removes. The system variant, which kills the host process, is W10.3's.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    @Test(.engineGate(.exclusive), .reservedServerSlots(1), .timeLimit(.minutes(10)))
     func spillDirectoryHoldsOneFilePerReaderAcrossFiftyEngineCrashes() async throws {
         try await EngineFixture.with(suite: "w61-spill", spill: .accounts, gate: .exclusive) { fixture in
             // Arrange
