@@ -9,7 +9,8 @@ import Testing
 /// its lease, a killed one loses it at once, and a replaced lock file never lets a stale owner write.
 @Suite(.serialized, .scratchDirectory)
 struct OwnershipSystemTests {
-    /// BB-A2: the agent owns and is frozen with `SIGSTOP` for two minutes while an app host waits for the yield it asked
+    /// BB-A2: the agent owns and is frozen with `SIGSTOP`, at a moment it holds no database write lock or `app.lock` probe
+    /// the app's startup needs (`QuietStop`), for two minutes while an app host waits for the yield it asked
     /// for: the app never acquires and the store's commit counter does not move, also across a two-hour jump of the
     /// app's clocks (a backward jump is not representable: both clocks are monotonic, backbone 3.7). After `SIGCONT`
     /// the agent continues unfenced and yields as asked, so the app owns with the next generation; killing the app then
@@ -22,7 +23,7 @@ struct OwnershipSystemTests {
             let agent = try await scenario.launch(.agent)
             let account = try await scenario.signIn("stopped", through: agent)
             let first = try await agent.waitForOwning(account.key)
-            try await agent.controller.stop()
+            try await agent.stopHoldingNoLock(QuietStop.locks(of: account, in: scenario))
             let app = try await scenario.launch(.app)
             try await app.waitForState("observing", of: account.key)
             let commitsBefore = try await app.probe("position", account: account.key).decode(Int64.self, at: "commitSeq")
