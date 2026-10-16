@@ -588,10 +588,13 @@ enum CallSkew: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// Whether PN-S16's ring ended `elapsed` after its batch was let through: its deadline is the batch's receipt plus
     /// the 60 s lifetime less the invite's age, which is 12 s real (cut to the 10 s bound) unskewed, 82 s (cut to the
     /// bound) at +70 s and negative (clamped at zero) at −300 s; the receipt and the removal each come a moment later.
+    /// Under the sweep's `spec-minimum` profile the server sends no `unsigned.age` (bookkeeping a server may omit) and a
+    /// skew has none to shift, so the invite's age is unknown and it rings its whole lifetime (PN 1.9 "Unknown age").
     func acceptsAgedInviteEnd(_ elapsed: Duration) -> Bool {
+        let ageSent = !HarnessEnvironment.current.profileSweep.runs(.specMinimum)
         let cut: Duration =
             switch self {
-            case .unskewed, .slow: .seconds(10)
+            case .unskewed, .slow: ageSent ? .seconds(10) : .zero
             case .fast: .zero
             }
         let deadline = Duration.milliseconds(Self.agedInviteLifetime) - cut
