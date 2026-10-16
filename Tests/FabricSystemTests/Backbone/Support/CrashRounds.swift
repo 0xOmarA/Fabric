@@ -16,8 +16,11 @@ import Foundation
 struct CrashFixture {
     /// BB-A4's points: every step of applying one `/sync` batch.
     static let syncBatchPoints = [
-        "sync.afterParse", "e2ee.afterToDevice(1)", "sync.afterSegment", "sync.afterStatePart", "sync.beforeCommit", "sync.afterCommitBeforePublish",
+        "sync.afterParse", "e2ee.afterToDevice(1)", "sync.afterSegment", statePartPoint, "sync.beforeCommit", "sync.afterCommitBeforePublish",
     ]
+    /// The BB-A4 point between two state parts of a room's state: each round at it joins a room whose state the proxy
+    /// inflates past one part (`syncBatchRounds`).
+    static let statePartPoint = "sync.afterStatePart"
     /// C10's points: EI's ingest, Olm, key-share and key-upload steps and the send path.
     static let effectsPoints = [
         inboundKeyPoint, "e2ee.afterOlmSuccessorBeforeCommit", "e2ee.afterShareCommitBeforePut", "e2ee.afterToDevicePutBeforeRecord",
@@ -87,6 +90,13 @@ struct CrashFixture {
             reader: reader)
     }
 
+    /// The number of rooms `syncBatchRounds(perPoint:)` joins: one per round at `statePartPoint`, so a run's
+    /// `inflatedRooms` holds this many when no joined room was lost. The suites compare against it rather than a count
+    /// of their own, which would hold for one round count only (the soak's 200 per point join 200 rooms, CR-W10-11).
+    static func inflatedRoomCount(perPoint: Int) -> Int {
+        perPoint * syncBatchPoints.filter { $0 == statePartPoint }.count
+    }
+
     /// BB-A4: `perPoint` rounds at each of `syncBatchPoints`, in turn. In each round, with no host running, nio changes
     /// the room's topic and sends three messages, each in a new Megolm session (and, in the state-part rounds, the
     /// account joins a new room whose state in the batch the proxy extends with 2,500 synthetic members, so it is
@@ -103,7 +113,7 @@ struct CrashFixture {
         for round in 0..<(perPoint * points.count) {
             let point = points[round % points.count]
             try await changeTopic(round)
-            if point == "sync.afterStatePart" {
+            if point == Self.statePartPoint {
                 inflated.append(try await joinInflatedRoom(round))
             }
             sent.append(contentsOf: try await sendRotated(3, label: "bb-a4 \(round)"))

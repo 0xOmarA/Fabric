@@ -19,15 +19,16 @@ struct ProxyFixture: Sendable {
     /// A client of the proxy.
     let viaProxy: HarnessHTTP
 
-    /// Runs `body` with a fresh fixture and tears everything down afterwards.
+    /// Runs `body` with a fresh fixture, whose proxy logs the last `logLimit` requests, and tears everything down
+    /// afterwards.
     static func with<Result>(
-        clock: ProxyClock = .real, body: (ProxyFixture) async throws -> Result
+        clock: ProxyClock = .real, logLimit: Int = FaultProxy.defaultLogLimit, body: (ProxyFixture) async throws -> Result
     ) async throws -> Result {
         let instance = try await TuwunelInstance.start(InstanceVariant(suite: "proxy"))
         let proxy: FaultProxy
         let alice: TestAccount
         do {
-            proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: clock)
+            proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: clock, logLimit: logLimit)
             alice = try await instance.registerUser(prefix: "alice")
         } catch {
             await instance.stop(retaining: .keep)
