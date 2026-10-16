@@ -68,9 +68,10 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     upgrade's result is unknown, removal leaves no rooms, because the token may already belong to the full account, and
     an upgrade the server had in fact finished is completed instead of removed. The design is EI 1.36, DC 9.10, PN 1.3.7 and ES 1.4.7,
     built by PLAN W12.5 and W12.4 (CR-W12-19). Settled under the same delegation once the design reviews converged:
-    finishing or undoing a half-created account at the next launch, and carrying an old session's message keys and
-    verifications into a new one, serve every account, not only guests, so they are their own package (W12.5), which
-    the guest package (W12.4) builds on; verifications are carried over only from old sessions this Mac created (a
+    finishing or undoing a half-created account at the next launch, carrying an old session's message keys and
+    verifications into a new one, and signing the verifications a device made before it held the account's signing
+    key serve every account, not only guests, so they are their own package (W12.5), which the guest package (W12.4)
+    builds on; verifications are carried over only from old sessions this Mac created (a
     session copied from another Mac gives its message keys but not its verifications, while an older copy of this
     Mac's own session gives both); and signing the same user in twice as a full account stays allowed, as it is
     today (EI 1.36, residual risks).

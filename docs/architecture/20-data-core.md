@@ -2557,7 +2557,12 @@ would: `MarkerImport` with publication (never backwards, so a position the
 new device already moved past is kept), the marked-unread flag, and
 `sharedDocumentEdit(m.direct, add(inviter, room))`, and records the retired
 store's key in `carried_from`, so a kill repeats the job and a finished one
-never runs again. A room the new store does not hold as joined is skipped.
+never runs again. A room the new store does not hold as joined is skipped. As
+with salvage's `done` (EI 1.11), the job records a store in `carried_from`
+only once that store's previous owner can no longer commit to it: a yielding
+guest owner may still finish work in flight (PN 1.3.3), so until then what it
+read is not final, and the job reads the store again (PLAN W12.4, build note
+d).
 
 ---
 

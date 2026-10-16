@@ -1693,7 +1693,11 @@ new one: a verified pin is this account's own evidence that a person's master
 key is theirs, which a reset of our keys does not change, and 1.23 defines a
 verified pin as signed whenever this device holds the user-signing key; a pin
 whose key changed stays unsigned. This closes the gap for every account, not
-only for guests (decided under owner decision 13's delegation). Re-checking
+only for guests (decided under owner decision 13's delegation), so W12.5
+builds the item, its refusal record and the held-pin payload with the salvage
+whose pins it signs, and W12.4 adds only the guest's side (a guest store holds
+the item from its creation and its member owner evaluates it after the
+upgrade). Re-checking
 a done item never repeats an upload the server refused: a refused pin stays
 handled until one of its two keys changes (the table row), so the own and
 peer key queries that commit trust inputs often cannot start a new
