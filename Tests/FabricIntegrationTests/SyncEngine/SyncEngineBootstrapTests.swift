@@ -16,7 +16,7 @@ struct SyncEngineBootstrapTests {
     /// C19: bootstrap chunks carry no `since`, so they acknowledge nothing: Bob's room key, queued for Alice's device
     /// while the chunks run, is ignored by them and reaches the store through the stream, which then decrypts Bob's
     /// message; no request with `since` is issued while the chunks run.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func bootstrapChunksNeverConsumeToDevice() async throws {
         try await EngineFixture.with(suite: "w61-bootstrap-todevice") { fixture in
             // Arrange
@@ -59,7 +59,7 @@ struct SyncEngineBootstrapTests {
     /// Each room carries 600 KB of state, so the chunk is applied one room per unit and spills to `bootstrap.json`;
     /// every round after the first starts with a continuity loss whose skeleton plans every room again (DC 6.8), so
     /// every point lands inside a chunk with units left, and the final job resumes what the last round left.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
     func bootstrapKilledAt20PointsResumesAndEqualsReference() async throws {
         try await EngineFixture.with(suite: "w61-bootstrap-kill") { fixture in
             // Arrange
@@ -118,7 +118,7 @@ struct SyncEngineBootstrapTests {
     /// the job applied (a cut chunk asked for again would show as one more), each finished with status 200, together
     /// carrying the whole heavy state; no chunk failed or restarted, every plan row is done and every room is at full
     /// state coverage.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(12)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(12)))
     func throttledInitialSyncCompletesWithNoAbortedRequest() async throws {
         try await EngineFixture.with(suite: "w61-bootstrap-throttle") { fixture in
             // Arrange
@@ -171,7 +171,7 @@ struct SyncEngineBootstrapTests {
     /// before the skeleton, then speaks, and the incremental response (never lazy, so it repeats no unchanged member
     /// event) names her only as a sender. One `sync.resolveSenders` fetches the member list once, and her display
     /// name renders.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func unencryptedLazySkeletonRoomNamesSendersOnDemand() async throws {
         try await EngineFixture.with(suite: "w61-senders") { fixture in
             // Arrange

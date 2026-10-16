@@ -21,7 +21,7 @@ struct AppRoleGuiTests {
     /// tuwunel with native OAuth and opens its authorisation page in `ASWebAuthenticationSession`; the owner continues
     /// and signs in with the printed user. The app reports the account it created, and tuwunel lists the device ID of
     /// that account for the user, which is the ID Fabric put in the OAuth scope (the server takes it from the scope).
-    @Test @MainActor func oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount() async throws {
+    @Test(.reservedServerSlots(1)) @MainActor func oauthSignInThroughTheSystemBrowserSheetCreatesTheAccount() async throws {
         // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
         defer { AppBundleRig.unregister(bundle) }
@@ -57,7 +57,7 @@ struct AppRoleGuiTests {
     /// host that then quits; with the proxy refusing every connection, the bundled app launched by `NSWorkspace` with the
     /// clicked event's `ActivationURL` reports navigation to that event and shows its row, rendered from the store, and
     /// the proxy sees no request.
-    @Test @MainActor func notificationClickOpensTheEventOfflineOnColdLaunch() async throws {
+    @Test(.reservedServerSlots(1)) @MainActor func notificationClickOpensTheEventOfflineOnColdLaunch() async throws {
         // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
         defer { AppBundleRig.unregister(bundle) }
@@ -132,7 +132,7 @@ struct AppRoleGuiTests {
     /// shares a room with the peer through an app-role host that then quits; the bundle, started with `FABRIC_SUITE_CALL`
     /// naming the room, places a voice call with the microphone (the owner grants it once), the peer answers by itself,
     /// the app reports the call connected, and the peer hears Fabric's audio.
-    @Test @MainActor func voiceCallFromTheBundleConnectsToTheAiortcPeer() async throws {
+    @Test(.reservedServerSlots(1)) @MainActor func voiceCallFromTheBundleConnectsToTheAiortcPeer() async throws {
         // Arrange
         let bundle = try AppBundleRig.assemble(suite: "gui")
         defer { AppBundleRig.unregister(bundle) }

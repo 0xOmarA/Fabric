@@ -46,8 +46,10 @@ struct TimelineFocusTests {
         await store.release()
     }
 
-    /// Focusing on a message the store has not placed asks DC to place it, once: the island the answer commits shows
-    /// with the message, and the commits that arrive while the request is in flight ask nothing more.
+    /// Focusing on a message the store has not placed asks DC to place it, once: a commit that arrives while the
+    /// request is in flight is read in a frame of its own and asks nothing more, and the island the answer commits
+    /// shows with the message. Every ask is a task the model owns until DC answers, so the task count after the
+    /// unrelated commit's frame tells at once whether that read asked again.
     @Test func focusOnUnplacedEventAsksDCOnceAndShowsTheIslandItPlaces() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -64,7 +66,11 @@ struct TimelineFocusTests {
         await frames.run { model.statistics.applications == 2 }
         await pagination.untilWaiting()
         let before = Self.events(in: model.rows)
+        let tasksAsking = model.runningTasks
         try await store.sync([TestMessage("$newer", in: Self.room, body: "still newer", at: Self.day + 10_000)])
+        await frames.run { model.statistics.applications == 3 }
+        let tasksAfterCommit = model.runningTasks
+        let demandsAfterCommit = pagination.demands
         try await store.island(Self.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
         await frames.run { Self.events(in: model.rows).contains(old) }
         pagination.releaseAll(with: .nothingToFill)
@@ -72,17 +78,69 @@ struct TimelineFocusTests {
 
         // Assert
         #expect(before.isEmpty)
+        #expect(tasksAfterCommit == tasksAsking)
+        #expect(demandsAfterCommit == [.focus(Self.room, old)])
         #expect(pagination.demands == [.focus(Self.room, old)])
         #expect(after == [try EventId("$before"), try EventId("$old"), try EventId("$after")])
         await store.release()
     }
 
+    /// DC answers that the focused message is not found: the commits that follow ask nothing more, while `refresh()`
+    /// and focusing again on the same message each ask once more (DC 7.5: asked once per focus, never by every
+    /// commit). The failed request's task ends before the commit, so the model's task count after the commit's frame
+    /// is its listeners alone unless that read asked again.
+    @Test func failedFocusIsAskedAgainOnlyByRefreshOrRefocusNotByCommits() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        try await store.join(Self.room, name: "Focus", members: [PresentationStore.alice])
+        try await store.syncLimited([TestMessage("$new", in: Self.room, body: "newest", at: Self.day + 9_000)], prevBatch: "t-main")
+        let frames = TestFrames()
+        let pagination = RecordingPagination()
+        let model = TimelineModel(context: store.timelineContext(frames: frames, pagination: pagination), room: Self.room, thread: .main)
+        await frames.run { model.statistics.applications == 1 }
+        let listening = model.runningTasks
+        let old = try EventId("$old")
+        model.focus(on: old)
+        await frames.run { model.statistics.applications == 2 }
+        await pagination.untilWaiting()
+        let tasksAsking = model.runningTasks
+        pagination.releaseAll(with: .focused(.notFound))
+        await untilAtMost(listening) { model.runningTasks }
+
+        // Act
+        try await store.sync([TestMessage("$newer", in: Self.room, body: "still newer", at: Self.day + 10_000)])
+        await frames.run { model.statistics.applications == 3 }
+        let tasksAfterCommit = model.runningTasks
+        let demandsAfterCommit = pagination.demands
+        model.refresh()
+        await frames.run { model.statistics.applications == 4 }
+        await pagination.untilWaiting()
+        let demandsAfterRefresh = pagination.demands
+        pagination.releaseAll(with: .focused(.notFound))
+        await untilAtMost(listening) { model.runningTasks }
+        model.focus(on: old)
+        await frames.run { model.statistics.applications == 5 }
+        await pagination.untilWaiting()
+        pagination.releaseAll(with: .focused(.notFound))
+
+        // Assert
+        #expect(tasksAsking == listening + 1)
+        #expect(tasksAfterCommit == listening)
+        #expect(demandsAfterCommit == [.focus(Self.room, old)])
+        #expect(demandsAfterRefresh == [.focus(Self.room, old), .focus(Self.room, old)])
+        #expect(pagination.demands == [.focus(Self.room, old), .focus(Self.room, old), .focus(Self.room, old)])
+        await store.release()
+    }
+
     /// A focus naming a message of another room shows nothing of that room and asks DC for the event in the room
-    /// focused, where a server answers that it is not there.
+    /// focused, where a server answers that it is not there. The room focused has its own `main` messages and an
+    /// island, so the window does look the event up among the room's sequences, which must not find the other room's.
     @Test func focusOnEventOfAnotherRoomShowsNoneOfItsRows() async throws {
         // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Focus", members: [PresentationStore.alice])
+        try await store.syncLimited([TestMessage("$new", in: Self.room, body: "newest", at: Self.day + 9_000)], prevBatch: "t-main")
+        try await store.island(Self.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
         try await store.join(Self.elsewhere, name: "Elsewhere", members: [PresentationStore.alice])
         try await store.sync([TestMessage("$foreign", in: Self.elsewhere, body: "not here", at: Self.day)])
         let frames = TestFrames()

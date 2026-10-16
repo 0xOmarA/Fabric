@@ -28,14 +28,17 @@ struct ThreadListCompositionTests {
     /// Alice's reply in the thread, bundled in the root's summary.
     static let reply = try! EventId("$reply:fabric.test")
 
-    /// The store holds no thread of the room and the server's thread list holds Alice's: opening View › Threads sends
-    /// one thread-list request for all threads with the account's credential, and the panel lists Alice's root, its
-    /// text shown, with one reply.
+    /// The store holds no thread of the room, the server's thread list holds Alice's and this process owns the account:
+    /// opening View › Threads sends one thread-list request for all threads with the account's credential, and the
+    /// panel lists Alice's root, its text shown, with one reply. The panel opens only once the account is owned: before
+    /// that the lease answers `notOwned` by design (the panel asks again the next time it opens), so the answer would
+    /// depend on how fast the launch acquires the lease.
     @Test func threadsPanelAsksTheServerThroughTheLeaseAndListsTheScriptedRoot() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, Self.threadsPath, status: 200, body: Self.threadsAnswer)
         }
+        await open.waitUntilOwned()
         open.session.open(Self.room, origin: .keyboard)
 
         // Act
@@ -64,9 +67,10 @@ struct ThreadListCompositionTests {
     }
 
     /// Whether the panel will never list the server's root, given its fetch and the number of thread-list `requests`
-    /// the wire saw: no panel is shown (`fetch` is `nil`), its fetch ended without a page (the lease answered
-    /// `notOwned`, or the request failed), or it ended with no request sent (a history other than the lease's). A fetch
-    /// that sent its request and stored its page is not decided here: its rows follow from the store.
+    /// the wire saw: no panel is shown (`fetch` is `nil`), its fetch ended without a page (the request failed, or the
+    /// lease answered `notOwned` although the account is owned), or it ended with no request sent (a history other
+    /// than the lease's). A fetch that sent its request and stored its page is not decided here: its rows follow from
+    /// the store.
     static func cannotList(_ fetch: ThreadFetch?, requests: Int) -> Bool {
         switch fetch {
         case .stopped?: true

@@ -16,7 +16,7 @@ import Testing
 struct MembershipRetryTests {
     /// The proxy forwards Alice's kick of Bob and drops the response; the repeated kick is refused because Bob has
     /// already left, and the intent succeeds instead of showing the user a failure.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func kickRepeatedAfterLostResponseCountsAsDone() async throws {
         try await EngineFixture.with(suite: "w71-kick-retry") { fixture in
             // Arrange
@@ -49,7 +49,7 @@ struct MembershipRetryTests {
 
     /// An unban of Bob, who is joined and not banned, is refused with `M_FORBIDDEN`; the member event read back
     /// states `join`, not the requested `leave`, so the refusal stands and the intent fails.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func unbanOfMemberWhoIsNotBannedStillFails() async throws {
         try await EngineFixture.with(suite: "w71-unban-refused") { fixture in
             // Arrange

@@ -39,11 +39,13 @@ final class SystemScenario: Sendable {
     private let peers = Mutex<[NioPeer]>([])
 
     /// Runs `body` against a fresh server of `variant`, a proxy and a root, with hosts running `binary`, and tears
-    /// everything down.
+    /// everything down. A timed test without `reservedServerSlots` fails at once (`ServerSlotFailure`) instead of
+    /// waiting for a server slot inside its limit.
     static func with<Result: Sendable>(
         proxyClock: ProxyClock = .real, variant: InstanceVariant = InstanceVariant(suite: "system"), binary: HostBinary = .built,
         _ body: @Sendable (SystemScenario) async throws -> Result
     ) async throws -> Result {
+        try ReservedServerSlots.requireReservationWhenTimed()
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
         do {

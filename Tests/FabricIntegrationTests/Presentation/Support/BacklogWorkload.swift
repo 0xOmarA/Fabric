@@ -1,6 +1,7 @@
 import FabricCore
 import FabricNotify
 import FabricTestDoubles
+import FabricTestHarness
 import Foundation
 
 /// A backlog of first presents large enough that a pass holding a header per live row shows in the process footprint
@@ -8,9 +9,9 @@ import Foundation
 /// 64 at a time through a `RecordingPresenter` over a journal file, as a `FabricHost` agent does.
 ///
 /// It runs in an exit-test child and prints a `BacklogFootprintReport` behind `reportMarker`, so the footprint it
-/// reads is the child's alone. The bound reads `phys_footprint_peak`, the kernel's high-water mark of the process's
-/// physical footprint, after the backlog is decided and after the passes: no sampling, so a short peak inside a
-/// pass is never missed.
+/// reads is the child's alone. The bound reads the lifetime maximum of `phys_footprint`, the kernel's high-water
+/// mark of the process's physical footprint, after the backlog is decided and after the passes: no sampling, so a
+/// short peak inside a pass is never missed.
 enum BacklogWorkload {
     /// Rooms in the backlog.
     static let rooms = 60
@@ -65,40 +66,21 @@ struct BacklogFootprintReport: Codable, Sendable {
     let added: Int
     /// Passes run.
     let passes: Int
-    /// `phys_footprint_peak` before the passes.
+    /// The footprint's lifetime maximum before the passes.
     let baseline: UInt64
-    /// `phys_footprint_peak` after them.
+    /// The footprint's lifetime maximum after them.
     let peak: UInt64
 
     /// How far the passes raised the high-water mark.
     var growth: UInt64 { peak - min(peak, baseline) }
 }
 
-/// The running process's `phys_footprint_peak`, read with `/usr/bin/footprint`; every failure throws, so a broken
-/// probe never passes for a small footprint.
+/// The running process's footprint high-water mark (`ri_lifetime_max_phys_footprint`), read in-process by
+/// `ProcessFootprint` (`proc_pid_rusage` on its own pid), so no tool inspects the test process from outside; every
+/// failure throws, so a broken reading never passes for a small footprint.
 struct BacklogPeak {
     /// The highest physical footprint the process has had, in bytes.
-    func peak() throws -> UInt64 {
-        let process = Process()
-        process.executableURL = URL(filePath: "/usr/bin/footprint")
-        process.arguments = ["--pid", String(ProcessInfo.processInfo.processIdentifier), "-f", "bytes", "--noCategories"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, let range = output.range(of: "phys_footprint_peak: "),
-            let bytes = UInt64(output[range.upperBound...].prefix { $0.isNumber }), bytes > 0
-        else {
-            throw BacklogPeakError.unreadable(output)
-        }
-        return bytes
+    func peak() throws(ProcessFootprintFailure) -> UInt64 {
+        try ProcessFootprint.read().lifetimeMaximum
     }
-}
-
-/// Why the footprint could not be read.
-enum BacklogPeakError: Error {
-    /// The tool failed or printed no peak.
-    case unreadable(String)
 }

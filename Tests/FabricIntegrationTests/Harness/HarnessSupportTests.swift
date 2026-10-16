@@ -75,6 +75,64 @@ import Testing
         #expect(clock.slept == .milliseconds(50))
     }
 
+    /// A body that ignores cancellation (an engine `outcome()` whose intent never settles) cannot hold a bounded wait
+    /// past its deadline: the wait fails naming what it waited for while the body is still blocked. The deadline
+    /// passes on a stepped clock at once; the body is let go only after the test or, should the wait await the body
+    /// as a task group does, after the 30 s hang guard, which then fails the test instead of hanging the run.
+    @Test func withinDeadlineFailsAtTheDeadlineWhileItsBodyIgnoresCancellation() async {
+        // Arrange
+        let body = StuckBody()
+        let hangGuard = body.letGo(after: .seconds(30))
+
+        // Act
+        let failure = await #expect(throws: HarnessFailure.self) {
+            try await withinDeadline("the stuck outcome", timeout: .milliseconds(50), clock: SteppedClock()) {
+                await body.wait()
+            }
+        }
+        let bodyEndedFirst = body.ended.isRaised
+        hangGuard.cancel()
+        body.letGo()
+
+        // Assert
+        #expect(failure == .timedOut(what: "the stuck outcome"))
+        #expect(!bodyEndedFirst)
+    }
+
+    /// Cancelling the waiting task ends a bounded wait at once, marked as cancelled, even though its body ignores
+    /// cancellation and its deadline is an hour away; the hang guard turns a wait that awaits the body into a failure.
+    @Test func withinDeadlineEndsOnCancellationWhileItsBodyIgnoresIt() async {
+        // Arrange
+        let body = StuckBody()
+        let hangGuard = body.letGo(after: .seconds(30))
+        let waiting = Task {
+            try await withinDeadline("the cancelled outcome", timeout: .seconds(3600)) { await body.wait() }
+        }
+
+        // Act
+        waiting.cancel()
+        let failure = await #expect(throws: HarnessFailure.self) { try await waiting.value }
+        let bodyEndedFirst = body.ended.isRaised
+        hangGuard.cancel()
+        body.letGo()
+
+        // Assert
+        #expect(failure == .timedOut(what: "the cancelled outcome (cancelled)"))
+        #expect(!bodyEndedFirst)
+    }
+
+    /// A body that ends before the deadline gives the wait its value.
+    @Test func withinDeadlineReturnsTheValueOfABodyThatEnds() async throws {
+        // Arrange
+        let body: @Sendable () async -> Int = { 42 }
+
+        // Act
+        let value = try await withinDeadline("the answer", timeout: .seconds(3600), body)
+
+        // Assert
+        #expect(value == 42)
+    }
+
     /// Callers that ask for the same template while it is being built share one build.
     @Test func concurrentTemplateRequestsShareOneBuild() async throws {
         // Arrange

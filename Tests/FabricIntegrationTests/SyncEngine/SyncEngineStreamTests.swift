@@ -15,7 +15,7 @@ import Testing
 struct SyncEngineStreamTests {
     /// The skeleton makes a new store `initialized` with the stream's token; messages sent afterwards reach the store
     /// through incremental requests, every one carrying `since`, in tuwunel's order.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func skeletonInitializesAndIncrementalsFollowServerOrder() async throws {
         try await EngineFixture.with(suite: "w61-stream") { fixture in
             // Arrange
@@ -45,7 +45,7 @@ struct SyncEngineStreamTests {
 
     /// Fifty engines in a row over one ownership, each stopped after its first request: after the one skeleton every
     /// request carries `since`, and the stored position never goes back to awaiting a skeleton.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func fiftyRestartsAlwaysCarrySince() async throws {
         try await EngineFixture.with(suite: "w61-restarts") { fixture in
             // Arrange

@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricJSON
 import FabricNet
 import FabricProtocol
+import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestDoubles
@@ -31,22 +32,25 @@ struct EngineFixture: Sendable {
     let keys: TestSealingKey
 
     /// Runs `body` against a fresh server and store.
+    ///
+    /// The test must already hold the engine gate in a mode that covers `gate` (its `engineGate` trait took it before
+    /// the time limit started); otherwise the scenario fails at once with `EngineGateFailure` instead of waiting for
+    /// the gate inside the limit.
     static func with(
         suite: String, proxyClock: ProxyClock = .real, spill: SpillHandling = .memoryOnly, gate: GateMode = .shared,
-        body: @Sendable (EngineFixture) async throws -> Void
+        schema: EngineSchema = .syncAndCrypto, body: @Sendable (EngineFixture) async throws -> Void
     ) async throws {
-        try await EngineTestGate.shared.run(gate) {
-            try await NetFixture.with(variant: InstanceVariant(suite: suite), proxyClock: proxyClock, spill: try spill.location()) { net in
-                let fixture = try Self.make(net: net, root: try spill.root())
-                try await body(fixture)
-            }
+        try EngineTestGate.require(gate)
+        try await NetFixture.with(variant: InstanceVariant(suite: suite), proxyClock: proxyClock, spill: try spill.location()) { net in
+            let fixture = try Self.make(net: net, root: try spill.root(), schema: schema)
+            try await body(fixture)
         }
     }
 
     /// Creates the store.
-    private static func make(net: NetFixture, root: URL) throws -> EngineFixture {
+    private static func make(net: NetFixture, root: URL, schema: EngineSchema) throws -> EngineFixture {
         let store = StoreLocation(root: FabricPaths(root: root), account: net.account)
-        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])
+        let modules = try schema.modules()
         _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
         return EngineFixture(net: net, store: store, modules: modules, keys: TestSealingKey())
     }
@@ -129,6 +133,24 @@ struct EngineFixture: Sendable {
     /// The `/sync` requests without `since` the proxy saw for Alice.
     func initialRequests() async throws -> Int {
         try await net.proxy.counters().sync(token: net.alice.accessToken, since: .absent)?.total ?? 0
+    }
+}
+
+/// Which schema modules the fixture's store holds.
+enum EngineSchema: Sendable {
+    /// DC's modules, FabricAccount's `account` and FabricE2EE's `e2ee`: what the engine and EI write.
+    case syncAndCrypto
+    /// Every module of the production account store (`AccountComposition.accountModules()`), for tests of work that
+    /// the runtime composes over the other subsystems' tables too (DC 16's compaction participants read the call
+    /// history and the notification ledger).
+    case production
+
+    /// The module set.
+    func modules() throws -> SchemaModuleSet {
+        switch self {
+        case .syncAndCrypto: try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])
+        case .production: try AccountComposition.accountModules()
+        }
     }
 }
 

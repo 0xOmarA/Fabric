@@ -82,12 +82,13 @@ struct CallSystemTests {
     /// PN-S17. An invite and its hangup that arrive together after an outage never ring; an invite whose lifetime (60 s)
     /// ended before it arrives (an outage of over two minutes) gives only a missed call; a catch-up invite
     /// without `unsigned.age` (stripped by the proxy, in the first response of a fresh owner) never rings. Under the
-    /// `skewed-age` profile a live invite with a 60 s lifetime, arriving after 15 s without other traffic (so its response's
-    /// window, which bounds the clamped age, is longer than the 10 s plausibility bound of PN 1.9), rings about 50 s with
-    /// ages shifted by +70 s and about 60 s with ages shifted by −300 s, never under 10 s nor over the 120 s cap.
+    /// `skewed-age` profile a live invite with a 60 s lifetime, arriving in a response whose window (which bounds the
+    /// clamped age) is over the 10 s plausibility bound of PN 1.9 (a `WindowJump` makes it so), rings about 50 s with
+    /// ages shifted by +70 s and about 60 s with ages shifted by −300 s, never under 10 s nor over the 120 s cap. The
+    /// proxy runs on a virtual clock, which the jump's `SyncGate` needs.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: EndedCall.allCases)
     func endedOrExpiredCallsNeverRing(call: EndedCall) async throws {
-        try await SystemScenario.with { scenario in
+        try await SystemScenario.with(proxyClock: .virtual) { scenario in
             // Arrange
             let agent = try await scenario.launch(.agent)
             let account = try await scenario.signedIn("ended", through: agent)
@@ -107,8 +108,8 @@ struct CallSystemTests {
 
     /// PN-S18, one scenario per way a ring ends: the second session answers (ring withdrawn, no missed call); the caller
     /// hangs up (missed call); the network drops while it rings (the ring ends at its lifetime, offline); at most one
-    /// `/sync` long poll per 30 s poll period while ringing; an invite while the user's own call is active gives a silent
-    /// `callWaiting` alert; a hangup within 1 s of a re-alert deadline withdraws the ring and nothing re-adds it; the user
+    /// `/sync` long poll per 30 s poll period while ringing; an invite while the user's own call is active (its events
+    /// still on their way to the owner, held at the proxy, when the invite is sent) gives a silent `callWaiting` alert; a hangup within 1 s of a re-alert deadline withdraws the ring and nothing re-adds it; the user
     /// closing the ring banner stops the re-alerts (the row recorded dismissed) and a later hangup still gives a missed
     /// call. Each scenario runs under the plain proxy and under the `skewed-age` profile (C106: ages shifted +70 s and
     /// −300 s, the invite's response window over the 10 s plausibility bound): the outcome and the missed calls are the
@@ -116,7 +117,7 @@ struct CallSystemTests {
     /// lasts the lifetime less its age bounded at 10 s (+70 s) or clamped at zero (−300 s).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: RingEnd.allCases, CallSkew.allCases)
     func ringStopsWhenAnsweredElsewhereCancelledOrExpired(end: RingEnd, skew: CallSkew) async throws {
-        try await SystemScenario.with { scenario in
+        try await SystemScenario.with(proxyClock: .virtual) { scenario in
             // Arrange
             let agent = try await scenario.launch(.agent)
             let account = try await scenario.signedIn("ringend", through: agent)
@@ -240,15 +241,24 @@ struct RingingCall: Sendable {
         return try await center.waitForAdd("the ring of \(callID)") { $0.kind == .ring && $0.text.isEmpty == false }
     }
 
-    /// Sends bob's invite with `lifetime`. Under a skew the owner's clocks first jump past the 10 s plausibility bound
-    /// with a margin, so the window of the response that carries the invite (which clamps its age from above, PN
-    /// 1.3.4) is over the bound and a shifted age is cut to the bound (+70 s) or clamped at zero (−300 s) whatever moment
-    /// the long poll began.
-    func invite(_ callID: String, lifetime: Int) async throws {
-        if skew.ageShift != nil {
-            try await agent.command("advanceClock", ["milliseconds": .number(JSONNumber(HostDurations.milliseconds(CallSkew.windowJump)))])
+    /// Sends bob's invite with `lifetime`; returns the proxy log's length just before it was sent, so a scenario can
+    /// count the `/sync` requests that came after it.
+    ///
+    /// Under a skew the invite is sent inside a `WindowJump`, so the window of the response that carries it is over
+    /// the 10 s plausibility bound and a shifted age is cut to the bound (+70 s) or clamped at zero (−300 s), with
+    /// earlier traffic (the user's own call in the busy case) placed before the jump.
+    @discardableResult
+    func invite(_ callID: String, lifetime: Int) async throws -> Int {
+        guard skew.ageShift != nil else {
+            let mark = try await scenario.logMark()
+            try await bob.send("m.call.invite", CallEvents.invite(callID: callID, lifetime: lifetime), to: room)
+            return mark
         }
+        let jump = try await WindowJump.begin(scenario, account: account, through: agent) { try await bob.sendText("gate-\(callID)", to: room) }
+        let mark = try await scenario.logMark()
         try await bob.send("m.call.invite", CallEvents.invite(callID: callID, lifetime: lifetime), to: room)
+        try await jump.end()
+        return mark
     }
 
     /// Waits until `ring` is removed.
@@ -286,6 +296,75 @@ struct RingingCall: Sendable {
             return nil
         }
         return RingSpan(added: start, removed: end)
+    }
+}
+
+/// A `/sync` response still on its way to the owner when a scenario goes on (PN-S18's busy case: the user's own call,
+/// sent just before bob's invite): the proxy holds the owner's next continuation's answer before its first byte, on
+/// the virtual clock, until `deliver` or `RingingCall.invite`'s sync point lets it through. It makes the race of a
+/// response landing after the skewed clock jump certain instead of a matter of load: an `invite` without its sync
+/// point jumps while the response is held, the response then arrives after the jump and the invite comes in a
+/// fresh poll whose short window, not the 10 s bound, cuts its age.
+struct ResponseOnItsWay: Sendable {
+    /// The ringing call the response belongs to.
+    let call: RingingCall
+    /// The gate holding the continuation the response answers.
+    let gate: SyncGate
+
+    /// Holds the owner's next continuation (at its request, then before its answer's first byte): a first gate
+    /// leaves a long poll waiting at the server that arrived before the first-byte rule, so the rule (applied once)
+    /// takes only the continuation the second gate holds, which comes after that long poll returns the marker.
+    static func prepare(_ call: RingingCall) async throws -> ResponseOnItsWay {
+        let scenario = call.scenario
+        let before = try await SyncGate.close(scenario, account: call.account, through: call.agent) { try await call.bob.sendText("before-hold", to: call.room) }
+        try await scenario.proxy.addRule(SystemSync.continuation, .delay(SyncGate.hold, at: .firstByte), times: 1)
+        try await before.open()
+        let gate = try await SyncGate.close(scenario, account: call.account, through: call.agent) { try await call.bob.sendText("hold", to: call.room) }
+        return ResponseOnItsWay(call: call, gate: gate)
+    }
+
+    /// Forwards the held continuation, so the server answers it with what was sent since `prepare`, and waits until
+    /// that answer is held before its first byte.
+    func answerAndHold() async throws {
+        try await gate.open()
+        try await eventually("the answer is held before its first byte", timeout: .seconds(60), interval: .milliseconds(50)) {
+            !(try await call.scenario.proxy.pending().waitingMilliseconds.isEmpty)
+        }
+    }
+
+    /// Lets through whatever the proxy still holds; nothing when `RingingCall.invite`'s sync point already did.
+    func deliver() async throws {
+        try await call.scenario.proxy.advanceClock(by: SyncGate.hold)
+    }
+}
+
+/// Makes the window of the `/sync` response that carries an invite longer than PN 1.9's 10 s plausibility bound,
+/// deterministically (PN-S17 and PN-S18 under the `skewed-age` profile): the window runs from the receipt of the
+/// response that gave the request its `since` to the response's own receipt and clamps the invite's age from above
+/// (PN 1.3.4), so a shifted age is cut to the bound (+70 s) or clamped at zero (−300 s) only when that window is over
+/// the bound. `begin` closes a `SyncGate` (a marker sent after every earlier message is placed and the owner's next
+/// continuation is held, so the response that gave its `since` was received already) and then jumps the owner's clocks
+/// by `CallSkew.windowJump`; the caller sends the invite and `end` opens the gate, so the invite comes in the held
+/// request's response. No response can land between the jump and the invite: without the gate an idle long poll
+/// returning just before the invite (or earlier traffic still on its way) would start a fresh window, cut the
+/// invite's age to that short window instead of the bound, and the ring would last its whole lifetime. The scenario's
+/// proxy must run on a virtual clock (`SyncGate`).
+struct WindowJump: Sendable {
+    /// The gate holding the continuation the invite's response answers.
+    let gate: SyncGate
+
+    /// Closes the gate with the marker `flush` sends, then jumps `host`'s clocks past the bound.
+    static func begin(
+        _ scenario: SystemScenario, account: SystemAccount, through host: SystemHost, flush: @Sendable () async throws -> EventId
+    ) async throws -> WindowJump {
+        let gate = try await SyncGate.close(scenario, account: account, through: host, flush: flush)
+        try await host.command("advanceClock", ["milliseconds": .number(JSONNumber(HostDurations.milliseconds(CallSkew.windowJump)))])
+        return WindowJump(gate: gate)
+    }
+
+    /// Lets the held continuation through, so its response carries what was sent since `begin`.
+    func end() async throws {
+        try await gate.open()
     }
 }
 
@@ -327,7 +406,8 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
     case networkDropped
     /// The long poll keeps its period while ringing.
     case pollPeriodWhileRinging
-    /// The user's own call is active when an invite arrives.
+    /// The user's own call is active when an invite arrives; the response carrying the own call is still on its way
+    /// when the invite is sent (`ResponseOnItsWay`).
     case busy
     /// The caller hangs up just before a re-alert deadline.
     case hangupAtRealert
@@ -394,8 +474,8 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count, ringAddsAfterWithdrawal: try call.addsAfterWithdrawal(of: ring),
                 extraExpectation: true, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
         case .pollPeriodWhileRinging:
-            let mark = try await call.scenario.logMark()
-            let ring = try await call.ring("s18-poll", lifetime: 60_000)
+            let mark = try await call.invite("s18-poll", lifetime: 60_000)
+            let ring = try await center.waitForAdd("the ring of s18-poll") { $0.kind == .ring && $0.text.isEmpty == false }
             try await call.waitWithdrawn(ring, timeout: .seconds(90))
             try await center.waitForAdd("the missed call") { $0.kind == .missedCall }
             let syncs = try await call.scenario.syncLog(since: mark)
@@ -406,9 +486,12 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
         case .busy:
             let carol = try await call.scenario.peer("carol")
             let ownRoom = try await call.scenario.sharedRoom(call.account, with: carol, encryption: .plain)
+            let ownCall = try await ResponseOnItsWay.prepare(call)
             try await call.scenario.sendDirect("m.call.invite", CallEvents.invite(callID: "s18-own", lifetime: 120_000, partyID: "own-party"), to: ownRoom, as: call.account.user)
             try await carol.send("m.call.answer", CallEvents.answer(callID: "s18-own", partyID: "carol-party"), to: ownRoom)
+            try await ownCall.answerAndHold()
             try await call.invite("s18-busy", lifetime: 30_000)
+            try await ownCall.deliver()
             let waiting = try await center.waitForAdd("the call-waiting alert") { $0.request.category == .callWaiting }
             try await call.waitWithdrawn(waiting, timeout: .seconds(60))
             let waitingAdds = try center.adds().filter { $0.request.identifier == waiting.request.identifier }.count
@@ -461,8 +544,8 @@ enum CallSkew: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// How old PN-S16's invite is, in real time, when its batch is let through: over the 10 s bound, so its real age
     /// alone is cut to the bound.
     static let agedInviteAge = Duration.seconds(12)
-    /// How far PN-S18 jumps the owner's clocks before a skewed invite, so the window of the response carrying it is
-    /// over the 10 s bound.
+    /// How far a `WindowJump` (PN-S17, PN-S18) jumps the owner's clocks before a skewed invite, so the window of the
+    /// response carrying it is over the 10 s bound.
     static let windowJump = Duration.seconds(15)
 
     /// The name in test results.
@@ -588,8 +671,9 @@ enum EndedCall: String, Sendable, CaseIterable, CustomTestStringConvertible {
         case .skewedSlow, .skewedFast:
             let skew: CallSkew = self == .skewedSlow ? .slow : .fast
             try await skew.apply(to: scenario)
-            try await Task.sleep(for: .seconds(15))
+            let jump = try await WindowJump.begin(scenario, account: account, through: agent) { try await bob.sendText("gate-s17", to: room) }
             try await bob.send("m.call.invite", CallEvents.invite(callID: "s17-\(rawValue)", lifetime: 60_000), to: room)
+            try await jump.end()
             let ring = try await center.waitForAdd("the ring") { $0.kind == .ring }
             try await eventually("the ring ends", timeout: .seconds(130), interval: .milliseconds(200)) {
                 try !center.state().isDelivered(ring.request.identifier)

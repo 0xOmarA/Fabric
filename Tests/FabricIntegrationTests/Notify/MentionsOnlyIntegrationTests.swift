@@ -41,7 +41,7 @@ struct MentionsOnlyIntegrationTests {
     /// `NotificationSettingsEditor`); Bob and Carol send the five messages into an encrypted room and its plaintext
     /// twin. The ledger notifies for the mention, the keyword and the moderator's `@room` only, and every decision
     /// equals tuwunel's on the twin.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
     func mentionsOnlyEncryptedRoomMatchesTuwunelOnThePlaintextTwin() async throws {
         try await LedgerEngine.with(suite: "w72-mentions-only") { fixture in
             // Arrange

@@ -19,7 +19,7 @@ struct MembershipActionTests {
     /// another room `leave` applies Alice's `left` membership and tuwunel's member event states `leave`, then
     /// `forget` succeeds, tuwunel stops listing the room in a sync that includes left rooms, and the room waits for
     /// the compaction job's deletion.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func leavingBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with(suite: "w71-leave-forget") { fixture in
             // Arrange
@@ -76,7 +76,7 @@ struct MembershipActionTests {
     /// showing Bob banned, or after the observation deadline by the member event read back), sync stores Bob's
     /// `ban`, and tuwunel's member event states it; the unban that follows leaves both `leave`.
     @Test(
-        .reservedServerSlots(1), .timeLimit(.minutes(5)),
+        .engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)),
         .disabled(
             if: HarnessEnvironment.current.profileSweep.runs(.lazyEverywhere),
             "its oracle is Bob's stored member event, which a lazy server leaves out of `state_after` while Bob sends nothing"))
@@ -125,7 +125,7 @@ struct MembershipActionTests {
     /// shows Alice's own membership `knocked` as soon as the server answered, and the intent is confirmed by that
     /// stored membership, never by the observation deadline's read-back of the member event (Alice's user is not
     /// interned in a store that never synced the room); Bob sees her `knock`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func knockOnAKnockRoomIsAppliedAndConfirmed() async throws {
         try await EngineFixture.with(suite: "w71-knock") { fixture in
             // Arrange
@@ -158,7 +158,7 @@ struct MembershipActionTests {
 
     /// The same knock refused with `M_FORBIDDEN` by a scripted server: the member event read back does not state
     /// `knock`, so the refusal stands, the intent fails, and the store never shows Alice knocked.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func knockRefusedWithForbiddenFailsAndRecordsNothing() async throws {
         try await EngineFixture.with(suite: "w71-knock-refused") { fixture in
             // Arrange

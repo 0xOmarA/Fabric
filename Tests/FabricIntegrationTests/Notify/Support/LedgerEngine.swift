@@ -19,16 +19,16 @@ import Foundation
 /// `NotificationLedger` reading EI's decrypted payloads, so the ledger decides on the clear events the engine
 /// decrypts (PN 1.6, C4).
 enum LedgerEngine {
-    /// Runs `body` against a fresh server and a store with the ledger's modules.
+    /// Runs `body` against a fresh server and a store with the ledger's modules; like `EngineFixture.with`, the test
+    /// must hold the engine gate (its `engineGate` trait) or the scenario fails at once with `EngineGateFailure`.
     static func with(suite: String, body: @Sendable (EngineFixture) async throws -> Void) async throws {
-        try await EngineTestGate.shared.run(.shared) {
-            try await NetFixture.with(variant: InstanceVariant(suite: suite), proxyClock: .real, spill: try SpillHandling.memoryOnly.location()) { net in
-                let store = StoreLocation(root: FabricPaths(root: try SpillHandling.memoryOnly.root()), account: net.account)
-                let modules = try SchemaModuleSet.accountStore(
-                    AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self, VoIPModule.self, NotifyModule.self])
-                _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
-                try await body(EngineFixture(net: net, store: store, modules: modules, keys: TestSealingKey()))
-            }
+        try EngineTestGate.require(.shared)
+        try await NetFixture.with(variant: InstanceVariant(suite: suite), proxyClock: .real, spill: try SpillHandling.memoryOnly.location()) { net in
+            let store = StoreLocation(root: FabricPaths(root: try SpillHandling.memoryOnly.root()), account: net.account)
+            let modules = try SchemaModuleSet.accountStore(
+                AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self, VoIPModule.self, NotifyModule.self])
+            _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+            try await body(EngineFixture(net: net, store: store, modules: modules, keys: TestSealingKey()))
         }
     }
 

@@ -22,7 +22,9 @@ import Testing
 ///
 /// The count is how many servers the test runs at once; a server started beyond it fails with
 /// `HarnessFailure.reservationExhausted`. The cases of a parameterized test share one reservation, so such a
-/// test runs its cases `.serialized`.
+/// test runs its cases `.serialized`. A scenario fixture of a timed test that lacks the trait fails at once
+/// with `ServerSlotFailure.unreservedTimedTest` (`requireReservationWhenTimed()`) instead of waiting for a slot
+/// inside the limit.
 struct ReservedServerSlots: TestTrait, SuiteTrait, TestScoping {
     /// How many servers the test runs at once.
     let count: Int
@@ -50,6 +52,28 @@ struct ReservedServerSlots: TestTrait, SuiteTrait, TestScoping {
         let reservation = try await HarnessPool.shared.reserve(count)
         try await reservation.run { try await function() }
     }
+}
+
+extension ReservedServerSlots {
+    /// Fails at once when the running test has a time limit (its own or its suite's) but no reservation, so a
+    /// scenario fixture never waits for other tests' servers inside that limit; an untimed test, or one that holds
+    /// its reservation, passes.
+    ///
+    /// The harness cannot ask Swift Testing (lint L1 keeps `Testing` out of test-support targets), so the scenario
+    /// fixtures every timed server test goes through call this before they start their server.
+    static func requireReservationWhenTimed() throws(ServerSlotFailure) {
+        guard let test = Test.current, test.timeLimit != nil, SlotReservation.current == nil else {
+            return
+        }
+        throw .unreservedTimedTest(name: test.name)
+    }
+}
+
+/// Why a scenario refused to start a server.
+enum ServerSlotFailure: Error, Equatable {
+    /// The named test has a time limit but no `reservedServerSlots` trait: its server would wait for a pool slot
+    /// inside that limit.
+    case unreservedTimedTest(name: String)
 }
 
 extension Trait where Self == ReservedServerSlots {

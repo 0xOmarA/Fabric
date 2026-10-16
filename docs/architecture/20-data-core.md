@@ -667,6 +667,17 @@ CREATE TABLE direct_entry (              -- decoded m.direct, one row per (user,
   PRIMARY KEY (user_key, room_key)
 ) STRICT, WITHOUT ROWID;
 
+CREATE TABLE direct_held (               -- a guest's accepted direct invites, kept until the upgrade writes them to m.direct (9.5, 9.10)
+  room_nid      INTEGER PRIMARY KEY,
+  inviter_nid   INTEGER NOT NULL,
+  held_commit   INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE carried_from (              -- retired guest stores whose held state sync.carryHeld applied (9.10)
+  account_key   TEXT    PRIMARY KEY,     -- AccountKey of a retired store of the user whose registry access is guest
+  carried_commit INTEGER NOT NULL
+) STRICT;
+
 CREATE TABLE outgoing (                  -- local echo and send state of room-scoped intents (12)
   txn_id          TEXT    PRIMARY KEY,    -- TransactionId: identity for life
   intent_id       BLOB    NOT NULL,
@@ -776,7 +787,7 @@ CREATE TABLE room_health (
 CREATE TABLE compaction_state (          -- the compaction job's record and the user's storage settings (16); absent: defaults
   id                 INTEGER PRIMARY KEY CHECK (id = 1),
   last_run_commit    INTEGER NOT NULL,    -- commit at which the last run finished
-  over_budget_bytes  INTEGER,             -- present iff that run ended over budget: StorageHealth.overBudget(reached:)
+  over_budget_bytes  INTEGER,             -- present iff that run ended over budget: BudgetStanding.overBudget(reached:commit:)
   over_budget_commit INTEGER,             -- present iff over_budget_bytes
   checkpoint         INTEGER NOT NULL,    -- CheckpointStanding: 1 current, 2 deferred (checkpointDeferred)
   budget_bytes       INTEGER NOT NULL,    -- default 4 GB
@@ -1022,7 +1033,7 @@ Account-scope changes:
 |--------|---------------------|------------------|
 | Push rules (`pushRules` at `.account`) | UnreadCounts | No recount in the delivering transaction: every room with `unread > 0` gets `certainty |= rulesChanged` and a `recount` job mark (`anyOwner`, chunks under 50 ms, rooms with notifications first). Events evaluated after the change already use the new rules (backbone 2.2 step 4); only older unread events wait for the job (attack R1-P6). |
 | `m.ignored_user_list` | RoomSummary, RoomListOrder, UnreadCounts | `ignored_user` diff gives the changed users; their invite rooms, their DM rooms and the joined rooms they are joined to are marked `accountData` (RoomListOrder rewrites an invite's entry, hiding or showing it; rooms are re-summarised; open timelines read again); timelines and reaction counts filter ignored senders at read time, so no event, relation or aggregate rows change; an unignored user's joined rooms get `sync.refreshRoomState` (9.9). |
-| `m.direct` | RoomSummary (`directness`) | `direct_entry` diff gives the rooms whose directness changed. |
+| `m.direct` | RoomSummary (`directness`) | `direct_entry` diff gives the rooms whose directness changed; a write to a guest's `direct_held` marks its room the same way (9.10). |
 | `m.invite_permission_config` | RoomListOrder, NotificationLedger (PN) | Only a change between blocking and not blocking marks `accountData` at the rooms with a `room_invite` row (a scan of `room_invite`, one row per pending invite or knock); the ledger reads the `.account` mark (PN 1.7.8). |
 | Global account data used by the list (`m.tag` is per room) | none | |
 
@@ -1172,6 +1183,7 @@ package enum JobOutcome: Sendable, Equatable {
 | `gapPrefetch` (7.4, rooms with unread activity) | `appOnly` | 2 | `job_mark` | marks; stops per room once 1,000 counted events lie after the gap or the gap closes, and skips gaps with an open `sync.notificationGapFill` (attack R1-P4) |
 | `compaction` (16) | `anyOwner` | 5 | `job_mark` of forgotten rooms; everything else scans | every 20,000 commits, when the store exceeds its budget and has grown by at least 5% since the last compaction that could not bring it under budget (16, attack R2-PERFORMANCE-07), or when a forgotten room waits; never on a timer (backbone 9.1 agent idle rule) |
 | `projectionAudit` (4.1) | `appOnly`, app idle 5 minutes | 6 | cursor | one room per hour while the app runs |
+| `carryHeld` (9.10; member owners only) | `appOnly` | 3 | `carried_from` (a retired guest store of the user without a row) | once the first skeleton has committed |
 | data migrations (2.6) | `anyOwner`, chunks under 50 ms with the agent's memory caps | 1 | `migration_job` | marks; each job declares its `DataJobReadiness` (2.6) |
 
 Priority across all writes: sync segment transaction, then command import,
@@ -1492,6 +1504,7 @@ Rules:
 
 | Rule | Mechanism | Failure mode |
 |------|-----------|--------------|
+| Presence like the stream | A chunk sends the `set_presence` of the role's stream request (6.3 step 2), read from `presence_outbox` in the chunk's own snapshot: in the app, the user's choice (`online` until they choose). tuwunel sets the requesting device's presence from every `/sync` (F-PN9), so a chunk sending anything else would overwrite the choice until the next poll (CR-W6-12). | presence flaps to offline during bootstrap |
 | Only `since` acknowledges | Chunk requests carry no `since`; their `next_batch` is discarded; their to-device, device-list and global account-data sections are ignored (D1). The live stream alone advances the position. | C19, C55 |
 | Stream wins per key | A chunk records the store `commit_seq` when its request was issued (`issuedAt`). At apply, a state key whose `room_state.written_commit > issuedAt` and `source = streamDelta` keeps its value: the stream's value is at least as new, and any later change reaches the stream anyway. Other keys take the snapshot value; non-member keys absent from a complete snapshot are deleted (they no longer exist at the snapshot's time and the stream has not written them since). | C85, C49 |
 | Timeline by overlap only | Chunk timeline events are merged only if they overlap events already in the room's main sequence (7.3 closure by overlap); otherwise they are dropped: events after T0 arrive through the stream and events before the skeleton's latest event are reachable by pagination from the gap the skeleton recorded. | C21, C45 |
@@ -1582,7 +1595,7 @@ Nothing is deleted. The next request is `skeleton(.afterContinuityLoss)`
 (6.2, with receipts), whose `SyncPositionDigest` is derived from the new
 `continuity_epoch` (backbone 2.3), so its catch-up episode is new even if an
 older skeleton's episode was never closed (attack R3-INTEGRITY-07): rooms absent from it are reconciled to `left` after
-`GET /joined_rooms` confirms (M3), the room list stays visible throughout (R6),
+`GET /joined_rooms` confirms (M3; a guest reads each absent room's own member state instead, 9.10), the room list stays visible throughout (R6),
 and a room whose skeleton event is new gains a gap at its live end; a room
 whose skeleton event is already stored merges by overlap and gains no gap. The
 skeleton's new latest events are after the rooms' notification horizons, so
@@ -2201,7 +2214,7 @@ rebuild rewrite the rows under the current home even when the counts are equal
 | Thread order | `thread_item(root_nid, order_key, kind, event_nid, gap_id)` and `thread_gap(gap_id, root_nid, from_token, to_token, fill, attempts)`, a per-thread persisted order with the same `OrderKey`, merge algorithm (7.3) and gap model. |
 | Live appends | A reply in a sync batch is appended to its thread's end when the thread's `continuous_through` equals the room's last gap-free position (`thread_state(root_nid, continuous_through, room_gap_seq)` against `room_meta.live_gap_seq`); otherwise a thread gap is inserted first with `to = continuous_through` and `from` = the current batch's `next_batch`. |
 | Existence | A thread exists when one reply is known (a valid reply row stored under the root's home, 8.2); `thread_summary` is maintained without the root. A missing, undecryptable or invisible root renders as a placeholder that can be fetched by ID (C89): the thread list reads each root as a reply's quote is read (8.6), shows a missing one as `ReferencedEvent.missing` and asks the account's loader for it (8.8, CR-W10-7). |
-| Filling | `GET /rooms/{roomId}/relations/{root}/m.thread?dir=b&from=..&to=..&limit=50` (sync tokens are valid `from`/`to` for `/relations`, relations.yaml), driven by an open thread view's `PaginationDemand.threadGap` (7.4): `from` is the gap's newer side, `to` its older side when known. The page's replies not yet in the thread are placed oldest first right before the gap's newer side; the gap closes when the page reaches a reply placed on its older side or names no `next_batch`, otherwise `next_batch` becomes its newer side; a page that places nothing and repeats the newer side is no progress. The commit checks the gap still has the tokens the request used. |
+| Filling | `GET /rooms/{roomId}/relations/{root}/m.thread?dir=b&from=..&to=..&limit=50` (sync tokens are valid `from`/`to` for `/relations`, relations.yaml), driven by an open thread view's `PaginationDemand.threadGap` (7.4): `from` is the gap's newer side, `to` its older side when known. The page's replies not yet in the thread are placed oldest first right before the gap's newer side; the gap closes when the page reaches a reply placed on its older side or names no `next_batch`, otherwise `next_batch` becomes its newer side; a page that places nothing and repeats the newer side is no progress. The commit checks the gap still has the tokens the request used. A guest fills a thread gap through `/messages` instead (9.10). |
 | Thread list | `GET /rooms/{roomId}/threads` results (`include=all`, paged by `next_batch`) are stored as events (roots, unplaced) and `thread_summary` rows from the reply bundled in each root; list order is `thread_summary.activity_commit` (latest reply's commit), never timestamps (relations mode 7). The lease's `ThreadLoader` is built by `AccountRuntime.threadLoader(sender:time:)`, decrypting through the lease's own decryption service, and kept with `leaseScoped`; the threads panel's `ThreadListModel` asks it through `ThreadHistoryRequesting` (the app's `LeaseThreads`) when it opens, page after page until it fetched its 100 rows or the server has no further page; while another process owns the account the request answers `notOwned` and the panel shows the store's threads (CR-W5-8). Tested against tuwunel by `threadsListBehavesAgainstTuwunel` [T N P]. |
 | Main timeline | Rows in thread(root) are not shown in `main` windows; the root shows its summary. An undecryptable root affects only its own row. |
 
@@ -2438,7 +2451,7 @@ is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 | Element | Rule |
 |---------|------|
 | Parsing `m.direct` | Per entry into `direct_entry`, keeping invalid keys and values verbatim (C22, M5). |
-| Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. Accepting such an invite keeps it direct: the transition into `joined` (the join intent's recording, or the stream's join when it comes first or another client accepted) queues `sharedDocumentEdit(m.direct, add(inviter, room))`, read before the join deletes the invite (`AcceptedDirectInvites`, CR-W7-13; spec "Direct Messaging": the invitee's client records the room too). |
+| Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. Accepting such an invite keeps it direct: the transition into `joined` (the join intent's recording, or the stream's join when it comes first or another client accepted) queues `sharedDocumentEdit(m.direct, add(inviter, room))`, read before the join deletes the invite (`AcceptedDirectInvites`, CR-W7-13; spec "Direct Messaging": the invitee's client records the room too). A guest may not write `m.direct`, so it records a held acceptance (`direct_held`) instead, which counts as an entry until the upgrade publishes it (9.10). |
 | `openDM(user)` | One function: find a joined or invited room flagged direct whose other members (joined or invited) are exactly `user`, preferring the most recently active (`DirectRooms.existing(with:account:presence:in:)`: `.joinedOrInvited` opens a chat, `.joined` finds one to send into, CR-W7-9). A room whose member list is partial (6.7) and whose stored members name nobody besides `user` also qualifies when the server's summary names `user` as its one hero and counts two joined and invited members, since a lazy-loading server sends no member event of a user who sent nothing in the batch (BB CR-W13-3); else intent `sync.openDM`: `createRoom` with `is_direct: true`, `invite: [user]`, `preset: trusted_private_chat`, `initial_state: [m.room.encryption]` and the idempotency key (backbone 4.5), then a `sharedDocumentEdit(m.direct, add(user, room))` with a `mustAttemptFirst` dependency on the creation. Neither creation applies the own join locally: the settle step queues the `m.direct` edit and then waits as an observation until sync places the join, and the handle resolves only then (CR-W7-7). |
 | Drafts before the room exists | Kept in `ui.sqlite` keyed by `DraftTarget.user(UserId)` and moved to `.room(RoomId)` when the creation is observed (M6). |
 | First message | A send queued into the pending DM depends (`mustSucceedFirst`) on the creation intent and then waits for the prerequisites of 12.4 (own join observed, encryption observed, invitee member and device list known), so it is never encrypted for only the sender (C35, C50). |
@@ -2497,6 +2510,78 @@ predecessor is read (rooms M8, unread U11).
 | Mutual rooms | `GET /mutual_rooms` paged read, merged with local `room_member` knowledge. |
 | Third-party invites | `POST /rooms/{roomId}/invite` with `id_server`/`medium`: membership intent; `m.room.third_party_invite` state parsed (third_party_invites.md). |
 | Third-party networks | `/thirdparty/*` reads for the directory. |
+
+### 9.10 Guest accounts (DC side)
+
+A guest account (EI 1.36, owner decision 13) runs DC's whole pipeline: sync,
+state, timeline, pagination, previews, the send pipeline, counts and the
+ledger's inputs. Only the operations `guest_access.md` lists may carry its
+token (EI S12), and FabricNet refuses every other one before sending (ES
+1.3.7), so the guest profile composes DC's work so that nothing automatic ever
+reaches that refusal. Every DC kind and command handler stays registered (EI
+1.34); the profile picks variants at construction (`AccessProfile`, PN 1.3.7),
+never by a check inside a running step.
+
+| DC work | Member | Guest |
+|---------|--------|-------|
+| Filters (6.2) | inline, never uploaded | the same: `/user/{userId}/filter` is not listed |
+| Rooms absent from a skeleton after a continuity loss (6.8) | reconciled to `left` after `GET /joined_rooms` confirms | each absent room's own member state is read (`GET /rooms/{roomId}/state/m.room.member/{userId}`, listed): `left` when the event's membership is not `join`, or when the server answers 403 or 404 (the guest is not in the room); a transient failure leaves the room joined, as a failed `/joined_rooms` read does for a member, and the next continuity loss or the room's own next deltas settle it |
+| Join (12.1 `sync.membership`), the notification's Accept included | `POST /join/{roomIdOrAlias}` with `via` | `POST /rooms/{roomId}/join` (only that form is listed), which cannot carry `via` servers (EI S12); an alias is resolved first (`GET /directory/room/{roomAlias}`, which needs no token), and the servers it returns are dropped. So a guest joins a room on another server only when its own server can reach the room without help: it is already in it, the guest holds an invite, or the room ID names a server (room versions before 12); on tuwunel only the first, because it checks a guest's join against its own copy of the room's state (EI T6). The intent ends `rejected` as for a member. The code alone cannot say why (tuwunel answers `M_FORBIDDEN`, not `M_GUEST_ACCESS_FORBIDDEN`, and refuses a room its server is not yet in the same way, EI T6), so ES words a guest's failure from the code and from what the account knows of the room's guest access when the failure is shown: `can_join`; another value, or known state without the event; or unknown (ES 1.4.7). An invite's stripped state rarely carries `m.room.guest_access` (the spec's recommended list leaves it out), so accepting an invite usually joins while the guest access is unknown. The spec says the server MUST refuse the join without `can_join` even then, so a 403 leaves the invite row in place and the user can still decline it |
+| Leave | `POST /rooms/{roomId}/leave` | the same |
+| Own membership ended by the server (9.1) | as 9.1 | as 9.1: a `leave` this device did not request (no own leave intent for the room) moves the room to `left`. ES words such a leave as the room no longer allowing guests only when its sender is the guest itself and the room's current `m.room.guest_access` is not `can_join` (ES 1.4.7): the module says the server MUST set the guests' membership to `leave` when the event stops allowing them, and a server does that in the guest's name (tuwunel's `users force-leave-room` and Synapse's guest kick both send it with the guest as sender). A leave another user sent is a removal, whatever the guest access, and keeps a member's removal line ("<name> removed you", with its reason). DC never sends a leave of its own on a guest-access change: the duty is the server's, and tuwunel, which leaves the guest joined (EI T6), keeps the room joined in Fabric too |
+| Invite, kick, ban, unban (12.1 `sync.membership`) | `POST /rooms/{roomId}/invite`, `/kick`, `/ban`, `/unban` | `MembershipKind`'s guest variant sends `PUT /rooms/{roomId}/state/m.room.member/{userId}` (the listed state write, EI S12) with the target's new membership (`invite`, `leave` for a removal or an unban, `ban`) and the reason, as the room's power levels allow; the read-back and the echo are the member event's, as for a member. An invite has no `e2ee.shareHistory` dependency (a bundle needs an upload, EI 1.36). A server whose state write skips the federation invite delivers an invite to another server's user only when that server is in the room (EI T6); ES shows a guest who invites someone on another server a hint, not an error (ES 1.4.7) |
+| Knock, forget, create room, open DM, room admin (aliases, directory visibility, upgrade), report | intents | not offered (ES 1.4.7); a command that arrives anyway ends `rejected(M_GUEST_ACCESS_FORBIDDEN)` at its request |
+| Joining a tombstone's successor (`SuccessorJoinCommands`: `sync.membership` join with `sync.migrateRoomSettings`) | the join with the tombstone sender's server as `via`, then `MigrateRoomSettingsKind.copy` queues `sharedDocumentEdit` for tags, push rules and `m.direct` | offered as any guest join (a room upgrade copies `m.room.guest_access`): the join goes by room ID without `via` and fails worded as any guest join. A room upgrade also copies the join rule and invites no one (tuwunel's gives memberships only to its creator and sender, EI T6), so the successor of an invite-only room, a direct chat among them, admits the guest only once a member invites it there, as Element's upgrade of a private room offers to; "Join the new room" then joins with that invite and runs the migration below. The migration's guest variant composes no shared-document edit (a guest has no tags or push rules of its own, and its direct chats are held) and, in its transaction, copies every `direct_held` row of the predecessor to the successor with the same inviter, so the successor reads as direct and the upgrade publishes both rooms |
+| Redaction (`sync.redact`) | `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` | `PUT /rooms/{roomId}/send/m.room.redaction/{txnId}` with `redacts` in the content, on servers that advertise v1.18 or later (EI S13); not offered on older servers |
+| Room events (`sync.sendRoomEvent`): text, reactions, edits, replies, polls, location, stickers from packs, call signalling | as 12 | the same kind; attachments and new pictures are not offered (upload is not listed, so a media step would end refused at its request), and the import records no `m.recent_emoji` edit |
+| State (`sync.setState`, shared documents of kind `.state`) | as 12, 13 | the same, limited only by power levels; removing the room photo is an `m.room.avatar` write without `url` and needs no upload |
+| Account data, room tags, push rules (`sync.sharedDocumentEdit` of every other key) | as 13 | not offered |
+| Own receipts, the fully-read marker, the marked-unread flag (11.5) | import moves the outbox and the echo, and ensures `sync.publishMarker` | `MarkerImport` with publication `heldLocally`: the outbox and the echo move exactly as for a member, so counts drop, the ledger withdraws and the positions survive relaunch, but no publishing intent is created. A guest has exactly one device and nothing else can write its markers, so the held values stay coherent |
+| Typing and explicit presence (12.1) | outboxes and intents | not offered; a guest's composer submits no typing; `set_presence` on `/sync` stays (sync is listed) |
+| Accepting a direct invite (9.5) | queues `sharedDocumentEdit(m.direct, add(inviter, room))` | records `direct_held(room_nid, inviter)` in the transaction that reads the invite; directness also counts a held acceptance, so the chat stays direct after its invite row is gone |
+| Thread gaps (8.5) | `GET /relations/{root}/m.thread` | `/relations` and `/threads` are not listed, so `ThreadLoader`'s guest variant fills a thread gap in two steps, each page committed with the same token check as a `/relations` page. First, with no request: let O be the thread item on the gap's older side (the root when the gap is the thread's oldest item) and N the reply on its newer side. When both are placed in `main` and no gap item of `main` lies between them, `main` already holds every event of the span, so every stored reply of this thread placed in `main` between O and N and missing from `thread_item` is placed in the gap in `main`'s order, and the gap closes. This is the case where the room's own pagination already filled the span. Otherwise it asks `GET /rooms/{roomId}/messages?dir=b&from=<newer side>&to=<older side when known>&limit=100` with an inline filter that only lazy-loads members. Of each page it keeps the events that relate to this root by `m.thread` (`m.relates_to` is readable on encrypted events too): they are stored unplaced and placed exactly as a `/relations` page's replies are (`ThreadPlacement`), and decrypted through `FetchedEventSettlement`. The rest of the page is dropped, because `main` fetches its own events through its own gaps, and a page merged into `main` would need a merge site that a thread gap does not have (7.3). The gap closes when the page reaches a reply placed on its older side, or has no `end` (with `to` set the span is done; without it the room's start was reached). Otherwise `end` becomes its newer side. A page with no reply of the thread but a new `end` is progress, and a page whose `end` repeats the newer side is no progress, as for `/relations`. Bound: one demand sends at most the 10 requests of 7.4, so it reads at most 1,000 room events; a gap that survives the budget stays visible in the thread view, and the next demand on it continues from its moved newer side. The thread list shows the threads the store holds |
+| Previews, peeking, the directory list, room summaries, profiles (9.9) | reads | the same: `roomInitialSync`, `peekEvents`, `/messages` and room state are listed and go with the token; `GET /publicRooms`, `room_summary` and profile reads go without it (ES 1.3.7). A server may refuse a token-less read (`M_MISSING_TOKEN`, 401 or 403): the read ends with that typed failure and no session damage, a summary falls back to the listed `GET /rooms/{roomId}/state` (which a world-readable room answers), and ES words the rest (ES 1.4.7). A default tuwunel refuses the token-less `GET /publicRooms` (EI T6), so a guest there has no directory list and joins by link, alias or preview |
+| Jump to date, server search, user directory, mutual rooms, third-party lookups, space hierarchy, filtered directory search | reads | not offered |
+| Server facts (ES 1.2.5) | versions, capabilities, media config, auth metadata | versions and auth metadata only (`/capabilities` and `/media/config` are not listed) |
+
+Upgrade (EI 1.36 step 6). The member owner's first DC transaction after the
+access change ensures `sync.publishMarker` for every `receipt_outbox` row
+whose `desired_key` is ahead of its `sent_key` and for every room whose stored
+`m.marked_unread` is true (a guest's server holds no such document), queues
+`sharedDocumentEdit(m.direct, add(inviter, room))` for every `direct_held` row
+and deletes those rows. Each publication goes through the normal kind, so the
+newest value per key is sent once.
+
+Upgrade onto another device (EI 1.36 step 3, `upgradedOnNewDevice`), or a
+member sign-in of the guest's user (EI 1.9). The guest's store retires
+`replacedAtUpgrade` in the compare-and-set that makes the new store's row
+`active` (EI 1.8), so the account continues in a new store whose owners start
+only after the guest store is retired, and the publication above cannot run
+where the values are held. `sync.carryHeld` (a deferred job,
+`DrainPolicy.appOnly`, registered in member owners beside
+`e2ee.salvageRetired`) does it from the new store: it runs once the new
+store's first skeleton has committed and opens read-only each retired store of
+the user whose registry access is `guest`, whatever its retirement reason:
+only a guest store holds such values, and a guest that its custody check
+retired before its new device was finished, or that the upgrade's continuity
+check retired, held them too. It reads them the way `e2ee.salvageRetired`
+does (`RetiredStores`, the custody check's published key, `query_only`
+connections, EI 1.11): a source whose key the Keychain cannot give now is
+tried again later, and one that can never be read is recorded like a finished
+one. It reads by room ID the held receipts and fully-read marker
+(`receipt_outbox` rows ahead of `sent_key`), the rooms flagged marked-unread
+and the `direct_held` rows. In one fenced transaction it applies them to the
+rooms the new store holds as joined, exactly as the member's own commands
+would: `MarkerImport` with publication (never backwards, so a position the
+new device already moved past is kept), the marked-unread flag, and
+`sharedDocumentEdit(m.direct, add(inviter, room))`, and records the retired
+store's key in `carried_from`, so a kill repeats the job and a finished one
+never runs again. A room the new store does not hold as joined is skipped. As
+with salvage's `done` (EI 1.11), the job records a store in `carried_from`
+only once that store's previous owner can no longer commit to it: a yielding
+guest owner may still finish work in flight (PN 1.3.3), so until then what it
+read is not final, and the job reads the store again (PLAN W12.4, build note
+d).
 
 ---
 
@@ -2780,7 +2865,7 @@ trace, since the receipt's intent holds the command's ID.
 
 | Step | Detail |
 |------|--------|
-| Import | Upsert `receipt_outbox` only if the new key is greater than `desired_key` (never backwards); apply a local echo (an own `receipt` row) in the same transaction, so counts drop immediately; ensure one pending intent `sync.publishMarker` with idempotency key `(room, kind, thread)`. |
+| Import | Upsert `receipt_outbox` only if the new key is greater than `desired_key` (never backwards); apply a local echo (an own `receipt` row) in the same transaction, so counts drop immediately; ensure one pending intent `sync.publishMarker` with idempotency key `(room, kind, thread)`. A guest's import (publication `heldLocally`, 9.10) does everything but the intent; the upgrade publishes what is held. |
 | Prepare (local) | Freeze the request for the current `desired_key` into the payload. |
 | Send (remote) | `POST /rooms/{roomId}/receipt/{type}/{eventId}` with `thread_id`, or `POST /rooms/{roomId}/read_markers` for `m.fully_read` (and `m.read` together when both are pending). Value-idempotent. |
 | Record | Set `sent_key`; if `desired_key > sent_key` (a newer read arrived meanwhile) return `.next(prepare)`, else `succeeded`. |
@@ -2802,21 +2887,21 @@ send never delays a receipt. The agent never originates receipts on its own
 | send media | `sync.sendRoomEvent` with media steps | same | `userVisible` | same |
 | react, edit | `sync.sendRoomEvent` (relation) | same | `userVisible` | same |
 | (internal) record the emoji a send used (`recent_emoji.md`) | `sync.sharedDocumentEdit` `m.recent_emoji` `used(emoji)`, queued by `sync.sendRoomEvent`'s command import in the same transaction: a reaction's key when it is one emoji, each distinct emoji of a text, emote or notice body in order of first appearance (at most 10), none for an edit; source `internalWork` | `.serial(.sharedDocument(key))` | `userVisible` | as the edit row below |
-| redact | `sync.redact` | same | `userVisible` | `response` |
+| redact | `sync.redact` (a guest's goes through `PUT /send` as `m.room.redaction`, 9.10) | same | `userVisible` | `response` |
 | retry, cancel send | engine operations on the intent | | | |
 | set state (name, topic, avatar, join rules, history visibility, guest access, enable encryption; pinned events, power levels and server ACLs are shared documents, 13) | `sync.setState` | same | `userVisible` | `observation(10 s)`, then `readBack` (`GET /state/...`) |
-| join, leave, invite, kick, ban, unban, knock, forget | `sync.membership` | same | `userVisible` | `observation(30 s)`, then `readBack` (`GET /state/m.room.member/{user}`) |
+| join, leave, invite, kick, ban, unban, knock, forget (a guest's invite, kick, ban and unban go through `PUT /state/m.room.member/{user}`, 9.10) | `sync.membership` | same | `userVisible` | `observation(30 s)`, then `readBack` (`GET /state/m.room.member/{user}`) |
 | create room | `sync.createRoom` | `.independent` | `userVisible` | `response`, then a settle step that observes the own join placed by sync (CR-W7-7); unknown outcome: `verify` finds a joined room whose `m.room.create` carries the key (D11) |
 | open DM | `sync.openDM` (9.5; payload version 2 adds the purpose `verificationRequest`) | `.independent` | `userVisible` | as create room, plus 13; a definitive failure of the purpose `verificationRequest` never waits for the user: `failing` hands it to EI as an unsent request (CR-W7-10) |
 | edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
 | mark read, read marker, receipt, marked unread | `sync.publishMarker` (11.5) | `.independent` | `mustSucceed` | `response` |
 | typing | `sync.typing` (coalesced per room, latest state wins, 10 s server timeout): command `sync.setTyping` `{room, typing}` overwrites the room's `typing_outbox` row one revision later and ensures one live intent per room; `prepare` freezes the newest state with its revision, `send` is `PUT /rooms/{roomId}/typing/{userId}` (`timeout` 10,000 ms while typing), recording acknowledges the revision and prepares again when a newer one exists, so a stop typed while the start is in flight goes out right after it; a definitive failure is dropped (`failing` answers `.handledByOwner(discarding: [])`, no failed row waits for a Retry nobody sees); a command for a room the store has never seen is ignored. ES's `ComposingCommands` submits the composer's typing signals in order (CR-W6-10) | `.independent` | `bestEffort` | `response` |
-| presence | `sync.presence` (coalesced): command `sync.setPresence` `{presence}` (`online`, `unavailable`, `offline`) overwrites `presence_outbox` the same way; `send` is `PUT /presence/{userId}/status`; the app's `/sync` sends the same choice as `set_presence` (6.3 step 2); a definitive failure is dropped like typing's (CR-W6-10) | `.independent` | `bestEffort` | `response` |
-| set profile field | `sync.setProfileField` | `.independent` | `userVisible` | `readBack` |
+| presence | `sync.presence` (coalesced): command `sync.setPresence` `{presence}` (`online`, `unavailable`, `offline`) overwrites `presence_outbox` the same way; `send` is `PUT /presence/{userId}/status`; the app's `/sync` requests, bootstrap chunks included, send the same choice as `set_presence` (6.3 step 2, 6.5, CR-W6-12); a definitive failure is dropped like typing's (CR-W6-10) | `.independent` | `bestEffort` | `response` |
+| set or remove a profile field | not a DC kind: ES's `edge.profileEdit` (FabricAccount `ProfileEditOperation`, ES 3.2), on the account-security lane; a guest's is limited to `displayname`, and the name typed on the guest page is queued as one at creation (EI 1.36) | `.serial(.accountSecurity)` | `userVisible` | `response` |
 | repair room | `sync.repairRoom` (6.9) | `.independent` | `maintenance` | local |
 | (internal) refresh state after rejoin or unignore | `sync.refreshRoomState` (9.1) | `.independent` | `maintenance` | local (snapshot apply) |
 | (internal) resolve unknown senders of a partially loaded room | `sync.resolveSenders` (9.3) | `.independent` | `userVisible` | local (state apply with the stream-wins rule) |
-| (internal) carry settings to an upgraded room | `sync.migrateRoomSettings` (9.8) | `.independent` | `userVisible` | creates shared-document edits (13) |
+| (internal) carry settings to an upgraded room | `sync.migrateRoomSettings` (9.8) | `.independent` | `userVisible` | creates shared-document edits (13); a guest's copies its held direct flags instead (9.10) |
 | (internal) notification gap fill | `sync.notificationGapFill` (7.4) | `.independent` | `mustSucceed` | local |
 | report, alias, directory visibility, upgrade room | `sync.roomAdmin` | `.independent` | `userVisible` | `response` |
 
@@ -2987,6 +3072,10 @@ package enum SharedDocumentKey: Sendable, Hashable {
     case roomTags(RoomId)
 }
 ```
+
+A guest account edits only `.state` documents (its `GET` and `PUT` of room
+state are on the module's list); every other key is not offered to a guest
+(9.10, ES 1.4.7).
 
 ### 13.2 Algorithm (Law 16)
 
@@ -3277,7 +3366,7 @@ EI owns binding, rollback and copy detection (backbone 10.1). DC provides:
 | Replay guard (`megolm_index_use`, EI 1.5) of evicted events | EI's table; its residue must be bounded under eviction and it must not pin `event_ref` (EI: keyed by session and index with an event-ID digest, compacted per evicted range). The budget test below fails if it is not. |
 | Intents | Succeeded intents deleted when recorded (backbone 4.2); failed and parked ones remain until the user acts. |
 | `event_fetch` | Negative rows older than 100,000 commits deleted. |
-| `space_hierarchy_cache` | Pages of spaces no longer joined deleted. |
+| `space_hierarchy_cache` | Pages of spaces no longer joined (the account left or was banned) deleted; pages of spaces never joined (unjoined intermediates, a previewed or invited space, 9.6) stay, since the cache exists for them. |
 | Staging files | Staged media is ciphertext under random names (12.5); no plaintext staged file exists to delete (`decryptForUpload`'s temporary plaintext lives outside `staging/` and ends with its step). A cancelled or failed send's files are deleted with its intent. A succeeded send's staged ciphertext stays until the app's media repository has imported it into its cache (`OutgoingMediaReader.markImported`, ES 1.5.7) or 10,000 commits have passed, whichever comes first. Spilled bodies live under `staging/spill/` with one fixed name per concurrent reader (`sync.json`, `bootstrap.json`, `intent-<intent id>.json`), overwritten by a retry, so a crash loop on a large catch-up keeps one file, not one per attempt (attack R2-INTEGRITY-15). They are process scratch that no committed row depends on: every reader refetches when its file is missing (6.3, 6.5, 6.9), so `LeaseAcquirer` empties the directory at every acquisition, and each file is also deleted after the commit that consumed it (the final segment, the chunk's last part, the intent's last `applyState` chunk or its terminal transaction), so an owner that runs for weeks keeps no file of a finished repair (backbone 2.1; attacks R3-INTEGRITY-06, R3-PERFORMANCE-03, R3-PERFORMANCE-07). |
 | WAL | `journal_size_limit` 64 MB; commits never checkpoint (`wal_autocheckpoint = 0`); each writer's `BackgroundCheckpointer` runs a `PASSIVE` pass on its own connection between transactions once the log holds 4,000 frames (2.1); the compaction job runs `wal_checkpoint(TRUNCATE)` on a separate connection with `busy_timeout = 0` and records `checkpointDeferred` when any reader in any process holds the WAL, retried at its next run; never on a timer (attack R1-IC-13, backbone 9.1 agent idle rule). |
 | Free pages | `PRAGMA incremental_vacuum(2000)` per compaction chunk when the freelist exceeds 10% of pages. |
@@ -3326,7 +3415,7 @@ How the job does it (W12.3, BB CR-W12-11):
 | Pins | An event leaves the timeline but keeps its `event` row and everything derived from it when its row is still read: a state event, the room's latest event, an event the outbox names, a redaction (a kept event's `redacted_by`), a call's event (the call history), and every event joined by a relation, in either direction, to an event that stays, so no kept relation, aggregate or edit names a deleted row. A pinned event is "known but unplaced" and a later page places it again. |
 | Deleted rows | For every other evicted event: its `event` row, `event_txn`, relation rows (as the relating event), reaction aggregates, effective content, thread assignment, search rows (with the coverage counters' exact deltas) and, through EI, its decrypted payload and replay-guard row (`eventsEvicted`). Its `event_ref` row goes unless a kept row names the integer (receipts, the fully-read marker, desired own markers, relations, threads, `event_fetch`, a notification candidate) or it holds the greatest integer: `event_nid` has no `AUTOINCREMENT`, and keeping the greatest row means no integer is ever handed out twice. |
 | Participants | `EvictionParticipant` (FabricSync) is implemented by PN's ledger (refusal beside open gap work, the horizon move, candidates' integers), FabricSearch (documents, coverage, FTS `merge`, adapted by the runtime because FabricSearch cannot import FabricSync), EI's decryption (undecryptable events held in place, `eventsEvicted`, `eventsForgotten`) and the call history; the runtime composes them (`AccountCompaction`). |
-| Forgotten rooms | The forget step of `sync.membership` writes a compaction `job_mark` keyed by the room ID in the transaction that records the server's forget; the job deletes the room's non-state events (500 per chunk), their derived rows, its timeline items, gaps, boundaries and sequences, and keeps its state. A room joined again before the deletion finished keeps what is left. |
+| Forgotten rooms | The forget step of `sync.membership` writes a compaction `job_mark` keyed by the room ID in the transaction that records the server's forget; the job deletes the room's non-state events, their derived rows, its timeline items, gaps, boundaries and sequences, and keeps its state. A room joined again before the deletion finished keeps what is left. The events go in passes over the room's rows of `event_room_type` in (type, integer) order: a chunk reads at most 500 rows after the place the previous chunk stopped, state rows included, and deletes the non-state ones among them, so a chunk never steps over the kept state again and its cost does not grow with the room's state (Law 11, 17; `forgottenRoomChunkCostDoesNotGrowWithTheStateItKeeps`). Where a pass stands lives in the run's memory; a pass that deleted something is followed by another from the start, and the timeline goes only after a whole pass found nothing, so a chunk whose progress was lost or an event stored behind the pass is still deleted. A deleted redaction keeps its `event_ref` row when its own target stays and names it in `redacted_by` (one seek per redaction, never a walk of the room's events). |
 | Re-paginated pages | Events a fetch places or stores (pages, `/context` islands, fetch by ID) are decrypted in the fetch's transaction with the stored inbound sessions (`FetchedEventSettlement`, EI `decryptFetched`), so an evicted encrypted page decrypts locally when it comes back. |
 | Free pages | New account stores run `VACUUM` right after `auto_vacuum = INCREMENTAL` (2.1): the writer connection had already switched the empty file to WAL, which left auto-vacuum off, and `incremental_vacuum` returns nothing without it. A vacuum chunk that frees no page ends the phase. |
 | Storage use | `StorageReport` reads SQLite's `dbstat` on a reader snapshot (a walk of the file, asked for by settings only): bytes per class (history, search, rooms, crypto, notifications, interning, work, bookkeeping; every table of this build named), the free pages, the raw bytes of all events and of encrypted rooms' events, and the compaction record (settings, `overBudget(reached:)`). |
@@ -3589,7 +3678,7 @@ FabricAPI (ES) consumed through `RequestSender`.
 | `peeking_events.yaml` | events (peek) | DC | Room previews of world-readable rooms, in memory (9.9). |
 | `policy_server.yaml` | policy server well-known | none | Server-to-server discovery; DC parses `m.room.policy` state only. |
 | `presence.yaml` | set, get | DC | `sync.presence`; presence map from sync (1.2). |
-| `profile.yaml` | profile field set/get/delete, profile | DC | `sync.setProfileField`; lookups for user IDs (14.6). |
+| `profile.yaml` | profile field set/get/delete, profile | DC (reads), ES (edits) | ES's `edge.profileEdit` sets and deletes fields (ES 3.2); lookups for user IDs (14.6). |
 | `pusher.yaml` | pushers get, set | ES | |
 | `pushrules.yaml` | push rules (9) | DC (edits), PN (evaluation) | Per-rule shared-document edits (13.3); rules from sync account data. |
 | `read_markers.yaml` | read markers | DC | `sync.publishMarker` (11.5). |
@@ -3631,7 +3720,7 @@ FabricAPI (ES) consumed through `RequestSender`.
 | `event_annotations.md` | DC | 8.4 |
 | `event_context.md` | DC | 7.5 |
 | `event_replacements.md` | DC | 8.2, 8.3, 12.7 |
-| `guest_access.md` | DC (state), EI (guest accounts) | `m.room.guest_access` parsed and editable via `sync.setState` |
+| `guest_access.md` | DC (state, 9.10), EI (guest accounts, EI 1.36) | `m.room.guest_access` parsed and editable via `sync.setState`; a guest account's sync, joins by room ID, sends, state, invites, removals and bans through the state write, redaction through `PUT /send`, held markers and direct acceptances, thread gaps through `/messages`, a tombstone's successor (9.10) |
 | `history_visibility.md` | DC | Boundaries (7.2), `RoomFactsSource.historyVisibility` for EI's key sharing |
 | `ignore_users.md` | DC | 9.9 |
 | `image_packs.md` | DC (data), ES (UI) | `m.room.image_pack` state and `m.image_pack.rooms` account data parsed; shared document (13.3) |
@@ -3680,7 +3769,7 @@ FabricAPI (ES) consumed through `RequestSender`.
 | Redactions (3544) | 8.7, `RoomVersionRules.redact` for v1-v12 |
 | Forming relationships (3591) | 8 |
 | Rooms: types, creation, aliases, permissions, membership, directory, summaries (3802-4175) | 9, 10 |
-| User directory, profiles (4179-4236) | 14.6, `sync.setProfileField` |
+| User directory, profiles (4179-4236) | 14.6; edits are ES's `edge.profileEdit` |
 | Room versions v1-v12 (`content/rooms/`) | `RoomVersionRules`: redaction algorithm, power-level value rules, creator privilege (v12), event ID format; differential test against tuwunel for each version (20.2) |
 
 ---
@@ -3865,6 +3954,7 @@ one sync position without a committed final segment in `agent.sqlite` and its
 | Media staging | App-side preparation of `MediaPlan` before submitting a media send: the file and thumbnail staged only as `StagedCiphertext` under random names (12.5, ES 1.5.7). |
 | Attention | Presentation decides when the user has seen events and submits `markRead`/`setFullyRead` (11.5). |
 | Call state | ES's `CallState` projection reads DC's timeline rows and declares DC's input kinds. |
+| Guest requests | The coordinator's guest rule (ES 1.3.7): a guest token goes only with the module's operations, optional-token reads go without it, and anything else ends `rejected(M_GUEST_ACCESS_FORBIDDEN)` before sending, so a DC step a guest profile should never reach fails typed instead of reaching the server (9.10). |
 
 ---
 

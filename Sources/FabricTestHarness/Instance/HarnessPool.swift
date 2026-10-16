@@ -49,6 +49,35 @@ package actor HarnessPool {
         return mint(environment.maximumServers)
     }
 
+    /// Runs `body` while this caller holds every slot, so no other test starts a server meanwhile, and returns
+    /// every slot to the pool when `body` ends, whether it returned or threw.
+    ///
+    /// Timing tests measure on a quiet machine this way: `body` gets one of the slots to hand to
+    /// `TuwunelInstance.start(_:using:)` or `withInstance(_:using:body:)`; the others stay held until `body` ends.
+    /// Taking the slots with `acquireAll` and returning them only after a successful measurement left them held
+    /// when the start or a request threw, and every later test of the run then waited for slots forever.
+    ///
+    /// ```swift
+    /// let status = try await HarnessPool.shared.withEverySlot { slot in
+    ///     try await TuwunelInstance.withInstance(InstanceVariant(), using: slot) { instance in ... }
+    /// }
+    /// ```
+    nonisolated package func withEverySlot<Value: Sendable, Failure: Error>(
+        _ body: @Sendable (PoolSlot) async throws(Failure) -> Value
+    ) async throws(Failure) -> Value {
+        let every = await takeEverySlot()
+        let outcome: Result<Value, Failure>
+        do throws(Failure) {
+            outcome = .success(try await body(every.lent))
+        } catch {
+            outcome = .failure(error)
+        }
+        for slot in [every.lent] + every.held {
+            await slot.release()
+        }
+        return try outcome.get()
+    }
+
     /// Takes `count` slots together for a test's `SlotReservation`, waiting until that many are free.
     ///
     /// The slots are taken at once rather than one by one, so a reservation never holds part of what it needs
@@ -109,6 +138,12 @@ package actor HarnessPool {
         freeSlots -= count
     }
 
+    /// Waits until no slot is held and takes them all: one to lend to the caller's instance, the rest held.
+    private func takeEverySlot() async -> EverySlot {
+        await take(environment.maximumServers)
+        return EverySlot(lent: PoolSlot(pool: self), held: mint(environment.maximumServers - 1))
+    }
+
     /// `count` handles of slots this pool just counted as held.
     private func mint(_ count: Int) -> [PoolSlot] {
         (0..<count).map { _ in PoolSlot(pool: self) }
@@ -156,6 +191,14 @@ private enum SlotState: Sendable, Equatable {
     case held
     /// The slot went back to the pool.
     case returned
+}
+
+/// Every slot of the pool, taken by `withEverySlot`.
+private struct EverySlot: Sendable {
+    /// The slot the caller's instance runs on.
+    let lent: PoolSlot
+    /// The other slots, held so no other server starts.
+    let held: [PoolSlot]
 }
 
 /// A caller of `HarnessPool` waiting for slots.

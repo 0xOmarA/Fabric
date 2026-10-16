@@ -20,7 +20,7 @@ struct QueueEditingTests {
     /// the user edits it there, and the edit is imported before any retry or sync can learn the outcome. The server then holds the original once and an
     /// `m.replace` with the edit, which nio reads as the original's new text. A message edited while it waits
     /// offline is sent once with the edited text and no `m.replace`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func editAfterFrozenBytesBecomesReplacement() async throws {
         try await EngineFixture.with(suite: "w71-a31") { fixture in
             // Arrange
@@ -82,7 +82,7 @@ struct QueueEditingTests {
     /// The user redacts a message Fabric sent: `sync.redact` issues one `PUT /rooms/{room}/redact/{event}/{txnId}`
     /// under the redaction's transaction ID with the reason, sync brings the redaction back and reconciles its row,
     /// and tuwunel serves Alice's only message with its content stripped and her redaction with the reason.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(5)))
     func redactionOfSentMessageRedactsItOnTheServer() async throws {
         try await EngineFixture.with(suite: "w71-redact") { fixture in
             // Arrange

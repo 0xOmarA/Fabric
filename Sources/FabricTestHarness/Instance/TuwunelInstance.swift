@@ -128,13 +128,15 @@ package actor TuwunelInstance {
     ///
     /// The failure says which half went wrong: the instance did not start (`InstanceRunFailure.start`) or
     /// `body` threw (`InstanceRunFailure.body`, with the body's own error and the run folder kept for its logs).
+    /// `slot` is a slot the caller already holds (see `start(_:using:)`), as a timing test inside
+    /// `HarnessPool.withEverySlot` hands in.
     package static func withInstance<Result, Failure: Error>(
-        _ variant: InstanceVariant = InstanceVariant(),
+        _ variant: InstanceVariant = InstanceVariant(), using slot: PoolSlot? = nil,
         body: (TuwunelInstance) async throws(Failure) -> Result
     ) async throws(InstanceRunFailure<Failure>) -> Result {
         let instance: TuwunelInstance
         do {
-            instance = try await start(variant)
+            instance = try await start(variant, using: slot)
         } catch {
             throw .start(error)
         }

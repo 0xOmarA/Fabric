@@ -12,7 +12,7 @@ import Testing
 /// A reply's quote against tuwunel (DC 8.6, 8.8): Bob (nio) replies to his own older message, Alice's limited sync
 /// stores only the reply, and her timeline's quote fetches the target with `GET /rooms/{roomId}/event/{eventId}`
 /// through the owner's `EventLoader` and resolves to the text tuwunel returns.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(5)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(5)))
 struct ReplyQuoteIntegrationTests {
     /// The reply's row first quotes a loading placeholder, then Bob's message as tuwunel holds it; the target is asked
     /// for once and stays out of the timeline's rows.

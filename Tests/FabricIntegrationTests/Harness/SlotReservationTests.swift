@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 import FabricTestHarness
+import Synchronization
 
 /// Tests of requests for several pool slots and of `SlotReservation`: slots taken together, never held in part
 /// while waiting, returned when the test ends, and lent to the servers a test starts under the
@@ -60,6 +61,63 @@ struct SlotReservationTests {
         #expect(heldByCaller == 2)
         #expect(slots.count == 2)
         #expect(heldByAcquireAll == 2)
+        #expect(await pool.heldSlots == 0)
+    }
+
+    /// `withEverySlot` holds every slot while its body runs and returns them all when the body returns.
+    @Test func everySlotIsHeldDuringTheBodyAndReturnedAfterIt() async throws {
+        // Arrange
+        let pool = HarnessPool(environment: HarnessEnvironment(variables: ["FABRIC_MAX_SERVERS": "3"]))
+
+        // Act
+        let heldDuringBody = await pool.withEverySlot { _ async -> Int in await pool.heldSlots }
+
+        // Assert
+        #expect(heldDuringBody == 3)
+        #expect(await pool.heldSlots == 0)
+    }
+
+    /// A timing body that throws (its server did not start, a request failed) still returns every slot, so the
+    /// tests after it are not left waiting for slots that nobody will release.
+    @Test func everySlotIsReturnedWhenTheBodyThrows() async {
+        // Arrange
+        let pool = HarnessPool(environment: HarnessEnvironment(variables: ["FABRIC_MAX_SERVERS": "3"]))
+        let thrown = HarnessFailure.timedOut(what: "the timed start")
+
+        // Act
+        let failure = await #expect(throws: HarnessFailure.self) {
+            try await pool.withEverySlot { _ throws(HarnessFailure) -> Int in throw thrown }
+        }
+
+        // Assert
+        #expect(failure == thrown)
+        #expect(await pool.heldSlots == 0)
+        #expect(await pool.waitingCallers == 0)
+    }
+
+    /// An instance started on the slot `withEverySlot` lends is stopped when the body using it throws, and its
+    /// slot goes back with the others: the server is gone and the pool is free.
+    @Test func instanceOnTheLentSlotStopsAndItsSlotReturnsWhenTheBodyThrows() async throws {
+        // Arrange
+        let pool = HarnessPool(environment: HarnessEnvironment(variables: ["FABRIC_MAX_SERVERS": "1"]))
+        let started = ProcessBox()
+        let thrown = HarnessFailure.timedOut(what: "the request after the start")
+
+        // Act
+        let failure = await #expect(throws: InstanceRunFailure<HarnessFailure>.self) {
+            try await pool.withEverySlot { slot throws(InstanceRunFailure<HarnessFailure>) -> Int in
+                try await TuwunelInstance.withInstance(InstanceVariant(suite: "every-slot"), using: slot) {
+                    instance throws(HarnessFailure) -> Int in
+                    started.keep(instance.process)
+                    throw thrown
+                }
+            }
+        }
+
+        // Assert
+        let process = try #require(started.process)
+        #expect(failure == .body(thrown))
+        #expect(process.exit != nil)
         #expect(await pool.heldSlots == 0)
     }
 
@@ -122,4 +180,20 @@ private struct ReservationView: Sendable, Equatable {
     let currentSize: Int?
     /// The pool's held slots.
     let heldSlots: Int
+}
+
+/// The server process a test body saw, kept for the assertions after the body ended.
+private final class ProcessBox: Sendable {
+    /// The process, once the body ran.
+    private let kept = Mutex<ManagedProcess?>(nil)
+
+    /// Keeps `process`.
+    func keep(_ process: ManagedProcess) {
+        kept.withLock { $0 = process }
+    }
+
+    /// The kept process, `nil` when the body never ran.
+    var process: ManagedProcess? {
+        kept.withLock { $0 }
+    }
 }
