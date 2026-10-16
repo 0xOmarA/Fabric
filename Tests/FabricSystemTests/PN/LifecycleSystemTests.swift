@@ -46,7 +46,9 @@ struct LifecycleSystemTests {
         }
     }
 
-    /// PN-S34. `stopped`: the agent owner is stopped (`SIGSTOP`); an app launches and waits through two minutes of its
+    /// PN-S34. `stopped`: the agent owner is stopped (`SIGSTOP`) at a moment it holds no write lock of the root's or the
+    /// account's databases and no `app.lock` probe (`QuietStop`), since the app's startup would end `busy` on a write
+    /// lock the frozen agent kept; an app launches and waits through two minutes of its
     /// awake time and a two-hour clock jump without acquiring and without ending the stopped agent: the sync point is
     /// the app's escalation probing the stopped holder once more after the jump (its `holderProbe` event, PN 4.4), so
     /// the app has acted on the jump; on `SIGCONT` the agent yields as asked (its `yielding(requested)` state, then
@@ -325,7 +327,7 @@ enum StoppedOwner: String, Sendable, CaseIterable, CustomTestStringConvertible {
     func run(agent: SystemHost, account: SystemAccount, scenario: SystemScenario) async throws -> StoppedOutcome {
         switch self {
         case .stopped:
-            try await agent.controller.stop()
+            try await agent.stopHoldingNoLock(QuietStop.locks(of: account, in: scenario))
             let app = try await scenario.launch(.app)
             try await app.advanceAwake(by: .seconds(120), step: .seconds(10))
             try await app.command("advanceClock", ["milliseconds": 7_200_000])
