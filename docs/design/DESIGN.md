@@ -2607,6 +2607,13 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   again." and there is no checkbox. While Create an Account is still working,
   Remove Guest Account… is disabled with the help text "Creating your
   account…".
+- Old guest session (a guest a full account on this Mac replaced, ES 1.4.7):
+  listed under that account's "Old session data" in Settings > Accounts as
+  "Old guest session", with Remove… only; its alert sheet reads "This removes the old guest
+  session's data from this Mac. Your account @p77w6be7nt:example.org is not
+  affected.", lists the keys at risk like any old session, and has no
+  checkbox. The account's sessions list shows the old device once as an old
+  session of this Mac, with Remove (asks for the password) and Not Now.
 - A guest invites, removes and bans people with the same sheets and menu
   items as anyone (ES 1.4.7); only what needs an upload or a full account's
   routes shows the "Needs a full account" sheet. When a guest adds someone on

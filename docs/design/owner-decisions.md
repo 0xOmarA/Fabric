@@ -55,9 +55,12 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     the Matrix ID, the device, the rooms and the keys, and Fabric then runs the normal first sign-in work
     (cross-signing, the backup offer). Fabric checks what the server did instead of assuming it, and tries only where
     the server reports the account as a guest: an upgrade onto another device continues in a new store that carries over
-    what the guest held and replaces the guest in one step once the new device's sign-in is safely stored, so the two
-    never run side by side, even after a crash, and a new device whose sign-in was not stored is undone while the
-    guest's own device continues as the full account; another user is added as a separate account; and a server that
+    what the guest held (its message keys and verifications, as every new session of a user on this Mac now copies them
+    from that user's old sessions) and replaces the guest in one step once the new device's sign-in is safely stored, so
+    the two never run side by side, even after a crash; the next launch completes or undoes a half-created new device
+    whatever became of the guest, never deletes one whose data it cannot read, and a new device whose sign-in was not
+    stored is undone while the guest's own device continues as the full account; signing in as the guest's user through
+    Add Account replaces the guest the same way; another user is added as a separate account; and a server that
     cannot upgrade guests (tuwunel answers `M_USER_IN_USE`) is recognised as such, with a separate new account offered
     instead. A token rejected while an upgrade is unresolved pauses the account until its result is known; it never ends
     it. Removing a guest sends no logout (the module does not list it) and, unless the user unticks "Leave

@@ -674,7 +674,7 @@ CREATE TABLE direct_held (               -- a guest's accepted direct invites, k
 ) STRICT;
 
 CREATE TABLE carried_from (              -- retired guest stores whose held state sync.carryHeld applied (9.10)
-  account_key   TEXT    PRIMARY KEY,     -- AccountKey of the store retired replacedAtUpgrade
+  account_key   TEXT    PRIMARY KEY,     -- AccountKey of a retired store of the user whose registry access is guest
   carried_commit INTEGER NOT NULL
 ) STRICT;
 
@@ -1183,7 +1183,7 @@ package enum JobOutcome: Sendable, Equatable {
 | `gapPrefetch` (7.4, rooms with unread activity) | `appOnly` | 2 | `job_mark` | marks; stops per room once 1,000 counted events lie after the gap or the gap closes, and skips gaps with an open `sync.notificationGapFill` (attack R1-P4) |
 | `compaction` (16) | `anyOwner` | 5 | `job_mark` of forgotten rooms; everything else scans | every 20,000 commits, when the store exceeds its budget and has grown by at least 5% since the last compaction that could not bring it under budget (16, attack R2-PERFORMANCE-07), or when a forgotten room waits; never on a timer (backbone 9.1 agent idle rule) |
 | `projectionAudit` (4.1) | `appOnly`, app idle 5 minutes | 6 | cursor | one room per hour while the app runs |
-| `carryHeld` (9.10; member owners only) | `appOnly` | 3 | `carried_from` (a retired `replacedAtUpgrade` store of the user without a row) | once the first skeleton has committed |
+| `carryHeld` (9.10; member owners only) | `appOnly` | 3 | `carried_from` (a retired guest store of the user without a row) | once the first skeleton has committed |
 | data migrations (2.6) | `anyOwner`, chunks under 50 ms with the agent's memory caps | 1 | `migration_job` | marks; each job declares its `DataJobReadiness` (2.6) |
 
 Priority across all writes: sync segment transaction, then command import,
@@ -2533,21 +2533,28 @@ whose `desired_key` is ahead of its `sent_key` and for every room whose stored
 and deletes those rows. Each publication goes through the normal kind, so the
 newest value per key is sent once.
 
-Upgrade onto another device (EI 1.36 step 3, `upgradedOnNewDevice`). The
-guest's store retires `replacedAtUpgrade` in the compare-and-set that makes
-the new store's row `active` (EI 1.8), so the account continues in a new store
-whose owners start only after the guest store is retired, and the publication
-above cannot run where the values are held.
-`sync.carryHeld` (a deferred job, `DrainPolicy.appOnly`, registered in member
-owners beside `e2ee.salvageRetired`) does it from the new store: it runs once
-the new store's first skeleton has committed, opens each retired store of the
-user whose reason is `replacedAtUpgrade` read-only (`RetiredStores`, EI 1.9),
-and reads by room ID the held receipts and fully-read marker (`receipt_outbox`
-rows ahead of `sent_key`), the rooms flagged marked-unread and the
-`direct_held` rows. In one fenced transaction it applies them to the rooms the
-new store holds as joined, exactly as the member's own commands would:
-`MarkerImport` with publication (never backwards, so a position the new device
-already moved past is kept), the marked-unread flag, and
+Upgrade onto another device (EI 1.36 step 3, `upgradedOnNewDevice`), or a
+member sign-in of the guest's user (EI 1.9). The guest's store retires
+`replacedAtUpgrade` in the compare-and-set that makes the new store's row
+`active` (EI 1.8), so the account continues in a new store whose owners start
+only after the guest store is retired, and the publication above cannot run
+where the values are held. `sync.carryHeld` (a deferred job,
+`DrainPolicy.appOnly`, registered in member owners beside
+`e2ee.salvageRetired`) does it from the new store: it runs once the new
+store's first skeleton has committed and opens read-only each retired store of
+the user whose registry access is `guest`, whatever its retirement reason:
+only a guest store holds such values, and a guest that its custody check
+retired before its new device was finished, or that the upgrade's continuity
+check retired, held them too. It reads them the way `e2ee.salvageRetired`
+does (`RetiredStores`, the custody check's published key, `query_only`
+connections, EI 1.11): a source whose key the Keychain cannot give now is
+tried again later, and one that can never be read is recorded like a finished
+one. It reads by room ID the held receipts and fully-read marker
+(`receipt_outbox` rows ahead of `sent_key`), the rooms flagged marked-unread
+and the `direct_held` rows. In one fenced transaction it applies them to the
+rooms the new store holds as joined, exactly as the member's own commands
+would: `MarkerImport` with publication (never backwards, so a position the
+new device already moved past is kept), the marked-unread flag, and
 `sharedDocumentEdit(m.direct, add(inviter, room))`, and records the retired
 store's key in `carried_from`, so a kill repeats the job and a finished one
 never runs again. A room the new store does not hold as joined is skipped.

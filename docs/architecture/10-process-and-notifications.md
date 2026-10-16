@@ -505,7 +505,7 @@ R2-INTEGRITY-13); only then does `wipingLocal` run
 
 | Event | Sequence | Budget |
 |-------|----------|--------|
-| App launches, agent owns | `app.lock`; registration reconcile (1.2.3, never blocks the first frame); per account `LOCK_NB` fails, post `yieldRequested`, wait on the lock thread; the agent yields (1.3.2), cancelling a `/sync` request without a response byte and finishing first a response that is receiving bytes, while the app renders from readers and its commands wait in the inbox for the finishing owner's import (ES 1.3.7); the app acquires and issues its first `/sync` from the stored position; that response's window is `unobserved`, so its events are classified by clamped age (1.3.4): a handover of seconds yields live events. | p95 300 ms from launch to `owning` when the agent has no response receiving bytes (a request without a byte is cancelled at the yield); otherwise that response's completion (download, every segment) plus 300 ms (backbone 9.1). |
+| App launches, agent owns | `app.lock`; EI's `CreationRecovery` finishes or undoes each registry row an earlier process left `creating`, reading the creation transaction's own row, before the coordinator acquires anything (local only, no request; a row whose store cannot be read is left for the next launch; nothing to do on almost every launch, EI 1.9); registration reconcile (1.2.3, never blocks the first frame); per account `LOCK_NB` fails, post `yieldRequested`, wait on the lock thread; the agent yields (1.3.2), cancelling a `/sync` request without a response byte and finishing first a response that is receiving bytes, while the app renders from readers and its commands wait in the inbox for the finishing owner's import (ES 1.3.7); the app acquires and issues its first `/sync` from the stored position; that response's window is `unobserved`, so its events are classified by clamped age (1.3.4): a handover of seconds yields live events. | p95 300 ms from launch to `owning` when the agent has no response receiving bytes (a request without a byte is cancelled at the yield); otherwise that response's completion (download, every segment) plus 300 ms (backbone 9.1). |
 | Agent shows no yield progress | Escalation by liveness (backbone 3.3): the app measures awake time (`SuspendingClock`) since the agent's last liveness, which is the `yieldRequested` post itself, each change of `agent_account.yield_liveness` (a response byte or a committed segment of the response being finished, published at most once per second, 1.10.2) and each commit it observes in the account store; when that exceeds twice the idle deadline (2 × 60 s, ES 1.2.1) while the agent finishes a response that is receiving bytes, and 10 s otherwise (backbone 3.3; a yielding agent keeps no request without a byte): holder record (role `agent`), `RunningProcessProbe` confirms the pid runs this bundle's executable with activation policy `.prohibited` (the headless role, never the UI; the instance-id fallback of 0.3 W0-12), `SIGTERM`; launchd restarts it (F-PN4); the new instance sees `app.lock` and observes. The app shows "Waiting for Fabric's background helper" meanwhile and keeps accepting commands. | |
 | App quits | `applicationShouldTerminate`: if background delivery is unavailable, the quit sheet of 1.10.4 first; then per account: yield; then exit. Nothing about notifications is handed over: the next owner's reconciler sees the same delivered list and the same presented rows (1.8.5). | p95 1 s until the agent's first segment commits. |
 | App crashes or is killed | Kernel releases `app.lock` and every `owner.lock`; the agent acquires within 1 s and classifies its first response by clamped age (1.3.4). | p95 1 s. |
@@ -701,8 +701,8 @@ package enum AccessProfile: Sendable, Equatable {
 | Part | Member | Guest |
 |------|--------|-------|
 | Intent kinds and command handlers | backbone 10.3 | the same set, so no creator meets an unregistered kind and no command row holds a lane; DC's guest variants (DC 9.10); `edge.profileEdit` runs for `displayname` only, and the name typed on the guest page is its first intent, queued at creation (EI 1.36) |
-| Bootstrap | `deviceKeysPublished` driver, `CrossSigningDriver`, `CrossSigningReadinessLoop` (which also re-checks `heldVerificationsSigned`, EI 1.12), the `heldVerificationsSigned` driver, the app's `BootstrapLoop` | the `deviceKeysPublished` driver and the app's `BootstrapLoop` only |
-| Deferred jobs | backbone 10.3 | without `e2ee.backupUpload`, `e2ee.backupRestore`, `e2ee.answerSecrets` and `e2ee.salvageRetired` |
+| Bootstrap | the checklist drivers `IdentityGateDriver`, `DeviceKeysDriver`, `CrossSigningDriver`, `RetiredSessionsDriver` (its devices read from the registry before the first transaction, EI 1.11) and the `heldVerificationsSigned` driver; `CrossSigningReadinessLoop` (which also re-checks `heldVerificationsSigned`, EI 1.12); DC's room bootstrap (`BootstrapLoop`, app only) | `IdentityGateDriver` and `DeviceKeysDriver` only, so a guest evaluates `identityGateConfirmed` and `deviceKeysPublished` as EI 1.12 says: the gate driver's condition already holds, since `onAcquire` confirmed the guest's gate from local evidence earlier in the same transaction, and it never starts `e2ee.confirmIdentity`; DC's room bootstrap as for a member |
+| Deferred jobs | backbone 10.3, with EI's `e2ee.salvageRetired` and DC's `sync.carryHeld` (app only, member owners only, EI 1.11, DC 9.10) | without `e2ee.backupUpload`, `e2ee.backupRestore`, `e2ee.answerSecrets`, `e2ee.salvageRetired` and `sync.carryHeld` |
 | Identity gate | `e2ee.confirmIdentity` after a boot-session change | confirmed locally in the same transaction (EI 1.7) |
 | Ledger, poster, reconciler, notification gap fill, counts | 1.7, 1.8, DC 11 | unchanged: their inputs arrive by `/sync` and `/messages`; the rules are the server's `m.push_rules` or, while none has arrived, the spec's defaults (`PushRuleset.specDefaults`) |
 | Receipt gate (1.11.3) | DC's marker commands, published | the same commands; DC holds them locally (DC 9.10), so reading withdraws notifications and lowers counts at once and nothing is sent |
@@ -717,10 +717,14 @@ Handover, sleep and wake, the startup machines and the logout order are
 unchanged; an agent of an older build never owns a guest (`schemaTooNew`) and
 never advances a guest's logout journal, whose steps are stored under codes it
 decodes as unknown (1.4, EI 1.11). When
-an upgrade lands on another device, the new account's row becomes `active` in
-the compare-and-set that retires the guest (EI 1.8), so the coordinators of
-both roles see one `accountsChanged` in which the guest stops being ownable
-and the new account starts being ownable. When the upgrade turns the row's access into `member`, the app's
+an upgrade lands on another device, or the guest's user signs in again as a
+member (EI 1.9), the new account's row becomes `active` in the
+compare-and-set that retires the guest (EI 1.8), so the coordinators of both
+roles see one `accountsChanged` in which the guest stops being ownable and
+the new account starts being ownable. The app finishes or undoes every row an
+earlier process left `creating` when its runtime starts, before its
+coordinator acquires anything (EI 1.9 `CreationRecovery`, 1.3.3), so such a
+row never waits for the guest it replaces to be acquired again. When the upgrade turns the row's access into `member`, the app's
 coordinator re-composes its owner: it yields with `YieldReason.accessChanged`
 and acquires again at once (1.3.2); the agent, which owns no account while
 the app runs, builds a member owner at its next acquisition.

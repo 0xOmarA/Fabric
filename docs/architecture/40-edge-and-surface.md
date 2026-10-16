@@ -1300,7 +1300,7 @@ authorisation server are ever contacted (A9, STARTUP-04).
 | OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
 | Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3); the callback's `loginToken` goes to `POST /login {type: m.login.token}`. |
 | Registration | OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
-| Guest | Offered on the method page beside registration when the server's legacy registration may be used (no `m.login.sso` with `oauth_aware_preferred`, EI S14) and the server advertises v1.2 or later (EI 1.36). `POST /register?kind=guest` with only `initial_device_display_name` (`SignInFlows.signInAsGuest`, CR-W12-16); a refusal (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) is `methodNotOffered` and the page says the server does not allow guests. The `GuestSession` becomes a stored guest account (`AccountGrant.guest`, EI 1.36); an optional name typed on the page is queued in the store's creation transaction as an `edge.profileEdit` intent (`set` of `displayname`, the account-security lane's existing profile writer, 3.2) and set as the display name once the account's owner runs. The headless parts are W12.4's and the pages W14.11's: `SignInOptions.guest` (from the discovery profile's versions and flows) decides whether the method page offers it, `SignInModel.continueAsGuest(name:)` runs it as `SignInWork.guest` and ends in `signedIn` like any method, `SignInBackend` gains `signInAsGuest(on:deviceName:)` (`SignInFlows` conforms already) and `AccountCompleting` takes an `AccountGrant`. |
+| Guest | Offered on the method page beside registration when the server's legacy registration may be used (no `m.login.sso` with `oauth_aware_preferred`, EI S14) and the server advertises v1.2 or later (EI 1.36). `POST /register?kind=guest` with only `initial_device_display_name` (`SignInFlows.signInAsGuest`, CR-W12-16); a refusal (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) is `methodNotOffered` and the page says the server does not allow guests. The `GuestSession` becomes a stored guest account (`AccountGrant.guest`, EI 1.36); an optional name typed on the page is queued in the store's creation transaction as an `edge.profileEdit` intent (`set` of `displayname`, the account-security lane's existing profile writer, 3.2) and set as the display name once the account's owner runs. The headless parts are W12.4's and the pages W14.11's: `SignInOptions.guest` (from the discovery profile's versions and flows) decides whether the method page offers it, `SignInModel.continueAsGuest(name:)` runs it as `SignInWork.guest` and ends in `signedIn` like any method, `SignInBackend` gains `signInAsGuest(on:deviceName:)` (`SignInFlows` conforms already) and `AccountCompleting` takes an `AccountGrant`; a member sign-in whose user and homeserver are those of a stored `active` or `softLoggedOut` guest completes as `replacingGuest`, which retires that guest when the new row becomes `active` (EI 1.9). |
 | Guest upgrade | From the guest account (1.4.7): `POST /register` with `guest_access_token`, `username` = the guest's localpart, the new password and `device_id` = the guest's device, through the same UIA planner as registration; EI's `GuestUpgrade` runs it as its journal and returns a `GuestUpgradeOutcome` (EI 1.36). |
 
 Store creation after the first successful sign-in is EI's and DC's (backbone
@@ -1462,9 +1462,10 @@ name, and Remove Guest Account…, which is disabled with the help text
 "Creating your account…" while an upgrade attempt or its recovery runs (EI
 1.36). Removal's confirmation names the loss: the guest account cannot be
 signed into again. While an upgrade is unresolved (the store holds a
-`guest_upgrade` row, which every `softLoggedOut(.upgradeInterrupted)` guest
-does, and also an `active` guest whose attempt ended with its outcome unknown,
-offline for example) that sentence may be false, since the server may already
+`guest_upgrade` row and no `active` account replaces the guest, EI 1.36;
+every `softLoggedOut(.upgradeInterrupted)` guest holds one, and so does an
+`active` guest whose attempt ended with its outcome unknown, offline for
+example) that sentence may be false, since the server may already
 have created the account with the password the user chose (EI 1.36), so its
 confirmation says instead: "If <server> already created your account, you can
 still sign in as <user ID> with the password you chose. Otherwise this guest
@@ -1481,6 +1482,22 @@ removing anything (EI 1.36, "Removal during an upgrade"): the sheet closes,
 Settings shows the new account, and the guest's data appears under "Old
 session data". The confirmation builds the `DestructiveConsent`
 (backbone 5.4); the journal never sends `/logout` (EI 1.11).
+
+Old session data. A guest that a full account on this Mac replaced (an
+upgrade onto another device, or the guest's user signing in again, EI 1.9,
+1.36) is no longer a guest account of its own: Settings › Accounts lists it
+under that account's "Old session data" as "Old guest session", with Remove…
+and nothing else.
+Its confirmation reads "This removes the old guest session's data from this
+Mac. Your account <user ID> is not affected.", lists the keys at risk as any
+retired store's does (EI 1.11), and has no checkbox; no new-device row is
+resolved and nothing is sent. Its device appears among the account's own
+sessions as an old session of this Mac, offered for removal once with Remove
+and Not Now (`retiredSessionsOffered`, EI 1.12): Remove signs it out with the
+account's password (`account.deleteDevices`), and either answer is recorded
+through `edge.deviceManagement`'s `answerOldSessions` action, so the offer is
+not repeated. The same offer follows any "Sign In Again" after a revoked
+device (EI 1.11).
 
 Upgrade sheet. A sheet on the main window: "Create an Account", one sentence
 that the conversations stay and that the Matrix ID stays
@@ -1503,7 +1520,11 @@ removal, because nothing can sign a guest in again. `softLoggedOut` with cause
 1.36), worded "Finish creating your account: sign in with the password you
 chose." A refused password asks again in the same sheet, and Remove Guest
 Account… stays beside it, since the upgrade may never have reached the
-server.
+server. A user who signs in through Add Account as the guest's user instead
+(with the password chosen in the upgrade sheet) gets a new session of the
+full account, which replaces the guest in one step (EI 1.9): the guest
+becomes old session data, its keys and held read positions carry over, and
+the two never run side by side.
 
 Invitations, removals and bans. They use the same sheets and menu items as a
 member's and go through the state write (DC 9.10). An invite shows as sent
@@ -3023,7 +3044,7 @@ for the owner, woken by the account feed's commits, instead of failing:
 
 | Surface | Model | Backend |
 |---|---|---|
-| Accounts | `SessionsModel` (with the account-management links of an OAuth account, found by the homeserver's discovery) | `DeviceSessions`: `GET /devices` through the coordinator; rename and sign-out are EI's `account.renameDevice` and `account.deleteDevices` intents inserted by the owner's writer |
+| Accounts | `SessionsModel` (with the account-management links of an OAuth account, found by the homeserver's discovery) | `DeviceSessions`: `GET /devices` through the coordinator; rename and sign-out are EI's `account.renameDevice` and `account.deleteDevices` intents inserted by the owner's writer; the devices of the user's retired stores on this Mac are marked as old sessions while `retiredSessionsOffered` waits for the user, and the offer's answer (removed or declined) is `edge.deviceManagement`'s `answerOldSessions` action, which records the item (EI 1.12; W12.4) |
 | Notifications | `NotificationSettingsModel`, built at the first read of the account's facts and updated at every commit, health change and agent state | `NotificationSettingsBackend`: push-rule choices become `NotificationSettingsEditor`'s minimal `sync.editSharedDocument` commands over the stored rules (PN's `NotificationRulesReading`); "Notifications on this Mac", privacy and receipts are `LedgerPreferences` writes in the owner; background delivery is `DevicePreferences`, whose `agentStatusChanged` lets the registrar reconcile |
 | Security | `SecurityModel`, `SecurityActionModel` | `SecurityGateway`: EI's identity operations (`IdentityOperations.start` with the prepared material in one owner transaction, followed to the journal's end), recovery entry checked with `RecoveryValidator` then `adoptIdentity`, the entered key kept in memory for the backup actions, key export and import through the lease's key transfers (`AccountRuntime.exportKeys`/`importKeys`), verification through the account's flows, withdrawal and acceptance as `e2ee.pin` |
 | Appearance | the text size pop-up | the window's text size (View › Bigger) |
