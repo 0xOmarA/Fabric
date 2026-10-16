@@ -36,8 +36,8 @@ struct CompactionCrashTests {
         for crashing in 0..<chunkCount {
             let seeded = try await Self.seeded()
             let job = seeded.store.job(policy: Self.policy)
-            try await Self.run(job, chunks: crashing, in: seeded.store)
-            let crashed = try await Self.crash(job, in: seeded.store)
+            try await seeded.store.commit(crashing, chunksOf: job)
+            let crashed = try await seeded.store.failNextChunk(of: job)
             afterCrash.append(try await CrashCheck.of(seeded, crashed: crashed, expected: expected))
             try await seeded.store.drain(seeded.store.job(policy: Self.policy))
             resumed.append(try await Fingerprint.of(seeded))
@@ -80,38 +80,6 @@ struct CompactionCrashTests {
         try await store.endGapWork()
         try await store.forget(forgotten)
         return Seeded(store: store, history: history, forgotten: forgotten)
-    }
-
-    /// Commits `chunks` chunks of `job`.
-    static func run(_ job: CompactionJob, chunks: Int, in store: CompactionStore) async throws {
-        for _ in 0..<chunks {
-            let planning = try await store.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
-            guard case .chunk(let plan) = planning else {
-                return
-            }
-            let output = try await job.compute(plan)
-            _ = try await store.writer.write(.job(CompactionJob.name, TraceID.random()), context: CompactionStore.context) { txn throws(StoreFailure) in
-                try job.commit(output, in: &txn)
-            }
-        }
-    }
-
-    /// Runs the next chunk's writes and dies before its commit; returns whether there was a chunk to crash in.
-    static func crash(_ job: CompactionJob, in store: CompactionStore) async throws -> Bool {
-        let planning = try await store.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
-        guard case .chunk(let plan) = planning else {
-            return false
-        }
-        let output = try await job.compute(plan)
-        do {
-            _ = try await store.writer.write(.job(CompactionJob.name, TraceID.random()), context: CompactionStore.context) { txn throws(StoreFailure) in
-                _ = try job.commit(output, in: &txn)
-                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the process died before COMMIT"))
-            }
-        } catch {
-            return true
-        }
-        return false
     }
 }
 

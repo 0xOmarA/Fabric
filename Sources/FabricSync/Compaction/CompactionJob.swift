@@ -22,7 +22,7 @@ internal import Synchronization
 /// 5. maintenance: one step of each participant (FabricSearch's FTS `merge`);
 /// 6. checkpoint: `wal_checkpoint(TRUNCATE)` on a separate connection that never waits (`compute`), then the run's
 ///    record: the commit it finished at, `checkpointDeferred` when a reader held the log, and
-///    `BudgetStanding.overBudget(reached:)` when the store is still over the budget in force (nothing more was
+///    `BudgetStanding.overBudget(reached:commit:)` when the store is still over the budget in force (nothing more was
 ///    evictable), which keeps the budget trigger quiet until the store has grown 5% past that size.
 ///
 /// Where a run stands lives in memory only: every phase re-reads what is left from the store, so a run cut short by a
