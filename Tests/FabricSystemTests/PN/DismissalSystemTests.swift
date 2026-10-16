@@ -47,6 +47,10 @@ struct DismissalSystemTests {
         }
     }
 
+    /// The name `sharedRoom` gives the flush room. Its own invite may be posted (and withdrawn at the join) when the
+    /// agent syncs between the setup's invite and join, which is right and not what this test counts.
+    private static let flushRoomName = "Shared"
+
     /// PN-S21: with only the agent running, an invite is posted once with the inviter's name and the room's name from
     /// the invite's stripped state, and no `/context` or `/event` request is made for it; an invite and the user's join
     /// that arrive in one gappy batch after an outage post no invite.
@@ -63,7 +67,7 @@ struct DismissalSystemTests {
 
             // Act
             _ = try await bob.createRoom(name: "Stripped Room S21", encryption: .plain, invite: [account.user.userID])
-            let invite = try await center.waitForAdd("the invite notification") { $0.kind == .invite }
+            let invite = try await center.waitForAdd("the invite notification") { $0.kind == .invite && !$0.text.contains(Self.flushRoomName) }
             let fetches = try await scenario.proxy.log(since: mark).filter { $0.path.contains("/context/") || $0.path.contains("/event/") }
             let offline = try await Offline.begin(scenario, account: account, through: agent) { try await bob.sendText("flush-s21", to: flushRoom) }
             let gappy = try await bob.createRoom(name: "Gappy Room S21", encryption: .plain, invite: [account.user.userID])
@@ -73,7 +77,7 @@ struct DismissalSystemTests {
             try await scenario.waitForJoined([gappy], account: account, through: agent)
             let marker = try await bob.sendText("marker-s21", to: flushRoom)
             try await scenario.waitForPlaced([marker], account: account, through: agent)
-            let invites = try center.adds(of: .invite)
+            let invites = try center.adds(of: .invite).filter { !$0.text.contains(Self.flushRoomName) }
 
             // Assert
             #expect(invites.identifiers.count == 1)
