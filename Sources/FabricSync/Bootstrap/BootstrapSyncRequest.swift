@@ -11,8 +11,13 @@ internal import FabricProtocol
 /// lands in the stream's `staging/spill/sync.json`: the stream and the chunk are two concurrent readers with one fixed
 /// spill name each (backbone 2.1), and the job writes its own `bootstrap.json`.
 ///
+/// It carries the same `set_presence` as the stream's request of the role (DC 6.3 step 2, 6.5): tuwunel sets the
+/// requesting device's presence from every `/sync` (F-PN9), so a chunk that sent anything else would overwrite the
+/// presence the user chose (a fixed `offline` made every chunk turn the user offline until the next poll).
+///
 /// ```swift
-/// let received = try await sender.send(BootstrapSyncRequest(rooms: rooms, attempt: 0), scope: scope, options: options)
+/// let request = BootstrapSyncRequest(rooms: rooms, presence: .online, attempt: 0)
+/// let received = try await sender.send(request, scope: scope, options: options)
 /// ```
 package struct BootstrapSyncRequest: SpecEndpoint, ReadEndpoint, Equatable {
     /// The body is streamed by the job, not decoded here.
@@ -34,12 +39,15 @@ package struct BootstrapSyncRequest: SpecEndpoint, ReadEndpoint, Equatable {
 
     /// The chunk's rooms.
     package let rooms: [RoomId]
+    /// The `set_presence` the stream's request would send in the same snapshot: the user's choice in the app.
+    package let presence: SyncSetPresence
     /// Consecutive first-byte timeouts of chunk requests, which grow the computed deadline.
     package let attempt: Int
 
-    /// The request of a chunk of `rooms`.
-    package init(rooms: [RoomId], attempt: Int) {
+    /// The request of a chunk of `rooms`, sending `presence` as `set_presence`.
+    package init(rooms: [RoomId], presence: SyncSetPresence, attempt: Int) {
         self.rooms = rooms
+        self.presence = presence
         self.attempt = attempt
     }
 
@@ -48,11 +56,10 @@ package struct BootstrapSyncRequest: SpecEndpoint, ReadEndpoint, Equatable {
         EndpointPath(base: Self.base, segments: [.literal("sync")])
     }
 
-    /// The inline snapshot filter, `timeout=0`, `set_presence=offline` (a bootstrap never makes the user look
-    /// online) and `use_state_after=true`.
+    /// The inline snapshot filter, `timeout=0`, the role's `set_presence` and `use_state_after=true`.
     package var query: [QueryItem] {
         [
-            QueryItem(name: "filter", value: SyncFilter.snapshot(rooms).text), QueryItem(name: "set_presence", value: "offline"),
+            QueryItem(name: "filter", value: SyncFilter.snapshot(rooms).text), QueryItem(name: "set_presence", value: presence.wireValue),
             QueryItem(name: "timeout", value: "0"), QueryItem(name: "use_state_after", value: "true"),
         ]
     }
