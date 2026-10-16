@@ -2585,21 +2585,28 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   first-run pages a new sign-in shows; or "example.org can't turn guest
   accounts into full accounts." with Create New Account… and Cancel).
 - "Needs a full account": where a guest reaches for an action it is not
-  offered (the Add button, a dropped file, ⌘N, Invite), one alert-style sheet
+  offered (the Add button, a dropped file, ⌘N), one alert-style sheet
   with the action's sentence ("Guest accounts can't send photos or files."),
   Create Account… (default) and Not Now. Context menus leave such items out.
 - A guest's failed join and a room that stops allowing guests (ES 1.4.7): the
   failure line under the room's preview or invite reads "This room doesn't
   allow guests." or "example.org can't reach this room from a guest account.",
   with Create Account…; an invite keeps its Decline. A room whose server ended
-  the guest's membership because it no longer allows guests stays in the list
-  as left, with the line "This room no longer allows guests." and Create
-  Account… where a member's removal line would be.
+  the guest's membership because it no longer allows guests (a leave in the
+  guest's own name) stays in the list as left, with the line "This room no
+  longer allows guests." and Create Account… where a member's line would be;
+  a guest someone removed keeps the member's removal line and its reason.
 - Remove Guest Account… (Settings > Accounts): an alert sheet, "Remove this
   guest account?", the sentence that it can't be signed into again, a "Leave
   conversations" checkbox (on by default, for a signed-in guest) with the
   line "Other people will see that you left.", Remove (destructive) and
-  Cancel (default).
+  Cancel (default). For a guest whose upgrade was interrupted the sentence is
+  "If example.org already created your account, you can still sign in as
+  @p77w6be7nt:example.org with the password you chose. Otherwise this guest
+  account can't be signed into again."
+- A guest invites, removes and bans people with the same sheets and menu
+  items as anyone (ES 1.4.7); only what needs an upload or a full account's
+  routes shows the "Needs a full account" sheet.
 - Finish creating your account (a guest whose upgrade was interrupted): the
   re-authentication sheet with "Finish creating your account", the password
   field and Sign In; a refused password asks again; Remove Guest Account…
