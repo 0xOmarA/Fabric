@@ -173,8 +173,8 @@ struct StatementPlanTests {
 
     /// Law 11 for a compaction chunk (DC 16 "Interning", 17): whether a kept receipt, own marker or thread summary
     /// names a deleted event is one seek of `receipt_event`, `receipt_thread_root`, `receipt_outbox_event`,
-    /// `receipt_outbox_thread_root`, `thread_summary_latest` or `thread_summary`'s key, so no probe reads the room's
-    /// receipts, markers or threads.
+    /// `receipt_outbox_thread_root` or `thread_summary_latest`, so no probe reads the room's receipts, markers or
+    /// threads.
     @Test func eventReferenceProbesSeekTheirIndexes() throws {
         // Arrange
         let sources = try SourceStatements.scan(root: Repository.root)
@@ -190,13 +190,12 @@ struct StatementPlanTests {
         let plans = try probes.map { statement in (sql: statement.sql, details: try probe.plan(statement.sql).details) }
 
         // Assert
-        #expect(plans.count == 6, "\(probes.map(\.sql))")
+        #expect(plans.count == 5, "\(probes.map(\.sql))")
         let expected = [
             "SEARCH receipt USING COVERING INDEX receipt_event (event_nid=?)",
             "SEARCH receipt USING COVERING INDEX receipt_thread_root (thread_root_nid=?)",
             "SEARCH receipt_outbox USING COVERING INDEX receipt_outbox_event (event_nid=?)",
             "SEARCH receipt_outbox USING COVERING INDEX receipt_outbox_thread_root (thread_root_nid=?)",
-            "SEARCH thread_summary USING INTEGER PRIMARY KEY (rowid=?)",
             "SEARCH thread_summary USING COVERING INDEX thread_summary_latest (latest_nid=?)",
         ]
         #expect(Set(plans.flatMap(\.details)) == Set(expected), "\(plans)")

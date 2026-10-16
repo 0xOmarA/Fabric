@@ -154,6 +154,57 @@ struct ForgottenRoomTests {
         await store.release()
     }
 
+    /// DC 16 "Deleted rows": a room of 300 messages whose notification candidates were pruned is forgotten; when its
+    /// history goes, one row it keeps names `$x5` and nothing else does: a receipt, a threaded receipt's root, a desired own marker or its
+    /// thread root, the latest reply of a thread rooted at the room's create event, a thread unread scope's root or the
+    /// fully-read marker (a second event the row names is the newest message, or the create event for the thread). The
+    /// messages go, and `$x5` keeps its `event_ref` row, so the kept row's integer still resolves to its event ID,
+    /// while `$x6`, which nothing names and which does not hold the greatest integer, loses its own.
+    @Test(arguments: KeptNamingRow.allCases)
+    func forgottenRoomKeepsTheEventReferenceThatOneKeptRowNames(_ row: KeptNamingRow) async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let room = try RoomId("!gone:example.org")
+        try await store.join(room)
+        let messages = try await store.history(300, prefix: "x", in: room)
+        let second = row == .threadSummaryLatest ? try EventId("$gone-create") : messages[299]
+        try await store.pruneCandidates()
+        try await store.forget(room)
+        try await store.name(messages[5], by: row, alongside: second, in: room)
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(budget: 1 << 40)))
+        let interned = [try await store.isInterned(messages[5]), try await store.isInterned(messages[6])]
+
+        // Assert
+        #expect(try await store.count(.messages, in: room) == 0)
+        #expect(interned == [true, false], "\(row)")
+        await store.release()
+    }
+
+    /// DC 16 "Deleted rows": a forgotten room's thread rooted at `$x5` whose latest reply is `$x6` names neither once
+    /// both are deleted, because the thread's summary goes with its root in the same purge; with the candidates pruned
+    /// and neither holding the greatest integer, both lose their `event_ref` row.
+    @Test func forgottenRoomReleasesAThreadWhoseOnlyNameIsItsOwnSummary() async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let room = try RoomId("!gone:example.org")
+        try await store.join(room)
+        let messages = try await store.history(300, prefix: "x", in: room)
+        try await store.name(messages[6], by: .threadSummaryLatest, alongside: messages[5], in: room)
+        try await store.pruneCandidates()
+        try await store.forget(room)
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(budget: 1 << 40)))
+        let interned = [try await store.isInterned(messages[5]), try await store.isInterned(messages[6])]
+
+        // Assert
+        #expect(try await store.count(.messages, in: room) == 0)
+        #expect(interned == [false, false])
+        await store.release()
+    }
+
     /// Law 11, DC 17 "Job chunk transaction": two forgotten rooms of 1,200 messages each, each in a store of its own;
     /// in the small one Alice and one more member hold a receipt at the 600th message, in the large one Alice and 6,000
     /// more members; the notification candidates were pruned, so only the receipts keep a deleted message's integer. Whether a kept receipt names a deleted event is a seek of that event, never a read of every receipt of the

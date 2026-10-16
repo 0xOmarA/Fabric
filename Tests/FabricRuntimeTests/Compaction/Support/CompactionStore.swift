@@ -278,6 +278,22 @@ struct CompactionStore: Sendable {
         }
     }
 
+    /// Writes one row of `room` that names `event` the way `row` does, as that table's writer would have; a row that names
+    /// a second event (a threaded receipt's or marker's position, a summary's root) names `other` there, so `event` is
+    /// named only by the one column `row` stands for.
+    func name(_ event: EventId, by row: KeptNamingRow, alongside other: EventId, in room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            guard case .interned(let named) = try txn.lookup(event), case .interned(let second) = try txn.lookup(other) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a named event is not stored"))
+            }
+            switch row.write {
+            case .single(let statement): try txn.execute(statement, Parameters(roomNid, named.nid), effect: .bookkeeping)
+            case .paired(let statement): try txn.execute(statement, Parameters(roomNid, named.nid, second.nid), effect: .bookkeeping)
+            }
+        }
+    }
+
     /// Records that the account left `room` and forgot it on the server (the `forget` command's record step).
     func forget(_ room: RoomId) async throws {
         try await write { txn throws(StoreFailure) in
@@ -770,6 +786,128 @@ enum TestFetchWrite: StoreStatement {
     /// The SQL.
     var sql: StaticString {
         "INSERT OR REPLACE INTO event_fetch (room_nid, event_id, outcome, attempts, recorded_commit) VALUES (?1, ?2, ?3, 1, ?4)"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The kept rows of DC 16 "Deleted rows" that name an event's integer, one per column `EventPurge` seeks, so a test can
+/// leave an evicted event named by exactly one of them.
+enum KeptNamingRow: CaseIterable, Sendable {
+    /// Alice's unthreaded receipt at the event (`receipt.event_nid`).
+    case receipt
+    /// Alice's receipt in the thread rooted at the event, at another event (`receipt.thread_root_nid`).
+    case receiptThread
+    /// The account's desired own read marker at the event (`receipt_outbox.event_nid`).
+    case ownMarker
+    /// The account's desired own read marker in the thread rooted at the event, at another event
+    /// (`receipt_outbox.thread_root_nid`).
+    case ownMarkerThread
+    /// The latest reply of a thread rooted at another event (`thread_summary.latest_nid`).
+    case threadSummaryLatest
+    /// The room's thread unread scope rooted at the event (`room_unread.root_nid`).
+    case unreadRoot
+    /// The room's fully-read marker at the event (`fully_read.event_nid`).
+    case fullyRead
+
+    /// The rows that can name an evicted event: eviction never evicts a thread's replies or summarised roots (they are
+    /// held in place), so a thread summary names only events that stay.
+    static let outsideThreads: [KeptNamingRow] = allCases.filter { $0 != .threadSummaryLatest }
+
+    /// How the row is written: naming the event alone, or the event and a second one.
+    var write: KeptNamingWrite {
+        switch self {
+        case .receipt: .single(.receipt)
+        case .receiptThread: .paired(.receiptThread)
+        case .ownMarker: .single(.ownMarker)
+        case .ownMarkerThread: .paired(.ownMarkerThread)
+        case .threadSummaryLatest: .paired(.threadSummaryLatest)
+        case .unreadRoot: .single(.unreadRoot)
+        case .fullyRead: .single(.fullyRead)
+        }
+    }
+}
+
+/// The statement that writes a `KeptNamingRow`, by how many events it names.
+enum KeptNamingWrite {
+    /// A row naming only the event.
+    case single(TestSingleNamingWrite)
+    /// A row naming the event and a second one.
+    case paired(TestPairedNamingWrite)
+}
+
+/// Writes a kept row that names one event.
+enum TestSingleNamingWrite: StoreStatement {
+    /// Alice's unthreaded `m.read` receipt at the event.
+    case receipt
+    /// The account's desired own `m.read` marker at the event, at its main-sequence key.
+    case ownMarker
+    /// A thread unread scope rooted at the event.
+    case unreadRoot
+    /// The fully-read marker at the event.
+    case fullyRead
+
+    /// Room, event.
+    typealias Bindings = Parameters<RoomNid, EventNid>
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .receipt:
+            """
+            INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts,
+                                            resolved_key, updated_commit)
+            SELECT ?1, user_nid, 1, 'm.read', 1, -1, ?2, NULL, NULL, 0 FROM user_ref WHERE user_id = '@alice:example.org'
+            """
+        case .ownMarker:
+            """
+            INSERT OR REPLACE INTO receipt_outbox (room_nid, kind, thread, thread_root_nid, event_nid, desired_key, sent_key)
+            SELECT ?1, 1, 1, -1, ?2, order_key, NULL FROM timeline_item WHERE event_nid = ?2
+            """
+        case .unreadRoot:
+            """
+            INSERT OR REPLACE INTO room_unread (room_nid, thread, root_nid, unread, notify, highlight, certainty, marked_unread)
+            VALUES (?1, 3, ?2, 1, 0, 0, 0, 1)
+            """
+        case .fullyRead: "INSERT OR REPLACE INTO fully_read (room_nid, event_nid, resolved_key) VALUES (?1, ?2, NULL)"
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Writes a kept row that names two events, the named one in the column under test.
+enum TestPairedNamingWrite: StoreStatement {
+    /// Alice's `m.read` receipt in the thread rooted at the named event, at the second one.
+    case receiptThread
+    /// The account's desired own `m.read` marker in the thread rooted at the named event, at the second one's key.
+    case ownMarkerThread
+    /// A thread rooted at the second event whose latest reply is the named one.
+    case threadSummaryLatest
+
+    /// Room, named event, second event.
+    typealias Bindings = Parameters<RoomNid, EventNid, EventNid>
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .receiptThread:
+            """
+            INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts,
+                                            resolved_key, updated_commit)
+            SELECT ?1, user_nid, 1, 'm.read', 3, ?2, ?3, NULL, NULL, 0 FROM user_ref WHERE user_id = '@alice:example.org'
+            """
+        case .ownMarkerThread:
+            """
+            INSERT OR REPLACE INTO receipt_outbox (room_nid, kind, thread, thread_root_nid, event_nid, desired_key, sent_key)
+            SELECT ?1, 1, 3, ?2, ?3, order_key, NULL FROM timeline_item WHERE event_nid = ?3
+            """
+        case .threadSummaryLatest:
+            """
+            INSERT OR REPLACE INTO thread_summary (root_nid, room_nid, reply_count, server_count, latest_nid, participated, activity_commit)
+            VALUES (?3, ?1, 1, NULL, ?2, 1, 0)
+            """
+        }
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
