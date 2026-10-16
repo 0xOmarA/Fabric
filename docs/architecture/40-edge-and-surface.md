@@ -2854,10 +2854,16 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
     question. What cannot be done is said in a sheet, since the composer is
     already empty, and a carried-out command deletes the room's draft like a
     recorded send.
-11. Typing notifications start on the first committed keystroke, refresh every
-    20 s and stop on send or clear (a best-effort DC command, at most one per
-    4 s). "Started composing in room R" is one debounced signal per room per
-    30 s to EI for key pre-sharing, never per key event (PERF-04). The account
+11. Typing notifications start on the first committed keystroke, refresh on
+    the first keystroke 6 s after the last start, before the 10 s server timeout
+    that start carried runs out (DC 12.1 `sync.typing`; the refresh is that
+    timeout less a 4 s lead for the triggering keystroke and the request's
+    delivery), and stop on send or clear (a best-effort DC command). Starts are
+    at most one per 4 s, counted from the notification before; once a start was
+    sent, a send or clear always sends the stop at once, so other clients stop
+    showing the user as typing when the message arrives (CR-W10-12).
+    "Started composing in room R" is one debounced signal per room per 30 s to
+    EI for key pre-sharing, never per key event (PERF-04). The account
     session's `ComposingCommands` is the signal sink of every composer it builds:
     it submits each typing notification as DC's `SetTypingCommand` on the
     independent lane, in the order the composer produced them (DC 12.1
