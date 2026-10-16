@@ -1825,14 +1825,20 @@ Algorithm for batch B (oldest first) at a site:
    For the live end the site is after the last item; for a gap it is the
    gap's newer side (dir=b) or older side (dir=f); for an island a new island
    sequence. Server order inside B is preserved for every inserted event.
-   At the live end a repeated event anchors nothing: an event that was in
-   `main` before the merge, follows an unknown run in B, and already has an
-   event or a boundary right before it in `main` leaves no room for the run
+   At the live end a repeated event anchors nothing before it: an event that
+   was in `main` before the merge, follows an unknown run in B, and already has
+   an event or a boundary right before it in `main` leaves no room for the run
    (the stream delivered it earlier, so the server repeats it out of order, as
-   the `hostile` profile does); it keeps its slot, is left out of B for steps
-   2 to 4, and the run goes after its older known neighbour or at the site.
-   Placed before it, events delivered now would sit below the room's
-   notification horizon and away from the live end for good. A gap (or
+   the `hostile` profile does). It keeps its slot. When the item right before
+   it in `main` is the run's older known neighbour in B, it counts in B as
+   standing before the run, so the run goes right after it; otherwise it is
+   left out of B for steps 2 to 4 and the run goes after its older known
+   neighbour or at the site (a repeat alone never makes a limited batch
+   overlap `main`, so the batch still records its gap). Placed before it, events delivered now would sit
+   below the room's newest event, its notification horizon and its preview,
+   and away from the live end for good; placed after the neighbour that `main`
+   already follows with it (a bootstrap chunk of the room's latest events
+   that repeats the newest stored event at its end), the same. A gap (or
    nothing) right before the known event keeps the rule above: the run fills
    that gap (BB CR-W13-3).
 3. **Merge sequences.** If B's known events lie in more than one sequence
@@ -2655,6 +2661,7 @@ classification, used by counts, list, ledger (PN) and receipt targeting:
 | State events, `m.room.member` | no |
 | Unknown types | no |
 | `m.server_notice` messages in a room without the `m.server_notice` tag (9.9) | no |
+| Malformed events kept inert (6.4 "Item isolation", `event.decode = malformed`: content that breaks its type's grammar, or an event over the size cap) | no (BB CR-W13-3) |
 
 The last row governs counts, the ledger and the timeline. The room-list preview (10.3's latest-event pointer) and the search index still read such a message (CR-W7-14, "Not changed").
 

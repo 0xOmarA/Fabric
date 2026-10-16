@@ -14,7 +14,9 @@ internal import FabricStore
 ///
 /// Before evaluating push rules the function drops, from the columns alone, the events `Notability` can
 /// only call not counting (own and ignored senders, redacted events, state other than the tombstone, and
-/// relation-only types), so busy rooms full of reactions cost no JSON parsing. An `m.server_notice` message
+/// relation-only types), so busy rooms full of reactions cost no JSON parsing. A malformed event, kept inert with its
+/// raw bytes (DC 6.4 "Item isolation"), never counts either: its content broke its type's grammar, so it is no
+/// message anyone sent to be read. An `m.server_notice` message
 /// outside the server-notices room is dropped too: clients must ignore it (spec `server_notices.md`), the
 /// timeline hides it and the ledger never presents it, so it may not leave the room unread (DC 9.9, U4).
 struct UnreadRules: Sendable {
@@ -52,7 +54,7 @@ struct UnreadRules: Sendable {
 
     /// Whether `event` counts, and what its decision adds when it does.
     func counts<Store: UnreadReading & ~Copyable>(_ event: ScopeEvent, in store: borrowing Store) throws(StoreFailure) -> EventCount {
-        guard event.sender != own, !account.ignoredNids.contains(event.sender), event.redaction == .none,
+        guard event.decode != .malformed, event.sender != own, !account.ignoredNids.contains(event.sender), event.redaction == .none,
             event.category == .message || event.type == Self.tombstone, !Self.neverCounting.contains(event.type)
         else {
             return .notCounted

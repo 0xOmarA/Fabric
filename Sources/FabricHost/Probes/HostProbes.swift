@@ -18,7 +18,7 @@ internal import FabricSync
 /// | `imported` | `{"count"}`: the import tombstones |
 /// | `megolmSessions` | `{"sessions": [{"session", "firstIndex"}]}`: every inbound Megolm session EI stored |
 /// | `keyShares` | `{"states": [code]}`: the `ShareState` code of every `key_share` row (EI's key-distribution outbox), so a crash test sees a share left owing its to-device request |
-/// | `room` | `{"members", "joined", "coverage", "health"}`: the room's member rows, joined members, `member|state` coverage codes and `room_health` state (`null` when healthy) |
+/// | `room` | `{"members", "joined", "coverage", "health", "own", "serverJoined"}`: the room's member rows, joined members, `member|state` coverage codes, `room_health` state (`null` when healthy), the user's own membership code (`null` without a `room_meta` row) and the server's `m.joined_member_count` (`null` when it sent none) |
 /// | `bootstrapPlan` | `{"states": [code]}`: the bootstrap plan's rows by priority |
 /// | `deviceBootstrap` | `{"items": [{"item", "state"}]}`: EI 1.12's checklist, each item and its state by case name (`pending`, `done`, `declined`) |
 /// | `events` | `{"events": [{"event", "placements", "body"}]}`: for each listed event, how many main-sequence items hold it and EI's decrypted body (`null` when none), without reading the rest of its room |
@@ -123,13 +123,18 @@ enum HostProbes {
         return ["events": .array(answers)]
     }
 
-    /// A room's members, coverage and health.
+    /// A room's members, coverage, health, the user's own membership and the server's joined count.
     private static func roomState(of room: RoomId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         let members = try snapshot.query(RoomCountProbe.members, room.rawValue).first ?? 0
         let joined = try snapshot.query(RoomCountProbe.joined, room.rawValue).first ?? 0
         let coverage: JSONValue = try snapshot.query(RoomTextProbe.coverage, room.rawValue).first.map { .string($0) } ?? .null
         let health: JSONValue = try snapshot.query(RoomCountProbe.health, room.rawValue).first.map { .number(JSONNumber($0)) } ?? .null
-        return ["members": .number(JSONNumber(members)), "joined": .number(JSONNumber(joined)), "coverage": coverage, "health": health]
+        let own: JSONValue = try snapshot.query(RoomCountProbe.own, room.rawValue).first.map { .number(JSONNumber($0)) } ?? .null
+        let serverJoined: JSONValue = try snapshot.query(RoomCountProbe.serverJoined, room.rawValue).first.map { .number(JSONNumber($0)) } ?? .null
+        return [
+            "members": .number(JSONNumber(members)), "joined": .number(JSONNumber(joined)), "coverage": coverage, "health": health, "own": own,
+            "serverJoined": serverJoined,
+        ]
     }
 
     /// Every inbound Megolm session.

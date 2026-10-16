@@ -167,13 +167,13 @@ enum PlacedEventQuery: StoreQuery {
     /// The event with its slot.
     typealias Row = PlacedEventRow
 
-    /// The SQL; the first twelve columns match `MainItemsNewestQuery`. `ti.event_nid IS NOT NULL` lets SQLite
+    /// The SQL; the first thirteen columns match `MainItemsNewestQuery`. `ti.event_nid IS NOT NULL` lets SQLite
     /// use the partial index `timeline_item_event` without reading the bound value, so the statement is never
     /// re-prepared at rebinding.
     var sql: StaticString {
         """
         SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
-               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, s.role, ti.sequence_id
+               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode, s.role, ti.sequence_id
         FROM event_ref AS r
         JOIN timeline_item AS ti ON ti.event_nid = r.event_nid AND ti.event_nid IS NOT NULL
         JOIN event AS e ON e.event_nid = r.event_nid
@@ -200,8 +200,8 @@ struct PlacedEventRow: Sendable, SQLRowDecodable {
     /// Decodes the walk's columns, then `role, sequence_id`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         item = try ScopeItemRow(row: row)
-        role = try row.code(SequenceRole.self, 12)
-        sequence = try row.sequenceID(13)
+        role = try row.code(SequenceRole.self, 13)
+        sequence = try row.sequenceID(14)
     }
 }
 

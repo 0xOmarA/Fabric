@@ -410,7 +410,7 @@ enum JoinPath: String, Sendable, CaseIterable, CustomTestStringConvertible {
             try await host.respond(to: invite, action: "accept")
         }
         try await eventually("the join is applied", timeout: .seconds(60), interval: .milliseconds(200)) {
-            ((try? await host.probe("room", account: account.key, room: room).decode(Int64.self, at: "joined")) ?? 0) >= 3
+            await host.holdsJoin(of: room, account: account, members: 3)
         }
     }
 }
@@ -550,17 +550,41 @@ struct NightOutcome: Sendable {
 }
 
 extension SystemScenario {
-    /// Waits until `host` holds the user's join of each of `rooms`.
+    /// Waits until `host` holds the user's join of each of `rooms`, each with at least two members.
     func waitForJoined(_ rooms: [RoomId], account: SystemAccount, through host: SystemHost) async throws {
         try await eventually("\(rooms.count) rooms are joined", timeout: .seconds(60), interval: .milliseconds(200)) {
             for room in rooms {
-                guard ((try? await host.probe("room", account: account.key, room: room).decode(Int64.self, at: "joined")) ?? 0) >= 2 else {
+                guard await host.holdsJoin(of: room, account: account, members: 2) else {
                     return false
                 }
             }
             return true
         }
     }
+}
+
+extension SystemHost {
+    /// Whether this host holds the user's join of `room` with at least `members` joined members: the user's own
+    /// membership is `join` and its member rows or the server's `m.joined_member_count` count that many. A lazy server
+    /// withholds the member events of members who sent nothing in the batch, the user's own included (DC 6.10, the
+    /// sweep's `lazy-everywhere`), so the member rows alone never show such a join, while the section of the response
+    /// still says the user joined.
+    func holdsJoin(of room: RoomId, account: SystemAccount, members: Int64) async -> Bool {
+        guard let state = try? await probe("room", account: account.key, room: room),
+            (try? state.decode(Int64.self, at: "own")) == OwnMembershipCode.joined
+        else {
+            return false
+        }
+        let rows = (try? state.decode(Int64.self, at: "joined")) ?? 0
+        let server = (try? state.decode(Int64.self, at: "serverJoined")) ?? 0
+        return max(rows, server) >= members
+    }
+}
+
+/// `room_meta.own_membership` codes (DC 9.1, `OwnMembership`).
+enum OwnMembershipCode {
+    /// `joined`.
+    static let joined: Int64 = 1
 }
 
 extension StoreRows {

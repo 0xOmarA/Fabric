@@ -214,6 +214,12 @@ enum RoomCountProbe: StoreQuery {
     case joined
     /// The `room_health` state.
     case health
+    /// `room_meta.own_membership`: the user's own membership as this store holds it (DC 9.1), which a lazy server's
+    /// missing member events never hide, since the section of the sync response carries it.
+    case own
+    /// `server_hint.joined_count`: the server's `m.joined_member_count`, when it sent one, which counts the members a
+    /// lazy server withholds.
+    case serverJoined
 
     /// The room ID.
     typealias Bindings = String
@@ -227,6 +233,9 @@ enum RoomCountProbe: StoreQuery {
         case .joined:
             "SELECT COUNT(*) FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1 AND m.membership = 1"
         case .health: "SELECT h.state FROM room_health AS h JOIN room_ref AS r ON r.room_nid = h.room_nid WHERE r.room_id = ?1"
+        case .own: "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+        case .serverJoined:
+            "SELECT h.joined_count FROM server_hint AS h JOIN room_ref AS r ON r.room_nid = h.room_nid WHERE r.room_id = ?1 AND h.joined_count IS NOT NULL"
         }
     }
     /// `sync`.

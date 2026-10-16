@@ -20,7 +20,11 @@ struct PushRuleSystemTests {
     /// the request whose response carries the good messages; the gate's marker is sent in another room, so a marker
     /// response that took the splice too has no timeline of `room` to append to, and the malformed event arrives only
     /// in the good messages' batch.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
+    @Test(
+        .reservedServerSlots(1), .timeLimit(.minutes(5)),
+        .disabled(
+            if: HarnessEnvironment.current.profileSweep.runs(.hostile),
+            "its oracle is the exact count of one batch's malformed items, and the hostile profile splices more into every timeline"))
     func malformedEventDoesNotDropOthersInItsBatch() async throws {
         try await SystemScenario.with(proxyClock: .virtual) { scenario in
             // Arrange
