@@ -1,5 +1,6 @@
 internal import FabricCore
 internal import FabricJSON
+internal import FabricProtocol
 
 /// `m.direct`: arrays per user key; other keys and invalid entries verbatim; adding to a missing key creates
 /// `[room]` (DC 13.3). A user's value that is not an array cannot be changed without the user.
@@ -133,13 +134,26 @@ extension RecentEmojiPatch: DocumentRule {
         return .changed(object.setting(Self.listKey, .array(capped)))
     }
 
-    /// Whether an array element conforms to the event schema (`recent_emoji.yaml`): an object whose `emoji` is a
-    /// string and whose `total` is a non-negative integer below 2^53. Members the schema does not name do not matter.
+    /// Whether an array element conforms to the event schema (`recent_emoji.yaml`); the merge drops the others.
     private static func conforms(_ value: JSONValue) -> Bool {
-        guard case .object(let entry) = value, case .present = entry.stringMember("emoji"), case .present = total(of: entry) else {
-            return false
+        conformingEntry(value) != nil
+    }
+
+    /// An array element as the event schema (`recent_emoji.yaml`) allows it: an object whose `emoji` is a string and
+    /// whose `total` is a non-negative integer below 2^53 (0 included), `nil` for any other element. The merge and the
+    /// picker's orders (`RecentEmojiOrder`) share it, so the picker shows exactly the elements a rewrite keeps.
+    /// Members the schema does not name do not matter.
+    static func conformingEntry(_ value: JSONValue) -> FabricProtocol.RecentEmoji? {
+        guard case .object(let entry) = value, case .present(let emoji) = entry.stringMember("emoji"), case .present(let total) = total(of: entry)
+        else {
+            return nil
         }
-        return true
+        return FabricProtocol.RecentEmoji(emoji: emoji, total: total)
+    }
+
+    /// Whether a total is one the schema allows: non-negative and below 2^53.
+    static func allows(total: Int64) -> Bool {
+        total >= 0 && total <= maximumTotal
     }
 
     /// The emoji.
@@ -163,7 +177,7 @@ extension RecentEmojiPatch: DocumentRule {
         case .none:
             return .absent
         case .some(.number(let number)):
-            guard let value = try? number.int64(), value >= 0, value <= maximumTotal else {
+            guard let value = try? number.int64(), allows(total: value) else {
                 return .undecodable
             }
             return .present(value)

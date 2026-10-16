@@ -60,8 +60,9 @@ class Entry:
 class Counters:
     """Counts and logs the requests of one proxy."""
 
-    def __init__(self, clock):
+    def __init__(self, clock, log_limit=LOG_LIMIT):
         self._clock = clock
+        self._log_limit = log_limit
         self.reset()
 
     def reset(self):
@@ -77,7 +78,7 @@ class Counters:
     def begin(self, context, bytes_in):
         entry = Entry(self._offset + len(self._entries), context, bytes_in, self._clock.now())
         self._entries.append(entry)
-        if len(self._entries) > LOG_LIMIT:
+        if len(self._entries) > self._log_limit:
             del self._entries[0]
             self._offset += 1
         key = f"{context.method} {context.path}"
@@ -122,6 +123,11 @@ class Counters:
             "bytes_in": self._bytes_in,
             "bytes_out": self._bytes_out,
         }
+
+    def next_index(self):
+        """The index the next request gets: a mark for ``entries_since`` that stays right once the log has
+        dropped its oldest entries, where the number of entries held stops growing at the limit."""
+        return self._offset + len(self._entries)
 
     def entries_since(self, index):
         return [entry.describe() for entry in self._entries if entry.index >= index]

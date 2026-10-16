@@ -2,8 +2,8 @@ package import FabricCore
 package import FabricPresentation
 
 /// When the composer tells others that the user composes (ES 1.8.6 rule 11): typing notifications by
-/// FabricPresentation's `TypingPolicy` (first committed keystroke, every 20 s, a stop on send or clear, at most one
-/// per 4 s), and one "started composing in room R" signal per room per 30 s for EI's key pre-sharing, never per key
+/// FabricPresentation's `TypingPolicy` (first committed keystroke, a refresh 6 s after the last start so it lands
+/// before DC's 10 s server timeout, starts at most one per 4 s, and a stop at once on send or clear), and one "started composing in room R" signal per room per 30 s for EI's key pre-sharing, never per key
 /// event (PERF-04).
 ///
 /// It is a value fed with instants, so the keystroke path does no I/O and its rules are tested without waiting.

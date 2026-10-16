@@ -2863,10 +2863,16 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
     question. What cannot be done is said in a sheet, since the composer is
     already empty, and a carried-out command deletes the room's draft like a
     recorded send.
-11. Typing notifications start on the first committed keystroke, refresh every
-    20 s and stop on send or clear (a best-effort DC command, at most one per
-    4 s). "Started composing in room R" is one debounced signal per room per
-    30 s to EI for key pre-sharing, never per key event (PERF-04). The account
+11. Typing notifications start on the first committed keystroke, refresh on
+    the first keystroke 6 s after the last start, before the 10 s server timeout
+    that start carried runs out (DC 12.1 `sync.typing`; the refresh is that
+    timeout less a 4 s lead for the triggering keystroke and the request's
+    delivery), and stop on send or clear (a best-effort DC command). Starts are
+    at most one per 4 s, counted from the notification before; once a start was
+    sent, a send or clear always sends the stop at once, so other clients stop
+    showing the user as typing when the message arrives (CR-W10-13).
+    "Started composing in room R" is one debounced signal per room per 30 s to
+    EI for key pre-sharing, never per key event (PERF-04). The account
     session's `ComposingCommands` is the signal sink of every composer it builds:
     it submits each typing notification as DC's `SetTypingCommand` on the
     independent lane, in the order the composer produced them (DC 12.1
@@ -3626,7 +3632,10 @@ the instance it starts (`withInstance(_:using:)`) and returns them all whether
 the body returns or throws. Footprint budgets of in-process workloads read the
 test process's own `phys_footprint` and lifetime maximum in-process
 (`ProcessFootprint`, `proc_pid_rusage` on its own pid, BB 1.6), never with a
-tool that inspects the process from outside.
+tool that inspects the process from outside. `ProcessFootprintTests` checks
+that the lifetime maximum keeps a peak the process gave back (anonymous pages
+mapped, written and unmapped by `TransientPages`), with the current footprint
+measurably below it (CR-W0-16).
 
 #### 1.13.2 Peers over JSON lines
 
@@ -3672,7 +3681,7 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `serve_ranges(path)` | answer `Range` requests from its own buffered copy (resume oracle; weaker, 4.2) |
 | `forward(path, url)` | send the request to another absolute URL (method, query, headers, body kept), as a reverse proxy's path route; the legacy SSO variant's callback relay (1.13.1) |
 | `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12) |
-| `log(since)`, `finishedLog(since, where)` | the request log; an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished |
+| `log(since)`, `finishedLog(since, where)`, `logMark()` | the request log, holding the last `logLimit` requests (20,000 unless the proxy is started with another); an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished; `logMark()` is the index the next request gets, the mark later reads start from (the number of entries held stops growing at the limit while indices go on, so it is no mark; CR-W10-12) |
 | `record(path)` | keeps the status and body of matching answers for `recordedResponses()`, so a test learns what the server handed the client (the tokens of every refresh, which the secrets audit searches the logs for, BB-A17) |
 | `set_profiles(profiles, user_agent_prefix)` | profiles applied only to requests whose `User-Agent` starts with the prefix (Fabric's transport sends `Fabric/<version> ...`), so Fabric sees a profiled server while nio and the harness's oracle requests see tuwunel as it is |
 | `guest_strict(tokens)` | a request carrying one of `tokens` whose operation (found through the spec index from method and path) is not on `guest_access.md`'s list is answered 403 `M_GUEST_ACCESS_FORBIDDEN` without being forwarded and counted in `guest_forbidden`; listed operations and token-less requests pass. The list is read from the spec copy's module text (its endpoint links, resolved to operations), and then narrowed by the module's prose, which the links alone do not carry: `PUT` and `DELETE /profile/{userId}/{keyName}` pass only when `keyName` is `displayname` ("Guest users may only modify their display name"), and `GET /events` passes only with a `room_id` query parameter, the peeking form the module allows for previews (the deprecated `getEvents` on the same path has none). It also follows the module's `added-in` markers against the newest version the server's `/versions` answer advertises as the client receives it (after the proxy's own rewrites): an entry added later than that version is refused like an unlisted one, so `DELETE /profile/{userId}/displayname` passes only when v1.16 or later is advertised and the authenticated media reads only from v1.12. The rule's own test (`guestStrictRefusesWhatTheModuleForbids`, PLAN W12.4) sends an avatar, an `m.tz` field and a `GET /events` without `room_id` on a guest token and expects three refusals, a display-name set and delete and a peek with `room_id` and expects them forwarded, and, with `/versions` rewritten to advertise up to v1.15, expects the display-name delete refused. The guest suites assert the counter is zero and read the log per token |

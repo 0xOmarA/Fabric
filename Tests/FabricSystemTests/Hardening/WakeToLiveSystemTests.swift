@@ -65,7 +65,7 @@ enum WakeToLive {
         try await agent.command("sleep")
         try await agent.controller.stop()
         try await LargeAccountPeer.backlog(manifest, nio: nio, scenario: scenario)
-        let wakeMark = try await scenario.proxy.log().count
+        let wakeMark = try await scenario.proxy.logMark()
         try await agent.controller.resume()
         try await agent.command("advanceClock", ["milliseconds": .number(JSONNumber(48 * 3_600 * 1_000)), "asleep": true])
         try await agent.command("wake")

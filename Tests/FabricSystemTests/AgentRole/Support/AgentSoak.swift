@@ -135,7 +135,7 @@ struct IdleMeasurement: Sendable {
     /// quit, and nio and the test go to tuwunel directly), reading the proxy's log every second to time each request.
     static func measure(_ pid: Int32, proxy: FaultProxy, for window: Duration) async throws -> IdleMeasurement {
         let marker = try await proxy.addRule(SystemSync.longPoll, .delay(.zero, at: .request))
-        let mark = try await proxy.log().count
+        let mark = try await proxy.logMark()
         let before = try ProcessCPU.time(of: pid)
         let clock = ContinuousClock()
         let start = clock.now

@@ -56,7 +56,7 @@ enum IdleSettling {
     /// the owner's start-up work (key upload, bootstrap, the first catch-up) is over and it only waits on the server.
     static func waitUntilOnlyLongPolls(through proxy: FaultProxy, timeout: Duration = .seconds(180)) async throws {
         let marker = try await proxy.addRule(SystemSync.longPoll, .delay(.zero, at: .request))
-        let mark = try await proxy.log().count
+        let mark = try await proxy.logMark()
         try await eventually("the owner only long-polls", timeout: timeout, interval: .milliseconds(500)) {
             let entries = try await proxy.log(since: mark)
             guard let last = entries.lastIndex(where: { $0.path != SystemSync.path || !$0.faults.contains("delay") }) else {

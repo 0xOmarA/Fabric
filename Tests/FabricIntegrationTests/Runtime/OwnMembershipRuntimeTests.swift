@@ -37,7 +37,7 @@ struct OwnMembershipRuntimeTests {
             for index in 0..<25 {
                 try await scenario.send("lazy \(index)", in: room, as: bob)
             }
-            let mark = try await scenario.proxy.log().count
+            let mark = try await scenario.proxy.logMark()
 
             // Act
             try await scenario.proxy.removeRule(gate)
