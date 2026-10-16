@@ -3623,7 +3623,10 @@ the instance it starts (`withInstance(_:using:)`) and returns them all whether
 the body returns or throws. Footprint budgets of in-process workloads read the
 test process's own `phys_footprint` and lifetime maximum in-process
 (`ProcessFootprint`, `proc_pid_rusage` on its own pid, BB 1.6), never with a
-tool that inspects the process from outside.
+tool that inspects the process from outside. `ProcessFootprintTests` checks
+that the lifetime maximum keeps a peak the process gave back (anonymous pages
+mapped, written and unmapped by `TransientPages`), with the current footprint
+measurably below it (CR-W0-16).
 
 #### 1.13.2 Peers over JSON lines
 
