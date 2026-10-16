@@ -76,7 +76,11 @@ struct LargeCatchUpNotificationSystemTests {
     /// catch-up), and a call invite arrives seconds before the wake (live) in the DM; the response spans more than one
     /// segment (over 100 rooms): the invite rings at once with the ring sound, the DM mention gets an individual
     /// notification by the response-wide ranking, and at most one message notification sounds.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
+    @Test(
+        .reservedServerSlots(1), .timeLimit(.minutes(15)),
+        .disabled(
+            if: HarnessEnvironment.current.profileSweep.runs(.specMinimum),
+            "its invite is live only by its real age, which spec-minimum leaves out; an invite of unknown age after the night is catch-up and never rings (PN 1.3.4)"))
     func ringInALaterSegmentRingsAtOnce() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
