@@ -2870,7 +2870,8 @@ Transparency and Increase Contrast as section 3.0.
 The order is:
 
 ```
-W13.1 engine and agent hardening (revised, 4.6), W12.4 guest accounts (PLAN; owner decision 13)
+W13.1 engine and agent hardening (revised, 4.6), W12.5 creation recovery and
+retired-store salvage, then W12.4 guest accounts (PLAN; owner decision 13)
    │
    ▼
 owner checkpoint 1 (5.7; approved 2026-10-09)

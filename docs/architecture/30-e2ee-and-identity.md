@@ -127,7 +127,7 @@ Spec facts this design depends on (v1.19 source):
 | `IdentityOperations` | FabricE2EE `Identity/` | Journaled bootstrap, reset, recovery-key change, backup reset; device bootstrap checklist; identity gate and rollback marker. | intents | yes |
 | `HistorySharing` | FabricE2EE `History/` | Key bundle construction on invite and import on join. | intents, jobs | yes |
 | `KeyTransfer` | FabricE2EE `Export/` | Streaming key export and import. | jobs | import: yes |
-| `RetiredStoreSalvage` | FabricE2EE `Salvage/` | `e2ee.salvageRetired`: a new store imports the inbound sessions and copies the verified pins of the user's retired stores, once per source (1.11). Reads each source through a protocol FabricRuntime implements over FabricAccount's `RetiredStores` and `StoreCustody` and FabricStore's `StoreOpening`. | job | yes |
+| `RetiredStoreSalvage` | FabricE2EE `Salvage/` | `e2ee.salvageRetired`: a new store imports the inbound sessions of the user's retired stores, and the verified pins of those this Mac created, once per source (1.11). Reads each source through a protocol FabricRuntime implements over FabricAccount's `RetiredStores` and `StoreCustody` and FabricStore's `StoreOpening`. | job | yes |
 | `KeyCustodian` | FabricAccount `Keychain/` | The only Keychain user: sealing keys, pending-logout credentials; implements `SealingKeyProvider`. | actor + dedicated thread | no |
 | `StoreCustody`, `CustodyMirror` | FabricAccount `Binding/` | Store-to-key binding, copy and rollback detection (host UUID, custody watermark), retirement; the owner's lease-scoped mirror of the watermark into the Keychain item. | before any open; mirror lease-scoped | mirror: yes |
 | `CredentialStore`, `TokenRefresher` | FabricAccount `Credentials/` | `CredentialSource`; refresh only by the owner. | actors | refresh: yes |
@@ -824,8 +824,9 @@ package struct SealingKeyCreator: Sendable {
     /// Creates the item for a new store. Fails on errSecDuplicateItem instead of overwriting.
     package func createSealingKey(_ account: AccountKey, storeId: StoreId) async throws(CustodyFailure) -> SealingKey
     /// Deletes the item of a creation whose creation transaction never committed, after its store files are gone
-    /// (`AccountCreation.undo`, 1.9; W12.4): the item protects nothing sealed, so no consent is asked (backbone 5.4).
-    /// Refuses while any store file of the account exists, so it can never take a store's key away.
+    /// (`AccountCreation.undo`, 1.9; W12.5): the item protects nothing sealed, so no consent is asked (backbone 5.4).
+    /// Refuses unless every store file of the account is known absent (`ENOENT`; any other error counts as present,
+    /// 1.9), so it can never take a store's key away.
     package func abandon(_ account: AccountKey) async throws(CustodyFailure)
 }
 
@@ -1194,7 +1195,7 @@ Who may write which transition (PN 1.2.4 states the same rule):
 | `→ loggingOut(.stoppingOwners)` (the user's confirmation), with a guest's `pending_guest_leave` rows in the same transaction (only when its store holds no `guest_upgrade` row, 1.11) | yes | never |
 | `loggingOut` journal steps after `stoppingOwners` | yes | yes |
 | access `guest → member`, with `softLoggedOut(.upgradeInterrupted) → active` in the same compare-and-set (upgrade step 5, 1.36) | yes | never |
-| `active` or `softLoggedOut` → `retired(.replacedAtUpgrade)` (upgrade step 3, the server upgraded onto another device, or a member sign-in of the guest's user, 1.9), only in the compare-and-set that moves the row whose `replaces` names this guest from `creating(creatingStore)` to `active` after that row's creation transaction committed; `softLoggedOut(.upgradeInterrupted)` → `active` or `retired(.deviceRevoked)` when an attempt ends without an upgrade and `whoami` confirms or rejects the guest token (1.36) | yes | never |
+| `active` or `softLoggedOut` → `retired(.replacedAtUpgrade)` (upgrade step 3, the server upgraded onto another device, or a member sign-in of the guest's user, 1.9), only in the compare-and-set that moves the row whose `replaces` names this guest from `creating(creatingStore)` to `active` after that row's creation transaction committed, and only while this row's access is still `guest`; `softLoggedOut(.upgradeInterrupted)` → `active` or `retired(.deviceRevoked)` when an attempt ends without an upgrade and `whoami` confirms or rejects the guest token (1.36) | yes | never |
 
 `registry.sqlite` evolves additively (backbone 3.8): `AccountStage` decodes an
 unknown code as `.unknown(code)`, which an older process treats as "not
@@ -1211,10 +1212,13 @@ user signed in again as a member (1.9), records that guest in `replaces`.
 Finishing its creation, at once or after a crash (the diagram's "interrupted
 after it: finish"), is one compare-and-set over both rows: the new row
 `creating(creatingStore) → active`, and the guest `active` or `softLoggedOut`
-→ `retired(.replacedAtUpgrade)`. A guest that is not ownable (`retired` for
-another reason, which it keeps, `loggingOut`, or already deleted) is left as
-it is, and only the new row changes. Either way the two are never ownable
-together (1.36). The app
+→ `retired(.replacedAtUpgrade)`, on the condition that the guest's row still
+has access `guest`. A guest that is not ownable (`retired` for another
+reason, which it keeps, `loggingOut`, or already deleted) is left as it is,
+and only the new row changes; so is a former guest that became a member in
+place meanwhile, which leaves two member rows of one user (1.36, residual
+risks). Either way a guest and the row that replaces it are never
+ownable together (1.36). The app
 finishes such a row at the latest at its next launch (`CreationRecovery`,
 1.9), so a guest that is never acquired again (retired by its custody check,
 or removed) cannot leave the new device's tokens behind a `creating` row.
@@ -1304,8 +1308,8 @@ has three outcomes:
 | The read | Recovery |
 |----------|----------|
 | committed: the `credentials` row exists | finished: the row becomes `active` (for a row that `replaces` a guest, the compare-and-set of 1.8 over both rows), because its store holds the device's tokens |
-| not committed: a `creating(creatingKey)` row (its store step never began), no store file, or a store without the binding, or a bound store without the `credentials` row | undone: its store files (`store.sqlite.creating` leftovers included), then its item, then its row (`AccountRegistry.remove(_:expected:)`, whose production contract already lets the app remove a `creating` row), each tolerating "already gone", so a kill or a failed step (a Keychain that cannot delete the item now) repeats the undo from where it stopped. That deletes nothing backbone 5.4 protects, and is the general form of 1.7's rule for an item without a store |
-| unknown: opening or querying the store failed (an I/O error, a busy or locked file, a damaged file) | nothing changes, and the next read decides. A store that cannot be read is never undone, since it may hold the device's tokens, and never finished, since it may not |
+| not committed: a `creating(creatingKey)` row (its store step never began), no store file (the file or its account directory answers `ENOENT`), or a store without the binding, or a bound store without the `credentials` row | undone: its store files (`store.sqlite.creating` leftovers included), then its item, then its row (`AccountRegistry.remove(_:expected:)`, whose production contract already lets the app remove a `creating` row), each tolerating "already gone", so a kill or a failed step (a Keychain that cannot delete the item now) repeats the undo from where it stopped. That deletes nothing backbone 5.4 protects, and is the general form of 1.7's rule for an item without a store |
+| unknown: looking for, opening or querying the store failed (any error but `ENOENT` when looking for it, such as `EACCES` on the account directory; an I/O error, a busy or locked file, a damaged file) | nothing changes, and the next read decides. A store that cannot be read is never undone, since it may hold the device's tokens, and never finished, since it may not |
 
 `CreationRecovery` (FabricAccount `Login/`, with `AccountCreation.undo` and
 `SealingKeyCreator.abandon(_:)`, which deletes an item it created without a
@@ -1315,13 +1319,22 @@ acquires any account (no creation of an earlier process can still be running,
 because only the app creates accounts and only the holder of `app.lock`'s
 `LOCK_EX` runs as the app, backbone 3.3; a duplicate launch hands over and
 exits, PN 1.8.7); at once in the same session after a creation that failed without a
-kill; and from `GuestRemoval` (1.36). It sends no request. This is what
+kill; and from `GuestRemoval` (1.36). No run touches a creation that is
+still running in this process (another window's sign-in, a `replacingGuest`
+completion, or a sign-in started before the runtime), since nothing guards
+that creation's files; after a failed creation it resolves that creation's
+row only. Absence is read one way throughout: only `ENOENT` means absent (the
+"not committed" row, the undo's "already gone" checks and
+`SealingKeyCreator.abandon`), and any other error is unknown. It sends no
+request. This is what
 production's own comments promise ("the next launch completes or undoes",
 AccountCreation.swift:118-119, AppStoreCreation.swift:24-26) and what nothing
 in production performs today: `AccountRegistry.remove(_:expected:)` has no
-caller for a `creating` row, and the coordinator never owns one. W12.4 builds
-it. The keyless server device of an undone creation is listed under "Other
-sessions" for removal.
+caller for a `creating` row, and the coordinator never owns one. W12.5 builds
+it for every account, and W12.4 adds the guest's parts (the compare-and-set of
+1.8 for a row that `replaces` a guest, and the run from `GuestRemoval`). The
+keyless server device of an undone creation is listed under "Other sessions"
+for removal.
 
 `AccountCreation.create(for:)` takes an `AccountGrant` (`member(SignedInSession)`,
 `guest(GuestSession, GuestName)` or `replacingGuest(SignedInSession,
@@ -1352,7 +1365,7 @@ over what it held, and the guest's device is offered for removal (1.12). The
 completion runs in `GuestUpgrade`'s queue for that guest, after any attempt or
 recovery of it in the app has ended, so the two never decide about one guest
 at once. So a sign-in cannot make two ownable rows of one user out of a guest
-either. Two member sign-ins of one user stay allowed, as before.
+either. Two member rows of one user remain possible (1.36, residual risks).
 
 ### 1.10 Credentials and token refresh
 
@@ -1477,9 +1490,9 @@ step 2.
 | `soft_logout: false`, `invalid_grant`, refresh-token reuse revocation, own device missing from own `/keys/query` while the token is rejected | `retired(.deviceRevoked)` | the store, read-only, byte-identical | "Sign in again" creates a new device and a new store (never the old device ID, S2, C9). The new store imports every inbound Megolm session of the retired store through the import path (provenance `imported(.retiredStore)`, job `e2ee.salvageRetired`, below), so history stays readable and reaches the backup, and offers the old device for removal (`retiredSessionsOffered`, 1.12). The retired store is removed only with consent. |
 
 Salvage of retired stores (`e2ee.salvageRetired`). Nothing in production ran
-it before W12.4: `RetiredStores` (FabricAccount) exists without a caller,
+it before W12.5: `RetiredStores` (FabricAccount) exists without a caller,
 no job of that name is registered, and `ImportSource.retiredStore` has no
-producer. W12.4 builds it as follows.
+producer. W12.5 builds it as follows, for every account.
 
 - Sources. A member owner reads its user's retired accounts from the registry
   before its first transaction (`RetiredStores.of(user:on:in:paths:)`), the
@@ -1500,7 +1513,11 @@ producer. W12.4 builds it as follows.
   waits out the maintenance backoff and is planned again in the same lease
   (`JobDrain`), and the next acquisition plans it again whatever happened. A
   merge of a copy the store already holds changes nothing (1.21), so a
-  repeated chunk imports nothing twice.
+  repeated chunk imports nothing twice. A source is recorded `done` only once
+  its previous owner can no longer commit to it: a yielding owner may still
+  finish a `/sync` response (PN 1.3.3) carrying room keys that only the old
+  device received, so while a process may still own the source, its last
+  chunk leaves it open (PLAN W12.5, build note d).
 - Reading a source with its own key. The first `compute` of a source in a
   lease runs the source's custody check (`StoreCustody.check`, which never
   writes, 1.7) only to obtain its key: the check publishes the key to the source's `AccountSealingKey`
@@ -1514,10 +1531,10 @@ producer. W12.4 builds it as follows.
   a store retired under an earlier build, which nothing migrates, reads the
   same way. A key the Keychain cannot give now (`waitingForKey`, `undecided`)
   and a read that fails fail the chunk as transient. A source that can never
-  be read (the custody check finds the item absent or mismatched, the store is
-  gone, the opening answers `unreadable` or `corrupt`) is recorded
-  `unreadable` with a `notice` log, and its history stays readable in the
-  retired store.
+  be read (the custody check finds the item absent or mismatched, looking for
+  the store answers `ENOENT`, the only answer that means absent, 1.9, or the
+  opening answers `unreadable` or `corrupt`) is recorded `unreadable` with a
+  `notice` log, and its history stays readable in the retired store.
 - The import. `commit` merges each session by 1.21's single upsert with
   provenance `imported(.retiredStore)`, decrypts waiting events within 1.20's
   cap (the rest as `redecrypt_mark`) and leaves `backed_up_gen` NULL, so the
@@ -1525,10 +1542,15 @@ producer. W12.4 builds it as follows.
   merge rejects is counted, never fatal. The crash point `salvage.beforeCommit`
   is reached in `commit` before its writes (`fail` makes the chunk fail with
   an injected store failure).
-- The pins. The source's last chunk also copies each `verified` identity pin
-  of the source whose user the new store pins with the same master key or not
-  at all; a pin of another key is evidence about an older key and is skipped,
-  and the new store's own pins are never weakened. It marks `trust` for each
+- The pins. Only a source this Mac created and owned gives its pins: every
+  source but one retired `copiedFromAnotherMac`, whose binding names another
+  Mac, so its pins are that Mac's evidence and it gives its sessions only. A
+  source retired `rolledBack` is an older copy of this Mac's own store, and
+  its pins are copied like any other's (both decided under owner decision
+  13's delegation). The source's last chunk copies each `verified` identity
+  pin whose user the new store pins with the same master key or not at all;
+  a pin of another key is evidence about an older key and is skipped, and the
+  new store's own pins are never weakened. It marks `trust` for each
   copied user, so `CrossSigningReadinessLoop` re-checks
   `heldVerificationsSigned` after that commit (1.12) and signs a copied pin
   that carries no signature of the current user-signing key. A verified pin is
@@ -1629,7 +1651,7 @@ A7).
 | `identityGateConfirmed` | `gate = confirmed` | `e2ee.confirmIdentity` |
 | `crossSigningReady` | own identity is `verified`, or `noIdentity` was bootstrapped silently (1.28), or the user deferred verification | `e2ee.identityOperation(.bootstrapCrossSigning)` or the verification prompt |
 | `backupDecided` | backup trusted and enabled, or declined by the user, honouring `m.key_backup` (S8) | none until the user acts, unless `m.key_backup.enabled` is true and the key is obtainable |
-| `retiredSessionsOffered` | no retired store of the user on this Mac has a device other than this one, or the user answered the offer of those old devices: removed them (`account.deleteDevices` with UIA; deleting a device the server no longer lists succeeds, as `device_management.yaml` lists only 200 and 401 and tuwunel removes an unknown device without error, T9; a server that answers 404 counts as removed) or declined it. The driver is `RetiredSessionsDriver` over `RetiredStores.devices(except:)`, read from the registry before the transaction (1.11) and composed in member owners by W12.4 (production composed only the gate, device-key and cross-signing drivers, OwnerParts.swift:152-155). With devices to offer it waits for the user (`awaitingUser`): Settings › Accounts lists them among the account's sessions as old sessions of this Mac (`DeviceSessions`), and the answer goes through `edge.deviceManagement`'s `answerOldSessions` action (`removed` after the deletion succeeded, or `declined`), whose import records the item through `DeviceBootstrap.record`, its first production caller | `account.deleteDevices` when the user removes them |
+| `retiredSessionsOffered` | no retired store of the user on this Mac has a device other than this one, or the user answered the offer of those old devices: removed them (`account.deleteDevices` with UIA; deleting a device the server no longer lists succeeds, as `device_management.yaml` lists only 200 and 401 and tuwunel removes an unknown device without error, T9; a server that answers 404 counts as removed) or declined it. The driver is `RetiredSessionsDriver` over `RetiredStores.devices(except:)`, read from the registry before the transaction (1.11) and composed in member owners by W12.5 (production composed only the gate, device-key and cross-signing drivers, OwnerParts.swift:152-155). With devices to offer it waits for the user (`awaitingUser`): Settings › Accounts lists them among the account's sessions as old sessions of this Mac (`DeviceSessions`), and the answer goes through `edge.deviceManagement`'s `answerOldSessions` action (`removed` after the deletion succeeded, or `declined`), whose import records the item through `DeviceBootstrap.record`, its first production caller | `account.deleteDevices` when the user removes them |
 | `heldVerificationsSigned` | every `verified` pin of another user (`verifiedThenChanged` pins excluded: a changed key is never signed) has a master key whose stored cross-signing data carries a valid signature by the account's current user-signing key, read back from `/keys/query`. Evaluated only once `crossSigningReady` is done or declined; while this device does not hold the current user-signing key the item waits (`awaitingUser`, with no prompt of its own: the key arrives with the verification of this device or the recovery key, which `crossSigningReady`'s prompt already asks for). A pin the server refused to sign counts as handled: when the pin's upload ends `signatureRejected` (the response's `failures` names it, or a definitive rejection) or `signatureNotVisible` (three read-backs without it), the recording transaction writes `held_signature_refusal` with the pin's master key and our user-signing key, and the condition skips a pin with a refusal for its current master key under the current user-signing key. So a refusal is attempted once per pair of keys: a new master key of the person, or a new user-signing key of ours (an identity reset), meets no refusal and gets one new attempt, and the kind's own retries cover transient failures (`mustSucceed`). Seeded in every store: production's `DeviceBootstrap.evaluate` inserts a missing item as pending, so a store from before this release gets it at its next acquisition. Unlike the other items it is re-checked after it is done (below) | `e2ee.uploadSignatures` per pin (1.24 step 1), with a held-pin payload (the pin's user and master key instead of a flow) |
 | `agentRegistered`, `notificationPermission` | reported by PN | PN's intents |
 
@@ -1654,7 +1676,8 @@ pins the peer's master key locally without a signature: a guest's always
 (1.24), and a member device's before it holds the key (a new device not yet
 verified, or one whose user deferred verification; production does this in
 `VerificationMachine+Completion.swift`, `complete`). `e2ee.salvageRetired`
-copies verified pins from the user's retired stores (1.11), and an identity reset
+copies verified pins from the user's retired stores that this Mac created
+(1.11), and an identity reset
 brings a new user-signing key that signed nothing yet. Each leaves a verified
 pin without the current key's signature. So the member owner's
 `CrossSigningReadinessLoop`, which already reads after each commit that
@@ -3236,7 +3259,7 @@ the app's next acquisition finds together with the row (PN 1.3.2 acquires
 |-----------|-------|--------|
 | `requested` | `GET /account/whoami` with the stored token | 200 with `is_guest: true`: not upgraded; the row is deleted and a stage `softLoggedOut(.upgradeInterrupted)` returns to `active`. 200 with `is_guest: false` or without the field: the server upgraded in place and kept the token (a missing field means a non-guest, as in step 4), so step 4's continuity check and transaction run with that token, then step 5. 401: the server replaced the token, so the account is `softLoggedOut(.upgradeInterrupted)` (already, when a role saw the rejection first), whose re-authentication is the same-device password sign-in of 1.11 with the password the user chose (its continuity check included) and ends in step 4's transaction and step 5. A refused sign-in asks again, since the password may be mistyped, and removal stays offered beside it; the row stays until one of them succeeds. |
 | `credentialsCommitted` with the registry still `guest` | none | step 5 |
-| `answeredOnAnotherDevice(D)` | the registry row whose `replaces` names this guest, and, when it is `creating(creatingStore)`, 1.9's read of its commit point (the `credentials` row, read without the key): committed, not committed or unknown | The guest is being acquired, so it is not retired and the compare-and-set of step 3 (c) has not run: D's row, if any, is still `creating` (the launch's `CreationRecovery` usually resolved it already, and then there is no row). Committed: D is finished with that compare-and-set, so this guest retires and its owner yields; D's owner then salvages and carries over as in step 3. Not committed (no row; `creating(creatingKey)`; `creating(creatingStore)` whose store is absent, unbound, or bound without the creation transaction): D's tokens were never stored. D's creation is undone (1.9: store files, item, row, each tolerating "already gone"), and only then is the journal row rewritten to `requested`, so a kill during the undo repeats it. That row's check runs next: the server did make the user a full account, and the guest's own device is a device of that account, so a kept token answers `whoami` without `is_guest` and the account continues on its own device through step 4's continuity check and step 5; a revoked one gives `softLoggedOut(.upgradeInterrupted)` and the same-device password sign-in. D stays in the server's device list without keys and is offered for removal under "Other sessions" once the account is a member. Unknown (D's store could not be opened or read): nothing changes, D's row and the journal row stay, and the guest runs on as a guest whose upgrade is unresolved; the next launch, acquisition or removal reads again, and an unreadable store is never undone, since it may hold D's tokens. Either way at most one ownable account of the user remains on this Mac. The recovery reads which side of D's creation transaction a kill fell on from that transaction's own rows, never from which files exist: the store file is in place from 1.9 step 3, before the binding and the credentials. |
+| `answeredOnAnotherDevice(D)` | the registry row whose `replaces` names this guest, and, when it is `creating(creatingStore)`, 1.9's read of its commit point (the `credentials` row, read without the key): committed, not committed or unknown | The guest is being acquired, so it is not retired and the compare-and-set of step 3 (c) has not run: D's row, if any, is still `creating` (the launch's `CreationRecovery` usually resolved it already, and then there is no row). Committed: D is finished with that compare-and-set, so this guest retires and its owner yields; D's owner then salvages and carries over as in step 3. Not committed (no row; `creating(creatingKey)`; `creating(creatingStore)` whose store is absent, which only `ENOENT` shows (1.9), unbound, or bound without the creation transaction): D's tokens were never stored. D's creation is undone (1.9: store files, item, row, each tolerating "already gone"), and only then is the journal row rewritten to `requested`, so a kill during the undo repeats it. That row's check runs next: the server did make the user a full account, and the guest's own device is a device of that account, so a kept token answers `whoami` without `is_guest` and the account continues on its own device through step 4's continuity check and step 5; a revoked one gives `softLoggedOut(.upgradeInterrupted)` and the same-device password sign-in. D stays in the server's device list without keys and is offered for removal under "Other sessions" once the account is a member. Unknown (D's store could not be opened or read): nothing changes, D's row and the journal row stay, and the guest runs on as a guest whose upgrade is unresolved; the next launch, acquisition or removal reads again, and an unreadable store is never undone, since it may hold D's tokens. Either way at most one ownable account of the user remains on this Mac. The recovery reads which side of D's creation transaction a kill fell on from that transaction's own rows, never from which files exist: the store file is in place from 1.9 step 3, before the binding and the credentials. |
 
 Removal during an upgrade. Remove Guest Account… is unavailable while an
 attempt or the automatic part of its recovery runs in the app (from Continue
@@ -3293,10 +3316,7 @@ list, since nothing can sign it in to delete it. A kill or failure between an
 transaction leaves that device on the server without keys, offered for
 removal once the account is a member (recovery, above). A new device's store
 that cannot be read keeps its row `creating` and the guest's upgrade
-unresolved until it can be read; if the user meanwhile signs the user in
-again (1.9), a store that later reads as committed becomes a second member
-row of that user, which Settings lists and the user can remove, as when a
-member signs one account in twice. A guest removed while
+unresolved until it can be read. A guest removed while
 its upgrade is unresolved leaves no rooms, even if the server never upgraded
 it. An older app the user reinstalls could remove a guest as a member (Older
 builds, above). A guest invites through the state write; a server whose state
@@ -3307,6 +3327,16 @@ cannot see a lost invite, so the invite sheet shows a guest who invites
 someone on another server a short hint that the invitation may not arrive and
 that a full account can invite them reliably; it is not an error and blocks
 nothing (ES 1.4.7).
+
+Two member rows of one user on one Mac stay possible, as in production
+today, where a member can sign the same account in twice through Add
+Account; Settings lists both and the user can remove either (decided under
+owner decision 13's delegation). The guest design adds one way to reach it:
+while a new device's store cannot be read, the user makes the account a
+member another way (a member sign-in of the guest's user, 1.9, or "Finish
+creating your account" on the guest's own device, ES 1.4.7), and the store
+later reads as committed. That row then becomes `active` alone, because the
+compare-and-set of 1.8 retires only a row that is still a guest.
 
 A guest's undecryptable events have fewer ways back. It has no backup and
 neither sends nor answers key requests (1.22), so an event recovers only when
