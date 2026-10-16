@@ -2,6 +2,7 @@ internal import FabricAPI
 package import FabricAccount
 internal import FabricCore
 internal import FabricE2EE
+internal import FabricNet
 internal import FabricNotify
 internal import FabricStore
 internal import FabricSync
@@ -207,10 +208,11 @@ struct OwnerParts: Sendable {
             activity: environment.activity)
     }
 
-    /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12)
-    /// and, in the app, the bootstrap, each returning when stopped or fenced. A yielding owner stops them with the
-    /// reconciler's loop, before the last pass (backbone 3.3, 9.1): a stopped loop finishes the step or chunk in hand and starts nothing, so the last pass does
-    /// not share the one reader and the writer with a backlog the next owner resumes from the store anyway.
+    /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12),
+    /// the server facts refresh (ES 1.2.5) and, in the app, the bootstrap, each returning when stopped or fenced. A
+    /// yielding owner stops them with the reconciler's loop, before the last pass (backbone 3.3, 9.1): a stopped loop
+    /// finishes the step or chunk in hand and starts nothing, so the last pass does not share the one reader and the
+    /// writer with a backlog the next owner resumes from the store anyway.
     func workLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
         let writer = writer
         let readers = readers
@@ -223,6 +225,7 @@ struct OwnerParts: Sendable {
         let role = context.role.drainRole
         let drainWakeups = drainWakeups
         let own = context.own
+        let facts = factsParts
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
                 IntentLoop { IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, context: contexts) }
@@ -234,6 +237,7 @@ struct OwnerParts: Sendable {
                 CrossSigningReadinessLoop(
                     writer: writer, readers: readers, feed: feed, own: own, kinds: kinds, context: { Self.plainContext(time) })
             },
+            Self.supervised(supervisor) { ServerFactsLoop(parts: facts) },
         ]
         if case .app = context.role.behaviour {
             let parts: @Sendable (LivenessReporter) -> SyncEngineParts = { liveness in syncParts(liveness) }
@@ -241,6 +245,20 @@ struct OwnerParts: Sendable {
             loops.append(Self.supervised(supervisor) { BootstrapLoop(parts: parts, stop: stop, feed: feed) })
         }
         return loops
+    }
+
+    /// The server facts refresh of this lease (ES 1.2.5): the account's sender, on the process's awake clock, with the
+    /// app's timer only in the app.
+    private var factsParts: ServerFactsLoopParts {
+        let time = environment.time
+        let role: LaunchRole =
+            switch context.role.behaviour {
+            case .app: .app
+            case .agent: .agent
+            }
+        return ServerFactsLoopParts(
+            account: context.key, facts: ServerFactsJob(sender: context.sender), writer: writer, readers: readers, role: role,
+            conditions: processConditions, awake: time.suspending, context: { Self.plainContext(time) })
     }
 
     /// The owner's other supervised loops (command import and the ledger's and verification's deadlines), each

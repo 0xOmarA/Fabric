@@ -350,7 +350,7 @@ package final class AppComposition {
         }
         helperStarts.yield(.relay(surface.relay))
         helperStarts.yield(.calls(calls.runner))
-        helperStarts.yield(.media(surface.media.repository))
+        helperStarts.yield(.media(surface.media))
         return session
     }
 
@@ -474,15 +474,15 @@ nonisolated private enum AccountHelper: Sendable {
     case relay(AccountFeedRelay)
     /// The account's call work.
     case calls(AccountCallRunner)
-    /// The account's media fetches, decodes and cache upkeep.
-    case media(MediaRepository)
+    /// The account's media fetches, decodes and cache upkeep, and its following of the stored server facts.
+    case media(AccountMedia)
 
     /// Runs until the calling task is cancelled.
     func run() async {
         switch self {
         case .relay(let relay): await relay.run()
         case .calls(let calls): await calls.run()
-        case .media(let repository): await repository.run(memoryPressure: MemoryPressureFeed.system())
+        case .media(let media): await media.run(memoryPressure: MemoryPressureFeed.system())
         }
     }
 }
