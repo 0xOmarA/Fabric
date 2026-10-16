@@ -110,7 +110,7 @@ struct LargeCatchUpNotificationSystemTests {
             // Assert
             #expect(ring.request.sound == .ring)
             #expect(mention.identifiers.count == 1, "the mention's candidate states: \(mentionStates)")
-            #expect(sounding.count <= 1)
+            #expect(sounding.count <= 1, "sounding adds: \(sounding.map { "\($0.request.identifier) \($0.request.content)" })")
         }
     }
 }
