@@ -465,7 +465,7 @@ transition is logged at `notice` with role, generation and reason.
 | `observing(.lowerPriority)` (agent) | `flock(app.lock, LOCK_SH)` returns | `acquiring` | EI's `StoreCustody.check` (EI 1.7), then a blocking acquire of `owner.lock` on the account's lock thread. |
 | `observing(.lowerPriority)` (agent) | `flock(app.lock, LOCK_SH)` returns while the account's crash-loop count says three ownerships of this build died at the store's current position before committing a final segment (`agent_account.catch_up_starts ≥ 3`, 1.10.2) | `observing(.blocked)` | `DeliveryProblem.catchUpKeepsFailing` and its health notice; no acquisition (so no recompute and no download) until the store's position digest differs (the app synced past it; re-read on `storeCommitted` and `accountsChanged`) or a process of another build runs (round 3: R3-PERFORMANCE-08). |
 | `acquiring` | `owner.lock` held, before the writer is constructed | `acquiring` or `observing` | Registry-stage re-check under the lock: the coordinator re-reads the account's stage from `registry.sqlite` and continues only when it is `active` or `softLoggedOut`; any other stage (`loggingOut(_)`, `retired(_)`, unknown) releases `owner.lock` without opening the writer, and the account leaves the coordinator's set until `accountsChanged` shows it `active` or `softLoggedOut` again (a logging-out account is driven by the journal through `acquireForWipe`, below; EI 5.2 P1, round 2: R2-INTEGRITY-13). |
-| `acquiring` | lease granted | `owning(g)` | Re-check `flock(app.lock, LOCK_SH \| LOCK_NB)` (agent only; on failure release and return to observing), in the agent record the ownership attempt for the crash-loop count (1.10.2), run migrations, run EI's `IdentityGate.onAcquire` in the first fenced transaction (it acts only when the boot session changed: outbound Megolm sessions retiring, one-time-key counter jumped, EI 1.7), build owner components (1.3.5), EI's lease-scoped `CustodyMirror` included. |
+| `acquiring` | lease granted | `owning(g)` | Re-check `flock(app.lock, LOCK_SH \| LOCK_NB)` (agent only; on failure release and return to observing), in the agent record the ownership attempt for the crash-loop count (1.10.2), run migrations, run EI's `IdentityGate.onAcquire` in the first fenced transaction (it acts only when the boot session changed: outbound Megolm sessions retiring, one-time-key counter jumped, EI 1.7; for a guest it also confirms the gate locally, and for an upgraded guest it makes the gate pending, EI 1.36), build owner components (1.3.5) for the access of the row read under the lock (`AccountContext.access`, 1.3.7), EI's lease-scoped `CustodyMirror` included. |
 | `acquiring` | `OwnershipFailure.schemaTooNew` | `observing(.blocked)` | `DeliveryProblem.storageUnavailable(.readOnly)`; no retry until the build changes. |
 | `acquiring` | `OwnershipFailure.storeNotInitialized` | `observing(.blocked)` | Wait for `accountsChanged`. |
 | `observing(.waitingForYield)` (app) | lock free | `acquiring` | |
@@ -473,6 +473,7 @@ transition is logged at `notice` with role, generation and reason.
 | `owning(g)` | app `applicationShouldTerminate` | `yielding(.terminating)` | Cancel the long poll and finish only the segment in flight (a quitting app does not wait for a server compute; the agent re-requests from the same `since` and continues the same episode, 1.7.5). Then the common teardown below. |
 | `owning(g)` | segment boundary and `flock(app.lock, LOCK_SH \| LOCK_NB)` fails (agent) | `yielding(.requested)` | Covers a lost `yieldRequested` (backbone 3.3). |
 | `owning(g)` | `StoreFailure.fenced` | `observing(.blocked(...))` then `acquiring` | `fault` log with both generations, teardown (the writer is revoked). |
+| `owning(g)` | `accountsChanged` shows the row's access changed from `guest` to `member` (EI 1.36) | `yielding(.requested)` then `acquiring` | Logged at `notice` as an access change. As for any `requested` yield, a response that is receiving bytes is finished and a byte-less `/sync` request cancelled; then the common teardown, and the coordinator acquires again at once, so the owner is re-composed with the member profile. Running work is never re-composed in place. |
 | `yielding(r)` | after the `/sync` work above | `yielding(r)` | Common teardown: wait at most 5 s for an in-flight token refresh to commit (EI 1.10), stop the reconciler's loop together with the owner's background work (intent engine, deferred-job drain, the app's bootstrap: each finishes the step or chunk in hand and starts nothing, so a catch-up's backlog never delays what follows; the next owner resumes it from the store, DC 5.5), run the reconciler's last pass (at most 1 s, 1.8.3; skipped for `loggingOut`, whose notifications are removed, never added, 1.8.5), let EI's `CustodyMirror` finish its in-flight Keychain watermark write (EI 1.7), tear down owner components, close the writer. Nothing about the release is recorded. |
 | `yielding(r)` | writer closed | `observing(.lowerPriority)` (agent) or process exit (app) | Post `ownershipReleased(account)`. |
 
@@ -676,6 +677,45 @@ package protocol InputIdleSource: Sendable {
 
 
 Change record CR-W3-3: `SystemEvent.path` carries the primary interface (`NWPath.availableInterfaces.first`) alongside the satisfied or unsatisfied status, because the request coordinator starts a network epoch when the primary interface changes (ES 1.3.7).
+
+#### 1.3.7 Guest accounts in both roles
+
+A guest account (EI 1.36, owner decision 13) is owned, handed over, notified
+and removed like any account. Both roles build its owner from the guest
+profile, chosen from `AccountContext.access` while the owner is built (the
+row is re-read under the lock, 1.3.2), so a guest owner never contains work
+that would send an operation outside `guest_access.md`'s list. FabricNet
+refuses such an operation for a guest token anyway (ES 1.3.7); in a guest
+owner that refusal is a defect, logged at `fault`.
+
+```swift
+/// Which work an owner composes (FabricRuntime), chosen from the account's access when the owner is built.
+package enum AccessProfile: Sendable, Equatable {
+    /// Everything backbone 10.3 registers.
+    case member
+    /// Only work whose every request is on `guest_access.md`'s list (EI 1.36, DC 9.10).
+    case guest
+}
+```
+
+| Part | Member | Guest |
+|------|--------|-------|
+| Intent kinds and command handlers | backbone 10.3 | the same set, so no creator meets an unregistered kind and no command row holds a lane; DC's guest variants (DC 9.10) |
+| Bootstrap | `deviceKeysPublished` driver, `CrossSigningDriver`, `CrossSigningReadinessLoop`, the app's `BootstrapLoop` | the `deviceKeysPublished` driver and the app's `BootstrapLoop` only |
+| Deferred jobs | backbone 10.3 | without `e2ee.backupUpload`, `e2ee.backupRestore`, `e2ee.answerSecrets` and `e2ee.salvageRetired` |
+| Identity gate | `e2ee.confirmIdentity` after a boot-session change | confirmed locally in the same transaction (EI 1.7) |
+| Ledger, poster, reconciler, notification gap fill, counts | 1.7, 1.8, DC 11 | unchanged: their inputs arrive by `/sync` and `/messages`; the rules are the server's `m.push_rules` or, while none has arrived, the spec's defaults (`PushRuleset.specDefaults`) |
+| Receipt gate (1.11.3) | DC's marker commands, published | the same commands; DC holds them locally (DC 9.10), so reading withdraws notifications and lowers counts at once and nothing is sent |
+| Notification responses (1.8.7) | Reply, Mark as Read, Accept, Decline, call Decline | the same actions: Reply and call Decline send through `PUT /send`, Accept joins by room ID (DC 9.10), Decline leaves, Mark as Read is held locally |
+| Notification settings (1.12) | push-rule edits, local preferences | the local preferences only ("Notifications on this Mac", privacy, background delivery); push-rule edits are not offered, because `/pushrules` is not on the list |
+| Presence | the user's choice as `set_presence`, the explicit status outbox | `set_presence` only (sync is listed); the explicit status is not offered |
+| Agent role | backbone 10.3 without the app-only drains | the same profile, read from the row at each acquisition; the agent never runs the upgrade (EI 1.36) |
+| Registration standing (1.2.3) | every `active` row | the same: a guest's notifications need the agent like anyone's |
+
+Handover, sleep and wake, the startup machines and the logout order are
+unchanged. When the upgrade turns the row's access into `member`, the app's
+coordinator re-composes its owner (1.3.2); the agent, which owns no account
+while the app runs, builds a member owner at its next acquisition.
 
 ### 1.4 Version skew and schema migration
 
@@ -1982,6 +2022,10 @@ package enum ResponseEffect: Sendable, Equatable {
 }
 ```
 
+A guest account's responses are the same commands; what DC does with them
+follows the guest profile (1.3.7): Mark as Read is held locally, Accept
+joins by room ID, Reply and call Decline send through `PUT /send`.
+
 | Response | Effect |
 |----------|--------|
 | click | `activate` the destination (room, event, thread; or the fix for a health notice) |
@@ -2561,6 +2605,7 @@ have open in the meantime.
 | Durability | DC's receipt intent per (room, thread, type), coalesced to the newest position, never behind the effective position, applied locally at command import (so the ledger withdraws at once), executed by whichever process owns the account (U9). |
 | Rate | At most one command per (room, thread) per second. |
 | Agent | Has no attention source (`AttentionFacts.none`) and no allowlisted file that builds `seen`; its only receipts come from Mark as Read (C5). |
+| Guest account | The gate decides exactly as above and submits the same commands; DC holds a guest's receipts, fully-read marker and marked-unread flag locally and publishes them only after an upgrade (DC 9.10). The "Send read receipts" choice is not offered to a guest. |
 
 ### 1.12 Notification settings
 
@@ -2581,6 +2626,7 @@ pure) computes the patch from the latest server rules:
 | Calls, invites | `enabled` of `.m.rule.call`, `.m.rule.invite_for_me` |
 | Notifications on this Mac | local `notify_prefs.device_delivery` only, never a push rule |
 | Everything off on every device | shown when `.m.rule.master` is enabled; Fabric offers to disable it, never enables it |
+| A guest account | only "Notifications on this Mac" and the privacy choice (local); every push-rule row is shown as needing a full account, because `/pushrules` is not on `guest_access.md`'s list (1.3.7) |
 
 ### 1.13 Startup state machines
 
@@ -2807,6 +2853,7 @@ meaning and to the owner that executes requests.
 | Core spec, stripped state (`_index.md`) | ledger | Invite notifications from `invite_state` only. |
 | `presence.md`, `typing_notifications.md` | process model | The agent's filter omits them and it syncs with `set_presence=offline`. |
 | `dm.md` | content builder | Titles: sender for two-member rooms (member count, not `m.direct`, matches the default rules). |
+| `guest_access.md` | runtime, ledger, receipt gate | A guest account is owned, handed over and notified in both roles from the guest profile (1.3.7); reading withdraws its notifications locally; its access change re-composes the owner (1.3.2). |
 | Appendices (glob matching, dot-separated paths, canonical JSON scalars, `matrix:` URI) | evaluator | Glob and path grammar; scalar comparison; activation uses a private URL, not `matrix:`, because it carries store nids and the account. |
 
 ---

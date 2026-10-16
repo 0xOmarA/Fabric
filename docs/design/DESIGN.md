@@ -2567,6 +2567,26 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   [S23].
 - Re-authentication: a sheet on the main window, avatar, "Sign in again as
   @you:example.org", the method, AuthCopy's reassurance sentence.
+- Guests (`guest_access.md`, owner decision 13, ES 1.4.7). The method page
+  shows Continue as Guest as a secondary button under the methods when the
+  server's legacy registration may be used. The guest page has the same
+  column: `setupTitle` "Join as a Guest", two sentences (a guest can read and
+  join rooms that allow guests without a password; it lives only on this Mac
+  and can't be signed into again once removed), an optional Name field,
+  Continue. A server that refuses guests gets "example.org doesn't allow
+  guests." under the button, which then goes. First run shows only Get
+  Notified.
+- Create an Account (a guest's upgrade): a sheet on the main window with the
+  guest's avatar, "Create an Account", one sentence that the conversations
+  stay and the Matrix ID stays `@p77w6be7nt:example.org`, New Password and
+  Verify, Continue; the server's UIA stages follow in the same sheet; it ends
+  with the outcome's sentence from ES 1.4.7 ("Your account is ready." then the
+  first-run pages a new sign-in shows; or "example.org can't turn guest
+  accounts into full accounts." with Create New Account… and Cancel).
+- "Needs a full account": where a guest reaches for an action it is not
+  offered (the Add button, a dropped file, ⌘N, Invite), one alert-style sheet
+  with the action's sentence ("Guest accounts can't send photos or files."),
+  Create Account… (default) and Not Now. Context menus leave such items out.
 - UIA prompts and the retired-device sheet as MAP §22.
 
 States: discovery failed ("Couldn't find a Matrix server at example.org."
@@ -2636,7 +2656,10 @@ References: 45a (structure and form style only; its options are iMessage's).
     `ignore_users.md` list); encryption, recovery and devices [S14].
   - Accounts: a Mail-style list (avatar, name, ID) with + and − under it on
     the left (200 pt), the selected account's form on the right; presence
-    ("Show when I'm online", `presence.md`).
+    ("Show when I'm online", `presence.md`). A guest's row reads "Guest" under its name;
+    its form has Create Account…, the display name, this Mac's device name
+    and Remove Guest Account…, and rows that need a full account are disabled
+    with their sentence as help text (ES 1.4.7).
   `SettingsPane.appearance` becomes `.general`.
 
 States: loading values (rows disabled for at most one frame, then filled);
@@ -2805,7 +2828,7 @@ Transparency and Increase Contrast as section 3.0.
 The order is:
 
 ```
-W13.1 engine and agent hardening (revised, 4.6)
+W13.1 engine and agent hardening (revised, 4.6), W12.4 guest accounts (PLAN; owner decision 13)
    │
    ▼
 owner checkpoint 1 (5.7; approved 2026-10-09)

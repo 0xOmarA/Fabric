@@ -29,3 +29,18 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     tested through the production composition (capability tests), never by tests that assemble the component themselves.
 12. **Wave 15.** The test-strength round is its own wave after wave 14 (PLAN wave 15). Wave 14's packages already follow the test
     rules of PLAN section 0. W13.2's final measurements run after wave 15 so they see the final code.
+
+13. **Guest accounts.** A guest (`guest_access.md`: an account with no password, made by `POST /register?kind=guest`)
+    is a stored account like any other, marked as a guest in the account registry. It survives quitting and
+    relaunching, the background agent owns it so its notifications arrive while the app is closed, and it can be
+    turned into a full account. Its runtime is built from a guest profile that never starts work the module does not
+    allow (cross-signing, key backup, account data, read receipts, typing, presence, media upload, creating rooms,
+    inviting and more). The one request coordinator sends a guest's token only with the operations the module lists,
+    so a request outside the list never leaves the Mac. Actions that need a full account are not offered; where a
+    guest reaches for one, Fabric explains it and offers "Create Account…". Read positions and the direct-chat flag
+    stay on the Mac and are published when the guest becomes a full account. Upgrading goes through `/register` with
+    `guest_access_token` and keeps the Matrix ID, the device, the rooms and the keys, then runs the normal first
+    sign-in work (cross-signing, the backup offer). A server that cannot upgrade guests (tuwunel answers
+    `M_USER_IN_USE`) is recognised as such, and Fabric offers a separate new account instead. The owner delegated
+    this decision ("Make an appropriate decision on this. I trust your judgement"). The design is EI 1.36, DC 9.10,
+    PN 1.3.7 and ES 1.4.7, built by PLAN W12.4 (CR-W12-19).

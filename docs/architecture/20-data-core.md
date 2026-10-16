@@ -667,6 +667,12 @@ CREATE TABLE direct_entry (              -- decoded m.direct, one row per (user,
   PRIMARY KEY (user_key, room_key)
 ) STRICT, WITHOUT ROWID;
 
+CREATE TABLE direct_held (               -- a guest's accepted direct invites, kept until the upgrade writes them to m.direct (9.5, 9.10)
+  room_nid      INTEGER PRIMARY KEY,
+  inviter_nid   INTEGER NOT NULL,
+  held_commit   INTEGER NOT NULL
+) STRICT;
+
 CREATE TABLE outgoing (                  -- local echo and send state of room-scoped intents (12)
   txn_id          TEXT    PRIMARY KEY,    -- TransactionId: identity for life
   intent_id       BLOB    NOT NULL,
@@ -1022,7 +1028,7 @@ Account-scope changes:
 |--------|---------------------|------------------|
 | Push rules (`pushRules` at `.account`) | UnreadCounts | No recount in the delivering transaction: every room with `unread > 0` gets `certainty |= rulesChanged` and a `recount` job mark (`anyOwner`, chunks under 50 ms, rooms with notifications first). Events evaluated after the change already use the new rules (backbone 2.2 step 4); only older unread events wait for the job (attack R1-P6). |
 | `m.ignored_user_list` | RoomSummary, RoomListOrder, UnreadCounts | `ignored_user` diff gives the changed users; their invite rooms, their DM rooms and the joined rooms they are joined to are marked `accountData` (RoomListOrder rewrites an invite's entry, hiding or showing it; rooms are re-summarised; open timelines read again); timelines and reaction counts filter ignored senders at read time, so no event, relation or aggregate rows change; an unignored user's joined rooms get `sync.refreshRoomState` (9.9). |
-| `m.direct` | RoomSummary (`directness`) | `direct_entry` diff gives the rooms whose directness changed. |
+| `m.direct` | RoomSummary (`directness`) | `direct_entry` diff gives the rooms whose directness changed; a write to a guest's `direct_held` marks its room the same way (9.10). |
 | `m.invite_permission_config` | RoomListOrder, NotificationLedger (PN) | Only a change between blocking and not blocking marks `accountData` at the rooms with a `room_invite` row (a scan of `room_invite`, one row per pending invite or knock); the ledger reads the `.account` mark (PN 1.7.8). |
 | Global account data used by the list (`m.tag` is per room) | none | |
 
@@ -1582,7 +1588,7 @@ Nothing is deleted. The next request is `skeleton(.afterContinuityLoss)`
 (6.2, with receipts), whose `SyncPositionDigest` is derived from the new
 `continuity_epoch` (backbone 2.3), so its catch-up episode is new even if an
 older skeleton's episode was never closed (attack R3-INTEGRITY-07): rooms absent from it are reconciled to `left` after
-`GET /joined_rooms` confirms (M3), the room list stays visible throughout (R6),
+`GET /joined_rooms` confirms (M3; a guest reads each absent room's own member state instead, 9.10), the room list stays visible throughout (R6),
 and a room whose skeleton event is new gains a gap at its live end; a room
 whose skeleton event is already stored merges by overlap and gains no gap. The
 skeleton's new latest events are after the rooms' notification horizons, so
@@ -2183,7 +2189,7 @@ rebuild rewrite the rows under the current home even when the counts are equal
 | Thread order | `thread_item(root_nid, order_key, kind, event_nid, gap_id)` and `thread_gap(gap_id, root_nid, from_token, to_token, fill, attempts)`, a per-thread persisted order with the same `OrderKey`, merge algorithm (7.3) and gap model. |
 | Live appends | A reply in a sync batch is appended to its thread's end when the thread's `continuous_through` equals the room's last gap-free position (`thread_state(root_nid, continuous_through, room_gap_seq)` against `room_meta.live_gap_seq`); otherwise a thread gap is inserted first with `to = continuous_through` and `from` = the current batch's `next_batch`. |
 | Existence | A thread exists when one reply is known (a valid reply row stored under the root's home, 8.2); `thread_summary` is maintained without the root. A missing, undecryptable or invisible root renders as a placeholder that can be fetched by ID (C89): the thread list reads each root as a reply's quote is read (8.6), shows a missing one as `ReferencedEvent.missing` and asks the account's loader for it (8.8, CR-W10-7). |
-| Filling | `GET /rooms/{roomId}/relations/{root}/m.thread?dir=b&from=..&to=..&limit=50` (sync tokens are valid `from`/`to` for `/relations`, relations.yaml), driven by an open thread view's `PaginationDemand.threadGap` (7.4): `from` is the gap's newer side, `to` its older side when known. The page's replies not yet in the thread are placed oldest first right before the gap's newer side; the gap closes when the page reaches a reply placed on its older side or names no `next_batch`, otherwise `next_batch` becomes its newer side; a page that places nothing and repeats the newer side is no progress. The commit checks the gap still has the tokens the request used. |
+| Filling | `GET /rooms/{roomId}/relations/{root}/m.thread?dir=b&from=..&to=..&limit=50` (sync tokens are valid `from`/`to` for `/relations`, relations.yaml), driven by an open thread view's `PaginationDemand.threadGap` (7.4): `from` is the gap's newer side, `to` its older side when known. The page's replies not yet in the thread are placed oldest first right before the gap's newer side; the gap closes when the page reaches a reply placed on its older side or names no `next_batch`, otherwise `next_batch` becomes its newer side; a page that places nothing and repeats the newer side is no progress. The commit checks the gap still has the tokens the request used. A guest fills a thread gap through `/messages` instead (9.10). |
 | Thread list | `GET /rooms/{roomId}/threads` results (`include=all`, paged by `next_batch`) are stored as events (roots, unplaced) and `thread_summary` rows from the reply bundled in each root; list order is `thread_summary.activity_commit` (latest reply's commit), never timestamps (relations mode 7). The lease's `ThreadLoader` is built by `AccountRuntime.threadLoader(sender:time:)`, decrypting through the lease's own decryption service, and kept with `leaseScoped`; the threads panel's `ThreadListModel` asks it through `ThreadHistoryRequesting` (the app's `LeaseThreads`) when it opens, page after page until it fetched its 100 rows or the server has no further page; while another process owns the account the request answers `notOwned` and the panel shows the store's threads (CR-W5-8). Tested against tuwunel by `threadsListBehavesAgainstTuwunel` [T N P]. |
 | Main timeline | Rows in thread(root) are not shown in `main` windows; the root shows its summary. An undecryptable root affects only its own row. |
 
@@ -2420,7 +2426,7 @@ is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 | Element | Rule |
 |---------|------|
 | Parsing `m.direct` | Per entry into `direct_entry`, keeping invalid keys and values verbatim (C22, M5). |
-| Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. Accepting such an invite keeps it direct: the transition into `joined` (the join intent's recording, or the stream's join when it comes first or another client accepted) queues `sharedDocumentEdit(m.direct, add(inviter, room))`, read before the join deletes the invite (`AcceptedDirectInvites`, CR-W7-13; spec "Direct Messaging": the invitee's client records the room too). |
+| Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. Accepting such an invite keeps it direct: the transition into `joined` (the join intent's recording, or the stream's join when it comes first or another client accepted) queues `sharedDocumentEdit(m.direct, add(inviter, room))`, read before the join deletes the invite (`AcceptedDirectInvites`, CR-W7-13; spec "Direct Messaging": the invitee's client records the room too). A guest may not write `m.direct`, so it records a held acceptance (`direct_held`) instead, which counts as an entry until the upgrade publishes it (9.10). |
 | `openDM(user)` | One function: find a joined or invited room flagged direct whose other members (joined or invited) are exactly `user`, preferring the most recently active (`DirectRooms.existing(with:account:presence:in:)`: `.joinedOrInvited` opens a chat, `.joined` finds one to send into, CR-W7-9); else intent `sync.openDM`: `createRoom` with `is_direct: true`, `invite: [user]`, `preset: trusted_private_chat`, `initial_state: [m.room.encryption]` and the idempotency key (backbone 4.5), then a `sharedDocumentEdit(m.direct, add(user, room))` with a `mustAttemptFirst` dependency on the creation. Neither creation applies the own join locally: the settle step queues the `m.direct` edit and then waits as an observation until sync places the join, and the handle resolves only then (CR-W7-7). |
 | Drafts before the room exists | Kept in `ui.sqlite` keyed by `DraftTarget.user(UserId)` and moved to `.room(RoomId)` when the creation is observed (M6). |
 | First message | A send queued into the pending DM depends (`mustSucceedFirst`) on the creation intent and then waits for the prerequisites of 12.4 (own join observed, encryption observed, invitee member and device list known), so it is never encrypted for only the sender (C35, C50). |
@@ -2479,6 +2485,44 @@ predecessor is read (rooms M8, unread U11).
 | Mutual rooms | `GET /mutual_rooms` paged read, merged with local `room_member` knowledge. |
 | Third-party invites | `POST /rooms/{roomId}/invite` with `id_server`/`medium`: membership intent; `m.room.third_party_invite` state parsed (third_party_invites.md). |
 | Third-party networks | `/thirdparty/*` reads for the directory. |
+
+### 9.10 Guest accounts (DC side)
+
+A guest account (EI 1.36, owner decision 13) runs DC's whole pipeline: sync,
+state, timeline, pagination, previews, the send pipeline, counts and the
+ledger's inputs. Only the operations `guest_access.md` lists may carry its
+token (EI S12), and FabricNet refuses every other one before sending (ES
+1.3.7), so the guest profile composes DC's work so that nothing automatic ever
+reaches that refusal. Every DC kind and command handler stays registered (EI
+1.34); the profile picks variants at construction (`AccessProfile`, PN 1.3.7),
+never by a check inside a running step.
+
+| DC work | Member | Guest |
+|---------|--------|-------|
+| Filters (6.2) | inline, never uploaded | the same: `/user/{userId}/filter` is not listed |
+| Rooms absent from a skeleton after a continuity loss (6.8) | reconciled to `left` after `GET /joined_rooms` confirms | each absent room's own member state is read (`GET /rooms/{roomId}/state/m.room.member/{userId}`, listed); `left` when it is not `join` or the read is refused |
+| Join (12.1 `sync.membership`), the notification's Accept included | `POST /join/{roomIdOrAlias}` with `via` | `POST /rooms/{roomId}/join` (only that form is listed), so no `via` servers; an alias is resolved first (`GET /directory/room/{roomAlias}`, which needs no token). The intent ends `rejected` as for a member; ES words a guest's 403 for a room whose stored or previewed guest access is not `can_join` as "doesn't allow guests" (ES 1.4.7), because tuwunel answers `M_FORBIDDEN`, not `M_GUEST_ACCESS_FORBIDDEN` (EI T6), so the code alone cannot tell |
+| Leave | `POST /rooms/{roomId}/leave` | the same |
+| Invite, kick, ban, unban, knock, forget, create room, open DM, room admin, report | intents | not offered (ES 1.4.7); a command that arrives anyway ends `rejected(M_GUEST_ACCESS_FORBIDDEN)` at its request |
+| Redaction (`sync.redact`) | `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` | `PUT /rooms/{roomId}/send/m.room.redaction/{txnId}` with `redacts` in the content, on servers that advertise v1.18 or later (EI S13); not offered on older servers |
+| Room events (`sync.sendRoomEvent`): text, reactions, edits, replies, polls, location, stickers from packs, call signalling | as 12 | the same kind; attachments and avatars are not offered (upload is not listed, so a media step would end refused at its request), and the import records no `m.recent_emoji` edit |
+| State (`sync.setState`, shared documents of kind `.state`) | as 12, 13 | the same, limited only by power levels |
+| Account data, room tags, push rules (`sync.sharedDocumentEdit` of every other key) | as 13 | not offered |
+| Own receipts, the fully-read marker, the marked-unread flag (11.5) | import moves the outbox and the echo, and ensures `sync.publishMarker` | `MarkerImport` with publication `heldLocally`: the outbox and the echo move exactly as for a member, so counts drop, the ledger withdraws and the positions survive relaunch, but no publishing intent is created. A guest has exactly one device and nothing else can write its markers, so the held values stay coherent |
+| Typing and explicit presence (12.1) | outboxes and intents | not offered; a guest's composer submits no typing; `set_presence` on `/sync` stays (sync is listed) |
+| Accepting a direct invite (9.5) | queues `sharedDocumentEdit(m.direct, add(inviter, room))` | records `direct_held(room_nid, inviter)` in the transaction that reads the invite; directness also counts a held acceptance, so the chat stays direct after its invite row is gone |
+| Thread gaps (8.5) | `GET /relations/{root}/m.thread` | `/relations` and `/threads` are not listed: a thread gap is filled by `GET /rooms/{roomId}/messages` between the gap's tokens: the page's events are placed by the main merge (7.3), which assigns the replies to their threads (and fills the main timeline over the same span), and the thread gap closes when the page reaches its older side; the thread list shows the threads the store holds |
+| Previews, peeking, the directory list, room summaries, profiles (9.9) | reads | the same: `roomInitialSync`, `peekEvents`, `/messages` and room state are listed and go with the token; `GET /publicRooms`, `room_summary` and profile reads go without it (ES 1.3.7) |
+| Jump to date, server search, user directory, mutual rooms, third-party lookups, space hierarchy, filtered directory search | reads | not offered |
+| Server facts (ES 1.2.5) | versions, capabilities, media config, auth metadata | versions and auth metadata only (`/capabilities` and `/media/config` are not listed) |
+
+Upgrade (EI 1.36 step 6). The member owner's first DC transaction after the
+access change ensures `sync.publishMarker` for every `receipt_outbox` row
+whose `desired_key` is ahead of its `sent_key` and for every room whose stored
+`m.marked_unread` is true (a guest's server holds no such document), queues
+`sharedDocumentEdit(m.direct, add(inviter, room))` for every `direct_held` row
+and deletes those rows. Each publication goes through the normal kind, so the
+newest value per key is sent once.
 
 ---
 
@@ -2761,7 +2805,7 @@ trace, since the receipt's intent holds the command's ID.
 
 | Step | Detail |
 |------|--------|
-| Import | Upsert `receipt_outbox` only if the new key is greater than `desired_key` (never backwards); apply a local echo (an own `receipt` row) in the same transaction, so counts drop immediately; ensure one pending intent `sync.publishMarker` with idempotency key `(room, kind, thread)`. |
+| Import | Upsert `receipt_outbox` only if the new key is greater than `desired_key` (never backwards); apply a local echo (an own `receipt` row) in the same transaction, so counts drop immediately; ensure one pending intent `sync.publishMarker` with idempotency key `(room, kind, thread)`. A guest's import (publication `heldLocally`, 9.10) does everything but the intent; the upgrade publishes what is held. |
 | Prepare (local) | Freeze the request for the current `desired_key` into the payload. |
 | Send (remote) | `POST /rooms/{roomId}/receipt/{type}/{eventId}` with `thread_id`, or `POST /rooms/{roomId}/read_markers` for `m.fully_read` (and `m.read` together when both are pending). Value-idempotent. |
 | Record | Set `sent_key`; if `desired_key > sent_key` (a newer read arrived meanwhile) return `.next(prepare)`, else `succeeded`. |
@@ -2783,7 +2827,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | send media | `sync.sendRoomEvent` with media steps | same | `userVisible` | same |
 | react, edit | `sync.sendRoomEvent` (relation) | same | `userVisible` | same |
 | (internal) record the emoji a send used (`recent_emoji.md`) | `sync.sharedDocumentEdit` `m.recent_emoji` `used(emoji)`, queued by `sync.sendRoomEvent`'s command import in the same transaction: a reaction's key when it is one emoji, each distinct emoji of a text, emote or notice body in order of first appearance (at most 10), none for an edit; source `internalWork` | `.serial(.sharedDocument(key))` | `userVisible` | as the edit row below |
-| redact | `sync.redact` | same | `userVisible` | `response` |
+| redact | `sync.redact` (a guest's goes through `PUT /send` as `m.room.redaction`, 9.10) | same | `userVisible` | `response` |
 | retry, cancel send | engine operations on the intent | | | |
 | set state (name, topic, avatar, join rules, history visibility, guest access, enable encryption; pinned events, power levels and server ACLs are shared documents, 13) | `sync.setState` | same | `userVisible` | `observation(10 s)`, then `readBack` (`GET /state/...`) |
 | join, leave, invite, kick, ban, unban, knock, forget | `sync.membership` | same | `userVisible` | `observation(30 s)`, then `readBack` (`GET /state/m.room.member/{user}`) |
@@ -2968,6 +3012,10 @@ package enum SharedDocumentKey: Sendable, Hashable {
     case roomTags(RoomId)
 }
 ```
+
+A guest account edits only `.state` documents (its `GET` and `PUT` of room
+state are on the module's list); every other key is not offered to a guest
+(9.10, ES 1.4.7).
 
 ### 13.2 Algorithm (Law 16)
 
@@ -3599,7 +3647,7 @@ FabricAPI (ES) consumed through `RequestSender`.
 | `event_annotations.md` | DC | 8.4 |
 | `event_context.md` | DC | 7.5 |
 | `event_replacements.md` | DC | 8.2, 8.3, 12.7 |
-| `guest_access.md` | DC (state), EI (guest accounts) | `m.room.guest_access` parsed and editable via `sync.setState` |
+| `guest_access.md` | DC (state, 9.10), EI (guest accounts, EI 1.36) | `m.room.guest_access` parsed and editable via `sync.setState`; a guest account's sync, joins by room ID, sends, state, redaction through `PUT /send`, held markers and direct acceptances, thread gaps through `/messages` (9.10) |
 | `history_visibility.md` | DC | Boundaries (7.2), `RoomFactsSource.historyVisibility` for EI's key sharing |
 | `ignore_users.md` | DC | 9.9 |
 | `image_packs.md` | DC (data), ES (UI) | `m.room.image_pack` state and `m.image_pack.rooms` account data parsed; shared document (13.3) |
@@ -3833,6 +3881,7 @@ one sync position without a committed final segment in `agent.sqlite` and its
 | Media staging | App-side preparation of `MediaPlan` before submitting a media send: the file and thumbnail staged only as `StagedCiphertext` under random names (12.5, ES 1.5.7). |
 | Attention | Presentation decides when the user has seen events and submits `markRead`/`setFullyRead` (11.5). |
 | Call state | ES's `CallState` projection reads DC's timeline rows and declares DC's input kinds. |
+| Guest requests | The coordinator's guest rule (ES 1.3.7): a guest token goes only with the module's operations, optional-token reads go without it, and anything else ends `rejected(M_GUEST_ACCESS_FORBIDDEN)` before sending, so a DC step a guest profile should never reach fails typed instead of reaching the server (9.10). |
 
 ---
 
