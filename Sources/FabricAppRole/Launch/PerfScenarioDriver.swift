@@ -1,7 +1,7 @@
-internal import AppKit
+package import AppKit
 internal import FabricCore
 package import FabricJSON
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricSync
 internal import FabricUI
 internal import FabricWork
@@ -115,7 +115,7 @@ package final class PerfScenarioDriver {
         }
         meter.reset()
         meter.recording = true
-        await ScrollRun(scheduler: window.scheduler, scrollView: scrollView, speed: Self.scrollSpeed, duration: pacing.run).run()
+        await ScrollRun(scheduler: window.scheduler, meter: meter, scrollView: scrollView, speed: Self.scrollSpeed, duration: pacing.run).run()
         meter.recording = false
         let samples = meter.samples
         var result = Self.summary(samples.intervals, named: "interval")
@@ -431,58 +431,77 @@ final class RowWatch: FrameClient {
     }
 }
 
-/// Moves the timeline's clip view towards older messages at a fixed speed, once per refresh, for a fixed time.
-final class ScrollRun: FrameClient {
+/// Moves the timeline's clip view towards older messages at a fixed speed, once per refresh, for a fixed time of
+/// display refreshes: each refresh moves the clip view by the distance the time since the previous refresh covers, and
+/// the run ends at the first refresh dated `duration` after its first. The dates are the meter's (`FrameMeter`), so a
+/// bench bundle scrolls at the display link's pace and frames a test drives by hand scroll for a fixed number of
+/// refreshes, however busy the machine is.
+package final class ScrollRun: FrameClient {
     /// Where frames come from.
     private let scheduler: any FrameScheduling
+    /// Where each refresh's date comes from.
+    private let meter: FrameMeter
     /// The timeline's scroll view.
     private let scrollView: NSScrollView
     /// Points per second.
     private let speed: Double
     /// How long it scrolls.
     private let duration: Duration
-    /// When it started.
-    private var start = UptimeInstant.now()
-    /// The previous refresh.
-    private var last = UptimeInstant.now()
+    /// Where the run stands.
+    private var progress = ScrollProgress.awaitingFirstRefresh
     /// The waiting scenario.
     private var waiter: CheckedContinuation<Void, Never>?
 
-    /// A run over `scrollView` at `speed` for `duration`.
-    init(scheduler: any FrameScheduling, scrollView: NSScrollView, speed: Double, duration: Duration) {
+    /// A run over `scrollView` at `speed` for `duration` of the refreshes `meter` dates.
+    package init(scheduler: any FrameScheduling, meter: FrameMeter, scrollView: NSScrollView, speed: Double, duration: Duration) {
         self.scheduler = scheduler
+        self.meter = meter
         self.scrollView = scrollView
         self.speed = speed
         self.duration = duration
     }
 
     /// Scrolls until the time is up.
-    func run() async {
+    package func run() async {
         await withCheckedContinuation { continuation in
             waiter = continuation
-            start = UptimeInstant.now()
-            last = start
+            progress = .awaitingFirstRefresh
             scheduler.requestFrame(for: self)
         }
     }
 
-    /// One refresh: moves the clip view by the distance the elapsed time covers.
-    func frame(_ tick: FrameTick) {
-        let now = UptimeInstant.now()
-        let elapsed = Double(now.nanoseconds &- last.nanoseconds) / 1_000_000_000
-        last = now
-        let clip = scrollView.contentView
-        let target = NSPoint(x: clip.bounds.origin.x, y: max(clip.bounds.origin.y - CGFloat(speed * elapsed), 0))
-        clip.scroll(to: target)
-        scrollView.reflectScrolledClipView(clip)
-        let total = Duration.nanoseconds(Int64(clamping: now.nanoseconds &- start.nanoseconds))
-        guard total < duration else {
-            waiter?.resume()
-            waiter = nil
-            return
+    /// One refresh: the first starts the run; each later one moves the clip view by the distance the time since the
+    /// previous refresh covers, and ends the run once `duration` has passed since the first.
+    package func frame(_ tick: FrameTick) {
+        let now = meter.refreshDate
+        switch progress {
+        case .awaitingFirstRefresh:
+            progress = .scrolling(start: now, last: now)
+            scheduler.requestFrame(for: self)
+        case .scrolling(let start, let last):
+            let elapsed = Double(now.nanoseconds &- last.nanoseconds) / 1_000_000_000
+            let clip = scrollView.contentView
+            let target = NSPoint(x: clip.bounds.origin.x, y: max(clip.bounds.origin.y - CGFloat(speed * elapsed), 0))
+            clip.scroll(to: target)
+            scrollView.reflectScrolledClipView(clip)
+            progress = .scrolling(start: start, last: now)
+            let total = Duration.nanoseconds(Int64(clamping: now.nanoseconds &- start.nanoseconds))
+            guard total < duration else {
+                waiter?.resume()
+                waiter = nil
+                return
+            }
+            scheduler.requestFrame(for: self)
         }
-        scheduler.requestFrame(for: self)
     }
+}
+
+/// Where a scroll run stands.
+nonisolated private enum ScrollProgress {
+    /// Asked for its first refresh, which dates its start.
+    case awaitingFirstRefresh
+    /// Scrolling since the refresh dated `start`; the previous refresh was dated `last`.
+    case scrolling(start: UptimeInstant, last: UptimeInstant)
 }
 
 /// Scrolls the media room's timeline to its oldest row and back to its newest at a fixed speed, once per refresh,

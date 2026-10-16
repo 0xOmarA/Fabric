@@ -3296,7 +3296,10 @@ suite seeds through DC's writers (`SeedPlan`: rooms in list order, their
 messages, a 10,000-member room for ES-B5), drive the window after the runtime
 started, and write their samples: room switches end at the refresh that shows
 the room's rows; ES-B4 times the display link itself (`FrameMeter`: each
-refresh's start and duration while the clip view moves at 2,400 pt/s); ES-B5
+refresh's start and duration while the clip view moves at 2,400 pt/s; the
+scroll moves with the meter's refresh dates, each refresh's start in the
+bundle and a fixed period apart for hand-driven test frames, so a run of
+`pacing.run` lasts a fixed number of refreshes in tests, CR-W12-23); ES-B5
 counts a keystroke's insertion plus the refreshes until the next key, with the
 "50 events/s elsewhere" load made of 50 sends a second recorded in the second
 room (store commits, echo and list updates the window applies; an offline
