@@ -23,7 +23,7 @@ from aiohttp import web
 import profiles as profile_module
 import ranges
 from clock import RealClock, VirtualClock
-from counters import Counters
+from counters import LOG_LIMIT, Counters
 from jsonrewrite import apply_rules
 from rules import RuleSet, RuleError
 from spec_schema import SpecIndex
@@ -54,14 +54,14 @@ class RequestContext:
 class Proxy:
     """The proxy state shared by the HTTP handler and the control loop."""
 
-    def __init__(self, upstream, clock, spec_dir):
+    def __init__(self, upstream, clock, spec_dir, log_limit=LOG_LIMIT):
         self.upstream = upstream.rstrip("/")
         self.clock = clock
         self.spec_dir = spec_dir
         self._spec = None
         self.rules = RuleSet()
         self.profiles = []
-        self.counters = Counters(clock)
+        self.counters = Counters(clock, log_limit)
         self.holds = {}
         self.black_holes = 0
         self.previous = {}
@@ -371,6 +371,9 @@ class ControlLoop:
     async def cmd_log(self, args):
         return {"entries": self.proxy.counters.entries_since(args.get("since", 0))}
 
+    async def cmd_log_mark(self, args):
+        return {"mark": self.proxy.counters.next_index()}
+
     async def cmd_pending(self, args):
         proxy = self.proxy
         return {
@@ -416,10 +419,11 @@ async def main():
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--clock", choices=("real", "virtual"), default="real")
     parser.add_argument("--spec-dir")
+    parser.add_argument("--log-limit", type=int, default=LOG_LIMIT)
     arguments = parser.parse_args()
     clock = VirtualClock() if arguments.clock == "virtual" else RealClock()
     spec_dir = Path(arguments.spec_dir) if arguments.spec_dir else None
-    proxy = Proxy(arguments.upstream, clock, spec_dir)
+    proxy = Proxy(arguments.upstream, clock, spec_dir, arguments.log_limit)
     await proxy.start(arguments.port)
     _emit({"event": "listening", "data": {"port": proxy.port, "clock": clock.kind}})
     try:
