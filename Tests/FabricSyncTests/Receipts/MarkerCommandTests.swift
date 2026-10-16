@@ -190,6 +190,27 @@ struct MarkerCommandTests {
         #expect(harness.server.accountDataWrites == [Self.markedUnread(false)])
     }
 
+    /// Once the reset that followed a received own receipt's local clear was published, opening the room again before
+    /// the server's document arrives publishes nothing more: the command's echo made the local value the account's, so
+    /// the room no longer stands as cleared only locally (DC 11.5).
+    @Test func openingAgainAfterTheResetOfAReceivedClearWasPublishedPublishesNothingMore() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1")], edges: try UnreadEdges.first())
+        try await harness.fixture.setRoomAccountData(Self.room, type: "m.marked_unread", content: #"{"unread":true}"#)
+        try await harness.fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$m1"))
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .no))
+        try await harness.runEngine(until: "the reset was published") { try await harness.markerIntents().isEmpty }
+
+        // Act
+        try await harness.submitAndImport(SetMarkedUnreadCommand(room: Self.room, flag: .no))
+        let intents = try await harness.markerIntents()
+
+        // Assert
+        #expect(intents.isEmpty)
+        #expect(harness.server.accountDataWrites == [Self.markedUnread(false)])
+    }
+
     /// Once the server's own `unread: false` arrives after a local clear, the flag is the account's again and
     /// opening the room publishes nothing.
     @Test func resetAfterTheServerConfirmedTheClearPublishesNothing() async throws {
