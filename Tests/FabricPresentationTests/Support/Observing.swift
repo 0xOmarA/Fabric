@@ -17,3 +17,14 @@ func untilChanged<Value: Equatable>(_ read: @escaping @MainActor () -> Value, fr
         }
     }
 }
+
+/// Suspends until `count` returns at most `target`, yielding the main actor between checks so the tasks it counts can
+/// run to their end, or until the test is cancelled (its time limit ran out, which then fails on the count).
+///
+/// A task that ends gives no observation callback, so its end is awaited by yielding rather than by `untilChanged`.
+@MainActor
+func untilAtMost(_ target: Int, _ count: @MainActor () -> Int) async {
+    while count() > target, !Task.isCancelled {
+        await Task.yield()
+    }
+}
