@@ -193,6 +193,8 @@ struct AlertRow: Sendable, Equatable {
 enum CandidateCode {
     /// `awaitingDecryption`.
     static let awaitingDecryption: Int64 = 1
+    /// `awaitingContext`.
+    static let awaitingContext: Int64 = 2
     /// `pendingCatchUp`.
     static let pendingCatchUp: Int64 = 3
     /// `placeholderShown`.

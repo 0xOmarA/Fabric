@@ -50,8 +50,10 @@ struct MentionsTwin: Sendable {
         return MentionsTwin(account: account, app: app, bob: bob, carol: carol, encrypted: encrypted, twin: twin)
     }
 
-    /// Sends every kind of message into both rooms and waits until Fabric placed the encrypted room's; returns which
-    /// kinds Fabric posted and which tuwunel notified on the twin.
+    /// Sends every kind of message into both rooms and waits until Fabric placed the encrypted room's, decided each (an
+    /// evaluation left undetermined, such as one that needs the user's display name a lazy server has not sent, waits
+    /// for its context fetch) and posted the ones it shows; returns which kinds Fabric posted and which tuwunel notified
+    /// on the twin.
     func sendAll(_ scenario: SystemScenario) async throws -> TwinOutcome {
         var encryptedEvents: [MentionKind: EventId] = [:]
         var twinEvents: [EventId: MentionKind] = [:]
@@ -63,6 +65,13 @@ struct MentionsTwin: Sendable {
         try await scenario.waitForDecrypted(Array(encryptedEvents.values), account: account, through: app)
         let center = CenterRecords(file: scenario.center)
         try await center.waitForEvents(["mention-e"])
+        let store = StoreRows(account, in: scenario)
+        let undecided: Set<Int64> = [CandidateCode.awaitingDecryption, CandidateCode.awaitingContext, CandidateCode.pendingCatchUp]
+        try await eventually("Fabric decides every message", timeout: .seconds(90), interval: .milliseconds(200)) {
+            try encryptedEvents.values.allSatisfy { event in try store.candidateStates(of: event).allSatisfy { !undecided.contains($0) } }
+        }
+        let shown = try encryptedEvents.filter { try store.candidateStates(of: $0.value).contains(CandidateCode.shown) }.keys.map { "\($0.rawValue)-e" }
+        try await center.waitForEvents(shown)
         var fabric: Set<MentionKind> = []
         for kind in MentionKind.allCases where !(try center.eventAdds(containing: "\(kind.rawValue)-e").isEmpty) {
             fabric.insert(kind)

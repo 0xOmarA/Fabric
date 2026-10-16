@@ -285,7 +285,7 @@ struct CatchUpSystemTests {
 
             // Assert
             #expect(posted["dm-3-s51"]?.count == 1)
-            #expect(resetAdds.count == 1)
+            #expect(resetAdds.count == 1, "adds after the reset: \(resetAdds.map { "\($0.request.identifier), sound \($0.request.sound), \($0.request.content)" })")
             #expect(try center.eventAdds(containing: "dm-1-s51").isEmpty)
             #expect(try center.eventAdds(containing: "dm-2-s51").isEmpty)
         }

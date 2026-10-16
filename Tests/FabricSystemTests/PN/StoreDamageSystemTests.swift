@@ -57,7 +57,7 @@ struct StoreDamageSystemTests {
             #expect(!damaged.isEmpty)
             #expect(untouched == damaged)
             #expect(posted.values.allSatisfy { $0.identifiers.count == 1 && $0.alerting.count <= 1 })
-            #expect(earlier.count == 1, "adds of the earlier message: \(earlier.map { "\($0.request.identifier) by \($0.presenter), sound \($0.request.sound)" })")
+            #expect(earlier.count == 1, "adds of the earlier message: \(earlier.map { "\($0.request.identifier) by \($0.presenter), sound \($0.request.sound), \($0.request.content)" })")
             #expect(noticeAdds.alerting.count == 1)
         }
     }
