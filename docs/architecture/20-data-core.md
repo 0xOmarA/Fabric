@@ -650,6 +650,10 @@ CREATE TABLE account_data (
   PRIMARY KEY (scope, room_nid, type),
   CHECK ((scope = 1) = (room_nid = -1))
 ) STRICT, WITHOUT ROWID;
+
+CREATE TABLE marked_unread_clear (       -- rooms whose m.marked_unread reads false only because an own receipt cleared it locally (11.3, 11.5)
+  room_nid    INTEGER PRIMARY KEY
+) STRICT;
 ```
 
 The `room_nid = -1` for global rows is a primary-key placeholder: SQLite
@@ -2792,9 +2796,10 @@ Formula, per room and per scope (main, each thread with activity):
 - Room total (scope 1) = main + all threads (U3).
 - `marked_unread` from room account data `m.marked_unread`, cleared locally
   when an unthreaded own receipt is sent or received (U13). The clear
-  publishes nothing by itself; a sent receipt that clears it comes with the
-  reset intent of 11.5, and a received one leaves the server's value unknown
-  until the reset on the next opening (11.5).
+  publishes nothing by itself and records the room in `marked_unread_clear`;
+  a sent receipt that clears it comes with the reset intent of 11.5, and a
+  received one leaves the server's value unknown until the reset on the next
+  opening (11.5).
 - Server hints (`server_hint.notification_count`) are used only as the floor
   of an `atLeast` count for an unencrypted room whose own receipt is unknown
   (U1); never for encrypted rooms and never to lower a local value (Law 17,
@@ -2829,15 +2834,18 @@ nothing: no echo, no intent, so PN's reset on every room opening costs a request
 only for a room the server may still show as marked unread). The local flag is
 the account's when it is the server's document or a value a `sync.publishMarker`
 intent publishes; it is not after 11.3's local clear, which an own unthreaded
-receipt makes in its own transaction. `MarkedUnreadStanding` therefore trusts a
-local `false` only when the `m.marked_unread` row was written in a later
-transaction than every own unthreaded read receipt (`account_data.updated_commit`
-against `receipt.updated_commit`; neither table deletes rows), so a reset after a
-receipt from another client that never resets the flag is still published. The test is conservative: a receipt written in the same transaction as the
-row, or one that cleared nothing, also distrusts a local `false` (a receipt upsert
-overwrites `updated_commit`, so no finer test is possible), so the next opening
-of a room that ever had an `m.marked_unread` document may send one extra
-idempotent `false`; its echo write is in a later transaction and restores trust. An
+receipt makes in its own transaction when it finds the flag set. That clear
+records its room in `marked_unread_clear`, and every write that makes the local
+value the account's again forgets the room: sync storing the server's
+`m.marked_unread` document (`RoomAccountDataIngest`, the room ingest and the
+quarantine residue alike, whichever order a batch's receipts and account data
+apply in), the command's echo, and the reset intent a clearing receipt command
+ensures. `MarkedUnreadStanding` therefore distrusts a local `false` exactly
+while its room is recorded, so a reset after a receipt from another client that
+never resets the flag is still published, while a receipt that cleared nothing
+(the server's document already said `false`), a batch whose server document
+follows its receipt, or an opening after a mark-read whose reset is already
+queued or published costs no request (CR-W3-11). An
 imported unthreaded receipt (`markRead` unthreaded, `markRoomRead`) whose echo
 clears a set flag also ensures the `markedUnread` intent, which publishes
 `false` (spec: marking a room read with a receipt resets the flag

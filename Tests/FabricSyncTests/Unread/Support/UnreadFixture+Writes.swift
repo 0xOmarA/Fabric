@@ -16,12 +16,12 @@ extension UnreadFixture {
         }
     }
 
-    /// Writes a room account-data document received from the server and marks `accountData` at the room.
+    /// Stores a room account-data document received from the server through the room ingest's own path
+    /// (`RoomAccountDataIngest`), which marks `accountData` at the room.
     func setRoomAccountData(_ room: RoomId, type: String, content: String) async throws {
+        let document = try Self.roomAccountData(type: type, content: content)
         try await write { txn throws(StoreFailure) in
-            let nid = try txn.intern(room)
-            try txn.execute(
-                TestRoomAccountData.upsert, Parameters(nid.value, type, Array(content.utf8)), effect: .changes([.accountData: [.room(room)]]))
+            try RoomAccountDataIngest.apply([document], room: room, account: Self.me, in: &txn)
         }
     }
 

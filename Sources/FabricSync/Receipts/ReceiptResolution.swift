@@ -60,16 +60,30 @@ package enum ReceiptResolution {
 /// Writes the local value of the room's `m.marked_unread` flag (U13): set by the user's command, cleared by an
 /// own unthreaded receipt.
 enum MarkedUnreadEcho {
-    /// Clears the flag when it is set.
+    /// Clears the flag when it is set, and records that the clear is only local (DC 11.3): it publishes nothing, so
+    /// the server may still hold `unread: true` until a reset is published or the server's document arrives.
     static func clear(room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard try MarkedUnreadFlag.read(room: nid, in: txn) == .yes else {
             return
         }
-        try write(.no, room: room, nid: nid, in: &txn)
+        try store(.no, room: room, nid: nid, in: &txn)
+        try txn.execute(MarkedUnreadClearStatement.record, nid, effect: .bookkeeping)
+    }
+
+    /// Writes the flag a command sets; the intent the command ensures publishes it, so the value is the account's.
+    static func write(_ flag: MarkedUnread, room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try store(flag, room: room, nid: nid, in: &txn)
+        try settle(nid, in: &txn)
+    }
+
+    /// Forgets a local clear once the local value is the account's again: the server's document was stored, or an
+    /// intent publishes the local value.
+    static func settle(_ nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(MarkedUnreadClearStatement.forget, nid, effect: .bookkeeping)
     }
 
     /// Writes the flag as room account data, marking `accountData` at the room.
-    static func write(_ flag: MarkedUnread, room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+    private static func store(_ flag: MarkedUnread, room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         let content: [UInt8] =
             switch flag {
             case .yes: Array("{\"unread\":true}".utf8)
@@ -87,73 +101,61 @@ enum MarkedUnreadEcho {
 ///
 /// The local flag is the server's document (sync writes it as received) or a value a `sync.publishMarker` intent
 /// publishes (the command's echo), except after DC 11.3's local clear: an own unthreaded receipt, sent or received,
-/// clears the flag in the receipt's own transaction without publishing anything, so the server may still hold
-/// `unread: true` (a mark-read elsewhere by a client that never resets the flag). A local `no` written in or before
-/// the transaction of the newest own unthreaded read receipt is therefore not trusted; one written after it is.
-/// Receipt and account-data rows are never deleted, so the comparison cannot lose a clear.
+/// that clears a set flag publishes nothing, so the server may still hold `unread: true` (a mark-read elsewhere by a
+/// client that never resets the flag). The clear records its room in `marked_unread_clear`, and every write that
+/// makes the local value the account's again forgets it, so only a `no` written by the clear itself is distrusted:
+/// a receipt that cleared nothing, or one the same batch's server document follows, costs no request.
 enum MarkedUnreadStanding: Sendable, Equatable {
     /// The account holds this value, or an intent publishes it.
     case agreed(MarkedUnread)
-    /// The flag reads `no` only because an own unthreaded receipt may have cleared it locally.
+    /// The flag reads `no` only because an own unthreaded receipt cleared it locally.
     case clearedLocally
 
-    /// The standing of `room`'s flag for `account`'s store.
-    static func read(room: RoomNid, account: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MarkedUnreadStanding {
+    /// The standing of `room`'s flag.
+    static func read(room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> MarkedUnreadStanding {
         let flag = try MarkedUnreadFlag.read(room: room, in: txn)
-        guard flag == .no, case .interned(let own) = try txn.lookup(account),
-            let order = try txn.query(
-                MarkedUnreadOrderQuery.ofRoom,
-                Parameters(
-                    room, own, FabricStore.ReceiptThread.unthreaded, FabricStore.ReceiptType.read, FabricStore.ReceiptType.readPrivate,
-                    AccountDataScopeKind.room, AccountDataTypes.markedUnread)
-            ).first
-        else {
+        guard flag == .no, try txn.query(MarkedUnreadClearQuery.ofRoom, room).first != nil else {
             return .agreed(flag)
         }
-        switch order {
-        case .newerThanOwnUnthreadedReceipts: return .agreed(flag)
-        case .notNewerThanAnOwnUnthreadedReceipt: return .clearedLocally
-        }
+        return .clearedLocally
     }
 }
 
-/// When the room's `m.marked_unread` row was last written, relative to the user's own unthreaded read receipts.
-enum MarkedUnreadWriteOrder: Sendable, Equatable, SQLRowDecodable {
-    /// In a later transaction than every own unthreaded read receipt (or there is none).
-    case newerThanOwnUnthreadedReceipts
-    /// In the transaction of an own unthreaded read receipt, or before it.
-    case notNewerThanAnOwnUnthreadedReceipt
+/// Records and forgets a room's local clear of its `m.marked_unread` flag.
+enum MarkedUnreadClearStatement: StoreStatement {
+    /// Records the clear.
+    case record
+    /// Forgets it.
+    case forget
 
-    /// Decodes column 0, SQL's `EXISTS` over the receipts written in or after the flag's transaction.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        self = try row.int64(0) == 0 ? .newerThanOwnUnthreadedReceipts : .notNewerThanAnOwnUnthreadedReceipt
-    }
-}
-
-/// Reads whether the room's `m.marked_unread` row is newer than the user's own unthreaded read receipts; no row
-/// when the room has no `m.marked_unread` document.
-enum MarkedUnreadOrderQuery: StoreQuery {
-    /// For one room.
-    case ofRoom
-
-    /// Room, own user, the unthreaded code, the two read-receipt types, the room scope, the type name.
-    typealias Bindings = Parameters<
-        RoomNid, UserNid, FabricStore.ReceiptThread, FabricStore.ReceiptType, FabricStore.ReceiptType, AccountDataScopeKind, String
-    >
-    /// The order.
-    typealias Row = MarkedUnreadWriteOrder
+    /// The room.
+    typealias Bindings = RoomNid
 
     /// The SQL.
     var sql: StaticString {
-        """
-        SELECT EXISTS (
-          SELECT 1 FROM receipt AS r
-          WHERE r.room_nid = ?1 AND r.user_nid = ?2 AND r.thread = ?3 AND r.receipt_type IN (?4, ?5)
-            AND r.updated_commit >= a.updated_commit
-        )
-        FROM account_data AS a WHERE a.scope = ?6 AND a.room_nid = ?1 AND a.type = ?7
-        """
+        switch self {
+        case .record: "INSERT INTO marked_unread_clear (room_nid) VALUES (?1) ON CONFLICT (room_nid) DO NOTHING"
+        case .forget: "DELETE FROM marked_unread_clear WHERE room_nid = ?1"
+        }
     }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per own receipt, per marked-unread command and per stored `m.marked_unread` document.
+    var heat: StatementHeat { .hot }
+}
+
+/// Reads whether a room's `m.marked_unread` flag was cleared only locally; one row when it was.
+enum MarkedUnreadClearQuery: StoreQuery {
+    /// For one room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The room, echoed.
+    typealias Row = RoomNid
+
+    /// The SQL.
+    var sql: StaticString { "SELECT room_nid FROM marked_unread_clear WHERE room_nid = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
     /// Per marked-unread command (each room opening).
