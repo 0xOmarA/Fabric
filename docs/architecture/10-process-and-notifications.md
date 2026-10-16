@@ -3136,7 +3136,7 @@ reader (DC 2.1, 1.15), and the harness starts a host in that role with the
 launch-agent plist's `EnvironmentVariables` (the space-efficient allocator
 mode, 1.2.1, F-PN33), so the agent's footprint budget measured on it (BB-A22,
 PN-S28c) is measured with the agent's SQLite caches (CR-W6-5) and allocator
-(CR-W11-11).
+(CR-W11-20).
 Role `app` runs the same `ProcessRuntime(role: .app)`, `OwnershipCoordinator`,
 reconciler and gate as the real UI role, minus views; the real executable's
 role dispatch, `applicationShouldTerminate`, `app.lock` activation and URL
