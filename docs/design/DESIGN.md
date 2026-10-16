@@ -2569,7 +2569,8 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   @you:example.org", the method, AuthCopy's reassurance sentence.
 - Guests (`guest_access.md`, owner decision 13, ES 1.4.7). The method page
   shows Continue as Guest as a secondary button under the methods when the
-  server's legacy registration may be used. The guest page has the same
+  server's legacy registration may be used and the server speaks Matrix v1.2
+  or later. The guest page has the same
   column: `setupTitle` "Join as a Guest", two sentences (a guest can read and
   join rooms that allow guests without a password; it lives only on this Mac
   and can't be signed into again once removed), an optional Name field,
@@ -2587,6 +2588,15 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   offered (the Add button, a dropped file, ⌘N, Invite), one alert-style sheet
   with the action's sentence ("Guest accounts can't send photos or files."),
   Create Account… (default) and Not Now. Context menus leave such items out.
+- Remove Guest Account… (Settings > Accounts): an alert sheet, "Remove this
+  guest account?", the sentence that it can't be signed into again, a "Leave
+  conversations" checkbox (on by default, for a signed-in guest) with the
+  line "Other people will see that you left.", Remove (destructive) and
+  Cancel (default).
+- Finish creating your account (a guest whose upgrade was interrupted): the
+  re-authentication sheet with "Finish creating your account", the password
+  field and Sign In; a refused password asks again; Remove Guest Account…
+  sits at the sheet's leading edge.
 - UIA prompts and the retired-device sheet as MAP §22.
 
 States: discovery failed ("Couldn't find a Matrix server at example.org."

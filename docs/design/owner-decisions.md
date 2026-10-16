@@ -31,16 +31,23 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     rules of PLAN section 0. W13.2's final measurements run after wave 15 so they see the final code.
 
 13. **Guest accounts.** A guest (`guest_access.md`: an account with no password, made by `POST /register?kind=guest`)
-    is a stored account like any other, marked as a guest in the account registry. It survives quitting and
-    relaunching, the background agent owns it so its notifications arrive while the app is closed, and it can be
-    turned into a full account. Its runtime is built from a guest profile that never starts work the module does not
-    allow (cross-signing, key backup, account data, read receipts, typing, presence, media upload, creating rooms,
-    inviting and more). The one request coordinator sends a guest's token only with the operations the module lists,
-    so a request outside the list never leaves the Mac. Actions that need a full account are not offered; where a
-    guest reaches for one, Fabric explains it and offers "Create Account…". Read positions and the direct-chat flag
-    stay on the Mac and are published when the guest becomes a full account. Upgrading goes through `/register` with
-    `guest_access_token` and keeps the Matrix ID, the device, the rooms and the keys, then runs the normal first
-    sign-in work (cross-signing, the backup offer). A server that cannot upgrade guests (tuwunel answers
-    `M_USER_IN_USE`) is recognised as such, and Fabric offers a separate new account instead. The owner delegated
-    this decision ("Make an appropriate decision on this. I trust your judgement"). The design is EI 1.36, DC 9.10,
-    PN 1.3.7 and ES 1.4.7, built by PLAN W12.4 (CR-W12-19).
+    is a stored account like any other, marked as a guest in the account registry, and offered on servers that
+    speak Matrix v1.2 or later. It survives quitting and relaunching, the background agent owns it so its
+    notifications arrive while the app is closed, and it can be turned into a full account. Its runtime is built
+    from a guest profile that never starts work the module does not allow (cross-signing, key backup, account data,
+    read receipts, typing, presence, media upload, link previews, creating rooms, inviting and more). The one
+    request coordinator sends a guest's token only with the operations the module lists, so a request outside the
+    list never leaves the Mac. Everything the module allows is offered, including verifying another person's
+    device by comparing emoji, whose trust stays on the Mac. Actions that need a full account are not offered;
+    where a guest reaches for one, Fabric explains it and offers "Create Account…". Read positions and the
+    direct-chat flag stay on the Mac and are published when the guest becomes a full account. Upgrading goes
+    through `/register` with `guest_access_token`; a server that upgrades in place keeps the Matrix ID, the device,
+    the rooms and the keys, and Fabric then runs the normal first sign-in work (cross-signing, the backup offer).
+    Fabric checks what the server did instead of assuming it: an upgrade onto another device continues in a new
+    store that carries over what the guest held, another user is added as a separate account, and a server that
+    cannot upgrade guests (tuwunel answers `M_USER_IN_USE`) is recognised as such, with a separate new account
+    offered instead. A token rejected while an upgrade is unresolved pauses the account until its result is
+    known; it never ends it. Removing a guest sends no logout (the module does not list it) and, unless the user
+    unticks "Leave conversations", leaves its rooms so nobody keeps sharing messages with a device that will
+    never return. The design is EI 1.36, DC 9.10, PN 1.3.7 and
+    ES 1.4.7, built by PLAN W12.4 (CR-W12-19).

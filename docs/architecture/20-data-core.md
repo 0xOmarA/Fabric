@@ -673,6 +673,11 @@ CREATE TABLE direct_held (               -- a guest's accepted direct invites, k
   held_commit   INTEGER NOT NULL
 ) STRICT;
 
+CREATE TABLE carried_from (              -- retired guest stores whose held state sync.carryHeld applied (9.10)
+  account_key   TEXT    PRIMARY KEY,     -- AccountKey of the store retired replacedAtUpgrade
+  carried_commit INTEGER NOT NULL
+) STRICT;
+
 CREATE TABLE outgoing (                  -- local echo and send state of room-scoped intents (12)
   txn_id          TEXT    PRIMARY KEY,    -- TransactionId: identity for life
   intent_id       BLOB    NOT NULL,
@@ -1178,6 +1183,7 @@ package enum JobOutcome: Sendable, Equatable {
 | `gapPrefetch` (7.4, rooms with unread activity) | `appOnly` | 2 | `job_mark` | marks; stops per room once 1,000 counted events lie after the gap or the gap closes, and skips gaps with an open `sync.notificationGapFill` (attack R1-P4) |
 | `compaction` (16) | `anyOwner` | 5 | `job_mark` of forgotten rooms; everything else scans | every 20,000 commits, when the store exceeds its budget and has grown by at least 5% since the last compaction that could not bring it under budget (16, attack R2-PERFORMANCE-07), or when a forgotten room waits; never on a timer (backbone 9.1 agent idle rule) |
 | `projectionAudit` (4.1) | `appOnly`, app idle 5 minutes | 6 | cursor | one room per hour while the app runs |
+| `carryHeld` (9.10; member owners only) | `appOnly` | 3 | `carried_from` (a retired `replacedAtUpgrade` store of the user without a row) | once the first skeleton has committed |
 | data migrations (2.6) | `anyOwner`, chunks under 50 ms with the agent's memory caps | 1 | `migration_job` | marks; each job declares its `DataJobReadiness` (2.6) |
 
 Priority across all writes: sync segment transaction, then command import,
@@ -2500,8 +2506,8 @@ never by a check inside a running step.
 | DC work | Member | Guest |
 |---------|--------|-------|
 | Filters (6.2) | inline, never uploaded | the same: `/user/{userId}/filter` is not listed |
-| Rooms absent from a skeleton after a continuity loss (6.8) | reconciled to `left` after `GET /joined_rooms` confirms | each absent room's own member state is read (`GET /rooms/{roomId}/state/m.room.member/{userId}`, listed); `left` when it is not `join` or the read is refused |
-| Join (12.1 `sync.membership`), the notification's Accept included | `POST /join/{roomIdOrAlias}` with `via` | `POST /rooms/{roomId}/join` (only that form is listed), so no `via` servers; an alias is resolved first (`GET /directory/room/{roomAlias}`, which needs no token). The intent ends `rejected` as for a member; ES words a guest's 403 for a room whose stored or previewed guest access is not `can_join` as "doesn't allow guests" (ES 1.4.7), because tuwunel answers `M_FORBIDDEN`, not `M_GUEST_ACCESS_FORBIDDEN` (EI T6), so the code alone cannot tell |
+| Rooms absent from a skeleton after a continuity loss (6.8) | reconciled to `left` after `GET /joined_rooms` confirms | each absent room's own member state is read (`GET /rooms/{roomId}/state/m.room.member/{userId}`, listed): `left` when the event's membership is not `join`, or when the server answers 403 or 404 (the guest is not in the room); a transient failure leaves the room joined, as a failed `/joined_rooms` read does for a member, and the next continuity loss or the room's own next deltas settle it |
+| Join (12.1 `sync.membership`), the notification's Accept included | `POST /join/{roomIdOrAlias}` with `via` | `POST /rooms/{roomId}/join` (only that form is listed), which cannot carry `via` servers (EI S12); an alias is resolved first (`GET /directory/room/{roomAlias}`, which needs no token), and the servers it returns are dropped. So a guest joins a room on another server only when its own server can reach the room without help: it is already in it, the guest holds an invite, or the room ID names a server (room versions before 12). The intent ends `rejected` as for a member; ES words a guest's 403 for a room whose stored or previewed guest access is not `can_join` as "doesn't allow guests", because tuwunel answers `M_FORBIDDEN`, not `M_GUEST_ACCESS_FORBIDDEN` (EI T6), and a join the server could not route (404, or a 502 or `M_UNKNOWN` whose server had no one to ask) as a room the guest's server cannot reach (ES 1.4.7) |
 | Leave | `POST /rooms/{roomId}/leave` | the same |
 | Invite, kick, ban, unban, knock, forget, create room, open DM, room admin, report | intents | not offered (ES 1.4.7); a command that arrives anyway ends `rejected(M_GUEST_ACCESS_FORBIDDEN)` at its request |
 | Redaction (`sync.redact`) | `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` | `PUT /rooms/{roomId}/send/m.room.redaction/{txnId}` with `redacts` in the content, on servers that advertise v1.18 or later (EI S13); not offered on older servers |
@@ -2512,7 +2518,7 @@ never by a check inside a running step.
 | Typing and explicit presence (12.1) | outboxes and intents | not offered; a guest's composer submits no typing; `set_presence` on `/sync` stays (sync is listed) |
 | Accepting a direct invite (9.5) | queues `sharedDocumentEdit(m.direct, add(inviter, room))` | records `direct_held(room_nid, inviter)` in the transaction that reads the invite; directness also counts a held acceptance, so the chat stays direct after its invite row is gone |
 | Thread gaps (8.5) | `GET /relations/{root}/m.thread` | `/relations` and `/threads` are not listed: a thread gap is filled by `GET /rooms/{roomId}/messages` between the gap's tokens: the page's events are placed by the main merge (7.3), which assigns the replies to their threads (and fills the main timeline over the same span), and the thread gap closes when the page reaches its older side; the thread list shows the threads the store holds |
-| Previews, peeking, the directory list, room summaries, profiles (9.9) | reads | the same: `roomInitialSync`, `peekEvents`, `/messages` and room state are listed and go with the token; `GET /publicRooms`, `room_summary` and profile reads go without it (ES 1.3.7) |
+| Previews, peeking, the directory list, room summaries, profiles (9.9) | reads | the same: `roomInitialSync`, `peekEvents`, `/messages` and room state are listed and go with the token; `GET /publicRooms`, `room_summary` and profile reads go without it (ES 1.3.7). A server may refuse a token-less read (`M_MISSING_TOKEN`, 401 or 403): the read ends with that typed failure and no session damage, a summary falls back to the listed `GET /rooms/{roomId}/state` (which a world-readable room answers), and ES words the rest (ES 1.4.7) |
 | Jump to date, server search, user directory, mutual rooms, third-party lookups, space hierarchy, filtered directory search | reads | not offered |
 | Server facts (ES 1.2.5) | versions, capabilities, media config, auth metadata | versions and auth metadata only (`/capabilities` and `/media/config` are not listed) |
 
@@ -2523,6 +2529,23 @@ whose `desired_key` is ahead of its `sent_key` and for every room whose stored
 `sharedDocumentEdit(m.direct, add(inviter, room))` for every `direct_held` row
 and deletes those rows. Each publication goes through the normal kind, so the
 newest value per key is sent once.
+
+Upgrade onto another device (EI 1.36 step 3, `upgradedOnNewDevice`). The
+guest's store retires `replacedAtUpgrade` and the account continues in a new
+store, so the publication above cannot run where the values are held.
+`sync.carryHeld` (a deferred job, `DrainPolicy.appOnly`, registered in member
+owners beside `e2ee.salvageRetired`) does it from the new store: it runs once
+the new store's first skeleton has committed, opens each retired store of the
+user whose reason is `replacedAtUpgrade` read-only (`RetiredStores`, EI 1.9),
+and reads by room ID the held receipts and fully-read marker (`receipt_outbox`
+rows ahead of `sent_key`), the rooms flagged marked-unread and the
+`direct_held` rows. In one fenced transaction it applies them to the rooms the
+new store holds as joined, exactly as the member's own commands would:
+`MarkerImport` with publication (never backwards, so a position the new device
+already moved past is kept), the marked-unread flag, and
+`sharedDocumentEdit(m.direct, add(inviter, room))`, and records the retired
+store's key in `carried_from`, so a kill repeats the job and a finished one
+never runs again. A room the new store does not hold as joined is skipped.
 
 ---
 

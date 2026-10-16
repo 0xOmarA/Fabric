@@ -709,7 +709,8 @@ package enum AccessProfile: Sendable, Equatable {
 | Notification responses (1.8.7) | Reply, Mark as Read, Accept, Decline, call Decline | the same actions: Reply and call Decline send through `PUT /send`, Accept joins by room ID (DC 9.10), Decline leaves, Mark as Read is held locally |
 | Notification settings (1.12) | push-rule edits, local preferences | the local preferences only ("Notifications on this Mac", privacy, background delivery); push-rule edits are not offered, because `/pushrules` is not on the list |
 | Presence | the user's choice as `set_presence`, the explicit status outbox | `set_presence` only (sync is listed); the explicit status is not offered |
-| Agent role | backbone 10.3 without the app-only drains | the same profile, read from the row at each acquisition; the agent never runs the upgrade (EI 1.36) |
+| Agent role | backbone 10.3 without the app-only drains | the same profile, read from the row at each acquisition; the agent never runs the upgrade or its recovery (EI 1.36), and a token rejection it sees while the store holds a `guest_upgrade` row moves the account to `softLoggedOut(.upgradeInterrupted)`, never `retired` (EI 1.10), so the app's next acquisition still finds the account and its journal |
+| Verification requests (1.7.3) | presented by the owner that receives them | the same: a guest answers SAS requests from other people (EI 1.24), so the agent records the flow and presents the request as for a member, and its Verify action opens the app |
 | Registration standing (1.2.3) | every `active` row | the same: a guest's notifications need the agent like anyone's |
 
 Handover, sleep and wake, the startup machines and the logout order are
@@ -2626,7 +2627,7 @@ pure) computes the patch from the latest server rules:
 | Calls, invites | `enabled` of `.m.rule.call`, `.m.rule.invite_for_me` |
 | Notifications on this Mac | local `notify_prefs.device_delivery` only, never a push rule |
 | Everything off on every device | shown when `.m.rule.master` is enabled; Fabric offers to disable it, never enables it |
-| A guest account | only "Notifications on this Mac" and the privacy choice (local); every push-rule row is shown as needing a full account, because `/pushrules` is not on `guest_access.md`'s list (1.3.7) |
+| A guest account | the local rows only: "Notifications on this Mac", the privacy choice and background delivery (1.2.3); every push-rule row is shown as needing a full account, because `/pushrules` is not on `guest_access.md`'s list (1.3.7) |
 
 ### 1.13 Startup state machines
 
