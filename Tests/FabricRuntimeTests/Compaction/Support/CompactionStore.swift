@@ -76,13 +76,15 @@ struct CompactionStore: Sendable {
         CompactionPolicy.standard.lowered(keptNewestEvents: kept, evictableRooms: .every, budget: .fixed(try! StoreBytes(budget)))
     }
 
-    /// Joins `room` with the account and Alice joined.
-    func join(_ room: RoomId) async throws {
+    /// Joins `room` with the account and Alice joined, and `extraMembers` more members (`@m<k>:example.org`) whose
+    /// member events are state the room keeps.
+    func join(_ room: RoomId, extraMembers: Int = 0) async throws {
         let local = Self.local(of: room)
         var state = [
             try Self.event(#"{"event_id":"$\#(local)-create","type":"m.room.create","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"room_version":"11"}}"#, in: room)
         ]
-        for (index, user) in [Self.me, Self.alice].enumerated() {
+        let extra = try (0..<extraMembers).map { try UserId("@m\($0):example.org") }
+        for (index, user) in ([Self.me, Self.alice] + extra).enumerated() {
             state.append(
                 try Self.event(
                     #"{"event_id":"$\#(local)-member\#(index)","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000000000,"content":{"membership":"join"}}"#,

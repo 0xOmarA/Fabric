@@ -15,13 +15,14 @@ import Testing
 @Suite(.scratchDirectory)
 struct SyncEngineEvictionTests {
     /// Bob (nio) sends 160 Megolm messages in an encrypted room shared with Alice; Alice's engine syncs the newest and
-    /// her pages fetch the rest, each page decrypting what it places. Alice reads the newest message, and compaction
-    /// (the room's newest 40 kept, a 1-byte budget) evicts the older pages. Paging back into the eviction gap brings the
-    /// evicted range again from tuwunel: every message is placed and decrypts to what Bob sent, with the same inbound
-    /// sessions and no key request.
+    /// her pages fetch the rest, each page decrypting what it places. Alice reads the newest message, and the
+    /// compaction job the runtime registers (`AccountCompaction`, every participant, over a store of every production
+    /// module; the room's newest 40 kept, a 1-byte budget) evicts the older pages: an evicted message's decrypted
+    /// payload goes with it and a kept one's stays. Paging back into the eviction gap brings the evicted range again from tuwunel: every message is placed
+    /// and decrypts to what Bob sent, with the same inbound sessions and no key request.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
     func evictedRangePaginatesAgainAndDecryptsLocally() async throws {
-        try await EngineFixture.with(suite: "w123-evict") { fixture in
+        try await EngineFixture.with(suite: "w123-evict", schema: .production) { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await fixture.acquire()
@@ -40,14 +41,17 @@ struct SyncEngineEvictionTests {
             try await owner.write { txn throws(StoreFailure) in try EvictionTestReceipt.markRead(newest, room: room, account: fixture.alice, in: &txn) }
             let sessions = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(EvictionTestCount.sessions, NoBindings()).first ?? 0 }
             let keyRequests = try await owner.read { snapshot throws(StoreFailure) in try snapshot.query(EvictionTestCount.keyRequests, NoBindings()).first ?? 0 }
-            let job = CompactionJob(
-                account: fixture.alice,
-                participants: [SearchEvictionParticipant(), DecryptionEvictionParticipant(decryption: owner.crypto.decryption)],
-                clock: LocalHomeserverClock(),
-                policy: CompactionPolicy.standard.lowered(keptNewestEvents: 40, evictableRooms: .every, budget: .fixed(try FabricSync.StoreBytes(1))),
-                checkpointer: WALCheckpointer(store: fixture.store, profile: .host))
+            let job = AccountCompaction.job(
+                account: fixture.alice, decryption: owner.crypto.decryption, clock: LocalHomeserverClock(),
+                checkpointer: WALCheckpointer(store: fixture.store, profile: .host),
+                policy: CompactionPolicy.standard.lowered(keptNewestEvents: 40, evictableRooms: .every, budget: .fixed(try FabricSync.StoreBytes(1))))
             try await EvictionPages.drain(job, owner: owner)
             let placedAfterEviction = try await Self.placed(sent, in: room, owner: owner)
+            let keptAfterEviction = try await Self.placedFlags(sent, in: room, owner: owner)
+            let bodiesAfterEviction = try await Self.bodies(of: sent, owner: owner)
+            let decryptedAfterEviction = try await owner.read { snapshot throws(StoreFailure) in
+                try snapshot.query(EvictionTestCount.decryptedPayloads, NoBindings()).first ?? 0
+            }
 
             // Act
             try await pages.fill(room, until: sent)
@@ -61,6 +65,8 @@ struct SyncEngineEvictionTests {
             #expect(decryptedBeforeEviction == expected)
             #expect(placedAfterEviction < 100)
             #expect(placedAfterEviction >= 40)
+            #expect(bodiesAfterEviction == zip(keptAfterEviction, expected).map { $0 ? $1 : "-" })
+            #expect(decryptedAfterEviction == Int64(placedAfterEviction))
             #expect(bodies == expected)
             #expect(sessionsAfter == sessions)
             #expect(sessions >= 1)
@@ -73,6 +79,13 @@ struct SyncEngineEvictionTests {
     static func bodies(of events: [EventId], owner: EngineOwner) async throws -> [String] {
         try await owner.read { snapshot throws(StoreFailure) in
             try events.map { event throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) ?? "-" }
+        }
+    }
+
+    /// Whether each of `events` is placed in the room's main sequence.
+    static func placedFlags(_ events: [EventId], in room: RoomId, owner: EngineOwner) async throws -> [Bool] {
+        try await owner.read { snapshot throws(StoreFailure) in
+            try events.map { event throws(StoreFailure) in try EngineProbes.placed(event, in: room, snapshot) }
         }
     }
 
@@ -163,6 +176,8 @@ enum EvictionTestCount: StoreQuery {
     case sessions
     /// Key-request intents ever recorded.
     case keyRequests
+    /// Decrypted payloads of room events.
+    case decryptedPayloads
 
     /// No parameters.
     typealias Bindings = NoBindings
@@ -174,6 +189,7 @@ enum EvictionTestCount: StoreQuery {
         switch self {
         case .sessions: "SELECT count(*) FROM inbound_megolm"
         case .keyRequests: "SELECT count(*) FROM key_request"
+        case .decryptedPayloads: "SELECT count(*) FROM decrypted_event"
         }
     }
     /// `e2ee`.

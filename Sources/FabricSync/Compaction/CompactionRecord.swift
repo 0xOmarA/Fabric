@@ -61,8 +61,8 @@ package struct CompactionRecord: Sendable, Equatable {
     }
 }
 
-/// How the last compaction run ended against the store budget (DC 16; backbone 5.5 storage health
-/// `overBudget(reached:)`).
+/// How the last compaction run ended against the store budget (DC 16). Over budget is not a storage health state: it
+/// is read through `StorageReport` and shown in settings with the per-class breakdown (BB storage health, CR-W12-20).
 package enum BudgetStanding: Sendable, Equatable {
     /// Under budget, or no run has ended over it.
     case withinBudget

@@ -11,6 +11,14 @@ internal import FabricWork
 /// in the transaction that records the server's forget (`sync.membership` with `forget`), so it survives a restart and
 /// is the one compaction input that is a mark rather than a scan.
 ///
+/// The events go in passes over the room's rows of `event_room_type` (Law 11, DC 17): a chunk reads at most `rows`
+/// rows of the room after the place the previous chunk stopped at, state rows included, and deletes the non-state
+/// ones among them, so no chunk steps over the room's kept state again and a chunk's cost does not grow with the
+/// room's state (a 300,000-member room's chunks cost what a small room's do). Where a pass stands lives in the run's
+/// memory (`ForgottenScan`): a pass that deleted something is followed by one more from the start, and the timeline
+/// goes only after a whole pass found nothing left, so a chunk whose progress was lost (its commit failed, the run
+/// restarted) or an event stored behind the pass while it ran is still deleted.
+///
 /// ```swift
 /// try ForgottenRooms.schedule(room, in: &txn)
 /// ```
@@ -25,11 +33,13 @@ package enum ForgottenRooms {
         !(try JobMarks.next(job: CompactionJob.name, limit: 1, in: snapshot)).isEmpty
     }
 
-    /// Deletes one chunk of the first waiting room; `finished` when no room waits.
+    /// Deletes one chunk of the first waiting room; `finished` when no room waits. `scan` is where the run's deletion
+    /// of that room stands, kept by the job between chunks.
     static func deleteChunk(
-        rows: Int, participants: [any EvictionParticipant], in txn: inout WriteTransaction
+        rows: Int, participants: [any EvictionParticipant], scan: inout ForgottenScan?, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> ChunkWork {
         guard let mark = try JobMarks.next(job: CompactionJob.name, limit: 1, in: txn).first else {
+            scan = nil
             return .finished
         }
         guard let text = String(validating: mark.item, as: UTF8.self), let room = try? RoomId(text),
@@ -38,14 +48,58 @@ package enum ForgottenRooms {
             membership == OwnMembership.left.rawValue || membership == OwnMembership.banned.rawValue
         else {
             try JobMarks.remove(job: CompactionJob.name, item: mark.item, in: &txn)
+            scan = nil
             return .worked(1)
         }
-        let events = try txn.query(ForgottenEventsQuery.next, Parameters(roomNid, Int64(rows)))
-        if !events.isEmpty {
-            let purge = EventPurge(room: room, roomNid: roomNid, cause: .forgottenRoom, participants: participants)
-            let report = try purge.delete(events, in: &txn)
-            return .worked(max(report.deleted.count + report.pinned.count, 1))
+        let stage = scan.flatMap { $0.room == roomNid ? $0.stage : nil } ?? .events(from: .beginning, pass: .deletedNone)
+        switch stage {
+        case .events(let from, let pass):
+            let step = try deleteEvents(of: room, roomNid, from: from, pass: pass, rows: rows, participants: participants, in: &txn)
+            scan = ForgottenScan(room: roomNid, stage: step.next)
+            return step.work
+        case .timeline:
+            let work = try deleteTimeline(of: room, roomNid, rows: rows, in: &txn)
+            if case .finished = work {
+                try JobMarks.remove(job: CompactionJob.name, item: mark.item, in: &txn)
+                scan = nil
+                return .worked(1)
+            }
+            return work
         }
+    }
+
+    /// Reads the room's next `rows` events from `from` and deletes the non-state ones among them.
+    private static func deleteEvents(
+        of room: RoomId, _ roomNid: RoomNid, from: ForgottenScanStart, pass: ForgottenPass, rows: Int, participants: [any EvictionParticipant],
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> ForgottenStep {
+        let read: [ForgottenScanRow]
+        switch from {
+        case .beginning:
+            read = try txn.query(ForgottenEventsQuery.fromStart, Parameters(roomNid, Int64(rows)))
+        case .after(let position):
+            read = try txn.query(ForgottenEventsAfterQuery.after, Parameters(roomNid, position.type, position.event, Int64(rows)))
+        }
+        let doomed = read.filter { $0.category == .message }.map(\.event)
+        var work = ChunkWork.scanned
+        var passResult = pass
+        if !doomed.isEmpty {
+            let purge = EventPurge(room: room, roomNid: roomNid, cause: .forgottenRoom, participants: participants)
+            let report = try purge.delete(doomed, in: &txn)
+            work = .worked(max(report.deleted.count + report.pinned.count, 1))
+            passResult = .deletedSome
+        }
+        guard read.count >= rows, let last = read.last else {
+            let next: ForgottenStage = passResult == .deletedSome ? .events(from: .beginning, pass: .deletedNone) : .timeline
+            return ForgottenStep(work: work, next: next)
+        }
+        return ForgottenStep(work: work, next: .events(from: .after(ForgottenScanPosition(type: last.type, event: last.event)), pass: passResult))
+    }
+
+    /// Deletes the room's next timeline items, then its timeline structure; `finished` once nothing is left.
+    private static func deleteTimeline(of room: RoomId, _ roomNid: RoomNid, rows: Int, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> ChunkWork
+    {
         let items = try txn.query(ForgottenItemsQuery.next, Parameters(roomNid, Int64(rows)))
         if !items.isEmpty {
             let mark: StatementEffect = .changes([.timeline: [.room(room)]])
@@ -57,9 +111,56 @@ package enum ForgottenRooms {
         for statement in ForgottenStructureDelete.allCases {
             try txn.execute(statement, roomNid, effect: .changes([.timeline: [.room(room)]]))
         }
-        try JobMarks.remove(job: CompactionJob.name, item: mark.item, in: &txn)
-        return .worked(1)
+        return .finished
     }
+}
+
+/// Where a run's deletion of one forgotten room stands (the job's memory only, DC 16 "Run").
+struct ForgottenScan: Sendable, Equatable {
+    /// The room.
+    let room: RoomNid
+    /// What its next chunk does.
+    let stage: ForgottenStage
+}
+
+/// What the next chunk of a forgotten room does.
+enum ForgottenStage: Sendable, Equatable {
+    /// Reads the room's events from a place in `event_room_type` order and deletes the non-state ones.
+    case events(from: ForgottenScanStart, pass: ForgottenPass)
+    /// A whole pass found no non-state event: the timeline items and structure go.
+    case timeline
+}
+
+/// Where a pass over a forgotten room's events goes on.
+enum ForgottenScanStart: Sendable, Equatable {
+    /// At the room's first row.
+    case beginning
+    /// After a row the pass already read.
+    case after(ForgottenScanPosition)
+}
+
+/// A row's place in `event_room_type` order: its type, then its integer.
+struct ForgottenScanPosition: Sendable, Equatable {
+    /// The event's type.
+    let type: String
+    /// The event.
+    let event: EventNid
+}
+
+/// Whether the current pass over a forgotten room's events deleted any.
+enum ForgottenPass: Sendable, Equatable {
+    /// It did: another pass follows, so nothing a lost chunk or a late write left behind survives.
+    case deletedSome
+    /// Not yet: if it ends so, every non-state event is gone.
+    case deletedNone
+}
+
+/// What one events chunk did and what the next one does.
+private struct ForgottenStep {
+    /// The chunk's work.
+    let work: ChunkWork
+    /// The next stage.
+    let next: ForgottenStage
 }
 
 /// What one chunk of a compaction phase did.
@@ -102,18 +203,60 @@ enum ForgottenMembershipQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
 }
 
-/// Reads a forgotten room's next non-state events, through `event_room_type`.
+/// One row of a pass over a forgotten room's events.
+struct ForgottenScanRow: Sendable, SQLRowDecodable {
+    /// The event.
+    let event: EventNid
+    /// Its type, the first key of the pass's order.
+    let type: String
+    /// Whether it is a state event, which stays.
+    let category: StoredEventCategory
+
+    /// Decodes `event_nid, type, state_key IS NULL`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        event = try row.eventNid(0)
+        type = try row.text(1)
+        category = try row.int64(2) != 0 ? .message : .state
+    }
+}
+
+/// Reads a forgotten room's first events in `event_room_type` order, state rows included, so a chunk reads a bounded
+/// number of rows however much state the room keeps.
 enum ForgottenEventsQuery: StoreQuery {
     /// At most a count.
-    case next
+    case fromStart
 
     /// The room and the count.
     typealias Bindings = Parameters<RoomNid, Int64>
     /// An event.
-    typealias Row = EventNid
+    typealias Row = ForgottenScanRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT event_nid FROM event WHERE room_nid = ?1 AND state_key IS NULL LIMIT ?2" }
+    var sql: StaticString {
+        "SELECT event_nid, type, state_key IS NULL FROM event WHERE room_nid = ?1 ORDER BY type, event_nid LIMIT ?2"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Reads a forgotten room's next events after a place in `event_room_type` order (a seek, then at most a count of
+/// rows).
+enum ForgottenEventsAfterQuery: StoreQuery {
+    /// After a type and integer.
+    case after
+
+    /// The room, the place's type and integer, and the count.
+    typealias Bindings = Parameters<RoomNid, String, EventNid, Int64>
+    /// An event.
+    typealias Row = ForgottenScanRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT event_nid, type, state_key IS NULL FROM event WHERE room_nid = ?1 AND (type, event_nid) > (?2, ?3)
+        ORDER BY type, event_nid LIMIT ?4
+        """
+    }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
