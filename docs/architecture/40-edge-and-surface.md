@@ -620,9 +620,10 @@ package struct ServerFacts: Sendable, Hashable, JSONCodable {
 
 /// Which media endpoints to use; derived from `versions` (C92).
 package enum MediaEndpointGeneration: Sendable, Hashable {
-    /// The server advertises v1.11 or later: authenticated `/_matrix/client/v1/media/*` only.
+    /// The server advertises v1.11 or later (v1.12 for a guest account, whose list gained these reads then, 1.2.7):
+    /// authenticated `/_matrix/client/v1/media/*` only.
     case authenticated
-    /// The server advertises only versions before v1.11: legacy reads.
+    /// The server advertises only versions before v1.11 (before v1.12 for a guest account): legacy reads.
     case legacy
     /// `versions` is unknown (never fetched, offline first start): authenticated, and one legacy retry on
     /// `unrecognized`, which also records the generation.
@@ -708,8 +709,11 @@ package enum GuestAdmission: Sendable, Equatable {
 
 extension GuestAdmission {
     /// The admission of one request: by its operation, and for the two profile-field operations by the field the
-    /// path names, since only `displayname` is listed.
+    /// path names, since only `displayname` is listed. Applies the module's v1.19 list, every entry included.
     package static func of<E: Endpoint>(_ endpoint: E) -> GuestAdmission
+    /// Whether `operation` is on the list a server advertising `versions` gives guests: an entry the module
+    /// added in a later version than the newest one the server advertises is not.
+    package static func isListed(_ operation: GuestListedOperation, on versions: SupportedVersions) -> Bool
 }
 ```
 
@@ -733,7 +737,31 @@ token), worded by 1.4.7. Everything else is `refused`, including
 the optional-token writes `changePassword` and `deactivateAccount`.
 `guestAdmissionListIsTheModulesList` reads the module's links in the spec copy,
 resolves each anchor to its operation through the OpenAPI files, and fails if
-the table and the module differ.
+the table and the module differ, in an entry or in the version an entry's
+`added-in` marker gives.
+
+The list follows the version the server advertises. Each entry records the
+version that added it to the module (`GuestListedOperation.since`):
+`getMembersByRoom` v1.1; `setRoomStateWithKey` and `getTokenOwner` v1.2;
+`getContentAuthed`, `getContentOverrideNameAuthed` and
+`getContentThumbnailAuthed` v1.12; `deleteProfileField` with `displayname`
+v1.16; every other entry has no marker and is listed on every version
+(sending any event type through `sendMessage` dates from v1.2 too, which the
+v1.2 floor of EI 1.36 already gives).
+What a guest is offered and what its work uses reads `isListed(_:on:)` with the
+account's stored `ServerFacts.versions`: `AccountCapabilities` offers removing
+the display name only on a server that advertises v1.16 or later (as it offers
+redaction only from v1.18, EI S13), and a guest's `MediaLocator` uses the
+authenticated reads only from v1.12, the legacy reads (which carry no token)
+below it, so on a v1.11 server a guest does not use the authenticated
+generation a member uses there (1.2.5). The coordinator's rule of 1.3.7 is a
+backstop and applies the v1.19 list: FabricNet's coordinator reads only
+credentials, not server facts, and an entry a server's older version lacks is
+an operation that server answers for itself (it has no such endpoint, or
+refuses it), never an operation outside the module. The fault proxy's
+`guest_strict` rule follows the versions the server's `/versions` answer
+advertises after the proxy's own rewrites (1.13.3), so a guest's request for an
+entry its server's version lacks still turns a guest suite red.
 
 ### 1.3 FabricNet: the request coordinator
 
@@ -1399,12 +1427,12 @@ reason in each row is EI S12's list):
 | Area | Offered to a guest | Needs a full account |
 |------|--------------------|----------------------|
 | Messages | text, replies, threads, reactions, edits, polls, location, stickers from room packs; redaction on servers that advertise v1.18 or later (EI S13) | photos, files, voice messages and every other upload; redaction on older servers; reports |
-| Conversations | joining a room whose guest access is `can_join` (or not yet known) from a link, an alias, a preview or the directory; previews and peeking of world-readable rooms; leaving; declining an invite | New Message, New Room, starting a direct chat, inviting, removing or banning people, asking to join (knock), forgetting a room |
+| Conversations | joining a room whose guest access is `can_join` (or not yet known) from a link, an alias, a preview or the directory; accepting an invite, whose room's guest access is usually unknown (below); previews and peeking of world-readable rooms; leaving; declining an invite | New Message, New Room, starting a direct chat, inviting, removing or banning people, asking to join (knock), forgetting a room |
 | Room settings | name, topic, join rules, history visibility, guest access, encryption, pins and power levels, as power levels allow | the room photo (an upload), addresses and directory visibility, room upgrade |
 | Organising | mark as read and as unread (kept on the Mac, DC 9.10) | favourites and low priority (tags), per-room notification levels, blocking people |
 | Finding | local search, the public directory list and people's profiles where the server answers them without a token, jump to an event | server search, directory search terms, the user directory, space browsing, mutual rooms, third-party networks, jump to a date |
 | Calls | calls in two-member rooms, without a relay: a guest never asks for TURN credentials, so only direct paths connect | none |
-| Account | display name, the device list and renaming this Mac, key export and import, "Show when I'm online" (`set_presence` on `/sync`), verifying another person's device by comparing emoji, started from a direct chat the guest has joined or answered when asked (the trust stays on this Mac, EI 1.24) | profile photo, other profile fields, removing other devices, password, contact addresses, signing out everywhere, deactivation, cross-signing (a verified identity other devices can trust), recovery and key backup, pushers, integrations and widgets (OpenID) |
+| Account | setting the display name, and removing it on servers that advertise v1.16 or later (1.2.7); the device list and renaming this Mac, key export and import, "Show when I'm online" (`set_presence` on `/sync`), verifying another person's device by comparing emoji, answered when asked or started from the person's card in any room the guest shares with them, in their direct chat when the guest has joined one and otherwise by message to their devices, never as a request posted in a group room (the trust stays on this Mac, EI 1.24) | removing the display name on older servers; profile photo, other profile fields, removing other devices, password, contact addresses, signing out everywhere, deactivation, cross-signing (a verified identity other devices can trust), recovery and key backup, pushers, integrations and widgets (OpenID) |
 | Settings | "Notifications on this Mac", notification privacy, background delivery, appearance, media, storage | read receipts and typing notifications (never sent by a guest), link previews (`preview_url` is not on the list, so a guest's rooms show none, 1.5.8), keywords and every push-rule choice, invitation permissions, blocked people |
 
 How the surfaces show it. Context menus and the message menu leave out a
@@ -1458,20 +1486,40 @@ chose." A refused password asks again in the same sheet, and Remove Guest
 Account… stays beside it, since the upgrade may never have reached the
 server.
 
-Joins. A guest's join refused with a 403 for a room whose stored or previewed
-guest access is not `can_join` is shown as "This room doesn't allow guests."
-with Create Account…; the code is not enough, because tuwunel answers
-`M_FORBIDDEN` (EI T6). A guest joins by room ID only, so its server must reach
-the room without `via` servers (DC 9.10); a join the server could not route
-(404, or a 502 or `M_UNKNOWN` answer) is shown as "<server> can't reach this
-room from a guest account." with Create Account…, whose full account joins
+Joins. The error code is not enough to word a guest's failed join, because
+tuwunel answers `M_FORBIDDEN` both for a room that does not allow guests and
+for a room its server is not yet in (EI T6). The sentence follows the code and
+what the account knows of the room's guest access when the failure is shown
+(stored state, a preview, a summary's or the directory's `guest_can_join`, an
+invite's stripped state; DC 9.10):
+
+| Failure | Guest access as known | Shown, with Create Account… |
+|---------|-----------------------|-----------------------------|
+| 403 | `forbidden` or another value; known state without the event; or unknown, which is the usual case for an invite, since the spec's recommended stripped state leaves `m.room.guest_access` out | "This room doesn't allow guests." An invite stays in the list with Decline, and a notification's Accept ends in the `responseNotSent` alert with this sentence (PN 1.3.7) |
+| 403 | `can_join`, and the known join rule lets the guest in (public, or it holds an invite) | "<server> can't reach this room from a guest account." (on tuwunel: the guest's server is not in the room) |
+| 403 | `can_join`, and the known join rule explains the refusal (invitation only, a ban) | the sentence a member gets for that refusal |
+| 404, or a 502 or `M_UNKNOWN` answer whose server had no one to ask | any | "<server> can't reach this room from a guest account." |
+
+A guest joins by room ID only, so its server must reach the room without
+`via` servers (DC 9.10); Create Account… gives a full account, which joins
 with the alias's servers.
+
+Rooms that stop allowing guests. When a room's guest access stops being
+`can_join`, a compliant server sets the guest's membership to `leave` (the
+module's MUST, often with the guest as sender). The room then shows as left
+with the line "This room no longer allows guests." and Create Account…
+instead of the line a member gets for leaving or removal (DC 9.10). Fabric
+sends nothing of its own. tuwunel leaves the guest joined (EI T6), so there
+the room stays joined, and its details show the guest-access row as everyone
+else sees it.
 
 Reads that go without a token (1.2.7). A server may refuse them
 (`M_MISSING_TOKEN`, 401 or 403). The directory then shows "<server> doesn't
-show its room directory to guests." and a profile card shows what the room's
-member event holds, without the error; a room preview uses the listed state
-reads instead (DC 9.10).
+show its room directory to guests." with Create Account…, and a profile card
+shows what the room's member event holds, without the error; a room preview
+uses the listed state reads instead (DC 9.10). A default tuwunel refuses the
+token-less directory (EI T6), so this sentence is what a guest there sees in
+place of the directory list; links, aliases and previews still join.
 
 ### 1.5 Media
 
@@ -1859,12 +1907,14 @@ when the row shows another room or is reused.
 
 #### 1.5.8 URL previews
 
-`PreviewPolicy.decide(room: RoomEncryption, setting:, access: TokenAccess, url:) -> PreviewDecision`
-is the only decision point:
+`PreviewPolicy.decide(room: PreviewRoomEncryption, setting: LinkPreviewSetting, roomSetting: RoomPreviewSetting, access: TokenAccess, links: [MessageLink]) -> PreviewDecision`
+is the only decision point (`Sources/FabricMedia/Preview/PreviewPolicy.swift`;
+`PreviewRoomEncryption` is DC's tri-state without its evidence, and W12.4 adds
+the `access` parameter, without a default, and `PreviewSkip.guestAccount`):
 
 | Room encryption (DC enum) | Decision |
 |---------------------------|----------|
-| any, for an account whose access is `guest` | never request: `preview_url` is not on `guest_access.md`'s list (1.2.7), so the guest profile composes no preview fetch, the setting's row needs a full account (1.4.7), and the coordinator's refusal is never reached |
+| any, for a token whose access is `guest` | `.skip(.guestAccount)`, never a request: `preview_url` is not on `guest_access.md`'s list (1.2.7), so no `PreviewPermit` exists for a guest, the setting's row needs a full account (1.4.7), and the coordinator's refusal is never reached. The transcript's link cards (PLAN W14.5) are the only production caller; they pass the account's token access and are tested with a guest account there |
 | `encrypted` or `unknown` | never request (the URL would leak to the homeserver) |
 | `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off; first URL of the message only; never URLs inside code |
 
@@ -3445,7 +3495,9 @@ log_colors = false
 | `previews: .localFixtures` | `ip_range_denylist = []`, `url_preview_domain_explicit_allowlist = ["127.0.0.1"]` | URL preview suite |
 | `bundling: .editsAndReferences` | `bundle_edit_relations`, `bundle_reference_relations` | relations (DC) |
 | `guests: .allowed` | `allow_guest_registration = true` | guest sign-in (`guestSignInBehavesAgainstTuwunel`) and the guest suites of PLAN W12.4 (EI 1.36) |
-| `guests: .allowedWithOperator` | `allow_guest_registration = true`, `create_admin_room = true`, `grant_admin_to_first_user = true`; the launcher registers an operator user first (it becomes the server's administrator) and hands its token to the fault proxy | the in-place upgrade through the proxy's `upgrade_emulation` (1.13.3, 4.2) |
+| `guests: .allowedWithOperator` | `allow_guest_registration = true`, `create_admin_room = true`, `grant_admin_to_first_user = true`; the launcher registers an operator user first (it becomes the server's administrator) and hands its token to the fault proxy | the in-place upgrade through the proxy's `upgrade_emulation` (1.13.3, 4.2); the room that stops allowing guests, whose compliant leave the operator writes with tuwunel's admin command `users force-leave-room` (EI T6) |
+| `tokenlessReads: .allowed` | `allow_public_room_directory_without_auth = true` (tuwunel refuses a token-less `GET /publicRooms` by default, EI T6) | the guest suites that join from the directory list (`everyActionAGuestIsOfferedWorksBehindGuestStrict`) |
+| `tokenlessReads: .profilesNeedAToken` | `require_auth_for_profile_requests = true` | the token-less profile refusal of `guestTokenlessReadsRefusedByTheServerAreWorded`, a real refusal; its directory case runs on the default (`tokenlessReads: .serverDefaults`), which refuses the directory |
 | `appservice: .registered(registration)` | `appservice_dir = "<instance>/appservices"`; the launcher writes the registration YAML there (`id`, `url` of a `FixtureHTTP` started before the instance, `as_token`, `hs_token`, `sender_localpart`, `protocols`, empty namespaces), which tuwunel loads at startup as an operator-installed bridge | `third_party_lookup.yaml` (`thirdPartyLookupBehavesAgainstTuwunel`) |
 | `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API through the harness's registration: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, a recent message per room) and cached as `.tools/templates/large-account-<seed script SHA-256>/`, then cloned per run like every template; `seed_traffic(hours:events:rooms:)` adds the 48 h backlog of ES-B19 through nio | ES-B18, ES-B19 (1.10) |
 
@@ -3532,7 +3584,7 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `forward(path, url)` | send the request to another absolute URL (method, query, headers, body kept), as a reverse proxy's path route; the legacy SSO variant's callback relay (1.13.1) |
 | `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12) |
 | `log(since)`, `finishedLog(since, where)` | the request log; an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished |
-| `guest_strict(tokens)` | a request carrying one of `tokens` whose operation (found through the spec index from method and path) is not on `guest_access.md`'s list is answered 403 `M_GUEST_ACCESS_FORBIDDEN` without being forwarded and counted in `guest_forbidden`; listed operations and token-less requests pass. The list is read from the spec copy's module text (its endpoint links, resolved to operations), and then narrowed by the module's prose, which the links alone do not carry: `PUT` and `DELETE /profile/{userId}/{keyName}` pass only when `keyName` is `displayname` ("Guest users may only modify their display name"), and `GET /events` passes only with a `room_id` query parameter, the peeking form the module allows for previews (the deprecated `getEvents` on the same path has none). The rule's own test (`guestStrictRefusesWhatTheModuleForbids`, PLAN W12.4) sends an avatar, an `m.tz` field and a `GET /events` without `room_id` on a guest token and expects three refusals, and a display-name set and delete and a peek with `room_id` and expects them forwarded. The guest suites assert the counter is zero and read the log per token |
+| `guest_strict(tokens)` | a request carrying one of `tokens` whose operation (found through the spec index from method and path) is not on `guest_access.md`'s list is answered 403 `M_GUEST_ACCESS_FORBIDDEN` without being forwarded and counted in `guest_forbidden`; listed operations and token-less requests pass. The list is read from the spec copy's module text (its endpoint links, resolved to operations), and then narrowed by the module's prose, which the links alone do not carry: `PUT` and `DELETE /profile/{userId}/{keyName}` pass only when `keyName` is `displayname` ("Guest users may only modify their display name"), and `GET /events` passes only with a `room_id` query parameter, the peeking form the module allows for previews (the deprecated `getEvents` on the same path has none). It also follows the module's `added-in` markers against the newest version the server's `/versions` answer advertises as the client receives it (after the proxy's own rewrites): an entry added later than that version is refused like an unlisted one, so `DELETE /profile/{userId}/displayname` passes only when v1.16 or later is advertised and the authenticated media reads only from v1.12. The rule's own test (`guestStrictRefusesWhatTheModuleForbids`, PLAN W12.4) sends an avatar, an `m.tz` field and a `GET /events` without `room_id` on a guest token and expects three refusals, a display-name set and delete and a peek with `room_id` and expects them forwarded, and, with `/versions` rewritten to advertise up to v1.15, expects the display-name delete refused. The guest suites assert the counter is zero and read the log per token |
 | `upgrade_emulation(operator_token, old_token: .kept \| .revokedAtAnswer \| .revokedBeforeAnswer)`, `upgrade_answer(.anotherDevice \| .anotherUser \| .stillGuest \| .refused(errcode))` | a `POST /register` with `guest_access_token` is answered by the proxy: it checks the token with tuwunel's `whoami` (`is_guest: true`) and that `username` is its localpart, plays one UIA stage (`m.login.dummy`, or `m.login.registration_token` when the instance has a token) with a session, sets the password with tuwunel's `POST /_synapse/admin/v1/reset_password/{userId}` (`logout_devices: false`) under `operator_token`, signs in with `m.login.password` and the request's `device_id` (EI T8), and answers `user_id`, `access_token` and `device_id`. tuwunel keeps the guest's token valid (EI T8), so `old_token` chooses what the proxy does with it: `.kept` forwards it; `.revokedAtAnswer` answers every later request carrying it with 401 `M_UNKNOWN_TOKEN` (`soft_logout: false`) from the moment the answer is sent; `.revokedBeforeAnswer` does so from the moment the password is set, and holds the `/register` answer until a request carrying the old token has been answered 401 once, so the guest's own long poll meets the rejection during the exchange. For the outcome tests `upgrade_answer(.anotherDevice)` signs in without the request's `device_id`, so tuwunel makes a new device; `.anotherUser` registers a separate user and answers with it; `.stillGuest` answers the guest's own user, device and current token without changing anything, so `whoami` still says `is_guest: true`; `.refused(errcode)` answers 403 with `errcode` (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) before any stage |
 
 #### 1.13.4 Browser stand-in for OAuth and SSO
@@ -3902,7 +3954,7 @@ persisted metadata (1.2.1).
 | `event_annotations.md` | Reaction picker and rendering, byte-exact keys | DC aggregation |
 | `event_context.md` | Jump to event | DC |
 | `event_replacements.md` | Edit composer, lossless round trip | DC applies edits |
-| `guest_access.md` | Guest sign-in when the server allows guest registration (`SignInFlows.signInAsGuest`, 1.4.3), stored as a guest account (EI 1.36, owner decision 13; the guest mode CR-W12-16 left open); `GuestAdmission` and the coordinator's guest rule (1.2.7, 1.3.7), so a guest token goes only with the module's 26 operations; offered only on servers that advertise v1.2 or later; `AccountCapabilities`, the guest pages, the explanation sheet, the upgrade sheet and the removal's "Leave conversations" (1.4.7); no URL previews for a guest (1.5.8); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`) | DC (9.10), EI (1.36), PN (1.3.7) |
+| `guest_access.md` | Guest sign-in when the server allows guest registration (`SignInFlows.signInAsGuest`, 1.4.3), stored as a guest account (EI 1.36, owner decision 13; the guest mode CR-W12-16 left open); `GuestAdmission` and the coordinator's guest rule (1.2.7, 1.3.7), so a guest token goes only with the module's 26 operations, and the entries the module added later only on servers that advertise their version; offered only on servers that advertise v1.2 or later; `AccountCapabilities`, the guest pages, the explanation sheet, the upgrade sheet, the join failures and the room that stops allowing guests, and the removal's "Leave conversations" (1.4.7); no URL previews for a guest (1.5.8); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`) | DC (9.10), EI (1.36), PN (1.3.7) |
 | `history_visibility.md` | Room settings; "history may be shared" indicator | DC, EI |
 | `ignore_users.md` | Ignore actions and hidden rendering | DC |
 | `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2) | DC account and room data |
@@ -3976,7 +4028,8 @@ persisted metadata (1.2.1).
 | Localisation placeholders | No counterpart has Fabric's strings | Self-consistency against the base strings |
 | Coordinator internals (breaker transitions, epochs) | Internal state | Unit tests with a fake transport, confirmed end to end by proxy counters |
 | Guest upgrade in place | tuwunel ignores `guest_access_token` (EI T7), and no allowed counterpart implements the upgrade (Synapse is excluded by REQUIREMENTS) | The fault proxy's `upgrade_emulation` answers the upgrade's `/register` by turning the real tuwunel guest into a real full user (admin password reset and a same-device login, EI T8), so the user, device, rooms and keys the test checks afterwards are tuwunel's own; the `/register` exchange itself is the proxy's, and so is the rejection of the old token (`old_token`), because tuwunel keeps it valid (EI T8). The `M_USER_IN_USE` refusal runs against plain tuwunel (strong oracle) |
-| Which calls a guest may make | tuwunel lets guests call almost everything (EI T6) | The fault proxy's `guest_strict` rule, built from the module's links and its two prose restrictions in the spec copy (not from Fabric's table), answers every other operation on a guest token with 403 `M_GUEST_ACCESS_FORBIDDEN` and counts it; its own test checks the prose restrictions |
+| Which calls a guest may make | tuwunel lets guests call almost everything (EI T6) | The fault proxy's `guest_strict` rule, built from the module's links, its two prose restrictions and its `added-in` markers in the spec copy (not from Fabric's table), answers every other operation on a guest token with 403 `M_GUEST_ACCESS_FORBIDDEN` and counts it; its own test checks the prose restrictions and the version rule |
+| A room that stops allowing guests | tuwunel leaves the guest joined (EI T6), and no allowed counterpart sets the guest's membership to `leave` as the module requires | The operator of `guests: .allowedWithOperator` runs tuwunel's admin command `users force-leave-room` after the guest-access change, which writes the leave a compliant server writes (the guest as sender); the leave itself is tuwunel's, its timing is the test's. The unchanged-membership case runs against plain tuwunel (strong oracle) |
 
 ### 4.3 Bundle and GUI acceptance (`scripts/test.sh gui`)
 
@@ -4044,7 +4097,7 @@ persisted metadata (1.2.1).
 
 | Interface | Shape | Used by |
 |-----------|-------|---------|
-| `CredentialSource` (declared in FabricAPI) | `current(for:) -> CredentialRead` (EI 1.10: `token(AccessToken, CredentialGeneration)` with the token's `AccountAccess`, EI 1.36, `unavailable(Unavailability)`, `notSignedIn(AccountStage)`); `tokenRejected(_:) -> CredentialRecovery` with cases `retry(with:)`, `waitForOwner`, `retryLater(NetworkFailure)`, `softLoggedOut`, `deviceRevoked`; `generationChanges(_:) -> AsyncStream<CredentialGeneration>` | coordinator (1.3.7) |
+| `CredentialSource` (declared in FabricAPI) | `current(for:) -> CredentialRead` (EI 1.10: `token(AccessToken, CredentialGeneration, TokenAccess)`, the access declared in FabricAPI beside it, EI 1.36, `unavailable(Unavailability)`, `notSignedIn(AccountStage)`); `tokenRejected(_:) -> CredentialRecovery` with cases `retry(with:)`, `waitForOwner`, `retryLater(NetworkFailure)`, `softLoggedOut`, `deviceRevoked`; `generationChanges(_:) -> AsyncStream<CredentialGeneration>` | coordinator (1.3.7) |
 | `TokenRefresher` behaviour | the order of 1.4.4 and EI 1.10: re-read, `inFlight` committed, refresh after a stable path, new pair, generation and homeserver-clock schedule committed power-safe in the account store (no Keychain write), then first use; replay of an `inFlight` refresh first by the next owner; proactive refresh at half-life from the persisted schedule in whichever process owns, at a quiet moment; transient failures never end a session | C57, C58 |
 | Sign-in executor | runs the FabricAPI discovery outcomes, `AuthorizationAttempt`, device grant polling and UIA plans; persists `HomeserverProfile`, OAuth client registration per issuer, auth metadata | sign-in UI |
 | `WebAuthenticator` | `authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult`; `WebAuthRequest { url, completion }` with `WebAuthCompletion.callback(scheme:)` (OAuth, SSO) or `.userDismissal` (UIA fallback and `m.oauth` pages, which never redirect: closing the sheet is the completion and the caller resubmits); `WebAuthResult.callback(URL)` or `.dismissed` | `SystemWebAuthenticator` |

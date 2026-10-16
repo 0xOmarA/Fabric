@@ -2588,6 +2588,13 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   offered (the Add button, a dropped file, ⌘N, Invite), one alert-style sheet
   with the action's sentence ("Guest accounts can't send photos or files."),
   Create Account… (default) and Not Now. Context menus leave such items out.
+- A guest's failed join and a room that stops allowing guests (ES 1.4.7): the
+  failure line under the room's preview or invite reads "This room doesn't
+  allow guests." or "example.org can't reach this room from a guest account.",
+  with Create Account…; an invite keeps its Decline. A room whose server ended
+  the guest's membership because it no longer allows guests stays in the list
+  as left, with the line "This room no longer allows guests." and Create
+  Account… where a member's removal line would be.
 - Remove Guest Account… (Settings > Accounts): an alert sheet, "Remove this
   guest account?", the sentence that it can't be signed into again, a "Leave
   conversations" checkbox (on by default, for a signed-in guest) with the

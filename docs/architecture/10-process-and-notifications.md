@@ -473,9 +473,9 @@ transition is logged at `notice` with role, generation and reason.
 | `owning(g)` | app `applicationShouldTerminate` | `yielding(.terminating)` | Cancel the long poll and finish only the segment in flight (a quitting app does not wait for a server compute; the agent re-requests from the same `since` and continues the same episode, 1.7.5). Then the common teardown below. |
 | `owning(g)` | segment boundary and `flock(app.lock, LOCK_SH \| LOCK_NB)` fails (agent) | `yielding(.requested)` | Covers a lost `yieldRequested` (backbone 3.3). |
 | `owning(g)` | `StoreFailure.fenced` | `observing(.blocked(...))` then `acquiring` | `fault` log with both generations, teardown (the writer is revoked). |
-| `owning(g)` | `accountsChanged` shows the row's access changed from `guest` to `member` (EI 1.36) | `yielding(.requested)` then `acquiring` | Logged at `notice` as an access change. As for any `requested` yield, a response that is receiving bytes is finished and a byte-less `/sync` request cancelled; then the common teardown, and the coordinator acquires again at once, so the owner is re-composed with the member profile. Running work is never re-composed in place. |
+| `owning(g)` | `accountsChanged` shows the row's access changed from `guest` to `member` (EI 1.36; only the app writes it, while it owns the account) | `yielding(.accessChanged)` | Its own reason, so the `notice` log and FabricHost's `ownership` events (whose `reason` names it) never show the change as another process's request; `agent_account.ownership` stores only the state's code and is unchanged. The `/sync` work is stopped as for `requested` (its `syncStop` is `.requested`: a byte-less request is cancelled, a response that is receiving bytes is finished), then the common teardown, the reconciler's last pass included (`finalPass` is `.run`). A stronger reason that arrives meanwhile (`terminating`, `loggingOut`, `fenced`) replaces it, so a quitting app does not acquire again. Running work is never re-composed in place. |
 | `yielding(r)` | after the `/sync` work above | `yielding(r)` | Common teardown: wait at most 5 s for an in-flight token refresh to commit (EI 1.10), stop the reconciler's loop together with the owner's background work (intent engine, deferred-job drain, the app's bootstrap: each finishes the step or chunk in hand and starts nothing, so a catch-up's backlog never delays what follows; the next owner resumes it from the store, DC 5.5), run the reconciler's last pass (at most 1 s, 1.8.3; skipped for `loggingOut`, whose notifications are removed, never added, 1.8.5), let EI's `CustodyMirror` finish its in-flight Keychain watermark write (EI 1.7), tear down owner components, close the writer. Nothing about the release is recorded. |
-| `yielding(r)` | writer closed | `observing(.lowerPriority)` (agent) or process exit (app) | Post `ownershipReleased(account)`. |
+| `yielding(r)` | writer closed | `acquiring` when `r` is `accessChanged`; otherwise `observing(.lowerPriority)` (agent) or process exit (app) | Post `ownershipReleased(account)`. For `accessChanged` the coordinator acquires the account again at once in the same process, and the owner is built for the access the row now holds (the member profile, 1.3.7). |
 
 The coordinator implements EI's `WipeLeaseProvider` (EI 1.11, 5.1):
 `acquireForWipe(account)` hands the logout journal's `wipingLocal` step the
@@ -706,17 +706,18 @@ package enum AccessProfile: Sendable, Equatable {
 | Identity gate | `e2ee.confirmIdentity` after a boot-session change | confirmed locally in the same transaction (EI 1.7) |
 | Ledger, poster, reconciler, notification gap fill, counts | 1.7, 1.8, DC 11 | unchanged: their inputs arrive by `/sync` and `/messages`; the rules are the server's `m.push_rules` or, while none has arrived, the spec's defaults (`PushRuleset.specDefaults`) |
 | Receipt gate (1.11.3) | DC's marker commands, published | the same commands; DC holds them locally (DC 9.10), so reading withdraws notifications and lowers counts at once and nothing is sent |
-| Notification responses (1.8.7) | Reply, Mark as Read, Accept, Decline, call Decline | the same actions: Reply and call Decline send through `PUT /send`, Accept joins by room ID (DC 9.10), Decline leaves, Mark as Read is held locally |
+| Notification responses (1.8.7) | Reply, Mark as Read, Accept, Decline, call Decline | the same actions: Reply and call Decline send through `PUT /send`, Accept joins by room ID (DC 9.10), Decline leaves, Mark as Read is held locally. Accept stays offered on an invite whose room's guest access is unknown (an invite's stripped state rarely carries `m.room.guest_access`); the server must refuse the join unless the room allows guests, and that refusal reaches the user as the `responseNotSent` alert with ES 1.4.7's sentence ("This room doesn't allow guests."), the invite kept |
 | Notification settings (1.12) | push-rule edits, local preferences | the local preferences only ("Notifications on this Mac", privacy, background delivery); push-rule edits are not offered, because `/pushrules` is not on the list |
 | Presence | the user's choice as `set_presence`, the explicit status outbox | `set_presence` only (sync is listed); the explicit status is not offered |
 | Agent role | backbone 10.3 without the app-only drains | the same profile, read from the row at each acquisition; the agent never runs the upgrade or its recovery (EI 1.36), and a token rejection it sees while the store holds a `guest_upgrade` row moves the account to `softLoggedOut(.upgradeInterrupted)`, never `retired` (EI 1.10), so the app's next acquisition still finds the account and its journal |
-| Verification requests (1.7.3) | presented by the owner that receives them | the same: a guest answers SAS requests from other people (EI 1.24), so the agent records the flow and presents the request as for a member, and its Verify action opens the app |
+| Verification requests (1.7.3) | presented by the owner that receives them | the same: a guest answers SAS requests from other people by either transport (EI 1.24), so the agent records the flow and presents the request as for a member, and its Verify action opens the app |
 | Registration standing (1.2.3) | every `active` row | the same: a guest's notifications need the agent like anyone's |
 
 Handover, sleep and wake, the startup machines and the logout order are
 unchanged. When the upgrade turns the row's access into `member`, the app's
-coordinator re-composes its owner (1.3.2); the agent, which owns no account
-while the app runs, builds a member owner at its next acquisition.
+coordinator re-composes its owner: it yields with `YieldReason.accessChanged`
+and acquires again at once (1.3.2); the agent, which owns no account while
+the app runs, builds a member owner at its next acquisition.
 
 ### 1.4 Version skew and schema migration
 

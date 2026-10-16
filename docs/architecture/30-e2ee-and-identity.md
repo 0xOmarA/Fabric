@@ -75,7 +75,7 @@ restored and checked.
 | T3 | tuwunel issues rotating refresh tokens when `/login` carries `refresh_token: true`; `access_token_ttl` (default 604,800 s) and `refresh_token_ttl` are reloadable; a spent refresh token presented again inside `refresh_token_reuse_grace` (default 15 s) gets a fresh access token, outside it the device is revoked when `refresh_token_reuse_revoke` is true (default); `refresh_token_hard_logout` chooses `soft_logout` true or false on expiry. | `src/api/client/session/refresh.rs`, config docs | tuwunel is a real single-use refresh-token oracle (4.3). Note: reuse revocation after the grace window is stricter than the spec, which keeps the old token valid until the new one is used (1.10). |
 | T4 | tuwunel implements MSC3967 for `/keys/device_signing/upload`: re-uploading identical keys returns success without UIA, uploading with no existing keys needs no UIA, replacing keys needs UIA. | `src/api/client/keys/upload_signing_keys.rs` | Cross-signing upload is idempotent and can be retried with the same bytes (1.28). |
 | T5 | tuwunel 1.9.3 represents a guest as a local user with an empty password: `whoami.is_guest`, the `can_join` check of a join and the TURN refusal all read `is_deactivated`. `kind=guest` registration needs `allow_guest_registration`, asks no UIA even with a registration token configured, ignores `username` and `device_id`, keeps `initial_device_display_name`, and honours `refresh_token: true` (returning a 7-day token) although the spec says it must ignore it. A guest localpart cannot log in with a password (403 `M_USER_DEACTIVATED`). | `src/api/client/account/whoami.rs`, `service/membership/join.rs`, `api/client/voip.rs`, `api/client/register/register.rs`; live probe of 2026-10-16 | Fabric never asks for a guest refresh token (1.36); a guest's token is its only credential. |
-| T6 | tuwunel lets a guest token call almost everything: account data, tags, push rules, receipts, read markers, typing, presence, cross-signing and signature uploads, key backup, media upload, `createRoom`, `/logout` all answer 200. It refuses only a join to a room without `m.room.guest_access` `can_join` (403 `M_FORBIDDEN`, never `M_GUEST_ACCESS_FORBIDDEN`), TURN credentials (403 unless `turn_allow_guests`), publishing a room to the directory (403 `M_FORBIDDEN` "Guests cannot publish to room directories", because it reads `is_deactivated` as T5 says) and UIA-guarded calls (flows `[]`). A guest's `initialSync` and peeking `/events` answer 200. When a room's guest access becomes `forbidden` it leaves a joined guest joined. | same probe; `src/api/client/directory.rs` | A 200 from tuwunel never shows that a guest may make a call: Fabric enforces the module's list itself (1.36, ES 1.3.7), and the guest suites run behind the fault proxy's guest-strict rule (ES 1.13.3). |
+| T6 | tuwunel lets a guest token call almost everything: account data, tags, push rules, receipts, read markers, typing, presence, cross-signing and signature uploads, key backup, media upload, `createRoom`, `/logout` all answer 200. It refuses only a join to a room without `m.room.guest_access` `can_join` (403 `M_FORBIDDEN`, never `M_GUEST_ACCESS_FORBIDDEN`, for the `/rooms/{roomId}/join` and `/join/{roomIdOrAlias}` forms alike; the check reads the room's state on the guest's own server before it decides between a local and a remote join, so a room that server is not yet in is refused the same way whatever its guest access), TURN credentials (403 unless `turn_allow_guests`), publishing a room to the directory (403 `M_FORBIDDEN` "Guests cannot publish to room directories", because it reads `is_deactivated` as T5 says) and UIA-guarded calls (flows `[]`). A guest's `initialSync` and peeking `/events` answer 200. When a room's guest access becomes `forbidden` it leaves a joined guest joined (the module says the server MUST set the guest's membership to `leave`); its admin command `users force-leave-room` writes the leave such a server writes, with the guest as sender. Requests without a token: `GET /publicRooms` is refused 401 `M_MISSING_TOKEN` unless `allow_public_room_directory_without_auth` is set (default false), although `list_public_rooms.yaml` declares no security for `getPublicRooms`; the profile reads are refused only when `require_auth_for_profile_requests` is set (default false), and `room_summary` is answered. | same probe; `src/api/client/directory.rs`; `src/service/membership/join.rs` and `src/service/rooms/state_accessor/mod.rs` (`guest_can_join`); `src/api/router/auth.rs` (`check_auth_still_required`) and `src/core/config/mod.rs`; `src/admin/user/force_leave_room.rs` | A 200 from tuwunel never shows that a guest may make a call: Fabric enforces the module's list itself (1.36, ES 1.3.7), and the guest suites run behind the fault proxy's guest-strict rule (ES 1.13.3). On a default tuwunel a guest's directory shows ES 1.4.7's refusal sentence, so the suites that join from the directory list run a variant that allows it (ES 1.13.3); a guest on tuwunel joins only rooms its server is already in (ES 1.4.7 words the rest). |
 | T7 | tuwunel ignores `guest_access_token`: `POST /register` with it and `username` = the guest's localpart answers 400 `M_USER_IN_USE` at stage 0, before any UIA, under the registration-token flow and under open registration (`m.login.dummy`); without that `username` it registers a separate new user and the guest stays a guest. | `src/api/client/register/`, same probe | On tuwunel an upgrade ends `notOffered` (1.36); the in-place upgrade is tested through the proxy's emulation (weaker oracle, ES 4.2). |
 | T8 | tuwunel's `POST /login` with a known `device_id` issues another token for that device and keeps every earlier token of the device valid (the previous token is folded into `userdeviceidtoken_index`); the Synapse-compatible `POST /_synapse/admin/v1/reset_password/{userId}` with `logout_devices: false` sets a password for any local user, a guest included, which by T5 makes it a full user with the same user ID, device, rooms and keys. | `src/api/client/session/mod.rs`, `src/service/users/device.rs`, `api/client/admin/users/reset_password.rs` | The upgrade emulation of ES 1.13.3 turns a real tuwunel guest into a real full user in place. tuwunel alone never invalidates the guest's token at an upgrade, so the emulation's `old_token` modes make the proxy answer it with 401, the case a server that replaces the token produces (1.36). |
 | N1 | matrix-nio 0.26 has Olm, Megolm, to-device, key requests and forwarding, `m.dummy` unwedging, spec key export and import (pycryptodome PBKDF2-SHA512, AES-CTR, HMAC), encrypted attachments (`v2`), and to-device SAS that offers only the legacy MAC `hkdf-hmac-sha256` with key agreements `curve25519` and `curve25519-hkdf-sha256`. It has no fallback keys, withheld, cross-signing, request/ready, QR, backup, secret storage or key bundles. | `nio/crypto/*.py` | Fabric supports the legacy MAC when the peer offers nothing else (1.24); the missing features use labelled weaker oracles (4.1). |
@@ -96,7 +96,7 @@ Spec facts this design depends on (v1.19 source):
 | S9 | Verification requests are ignored if older than 10 minutes or more than 5 minutes in the future; prompts dismiss 10 minutes after `timestamp` or 2 minutes after receipt; a flow times out after 10 minutes; concurrent `start` uses the lexicographic tie-break. | lines 614 to 651, 797 to 825 |
 | S10 | Olm sessions per device: keep at least 4; use the one that most recently decrypted a message; create at most one replacement session per device per hour when recovering from undecryptable messages. | lines 1772 to 1865 |
 | S11 | Backup `session_data` MAC is HMAC-SHA-256 over the empty string, truncated to 8 bytes (libolm compatibility). | lines 1447 to 1458 |
-| S12 | A guest may call only the operations `guest_access.md` lists under "Client behaviour": room state, context, event, state by key, messages, members, `initialSync`, `/sync`, `/events` for previews, authenticated media download and thumbnail; join by room ID, leave, send (any event type since v1.2), state (since v1.2), send-to-device; the display name (set, and delete since v1.16; no other profile field), the device list, one device, its rename, `whoami` (since v1.2); key upload, query and claim. A guest registration ignores every body field except `initial_device_display_name` and the server picks the device ID. `whoami.is_guest` (v1.2) is the only way to learn that a token is a guest's: "When `true`, the user is a Guest User. When not present or `false`, the user is presumed to be a non-guest user." An upgrade is "the ordinary `register` flow" with `guest_access_token` and `username` set to the guest's localpart; `guest_access_token` is in the module's prose only, not in `registration.yaml`'s schema, and nothing says what an upgrade keeps. Joining is listed only as `POST /rooms/{roomId}/join`, which has no `via` parameter (`joining.yaml`). | `modules/guest_access.md`; `registration.yaml`; `whoami.yaml`; `joining.yaml` |
+| S12 | A guest may call only the operations `guest_access.md` lists under "Client behaviour": room state, context, event, state by key, messages, members (since v1.1), `initialSync`, `/sync`, `/events` for previews, authenticated media download and thumbnail (since v1.12); join by room ID, leave, send (any event type since v1.2), state (since v1.2), send-to-device; the display name (set, and delete since v1.16; no other profile field), the device list, one device, its rename, `whoami` (since v1.2); key upload, query and claim. A guest registration ignores every body field except `initial_device_display_name` and the server picks the device ID. `whoami.is_guest` (v1.2) is the only way to learn that a token is a guest's: "When `true`, the user is a Guest User. When not present or `false`, the user is presumed to be a non-guest user." An upgrade is "the ordinary `register` flow" with `guest_access_token` and `username` set to the guest's localpart; `guest_access_token` is in the module's prose only, not in `registration.yaml`'s schema, and nothing says what an upgrade keeps. Joining is listed only as `POST /rooms/{roomId}/join`, which has no `via` parameter (`joining.yaml`). | `modules/guest_access.md`; `registration.yaml`; `whoami.yaml`; `joining.yaml` |
 | S13 | Since v1.18 a homeserver MUST accept `m.room.redaction` through `PUT /rooms/{roomId}/send/{eventType}/{txnId}` for every room version. | `room_send.yaml` |
 | S14 | An OAuth 2.0 aware client MUST NOT use `/register` when the server offers `m.login.sso` with `oauth_aware_preferred: true` (v1.18), and the OAuth 2.0 API has no way to obtain a guest. | `registration.yaml` warning; `_index.md` "OAuth 2.0 aware clients" |
 
@@ -1088,7 +1088,16 @@ transaction makes the same containment writes as above, then sets
 apply; what a guest loses is the detection of a revert of both store and
 Keychain, which the containment above covers as it covers the residual window.
 A member owner that finds basis `localEvidence` (an upgraded guest) treats the
-gate as pending in its first transaction whatever the boot session (1.36).
+gate as pending in its first transaction whatever the boot session: it sets
+`gate = pending` and ensures one `e2ee.confirmIdentity` intent, as a
+boot-session change does (1.36). The transaction in which `e2ee.confirmIdentity`
+confirms the gate (the marker read back) also writes `gate_basis =
+serverMarker`; for a store that was always a member's this rewrites the
+default. So the upgraded account's marker is written once, and from then on
+its gate follows the boot-session rule alone: a later acquisition in the same
+boot session finds `confirmed` with basis `serverMarker` and does nothing. A
+kill before the confirmation leaves basis `localEvidence`, so the next
+acquisition ensures the same intent again.
 
 ### 1.8 Account registry and lifecycle
 
@@ -1237,9 +1246,11 @@ refresh token (C57).
 ```swift
 /// What a requester can use now.
 package enum CredentialRead: Sendable {
-    /// A token with the generation it belongs to and the access it was issued with (`credentials.access`, 1.36);
-    /// requests carry the generation, and a guest token's requests follow ES 1.3.7's guest rule.
-    case token(AccessToken, CredentialGeneration, AccountAccess)
+    /// A token with the generation it belongs to and the access it was issued with (`TokenAccess`, declared
+    /// in FabricAPI beside this enum and stored as `credentials.access`, 1.36; FabricAPI cannot name
+    /// FabricAccount's `AccountAccess`); requests carry the generation, and a guest token's requests follow
+    /// ES 1.3.7's guest rule.
+    case token(AccessToken, CredentialGeneration, TokenAccess)
     /// The sealing key is not available, so the sealed token cannot be read.
     case unavailable(Unavailability)
     /// The account is soft logged out, retired or logging out.
@@ -2066,6 +2077,15 @@ Merge rules, applied by the single upsert used by every path:
   other users get nothing.
 - Accepting forwards: only for an outstanding request, only from an own
   cross-signed device, only over an authenticated Olm channel (1.16).
+- A guest account (1.36) neither sends nor answers key requests. It has one
+  device (nothing can sign a guest in elsewhere, T5) and no self-signing key,
+  so no device qualifies as a recipient of its requests, and every request
+  that reaches it comes from another user, who gets nothing. Its owner
+  therefore creates no `key_request` row and no `e2ee.requestKey` intent for
+  an undecryptable event (the guest profile's key-request policy is `none`),
+  and `e2ee.answerRequests` closes its `incoming_request` rows without
+  sending anything. 1.36 lists what a guest's undecryptable events can still
+  recover from.
 
 ### 1.23 Trust: cross-signing graph, identity pins and message authenticity
 
@@ -2205,7 +2225,7 @@ Transition rules (verification report mode 4, spec S9):
 | User declines | `cancel` `m.user` to every device asked |
 | Key requests and other to-device traffic | cannot affect a flow (only events carrying its ID do) |
 | Starting SAS | requires user action on both sides; Fabric never auto-accepts or auto-starts |
-| A guest account | verifies other people's devices by SAS: every message of a flow goes through `PUT /sendToDevice` or, in a room, `PUT /send`, and the keys through `/keys/query`, all on the module's list (S12). A guest has no cross-signing identity, so its `request` and `ready` offer `m.sas.v1` only (every QR mode carries the shower's own master key) and it MACs its device key alone, as nio does. It accepts requests by either transport, and starts one in a direct chat it has joined with the person, never creating one (`createRoom` is not listed); its own-device flows do not arise, since a guest has one device. After the MACs pass it uploads nothing (step 1 below signs only with keys it holds): the peer's device, and the peer's master key when it was MACed, become `verified` pins on this Mac, and the flow ends `done(.verified)` without `confirmingSignatures` |
+| A guest account | verifies other people's devices by SAS: every message of a flow goes through `PUT /sendToDevice` or, in a room, `PUT /send`, and the keys through `/keys/query`, all on the module's list (S12). A guest has no cross-signing identity, so its `request` and `ready` offer `m.sas.v1` only (every QR mode carries the shower's own master key) and it MACs its device key alone, as nio does. It accepts requests by either transport and may start one with anyone whose devices it can query (`/keys/query` is listed): in a direct chat with the person that it has joined, the transport the spec prefers between users, and otherwise by to-device messages (the spec allows either transport; "should" use a direct chat), a `request` fanned out to the person's devices (the others get `cancel` `m.accepted` once one answers) or, for a device without request support (nio, N1), the request-less start. It never creates a direct chat (`createRoom` is not listed) and never posts a request in a group room it shares with the person, where every member's client would show it as a message. Its own-device flows do not arise, since a guest has one device. After the MACs pass it uploads nothing (step 1 below signs only with keys it holds): the peer's device, and the peer's master key when it was MACed, become `verified` pins on this Mac, and the flow ends `done(.verified)` without `confirmingSignatures` |
 
 Security properties (C70):
 
@@ -2226,7 +2246,9 @@ Security properties (C70):
   (element-web#25720, element-meta#2642).
 - Own-device verification uses to-device messages only; verification with
   another user uses the DM, created through DC and confirmed in room state
-  before the request is sent (element-web#23819); in-room verification
+  before the request is sent (element-web#23819), except for a guest, which
+  cannot create rooms and uses to-device messages when it has joined no DM
+  with the person (table above); in-room verification
   messages use the dedicated session of 1.18. DC implements the transport
   (`VerificationRoomSends`, D14): every in-room verification event is a
   `sync.sendRoomEvent` on the room's verification lane
@@ -2829,7 +2851,11 @@ is chosen. It is offered only where the legacy registration API may be used
 (S14) and the server advertises v1.2 or later: the guest profile follows the
 v1.2 list (any event type through `PUT /send`, `PUT /state`, `whoami`), and
 from v1.2 on `whoami`'s missing `is_guest` means a full account (S12), which
-the upgrade reads below. Discovery cannot tell whether the server registers
+the upgrade reads below. The entries the module added later (the
+authenticated media reads in v1.12, deleting the display name in v1.16) are
+used only on a server that advertises their version: `GuestAdmission` records
+each entry's version and the guest's capabilities and media locator read it
+(ES 1.2.7). Discovery cannot tell whether the server registers
 guests, so a refusal ends as `SignInFailure.methodNotOffered`. A name the user
 typed on the guest page is set after creation with
 `sync.setProfileField(displayname)`.
@@ -2841,12 +2867,14 @@ profile changes is which work is composed:
 
 | EI work | In a guest owner |
 |---------|------------------|
-| `e2ee.uploadKeys` (device, one-time and fallback keys), `queryKeys`, `claimKeys`, `sendToDevice`, `repairChannel`, `requestKey`, `CompleteShares`; `redecrypt`, `answerRequests`, `importBundle` (authenticated download), `exportKeys`, `importKeys`, `prune` | composed as for a member; every request is on the list (S12) |
+| `e2ee.uploadKeys` (device, one-time and fallback keys), `queryKeys`, `claimKeys`, `sendToDevice`, `repairChannel`, `CompleteShares`; `redecrypt`, `importBundle` (authenticated download), `exportKeys`, `importKeys`, `prune` | composed as for a member; every request is on the list (S12) |
+| `e2ee.requestKey` | registered, never created: the guest profile's key-request policy is `none`, because a guest has no device to ask (1.22) |
+| `e2ee.answerRequests` | composed: it closes incoming requests without sending, since every requester is another user (1.22) |
 | `CrossSigningDriver`, `CrossSigningReadinessLoop` | not composed: a guest has no cross-signing identity and no secret storage |
-| Verification (the flow machine, `VerificationRoomSends`, the deadlines hook) | composed: SAS with other people's devices, by to-device or in a joined direct chat, ending in pins on this Mac (1.24) |
+| Verification (the flow machine, `VerificationRoomSends`, the deadlines hook) | composed: SAS with other people's devices, accepted by either transport and started in a joined direct chat or else by to-device messages, ending in pins on this Mac (1.24) |
 | `e2ee.identityOperation`, `e2ee.uploadSignatures` | registered, never started: no identity operation is offered, and a guest's verification holds no key to sign with (1.24) |
 | `e2ee.confirmIdentity` | registered, never created: the gate is confirmed from local evidence (1.7) |
-| `e2ee.readBackupVersion`, `e2ee.backupFetch` | registered, never created: the decryption sources' backup status is `KeyBackupStatus.unavailable`, so an undecryptable event asks other devices by key request only |
+| `e2ee.readBackupVersion`, `e2ee.backupFetch` | registered, never created: the decryption sources' backup status is `KeyBackupStatus.unavailable`, so an undecryptable event has neither a backup nor a device to ask (residual risks below) |
 | `e2ee.shareHistory` | registered, never created: a guest cannot invite |
 | jobs `e2ee.backupUpload`, `e2ee.backupRestore`, `e2ee.answerSecrets`, `e2ee.salvageRetired` | not registered: a guest has no backup and no secrets, and salvages no retired store |
 | `account.renameDevice` | composed (`PUT /devices/{deviceId}` is listed) |
@@ -2904,7 +2932,7 @@ package enum GuestUpgradeOutcome: Sendable, Equatable {
 | 3 | app | The answer's user differs from the guest: `separateAccount`, created through `AccountCreation` as a member, the guest untouched, the row deleted. Same user, another device: `upgradedOnNewDevice`: the new device is created as a member account with its own store, the guest store's journal row is deleted, and the app moves the guest's registry row to `retired(.replacedAtUpgrade)` (1.8). The new store finds the retired guest store as a salvage source (`RetiredStores`, 1.9): `e2ee.salvageRetired` imports its inbound sessions and DC's `sync.carryHeld` publishes the read positions and direct chats the guest held on the Mac (DC 9.10); the old device is offered for removal (`retiredSessionsOffered`, which the account's new password can now answer), as after a revocation (1.11). |
 | 4 | app, in the owner | Same user and device: `GET /account/whoami` with the new token. `is_guest: true` ends `notUpgraded` (the new token is committed with access `guest`, the row deleted). `is_guest: false` or no `is_guest` is a full account (`whoami.yaml`: a missing field means a non-guest, and guests exist only on servers that advertise v1.2, 1.9): the continuity check of 1.11 runs (own `/keys/query` lists this device with identical Ed25519 and Curve25519 keys), then the owner's `TokenRefresher`, the only writer of credentials (1.10), commits the new token as the next generation with access `member` and `guest_upgrade = credentialsCommitted` in one fenced transaction. This holds whether the stage is `active` or `softLoggedOut(.upgradeInterrupted)` (a rejection of the guest token seen during the exchange, 1.10). A failed continuity check is handled as 1.11 states (the new token logged out, the store retired `deviceRevoked(.keysMissingAfterReauth)`), and the sheet offers to sign in with the new password as a new session. |
 | 5 | app | `AccountRegistry.transitionAccess(key, from: seq, to: .member)`, which moves `softLoggedOut(.upgradeInterrupted)` to `active` in the same compare-and-set, then `accountsChanged`. |
-| 6 | both roles | The coordinator sees the access change and re-composes the owner by teardown and re-acquisition (PN 1.3.2); running work is never re-composed in place. The member owner's first EI transaction deletes the row and treats the gate as pending (1.7), and the checklist's `crossSigningReady` and `backupDecided` are evaluated as after a first sign-in; the password stays in the sheet's memory so a cross-signing upload that asks for UIA right away is answered without asking again (ES 1.4.7). DC publishes what the guest held locally (DC 9.10). The user ID, device ID, `AccountKey`, store, Olm account and inbound sessions are unchanged. |
+| 6 | both roles | The coordinator sees the access change and re-composes the owner by teardown and re-acquisition (PN 1.3.2, `YieldReason.accessChanged`); running work is never re-composed in place. The member owner's first EI transaction deletes the row and, finding gate basis `localEvidence`, makes the gate pending with its `e2ee.confirmIdentity` intent, whose confirmation writes the marker and the basis `serverMarker` (1.7), and the checklist's `crossSigningReady` and `backupDecided` are evaluated as after a first sign-in; the password stays in the sheet's memory so a cross-signing upload that asks for UIA right away is answered without asking again (ES 1.4.7). DC publishes what the guest held locally (DC 9.10). The user ID, device ID, `AccountKey`, store, Olm account and inbound sessions are unchanged. |
 
 An attempt that ends `notOffered`, `notUpgraded`, `separateAccount` or
 `failed` while the stage is `softLoggedOut(.upgradeInterrupted)` confirms the
@@ -2931,9 +2959,27 @@ lost with its store unless the user exported them (`e2ee.exportKeys` is
 offered). After an upgrade the Matrix ID keeps the localpart the server chose
 for the guest, because the spec requires that `username` (S12). A guest joins
 only rooms its server can reach without `via` servers, because the listed join
-has none (S12, DC 9.10). A guest removed with "Leave conversations" turned off
+has none (S12, DC 9.10); on tuwunel only rooms its server is already in (T6).
+A guest removed with "Leave conversations" turned off
 stays a member of its rooms on the server, and its device stays in its device
 list, since nothing can sign it in to delete it.
+
+A guest's undecryptable events have fewer ways back. It has no backup and
+neither sends nor answers key requests (1.22), so an event recovers only when
+its key reaches this device by another route: a room key that arrives late
+(the waiting event decrypts in the key's transaction, 1.20), the sender's
+device sharing the session with this device again (which covers only the
+indices from the one it shares), the history bundle the inviting member's
+client shares when the guest joins by invitation (`e2ee.importBundle`, S6),
+or a key file the user imports. Anything else stays undecryptable with its
+usual reason, also after an upgrade, because the new full account has no
+earlier device to ask either.
+
+A room that stops allowing guests ends a guest's membership only when the
+server sets it to `leave`, as the module requires of servers. tuwunel does not
+(T6): there the guest stays joined, Fabric shows it joined and sends nothing
+of its own (DC 9.10), and the guest keeps receiving and sending until someone
+removes it.
 
 ---
 
@@ -3124,7 +3170,7 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `modules/secrets.md` (storage, key storage, `aes-hmac-sha2`, key representation, passphrases, sharing, `m.secret.request`, `m.secret.send`) | 1.25, 1.24 |
 | `modules/send_to_device.md` | 1.15, 1.16 |
 | `modules/device_management.md` | `AccountManagement` |
-| `modules/guest_access.md` (guest registration, the client behaviour list, upgrade) | 1.36: guest accounts stored with their access on servers that advertise v1.2 or later, the guest profile, the local gate (1.7), SAS verification of other people's devices (1.24), the upgrade journal, leaving the rooms at removal (1.11); the request rule is ES 1.3.7 |
+| `modules/guest_access.md` (guest registration, the client behaviour list, upgrade) | 1.36: guest accounts stored with their access on servers that advertise v1.2 or later, the guest profile, the local gate (1.7), no key requests sent or answered (1.22), SAS verification of other people's devices (1.24), the upgrade journal, leaving the rooms at removal (1.11); the request rule is ES 1.3.7 |
 | `modules/sso_login.md` | 1.9 |
 | `modules/history_visibility.md` (as input to `shared_history` and recipients) | 1.17, 1.19, 1.30 |
 | `modules/account_data.md` (secret-storage and backup documents) | 1.25, 1.27 |
@@ -3266,7 +3312,7 @@ From DC:
 | D12 | Media send steps that use the staged ciphertext and the `EncryptedFile` from the command payload (DC 12.5): upload it as-is when the decision is `encrypt`, decrypt it into a temporary file for the upload when the decision is `plaintext`; no `encryptAttachment` step | 1.29 |
 | D13 | `EncryptedEventSource` (declared in FabricE2EE's `DecryptionSources` with `EventMembershipSource`, which is D1's membership at an event, PN's `NotificationRelevance` and the key backup's `SessionBackupStatus`): the stored encrypted events among a set of `event_nid`s with their container room, read inside the writer transaction, so a late key and `e2ee.redecrypt` decrypt events of earlier transactions | 1.20 |
 | D14 | In-room verification (1.24): `VerificationRoomTransport` implemented by DC's `VerificationRoomSends` (the request into the user's direct chat, creating it through `sync.openDM` when there is none, and every flow event on the room's verification lane, encrypted with `SendPurpose.verification(peer:)`; the request's event ID handed to `recordInRoomRequest` in the send's recording transaction); inside each room savepoint of a stream response, after decryption, every event the merge placed in main that is an `m.room.message` request or an `m.key.verification.*` event (decrypted, with the envelope's cleartext `m.relates_to`) handed in timeline order to `receiveInRoom`; a verification send's definitive failure handed back through `SendRoomEventKind.failing` (`VerificationLaneFailures`): `report(.sendFailed(reason), to: flow)` for a flow event, with the flow's later queued events discarded, `recordUnsentInRoomRequest(to:chat:reason:)` for a request (`chat: .room(room)`), and a `sync.openDM` for a request that fails for good handed back through `OpenDMKind.failing` (`chat: .notCreated` before the room exists) | 1.24, CR-W7-9, CR-W7-10 |
-| D15 | The guest profile's DC parts (DC 9.10): receipts, the fully-read marker and the marked-unread flag held locally, held direct acceptances, no `m.recent_emoji` record, joins through `POST /rooms/{roomId}/join`, redaction through `PUT /send`, absent rooms settled from the own member state, the publication of what was held when the upgrade's member owner starts, and `sync.carryHeld` from a store retired `replacedAtUpgrade` | 1.36 |
+| D15 | The guest profile's DC parts (DC 9.10): receipts, the fully-read marker and the marked-unread flag held locally, held direct acceptances, no `m.recent_emoji` record, joins through `POST /rooms/{roomId}/join`, redaction through `PUT /send`, absent rooms settled from the own member state, thread gaps filled through `/messages` or closed from stored rows, the wording of a leave that ends a guest's membership when its room stops allowing guests, the publication of what was held when the upgrade's member owner starts, and `sync.carryHeld` from a store retired `replacedAtUpgrade` | 1.36 |
 
 From PN:
 
@@ -3279,7 +3325,7 @@ From PN:
 | P5 | One bundle and one executable for both roles: the launchd job runs `Contents/MacOS/Fabric` with the headless-role argument (K12); `bundle.sh` (ES 1.12) signs with the owner's Apple Development certificate and refuses a designated requirement without `anchor apple generic` or with a `cdhash`; the OAuth and SSO callback scheme in the app's `Info.plist` (backbone 1.4). In the unattended platform suite of wave 0 (PLAN W0.7), PN-P5 `headlessRoleSharesPermissionAndKeychainAcrossRebuilds` (headless-role permission and silent Keychain read of an item the UI role created, before and after a rebuild) re-checks K12's read on the real bundle, and EI's `headlessRoleUpdatesAppKeychainItemSilently` checks the update the custody mirror needs | 1.6 |
 | P6 | `SystemEvents` session-unlock and wake events delivered to `KeyCustodian` | 1.6 |
 | P7 | `NotificationRelevance` (`candidate`, `muted`) for an encrypted event, so UTDs of notify candidates get `RedecryptPriority.notifyCandidate` and on-demand backup fetches in the agent | 1.20, 1.27 |
-| P8 | `AccountContext.access` from the registry row re-read under the lock, the guest profile's runtime parts (no `CrossSigningDriver`, no `CrossSigningReadinessLoop`, no backup or secret jobs), and re-composition by teardown and re-acquisition when the access changes (PN 1.3.2, 1.3.7) | 1.36 |
+| P8 | `AccountContext.access` from the registry row re-read under the lock, the guest profile's runtime parts (no `CrossSigningDriver`, no `CrossSigningReadinessLoop`, no backup or secret jobs), and re-composition by teardown and re-acquisition when the access changes (`YieldReason.accessChanged`, PN 1.3.2, 1.3.7) | 1.36 |
 
 From ES:
 
@@ -3291,7 +3337,7 @@ From ES:
 | S4 | UI: SAS emoji with the generated descriptions, decimal, QR display and camera scanning (camera availability reported so EI advertises `m.qr_code.scan.v1` only when possible); recovery entry; verdict banners with their single repair; UTD "why" panel; authenticity decorations and room shields; keys-at-risk and other consent dialogs that construct `DestructiveConsent`; blocked-send actions; sessions list | 1.20 to 1.28 |
 | S5 | FabricMedia decrypts through `AttachmentDecryptor` and exposes plaintext only after `.hashMatches` | 1.29 |
 | S6 | Capability reader (`m.change_password`, `m.3pid_changes`, `m.get_login_token`, `m.account_moderation`) | `AccountManagement` |
-| S7 | `GuestAdmission` and the coordinator's guest rule for requests carrying a guest token (ES 1.2.7, 1.3.7); `TokenAccess` and `CredentialRead.token` with it (FabricAPI); `RegisterRequest.guestAccessToken`; no URL preview for a guest (ES 1.5.8); the guest pages, the upgrade sheet, the removal's "Leave conversations" and `AccountCapabilities` (ES 1.4.7) | 1.36 |
+| S7 | `GuestAdmission` with the version that added each entry, and the coordinator's guest rule for requests carrying a guest token (ES 1.2.7, 1.3.7); `TokenAccess` and `CredentialRead.token` with it (FabricAPI); `RegisterRequest.guestAccessToken`; no URL preview for a guest (ES 1.5.8); the guest pages, the upgrade sheet, the removal's "Leave conversations" and `AccountCapabilities` (ES 1.4.7) | 1.36 |
 
 ---
 

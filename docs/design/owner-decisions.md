@@ -37,9 +37,15 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     from a guest profile that never starts work the module does not allow (cross-signing, key backup, account data,
     read receipts, typing, presence, media upload, link previews, creating rooms, inviting and more). The one
     request coordinator sends a guest's token only with the operations the module lists, so a request outside the
-    list never leaves the Mac. Everything the module allows is offered, including verifying another person's
-    device by comparing emoji, whose trust stays on the Mac. Actions that need a full account are not offered;
-    where a guest reaches for one, Fabric explains it and offers "Create Account…". Read positions and the
+    list never leaves the Mac. The list grew between Matrix versions, so a guest uses only what the server's
+    advertised version includes (removing the display name, for example, needs v1.16). Everything the module
+    allows is offered, including verifying another person's device by comparing emoji, in a direct chat the
+    guest has joined or otherwise by messages to that person's devices, never by posting in a group
+    conversation; the trust stays on the Mac. A guest has one device and no key backup, so it cannot ask for
+    message keys it missed: such messages become readable only if their keys arrive later or are imported.
+    Actions that need a full account are not offered; where a guest reaches for one, Fabric explains it and
+    offers "Create Account…". When a room stops allowing guests, Fabric follows the server: the guest leaves the
+    room only when its server removes it, and the room then says it no longer allows guests. Read positions and the
     direct-chat flag stay on the Mac and are published when the guest becomes a full account. Upgrading goes
     through `/register` with `guest_access_token`; a server that upgrades in place keeps the Matrix ID, the device,
     the rooms and the keys, and Fabric then runs the normal first sign-in work (cross-signing, the backup offer).
