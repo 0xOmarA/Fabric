@@ -39,10 +39,11 @@ struct CryptoStore {
         try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"))
     }
 
-    /// A fresh store with its identity binding written at watermark 0, as login leaves it.
-    static func bound() async throws -> BoundStore {
+    /// A fresh store with its identity binding written at watermark 0, as login leaves it; its writer publishes to
+    /// `feed`.
+    static func bound(feed: ChangeFeed = ChangeFeed()) async throws -> BoundStore {
         let fixture = try fresh()
-        let writer = try await fixture.writer()
+        let writer = try await fixture.writer(feed: feed)
         try await write(writer) { txn throws(StoreFailure) in try RawBinding.insert(in: &txn) }
         return BoundStore(fixture: fixture, writer: writer)
     }
@@ -52,10 +53,10 @@ struct CryptoStore {
         try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])
     }
 
-    /// Acquires the store as the app and builds its writer.
-    func writer() async throws -> FencedWriter {
+    /// Acquires the store as the app and builds its writer, publishing to `feed`.
+    func writer(feed: ChangeFeed = ChangeFeed()) async throws -> FencedWriter {
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
-        return try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: ChangeFeed())
+        return try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: feed)
     }
 
     /// A reader pool on the store.

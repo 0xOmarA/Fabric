@@ -25,7 +25,7 @@ package import FabricWork
 ///
 /// ```swift
 /// let context = IdentityOperationContext(device: own, sender: coordinator, editing: editor, backupJobs: jobs,
-///                                        progress: BackupRowWaiter(readers: readers, feed: feed), creator: creator)
+///                                        progress: BackupRowWaiter(readers: readers, feed: feed, time: time), creator: creator)
 /// try kinds.register(IdentityOperationsKind(context: context))
 /// ```
 package struct IdentityOperationsKind: IntentKind {
@@ -132,7 +132,8 @@ package struct IdentityOperationsKind: IntentKind {
         }
     }
 
-    /// `drain` waits on the backup jobs' rows (EI 1.27 `resetBackup` steps 1 and 3).
+    /// `drain` waits on the backup jobs' rows (EI 1.27 `resetBackup` steps 1 and 3), or pauses before `enableBackup`
+    /// reads `m.megolm_backup.v1` again for a concurrent winner's key (step 6).
     package func awaitReadiness(for step: IdentityOperationStep, _ payload: IdentityOperationPayload) async {
         guard case .drain = step, case .main(let index) = payload.position else {
             return
@@ -148,6 +149,8 @@ package struct IdentityOperationsKind: IntentKind {
             }
         case .awaitUploads:
             await context.progress.awaitUploadDrained()
+        case .check(.winnerKey):
+            await context.progress.awaitSyncedBackupKeyChange(within: context.winnerKeyWait.pause)
         case .prepareIdentity, .prepareSecretStorage, .prepareBackup, .publishIdentity, .check, .patches, .signDevice, .signBackup,
             .createBackup, .deleteBackup, .adoptBackup, .finish:
             return
@@ -179,11 +182,15 @@ package struct IdentityOperationContext: Sendable {
     package let progress: any BackupProgressWaiting
     /// Creates the own device-list query after the identity changed (its registry holds `QueryKeysKind`).
     package let creator: IntentCreator
+    /// How long and how often `enableBackup` looks for a concurrent winner's key before it ends
+    /// `backupKeyUnavailable` (EI 1.27).
+    package let winnerKeyWait: WinnerKeyWait
 
-    /// A context from its parts.
+    /// A context from its parts; the winner's key is awaited with `winnerKeyWait`, `.standard` unless a test
+    /// shortens it.
     package init(
         device: OwnDevice, sender: any RequestSender, editing: any SecretStorageEditing, backupJobs: any BackupVersionRecording,
-        progress: any BackupProgressWaiting, creator: IntentCreator
+        progress: any BackupProgressWaiting, creator: IntentCreator, winnerKeyWait: WinnerKeyWait = .standard
     ) {
         self.device = device
         self.sender = sender
@@ -191,6 +198,30 @@ package struct IdentityOperationContext: Sendable {
         self.backupJobs = backupJobs
         self.progress = progress
         self.creator = creator
+        self.winnerKeyWait = winnerKeyWait
+    }
+}
+
+/// How `enableBackup` waits for the key of a version another device created (EI 1.27 "Creating a version"): the
+/// winner stores its key in `m.megolm_backup.v1` only after its own read-back found its version current, so a
+/// loser that reads the document at once may find no copy that opens the winner's version. The loser reads it
+/// again after each pause (which ends early when sync stores a changed copy), `looks` reads in all, and only then
+/// ends `backupKeyUnavailable`.
+package struct WinnerKeyWait: Sendable, Hashable {
+    /// Two seconds a pause, fifteen reads: the winner's key write is a few requests after its create, so half a
+    /// minute covers a slow server, and a winner that never stores its key (a client that keeps it elsewhere)
+    /// costs the user no more than that before they are asked for it.
+    package static let standard = WinnerKeyWait(pause: .seconds(2), looks: 15)
+
+    /// The longest pause between two reads.
+    package let pause: Duration
+    /// The reads of the document before the operation gives up; at least one.
+    package let looks: Int64
+
+    /// A wait of `looks` reads, at most `pause` apart; fewer than one read is read as one.
+    package init(pause: Duration, looks: Int64) {
+        self.pause = pause
+        self.looks = max(1, looks)
     }
 }
 

@@ -185,7 +185,8 @@ struct OperationLocalSteps {
         return published.bytes == held.publicKey
     }
 
-    /// After the readiness wait: on once the rows show the condition, otherwise wait again.
+    /// After the readiness wait: on once the rows show the condition, otherwise wait again; after the pause of
+    /// `enableBackup`'s step 6, its check reads `m.megolm_backup.v1` again.
     private func drain(_ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -206,6 +207,8 @@ struct OperationLocalSteps {
                 return .next(.drain, payload)
             }
             return try OperationFlow(context: context).advance(payload, in: &txn)
+        case .check(.winnerKey):
+            return .next(.plan, payload.entering(payload.position))
         case .prepareIdentity, .prepareSecretStorage, .prepareBackup, .publishIdentity, .check, .patches, .signDevice, .signBackup,
             .createBackup, .deleteBackup, .adoptBackup, .finish:
             return .failed(.localFault)

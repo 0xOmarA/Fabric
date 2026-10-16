@@ -28,7 +28,9 @@ struct OperationChecks {
         }
     }
 
-    /// Whether the check has nothing to read for `payload` and is skipped.
+    /// Whether the check has nothing to read for `payload` and is skipped: `enableBackup` that found a version before
+    /// it created one created nothing, so its read-back after the create has nothing to compare (EI 1.27: it adopts
+    /// that version, whose key step 6 reads).
     static func isSkipped(_ kind: CheckKind, for payload: IdentityOperationPayload) -> Bool {
         switch kind {
         case .winnerKey:
@@ -43,7 +45,12 @@ struct OperationChecks {
                 return false
             }
             return true
-        case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .backupBefore, .backupAfterCreate:
+        case .backupAfterCreate:
+            if case .some(.existing) = payload.facts.backup.winner {
+                return true
+            }
+            return false
+        case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .backupBefore:
             return false
         }
     }

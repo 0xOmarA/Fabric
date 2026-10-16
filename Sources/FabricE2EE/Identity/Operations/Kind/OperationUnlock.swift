@@ -70,7 +70,10 @@ struct OperationUnlock {
         return try flow.advance(next, in: &txn)
     }
 
-    /// `enableBackup`: the winning version's key from `m.megolm_backup.v1` under the entered default key.
+    /// `enableBackup`: the winning version's key from `m.megolm_backup.v1` under the entered default key. The winner
+    /// writes that key only after its own read-back (its step 8 follows our step 6 by a few requests), so a read
+    /// that finds no copy opening the winner's version pauses and reads again (`WinnerKeyWait`); only after the last
+    /// read does the operation end `backupKeyUnavailable` (EI 1.27, C73: both devices end on the one version).
     func winnerKey(_ copy: DocumentCopy, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -86,8 +89,13 @@ struct OperationUnlock {
             let derived = try? Curve25519PrivateKey(secret: material.secret).publicKey, let published = winner.publicKey,
             derived.base64 == published
         else {
-            Log.backup.notice("the winning backup version's key is not in secret storage under the entered key")
-            return try flow.end(payload, .backupKeyUnavailable, in: &txn)
+            let looks = payload.facts.backup.winnerKeyLooks + 1
+            guard looks < context.winnerKeyWait.looks else {
+                Log.backup.notice("the winning backup version's key is not in secret storage under the entered key")
+                return try flow.end(payload, .backupKeyUnavailable, in: &txn)
+            }
+            Log.backup.info("the winning backup version's key is not in secret storage yet; reading it again (\(looks, privacy: .public))")
+            return .next(.drain, payload.updatingFacts { $0.backup.winnerKeyLooks = looks }.at(.waiting))
         }
         try PrivateKeyStore.store(material, as: .backupDecryption, publicKey: derived.bytes, source: .secretStorage, in: &txn)
         try context.backupJobs.adopt(AdoptedBackupVersion(version: winner.version, authData: winner.authData), in: &txn)

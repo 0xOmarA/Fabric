@@ -77,7 +77,9 @@ extension IdentityOperationTests {
 
     /// C73's ordinary path: the old version holds five keys and this device holds all five, marked as held by that
     /// version (as its upload job leaves them): `resetBackup` without consent restores first, finds nothing only on
-    /// the server, and replaces the version without asking: no `consentRequired`, a new version adopted and current
+    /// the server, and replaces the version without asking: the first thing it does after the restore is adopting a
+    /// new version, not ending (a keys-held check that asks for consent wrongly ends the operation there, which the
+    /// race between the adoption and the journal's end reports at once), and it finishes with that version current
     /// (the test plays the upload job once the new version is adopted, so the reset's wait for it to hold every key
     /// ends).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
@@ -100,7 +102,9 @@ extension IdentityOperationTests {
             async let ended = device.drive(id)
             let restored = try await Deadline.await(.seconds(90), "the reset asks for a restore") { await restores.first { _ in true } }
             try await device.write { txn throws(StoreFailure) in try BackupRows.finishRestore(of: old, in: &txn) }
-            let adopted = try await Deadline.await(.seconds(90), "the reset adopts a new version") { await adoptions.first { $0 != old } }
+            let move = try await Deadline.await(.seconds(90), "the reset adopts a new version or ends") {
+                await ResetMove.first(of: id, adoptingOtherThan: old, adoptions: adoptions, on: device)
+            }
             try await device.write { txn throws(StoreFailure) in try BackupRows.markAllUploaded(in: &txn) }
             let outcome = try await ended
             let status = try await device.status(id)
@@ -109,10 +113,10 @@ extension IdentityOperationTests {
             let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
             #expect(before == 5)
             #expect(restored == old)
+            #expect(move == .adopted(try BackupVersionID(current)))
             #expect(status != .ended(.consentRequired))
             #expect(outcome == .succeeded || outcome == .removed)
             #expect(current != old.rawValue)
-            #expect(adopted?.rawValue == current)
             #expect(device.jobs.recorded.last == .adopted(try BackupVersionID(current)))
         }
     }
@@ -183,6 +187,126 @@ extension IdentityOperationTests {
         }
     }
 
+    /// C73, EI 1.27 "Creating a version": alice's other device creates its version just after Fabric's create, so
+    /// Fabric's read-back finds the other version current and Fabric loses; the other device stores the winner's key
+    /// in `m.megolm_backup.v1` only after Fabric's first read of that document (the order in which two devices
+    /// enabling the backup at once run their steps). Fabric reads the document again, adopts the winner's version
+    /// and key, and ends `succeeded`: its own version deleted, the winner's the only one, this device holding the
+    /// winner's key.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func enableBackupLosingToAWinnerThatStoresItsKeyLaterAdoptsTheWinner() async throws {
+        try await IdentityScenario.with { scenario in
+            // Arrange
+            let identity = try await scenario.establishIdentity()
+            let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
+            let device = scenario.device
+            let winner = Recorded<WinnerBackup>()
+            device.sender.after(RequestMatch(.postRoomKeysVersion)) {
+                winner.record(try WinnerBackup(try await scenario.driver.send("create_backup")))
+            }
+            device.sender.after(RequestMatch(.getAccountData, targetContains: "m.megolm_backup.v1")) {
+                let created = try WinnerBackup.recorded(in: winner)
+                try await scenario.driver.send(
+                    "store_secret",
+                    ["name": "m.megolm_backup.v1", "key_id": .string(keyId), "key": .string(identity.keyBase64), "secret": .string(created.privateKey)])
+            }
+            let unlocked = try await scenario.unlock(identity.recoveryKey)
+
+            // Act
+            let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
+            let outcome = try await scenario.settled(run)
+            let status = try await device.status(run.id)
+
+            // Assert
+            let created = try #require(winner.first)
+            let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
+            let held = try await device.heldKeys()
+            #expect(outcome == .succeeded)
+            #expect(status == .ended(.succeeded))
+            #expect(current == created.version)
+            #expect(device.jobs.recorded.last == .adopted(try BackupVersionID(created.version)))
+            #expect(held[.backupDecryption] == created.publicKey)
+            #expect(device.sender.requests.filter { $0.operation == .postRoomKeysVersion }.count == 1)
+            #expect(device.sender.requests.filter { $0.operation == .deleteRoomKeysVersion }.count == 1)
+            #expect(device.sender.hookFailures == [])
+        }
+    }
+
+    /// C73, EI 1.27: alice's other device creates its version just before Fabric's first read of the current version,
+    /// and stores its key only after Fabric's first read of `m.megolm_backup.v1` (the other order of two devices
+    /// enabling the backup at once): Fabric creates nothing, reads the document again, adopts the other device's
+    /// version and key, and ends `succeeded` with that version the only one.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func enableBackupFindingAVersionJustCreatedElsewhereAdoptsItOnceItsKeyIsStored() async throws {
+        try await IdentityScenario.with { scenario in
+            // Arrange
+            let identity = try await scenario.establishIdentity()
+            let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
+            let device = scenario.device
+            let existing = Recorded<WinnerBackup>()
+            device.sender.before(RequestMatch(.getRoomKeysVersionCurrent)) {
+                existing.record(try WinnerBackup(try await scenario.driver.send("create_backup")))
+            }
+            device.sender.after(RequestMatch(.getAccountData, targetContains: "m.megolm_backup.v1")) {
+                let created = try WinnerBackup.recorded(in: existing)
+                try await scenario.driver.send(
+                    "store_secret",
+                    ["name": "m.megolm_backup.v1", "key_id": .string(keyId), "key": .string(identity.keyBase64), "secret": .string(created.privateKey)])
+            }
+            let unlocked = try await scenario.unlock(identity.recoveryKey)
+
+            // Act
+            let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
+            let outcome = try await scenario.settled(run)
+            let status = try await device.status(run.id)
+
+            // Assert
+            let created = try #require(existing.first)
+            let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
+            let held = try await device.heldKeys()
+            #expect(outcome == .succeeded)
+            #expect(status == .ended(.succeeded))
+            #expect(current == created.version)
+            #expect(device.jobs.recorded.last == .adopted(try BackupVersionID(created.version)))
+            #expect(held[.backupDecryption] == created.publicKey)
+            #expect(device.sender.requests.filter { $0.operation == .postRoomKeysVersion || $0.operation == .deleteRoomKeysVersion } == [])
+            #expect(device.sender.hookFailures == [])
+        }
+    }
+
+    /// EI 1.27: Fabric loses to a version whose key the other device never stores: Fabric reads `m.megolm_backup.v1`
+    /// exactly as often as its wait allows (three reads here), then ends `backupKeyUnavailable` without adopting
+    /// anything, its own losing version deleted and the winner's left current.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func enableBackupLosingToAWinnerWhoseKeyNeverArrivesEndsAfterItsLastRead() async throws {
+        try await IdentityScenario.with(winnerKeyWait: WinnerKeyWait(pause: .milliseconds(200), looks: 3)) { scenario in
+            // Arrange
+            let identity = try await scenario.establishIdentity()
+            let device = scenario.device
+            let winner = Recorded<WinnerBackup>()
+            device.sender.after(RequestMatch(.postRoomKeysVersion)) {
+                winner.record(try WinnerBackup(try await scenario.driver.send("create_backup")))
+            }
+            let unlocked = try await scenario.unlock(identity.recoveryKey)
+            let callsBefore = device.jobs.recorded.count
+            let mark = device.sender.requests.count
+
+            // Act
+            let run = try await device.perform(try PreparedIdentityOperation.enableBackup(defaultKey: unlocked))
+            let status = try await device.status(run.id)
+
+            // Assert
+            let created = try #require(winner.first)
+            let current = try await scenario.driver.send("get_backup_version").member("version").decode(String.self, at: "version")
+            let reads = device.sender.requests.dropFirst(mark).filter { $0.operation == .getAccountData && $0.target.contains("m.megolm_backup.v1") }
+            #expect(status == .ended(.backupKeyUnavailable))
+            #expect(reads.count == 3)
+            #expect(current == created.version)
+            #expect(device.jobs.recorded.count == callsBefore)
+            #expect(device.sender.hookFailures == [])
+        }
+    }
+
     /// The room every key the driver uploads belongs to.
     private static let backupRoom = "!backup:fabric.test"
 
@@ -198,5 +322,75 @@ extension IdentityOperationTests {
         try await scenario.driver.send(
             "upload_backup_keys",
             ["version": .string(version.rawValue), "public_key": .string(publicKey), "count": .number(JSONNumber(count)), "room": .string(backupRoom)])
+    }
+}
+
+/// The version alice's other device created, as `identity_driver.py create_backup` reports it.
+struct WinnerBackup: Sendable {
+    /// The version.
+    let version: String
+    /// Its private key, unpadded Base64.
+    let privateKey: String
+    /// Its public key, unpadded Base64.
+    let publicKey: String
+
+    /// Reads the driver's answer.
+    init(_ result: JSONView) throws {
+        version = try result.decode(String.self, at: "version")
+        privateKey = try result.decode(String.self, at: "private_key")
+        publicKey = try result.decode(String.self, at: "public_key")
+    }
+
+    /// The version a hook recorded earlier, or a failure the test reports through `hookFailures`.
+    static func recorded(in record: Recorded<WinnerBackup>) throws -> WinnerBackup {
+        guard let first = record.first else {
+            throw WinnerBackupError.notCreated
+        }
+        return first
+    }
+}
+
+/// Why a hook found no winning version.
+enum WinnerBackupError: Error {
+    /// The other device's create had not run.
+    case notCreated
+}
+
+/// What `resetBackup` did first once its restore finished: adopted a new version, or ended (a `consentRequired`
+/// it should not have asked for, or any other end before the adoption).
+enum ResetMove: Sendable, Equatable {
+    /// It adopted this version.
+    case adopted(BackupVersionID)
+    /// Its journal ended this way.
+    case ended(IdentityOperationStatus)
+
+    /// The first of the two: an adoption in `adoptions` of a version other than `old`, or the end of operation `id`'s
+    /// journal, which every commit of `device`'s store is checked for; `nil` when neither can happen any more.
+    static func first(
+        of id: IntentID, adoptingOtherThan old: BackupVersionID, adoptions: AsyncStream<BackupVersionID>, on device: IdentityDevice
+    ) async -> ResetMove? {
+        let subscription = device.store.feed.subscribeToEveryCommit()
+        return await withTaskGroup(of: ResetMove?.self) { group in
+            group.addTask {
+                await adoptions.first { $0 != old }.map { .adopted($0) }
+            }
+            group.addTask {
+                var wakeups = subscription.wakeups.makeAsyncIterator()
+                repeat {
+                    _ = subscription.drain()
+                    if let status = try? await device.status(id), case .ended = status {
+                        return .ended(status)
+                    }
+                } while await wakeups.next() != nil
+                return nil
+            }
+            for await move in group {
+                if let move {
+                    group.cancelAll()
+                    return move
+                }
+            }
+            return nil
+        }
     }
 }
