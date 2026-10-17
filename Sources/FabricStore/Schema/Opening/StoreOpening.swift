@@ -20,13 +20,16 @@ internal import Foundation
 /// ```
 package enum StoreOpening {
     /// Opens `connections` readers on the store if this build may read it, with the store's identity when it
-    /// is readable.
+    /// is readable. Only `ENOENT` from looking for the store file is `.missing`; any other failure of the lookup (a
+    /// folder without search permission, an I/O error) throws, since the store may be there (`FilePresence`).
     package static func openReaders(
         _ store: StoreLocation, modules: SchemaModuleSet, connections: ReaderCount, profile: ConnectionProfile,
         sealing: any SealingKeyProvider, build: BuildNumber = BuildIdentity.buildNumber
     ) throws(StoreFailure) -> StoreOpenOutcome {
-        guard FileManager.default.fileExists(atPath: store.paths.store.path(percentEncoded: false)) else {
-            return .missing
+        switch FilePresence.of(store.paths.store) {
+        case .present: break
+        case .absent: return .missing
+        case .unknown(let failure): throw failure
         }
         if case .unavailable(let reason) = sealing.currentSealingKey() {
             return .sealingKeyUnavailable(reason)

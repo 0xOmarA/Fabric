@@ -1,35 +1,38 @@
 package import FabricAccount
 internal import FabricCore
 internal import FabricE2EE
-package import FabricRuntime
 internal import FabricStore
 internal import FabricWork
 internal import os
 
 /// The app's store step of account creation (`AccountStoreCreating`; EI 1.9, DC 2.6, backbone 3.8), which login's
-/// `AccountCreation` runs after it created the sealing item and before the registry row becomes `active`.
+/// `AccountCreation` runs after it created the sealing item and before the registry row becomes `active`. It lives in
+/// FabricRuntime so that the sign-in composition (`SignInComposition`) builds it the same way in the app and in the test
+/// host's `signIn` line.
 ///
 /// FabricAccount cannot reach DC's schema modules or EI's crypto (backbone G1), so the composition root supplies this
-/// step. In order:
+/// step. In production's order (EI 1.9 steps 3 to 6):
 ///
 /// 1. DC creates the store under `store.sqlite.creating` with the store ID the sealing item already names
-///    (`AccountStoreFile.create(_:identity:...)`, CR-W12-2) and renames it into place at `awaitingFirstSync`.
+///    (`AccountStoreFile.create(_:identity:...)`, CR-W12-2) and renames it into place at `awaitingFirstSync`
+///    (`creation.afterStoreFile`). The store now exists and holds only its schema and metadata.
 /// 2. One fenced transaction writes `identity_binding`: the session's user and device, this Mac's host UUID and boot
-///    session, the key check of the new sealing key, this build.
+///    session, the key check of the new sealing key, this build (`creation.afterBinding`).
 /// 3. EI's custody check matches the sealing item to that binding and publishes the key in memory, which the sealed
-///    columns of the next transaction need.
-/// 4. One fenced transaction writes the Olm account with its first key upload queued, the session's `credentials`
-///    (sealed), and the device bootstrap checklist with every item pending.
+///    columns of the next transaction need; any verdict but `usable` stops the creation here.
+/// 4. The creation transaction writes the Olm account with its first key upload queued, the session's `credentials`
+///    (sealed), and the device bootstrap checklist with every item pending (`creation.afterCreationTransaction`). It is
+///    the creation's one commit point: nothing before it holds a token.
 ///
 /// The lease is released at the end, so the runtime acquires the store like any owner once the row is `active`. A
-/// failure leaves what was written: the registry row stays at `creating(creatingStore)`, which the next launch
-/// completes or undoes (EI 1.7).
+/// failure leaves what was written, and `AccountCreation` has `CreationRecovery` resolve the row at once from the
+/// creation transaction's own `credentials` row; a kill leaves it for the next launch's recovery (EI 1.9).
 ///
 /// ```swift
-/// let creation = AccountCreation(registry: registry, custodian: custodian, stores: AppStoreCreation(environment: environment))
+/// let creation = AccountCreation(stores: AppStoreCreation(environment: environment), recovery: recovery)
 /// let account = try await creation.create(for: session)
 /// ```
-nonisolated package struct AppStoreCreation: AccountStoreCreating {
+package struct AppStoreCreation: AccountStoreCreating {
     /// The process's environment: paths, custodian, host identity, binding reader, the sender of the first key upload.
     private let environment: RuntimeEnvironment
 
@@ -52,6 +55,7 @@ nonisolated package struct AppStoreCreation: AccountStoreCreating {
         } catch {
             throw .store(error)
         }
+        try Self.reach("creation.afterStoreFile")
         let binding = try binding(of: request)
         let keys = try keyMaintenance(of: request)
         let writer: FencedWriter
@@ -62,10 +66,30 @@ nonisolated package struct AppStoreCreation: AccountStoreCreating {
         } catch {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "the new store could not be acquired: \(error)")))
         }
+        do throws(StoreCreationFailure) {
+            try await fill(writer, binding: binding, keys: keys, request: request)
+        } catch {
+            await writer.release()
+            Log.launch.error("the new account store could not be filled: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+        await writer.release()
+        Log.launch.notice("the new account store is created and bound")
+    }
+
+    /// The binding transaction, the custody check and the creation transaction, with their crash points.
+    private func fill(_ writer: FencedWriter, binding: NewIdentityBinding, keys: KeyMaintenance, request: StoreCreationRequest)
+        async throws(StoreCreationFailure)
+    {
         do throws(StoreFailure) {
             _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
                 try IdentityBindingRecord.create(binding, in: &txn)
             }
+        } catch {
+            throw .store(error)
+        }
+        try Self.reach("creation.afterBinding")
+        do throws(StoreFailure) {
             try await publishKey(of: request.account)
             let own = OwnDevice(user: request.session.userId, device: request.session.deviceId, account: request.account)
             let credentials = request.session.credentials
@@ -75,12 +99,9 @@ nonisolated package struct AppStoreCreation: AccountStoreCreating {
                 try DeviceBootstrap.seed(in: &txn)
             }
         } catch {
-            await writer.release()
-            Log.launch.error("the new account store could not be filled: \(String(describing: error), privacy: .public)")
             throw .store(error)
         }
-        await writer.release()
-        Log.launch.notice("the new account store is created and bound")
+        try Self.reach("creation.afterCreationTransaction")
     }
 
     /// The binding row of the new store.
@@ -122,11 +143,19 @@ nonisolated package struct AppStoreCreation: AccountStoreCreating {
         let now = environment.time.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
+
+    /// Reaches the store step's crash point `name`; an armed `fail` rule fails the creation there with an injected
+    /// store failure.
+    private static func reach(_ name: String) throws(StoreCreationFailure) {
+        if CrashPoint(name).reach() == .fail {
+            throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "injected at \(name)")))
+        }
+    }
 }
 
 /// The custody the creation's kind registry names: the creation only queues the first key upload and runs no intent,
 /// so nothing waits on it; the owner's runtime runs the upload under the real custody.
-nonisolated private struct CreationCustody: OutboundCustody {
+private struct CreationCustody: OutboundCustody {
     /// Never called during the creation.
     func awaitOutboundAllowed() async {}
 

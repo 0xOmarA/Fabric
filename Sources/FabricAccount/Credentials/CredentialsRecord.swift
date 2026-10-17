@@ -42,6 +42,12 @@ package enum CredentialsRecord {
                 refresh: RefreshTokenGrant(refresh), refreshState: row.state, schedule: row.schedule))
     }
 
+    /// Whether `snapshot` holds the row: the commit point of an account's creation (EI 1.9), read without the key by
+    /// `CreationRecovery` through a reader that opens nothing sealed.
+    package static func exists(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CredentialsPresence {
+        try snapshot.query(CredentialsCount.rows, NoBindings()).first == 0 ? .notWritten : .written
+    }
+
     /// Writes the first row of a new store: `generation` 0, `refresh_state = idle`, the schedule of `credentials`
     /// tokens (EI 1.9, the creation transaction).
     package static func create(_ credentials: NewCredentials, in txn: inout WriteTransaction) throws(StoreFailure) {
@@ -242,4 +248,29 @@ private enum CredentialsStateUpdate: StoreStatement {
 
     /// `account`.
     var module: SchemaModuleID { .account }
+}
+
+/// Counts the row without opening a sealed column.
+private enum CredentialsCount: StoreQuery {
+    /// The number of rows: 0 or 1.
+    case rows
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM credentials WHERE id = 1" }
+
+    /// `account`.
+    var module: SchemaModuleID { .account }
+}
+
+/// Whether a store holds its `credentials` row.
+package enum CredentialsPresence: Sendable, Equatable {
+    /// The creation transaction committed it.
+    case written
+    /// No row: the creation transaction never committed.
+    case notWritten
 }

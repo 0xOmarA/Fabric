@@ -21,7 +21,8 @@ internal import Foundation
 /// | `setAuthorization` | `value` | the shared permission |
 /// | `dismiss` | `identifier` | the user removes a delivered notification |
 /// | `crashAt`, `disarm` | `rule`, `name` | arms or disarms crash points in this process |
-/// | `keychain` | `state` | locks or unlocks this host's view of the shared keychain |
+/// | `keychain` | `state` | locks, unlocks or holds (`awaitingUser`: reads wait) this host's view of the shared keychain |
+/// | `signIn` | `homeserver`, `user`, `password` | the user's password sign-in through the production sign-in model (`SignInComposition`), answered with the created account |
 /// | `yield` | `account` | asks this host's owner of the account to yield, as a `yieldRequested` does |
 /// | `leases` | | the lease census: every watched lease, whether it ended and which owner components of it are alive |
 /// | `quit` | | yields every account and exits once every lease ended |
@@ -90,6 +91,7 @@ struct HostController: Sendable {
         case "crashAt": return try crashAt(arguments)
         case "disarm": return try disarm(arguments)
         case "keychain": return try keychain(arguments)
+        case "signIn": return try await signIn(arguments)
         case "yield": return try await yield(arguments)
         case "leases": return leases()
         case "footprint": return try footprint()

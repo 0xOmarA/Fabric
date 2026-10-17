@@ -63,8 +63,11 @@ package actor ProcessRuntime {
         notices = parts.notices
     }
 
-    /// Runs until `quit` was called and every account's lease ended.
+    /// Runs until `quit` was called and every account's lease ended. In the app role it first finishes or undoes every
+    /// account creation an earlier process left `creating` (EI 1.9 `CreationRecovery`, PN 1.3.3), before the
+    /// coordinator acquires anything.
     package func run() async {
+        await recoverCreations()
         let helpers = await helpers()
         await prefixSweep()
         _ = await environment.authorization.read(.processStart)
@@ -102,6 +105,20 @@ package actor ProcessRuntime {
             }
             group.cancelAll()
         }
+    }
+
+    /// The app's creation recovery at launch (EI 1.9): local only, no request; a row whose store cannot be read stays for
+    /// the next launch, and a creation this process started before its runtime (a sign-in through a held runtime) is
+    /// skipped. The agent never creates accounts and never runs it.
+    private func recoverCreations() async {
+        guard case .app = environment.role.behaviour else {
+            return
+        }
+        let resolutions = await environment.creationRecovery.recoverInterrupted()
+        if !resolutions.isEmpty {
+            Log.ownership.notice("creation recovery resolved \(resolutions.count, privacy: .public) interrupted creations")
+        }
+        await environment.creationRecoveries.recovered(resolutions)
     }
 
     /// The UI role became active (PN 1.8.1, 1.8.3): the permission is read for the activation, which asks for it while
