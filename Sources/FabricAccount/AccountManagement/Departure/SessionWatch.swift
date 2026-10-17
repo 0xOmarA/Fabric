@@ -5,7 +5,9 @@ internal import os
 /// Tells `AccountDeparture` whether this device's session still exists, and wakes it when the session ends (EI 1.34
 /// "Account departure"): once a session-ending operation's request is out, the token it carried dies with its success,
 /// so the engine may never record that success (the owner yields, or the coordinator retires the store first), and the
-/// registry's stage is then the only evidence that the server ended the session.
+/// registry's stage is then the only evidence that the server ended the session. The stage does not say who ended it:
+/// another device or an administrator removing this one looks the same, so the departure counts it only when the
+/// runner reports that a request that can take effect may have left.
 package protocol SessionWatch: Sendable {
     /// Where `account`'s session stands now.
     func session(of account: AccountKey) async -> DeviceSessionStanding
@@ -35,7 +37,8 @@ package enum DeviceSessionEnd: Sendable, Equatable {
     case notSignedIn(AccountStage)
 
     /// Whether this end is the one a session-ending operation produces on this Mac: the server destroyed the device,
-    /// or the account is already in the logout journal the departure enters.
+    /// or the account is already in the logout journal the departure enters. Either may have another cause, so it is
+    /// the departure only after a request that can take effect may have left.
     var isDeparture: Bool {
         switch self {
         case .retired(.deviceRevoked), .loggingOut: true
