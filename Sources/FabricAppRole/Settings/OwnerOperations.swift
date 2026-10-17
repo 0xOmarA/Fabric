@@ -16,7 +16,9 @@ internal import os
 ///
 /// The intent row exists from the insert's commit on, so a row that is gone afterwards means the intent succeeded (a
 /// succeeded row is deleted in its recording transaction); no timer is involved, every answer comes with the commit that
-/// made it.
+/// made it. An account operation that failed for good is removed once its reason was read, so it never stays the failed
+/// head of `.serial(.accountSecurity)` in front of the user's next operation (C54); `follow` alone, which identity
+/// operations use, keeps a failed intent, whose retry resumes its journal (EI 1.28).
 ///
 /// ```swift
 /// let end = await OwnerOperations(owner: surface.owner, readers: surface.readers, feed: surface.feed, context: uia)
@@ -58,7 +60,7 @@ nonisolated package struct OwnerOperations: AccountOperationRunner {
             return Self.end(of: error)
         }
         let control = IntentControl(kinds: runtime.kinds)
-        return await follow(id, responder: responder) { snapshot throws(StoreFailure) -> UIAChallenge? in
+        let end = await follow(id, responder: responder) { snapshot throws(StoreFailure) -> UIAChallenge? in
             guard case .found(let payload) = try IntentRecords.payload(of: id, as: AccountOperationKind<Operation>.self, in: snapshot),
                 case .awaitingUser(let challenge) = payload.authentication
             else {
@@ -82,6 +84,24 @@ nonisolated package struct OwnerOperations: AccountOperationRunner {
                     }
                 }
             }
+        }
+        if case .ended(.failed) = end {
+            await discard(id, control: control)
+        }
+        return end
+    }
+
+    /// Removes the failed intent `id` once its failure was read for the user (EI 1.34, C54): the settings show the
+    /// reason and offer no Retry (another attempt is a new operation with what the user enters then), so a failed head
+    /// left in `.serial(.accountSecurity)` would hold every later account and identity operation behind it. A removal
+    /// that cannot be written now is logged; the failed head then waits for the next cancel as any failed head does.
+    private func discard(_ id: IntentID, control: IntentControl) async {
+        do throws(OwnerWriteFailure) {
+            try await owner.write { txn throws(StoreFailure) in
+                _ = try control.cancel(id, in: &txn)
+            }
+        } catch {
+            Log.ui.error("a failed account operation could not be removed: \(String(describing: error), privacy: .public)")
         }
     }
 

@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Synchronization
 import Testing
@@ -23,7 +24,7 @@ struct AccountDepartureTests {
         let runner = ScriptedRunner(end: .ended(.succeeded))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
         let consent = DestructiveConsent(confirming: .account(account))
-        let departure = AccountDeparture(account: account, runner: runner, journal: journal)
+        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession())
 
         // Act
         let outcome = await departure.depart(DeactivateAccountOperation(erasure: .eraseContent), consent: consent, responder: CancellingResponder())
@@ -48,7 +49,7 @@ struct AccountDepartureTests {
         // Act
         var outcomes: [DepartureOutcome] = []
         for end in ends {
-            let departure = AccountDeparture(account: account, runner: ScriptedRunner(end: end), journal: journal)
+            let departure = AccountDeparture(account: account, runner: ScriptedRunner(end: end), journal: journal, session: StandingSession())
             outcomes.append(await departure.depart(LogoutAllOperation(), consent: consent, responder: CancellingResponder()))
         }
 
@@ -65,7 +66,7 @@ struct AccountDepartureTests {
         let other = try AccountKey("ffffffffffffffffffffffffffffffff")
         let runner = ScriptedRunner(end: .ended(.succeeded))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
-        let departure = AccountDeparture(account: account, runner: runner, journal: journal)
+        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession())
 
         // Act
         let wrongAccount = await departure.depart(
@@ -87,7 +88,7 @@ struct AccountDepartureTests {
         // Arrange
         let account = try Self.account
         let journal = RecordingJournal(failure: .notSignedIn(.unknown(UnrecognizedStage(code: 99, detail: nil))))
-        let departure = AccountDeparture(account: account, runner: ScriptedRunner(end: .ended(.succeeded)), journal: journal)
+        let departure = AccountDeparture(account: account, runner: ScriptedRunner(end: .ended(.succeeded)), journal: journal, session: StandingSession())
 
         // Act
         let outcome = await departure.depart(
@@ -96,6 +97,261 @@ struct AccountDepartureTests {
         // Assert
         #expect(outcome == .journalNotEntered(.notSignedIn(.unknown(UnrecognizedStage(code: 99, detail: nil)))))
         #expect(journal.entries.count == 1)
+    }
+}
+
+
+/// The hand-off race of EI 1.34 "Account departure": the server's 2xx kills the token, so the engine may never record
+/// the success (the owner yields, or the coordinator retires the store on the dead token first). The departure watches
+/// the real registry through `RegistrySessionWatch`, woken by the registry's own `accountsChanged`, and enters the real
+/// journal when the server destroyed the device while the operation ran.
+@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+struct AccountDepartureRaceTests {
+    /// The runner is still waiting on an intent whose success was never recorded when the coordinator retires the store
+    /// on the dead token: the departure enters the journal with the consent, and the stranded runner is cancelled.
+    @Test func storeRetiredBeforeTheSuccessIsRecordedEntersTheJournal() async throws {
+        // Arrange
+        let scene = try await DepartureScene.make()
+        let runner = StrandedRunner()
+        let departure = scene.departure(runner: runner)
+
+        // Act
+        async let outcome = departure.depart(LogoutAllOperation(), consent: scene.fixture.consent, responder: CancellingResponder())
+        await runner.started()
+        _ = try await AccountRetirement(registry: scene.registry).retire(scene.fixture.account, reason: .deviceRevoked(.hardLogout))
+        let ended = await outcome
+        let stage = try await scene.stage()
+
+        // Assert
+        #expect(ended == .journalEntered(.loggingOut(.stoppingOwners)))
+        #expect(stage == .loggingOut(.stoppingOwners))
+        #expect(runner.wasCancelled)
+    }
+
+    /// After a handover the next owner resends the request with the dead token: the coordinator records the server's
+    /// revocation and the intent parks `signedOut`. That end, with the registry showing the device destroyed, is the
+    /// departure having happened.
+    @Test func resendParkedSignedOutAfterTheServerRevokedTheDeviceEntersTheJournal() async throws {
+        // Arrange
+        let scene = try await DepartureScene.make()
+        let registry = scene.registry
+        let account = scene.fixture.account
+        let runner = ActingRunner(end: .ended(.parked(.signedOut))) {
+            _ = try? await AccountRetirement(registry: registry).retire(account, reason: .deviceRevoked(.hardLogout))
+        }
+        let departure = scene.departure(runner: runner)
+
+        // Act
+        let outcome = await departure.depart(
+            DeactivateAccountOperation(erasure: .keepContent), consent: scene.fixture.consent, responder: CancellingResponder())
+        let stage = try await scene.stage()
+
+        // Assert
+        #expect(outcome == .journalEntered(.loggingOut(.stoppingOwners)))
+        #expect(stage == .loggingOut(.stoppingOwners))
+    }
+
+    /// A soft logout while the operation runs keeps the device on the server: the intent's `signedOut` park is not a
+    /// departure, and the journal is not entered.
+    @Test func softLogoutWhileTheOperationRunsLeavesTheAccount() async throws {
+        // Arrange
+        let scene = try await DepartureScene.make()
+        let registry = scene.registry
+        let account = scene.fixture.account
+        let runner = ActingRunner(end: .ended(.parked(.signedOut))) {
+            guard case .found(let row) = try? await registry.account(account) else {
+                return
+            }
+            _ = try? await registry.transition(account, from: row.sequence, to: .softLoggedOut(.serverRequested))
+        }
+        let departure = scene.departure(runner: runner)
+
+        // Act
+        let outcome = await departure.depart(LogoutAllOperation(), consent: scene.fixture.consent, responder: CancellingResponder())
+        let stage = try await scene.stage()
+
+        // Assert
+        #expect(outcome == .stayed(.ended(.parked(.signedOut))))
+        #expect(stage == .softLoggedOut(.serverRequested))
+    }
+
+    /// A retirement for another reason than the server's (the custody check found a copied store) while the operation
+    /// runs ends the wait without entering the journal: the retired-session sheet takes over.
+    @Test func retirementForAnotherReasonWhileTheOperationRunsLeavesTheAccount() async throws {
+        // Arrange
+        let scene = try await DepartureScene.make()
+        let runner = StrandedRunner()
+        let departure = scene.departure(runner: runner)
+
+        // Act
+        async let outcome = departure.depart(LogoutAllOperation(), consent: scene.fixture.consent, responder: CancellingResponder())
+        await runner.started()
+        _ = try await AccountRetirement(registry: scene.registry).retire(scene.fixture.account, reason: .copiedFromAnotherMac)
+        let ended = await outcome
+        let stage = try await scene.stage()
+
+        // Assert
+        #expect(ended == .stayed(.notOwned))
+        #expect(stage == .retired(.copiedFromAnotherMac))
+        #expect(runner.wasCancelled)
+    }
+
+    /// A departure asked for an account whose device the server already destroyed sends nothing: no operation runs, and
+    /// the refusal names how the session ended.
+    @Test func departureAfterTheSessionEndedSendsNothing() async throws {
+        // Arrange
+        let scene = try await DepartureScene.make()
+        _ = try await AccountRetirement(registry: scene.registry).retire(scene.fixture.account, reason: .deviceRevoked(.hardLogout))
+        let runner = ScriptedRunner(end: .ended(.succeeded))
+        let departure = scene.departure(runner: runner)
+
+        // Act
+        let outcome = await departure.depart(LogoutAllOperation(), consent: scene.fixture.consent, responder: CancellingResponder())
+        let stage = try await scene.stage()
+
+        // Assert
+        #expect(outcome == .refused(.sessionAlreadyEnded(.retired(.deviceRevoked(.hardLogout)))))
+        #expect(runner.ran.isEmpty)
+        #expect(stage == .retired(.deviceRevoked(.hardLogout)))
+    }
+}
+
+/// A journal fixture whose registry posts its transitions to this process's subscribers, as the production loopback
+/// does, with the departure's session watch and journal over that registry.
+struct DepartureScene {
+    /// The bound store, the keychain and the journal's doubles.
+    let fixture: JournalFixture
+    /// The registry, opened as the app over the loopback signals.
+    let registry: AccountRegistry
+    /// The loopback signals.
+    let signals: LoopbackTestSignals
+
+    /// A scene with an `active` account.
+    static func make() async throws -> DepartureScene {
+        let fixture = try await JournalFixture.make()
+        let signals = LoopbackTestSignals()
+        let registry = try await AccountRegistry.open(fixture.custody.paths, writer: .app, profile: .host, signals: signals)
+        return DepartureScene(fixture: fixture, registry: registry, signals: signals)
+    }
+
+    /// The departure of the account through `runner`, with the production session watch and journal.
+    func departure(runner: any AccountOperationRunner) -> AccountDeparture {
+        AccountDeparture(
+            account: fixture.account, runner: runner, journal: fixture.journal(registry: registry, signals: signals),
+            session: RegistrySessionWatch(registry: registry, signals: signals))
+    }
+
+    /// The account's registry stage.
+    func stage() async throws -> AccountStage {
+        try await fixture.custody.registryRow(registry).stage
+    }
+}
+
+/// Process signals that deliver every post to this process's subscribers, as `LoopbackSignals` does in a process.
+final class LoopbackTestSignals: ProcessSignals {
+    /// The subscribers' continuations.
+    private let subscribers = Mutex<[AsyncStream<ProcessSignal>.Continuation]>([])
+
+    /// No subscribers yet.
+    init() {}
+
+    /// Delivers `signal` to every subscriber.
+    func post(_ signal: ProcessSignal) {
+        for subscriber in subscribers.withLock({ $0 }) {
+            subscriber.yield(signal)
+        }
+    }
+
+    /// Every later post.
+    func incoming() -> AsyncStream<ProcessSignal> {
+        let (stream, continuation) = AsyncStream.makeStream(of: ProcessSignal.self)
+        subscribers.withLock { $0.append(continuation) }
+        return stream
+    }
+}
+
+/// A runner whose intent's success is never recorded: it waits like a follower on a pending intent until its task is
+/// cancelled, then ends as `OwnerOperations.follow` does then.
+final class StrandedRunner: AccountOperationRunner {
+    /// Yields once when the operation started.
+    private let starts: AsyncStream<Void>
+    /// The continuation of `starts`.
+    private let start: AsyncStream<Void>.Continuation
+    /// Never yields; its iteration ends with the task's cancellation.
+    private let pending: AsyncStream<Void>
+    /// Kept so `pending` never finishes by itself.
+    private let held: AsyncStream<Void>.Continuation
+    /// Whether the run ended by cancellation.
+    private let cancelled = Mutex(false)
+
+    /// A runner that has not started.
+    init() {
+        (starts, start) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        (pending, held) = AsyncStream.makeStream(of: Void.self)
+    }
+
+    /// Whether the run ended by its task's cancellation.
+    var wasCancelled: Bool {
+        cancelled.withLock { $0 }
+    }
+
+    /// Returns once the operation started.
+    func started() async {
+        for await _ in starts {
+            return
+        }
+    }
+
+    /// Starts, then waits until cancelled.
+    func run<Operation: AccountOperation>(_ operation: Operation, responder: any UIAResponder) async -> OwnerOperationEnd {
+        start.yield()
+        for await _ in pending {}
+        cancelled.withLock { $0 = Task.isCancelled }
+        return .ended(.cancelled)
+    }
+}
+
+/// A runner that does `act` (what the coordinator does while the intent's request is out) and then ends as scripted.
+struct ActingRunner: AccountOperationRunner {
+    /// The end.
+    let end: OwnerOperationEnd
+    /// What happens while the request is out.
+    let act: @Sendable () async -> Void
+
+    /// A runner doing `act`, then ending with `end`.
+    init(end: OwnerOperationEnd, act: @escaping @Sendable () async -> Void) {
+        self.end = end
+        self.act = act
+    }
+
+    /// Acts, then ends.
+    func run<Operation: AccountOperation>(_ operation: Operation, responder: any UIAResponder) async -> OwnerOperationEnd {
+        await act()
+        return end
+    }
+}
+
+/// A session that exists for the whole run and never ends.
+final class StandingSession: SessionWatch {
+    /// Never yields; its iteration ends with the task's cancellation.
+    private let never: AsyncStream<Void>
+    /// Kept so `never` never finishes by itself.
+    private let held: AsyncStream<Void>.Continuation
+
+    /// A session that exists.
+    init() {
+        (never, held) = AsyncStream.makeStream(of: Void.self)
+    }
+
+    /// It exists.
+    func session(of account: AccountKey) async -> DeviceSessionStanding {
+        .exists
+    }
+
+    /// Waits until cancelled.
+    func sessionEnd(of account: AccountKey) async -> DeviceSessionEnd? {
+        for await _ in never {}
+        return nil
     }
 }
 

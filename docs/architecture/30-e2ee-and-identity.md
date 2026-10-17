@@ -2998,13 +2998,42 @@ through `AccountDeparture` (FabricAccount): the confirmation dialog builds one
 `DestructiveConsent` for the account, the departure refuses a consent for any
 other subject before anything is sent, runs the operation as its intent in
 the owner (FabricAppRole's `OwnerOperations` is the `AccountOperationRunner`,
-UIA through the sheet), and only when the intent succeeded enters the logout
-journal (1.11) with that consent. A failed, cancelled or otherwise parked
-operation changes nothing local. After the success the token is dead, so the
-coordinator may already have retired the store; the journal accepts a retired
-account and its server logout finds the token ended (a 401 completes the
-step). `administrative_contact.yaml`'s binding and unbinding are
-`account.administrativeContact` actions too (`bind`, `unbind`).
+UIA through the sheet), and when the intent succeeded enters the logout
+journal (1.11) with that consent. The success itself may never be recorded:
+the server's 2xx kills the token the request carried, so an owner that yields,
+or a store the coordinator retires on the dead token, between the response and
+the recording transaction leaves the intent pending, and the next owner's
+resend finds the token dead and parks it `signedOut`. So the departure also
+watches the registry while the operation runs (`SessionWatch`; production
+`RegistrySessionWatch`, the registry read again at every `accountsChanged`;
+CR-W5-10): the server destroying this device (`retired(.deviceRevoked)`) or
+the account entering the journal while the operation runs, whether the runner
+still waits or ended without a recorded success, counts as the departure
+having happened, and the journal is entered with the same consent. From the
+intent's commit on its request may leave from either process and its answer
+may be lost, so a request that took effect cannot be told from one that did
+not; this Mac's session is gone either way, which is what the consent was
+for. A retirement for another reason or a removal while it runs ends the
+departure with nothing entered (`stayed(.notOwned)`; the retired-session
+sheet takes over), and a departure asked for an account whose session already
+ended sends nothing (`refused(.sessionAlreadyEnded)`). A failed, cancelled or
+otherwise parked operation while the session exists changes nothing local.
+The journal accepts a retired account and its server logout finds the token
+ended (a 401 completes the step). `administrative_contact.yaml`'s binding and
+unbinding are `account.administrativeContact` actions too (`bind`, `unbind`).
+
+Failed account operations (C54, CR-W5-10). The settings that start an
+`account.*` operation show its failure's reason and offer no Retry: another
+attempt is a new operation with what the user enters then. So
+`OwnerOperations.run` removes an account operation's intent once it read its
+failure (`IntentControl.cancel` of the failed row, in the owner) and a failed
+account operation never stays the failed head of `.serial(.accountSecurity)`
+in front of the user's next account or identity operation. Identity
+operations keep their failed intents (1.28: the user's retry resumes the
+journal); `OwnerOperations.follow`, which `SecurityGateway` uses for them,
+removes nothing. Known limit: an account operation that fails while no
+window follows it (the app quit after submitting it) stays a failed head
+until it is cancelled.
 
 Reads and token requests (no intents, CR-W5-7): `AccountReads` reads one
 device (`GET /devices/{deviceId}`), the account's contacts
