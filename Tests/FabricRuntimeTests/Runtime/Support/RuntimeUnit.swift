@@ -40,12 +40,13 @@ final class RuntimeUnit: Sendable {
     let environment: RuntimeEnvironment
 
     /// A unit for a process of `role`, whose environment presents through `presenting`, whose runtime measures awake
-    /// time on `suspending`, holds `activity` around its batches and passes, tells `safetyPasses` of each safety pass and
-    /// registers `migrations`.
+    /// time on `suspending` and backoff on `continuous`, holds `activity` around its batches and passes, tells
+    /// `safetyPasses` of each safety pass, registers `migrations` and reads its account set as `accountSet` says.
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, suspending: any Clock<Duration> = SuspendingClock(),
-        activity: any ActivityAssertions = NoActivityAssertions(), safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(),
-        migrations: DataMigrationSet = .current
+        continuous: any Clock<Duration> = ContinuousClock(), activity: any ActivityAssertions = NoActivityAssertions(),
+        safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
+        accountSet: UnitAccountSet = .registry
     ) async throws -> RuntimeUnit {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "runtime"))
         let keychain = GatedKeychain()
@@ -62,7 +63,12 @@ final class RuntimeUnit: Sendable {
             case .given(let given): given
             }
         let board = HealthBoard()
-        let time = TimeSource(continuous: ContinuousClock(), suspending: suspending)
+        let time = TimeSource(continuous: continuous, suspending: suspending)
+        let reading: AccountSetReading =
+            switch accountSet {
+            case .registry: .fromRegistry
+            case .faulted(let faults): .through(faults.source(over: registry))
+            }
         let attention = AttentionSource(idle: RecentInput(), time: time)
         let environment = RuntimeEnvironment(
             role: role, paths: paths, network: RuntimeNetwork(sender: server, transfers: server, bytes: server, control: server),
@@ -73,7 +79,8 @@ final class RuntimeUnit: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
-            deliveredList: .shared, probe: NoHolderProbe(), activity: activity, safetyPasses: safetyPasses, migrations: migrations)
+            deliveredList: .shared, probe: NoHolderProbe(), activity: activity, safetyPasses: safetyPasses, migrations: migrations,
+            accountSet: reading)
         return RuntimeUnit(
             paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
             logouts: try await PendingServerLogouts.open(paths, profile: .host), platform: platform, server: server, presenter: presenter,
@@ -255,6 +262,14 @@ enum UnitPresenter: Sendable {
     case counting
     /// This one; the unit's `CountingPresenter` then sees nothing.
     case given(any NotificationPresenter)
+}
+
+/// Where a unit's process runtime reads its account set.
+enum UnitAccountSet: Sendable {
+    /// The unit's registry, as every composition root reads it.
+    case registry
+    /// The registry behind these faults.
+    case faulted(AccountSetFaults)
 }
 
 /// Why a unit could not be set up.
