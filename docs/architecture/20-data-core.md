@@ -101,7 +101,7 @@ means `.tools/src/tuwunel` at v1.9.3.
 | D21 | tuwunel serialises the `/sync` body in ruma's field order: `next_batch`, `rooms`, `presence`, `account_data`, `to_device`, `device_lists`, key counts; the room section precedes every head section. | round-two attack R3, ruma `sync_events/v3.rs` | The stream reader indexes the body before applying, so head sections apply first whatever the byte order (6.4, backbone 2.1). |
 | D22 | A room joined inside the sync window is not `incremental` for tuwunel (`calculate_state_changes`): its state is the complete state, and with lazy loading off every member event is kept. An incremental response with lazy loading off carries only `state_added(since, horizon)`: member events of timeline senders whose membership did not change are never sent. | round-two attack R4, `.tools/src/tuwunel/src/api/client/sync/v3.rs` 1262-1300, 2207-2340 | A join can deliver tens of thousands of member events in one room delta (bounded state parts, 6.4); senders of never-complete rooms are resolved on demand (9.3). |
 | D23 | On a contentless `detail=none` FTS5 table, `bm25()` returns 0.0 for every row; a room-scoped query driven by account-wide candidates in `rowid DESC` order probes `search_doc` once per candidate (240,000 probes, 67 ms warm at 400,000 rows), while the same query account-wide with `LIMIT 30` takes 0.2 ms. | round-two attack R1, R2, `.tools/experiments/attack-perf-r2/scoped.py` | Search has no relevance order; the room is a blind token inside the FTS5 match, and the FTS5 rowid is a time-ordered document key (14.3, 14.5). |
-| D24 | Spec deduction (`sync.yaml` `state`, `state_after`): state in a sync response is "updates between `since` and the timeline", or all state when `since` is absent or `full_state` is set. A state block that contains the room's `m.room.create` event is therefore complete: either the server sent full state, or the room was created after `since`, in which case every state event of the room happened after `since` and is in the block. | spec source | A join whose state block carries `m.room.create` needs no `GET /state` refresh (9.1). |
+| D24 | Spec deduction (`sync.yaml` `state`, `state_after`): state in a sync response is "updates between `since` and the timeline", or all state when `since` is absent or `full_state` is set. A state block that contains the room's `m.room.create` event is therefore complete: either the server sent full state, or the room was created after `since`, in which case every state event of the room happened after `since` and is in the block. With legacy `state` (no `state_after`, 6.10) the room's state events up to the timeline are in the block and those of the timeline follow it, so a create event in the timeline makes the block plus the replayed timeline complete in the same way (W13.1's `spec-minimum` sweep, BB CR-W13-3). | spec source | A join whose state block, or whose legacy block's timeline, carries `m.room.create` needs no `GET /state` refresh (9.1). |
 
 ---
 
@@ -1701,7 +1701,7 @@ resumes safely. A repair that ends `failed` stays visible with the room's
 
 | Behaviour Fabric must survive (tuwunel and the spec-minimum proxy profile exercise it) | Handling |
 |--------------------------------------------------------------------------------------------|----------|
-| Lazy loading on incremental syncs, own member event absent, leave echoes never sent (rooms M14) | Member coverage tracking (6.7); own membership machine (9.1); fetch own member via `GET /state/m.room.member/{self}` when needed. |
+| Lazy loading on incremental syncs, own member event absent, leave echoes never sent (rooms M14) | Member coverage tracking (6.7); own membership machine (9.1); fetch own member via `GET /state/m.room.member/{self}` when needed. A complete member list whose joined or invited members fall short of the `m.joined_member_count` or `m.invited_member_count` the same batch reports becomes `partial(partialData)`, so an encrypted send fetches the members first instead of leaving a member out; the server sends a count only when it changed, so a list a fetch completed is not marked again until the next change (W13.1's `lazy-everywhere` sweep, BB CR-W13-3). |
 | `end` omitted at room start in `/messages` (C46) | Pagination termination rules (7.4). |
 | `device_one_time_keys_count` omitted when zero | EI (`Knowledge<...>`). |
 | Empty arrays omitted, `null` for optional lists | Response models follow OpenAPI optionality; absent collections decode empty only where the spec gives no other meaning (backbone 8.2). |
@@ -1715,8 +1715,10 @@ resumes safely. A repair that ends `failed` stays visible with the room's
 
 Proxy profiles (`FabricTestHarness.ProxyProfile`) run the integration suite:
 `spec-minimum` (strip optional fields, omit empty arrays, omit `end` at room
-start, omit OTK counts, remove `state_after` support by dropping
-`use_state_after` from requests), `lazy-everywhere` (strip member events not
+start, omit zero OTK counts, remove `state_after` support by dropping
+`use_state_after` from requests; the entries of maps such as `failures` and a
+non-zero OTK count or the unused fallback key types, which the spec requires,
+stay, BB CR-W13-3), `lazy-everywhere` (strip member events not
 required by spec from every response, including encrypted rooms), and
 `hostile` (duplicates, cross-section rooms, future timestamps, malformed
 items).
@@ -1854,6 +1856,22 @@ Algorithm for batch B (oldest first) at a site:
    For the live end the site is after the last item; for a gap it is the
    gap's newer side (dir=b) or older side (dir=f); for an island a new island
    sequence. Server order inside B is preserved for every inserted event.
+   At the live end a repeated event anchors nothing before it: an event that
+   was in `main` before the merge, follows an unknown run in B, and already has
+   an event or a boundary right before it in `main` leaves no room for the run
+   (the stream delivered it earlier, so the server repeats it out of order, as
+   the `hostile` profile does). It keeps its slot. When the item right before
+   it in `main` is the run's older known neighbour in B, it counts in B as
+   standing before the run, so the run goes right after it; otherwise it is
+   left out of B for steps 2 to 4 and the run goes after its older known
+   neighbour or at the site (a repeat alone never makes a limited batch
+   overlap `main`, so the batch still records its gap). Placed before it, events delivered now would sit
+   below the room's newest event, its notification horizon and its preview,
+   and away from the live end for good; placed after the neighbour that `main`
+   already follows with it (a bootstrap chunk of the room's latest events
+   that repeats the newest stored event at its end), the same. A gap (or
+   nothing) right before the known event keeps the rule above: the run fills
+   that gap (BB CR-W13-3).
 3. **Merge sequences.** If B's known events lie in more than one sequence
    (for example `main` and an island), the island's items are re-keyed into
    `main` around the known anchor (O(island)), the island's facing gap is
@@ -2346,7 +2364,7 @@ package enum OwnMembership: Int64, PersistedCode {
 
 | Input | Transition |
 |-------|------------|
-| Own `m.room.member` in `state_after`, legacy state or replayed timeline | To the event's membership. A section without an own member event keeps the current value unless the section contradicts it, which raises `ownMembershipMismatch` and a targeted `GET /rooms/{roomId}/state/m.room.member/{self}` (an intent read) before changing anything (C49, M3). |
+| Own `m.room.member` in `state_after`, legacy state or replayed timeline | To the event's membership. A section without an own member event keeps the current value unless the section contradicts it, which raises `ownMembershipMismatch` and a targeted `GET /rooms/{roomId}/state/m.room.member/{self}` (the intent read `sync.verifyOwnMembership`) before changing anything (C49, M3). The read's membership is applied as definitive (the row below), and only while the room still holds the membership the mismatch saw, so an own member event the stream delivered meanwhile is never overwritten by an older read; a 404 or 403 reads as `left` (BB CR-W13-3). |
 | Section `invite`/`knock` (stripped) | `invited`/`knocked`; `room_invite` replaced; dismissal kept only if the digest matches. |
 | Intent outcome (join, leave, reject, knock) recorded definitively | The matching value, applied locally at once (Law 16: "applies its own membership changes locally"), with the same epoch increments and, for a join, the same live-end seal as a synced transition (below); sync later confirms. |
 | Skeleton without the room (6.8) | `left` after `GET /joined_rooms` confirms. |
@@ -2452,7 +2470,7 @@ is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 |---------|------|
 | Parsing `m.direct` | Per entry into `direct_entry`, keeping invalid keys and values verbatim (C22, M5). |
 | Directness | A room is direct when a valid entry lists it, or when the user's own invite carried `is_direct: true` and no `m.direct` entry for it exists yet. Accepting such an invite keeps it direct: the transition into `joined` (the join intent's recording, or the stream's join when it comes first or another client accepted) queues `sharedDocumentEdit(m.direct, add(inviter, room))`, read before the join deletes the invite (`AcceptedDirectInvites`, CR-W7-13; spec "Direct Messaging": the invitee's client records the room too). A guest may not write `m.direct`, so it records a held acceptance (`direct_held`) instead, which counts as an entry until the upgrade publishes it (9.10). |
-| `openDM(user)` | One function: find a joined or invited room flagged direct whose other members (joined or invited) are exactly `user`, preferring the most recently active (`DirectRooms.existing(with:account:presence:in:)`: `.joinedOrInvited` opens a chat, `.joined` finds one to send into, CR-W7-9); else intent `sync.openDM`: `createRoom` with `is_direct: true`, `invite: [user]`, `preset: trusted_private_chat`, `initial_state: [m.room.encryption]` and the idempotency key (backbone 4.5), then a `sharedDocumentEdit(m.direct, add(user, room))` with a `mustAttemptFirst` dependency on the creation. Neither creation applies the own join locally: the settle step queues the `m.direct` edit and then waits as an observation until sync places the join, and the handle resolves only then (CR-W7-7). |
+| `openDM(user)` | One function: find a joined or invited room flagged direct whose other members (joined or invited) are exactly `user`, preferring the most recently active (`DirectRooms.existing(with:account:presence:in:)`: `.joinedOrInvited` opens a chat, `.joined` finds one to send into, CR-W7-9). A room whose member list is partial (6.7) and whose stored members name nobody besides `user` also qualifies when the server's summary names `user` as its one hero and counts two joined and invited members, since a lazy-loading server sends no member event of a user who sent nothing in the batch (BB CR-W13-3); else intent `sync.openDM`: `createRoom` with `is_direct: true`, `invite: [user]`, `preset: trusted_private_chat`, `initial_state: [m.room.encryption]` and the idempotency key (backbone 4.5), then a `sharedDocumentEdit(m.direct, add(user, room))` with a `mustAttemptFirst` dependency on the creation. Neither creation applies the own join locally: the settle step queues the `m.direct` edit and then waits as an observation until sync places the join, and the handle resolves only then (CR-W7-7). |
 | Drafts before the room exists | Kept in `ui.sqlite` keyed by `DraftTarget.user(UserId)` and moved to `.room(RoomId)` when the creation is observed (M6). |
 | First message | A send queued into the pending DM depends (`mustSucceedFirst`) on the creation intent and then waits for the prerequisites of 12.4 (own join observed, encryption observed, invitee member and device list known), so it is never encrypted for only the sender (C35, C50). |
 | Verification request | EI's in-room request to a user (EI 1.24) goes to the chat `openDM`'s lookup finds among the chats the user has joined (`presence: .joined`: a chat the user is only invited to, say one the peer invited them back to after they left, would hold the send at its own-join prerequisite forever); with none, `VerificationRoomSends` creates a `sync.openDM` intent whose purpose `verificationRequest(to:content:)` carries the request content, and its settle step, once the room exists, queues the `m.direct` edit and the request's send on the room's verification lane. The send waits for the prerequisites of 12.4 like any first message, so the request goes only into a chat confirmed in room state (element-web#23819). A creation for a verification that fails for good is EI's internal work with no echo or form, so `OpenDMKind.failing` hands it to EI (`recordUnsentInRoomRequest(to:chat:reason:)`, `.notCreated` before the room exists) and the user who asked sees a failed flow instead of waiting (CR-W7-10). |
@@ -2749,6 +2767,7 @@ receipt targeting:
 | State events, `m.room.member` | no |
 | Unknown types | no |
 | `m.server_notice` messages in a room without the `m.server_notice` tag (9.9) | no |
+| Malformed events kept inert (6.4 "Item isolation", `event.decode = malformed`: content that breaks its type's grammar, or an event over the size cap) | no (BB CR-W13-3) |
 
 The last row is `ServerNoticeRoom`, the predicate of 9.9, which the timeline
 and thread surfaces, the room-list preview (10.3, as a latest-event rule of its
@@ -2910,6 +2929,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | repair room | `sync.repairRoom` (6.9) | `.independent` | `maintenance` | local |
 | (internal) refresh state after rejoin or unignore | `sync.refreshRoomState` (9.1) | `.independent` | `maintenance` | local (snapshot apply) |
 | (internal) resolve unknown senders of a partially loaded room | `sync.resolveSenders` (9.3) | `.independent` | `userVisible` | local (state apply with the stream-wins rule) |
+| (internal) verify the own membership after a mismatch | `sync.verifyOwnMembership` (9.1; idempotency key `ownMembership:<room>`) | `.independent` | `mustSucceed` | local (the definitive own membership, while the stored one is still the one the mismatch saw) |
 | (internal) carry settings to an upgraded room | `sync.migrateRoomSettings` (9.8) | `.independent` | `userVisible` | creates shared-document edits (13); a guest's copies its held direct flags instead (9.10) |
 | (internal) notification gap fill | `sync.notificationGapFill` (7.4) | `.independent` | `mustSucceed` | local |
 | report, alias, directory visibility, upgrade room | `sync.roomAdmin` | `.independent` | `userVisible` | `response` |
@@ -3398,9 +3418,22 @@ alone exceed the budget) records the size it reached as `CompactionRecord.budget
 breakdown; the budget trigger fires again only after the store has grown 5%
 past that size (or after 20,000 commits), so it never re-runs without being
 able to make progress (attack R2-PERFORMANCE-07). The budget test
-`simulatedYearStaysUnderBudget` runs a simulated year at round one's R1-P13
+`simulatedYearStaysUnderTheStoreLimit` runs a simulated year at round one's R1-P13
 volume (50,000 encrypted events a day, eviction on) and asserts the store
-stays under 4 GB with the residue classes above included. Storage use per class is
+stays under 4 GB with the residue classes above included. As built (W13.1, BB
+CR-W13-3) the year runs at the store level through the production writers
+(sync batches merged at the live end with their page boundaries, Megolm
+sessions rotating every 100 messages delivered and every event decrypted by
+EI's ingest, the account's read receipt at the newest event) with the jobs an
+owner drains after its commits (`compaction` over its real participants and
+PN's `notify.prune`), a drain after every room-day, and the live bytes read
+after every drain. Events, sessions and the budget shrink together, so the
+residue per event does not depend on the scale: the `unit` suite runs one
+thousandth of the volume (one room of 50 events a day, a 4 MB budget, the
+newest 5 events kept), the `long` suite one hundredth, and the full volume
+runs from a release build when `FABRIC_SIMULATED_YEAR=full` asks for it,
+because it takes hours. The test's name avoids the word "Budget", which
+selects the wall-clock suites (PLAN section 0). Storage use per class is
 shown in settings. Pages are tracked for eviction by recording, for each
 back-pagination page, its `end` token on the page's oldest item
 (`timeline_page_boundary(sequence_id, order_key, token)`), so an evicted range
@@ -3552,7 +3585,7 @@ mechanism is backbone-wide and DC's part is named.
 | Sync: yield during a response | 6.3 step 5, backbone 3.3. | `yieldMidResponseFinishesFinalSegmentWithoutReRequest` [T P: a yield between segments of a flowing catch-up; the proxy sees that `since` requested once], `yieldBeforeFirstByteCancelsAtOnce` [T P] (attack R3-PERFORMANCE-04), BB-A33 |
 | Sync: oversized encrypted join | 6.4 step 5a, backbone 2.1. | `encryptedJoinOf40000TracksMembersPartByPart` [T N P: every part under 50 ms and 8 MB, at most 2,000 members tracked per transaction, each joined member tracked once; a variant with 64 KB member events splits parts at 2 MiB] (attack R3-PERFORMANCE-06) |
 | Sending: locked keychain | 12.2, 12.4, backbone 4.4. | `encryptedSendTypedWhileKeychainLockedStaysEditable` [T N: the custody mirror held unavailable; the send shows `waiting(.custodyMirrorWritable)`, an edit rewrites it in place and a cancel deletes it with no redaction; after unlock the remaining send goes out once and nothing was parked] (attack R3-INTEGRITY-11) |
-| Storage: unbounded growth | 16. | `simulatedYearStaysUnderBudget` (bench, 50,000 encrypted events a day for a simulated year with eviction on, residue included), `overBudgetCompactionDoesNotRetrigger` |
+| Storage: unbounded growth | 16. | `simulatedYearStaysUnderTheStoreLimit` (scaled store-level year, 50,000 encrypted events a day for a simulated year with eviction on, residue included), `overLimitCompactionDoesNotRetrigger` |
 | Storage: torn crash-safe files | backbone 2.4, 5.2. | BB-A29, `durabilityPragmasMatchFileKind` (`checkpoint_fullfsync=1` on every file) |
 | Storage: orphaned spill files | backbone 2.1; 16. | `spillDirectoryHoldsOneFilePerReaderAcrossFiftyEngineCrashes` [T P, single process: a crash point throws during parsing 50 times, the engine is rebuilt over a fresh lease from `LeaseAcquirer`; at most `sync.json` exists, and it is gone after each acquisition], `crashLoopOnLargeCatchUpKeepsOneSpillFile` [T P, system: the host process is killed during parsing 50 times], `succeededRepairLeavesNoSpillFile` [T] |
 | Storage: scratch read across owners | 6.9 `snapshotMissing`, backbone 2.1. | `repairResumesAfterHandoverBetweenStateChunks` [T: a 20,000-member state snapshot, a kill and a handover after chunk 4 of 10; the new owner refetches, completes, deletes keys absent from the new snapshot and leaves the room healthy], `bootstrapChunkInterruptedByAcquisitionReRunsFromPending` [T] (attacks R3-INTEGRITY-06, R3-PERFORMANCE-03, R3-PERFORMANCE-07) |

@@ -31,19 +31,22 @@ final class SystemScenario: Sendable {
     let center: URL
     /// Where host logs and host temporary folders go.
     let folder: URL
+    /// Which `FabricHost` executable the hosts run.
+    let binary: HostBinary
     /// The hosts started so far.
     private let hosts = Mutex<[SystemHost]>([])
     /// The peers started so far.
     private let peers = Mutex<[NioPeer]>([])
 
-    /// Runs `body` against a fresh server, proxy and root, and tears everything down. A timed test without
-    /// `reservedServerSlots` fails at once (`ServerSlotFailure`) instead of waiting for a server slot inside its
-    /// limit.
+    /// Runs `body` against a fresh server of `variant`, a proxy and a root, with hosts running `binary`, and tears
+    /// everything down. A timed test without `reservedServerSlots` fails at once (`ServerSlotFailure`) instead of
+    /// waiting for a server slot inside its limit.
     static func with<Result: Sendable>(
-        proxyClock: ProxyClock = .real, _ body: @Sendable (SystemScenario) async throws -> Result
+        proxyClock: ProxyClock = .real, variant: InstanceVariant = InstanceVariant(suite: "system"), binary: HostBinary = .built,
+        _ body: @Sendable (SystemScenario) async throws -> Result
     ) async throws -> Result {
         try ReservedServerSlots.requireReservationWhenTimed()
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "system"))
+        let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
         do {
             proxy = try await FaultProxy.start(upstream: instance.baseURL, clock: proxyClock)
@@ -53,7 +56,7 @@ final class SystemScenario: Sendable {
         }
         let outcome: Swift.Result<Result, any Error>
         do {
-            let scenario = try await SystemScenario(instance: instance, proxy: proxy)
+            let scenario = try await SystemScenario(instance: instance, proxy: proxy, binary: binary)
             do {
                 outcome = .success(try await body(scenario))
             } catch {
@@ -72,9 +75,10 @@ final class SystemScenario: Sendable {
     }
 
     /// A scenario over a started server and proxy, with a fresh root.
-    private init(instance: TuwunelInstance, proxy: FaultProxy) async throws {
+    private init(instance: TuwunelInstance, proxy: FaultProxy, binary: HostBinary) async throws {
         self.instance = instance
         self.proxy = proxy
+        self.binary = binary
         root = try TestScratch.newFolder(named: "root")
         center = root.appending(path: "notification-center.jsonl", directoryHint: .notDirectory)
         folder = try await HarnessPool.shared.allocateDirectory(suite: "fabric-host")
@@ -90,7 +94,7 @@ final class SystemScenario: Sendable {
         let index = hosts.withLock { $0.count }
         let host = try await SystemHost.launch(
             role: role, root: root, center: center, folder: folder, name: "fabric-host-\(index)-\(role.rawValue)", crashPoints: crashPoints,
-            arguments: arguments)
+            arguments: arguments, binary: binary)
         hosts.withLock { $0.append(host) }
         return host
     }
@@ -175,6 +179,22 @@ final class SystemScenario: Sendable {
         }
         for peer in peers.withLock({ $0 }) {
             await peer.stop()
+        }
+    }
+}
+
+/// Which `FabricHost` executable a scenario's hosts run.
+enum HostBinary: Sendable, Equatable {
+    /// The one the build made (`HostExecutable`).
+    case built
+    /// A copy at this path, such as one placed inside the audit bundle so its `OSLogPreferences` apply (BB-A17).
+    case at(URL)
+
+    /// The executable's location.
+    func url() throws -> URL {
+        switch self {
+        case .built: try HostExecutable.url()
+        case .at(let url): url
         }
     }
 }

@@ -33,7 +33,7 @@ struct ResumableWorkSystemTests {
             let path = SyntheticState.match(room)
             try await scenario.proxy.addRule(path, .replace(SyntheticState.response(real, members: 0..<20_000, room: room), forward: .never), times: 1)
             try await eventually("the room is caught up", timeout: .seconds(60)) {
-                try await app.probe("room", account: account.key, room: room).decode(Int64.self, at: "members") == Int64(realMembers)
+                await app.holdsJoin(of: room, account: account, members: Int64(realMembers))
             }
 
             // Act

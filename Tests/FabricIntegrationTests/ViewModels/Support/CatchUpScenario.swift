@@ -51,21 +51,31 @@ enum CatchUpScenario {
         let list = RoomListModel(
             account: device.account.key, reader: owner.readers, feed: owner.feed, scheduler: frames, freshness: FreshnessBoard(),
             locale: Locale(identifier: "en_US_POSIX"))
-        await frames.drive { list.content.items.count == RoomListModel.pageRows }
+        try await frames.drive("the list shows its first page", timeout: .seconds(120)) { list.content.items.count == RoomListModel.pageRows }
         while list.content.items.count < roomCount {
             let shown = list.content.items.count
             list.loadMore()
-            await frames.drive { list.content.items.count > shown }
+            try await frames.drive("the list shows more than \(shown) rooms", timeout: .seconds(60)) { list.content.items.count > shown }
         }
         try await eventually("the catch-up response is held", timeout: .seconds(60)) { try await scenario.proxy.pending().holds.contains("catch-up") }
         let commits = owner.feed.subscribeToEveryCommit()
         let before = list.statistics
         let monitor = MainActorMonitor()
         monitor.start()
+        defer { _ = monitor.stop() }
 
         _ = try await scenario.proxy.release(name: "catch-up")
-        let perFrame = await frames.drive(recording: { list.statistics.applications }) {
-            list.content.items.allSatisfy { item in expected[item.id].map { item.preview == .text(UserText($0)) } ?? false }
+        let shows = { (item: RoomListItem) in expected[item.id].map { item.preview == .text(UserText($0)) } ?? false }
+        let perFrame: [Int]
+        do {
+            perFrame = try await frames.drive("every room previews the message sent while offline", timeout: .seconds(300), recording: { list.statistics.applications }) {
+                list.content.items.allSatisfy(shows)
+            }
+        } catch {
+            let wrong = list.content.items.filter { !shows($0) }
+            throw HarnessFailure.timedOut(
+                what: "every room previews the message sent while offline: \(wrong.count) of \(list.content.items.count) rows differ, such as "
+                    + wrong.prefix(3).map { "\($0.id.rawValue) showing \(String(describing: $0.preview)) for \(expected[$0.id] ?? "no message")" }.joined(separator: "; "))
         }
         let longestStall = monitor.stop()
         let after = list.statistics
@@ -162,19 +172,33 @@ final class PacedFrames: FrameScheduling {
         pending.append(client)
     }
 
-    /// Runs frames on the display's cadence until `done` holds.
-    func drive(until done: () -> Bool) async {
-        _ = await drive(recording: { 0 }, until: done)
+    /// Runs frames on the display's cadence until `done` holds, failing with `HarnessFailure.timedOut` naming `what`
+    /// once `timeout` has passed or the task is cancelled.
+    func drive(_ what: String, timeout: Duration, until done: () -> Bool) async throws(HarnessFailure) {
+        _ = try await drive(what, timeout: timeout, recording: { 0 }, until: done)
     }
 
     /// Runs frames on the display's cadence until `done` holds; returns, for each frame run, how much `counter` grew.
-    func drive(recording counter: () -> Int, until done: () -> Bool) async -> [Int] {
+    ///
+    /// The loop runs on the main actor, so it ends at its deadline and at the first cancellation (a test's time limit
+    /// cancels the test): a loop that went on with every sleep failing at once would hold the main actor for the rest
+    /// of the process, and every test waiting for it, and every server slot those tests hold, would wait with it.
+    func drive(_ what: String, timeout: Duration, recording counter: () -> Int, until done: () -> Bool) async throws(HarnessFailure) -> [Int] {
         let clock = ContinuousClock()
+        let end = clock.now.advanced(by: timeout)
         var deadline = clock.now
         var growth: [Int] = []
         while !done() {
+            guard clock.now < end else {
+                throw .timedOut(what: what)
+            }
             deadline = deadline.advanced(by: Self.interval)
-            try? await clock.sleep(until: deadline)
+            do {
+                try await clock.sleep(until: deadline)
+            } catch {
+                /* sleep only throws CancellationError */
+                throw .timedOut(what: "\(what) (cancelled)")
+            }
             guard !pending.isEmpty else {
                 continue
             }

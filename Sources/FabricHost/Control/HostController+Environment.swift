@@ -4,6 +4,7 @@ internal import FabricNet
 internal import FabricNotify
 internal import FabricRuntime
 internal import FabricTestDoubles
+internal import os
 
 /// The control lines that drive the host's simulated machine: input idle, clock jumps, operating-system events, the
 /// shared permission, user dismissals and the keychain's availability (PN 4.3 rows "Sleep and wake", "Presenter
@@ -104,6 +105,16 @@ extension HostController {
         case "unlocked": environment.keychain.set(.unlocked)
         default: throw .badRequest("keychain state is locked or unlocked")
         }
+        return [:]
+    }
+
+    /// Logs `text` once at `debug` with `.private` privacy: the control canary of the secrets audit (backbone 7.6,
+    /// BB-A17). The audit reads the run's entries back and must find it, which proves that the audit bundle's
+    /// `OSLogPreferences` persisted debug entries and private data for these processes, so finding no secret means
+    /// something.
+    func logCanary(_ arguments: JSONView) throws(ControlFailure) -> JSONValue {
+        let text = try arguments.required(String.self, "text", of: "logCanary")
+        Log.platform.debug("secrets audit canary \(text, privacy: .private)")
         return [:]
     }
 }

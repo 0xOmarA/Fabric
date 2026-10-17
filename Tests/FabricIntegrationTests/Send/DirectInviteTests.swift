@@ -32,7 +32,7 @@ struct DirectInviteTests {
             let found = try await owner.running { _ in
                 let join = try await owner.submit(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))
                 _ = try await owner.settled(join, "the join settles", timeout: .seconds(90))
-                return try await owner.awaitListedDirect(room)
+                return try await owner.awaitListedDirect(room, with: bob.account.userID)
             }
             let directness = try await owner.read { snapshot throws(StoreFailure) in try DirectProbes.directness(of: room, snapshot) }
             await owner.release()
@@ -63,7 +63,7 @@ struct DirectInviteTests {
             // Act
             let found = try await owner.running { _ in
                 try await fixture.join(room)
-                return try await owner.awaitListedDirect(room)
+                return try await owner.awaitListedDirect(room, with: bob.account.userID)
             }
             let directness = try await owner.read { snapshot throws(StoreFailure) in try DirectProbes.directness(of: room, snapshot) }
             await owner.release()
@@ -140,8 +140,9 @@ extension SendOwner {
     }
 
     /// Waits, while the engines run, until no `m.direct` edit is live and the synced `m.direct` lists `room`, then
-    /// returns what the lookup half of `openDM` finds for the room's other member.
-    func awaitListedDirect(_ room: RoomId) async throws -> DirectRoomLookup {
+    /// returns what the lookup half of `openDM` finds for `inviter`, the room's other member (a lazy server may never
+    /// send the inviter's member event, so the lookup is asked for the inviter by ID rather than for a stored member).
+    func awaitListedDirect(_ room: RoomId, with inviter: UserId) async throws -> DirectRoomLookup {
         try await eventually("m.direct lists the room", timeout: .seconds(60)) {
             try await read { snapshot throws(StoreFailure) in
                 guard try snapshot.query(LiveIntentsOfKind.live, "sync.sharedDocumentEdit%").isEmpty else {
@@ -151,36 +152,10 @@ extension SendOwner {
             }
         }
         let me = fixture.alice
-        let others = try await read { snapshot throws(StoreFailure) in
-            try snapshot.query(RoomOthersProbe.joinedOrInvited, Parameters(room.rawValue, me.rawValue))
+        return try await read { snapshot throws(StoreFailure) in
+            try DirectRooms.existing(with: inviter, account: me, presence: .joinedOrInvited, in: snapshot)
         }
-        guard let other = others.first, others.count == 1 else {
-            return .none
-        }
-        let user = try UserId(other)
-        return try await read { snapshot throws(StoreFailure) in try DirectRooms.existing(with: user, account: me, presence: .joinedOrInvited, in: snapshot) }
     }
-}
-
-/// The joined or invited members of a room other than the account.
-private enum RoomOthersProbe: StoreQuery {
-    /// By room ID and account.
-    case joinedOrInvited
-
-    /// The room ID and the account's user ID.
-    typealias Bindings = Parameters<String, String>
-    /// A user ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString {
-        """
-        SELECT u.user_id FROM room_member AS m JOIN room_ref AS r ON r.room_nid = m.room_nid JOIN user_ref AS u ON u.user_nid = m.user_nid
-        WHERE r.room_id = ?1 AND u.user_id != ?2 AND m.membership IN (1, 2) ORDER BY u.user_id
-        """
-    }
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
 }
 
 /// Direct chats a nio peer starts.

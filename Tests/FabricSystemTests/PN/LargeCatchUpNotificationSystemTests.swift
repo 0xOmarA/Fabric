@@ -12,7 +12,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct LargeCatchUpNotificationSystemTests {
     /// PN-S48: overnight 300 rooms become limited (21 messages each), 200 of them muted by override rules: gap work is
-    /// created only for the 100 others, never more than 2 gap-fill requests are in flight (each slowed by a second at the
+    /// created for none of the muted rooms and for the 100 others (and at most the flush room besides, unmuted too,
+    /// when a gap of its own is placed after its horizon), never more than 2 gap-fill requests are in flight (each slowed by a second at the
     /// proxy), the two-member rooms are filled first (all 20 are among the first 40 rooms filled: the rooms of the
     /// response's first segment may start filling before the later segments' rows exist, and after that the queue goes
     /// by priority), and each unmuted mention behind a gap is notified once (its one
@@ -61,7 +62,8 @@ struct LargeCatchUpNotificationSystemTests {
             let earlyFilled = Set(watch.roomOrder.prefix(40))
 
             // Assert
-            #expect(watch.gapWorkRooms.isSubset(of: unmuted))
+            #expect(watch.gapWorkRooms.isDisjoint(with: muted.map(\.rawValue)))
+            #expect(watch.gapWorkRooms.subtracting(unmuted).isSubset(of: [flushRoom.rawValue]), "gap work outside the 100 rooms: \(watch.gapWorkRooms.subtracting(unmuted))")
             #expect(watch.gapWorkRooms.count >= 90)
             #expect(watch.maxInFlight <= 2)
             #expect(watch.maxInFlight >= 1)
@@ -74,7 +76,11 @@ struct LargeCatchUpNotificationSystemTests {
     /// catch-up), and a call invite arrives seconds before the wake (live) in the DM; the response spans more than one
     /// segment (over 100 rooms): the invite rings at once with the ring sound, the DM mention gets an individual
     /// notification by the response-wide ranking, and at most one message notification sounds.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
+    @Test(
+        .reservedServerSlots(1), .timeLimit(.minutes(15)),
+        .disabled(
+            if: HarnessEnvironment.current.profileSweep.runs(.specMinimum),
+            "its invite is live only by its real age, which spec-minimum leaves out; an invite of unknown age after the night is catch-up and never rings (PN 1.3.4)"))
     func ringInALaterSegmentRingsAtOnce() async throws {
         try await SystemScenario.with { scenario in
             // Arrange
@@ -104,7 +110,7 @@ struct LargeCatchUpNotificationSystemTests {
             // Assert
             #expect(ring.request.sound == .ring)
             #expect(mention.identifiers.count == 1, "the mention's candidate states: \(mentionStates)")
-            #expect(sounding.count <= 1)
+            #expect(sounding.count <= 1, "sounding adds: \(sounding.map { "\($0.request.identifier) \($0.request.content)" })")
         }
     }
 }

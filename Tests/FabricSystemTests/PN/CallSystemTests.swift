@@ -478,10 +478,11 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
             let ring = try await center.waitForAdd("the ring of s18-poll") { $0.kind == .ring && $0.text.isEmpty == false }
             try await call.waitWithdrawn(ring, timeout: .seconds(90))
             try await center.waitForAdd("the missed call") { $0.kind == .missedCall }
-            let syncs = try await call.scenario.syncLog(since: mark).count
+            let syncs = try await call.scenario.syncLog(since: mark)
+            #expect(syncs.count <= 6, "\(syncs.count) /sync requests from the ring's start: \(syncs.map { "\($0.query["timeout"] ?? "-")/\($0.status.map(String.init) ?? "-")/\($0.bytesOut) B" })")
             return RingEndOutcome(
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count, ringAddsAfterWithdrawal: try call.addsAfterWithdrawal(of: ring),
-                extraExpectation: syncs <= 6, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
+                extraExpectation: syncs.count <= 6, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
         case .busy:
             let carol = try await call.scenario.peer("carol")
             let ownRoom = try await call.scenario.sharedRoom(call.account, with: carol, encryption: .plain)
@@ -587,10 +588,13 @@ enum CallSkew: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// Whether PN-S16's ring ended `elapsed` after its batch was let through: its deadline is the batch's receipt plus
     /// the 60 s lifetime less the invite's age, which is 12 s real (cut to the 10 s bound) unskewed, 82 s (cut to the
     /// bound) at +70 s and negative (clamped at zero) at −300 s; the receipt and the removal each come a moment later.
+    /// Under the sweep's `spec-minimum` profile the server sends no `unsigned.age` (bookkeeping a server may omit) and a
+    /// skew has none to shift, so the invite's age is unknown and it rings its whole lifetime (PN 1.9 "Unknown age").
     func acceptsAgedInviteEnd(_ elapsed: Duration) -> Bool {
+        let ageSent = HarnessEnvironment.current.profileSweep.age != .omitted
         let cut: Duration =
             switch self {
-            case .unskewed, .slow: .seconds(10)
+            case .unskewed, .slow: ageSent ? .seconds(10) : .zero
             case .fast: .zero
             }
         let deadline = Duration.milliseconds(Self.agedInviteLifetime) - cut

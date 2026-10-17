@@ -63,12 +63,13 @@ struct InstanceVariantTests {
     }
 
     /// A server with a 10 MiB request limit accepts a small upload and refuses one of 20 MiB, either with 413 or
-    /// by resetting the connection while the body is still being sent.
+    /// by resetting the connection while the body is still being sent. It asks the server itself (`serverURL`), not
+    /// the fault-matrix sweep's proxy, which would answer a reset upstream with a 500.
     @Test func uploadLimitVariantRefusesLargeUploads() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "variants", media: .uploadLimit(bytes: 10 * 1024 * 1024))) { instance in
             // Arrange
             let account = try await instance.registerUser(prefix: "upload")
-            let http = HarnessHTTP(baseURL: instance.baseURL, timeout: .seconds(5))
+            let http = HarnessHTTP(baseURL: instance.serverURL, timeout: .seconds(5))
             func upload(bytes: Int) async throws -> Int {
                 try await http.send(
                     RawAdminRequest(

@@ -8,7 +8,7 @@ Standard input carries commands, standard output carries answers and events, sta
     <- {"event": "listening", "data": {"port": 54321}}
 
 Commands: add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, pending,
-release, advance_clock, refuse, accept, shutdown. See ``rules.py`` for rule matching and faults.
+release, advance_clock, refuse, accept, recorded, shutdown. See ``rules.py`` for rule matching and faults.
 """
 
 import argparse
@@ -44,6 +44,7 @@ class RequestContext:
         self.token = _token(request)
         self.range = request.headers.get("Range")
         self.if_range = request.headers.get("If-Range")
+        self.user_agent = request.headers.get("User-Agent", "")
         self.spec = spec
 
     @property
@@ -61,8 +62,12 @@ class Proxy:
         self._spec = None
         self.rules = RuleSet()
         self.profiles = []
+        # When set, profiles apply only to requests whose User-Agent starts with this prefix (the fault-matrix sweep
+        # changes Fabric's view of the server and leaves the counterparts' views alone).
+        self.profile_clients = None
         self.counters = Counters(clock, log_limit)
         self.holds = {}
+        self.recorded = []
         self.black_holes = 0
         self.previous = {}
         self.session = None
@@ -110,6 +115,12 @@ class Proxy:
             await self.runner.cleanup()
         if self.session is not None:
             await self.session.close()
+
+    def profiles_for(self, context):
+        """The profiles that apply to the request of ``context``."""
+        if self.profile_clients is None or context.user_agent.startswith(self.profile_clients):
+            return self.profiles
+        return []
 
     async def handle(self, request):
         context = RequestContext(request, self.spec)
@@ -164,6 +175,10 @@ class Proxy:
             elif kind == "drop_after_bytes":
                 plan.truncate_at = fault["bytes"]
                 plan.deliver_before_close = True
+            elif kind == "record":
+                self.recorded.append(
+                    {"path": context.path, "status": status, "body": payload.decode("utf-8", errors="replace")}
+                )
         self.previous[(context.method, context.path)] = payload
         return await self._write(request, entry, plan, status, headers, payload)
 
@@ -171,7 +186,7 @@ class Proxy:
         """Sends the request to ``target`` and returns the answer as it came: a redirect is the client's to follow
         (a browser keeps the cookies it sets and may be sent to a custom scheme no proxy can open), never the
         proxy's."""
-        query = profile_module.rewrite_request(self.profiles, context.method, context.path, context.query)
+        query = profile_module.rewrite_request(self.profiles_for(context), context.method, context.path, context.query)
         dropped = DROPPED_REQUEST_HEADERS | ({"range", "if-range"} if strip_ranges else set())
         headers = {k: v for k, v in request.headers.items() if k.lower() not in dropped}
         headers["Accept-Encoding"] = "identity"
@@ -184,16 +199,17 @@ class Proxy:
 
     def _rewrite(self, context, faults, headers, payload):
         rewrite_rules = [rule for fault in faults if fault["kind"] == "rewrite" for rule in fault["rules"]]
+        profiles = self.profiles_for(context)
         is_json = "json" in headers.get("Content-Type", headers.get("content-type", ""))
-        if is_json and (self.profiles or rewrite_rules):
+        if is_json and (profiles or rewrite_rules):
             try:
                 document = json.loads(payload)
             except ValueError:
                 return payload
-            document = profile_module.rewrite_document(self.profiles, context, document)
+            document = profile_module.rewrite_document(profiles, context, document)
             document = apply_rules(document, rewrite_rules)
             payload = json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        shifted = profile_module.rewrite_date_header(self.profiles, headers.get("Date"))
+        shifted = profile_module.rewrite_date_header(profiles, headers.get("Date"))
         if shifted is not None:
             headers["Date"] = shifted
         return payload
@@ -358,7 +374,11 @@ class ControlLoop:
             profile_module.validate(profile)
         if any(profile["name"] == "spec-minimum" for profile in profiles) and self.proxy.spec is None:
             raise RuleError("spec-minimum needs --spec-dir")
+        clients = args.get("user_agent_prefix")
+        if clients is not None and (not isinstance(clients, str) or not clients):
+            raise RuleError("user_agent_prefix must be a non-empty string")
         self.proxy.profiles = profiles
+        self.proxy.profile_clients = clients
         return {}
 
     async def cmd_counters(self, args):
@@ -402,6 +422,9 @@ class ControlLoop:
     async def cmd_accept(self, args):
         await self.proxy.accept()
         return {"port": self.proxy.port}
+
+    async def cmd_recorded(self, args):
+        return {"responses": self.proxy.recorded}
 
     async def cmd_shutdown(self, args):
         self.finished.set()

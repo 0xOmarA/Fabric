@@ -97,6 +97,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(RepairRoomKind(steps: steps, account: me, projections: lease.projections))
             try kinds.register(RefreshRoomStateKind(steps: steps))
             try kinds.register(ResolveSendersKind(sender: sender, account: context.key))
+            try kinds.register(VerifyOwnMembershipKind(sender: sender, account: context.key, user: me, kinds: registry))
             try kinds.register(PublishMarkerKind(account: me, accountKey: context.key, sender: sender))
             try kinds.register(PublishTypingKind(account: me, accountKey: context.key, sender: sender))
             try kinds.register(PublishPresenceKind(account: me, accountKey: context.key, sender: sender))

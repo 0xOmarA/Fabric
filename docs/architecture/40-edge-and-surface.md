@@ -248,6 +248,15 @@ because a missed first byte is as likely a dead path as a busy server (attack
 R3-PERFORMANCE-01; round two reissued it as `.computed`, which gave dead
 connections the protection meant for server work).
 
+Each exchange watches its first-byte and idle deadlines with one sleep on the
+coordinator's clock, cancelled when the exchange completes. On the system clock
+that sleep is `SystemSleep`, a dispatch timer the cancellation cancels:
+`ContinuousClock.sleep` keeps its scheduled job, a task and a timer until the
+original deadline after a cancellation, about 1.5 KB per completed request for
+up to its deadline, which W13.1's accelerated idle soak (about ten requests a
+second) saw as some 2,000 live leftovers and megabytes of footprint that rose
+and fell with the request rate (BB CR-W13-3). Test clocks keep their own sleep.
+
 /// Path prefix families; the media locator is the only producer of the media cases.
 package enum APIBase: Sendable, Hashable {
     /// `/_matrix/client` without version (`/versions`).
@@ -3582,7 +3591,7 @@ log_colors = false
 | `tokenlessReads: .allowed` | `allow_public_room_directory_without_auth = true` (tuwunel refuses a token-less `GET /publicRooms` by default, EI T6) | the guest suites that join from the directory list (`everyActionAGuestIsOfferedWorksBehindGuestStrict`) |
 | `tokenlessReads: .profilesNeedAToken` | `require_auth_for_profile_requests = true` | the token-less profile refusal of `guestTokenlessReadsRefusedByTheServerAreWorded`, a real refusal; its directory case runs on the default (`tokenlessReads: .serverDefaults`), which refuses the directory |
 | `appservice: .registered(registration)` | `appservice_dir = "<instance>/appservices"`; the launcher writes the registration YAML there (`id`, `url` of a `FixtureHTTP` started before the instance, `as_token`, `hs_token`, `sender_localpart`, `protocols`, empty namespaces), which tuwunel loads at startup as an operator-installed bridge | `third_party_lookup.yaml` (`thirdPartyLookupBehavesAgainstTuwunel`) |
-| `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API through the harness's registration: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, a recent message per room) and cached as `.tools/templates/large-account-<seed script SHA-256>/`, then cloned per run like every template; `seed_traffic(hours:events:rooms:)` adds the 48 h backlog of ES-B19 through nio | ES-B18, ES-B19 (1.10) |
+| `seeded(.largeAccount)` | none; the template database is built once per machine by `Tests/Peers/seed/seed_large_account.py` (raw client API with the server's registration token: 300 users, 3,000 rooms, 200 encrypted rooms of 300 members, 2,780 small rooms of the account and two others, 20 direct rooms of the account and the counterpart (private chats marked direct, so a call there rings; the other rooms are public so members join without invites), a recent message per room; its manifest lists users, tokens and rooms) and cached as `.tools/templates/large-account-<seed script SHA-256>/` (`db/`, `manifest.json`), then cloned per run like every template (`LargeAccount.prepare`, `Sources/FabricTestHarness/Seeded/`); ES-B19's 48 h backlog is sent by the scenario: nio's encrypted share (100 encrypted rooms, 1,400 messages through `ext_soak_send`) and the small rooms' members over the raw API (1,400 rooms, 18,600 messages), BB CR-W13-3 | ES-B18, ES-B19 (1.10) |
 
 Lifecycle: `HarnessPool` caps concurrent instances at `FABRIC_MAX_SERVERS`
 (default 8); per (server name, admin room) a template database is created once
@@ -3688,8 +3697,20 @@ counters; profiles `spec-minimum`, `lazy-everywhere`, `hostile` as
 | `forward(path, url)` | send the request to another absolute URL (method, query, headers, body kept), as a reverse proxy's path route; the legacy SSO variant's callback relay (1.13.1) |
 | `count()`, `concurrency()` | request counts per operation and in-flight `/sync` per access token (C19, C55, C75, ES-B12) |
 | `log(since)`, `finishedLog(since, where)`, `logMark()` | the request log, holding the last `logLimit` requests (20,000 unless the proxy is started with another); an entry the proxy is still handling has no status yet, so a test that inspects answers waits for the entries it picks to be finished; `logMark()` is the index the next request gets, the mark later reads start from (the number of entries held stops growing at the limit while indices go on, so it is no mark; CR-W10-12) |
+| `record(path)` | keeps the status and body of matching answers for `recordedResponses()`, so a test learns what the server handed the client (the tokens of every refresh, which the secrets audit searches the logs for, BB-A17) |
+| `set_profiles(profiles, user_agent_prefix)` | profiles applied only to requests whose `User-Agent` starts with the prefix (Fabric's transport sends `Fabric/<version> ...`), so Fabric sees a profiled server while nio and the harness's oracle requests see tuwunel as it is |
 | `guest_strict(tokens)` | a request carrying one of `tokens` whose operation (found through the spec index from method and path) is not on `guest_access.md`'s list is answered 403 `M_GUEST_ACCESS_FORBIDDEN` without being forwarded and counted in `guest_forbidden`; listed operations and token-less requests pass. The list is read from the spec copy's module text (its endpoint links, resolved to operations), and then narrowed by the module's prose, which the links alone do not carry: `PUT` and `DELETE /profile/{userId}/{keyName}` pass only when `keyName` is `displayname` ("Guest users may only modify their display name"), and `GET /events` passes only with a `room_id` query parameter, the peeking form the module allows for previews (the deprecated `getEvents` on the same path has none). It also follows the module's `added-in` markers against the newest version the server's `/versions` answer advertises as the client receives it (after the proxy's own rewrites): an entry added later than that version is refused like an unlisted one, so `DELETE /profile/{userId}/displayname` passes only when v1.16 or later is advertised and the authenticated media reads only from v1.12. The rule's own test (`guestStrictRefusesWhatTheModuleForbids`, PLAN W12.4) sends an avatar, an `m.tz` field and a `GET /events` without `room_id` on a guest token and expects three refusals, a display-name set and delete and a peek with `room_id` and expects them forwarded, and, with `/versions` rewritten to advertise up to v1.15, expects the display-name delete refused. The guest suites assert the counter is zero and read the log per token |
 | `upgrade_emulation(operator_token, old_token: .kept \| .revokedAtAnswer \| .revokedBeforeAnswer)`, `upgrade_answer(.anotherDevice \| .anotherUser \| .stillGuest \| .refused(errcode))` | a `POST /register` with `guest_access_token` is answered by the proxy: it checks the token with tuwunel's `whoami` (`is_guest: true`) and that `username` is its localpart, plays one UIA stage (`m.login.dummy`, or `m.login.registration_token` when the instance has a token) with a session, sets the password with tuwunel's `POST /_synapse/admin/v1/reset_password/{userId}` (`logout_devices: false`) under `operator_token`, signs in with `m.login.password` and the request's `device_id` (EI T8), and answers `user_id`, `access_token` and `device_id`. tuwunel keeps the guest's token valid (EI T8), so `old_token` chooses what the proxy does with it: `.kept` forwards it; `.revokedAtAnswer` answers every later request carrying it with 401 `M_UNKNOWN_TOKEN` (`soft_logout: false`) from the moment the answer is sent; `.revokedBeforeAnswer` does so from the moment the password is set, and holds the `/register` answer until a request carrying the old token has been answered 401 once, so the guest's own long poll meets the rejection during the exchange. For the outcome tests `upgrade_answer(.anotherDevice)` signs in without the request's `device_id`, so tuwunel makes a new device; `.anotherUser` registers a separate user and answers with it; `.stillGuest` answers the guest's own user, device and current token without changing anything, so `whoami` still says `is_guest: true`; `.refused(errcode)` answers 403 with `errcode` (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) before any stage |
+
+The fault-matrix sweep (PLAN W13.1, BB CR-W13-3) runs whole suites under one
+profile: with `FABRIC_PROXY_PROFILE` set to `spec-minimum`, `lazy-everywhere`,
+`hostile` or `skewed-age` (PN-S17's +70 s age and −300 s timestamps), every
+`TuwunelInstance` the harness starts runs a proxy in front of its server with
+that profile scoped to Fabric's user agent and hands out the proxy's address
+as `baseURL` (registration and admin requests use `serverURL`, the server
+itself); any other value fails every server start, so a mistyped sweep never
+passes as a plain run. `FABRIC_PROXY_PROFILE=hostile scripts/test.sh
+integration` is one cell of the matrix.
 
 #### 1.13.4 Browser stand-in for OAuth and SSO
 

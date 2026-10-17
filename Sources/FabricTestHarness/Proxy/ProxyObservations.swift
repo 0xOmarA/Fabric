@@ -121,3 +121,13 @@ package struct ProxyPending: Sendable, Equatable {
     /// Requests being served now, answered or not.
     package let inFlight: Int
 }
+
+/// One answer a `ProxyFault.record` rule kept.
+package struct RecordedResponse: Sendable, Equatable {
+    /// The request path.
+    package let path: String
+    /// The status the client received.
+    package let status: Int
+    /// The body the client received, as text.
+    package let body: String
+}

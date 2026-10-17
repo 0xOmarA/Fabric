@@ -10,7 +10,7 @@ struct ScopeItemRow: Sendable, SQLRowDecodable {
     /// What the item is.
     let content: ScopeItemContent
 
-    /// Decodes `order_key, kind, gap_id, inserted_commit` and the event columns of an event item.
+    /// Decodes `order_key, kind, gap_id, inserted_commit` and the event columns of an event item, `decode` last.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         key = try row.orderKey(0)
         insertedCommit = try row.int64(3)
@@ -29,7 +29,7 @@ struct ScopeItemRow: Sendable, SQLRowDecodable {
                 ScopeEvent(
                     nid: try row.eventNid(4), key: key, sender: try UserNid(row: row, column: 5), type: try row.text(6),
                     category: try row.int64(7) == 0 ? .message : .state, redaction: try row.code(RedactionState.self, 8),
-                    raw: try row.blob(9), thread: thread))
+                    raw: try row.blob(9), thread: thread, decode: try row.code(DecodeOutcome.self, 12)))
         }
     }
 
@@ -74,6 +74,8 @@ struct ScopeEvent: Sendable {
     let raw: [UInt8]
     /// Which timeline the event belongs to.
     let thread: EventThreadPlacement
+    /// How far the stored event decoded: a malformed one is kept inert (DC 6.4 "Item isolation"), so it never counts.
+    let decode: DecodeOutcome
 
     /// The timeline scope the event counts in.
     var scope: TimelineScope {

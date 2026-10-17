@@ -29,9 +29,11 @@ package struct FaultProxy: Sendable {
     /// thousands of rounds keeps a bounded log while a test reads the requests of its last few.
     package static let defaultLogLimit = 20_000
 
-    /// Starts a proxy in front of `upstream` whose request log holds the last `logLimit` requests.
+    /// Starts a proxy in front of `upstream` whose request log holds the last `logLimit` requests, listening on `port`
+    /// (an ephemeral port when `nil`, the only reason a caller gives one being an address a server must advertise
+    /// before the proxy exists).
     package static func start(
-        upstream: URL, clock: ProxyClock = .real, logLimit: Int = defaultLogLimit
+        upstream: URL, clock: ProxyClock = .real, port: UInt16? = nil, logLimit: Int = defaultLogLimit
     ) async throws(HarnessFailure) -> FaultProxy {
         let environment = HarnessEnvironment.current
         let peer = try await PythonPeer.launch(
@@ -39,7 +41,7 @@ package struct FaultProxy: Sendable {
             arguments: [
                 "--upstream", upstream.absoluteString, "--clock", clock.rawValue, "--spec-dir",
                 environment.specDirectory.path(), "--log-limit", String(logLimit),
-            ])
+            ] + (port.map { ["--port", String($0)] } ?? []))
         do throws(HarnessFailure) {
             let listening = try await peer.waitForEvent(named: "listening", timeout: .seconds(15))
             let port = try Self.decoded("listening event") { () throws(JSONDecodingError) in
@@ -80,9 +82,16 @@ package struct FaultProxy: Sendable {
         _ = try await peer.send("clear_rules")
     }
 
-    /// Replaces the active profiles.
-    package func setProfiles(_ profiles: [ProxyProfile]) async throws(HarnessFailure) {
-        _ = try await peer.send("set_profiles", ["profiles": .array(profiles.map(\.json))])
+    /// Replaces the active profiles; `clients` says whose requests they change (every client unless narrowed).
+    package func setProfiles(_ profiles: [ProxyProfile], for clients: ProfileClients = .everyClient) async throws(HarnessFailure) {
+        var arguments = [JSONObject.Member(key: "profiles", value: .array(profiles.map(\.json)))]
+        switch clients {
+        case .everyClient:
+            break
+        case .userAgentPrefix(let prefix):
+            arguments.append(JSONObject.Member(key: "user_agent_prefix", value: .string(prefix)))
+        }
+        _ = try await peer.send("set_profiles", .object(JSONObject(members: arguments)))
     }
 
     /// The request counts so far.
@@ -148,6 +157,18 @@ package struct FaultProxy: Sendable {
         try await eventuallyFinds("the proxy finishes the requests it logged since \(since)", timeout: timeout) {
             let entries = try await log(since: since).filter(selected)
             return entries.allSatisfy { $0.progress == .finished } ? entries : nil
+        }
+    }
+
+    /// The answers `ProxyFault.record` rules kept, in the order they were answered.
+    package func recordedResponses() async throws(HarnessFailure) -> [RecordedResponse] {
+        let result = try await peer.send("recorded")
+        return try Self.decoded("recorded") { () throws(JSONDecodingError) in
+            try result.member("responses").elements().map { element throws(JSONDecodingError) in
+                RecordedResponse(
+                    path: try element.decode(String.self, at: "path"), status: try element.decode(Int.self, at: "status"),
+                    body: try element.decode(String.self, at: "body"))
+            }
         }
     }
 

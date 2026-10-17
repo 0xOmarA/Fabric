@@ -91,6 +91,9 @@ package enum ProxyFault: Sendable, Equatable {
     /// `Content-Range`, 416 past the end, the whole body with 200 when `If-Range` no longer matches; every
     /// answer carries `Accept-Ranges: bytes` and the validators of `ranges`.
     case serveRanges(RangeServing)
+    /// Keeps the answer's status and body for `FaultProxy.recordedResponses()`: what the server handed the client,
+    /// such as the new tokens of a refresh, which the secrets audit must look for in the logs (BB-A17).
+    case record
     /// Sends the request (method, query, headers and body) to this absolute URL instead of the upstream, the way a
     /// reverse proxy routes one path elsewhere; the answer comes back unchanged, redirects included. The legacy SSO
     /// variant relays its fixed callback path to the broker's per-provider callback with it (ES 1.13.1).
@@ -126,6 +129,8 @@ package enum ProxyFault: Sendable, Equatable {
             ["kind": "drop_after_bytes", "bytes": .number(JSONNumber(count))]
         case .serveRanges(let serving):
             .object(JSONObject(members: [JSONObject.Member(key: "kind", value: "serve_ranges")] + serving.members))
+        case .record:
+            ["kind": "record"]
         case .forward(let url):
             ["kind": "forward", "url": .string(url.absoluteString)]
         }

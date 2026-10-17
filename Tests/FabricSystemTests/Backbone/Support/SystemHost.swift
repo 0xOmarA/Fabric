@@ -23,12 +23,13 @@ final class SystemHost: Sendable {
     let channel: JSONLinePeer
 
     /// Starts a host of `role` on `root`, with `arguments` added to its command line and `crashPoints` armed in its
-    /// environment, logging into `folder`.
+    /// environment, logging into `folder`; `binary` says which executable runs.
     static func launch(
-        role: HostRoleArgument, root: URL, center: URL, folder: URL, name: String, crashPoints: [CrashPointRule], arguments: [String]
+        role: HostRoleArgument, root: URL, center: URL, folder: URL, name: String, crashPoints: [CrashPointRule], arguments: [String],
+        binary: HostBinary = .built
     ) async throws -> SystemHost {
         let spec = ProcessSpec(
-            name: name, executable: try HostExecutable.url(),
+            name: name, executable: try binary.url(),
             arguments: [
                 "--host-role=\(role.rawValue)", "--root", root.path(percentEncoded: false), "--notification-center", center.path(percentEncoded: false),
             ] + arguments,

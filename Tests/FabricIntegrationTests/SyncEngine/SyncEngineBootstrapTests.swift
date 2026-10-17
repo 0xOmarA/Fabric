@@ -262,7 +262,8 @@ enum BootstrapReference {
 extension EngineFixture {
     /// The requests Fabric sent to `GET /rooms/{room}/members`.
     func membersRequests(in room: RoomId) async throws -> Int {
-        try await net.proxy.counters().requests.filter { ($0.key.removingPercentEncoding ?? $0.key).contains("/members") }.values.reduce(0, +)
+        try await net.proxy.counters().requests.filter { ($0.key.removingPercentEncoding ?? $0.key).contains("/rooms/\(room.rawValue)/members") }.values
+            .reduce(0, +)
     }
 }
 

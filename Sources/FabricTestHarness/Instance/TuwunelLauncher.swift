@@ -28,14 +28,15 @@ struct TuwunelLauncher: Sendable {
     }
 
     /// Starts a server in `directory` from the database already cloned to `directory/db`; a legacy SSO variant
-    /// brokers to `identityProvider`.
+    /// brokers to `identityProvider`, and the server tells clients `advertised` as its address.
     func start(
-        variant: InstanceVariant, directory: URL, registrationToken: String, identityProvider: IdentityProviderSettings? = nil
+        variant: InstanceVariant, directory: URL, registrationToken: String, identityProvider: IdentityProviderSettings? = nil,
+        advertised: AdvertisedAddress = .ownAddress
     ) async throws(HarnessFailure) -> Running {
         guard FileManager.default.isExecutableFile(atPath: environment.tuwunel.path()) else {
             throw .toolMissing(name: "tuwunel", path: environment.tuwunel.path())
         }
-        let settings = LaunchSettings(token: registrationToken, identityProvider: identityProvider)
+        let settings = LaunchSettings(token: registrationToken, identityProvider: identityProvider, advertised: advertised)
         switch variant.listening {
         case .ephemeral:
             return try await attempt(variant: variant, directory: directory, port: nil, settings: settings)
@@ -69,7 +70,7 @@ struct TuwunelLauncher: Sendable {
     ) async throws(HarnessFailure) -> Running {
         let configuration = TuwunelConfiguration(
             variant: variant, directory: directory, port: port, registrationToken: settings.token,
-            identityProvider: settings.identityProvider)
+            identityProvider: settings.identityProvider, advertised: settings.advertised)
         let text = try configuration.rendered()
         for file in configuration.files + [ConfigurationFile(location: configuration.file, text: text)] {
             do {
@@ -157,4 +158,6 @@ private struct LaunchSettings: Sendable {
     let token: String
     /// The upstream provider of a legacy SSO variant.
     let identityProvider: IdentityProviderSettings?
+    /// The address the server tells clients to use.
+    let advertised: AdvertisedAddress
 }

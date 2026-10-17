@@ -358,11 +358,13 @@ struct CrashFixture {
         var alerts: [Int] = []
         var presentations: [Int] = []
         let adds = try journal.adds()
+        let store = StoreRows(account, in: scenario)
         for entry in timeline where sent.contains(where: { $0.rawValue == entry.event }) {
             let body = entry.body ?? entry.event
             let matching = adds.filter { $0.content.body.contains(body) }
+            let summarised = try store.candidateStates(of: try EventId(entry.event)).contains(CandidateCode.summarised)
             alerts.append(matching.filter(NotificationJournal.alerts).count)
-            presentations.append(matching.count)
+            presentations.append(matching.count + (summarised ? 1 : 0))
         }
         let shares = try await reader.probe("keyShares", account: account.key).member("states").elements().map { try $0.decode(Int64.self) }
         return CrashOutcome(
@@ -459,10 +461,16 @@ struct InflatedRoomShape: CustomStringConvertible {
     /// the live filter's 20 events) and every member of its state parts (the synthetic members, nio and the account),
     /// all joined. A position stored before the state parts' remaining units leaves the room without its timeline and
     /// the account invited.
+    ///
+    /// The batch is the main sequence's newest 20 items. Under the sweep's `spec-minimum` profile it may follow earlier
+    /// history: the server sends no `unsigned.prev_content`, so the join cannot be classified as a transition, the join
+    /// horizon is not raised to it, and the notification gap fill goes on past it by its age bound (PN 1.7.3).
     var isComplete: Bool {
         let members = CrashFixture.inflatedMembers + 2
-        return timeline.count == 20 && timeline.dropLast().map(\.event) == room.history.suffix(19).map(\.rawValue)
-            && timeline.last?.type == "m.room.member" && self.members == members && joined == members
+        let batch = timeline.suffix(20)
+        let historyFits = timeline.count == 20 || HarnessEnvironment.current.profileSweep.runs(.specMinimum)
+        return batch.count == 20 && historyFits && batch.dropLast().map(\.event) == room.history.suffix(19).map(\.rawValue)
+            && batch.last?.type == "m.room.member" && self.members == members && joined == members
     }
 
     /// The counts, for a failure message.
@@ -501,7 +509,9 @@ struct CrashOutcome {
     let duplicatePlacements: [EventId]
     /// The alerting adds per placed event.
     let alertCounts: [Int]
-    /// The adds of any kind per placed event.
+    /// How often each placed event was presented: its adds of any kind, plus one when its candidate is counted in its
+    /// room's summary (a catch-up the per-room limit summarises, such as the first response of a host started after a
+    /// death on a server that sends no `unsigned.age`, PN 1.3.4), whose adds name no message.
     let presentations: [Int]
     /// Send intents still live.
     let liveSends: [String]

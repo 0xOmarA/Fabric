@@ -15,8 +15,9 @@ struct StoreDamageSystemTests {
     /// PN-S42, corruption: bytes of the closed account store and its log are flipped while no host runs. The next agent
     /// reports `storageUnavailable(corrupt)` with one alerting health notice and leaves the damaged files byte-identical
     /// while nio sends three messages. Once the bytes are flipped back (the repair), the next agent posts each of the
-    /// three messages once, the message posted before the damage is not posted again, and the notice never alerts a
-    /// second time.
+    /// three messages once, the message posted before the damage is not posted again (one notification that alerts
+    /// once; a silent update of it, such as the sender's display name a lazy server sends later, PN 1.7.8, posts
+    /// nothing new), and the notice never alerts a second time.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func corruptAccountStoreBecomesHealthAndLosesNothing() async throws {
         try await SystemScenario.with { scenario in
@@ -57,7 +58,7 @@ struct StoreDamageSystemTests {
             #expect(!damaged.isEmpty)
             #expect(untouched == damaged)
             #expect(posted.values.allSatisfy { $0.identifiers.count == 1 && $0.alerting.count <= 1 })
-            #expect(earlier.count == 1)
+            #expect(earlier.identifiers.count == 1 && earlier.alerting.count == 1, "adds of the earlier message: \(earlier.map { "\($0.request.identifier) by \($0.presenter), sound \($0.request.sound), \($0.request.content)" })")
             #expect(noticeAdds.alerting.count == 1)
         }
     }

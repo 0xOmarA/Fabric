@@ -20,7 +20,7 @@ enum MainItemsNewestQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
-               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid
+               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode
         FROM timeline_item AS ti
         LEFT JOIN event AS e ON e.event_nid = ti.event_nid
         LEFT JOIN event_thread AS et ON et.event_nid = ti.event_nid
@@ -47,7 +47,7 @@ enum MainItemsBeforeQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
-               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid
+               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode
         FROM timeline_item AS ti
         LEFT JOIN event AS e ON e.event_nid = ti.event_nid
         LEFT JOIN event_thread AS et ON et.event_nid = ti.event_nid
@@ -74,7 +74,7 @@ enum ThreadEventsNewestQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
-               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid
+               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode
         FROM event_thread AS et
         JOIN timeline_item AS ti ON ti.event_nid = et.event_nid
         JOIN event AS e ON e.event_nid = et.event_nid

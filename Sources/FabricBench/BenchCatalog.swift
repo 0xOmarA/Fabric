@@ -10,7 +10,7 @@ package enum BenchCatalog {
     /// Every scenario, in catalog order.
     package static func scenarios() throws(BenchCatalogError) -> [any BenchScenario] {
         try FrameworkScenarios.all() + RichTextScenarios.all() + NetScenarios.all() + UnreadScenarios.all()
-        + TextLayoutScenarios.all() + MediaScenarios.all() + E2EEScenarios.all()
+        + TextLayoutScenarios.all() + MediaScenarios.all() + E2EEScenarios.all() + FenceScenarios.all()
     }
 
     /// The scenario called `name`.

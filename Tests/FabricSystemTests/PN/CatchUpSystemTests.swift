@@ -22,7 +22,10 @@ struct CatchUpSystemTests {
     /// first request after the outage: with the path unsatisfied (no request leaves), the black hole gives way to a hold
     /// of the next answer, so the server made that answer after `before` (the path coming back) and before `restored`
     /// (the hold seen); each message was stamped after its send began and before it returned. A message counted live is
-    /// younger than 110 s at the answer, one counted caught up older than 130 s.
+    /// younger than 110 s at the answer, one counted caught up older than 130 s, by the age Fabric reads: the sweep's
+    /// `skewed-age` profile adds its shift to every age, and under `spec-minimum` the server sends no `unsigned.age`, so
+    /// an event of unknown age in a window over 120 s is catch-up (PN 1.3.4: nothing proves it young) and every message
+    /// counts as caught up.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
     func blackholedNetworkWhileAwakeNotifiesEveryEventOnceUnderThe120sRule() async throws {
         try await SystemScenario.with { scenario in
@@ -64,8 +67,14 @@ struct CatchUpSystemTests {
                 try store.notifiedCount(of: sends.map(\.event)) == 20
             }
             let byText = try CenterRecords(file: scenario.center).eventAdds(byText: sends.map(\.text))
-            let live = sends.filter { $0.began.duration(to: restored) < .seconds(110) }
-            let caughtUp = sends.filter { $0.at.duration(to: before) > .seconds(130) }
+            let shift: Duration? =
+                switch HarnessEnvironment.current.profileSweep.age {
+                case .unchanged: .zero
+                case .shifted(let shift): shift
+                case .omitted: nil
+                }
+            let live = shift.map { shift in sends.filter { $0.began.duration(to: restored) + shift < .seconds(110) } } ?? []
+            let caughtUp = shift.map { shift in sends.filter { $0.at.duration(to: before) + shift > .seconds(130) } } ?? sends
             let sounding = try CenterRecords(file: scenario.center).adds().filter { $0.kind == .event || $0.kind == .summary }.sounding
 
             // Assert
@@ -285,7 +294,7 @@ struct CatchUpSystemTests {
 
             // Assert
             #expect(posted["dm-3-s51"]?.count == 1)
-            #expect(resetAdds.count == 1)
+            #expect(resetAdds.count == 1, "adds after the reset: \(resetAdds.map { "\($0.request.identifier), sound \($0.request.sound), \($0.request.content)" })")
             #expect(try center.eventAdds(containing: "dm-1-s51").isEmpty)
             #expect(try center.eventAdds(containing: "dm-2-s51").isEmpty)
         }
@@ -410,7 +419,7 @@ enum JoinPath: String, Sendable, CaseIterable, CustomTestStringConvertible {
             try await host.respond(to: invite, action: "accept")
         }
         try await eventually("the join is applied", timeout: .seconds(60), interval: .milliseconds(200)) {
-            ((try? await host.probe("room", account: account.key, room: room).decode(Int64.self, at: "joined")) ?? 0) >= 3
+            await host.holdsJoin(of: room, account: account, members: 3)
         }
     }
 }
@@ -550,17 +559,41 @@ struct NightOutcome: Sendable {
 }
 
 extension SystemScenario {
-    /// Waits until `host` holds the user's join of each of `rooms`.
+    /// Waits until `host` holds the user's join of each of `rooms`, each with at least two members.
     func waitForJoined(_ rooms: [RoomId], account: SystemAccount, through host: SystemHost) async throws {
         try await eventually("\(rooms.count) rooms are joined", timeout: .seconds(60), interval: .milliseconds(200)) {
             for room in rooms {
-                guard ((try? await host.probe("room", account: account.key, room: room).decode(Int64.self, at: "joined")) ?? 0) >= 2 else {
+                guard await host.holdsJoin(of: room, account: account, members: 2) else {
                     return false
                 }
             }
             return true
         }
     }
+}
+
+extension SystemHost {
+    /// Whether this host holds the user's join of `room` with at least `members` joined members: the user's own
+    /// membership is `join` and its member rows or the server's `m.joined_member_count` count that many. A lazy server
+    /// withholds the member events of members who sent nothing in the batch, the user's own included (DC 6.10, the
+    /// sweep's `lazy-everywhere`), so the member rows alone never show such a join, while the section of the response
+    /// still says the user joined.
+    func holdsJoin(of room: RoomId, account: SystemAccount, members: Int64) async -> Bool {
+        guard let state = try? await probe("room", account: account.key, room: room),
+            (try? state.decode(Int64.self, at: "own")) == OwnMembershipCode.joined
+        else {
+            return false
+        }
+        let rows = (try? state.decode(Int64.self, at: "joined")) ?? 0
+        let server = (try? state.decode(Int64.self, at: "serverJoined")) ?? 0
+        return max(rows, server) >= members
+    }
+}
+
+/// `room_meta.own_membership` codes (DC 9.1, `OwnMembership`).
+enum OwnMembershipCode {
+    /// `joined`.
+    static let joined: Int64 = 1
 }
 
 extension StoreRows {

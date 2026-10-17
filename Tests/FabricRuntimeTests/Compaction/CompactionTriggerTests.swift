@@ -13,7 +13,7 @@ struct CompactionTriggerTests {
     /// 200 messages, the newest 10,000 kept (nothing is evictable) and a 1-byte budget: the run ends over budget and
     /// records the size it reached. More messages that grow the store by less than 5% start no run; once the store has
     /// grown 5% past that size the trigger fires again (attack R2-PERFORMANCE-07; the system variant is W13.1's).
-    @Test(.timeLimit(.minutes(2))) func overBudgetCompactionDoesNotRetrigger() async throws {
+    @Test(.timeLimit(.minutes(2))) func overLimitCompactionDoesNotRetrigger() async throws {
         // Arrange
         let store = try await CompactionStore.make()
         let room = try RoomId("!full:example.org")

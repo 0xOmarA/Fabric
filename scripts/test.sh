@@ -168,8 +168,19 @@ lock_descriptor() {
         exit 0' "$1" "$2"
 }
 
-# sweep_run_folders ROOT: deletes every run-* folder of ROOT that no live process uses (see above); a folder
-# without run.lock is half made or from an older runner, and no run can be making one during the sweep.
+# detach_volumes_under DIR: force-unmounts every volume mounted below DIR, deepest first: a disk-full test's image
+# (DiskImage, ES 1.13.5) stays attached when its test process is killed, and a folder holding a mount point cannot
+# be deleted, so a killed run would keep its folder for good.
+detach_volumes_under() {
+    local point
+    /sbin/mount | DIR="$1" perl -ne 'print "$1\n" if m{ on (\Q$ENV{DIR}\E/.*) \([^()]*\)$}' | sort -r | while IFS= read -r point; do
+        /usr/bin/hdiutil detach -force -quiet "$point" >/dev/null 2>&1 || true
+    done
+}
+
+# sweep_run_folders ROOT: deletes every run-* folder of ROOT that no live process uses (see above), after detaching
+# the volumes a killed test left mounted in it (detach_volumes_under); a folder without run.lock is half made or
+# from an older runner, and no run can be making one during the sweep.
 sweep_run_folders() {
     perl -MFcntl=:flock -e '
         my $root = $ARGV[0];
@@ -188,6 +199,8 @@ sweep_run_folders() {
                 if (flock($fh, LOCK_EX | LOCK_NB)) { push @held, $fh } else { $busy = 1; last }
             }
             next if $busy;
+            my @points = reverse sort map { m{ on (\Q$folder\E/.*) \([^()]*\)$} ? $1 : () } `/sbin/mount`;
+            system("/usr/bin/hdiutil", "detach", "-force", "-quiet", $_) for @points;
             system("rm", "-rf", $folder) == 0 or print STDERR "test.sh: cannot delete the abandoned run folder $folder\n";
         }' "$1"
 }
@@ -197,7 +210,7 @@ exec 8>>"$TEST_TMP_ROOT/.runs.lock" || fail "cannot open $TEST_TMP_ROOT/.runs.lo
 lock_descriptor 8 wait || fail "cannot lock $TEST_TMP_ROOT/.runs.lock"
 sweep_run_folders "$TEST_TMP_ROOT"
 RUN_TMP="$(mktemp -d "$TEST_TMP_ROOT/run-XXXXXXXX")" || fail "cannot create the run's temporary folder in $TEST_TMP_ROOT"
-trap 'rm -rf "$RUN_TMP"' EXIT
+trap 'detach_volumes_under "$RUN_TMP"; rm -rf "$RUN_TMP"' EXIT
 exec 9>"$RUN_TMP/run.lock" || fail "cannot open $RUN_TMP/run.lock"
 lock_descriptor 9 now || fail "cannot lock $RUN_TMP/run.lock"
 exec 8>&-
@@ -578,6 +591,7 @@ cleanup() {
     if [[ "$SUITE" == platform ]]; then
         scratch_sweep_run || status=1
     fi
+    detach_volumes_under "$RUN_TMP"
     rm -rf "$RUN_TMP"
     if [[ "${FABRIC_KEEP_RUN_DIRS:-0}" != "1" ]]; then
         find "$RUN_ROOT" -mindepth 1 -maxdepth 1 -type d -mtime +0 ! -path "$FABRIC_RUN_DIR" -exec rm -rf {} + 2>/dev/null || true

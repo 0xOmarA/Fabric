@@ -23,6 +23,8 @@ Faults (``kind`` plus its parameters):
                        closes the connection, so the client holds a partial download
     serve_ranges       answers ``Range`` requests from the upstream body (tuwunel serves no ranges): see
                        ranges.py for the parameters
+    record             keeps the answer's status and body for the ``recorded`` command (a test learns what the
+                       server handed the client, such as the tokens of a refresh)
     forward            url: sends the request (method, query, headers, body) to this absolute URL instead of the
                        upstream, as a reverse proxy's path route does; the legacy SSO harness relays a fixed
                        callback path to the broker's per-provider callback with it
@@ -47,6 +49,7 @@ KINDS = {
     "truncate": {"at_byte"},
     "drop_after_bytes": {"bytes"},
     "serve_ranges": set(),
+    "record": set(),
     "forward": {"url"},
 }
 

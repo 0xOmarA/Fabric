@@ -73,7 +73,7 @@ def _collect(index, value, node, path, found, depth=0):
             if child_node is None:
                 continue
             location = f"{path}/{key}" if path else key
-            if omissible(key, child, key in shape.required):
+            if key in shape.properties and omissible(key, child, key in shape.required):
                 found.append(location)
             _collect(index, child, child_node, location, found, depth + 1)
     elif isinstance(value, list) and shape.items is not None:

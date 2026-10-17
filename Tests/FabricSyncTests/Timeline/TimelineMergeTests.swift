@@ -238,6 +238,140 @@ struct TimelineMergeTests {
     }
 }
 
+/// Live-end batches that repeat an event the stream already delivered (DC 7.3 step 2; the `hostile` profile of the
+/// fault-matrix sweep, PLAN W13.1).
+extension TimelineMergeTests {
+    /// Main holds 0..5 from the stream; the next batch carries the new 6, 7 and 8 and then repeats 5 at its end, as
+    /// a hostile server does. Event 5 is already preceded by event 4 in main, so nothing can go before it: 6, 7 and 8
+    /// are placed after main's last item, in server order, each once, and 5 keeps its slot. Placed before 5 they would
+    /// sit below every horizon set after it and never notify.
+    @Test func repeatedEventAtTheEndOfALiveBatchLeavesNewEventsAtTheLiveEnd() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "repeat", head: 6)
+        let initial = try server.sync(since: nil, limit: 10, epoch: 1)
+        server.head = 9
+        let next = try server.sync(since: 6, limit: 10, epoch: 1)
+        let repeated = try ServerOrderedBatch(
+            room: next.batch.room, events: next.batch.events + [try server.event(5)], arrival: .liveSync, edges: next.batch.edges)
+        let hostile = SyncResponse(batch: repeated, edges: next.edges, indexes: next.indexes + [5], nextBatch: next.nextBatch)
+        let scripted = server
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            let report = try TimelineFixture.applySync(hostile, &txn)
+            return CaseResult(reports: [report], before: TimelineShape(sequences: []), after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
+        }
+
+        // Assert
+        #expect(hostile.indexes == [6, 7, 8, 5])
+        #expect(result.after.main.compactMap(\.event) == Array(0...8))
+        #expect(result.reports[0].placedInMain.map(\.route) == [.inserted, .inserted, .inserted])
+        #expect(result.reports[0].liveEnd == .continued(.continuous(epoch: 1)))
+        #expect(result.after.islands.isEmpty)
+    }
+
+    /// Main holds 0..5; the next batch repeats 3 and 4, carries the new 6 and 7 and then repeats 5, as a hostile
+    /// server's bootstrap chunk of the room's latest events does. The run's older neighbour 4 is followed in main by
+    /// 5, which the batch repeats after the run, so the run goes after 5, at the live end: placed right after 4 it
+    /// would sit below 5, the room's latest event, and the room would never preview or notify it.
+    @Test func newEventsBetweenAKnownEventAndARepeatedLaterOneGoAfterTheRepeat() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "repeat-after", head: 6)
+        let initial = try server.sync(since: nil, limit: 10, epoch: 1)
+        server.head = 8
+        let next = try server.sync(since: 6, limit: 10, epoch: 1)
+        let repeated = try ServerOrderedBatch(
+            room: next.batch.room, events: [try server.event(3), try server.event(4)] + next.batch.events + [try server.event(5)],
+            arrival: .liveSync, edges: next.batch.edges)
+        let hostile = SyncResponse(batch: repeated, edges: next.edges, indexes: [3, 4] + next.indexes + [5], nextBatch: next.nextBatch)
+        let scripted = server
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            let before = try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape
+            let report = try TimelineFixture.applySync(hostile, &txn)
+            return CaseResult(reports: [report], before: before, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
+        }
+
+        // Assert
+        #expect(hostile.indexes == [3, 4, 6, 7, 5])
+        #expect(result.after.main.compactMap(\.event) == Array(0...7))
+        #expect(result.reports[0].placedInMain.map(\.route) == [.inserted, .inserted])
+        #expect(result.reports[0].liveEnd == .continued(.continuous(epoch: 1)))
+        #expect(result.after.main.filter { $0.gap != nil }.count == result.before.main.filter { $0.gap != nil }.count)
+    }
+
+    /// Main holds 0..5; a limited batch carries the new 17, 18 and 19 and then repeats 5. The repeat is no overlap: the
+    /// batch's run has no older known neighbour, so the repeat is left out, the batch records its gap after 5, and
+    /// 17..19 follow that gap. Counted as the batch's overlap, the repeat would hide the 11 events the server skipped.
+    @Test func limitedBatchThatOnlyRepeatsAnOldEventKeepsItsGap() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "repeat-limited", head: 6)
+        let initial = try server.sync(since: nil, limit: 10, epoch: 1)
+        server.head = 20
+        let limited = try server.sync(since: 6, limit: 3, epoch: 1)
+        let repeated = try ServerOrderedBatch(
+            room: limited.batch.room, events: limited.batch.events + [try server.event(5)], arrival: .liveSync, edges: limited.batch.edges)
+        let hostile = SyncResponse(batch: repeated, edges: limited.edges, indexes: limited.indexes + [5], nextBatch: limited.nextBatch)
+        let scripted = server
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            let before = try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape
+            let report = try TimelineFixture.applySync(hostile, &txn)
+            return CaseResult(reports: [report], before: before, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
+        }
+        let afterFive = result.after.main.drop { $0.event != 5 }.dropFirst()
+
+        // Assert
+        #expect(hostile.indexes == [17, 18, 19, 5])
+        #expect(result.after.main.compactMap(\.event) == Array(0...5) + [17, 18, 19])
+        #expect(afterFive.first?.gap != nil)
+        #expect(afterFive.dropFirst().compactMap(\.event) == [17, 18, 19])
+    }
+
+    /// The boundary of the rule above: main is 0..5, a gap, 17..19 after a limited sync; the next limited batch
+    /// [15..20] puts 15 and 16 before 17, which a gap precedes in main, so they fill it there and the gap closes,
+    /// while 20 goes after 19.
+    @Test func unknownRunBeforeAKnownEventFillsTheGapBeforeIt() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "fill", head: 6)
+        let initial = try server.sync(since: nil, limit: 10, epoch: 1)
+        server.head = 20
+        let limited = try server.sync(since: 6, limit: 3, epoch: 1)
+        server.head = 21
+        let overlapping = try server.sync(since: 6, limit: 6, epoch: 1)
+        let scripted = server
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(initial, &txn)
+            _ = try TimelineFixture.applySync(limited, &txn)
+            let before = try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape
+            let report = try TimelineFixture.applySync(overlapping, &txn)
+            return CaseResult(reports: [report], before: before, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
+        }
+
+        // Assert
+        #expect(overlapping.indexes == Array(15...20))
+        #expect(result.before.main.compactMap(\.event) == Array(0...5) + [17, 18, 19])
+        #expect(result.before.main.contains { $0.gap != nil })
+        #expect(result.after.main.compactMap(\.event) == Array(0...5) + Array(15...20))
+        #expect(result.reports[0].placedInMain.count == 3)
+    }
+}
+
 /// What a scripted case returns from its transaction.
 struct CaseResult: Sendable {
     /// The merge reports, in order.

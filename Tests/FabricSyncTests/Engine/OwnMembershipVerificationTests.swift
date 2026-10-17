@@ -1,0 +1,205 @@
+import FabricCore
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricWork
+import Foundation
+import Testing
+
+/// The targeted read that settles an own-membership mismatch (`sync.verifyOwnMembership`, DC 9.1, 6.10; C49): a section
+/// that contradicts the stored own membership without an own member event changes nothing until the user's own member
+/// event is read back, and then the read decides. The `lazy-everywhere` sweep of PLAN W13.1 found the read missing: a
+/// room joined on another device, whose join reached Fabric in a limited batch without the user's member event, stayed
+/// an invite for good.
+@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+struct OwnMembershipVerificationTests {
+    /// The room is an invite; the next batch lists it under `join`, limited, with Bob's messages and no member event of
+    /// the user. The room stays invited until the read of the user's member event answers `join`; then it is joined,
+    /// with its live end sealed as every join seals it.
+    @Test func joinSectionAfterInviteWithoutOwnEventIsReadBackAndJoins() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
+        local.server.answer(since: "s1", with: .body(Self.lazyJoin(nextBatch: "s2")))
+        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
+        local.server.answerMemberState(#"{"membership":"join"}"#)
+        let room = Self.room
+        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        let beforeRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
+        let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
+
+        // Act
+        try await Self.runIntents(local) { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot)?.own == OwnMembership.joined.rawValue }
+        let afterRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
+
+        // Assert
+        #expect(beforeRead?.own == OwnMembership.invited.rawValue)
+        #expect(queued == 1)
+        #expect(afterRead?.own == OwnMembership.joined.rawValue)
+        #expect(afterRead?.live == Self.sealed)
+        #expect(local.server.memberStateRequests == 1)
+    }
+
+    /// The room is joined; a batch lists it under `leave` without the user's leave event. It stays joined until the
+    /// read answers 404 (no member state the user may read): then it is left.
+    @Test func leaveSectionWithoutOwnEventReadAsNotFoundLeaves() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        let state = SyntheticSync.baseState(room: Self.room, creator: Self.bob, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: Self.me)]
+        local.server.answer(
+            since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [])])))
+        local.server.answer(since: "s1", with: .body(Self.bareLeave(nextBatch: "s2")))
+        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
+        local.server.answerMemberState(nil)
+        let room = Self.room
+        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        let beforeRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
+
+        // Act
+        try await Self.runIntents(local) { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot)?.own == OwnMembership.left.rawValue }
+        let afterRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
+
+        // Assert
+        #expect(beforeRead?.own == OwnMembership.joined.rawValue)
+        #expect(afterRead?.own == OwnMembership.left.rawValue)
+    }
+
+    /// The mismatch queues the read while the room is invited; before it runs, the stream delivers the user's own leave
+    /// (the invite was rejected elsewhere). The read, answered with an older `join`, changes nothing: the stream's own
+    /// member event decided, and the read applies only while the room still holds what the mismatch saw.
+    @Test func readNeverOverwritesAMembershipTheStreamChangedMeanwhile() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
+        local.server.answer(since: "s1", with: .body(Self.lazyJoin(nextBatch: "s2")))
+        local.server.answer(since: "s2", with: .body(Self.ownLeave(nextBatch: "s3")))
+        local.server.answer(since: "s3", with: .body(SyntheticSync.response(nextBatch: "s3")))
+        local.server.answerMemberState(#"{"membership":"join"}"#)
+        let room = Self.room
+        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s3" }
+
+        // Act
+        try await Self.runIntents(local) { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first == 0 }
+        let afterRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
+
+        // Assert
+        #expect(local.server.memberStateRequests == 1)
+        #expect(afterRead?.own == OwnMembership.left.rawValue)
+    }
+
+    /// The room.
+    private static let room = "!lazyjoin:example.org"
+    /// The account's user.
+    private static let me = LocalEngine.me.rawValue
+    /// The inviter.
+    private static let bob = "@bob:example.org"
+    /// `LiveState.sealed`.
+    private static let sealed: Int64 = 1
+
+    /// A first response that holds the room as an invite from Bob.
+    private static func invite(nextBatch: String) -> [UInt8] {
+        let own = #"{"type":"m.room.member","state_key":"\#(me)","sender":"\#(bob)","content":{"membership":"invite"}}"#
+        let create = #"{"type":"m.room.create","state_key":"","sender":"\#(bob)","content":{"room_version":"11"}}"#
+        return Array(#"{"next_batch":"\#(nextBatch)","rooms":{"invite":{"\#(room)":{"invite_state":{"events":[\#(own),\#(create)]}}}}}"#.utf8)
+    }
+
+    /// The room under `join`, limited, with Bob's messages and the state a lazy server sends: Bob's member event and the
+    /// room's other state, no member event of the user.
+    private static func lazyJoin(nextBatch: String) -> [UInt8] {
+        let bobJoin = SyntheticSync.state("$bob-join", type: "m.room.member", key: bob, sender: bob, content: #"{"membership":"join"}"#)
+        let timeline = (0..<3).map { SyntheticSync.message("$lazy-\($0)", sender: bob, body: "lazy \($0)") }
+        let state = SyntheticSync.baseState(room: room, creator: bob, encrypted: false) + [bobJoin]
+        return SyntheticSync.response(nextBatch: nextBatch, joined: [SyntheticSync.room(room, state: state, timeline: timeline, limited: true)])
+    }
+
+    /// The room under `leave` with no event at all.
+    private static func bareLeave(nextBatch: String) -> [UInt8] {
+        Array(#"{"next_batch":"\#(nextBatch)","rooms":{"leave":{"\#(room)":{"timeline":{"events":[]}}}}}"#.utf8)
+    }
+
+    /// The room under `leave` with the user's own leave event in its timeline.
+    private static func ownLeave(nextBatch: String) -> [UInt8] {
+        let leave = SyntheticSync.state("$own-leave", type: "m.room.member", key: me, sender: me, content: #"{"membership":"leave"}"#)
+        return Array(#"{"next_batch":"\#(nextBatch)","rooms":{"leave":{"\#(room)":{"timeline":{"events":[\#(leave)]}}}}}"#.utf8)
+    }
+
+    /// Runs the intent engine over the local store until `condition` holds.
+    private static func runIntents(
+        _ local: LocalEngine, until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
+    ) async throws {
+        let engine = IntentEngine(writer: local.writer, readers: local.readers, feed: local.feed, kinds: local.kinds, conditions: AlwaysOnline(), jitter: .none)
+        let task = Task { try await engine.run() }
+        defer { task.cancel() }
+        let deadline = ContinuousClock.now + .seconds(30)
+        while try await !local.read(condition) {
+            guard ContinuousClock.now < deadline else {
+                Issue.record("the intents did not reach the condition")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        task.cancel()
+        _ = await task.result
+    }
+
+    /// The room's own membership and live state codes.
+    private static func meta(of room: String, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> OwnRow? {
+        try snapshot.query(OwnRowQuery.ofRoom, room).first
+    }
+
+    /// The stored streaming token, or none.
+    private static func token(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> String? {
+        guard case .stored(let record) = try snapshot.streamPosition(), case .streaming(let token) = record.phase else {
+            return nil
+        }
+        return token.rawValue
+    }
+}
+
+/// A room's own membership and live state codes.
+private struct OwnRow: Sendable, SQLRowDecodable {
+    /// `room_meta.own_membership`.
+    let own: Int64
+    /// `room_meta.live_state`.
+    let live: Int64
+
+    /// Decodes `own_membership, live_state`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        own = try row.int64(0)
+        live = try row.int64(1)
+    }
+}
+
+/// Reads a room's own membership and live state.
+private enum OwnRowQuery: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The codes.
+    typealias Row = OwnRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT m.own_membership, m.live_state FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Counts the live `sync.verifyOwnMembership` intents.
+private enum VerificationIntentsQuery: StoreQuery {
+    /// Every live one.
+    case live
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)" }
+    /// `work`.
+    var module: SchemaModuleID { WorkModule.id }
+}

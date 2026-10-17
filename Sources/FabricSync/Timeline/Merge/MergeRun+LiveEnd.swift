@@ -17,6 +17,10 @@ extension MergeRun {
     /// first. The batch then overlaps main by event ID, which DC 7.3 counts as contiguity, so it records no gap
     /// either; its unknown events go next to their known neighbours, and the live end stays sealed until a
     /// batch holds main's newest event (the refinement of DC 7.3's live-end row for this race).
+    ///
+    /// An event of main that the batch repeats right after unknown events, while an event or a boundary already
+    /// precedes it in main, anchors nothing before it (`withRepeatedAnchorsAhead`): the stream delivered it before, so
+    /// nothing the stream delivers now can belong before it, and the batch's unknown events are placed after it.
     mutating func mergeAtLiveEnd(
         _ resolved: [BatchEntry], batch: ServerOrderedBatch, edges: SyncTimelineEdges, evidence: LiveEndEvidence,
         _ txn: inout WriteTransaction
@@ -24,11 +28,12 @@ extension MergeRun {
         let main = try mainSequence(&txn)
         let previousLast = try slots.last(of: main, txn)
         let previousNewest = try slots.newestEvent(of: main, txn)?.event
-        let overlapsMain = resolved.contains { entry in
+        let anchored = try withRepeatedAnchorsAhead(resolved, txn)
+        let overlapsMain = anchored.contains { entry in
             entry.nid == previousNewest || entry.position?.role == .main
         }
-        let spliced = try spliceIslands(of: resolved, after: previousLast, into: main, &txn)
-        var entries = try refreshed(resolved, txn)
+        let spliced = try spliceIslands(of: anchored, after: previousLast, into: main, &txn)
+        var entries = try refreshed(anchored, txn)
         let closed: Bool =
             switch evidence {
             case .streamContinuous: true
@@ -46,6 +51,40 @@ extension MergeRun {
         let after = try liveEndAfterMerge(entries, main: main, edges: edges, txn)
         try slots.updateLive(after, gapSeqStep: closed ? 0 : 1, &txn)
         liveEnd = closed ? .continued(after) : .broken(after)
+    }
+
+    /// The batch with each event of main it repeats out of order moved ahead of the unknown run it follows (DC 7.3
+    /// step 2, "a repeated event anchors nothing before it"; the `hostile` profile of PLAN W13.1's sweep).
+    ///
+    /// A run of unknown events goes right before its newer known neighbour, which is right when that neighbour has a
+    /// gap before it (the run fills it) or nothing at all. An event of main that already follows an event or a
+    /// boundary there leaves no room: the stream delivered it earlier, so the server repeats it, and placing the run
+    /// before it would put events delivered now below the horizon of every room and out of the live end for good. Such
+    /// an entry is moved ahead of the run when it follows the run's older known neighbour directly in main, so the run
+    /// goes right after it and the two known events stay as adjacent as main holds them; any other repeat is left out,
+    /// and the run goes after its older neighbour, or at the site when it has none. A repeat never counts as the
+    /// batch's overlap with main on its own: a limited batch that only repeats an old event still records its gap. So a repeat never pulls new events below
+    /// main's newest item (a bootstrap chunk that repeats the room's older events, carries new ones and repeats the
+    /// newest stored event at its end would otherwise place the new ones between the two). Only events in main before
+    /// the merge are judged; an island event the batch names is spliced at the live end first, so a run before it stays before it
+    /// (the permalink race of DC 7.3 step 3).
+    private func withRepeatedAnchorsAhead(_ entries: [BatchEntry], _ txn: borrowing WriteTransaction) throws(StoreFailure) -> [BatchEntry] {
+        var kept: [BatchEntry] = []
+        for entry in entries {
+            guard case .unknown = kept.last?.origin, let position = entry.position, case .main = position.role,
+                let previous = try slots.item(before: position.order, in: position.sequence, txn), previous.gap == nil
+            else {
+                kept.append(entry)
+                continue
+            }
+            let runStart = kept.lastIndex { $0.origin != .unknown }.map { kept.index(after: $0) } ?? kept.startIndex
+            let older = kept[..<runStart].last?.position
+            guard let neighbour = older, neighbour.sequence == position.sequence, neighbour.order == previous.order else {
+                continue
+            }
+            kept.insert(entry, at: runStart)
+        }
+        return kept
     }
 
     /// The room's main sequence, created with the room's membership epoch when the room has none yet.

@@ -155,10 +155,15 @@ package struct UploadKeysKind: IntentKind {
         Log.crypto.info(
             "key upload recorded: \(response.signedCount, privacy: .public) one-time keys on the server, purpose \(payload.purpose.purposeText, privacy: .public)"
         )
-        switch payload.purpose {
-        case .confirmCount where response.signedCount < KeyBatchGeneration.lowWatermark:
+        // An upload that carried no one-time keys (a confirmation, or a fallback rotation planned from a count that
+        // was already stale) and learned that the server holds too few continues with a replenish. Without it a
+        // confirmation asked for while a rotation was live is lost: the rotation's own count said "enough", the
+        // streak of omitted counts never asks again, and the device runs dry (found by W13.1's spec-minimum sweep).
+        // A batch that carried keys never continues, so a server that keeps answering a low count cannot loop it.
+        switch (parts.oneTimeKeys, response.signedCount < KeyBatchGeneration.lowWatermark) {
+        case (.omit, true):
             return .next(.generate, UploadKeysPayload(purpose: .replenish(.asNeeded), stage: .planned))
-        case .confirmCount, .replenish:
+        case (.omit, false), (.include, _):
             return .succeeded
         }
     }
@@ -229,15 +234,22 @@ private struct FrozenUploadParts {
     let deviceKeys: Inclusion
     /// Whether the body carries a fallback key.
     let fallback: Inclusion
+    /// Whether the body carries one-time keys.
+    let oneTimeKeys: Inclusion
 
     /// The parts of `body`.
     init(_ body: JSONValue) {
         guard case .object(let object) = body else {
             deviceKeys = .omit
             fallback = .omit
+            oneTimeKeys = .omit
             return
         }
         deviceKeys = object["device_keys"] == nil ? .omit : .include
         fallback = object["fallback_keys"] == nil ? .omit : .include
+        switch object["one_time_keys"] {
+        case .object(let keys) where !keys.members.isEmpty: oneTimeKeys = .include
+        case .some, .none: oneTimeKeys = .omit
+        }
     }
 }
