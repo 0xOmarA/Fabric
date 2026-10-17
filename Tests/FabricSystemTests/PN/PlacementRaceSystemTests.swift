@@ -63,7 +63,8 @@ struct PlacementRaceSystemTests {
     }
 
     /// PN-S46, one scenario per run. `quarantinedMention`: a delta carrying a mention is quarantined (the proxy makes
-    /// it defective): one `quarantinedActivity` alert; the quarantine gap's fill places the mention at its server
+    /// it defective, and stops before a later message, draining the long poll it would still rewrite): one
+    /// `quarantinedActivity` alert; the quarantine gap's fill places the mention at its server
     /// position, notified exactly once; the gap work ends; the alert is withdrawn when repair verifies. `noFurtherBatch`:
     /// the room gets nothing after the quarantined delta, and the fill alone places its message, notified once.
     /// `readInQuarantinedDelta`: the quarantined delta carries the second session's `m.read` covering its first 12
@@ -214,7 +215,7 @@ enum QuarantineRun: String, Sendable, CaseIterable, CustomTestStringConvertible 
             let fault = try await Quarantine.inject(into: room, in: scenario) { try await bob.sendText("flush-s46", to: flushRoom) }
             let mention = try await bob.sendMention("quarantined-s46", of: account.user.userID, to: room)
             try await center.waitForAdd("the quarantine alert") { $0.kind == .quarantineAlert }
-            try await fault.stop()
+            try await fault.stop { try await bob.sendText("drain-s46", to: flushRoom) }
             if case .quarantinedMention = self {
                 try await bob.sendText("later-s46", to: room)
             }

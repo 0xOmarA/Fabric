@@ -43,4 +43,16 @@ struct Quarantine: Sendable {
     func stop() async throws {
         try await scenario.proxy.removeRule(rule)
     }
+
+    /// Stops it and returns once no `/sync` the rule matched is in flight: the proxy matches rules when a request
+    /// arrives, so the owner's long poll issued while the rule was active would still be rewritten when it returns, and
+    /// the room's next delta quarantined again. The marker `flush` sends to another room drains that long poll.
+    func stop(flushing flush: @Sendable () async throws -> EventId) async throws {
+        try await scenario.proxy.removeRule(rule)
+        _ = try await flush()
+        try await eventually("no rewritten long poll is in flight", timeout: .seconds(90), interval: .milliseconds(50)) {
+            let syncs = try await scenario.proxy.log().filter { $0.path == SystemSync.path }
+            return !syncs.contains { $0.progress == .inFlight && $0.faults.contains("rewrite") }
+        }
+    }
 }
