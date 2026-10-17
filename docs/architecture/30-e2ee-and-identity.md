@@ -1726,7 +1726,11 @@ the item from its creation and its member owner evaluates it after the
 upgrade). A refused or invisible upload, a flow's or a held pin's, ends its
 intent succeeded once its flow learnt of it or the refusal is recorded (a failed
 head would hold every later upload of `.serial(.signatureUploads)`, another
-flow's and an identity reset's re-signing included), and a
+flow's and an identity reset's re-signing included). A held pin whose signing
+became moot before its turn on the lane (the peer's master key or pin changed,
+or our user-signing key did) ends succeeded without an upload, since the item
+starts a new upload for the keys current then, and one whose stored object
+cannot be signed records its refusal and ends succeeded too. A
 confirmed one is merged into the stored master key object
 (`CrossSigningKeys.adoptSigned`) in its recording transaction, so a trust
 commit that comes before the user's keys are read back never starts a second

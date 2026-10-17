@@ -74,7 +74,12 @@ package struct UploadSignaturesKind: IntentKind {
         .serial(.signatureUploads)
     }
 
-    /// Builds and commits the signed upload.
+    /// Builds and commits the signed upload. A held pin that can no longer be signed ends the intent succeeded, since a
+    /// failed head would hold `.serial(.signatureUploads)` for good (CR-W12-30): when the peer's master key or
+    /// pin changed (`keyChanged`) or our user-signing key did (`keyNotHeld`) the signing is moot, and the checklist starts
+    /// a new upload for the keys that are current then (their idempotency key differs); a stored object with no
+    /// canonical form (`unsignable`) never becomes signable, so it is recorded as the pin's refusal, handled until one of
+    /// its keys changes.
     package func runLocal(_ step: UploadSignaturesStep, _ payload: UploadSignaturesPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<UploadSignaturesStep, UploadSignaturesPayload>
     {
@@ -98,9 +103,13 @@ package struct UploadSignaturesKind: IntentKind {
             switch try SignatureBuilder.buildHeld(pin, own: device, in: txn) {
             case .success(let upload):
                 return .next(.upload, payload.with(stage: .signed(upload), misses: payload.misses))
+            case .failure(.unsignable):
+                Log.verification.notice("a held verification cannot be signed; recorded as refused")
+                try HeldVerifications.recordRefusal(pin, in: &txn)
+                return .succeeded
             case .failure(let failure):
-                Log.verification.notice("a held verification could not be signed now: \(String(describing: failure), privacy: .public)")
-                return .failed(.localFault)
+                Log.verification.info("a held verification's signing became moot: \(String(describing: failure), privacy: .public)")
+                return .succeeded
             }
         }
     }

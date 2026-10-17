@@ -35,7 +35,8 @@ enum SignatureBuilder {
     /// The signed upload of a verified pin held without a signature (EI 1.12): the pinned user's stored master key, which
     /// must still be the pinned one and still verified, signed with the held user-signing key the pin names. A key that
     /// changed, a pin no longer verified, or a user-signing key no longer held is not signed (the checklist starts a
-    /// new upload for the key that is current then).
+    /// new upload for the key that is current then). Once the held key matches the pin, a key that still cannot sign
+    /// (its stored material does not make a key) is `unsignable`: nothing but a new key changes it.
     static func buildHeld(_ pin: HeldPin, own: OwnDevice, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Result<SignedUpload, SignatureBuildFailure>
     {
@@ -49,6 +50,8 @@ enum SignatureBuilder {
             return .failure(.keyNotHeld)
         }
         switch try sign(stored.signedJSON, keyName: pin.masterKey.base64, owner: pin.user, signer: own.user, with: .userSigning, in: txn) {
+        case .failure(.keyNotHeld):
+            return .failure(.unsignable)
         case .failure(let failure):
             return .failure(failure)
         case .success(let piece):
