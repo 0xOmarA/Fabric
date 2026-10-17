@@ -2493,7 +2493,7 @@ predecessor is read (rooms M8, unread U11).
 |---------|--------|
 | Ignored users | `ignored_user` from `m.ignored_user_list`; timelines hide their events at read time (no rows change): every main, cursor, around and thread window statement (DC's `TimelineWindows` and presentation's in-snapshot copies) leaves out events whose sender is in `ignored_user`, so a window holds the requested number of shown rows and its live edge is judged by the newest row it may show; reaction groups subtract the distinct ignored senders among their counted annotations at read time (a group left with no sender and no own reaction is not shown; its display key comes from a shown sender), so the stored aggregates never change. Invites from them are hidden. A change of a user's ignored state marks `accountData` at the account and at the rooms that user invited the account to, shares a DM with, or is joined to in a joined room (an open timeline of that room reads again; ES's timeline query takes `accountData` at its own room only); at an invite that mark is what makes `RoomListOrder`, which takes `accountData`, hide or show it in the same commit, and the live room list reads again on the entry's `roomListOrder` mark. No `membership` is marked: no membership changed. Unignoring queues `sync.refreshRoomState` (idempotent per room) only for the joined rooms the user is joined to, not a global resync (ignore_users.md, STARTUP-05). |
 | Room previews | `GET /room_summary/{roomIdOrAlias}`, and for world-readable rooms `GET /rooms/{roomId}/initialSync` / `GET /events?room_id=` (peeking): idempotent reads whose results the view model holds in memory; nothing is written to the account store, so a preview never creates membership-epoch confusion. |
-| Server notices | `m.server_notice` messages in rooms tagged `m.server_notice` render in their own section. `ServerNoticeRoom` (`tagged`, `untagged`, read from the room's stored `m.tag`) is the one predicate: outside the tagged room the msgtype must be ignored (server_notices.md), so counts leave it uncounted (11.2), PN's ledger records it `suppressed(.serverNoticeOutsideNoticeRoom)` and the timeline hides it, and an edit into one is ignored (CR-W7-14). |
+| Server notices | `m.server_notice` messages in rooms tagged `m.server_notice` render in their own section. `ServerNoticeRoom` (`tagged`, `untagged`, read from the room's stored `m.tag`) is the one predicate: outside the tagged room the msgtype must be ignored (server_notices.md), so counts leave it uncounted (11.2), PN's ledger records it `suppressed(.serverNoticeOutsideNoticeRoom)`, the timeline and the thread surfaces hide it, the room-list preview never takes it as the latest event (10.3), and an edit into one is ignored (CR-W7-14, CR-W7-15). The search index does not apply it (14.2). |
 | Aliases, directory | `PUT/DELETE /directory/room/{alias}`, `GET /rooms/{roomId}/aliases`, visibility endpoints: `userVisible` intents; `GET /publicRooms`/`POST /publicRooms`: idempotent reads. Alias joins resolve to a room ID first and reuse an existing record (M4). |
 | Bulk membership | "Leave space and its rooms" creates one membership intent per room in the room's lane plus a `BulkOperation` row listing them; DMs are excluded unless selected; progress and the final per-item report come from the intents' states (M11). |
 | Report content | `POST /rooms/{roomId}/report[/{eventId}]`, `POST /users/{userId}/report`: `userVisible` intents. |
@@ -2663,6 +2663,7 @@ excluded) of display types: `m.room.message`, `m.room.encrypted`, `m.sticker`,
 | Candidate undecryptable | "Encrypted message" state, recomputed when it decrypts (C87). |
 | Outgoing item newer than the latest placed candidate | The outgoing item with its phase (sending, failed). |
 | Hidden or state events newer than the candidate | Ignored. |
+| `m.server_notice` message in a room without the `m.server_notice` tag (9.9), clear or decrypted | Not a candidate, so the previous candidate stays; an edit into one is ignored (the candidate shows its own content). A write of the room's `m.tag` finds the pointer again by the bounded scan from the newest item, in the same transaction (CR-W7-15). |
 
 The preview text is produced by FabricRichText's plain-text projection with
 reply fallbacks stripped, truncated to 200 characters, and sealed for
@@ -2672,8 +2673,9 @@ Cost (attack R1-P5): `room_summary.latest_event_nid` is a maintained pointer. A
 newly placed event replaces it only when it is a candidate type newer than the
 pointer (O(1)); a hidden or state event never triggers a scan. Only when the
 pointed-to event stops qualifying (redacted, an edit makes it hidden, it
-decrypts to a hidden type) does `apply` scan backwards from it, at most 200
-items; if none qualifies within the bound, `latest_kind` becomes `none` with
+decrypts to a hidden type) does `apply` scan backwards from it, and only when
+the commit wrote the room's `m.tag` does it scan from the newest item, at most
+200 items; if none qualifies within the bound, `latest_kind` becomes `none` with
 `preview_state = none` and a `latestEventScan` job mark finds the candidate in
 chunks.
 
@@ -2727,7 +2729,8 @@ space filter (R12).
 ### 11.2 What counts as unread
 
 `UnreadRules.counts(event, effective, thread, ownUser, ignored)` is the one
-classification, used by counts, list, ledger (PN) and receipt targeting:
+classification, used by counts (which the room list shows), the ledger (PN) and
+receipt targeting:
 
 | Event | Counts |
 |-------|--------|
@@ -2738,7 +2741,10 @@ classification, used by counts, list, ledger (PN) and receipt targeting:
 | Unknown types | no |
 | `m.server_notice` messages in a room without the `m.server_notice` tag (9.9) | no |
 
-The last row governs counts, the ledger and the timeline. The room-list preview (10.3's latest-event pointer) and the search index still read such a message (CR-W7-14, "Not changed").
+The last row is `ServerNoticeRoom`, the predicate of 9.9, which the timeline
+and thread surfaces, the room-list preview (10.3, as a latest-event rule of its
+own) and the activity key (10.4, whose bump types are 10.3's candidates) apply
+as well. The search index does not apply it (14.2, CR-W7-15).
 
 ### 11.3 Counts
 
@@ -3152,7 +3158,14 @@ once decrypted to one of these: the effective content's plain text
 stripped), plus `filename` for files. Edits replace the original's indexed
 text (latest valid edit, 8.3); the edit events themselves are not indexed.
 Redacted events, state events and malformed events are not indexed
-(malformed ones count as `unindexable` in coverage).
+(malformed ones count as `unindexable` in coverage). An `m.server_notice`
+message outside the room tagged `m.server_notice` (9.9) is indexed like any
+other message (CR-W7-15): a hit shows its plain text and room, never the
+server-notice role the spec forbids it to take; the index already covers
+messages the timelines hide at read time (ignored senders, 9.9); server search
+(14.9) returns the same events, merged by event ID; and an index whose contents
+depended on room account data would have to re-examine a room's history at
+every `m.tag` write (a favourite toggled).
 
 ### 14.3 Blind tokens
 

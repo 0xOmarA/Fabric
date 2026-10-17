@@ -28,9 +28,21 @@ extension LedgerPass {
         let state = try newState(row, event: placed.event, sender: sender, roomId: roomId, reduction: &reduction, in: &txn)
         let decided = row.with(state: state)
         try CandidateStore.insert(decided, roomId: roomId, in: &txn)
+        rememberArrival(of: decided)
         if case .pendingCatchUp = state {
             try collectFetched(decided, roomId: roomId, in: &txn)
         }
+    }
+
+    /// Remembers the arrival of a new live candidate that waits (for its key or its push context), so its grace
+    /// expiry or late decision may sound (PN 1.7.6). Only a first placement remembers: a re-evaluated candidate keeps
+    /// the arrival its owner saw, or none when it was inherited from a previous owner, so a key that comes before the
+    /// new owner's first deadline never gives an inherited candidate a fresh arrival and its sound (CR-W7-12).
+    private func rememberArrival(of row: CandidateRow) {
+        guard row.arrival == .live, row.state == .awaitingDecryption || row.state == .awaitingContext else {
+            return
+        }
+        memory.arrived(CandidateKey(room: row.room, subject: row.subject), at: receivedAt)
     }
 
     /// The state of a new candidate, with its present drafted when it is shown.
@@ -215,10 +227,10 @@ extension LedgerPass {
             roomSize: facts.roomSize, age: row.age)
     }
 
-    /// Starts an undecryptable live candidate's grace: the owner remembers its arrival, and at most 50 per room
-    /// wait; older ones become `expiredUndecrypted` (they still count as unread, PN 1.7.6).
+    /// Holds an undecryptable live candidate for its key: at most 50 per room wait; older ones become
+    /// `expiredUndecrypted` (they still count as unread, PN 1.7.6). Its arrival is remembered by `intake` only, for a
+    /// first placement.
     private mutating func holdForDecryption(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        memory.arrived(CandidateKey(room: row.room, subject: row.subject), at: receivedAt)
         let waiting = try txn.query(AwaitingDecryptionQuery.liveOfRoom, row.room)
         for subject in waiting.dropFirst(Self.decryptionWaitCap - 1) {
             guard let waitingRow = try txn.query(CandidateQuery.bySubject, Parameters(row.room.value, subject)).first else {
@@ -229,12 +241,10 @@ extension LedgerPass {
         }
     }
 
-    /// Queues DC's state fetch for an undetermined evaluation (PN 1.7.6) through `NotifyWorkJob`, and remembers a
-    /// live candidate's arrival for its context grace.
+    /// Queues DC's state fetch for an undetermined evaluation (PN 1.7.6) through `NotifyWorkJob`. A re-evaluation
+    /// that lands here (a key that came, its context still missing) keeps the candidate's remembered arrival as it
+    /// was: an inherited candidate stays without one, so its later present is silent (CR-W7-12).
     private mutating func requestContext(_ row: CandidateRow, missing: Set<ContextNeed>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        if row.arrival == .live {
-            memory.arrived(CandidateKey(room: row.room, subject: row.subject), at: receivedAt)
-        }
         try NotifyWorkJob.markStateFetch(room: row.room, in: &txn)
         Log.notifications.notice("push context missing for \(missing.count, privacy: .public) conditions; state fetch queued")
     }

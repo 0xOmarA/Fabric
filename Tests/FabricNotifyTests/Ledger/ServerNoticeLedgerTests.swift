@@ -2,6 +2,7 @@ import FabricCore
 import FabricJSON
 import FabricNotify
 import FabricStore
+import FabricSync
 import FabricTestScratchTesting
 import Testing
 
@@ -70,6 +71,29 @@ struct ServerNoticeLedgerTests {
         #expect(waiting?.state == .awaitingDecryption)
         #expect(decided?.state == .suppressed(.serverNoticeOutsideNoticeRoom))
         #expect(presented.isEmpty)
+        await fixture.release()
+    }
+
+    /// PN-T4 for the same decrypted notice: the counts leave it uncounted, as the ledger suppresses it, so the room
+    /// whose only new event it is shows nothing to notify and nothing unread.
+    @Test func decryptedServerNoticeOutsideTheNoticeRoomIsNeitherCountedNorPresented() async throws {
+        // Arrange
+        let fixture = try await Self.prepared()
+        try await fixture.sync(Self.group, [.encrypted("$held", from: Self.alice)], origin: LedgerOrigins.live())
+
+        // Act
+        try await fixture.decrypt(Self.group, try EventId("$held"), type: "m.room.message", content: Self.notice)
+        let decided = try await fixture.candidate(Self.group, try EventId("$held"))
+        let counts = try await fixture.read { snapshot throws(StoreFailure) in try UnreadRead.counts(of: Self.group, account: LedgerFixture.me, in: snapshot) }
+
+        // Assert
+        #expect(decided?.state == .suppressed(.serverNoticeOutsideNoticeRoom))
+        guard case .counted(let room) = counts else {
+            Issue.record("expected counts for the room, got \(counts)")
+            return
+        }
+        #expect(room.total.notify.value == 0)
+        #expect(room.main.unread == .exact(0))
         await fixture.release()
     }
 

@@ -128,7 +128,7 @@ package struct RoomSummary: Projection {
             }
             let changed = try marks.changedEvents(of: room.id, store: txn)
             var changes = try ChangedCandidates.read(changed, of: room.nid, reading: pointer.reading, in: txn)
-            let latest = try pointer.next(old: old?.latest ?? .none, room: room.nid, changes: &changes, in: txn)
+            let latest = try pointer.next(old: try pointerStart(room.nid, old: old, in: txn), room: room.nid, changes: &changes, in: txn)
             let activity = try ActivityBump.next(old: old?.activity ?? .neverBumped, room: room, changes: &changes, commit: commit, in: txn)
             if case .continueBelow(let key) = latest.scan {
                 try LatestEventScanJob.mark(room: room.nid, below: key, in: &txn)
@@ -139,6 +139,16 @@ package struct RoomSummary: Projection {
                 "summary of \(room.id.rawValue, privacy: .private(mask: .hash)) degraded: \(location.column, privacy: .public)")
             return SummaryValueFormula.degraded(room, keeping: old)
         }
+    }
+
+    /// Where the latest-event pointer starts from: the stored pointer, or none when this transaction wrote the room's
+    /// `m.tag`, which decides whether its server notices are candidates (DC 9.9, 10.3): a notice newer than the
+    /// stored pointer may have become one, so the pointer is found again by the bounded scan from the newest item.
+    private func pointerStart(_ room: RoomNid, old: SummaryRowValue?, in txn: borrowing WriteTransaction) throws(StoreFailure) -> LatestItem {
+        guard let old, try !ServerNoticeRoom.tagWritten(room: room, in: txn) else {
+            return .none
+        }
+        return old.latest
     }
 
     /// The full value of `room` from primary data, carrying `activity`.
