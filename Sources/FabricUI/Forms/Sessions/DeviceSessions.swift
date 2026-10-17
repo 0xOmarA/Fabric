@@ -62,6 +62,7 @@ nonisolated package struct DeviceSessions: DeviceManaging {
     /// The pane's sessions of the server's `devices` and the old sessions `old`: this device first, then the most recently
     /// seen, then the old sessions the server no longer lists.
     static func sessions(of devices: [ClientDevice], current: DeviceId, old: [DeviceId]) -> [DeviceSession] {
+        /// The server's devices, this one first, then by last activity.
         let listed = devices.map { listed in
             DeviceSession(
                 id: listed.deviceId, name: listed.displayName.map(UserText.init),
@@ -74,6 +75,7 @@ nonisolated package struct DeviceSessions: DeviceManaging {
             }
             return (first.lastSeen ?? .distantPast) > (second.lastSeen ?? .distantPast)
         }
+        /// The old sessions the server no longer lists.
         let unlisted = old.filter { id in !devices.contains { $0.deviceId == id } }.map { id in
             DeviceSession(id: id, name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: false))
         }
