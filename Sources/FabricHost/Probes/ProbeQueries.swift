@@ -392,3 +392,125 @@ enum RefusalProbe: StoreQuery {
     /// `e2ee`.
     var module: SchemaModuleID { SchemaModuleID("e2ee") }
 }
+
+/// One incoming secret request with what deciding it waits on.
+struct SecretRequestProbeRow: SQLRowDecodable, Sendable {
+    /// The requesting device.
+    let requester: String
+    /// `IncomingState`'s code: 1 open, 2 answered, 3 refused, 4 cancelled.
+    let state: Int64
+    /// The own user's device list state code (`DeviceListState`: 2 fresh), 0 when untracked.
+    let ownList: Int64
+    /// The open verification flows with the requester.
+    let openFlows: Int64
+
+    /// Decodes `requester, state, list_state, open_flows`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        requester = try row.text(0)
+        state = try row.int64(1)
+        ownList = try row.int64(2)
+        openFlows = try row.int64(3)
+    }
+}
+
+/// The incoming secret requests (EI 1.24 "Answering secret requests").
+enum SecretRequestProbe: StoreQuery {
+    /// All rows, for the account's user.
+    case all
+
+    /// The account's user ID.
+    typealias Bindings = String
+    /// One request.
+    typealias Row = SecretRequestProbeRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT r.requester, r.state,
+          coalesce((SELECT t.list_state FROM tracked_user AS t JOIN user_ref AS u ON u.user_nid = t.user_nid WHERE u.user_id = ?1), 0),
+          (SELECT count(*) FROM verification_flow AS f JOIN user_ref AS u ON u.user_nid = f.peer_user_nid
+            WHERE u.user_id = ?1 AND f.peer_device = r.requester AND f.outcome IS NULL)
+        FROM incoming_request AS r WHERE r.kind = 2 ORDER BY r.requester, r.request_id
+        """
+    }
+    /// `e2ee`.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+}
+
+/// One outgoing secret request.
+struct OwnSecretRequestRow: SQLRowDecodable, Sendable {
+    /// The secret's name.
+    let name: String
+    /// `RequestState`'s code: 1 pending, 2 sent, 3 fulfilled, 4 cancelled.
+    let state: Int64
+
+    /// Decodes `secret_name, state`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        name = try row.text(0)
+        state = try row.int64(1)
+    }
+}
+
+/// The outgoing secret requests (EI 1.24 step 2).
+enum OwnSecretRequestProbe: StoreQuery {
+    /// All rows.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One request.
+    typealias Row = OwnSecretRequestRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT secret_name, state FROM secret_request ORDER BY secret_name" }
+    /// `e2ee`.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+}
+
+/// The usages of the private keys this device holds.
+enum HeldKeyProbe: StoreQuery {
+    /// All rows.
+    case usages
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One usage code (`PrivateKeyUsage`).
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT usage FROM private_key ORDER BY usage" }
+    /// `e2ee`.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+}
+
+/// One stored device with its user.
+struct DeviceProbeRow: SQLRowDecodable, Sendable {
+    /// The user.
+    let user: String
+    /// The device.
+    let device: String
+
+    /// Decodes `user_id, device_id`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        user = try row.text(0)
+        device = try row.text(1)
+    }
+}
+
+/// Every stored device (EI 1.14).
+enum DeviceProbe: StoreQuery {
+    /// All rows.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One device.
+    typealias Row = DeviceProbeRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT u.user_id, d.device_id FROM device AS d JOIN user_ref AS u ON u.user_nid = d.user_nid ORDER BY u.user_id, d.device_id"
+    }
+    /// `e2ee`.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+}

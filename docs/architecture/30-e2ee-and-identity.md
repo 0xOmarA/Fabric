@@ -1326,7 +1326,13 @@ that creation's files; after a failed creation it resolves that creation's
 row only. Absence is read one way throughout: only `ENOENT` means absent (the
 "not committed" row, the undo's "already gone" checks and
 `SealingKeyCreator.abandon`), and any other error is unknown. It sends no
-request. This is what
+request. A row at `creating(creatingKey)` is read like any other: its store
+step never began in production, so its store answers `ENOENT` and it is undone,
+but a store that is there is never deleted unread (CR-W12-30). The live
+creations are one `LiveCreations` set per process (`RuntimeEnvironment.creations`),
+which `AccountCreation` fills from before its row until `create` returns; a
+creation that fails after its creation transaction committed is finished at
+once and `create` returns the account. This is what
 production's own comments promise ("the next launch completes or undoes",
 AccountCreation.swift:118-119, AppStoreCreation.swift:24-26) and what nothing
 in production performs today: `AccountRegistry.remove(_:expected:)` has no
@@ -1494,6 +1500,16 @@ it before W12.5: `RetiredStores` (FabricAccount) exists without a caller,
 no job of that name is registered, and `ImportSource.retiredStore` has no
 producer. W12.5 builds it as follows, for every account.
 
+- Previous owners. An account the registry retires while a process owns it (a
+  revoked device) is yielded with `YieldReason.retired` (PN 1.3.2): a response
+  that is receiving bytes is finished, so the room keys only the old device
+  received reach the retired store, and the stage re-check keeps every process
+  from owning it again. Whether a process may still commit to a source is read
+  with a non-blocking exclusive `flock` of its `owner.lock`
+  (`RoleLock.probeOwnerLock`, which creates nothing) before the last chunk's
+  rows: while it is held the last chunk commits what it read and leaves the
+  source `running`, and a chunk with nothing new fails as transient and waits
+  out the maintenance backoff (CR-W12-30).
 - Sources. A member owner reads its user's retired accounts from the registry
   before its first transaction (`RetiredStores.of(user:on:in:paths:)`), the
   same read that gives `retiredSessionsOffered` its devices (1.12). The
@@ -1707,7 +1723,14 @@ only for guests (decided under owner decision 13's delegation), so W12.5
 builds the item, its refusal record and the held-pin payload with the salvage
 whose pins it signs, and W12.4 adds only the guest's side (a guest store holds
 the item from its creation and its member owner evaluates it after the
-upgrade). Re-checking
+upgrade). A refused or invisible upload, a flow's or a held pin's, ends its
+intent succeeded once its flow learnt of it or the refusal is recorded (a failed
+head would hold every later upload of `.serial(.signatureUploads)`, another
+flow's and an identity reset's re-signing included), and a
+confirmed one is merged into the stored master key object
+(`CrossSigningKeys.adoptSigned`) in its recording transaction, so a trust
+commit that comes before the user's keys are read back never starts a second
+upload for it (CR-W12-30). Re-checking
 a done item never repeats an upload the server refused: a refused pin stays
 handled until one of its two keys changes (the table row), so the own and
 peer key queries that commit trust inputs often cannot start a new
@@ -2615,7 +2638,12 @@ notification.
 Answering secret requests: an `m.secret.request` from an own device
 cross-signed by the current self-signing key is answered with an
 Olm-encrypted `m.secret.send` by the owner (app or agent); any other
-requester is refused and logged (C70).
+requester is refused and logged (C70). A request is decided only once the own
+device list is fresh and no verification flow of this device with the
+requester is open: a new device asks for the secrets as soon as its MACs pass,
+while the verifying device is still uploading its signature of the new device
+and has not read it back, and deciding then would refuse the device it is
+verifying (CR-W12-30).
 
 ### 1.25 Secret storage and recovery
 

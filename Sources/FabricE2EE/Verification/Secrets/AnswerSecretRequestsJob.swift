@@ -11,8 +11,11 @@ internal import os
 /// A requester that is an own device, listed with its first keys and cross-signed by the current
 /// self-signing key, gets an Olm-encrypted `m.secret.send` with the held key (after a key claim when no Olm
 /// session to it exists); any other requester is refused and logged, and so is a request for a secret this
-/// device does not hold. Requests from devices not stored yet stay open until their list arrives. Either owner
-/// drains it (`anyOwner`), as the app or the agent answers.
+/// device does not hold. Requests from devices not stored yet stay open until their list arrives. A request is
+/// decided only once the own device list is fresh and no verification flow of this device with the requester is
+/// open (CR-W12-30): a new device asks for the secrets as soon as its MACs pass, while this device is still
+/// uploading its signature of the new device and has not read it back, and deciding then would refuse the device
+/// it is verifying. Either owner drains it (`anyOwner`), as the app or the agent answers.
 ///
 /// ```swift
 /// try jobs.register(AnswerSecretRequestsJob(device: own, creator: creator))
@@ -118,7 +121,7 @@ private struct OpenSecretRequest: SQLRowDecodable, Sendable {
     }
 }
 
-/// Open secret requests whose requester is a stored device of this account.
+/// Open secret requests whose requester is a stored device of this account, decidable now.
 private enum OpenSecretRequests: StoreQuery {
     /// Answerable now.
     case answerable
@@ -128,12 +131,16 @@ private enum OpenSecretRequests: StoreQuery {
     /// The request.
     typealias Row = OpenSecretRequest
 
-    /// The SQL.
+    /// The SQL: open secret requests of stored own devices, once the own list is fresh (`list_state` 2) and no flow of
+    /// this device with the requester is open (`outcome` NULL).
     var sql: StaticString {
         """
         SELECT r.requester, r.request_id, r.subject FROM incoming_request AS r
         WHERE r.state = 1 AND r.kind = 2
           AND EXISTS (SELECT 1 FROM device AS d WHERE d.user_nid = ?1 AND d.device_id = r.requester)
+          AND EXISTS (SELECT 1 FROM tracked_user AS t WHERE t.user_nid = ?1 AND t.list_state = 2)
+          AND NOT EXISTS (
+            SELECT 1 FROM verification_flow AS f WHERE f.peer_user_nid = ?1 AND f.peer_device = r.requester AND f.outcome IS NULL)
         ORDER BY r.requester, r.request_id LIMIT ?2
         """
     }

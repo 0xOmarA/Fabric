@@ -43,6 +43,24 @@ enum HostProbes {
         case .pins: try pins(snapshot)
         case .heldRefusals: ["count": .number(JSONNumber(try snapshot.query(RefusalProbe.count, NoBindings()).first ?? 0))]
         case .verificationFlows: try verificationFlows(of: own, snapshot)
+        case .devices:
+            ["devices": .array(try snapshot.query(DeviceProbe.all, NoBindings()).map { ["user": .string($0.user), "device": .string($0.device)] })]
+        case .ownSecrets:
+            [
+                "requests": .array(
+                    try snapshot.query(OwnSecretRequestProbe.all, NoBindings()).map { ["name": .string($0.name), "state": .number(JSONNumber($0.state))] }),
+                "held": .array(try snapshot.query(HeldKeyProbe.usages, NoBindings()).map { .number(JSONNumber($0)) }),
+            ]
+        case .secretRequests:
+            [
+                "requests": .array(
+                    try snapshot.query(SecretRequestProbe.all, own.user.rawValue).map { row in
+                        [
+                            "requester": .string(row.requester), "state": .number(JSONNumber(row.state)), "ownList": .number(JSONNumber(row.ownList)),
+                            "openFlows": .number(JSONNumber(row.openFlows)),
+                        ]
+                    })
+            ]
         }
     }
 

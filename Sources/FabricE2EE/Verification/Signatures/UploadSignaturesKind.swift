@@ -18,8 +18,10 @@ internal import os
 /// upload again, at most three times, then ends `signatureNotVisible`; a refusal (the response's `failures` or a
 /// definitive rejection) ends `signatureRejected`. A flow learns either in a recording transaction; a held pin's
 /// refusal is recorded in `held_signature_refusal` instead, so it is not tried again until the pin's master key or our
-/// user-signing key changes, and a held pin's confirmed signature marks the peer's device list dirty, so the stored
-/// master key (with the new signature) is read again and the checklist item sees it.
+/// user-signing key changes. Either way the intent then ends succeeded: its subject holds the outcome, and a failed head
+/// would hold every later upload of `.serial(.signatureUploads)` behind it, another flow's and an identity reset's
+/// re-signing included (CR-W12-30). A held pin's confirmed signature is merged into the stored master key object and
+/// the peer's device list is marked dirty, so the checklist item sees it at once and the server's copy follows.
 ///
 /// ```swift
 /// try kinds.register(UploadSignaturesKind(device: own, sender: coordinator, flows: service, creator: creator))
@@ -143,7 +145,7 @@ package struct UploadSignaturesKind: IntentKind {
 
     /// Records the answer: an upload goes on to its read-back; a visible read-back confirms the flow's signatures (or a
     /// held pin's, whose user's device list is queried again); a miss uploads again (bounded); a refusal fails the flow,
-    /// or records the held pin's refusal.
+    /// or records the held pin's refusal, and the intent ends without holding its lane.
     package func record(
         _ step: UploadSignaturesStep, _ response: SignatureResponse, _ payload: UploadSignaturesPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<UploadSignaturesStep, UploadSignaturesPayload> {
@@ -153,17 +155,17 @@ package struct UploadSignaturesKind: IntentKind {
         case .refused(let code):
             Log.verification.notice("signature upload refused by the server")
             try settle(payload.subject, as: .refused(code), in: &txn)
-            return code.map { .failed(.rejected($0)) } ?? .failed(.gaveUp)
+            return .succeeded
         case .visible:
             Log.verification.info("signature upload confirmed by read-back")
-            try settle(payload.subject, as: .confirmed, in: &txn)
+            try settle(payload.subject, as: .confirmed(Self.upload(of: payload)), in: &txn)
             return .succeeded
         case .missing:
             let misses = payload.misses + 1
             guard misses < Self.missLimit else {
                 Log.verification.notice("uploaded signatures never appeared in /keys/query")
                 try settle(payload.subject, as: .notVisible, in: &txn)
-                return .failed(.gaveUp)
+                return .succeeded
             }
             return .next(.upload, payload.with(stage: payload.stage, misses: misses))
         }
@@ -181,7 +183,12 @@ package struct UploadSignaturesKind: IntentKind {
             try flows.report(.signaturesConfirmed(targets), to: flow, in: &txn)
         case (.heldPin(let pin), .refused), (.heldPin(let pin), .notVisible):
             try HeldVerifications.recordRefusal(pin, in: &txn)
-        case (.heldPin(let pin), .confirmed):
+        case (.heldPin(let pin), .confirmed(let upload)):
+            if case .object(let users)? = upload.map(\.body), case .object(let keys)? = users[JSONKey(pin.user.rawValue)],
+                let object = keys[JSONKey(pin.masterKey.base64)]
+            {
+                try CrossSigningKeys.adoptSigned(master: object.encoded(), of: pin.user, in: &txn)
+            }
             let tracker = DeviceTracker(creator: creator)
             _ = try tracker.track([pin.user], in: &txn)
             _ = try tracker.markDirty([pin.user], in: &txn)
@@ -210,6 +217,14 @@ package struct UploadSignaturesKind: IntentKind {
     /// The committed bytes are sent again as they are.
     package func resumption(of step: UploadSignaturesStep) -> Resumption<UploadSignaturesStep> {
         .resendCommittedBytes
+    }
+
+    /// The signed upload `payload` committed, if it was built.
+    private static func upload(of payload: UploadSignaturesPayload) -> SignedUpload? {
+        guard case .signed(let upload) = payload.stage else {
+            return nil
+        }
+        return upload
     }
 
     /// The first error code of a `failures` map.
@@ -250,8 +265,8 @@ private enum SignatureEnd {
     case refused(ErrorCode?)
     /// Three read-backs did not show it.
     case notVisible
-    /// The read-back showed it.
-    case confirmed
+    /// The read-back showed it; the upload, when the payload holds it.
+    case confirmed(SignedUpload?)
 }
 
 /// What a remote step of `e2ee.uploadSignatures` received.
