@@ -117,6 +117,7 @@ struct HostEnvironment: Sendable {
         }
         let credentials = CredentialStore(registry: registry)
         let time = HostTime(timing: options.timing)
+        time.sleepMachine(for: options.sleptBeforeLaunch)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: HostEndpoints(registry: registry, choice: options.homeserver), credentials: credentials,

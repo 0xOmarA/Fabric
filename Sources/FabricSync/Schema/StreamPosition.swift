@@ -20,6 +20,9 @@ package struct StreamPositionRecord: Sendable, Hashable {
     package let continuityEpoch: Int64
     /// SHA-256 of the delivery-relevant filter fields (DC 6.2).
     package let filterDigest: [UInt8]
+    /// The machine receipt of the response that wrote the token (`MachineReceipt`, BB CR-W13-4): the start of the
+    /// observation window of the next response from it, whichever process receives that one.
+    package let receipt: ReceiptStamp
 }
 
 /// The phase of the stream with the token it carries once streaming.
@@ -65,7 +68,7 @@ private enum StreamPositionQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT stream_phase, token, continuity_epoch, filter_digest FROM sync_position WHERE id = 1"
+        "SELECT stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns FROM sync_position WHERE id = 1"
     }
 
     /// `sync`.
@@ -83,6 +86,11 @@ extension StreamPositionRecord: SQLRowDecodable {
         phase = try StreamPhaseState(phaseCode, token: token, row: row)
         continuityEpoch = try row.int64(2)
         filterDigest = try row.blob(3)
+        switch (try row.optionalBlob(4), try row.optionalInt64(5)) {
+        case (.some(let boot), .some(let nanoseconds)): receipt = .machine(MachineReceipt(bootSession: boot, nanoseconds: nanoseconds))
+        case (.none, .none): receipt = .unstamped
+        case (.some, .none), (.none, .some): throw row.failure(4, .outOfRange)
+        }
     }
 }
 

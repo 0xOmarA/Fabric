@@ -81,12 +81,24 @@ package enum StreamPositionStore {
     }
 
     /// The final unit's write: the stream now continues from `next` in the planned epoch, with the live filter's
-    /// digest recorded. The coverage that state parts kept for the old position is dropped (`PartsCoverageStore`).
-    package static func advance(_ planned: PlannedPosition, to next: SyncToken, filterDigest: [UInt8], in txn: inout WriteTransaction)
-        throws(StoreFailure)
-    {
+    /// digest and the machine receipt of the response that produced `next` recorded (`MachineReceipt`). The coverage
+    /// that state parts kept for the old position is dropped (`PartsCoverageStore`).
+    package static func advance(
+        _ planned: PlannedPosition, to next: SyncToken, filterDigest: [UInt8], receipt: ReceiptStamp, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        let boot: [UInt8]?
+        let nanoseconds: Int64?
+        switch receipt {
+        case .machine(let stamp):
+            boot = stamp.bootSession
+            nanoseconds = stamp.nanoseconds
+        case .unstamped:
+            boot = nil
+            nanoseconds = nil
+        }
         try txn.execute(
-            PositionAdvance.streaming, Parameters(StreamPhase.streaming, next.rawValue, planned.epoch.value, filterDigest), effect: .bookkeeping)
+            PositionAdvance.streaming, Parameters(StreamPhase.streaming, next.rawValue, planned.epoch.value, filterDigest, boot, nanoseconds),
+            effect: .bookkeeping)
         try PartsCoverageStore.clear(in: &txn)
     }
 
@@ -138,15 +150,17 @@ private enum PositionAdvance: StoreStatement {
     /// Streaming from a new token.
     case streaming
 
-    /// Phase, token, epoch and digest.
-    typealias Bindings = Parameters<StreamPhase, String, Int64, [UInt8]>
+    /// Phase, token, epoch, digest and the receipt's boot session and nanoseconds.
+    typealias Bindings = Parameters<StreamPhase, String, Int64, [UInt8], [UInt8]?, Int64?>
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, ?1, ?2, ?3, ?4)
+        INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns)
+        VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)
         ON CONFLICT (id) DO UPDATE SET stream_phase = excluded.stream_phase, token = excluded.token,
-          continuity_epoch = excluded.continuity_epoch, filter_digest = excluded.filter_digest
+          continuity_epoch = excluded.continuity_epoch, filter_digest = excluded.filter_digest,
+          received_boot = excluded.received_boot, received_ns = excluded.received_ns
         """
     }
 
@@ -169,7 +183,8 @@ private enum PositionReset: StoreStatement {
         """
         INSERT INTO sync_position (id, stream_phase, token, continuity_epoch, filter_digest) VALUES (1, ?1, NULL, ?2, ?3)
         ON CONFLICT (id) DO UPDATE SET stream_phase = excluded.stream_phase, token = NULL,
-          continuity_epoch = excluded.continuity_epoch, filter_digest = excluded.filter_digest
+          continuity_epoch = excluded.continuity_epoch, filter_digest = excluded.filter_digest,
+          received_boot = NULL, received_ns = NULL
         """
     }
 

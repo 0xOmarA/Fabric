@@ -81,7 +81,9 @@ extension SyncEngine {
     }
 
     /// Applies one response unit by unit (DC 6.4), the position only in the final unit; returns how it ended.
-    func apply(_ received: Received<RawResponseBody>, plan: RequestPlan, elapsed: Duration, commitAtIssue: CommitSeq) async -> ApplyResult {
+    func apply(
+        _ received: Received<RawResponseBody>, plan: RequestPlan, elapsed: Duration, commitAtIssue: CommitSeq, stored: ReceiptStamp
+    ) async -> ApplyResult {
         parts.observer.activity(.applying)
         let jitter = parts.jitter.next()
         let reader: JSONStreamReader
@@ -93,7 +95,8 @@ extension SyncEngine {
         if case .fail = SyncCrashPoints.afterParse.reach() {
             return .failed(failures.storage(SyncCrashPoints.injected(SyncCrashPoints.afterParse), jitter: jitter))
         }
-        let window = observationWindow(for: plan, receivedAt: received.receivedAt)
+        let receipt = parts.machine.stamp(received.receivedAt)
+        let window = observationWindow(for: plan, receivedAt: received.receivedAt, receipt: receipt, stored: stored)
         let kind = plan.batchKind(window: window)
         var cursor: SegmentCursor
         let digest: SyncPositionDigest
@@ -107,7 +110,7 @@ extension SyncEngine {
         }
         let response = StreamResponse(
             kind: kind, planned: plan.planned, nextBatch: cursor.head.nextBatch, filterDigest: liveDigest, issuedAtCommit: plan.issuedAt,
-            serverTime: received.serverDate, trace: received.trace.id)
+            serverTime: received.serverDate, trace: received.trace.id, receipt: receipt)
         if Self.isCatchUp(window) {
             report(freshness: .catchingUp(since: commitAtIssue))
         }
@@ -146,12 +149,13 @@ extension SyncEngine {
             }
             let current = ledger
             let delivery = ApplyDelivery.stream(response)
+            let prepared = await readBackMemberships(of: unit, trace: response.trace)
             let began = ContinuousClock.now
             do {
                 let committed = try await parts.writer.write(
                     .syncBatch(response.trace, response.kind, unit.batchSegment, position: digest), context: parts.context(receivedAt: receivedAt)
                 ) { txn throws(StoreFailure) in
-                    try applier.apply(unit, delivery: delivery, ledger: current, prepared: .none, in: &txn)
+                    try applier.apply(unit, delivery: delivery, ledger: current, prepared: prepared, in: &txn)
                 }
                 ledger = committed.value.ledger
                 committed.value.malformedTimeline.log(trace: response.trace)
@@ -170,6 +174,51 @@ extension SyncEngine {
         }
     }
 
+    /// The own memberships of `unit`'s rooms whose section contradicts the stored own membership without an own member
+    /// event, read back from the server before the unit's transaction (DC 9.1 "before changing anything", BB CR-W13-4):
+    /// the transition then commits with the room's timeline, so its notification horizon sits below the room's new
+    /// events and their gap (PN 1.7.3). A room whose read fails or decides nothing is left to the transaction's
+    /// mismatch, which changes nothing and queues `sync.verifyOwnMembership`. Rooms are read one after another; a
+    /// mismatch is rare (a lazy server's join, a lost leave), and nothing is read for a unit without one.
+    private func readBackMemberships(of unit: SyncUnit, trace: TraceID) async -> PreparedRooms {
+        guard case .rooms(_, let rooms) = unit.content else {
+            return .none
+        }
+        let deltas = rooms.compactMap { room -> RoomDelta? in
+            guard case .delta(let roomUnit) = room else {
+                return nil
+            }
+            return roomUnit.delta
+        }
+        guard !deltas.isEmpty else {
+            return .none
+        }
+        let ingest = RoomStateIngest(account: parts.user)
+        let mismatched: [RoomId]
+        do {
+            mismatched = try await parts.readers.read { snapshot throws(StoreFailure) in
+                var found: [RoomId] = []
+                for delta in deltas where try ingest.needsOwnMembershipRead(delta, in: snapshot) {
+                    found.append(delta.room)
+                }
+                return found
+            }.value
+        } catch {
+            return .none
+        }
+        var readBacks: [RoomId: OwnMembership] = [:]
+        for room in mismatched {
+            do {
+                let reading = try await VerifyOwnMembershipKind.read(
+                    room, user: parts.user, sender: parts.sender, scope: .account(parts.store.account), priority: .userInitiated, trace: trace)
+                readBacks[room] = reading.decided
+            } catch {
+                Log.sync.info("own membership read before applying a room failed; the room's mismatch queues the verification")
+            }
+        }
+        return readBacks.isEmpty ? .none : PreparedRooms(rooms: [:], readBacks: readBacks)
+    }
+
     /// The bookkeeping after a response's final unit committed: the spill file goes, typing and presence are
     /// published, the receipt is remembered for the next observation window, and the guard counts.
     private func finishResponse(cursor: SegmentCursor, plan: RequestPlan, receivedAt: ContinuousClock.Instant, elapsed: Duration) {
@@ -183,13 +232,23 @@ extension SyncEngine {
         }
     }
 
-    /// The observation window of a response to `plan` received at `receivedAt` (backbone 2.3): continuous when its
-    /// `since` came from a response this engine instance received.
-    private func observationWindow(for plan: RequestPlan, receivedAt: ContinuousClock.Instant) -> ObservationWindow {
-        guard let last = lastReceipt, plan.planned.since == last.token else {
+    /// The observation window of a response to `plan` received at `receivedAt` (backbone 2.3, BB CR-W13-4): continuous
+    /// when its `since` came from a response this engine instance received; otherwise from the machine receipt stored
+    /// with `since` to this response's own (`receipt`), when both were stamped in this boot session, whichever process
+    /// received the earlier one; `unobserved` for a skeleton and when neither holds.
+    private func observationWindow(
+        for plan: RequestPlan, receivedAt: ContinuousClock.Instant, receipt: ReceiptStamp, stored: ReceiptStamp
+    ) -> ObservationWindow {
+        guard let since = plan.planned.since else {
             return .unobserved
         }
-        return .continuous(span: max(.zero, last.at.duration(to: receivedAt)))
+        if let last = lastReceipt, since == last.token {
+            return .continuous(span: max(.zero, last.at.duration(to: receivedAt)))
+        }
+        guard case .machine(let earlier) = stored, case .machine(let now) = receipt else {
+            return .unobserved
+        }
+        return earlier.window(to: now)
     }
 
     /// The normaliser's frame of a response to `plan`.

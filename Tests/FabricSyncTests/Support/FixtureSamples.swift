@@ -21,7 +21,7 @@ enum FixtureSamples {
             ]
         case .sync:
             [
-                "position streaming s72_fixture epoch 3 digest 32",
+                "position streaming s72_fixture epoch 3 digest 32 received 86400000000000",
                 "list !beta:fixture.example favourites Beta failed degraded notCounted",
                 "list !alpha:fixture.example rooms Alpha empty healthy 2/1/0 bits 0 no",
                 "encryption room#1 encrypted m.megolm.v1.aes-sha2 event#1 period 3600000 messages 50 encryptionStateMissingOrInvalid",
@@ -141,8 +141,16 @@ enum FixtureSamples {
             switch record.phase {
             case .awaitingSkeleton: "position awaiting epoch \(record.continuityEpoch)"
             case .streaming(let token):
-                "position streaming \(token.rawValue) epoch \(record.continuityEpoch) digest \(record.filterDigest.count)"
+                "position streaming \(token.rawValue) epoch \(record.continuityEpoch) digest \(record.filterDigest.count)\(receiptText(record.receipt))"
             }
+        }
+    }
+
+    /// The receipt part of the position line: ` received <nanoseconds>` when the position holds a machine receipt.
+    private static func receiptText(_ receipt: ReceiptStamp) -> String {
+        switch receipt {
+        case .machine(let stamp): " received \(stamp.nanoseconds)"
+        case .unstamped: ""
         }
     }
 

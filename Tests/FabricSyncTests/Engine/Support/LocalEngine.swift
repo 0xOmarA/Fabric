@@ -73,25 +73,26 @@ struct LocalEngine: Sendable {
     }
 
     /// The engine's parts for `role` (the app unless a test checks the agent's rules), with the attention facts of
-    /// `contexts`, publishing typing and presence to `ephemeral`.
+    /// `contexts`, publishing typing and presence to `ephemeral`, stamping receipts with `machine`.
     func parts(
         role: SyncRole = .app, observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system,
-        contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState()
+        contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(), machine: MachineClock = .unavailable
     ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto,
             verification: verification, kinds: kinds, user: Self.me, role: role, time: time, observer: observer, contexts: contexts,
-            ephemeral: ephemeral, jitter: .none)
+            ephemeral: ephemeral, jitter: .none, machine: machine)
     }
 
-    /// Runs an engine until `condition` holds on a snapshot, then stops it as a terminating process would.
+    /// Runs an engine stamping receipts with `machine` until `condition` holds on a snapshot, then stops it as a
+    /// terminating process would.
     @discardableResult
     func sync(
-        observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system, timeout: Duration = .seconds(300),
-        until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
+        observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system, machine: MachineClock = .unavailable,
+        timeout: Duration = .seconds(300), until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
     ) async throws -> SyncStopReason {
         let stop = SyncStopSwitch()
-        let engine = SyncEngine(parts: parts(observer: observer, time: time), stop: stop)
+        let engine = SyncEngine(parts: parts(observer: observer, time: time, machine: machine), stop: stop)
         let task = Task { () async throws -> SyncStopReason in try await engine.run() }
         let readers = self.readers
         let deadline = ContinuousClock.now.advanced(by: timeout)

@@ -32,11 +32,13 @@ package struct StreamResponse: Sendable, Equatable {
     package let serverTime: Knowledge<ServerInstant>
     /// The request's trace.
     package let trace: TraceID
+    /// The response's machine receipt, stored with `nextBatch` (`MachineReceipt`, BB CR-W13-4).
+    package let receipt: ReceiptStamp
 
     /// A stream response from its parts.
     package init(
         kind: SyncBatchKind, planned: PlannedPosition, nextBatch: SyncToken, filterDigest: [UInt8], issuedAtCommit: CommitSeq,
-        serverTime: Knowledge<ServerInstant>, trace: TraceID
+        serverTime: Knowledge<ServerInstant>, trace: TraceID, receipt: ReceiptStamp
     ) {
         self.kind = kind
         self.planned = planned
@@ -45,6 +47,7 @@ package struct StreamResponse: Sendable, Equatable {
         self.issuedAtCommit = issuedAtCommit
         self.serverTime = serverTime
         self.trace = trace
+        self.receipt = receipt
     }
 
     /// EI's view of the response.

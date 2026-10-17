@@ -93,7 +93,7 @@ package actor SyncEngine {
             case .received(let received, let elapsed):
                 parts.observer.progressed(.requestCompleted)
                 let held = parts.activity.begin(.syncBatch)
-                let applied = await apply(received, plan: plan, elapsed: elapsed, commitAtIssue: snapshot.commit)
+                let applied = await apply(received, plan: plan, elapsed: elapsed, commitAtIssue: snapshot.commit, stored: snapshot.receipt)
                 held.end()
                 switch applied {
                 case .applied:
@@ -245,6 +245,15 @@ struct PositionSnapshot {
     let presence: OwnPresence
     /// The snapshot's commit, which a request issued now records.
     let commit: CommitSeq
+
+    /// The machine receipt stored with the position's token: where the next response's observation window starts
+    /// when this engine instance did not receive the response that produced the token.
+    var receipt: ReceiptStamp {
+        switch position {
+        case .stored(let record): record.receipt
+        case .notStarted: .unstamped
+        }
+    }
 
     /// The freshness the snapshot alone shows.
     var freshness: StreamFreshness? {

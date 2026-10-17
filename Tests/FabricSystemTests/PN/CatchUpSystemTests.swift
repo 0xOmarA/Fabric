@@ -236,9 +236,11 @@ struct CatchUpSystemTests {
     }
 
     /// PN-S43, in three scenarios. (1) The app quits while the agent cannot read the sealing key; 300 messages arrive
-    /// in 10 rooms over a night (ages skewed ten hours); the app relaunches: catch-up limits, at most 20 individual and
-    /// 3 per room, no more than one sound. (2) The agent is killed and five messages arrive seconds before an app
-    /// launches: its first (unobserved) response classifies them by their age, so each is individual. (3) An awake
+    /// in 10 rooms over a night (ages skewed ten hours, the machine's clock ten hours on: `OvernightRooms`); the app
+    /// relaunches: catch-up limits, at most 20 individual and 3 per room, no more than one sound. (2) The agent is
+    /// killed and five messages arrive seconds before an app launches: its first response's window runs from the
+    /// receipt the agent stored with the position (BB CR-W13-4), seconds, so each is individual whether or not the
+    /// server sends `unsigned.age` (the sweep's `spec-minimum` leaves it out). (3) An awake
     /// network outage of over 120 s with ages skewed three hours: the room's 30 messages get the catch-up limits (at most
     /// 3 individual).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)), arguments: UnobservedNight.allCases)
@@ -479,7 +481,8 @@ enum UnobservedNight: String, Sendable, CaseIterable, CustomTestStringConvertibl
             let night = try await OvernightRooms.prepare(scenario, rooms: 10, cut: .appQuits)
             let sent = try await NightSends.send(
                 perRoom: 30, rooms: night.rooms, mentions: [:], prefix: "s43a", account: night.account, bob: night.bob, scenario: scenario)
-            try await scenario.proxy.setProfiles([.skewedAge(age: .seconds(36_000), timestamp: .seconds(-36_000), date: nil)])
+            try await scenario.proxy.setProfiles([.skewedAge(age: OvernightRooms.night, timestamp: .zero - OvernightRooms.night, date: nil)])
+            try await night.passNight()
             return PreparedNight(account: night.account, sent: sent, owner: nil, night: nil)
         case .freshHandover:
             let agent = try await scenario.launch(.agent)
@@ -511,7 +514,9 @@ enum UnobservedNight: String, Sendable, CaseIterable, CustomTestStringConvertibl
     func finish(_ prepared: PreparedNight, scenario: SystemScenario) async throws -> NightOutcome {
         let owner: SystemHost
         switch self {
-        case .appRelaunch, .freshHandover:
+        case .appRelaunch:
+            owner = try await scenario.launch(.app, arguments: OvernightRooms.morningArguments)
+        case .freshHandover:
             owner = try await scenario.launch(.app)
         case .awakeOutage:
             guard let app = prepared.owner, let night = prepared.night else {

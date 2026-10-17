@@ -163,7 +163,10 @@ enum StoredAge {
 }
 
 /// DC's classification of an own `m.room.member` join event placed in main (PN 5.1 `OwnJoinKind`, DC 9.1): from
-/// `unsigned.prev_content.membership`, else the replaced own member event the store holds.
+/// `unsigned.prev_content.membership`, else the replaced own member event the store holds, else the own member event
+/// placed right before it with no gap between (`AdjacentOwnMember`), else the own member event of its batch's legacy
+/// state block (`BatchStartOwnMember`), which classify a join on a server that sends neither unsigned field (the
+/// sweep's `spec-minimum` profile, PN-S47, PN-S52).
 enum OwnJoinClassifier {
     /// The kind of `event` when it is the user's own membership event with membership `join`; `nil` otherwise.
     static func kind(of event: StoredEvent, ownUser: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OwnJoin? {
@@ -176,13 +179,27 @@ enum OwnJoinClassifier {
         if let previous = unsigned?["prev_content"] {
             return (try? previous.member("membership").string()) == "join" ? .profileChange : .transition
         }
-        guard let replaced = (try? unsigned?["replaces_state"]?.string()).flatMap({ try? EventId($0) }),
+        if let replaced = (try? unsigned?["replaces_state"]?.string()).flatMap({ try? EventId($0) }),
             case .interned(let reference) = try txn.lookup(replaced), let stored = try EventReads.event(reference.nid, in: txn),
             let previous = try? stored.envelope?.root.member("content").member("membership").string()
-        else {
+        {
+            return previous == "join" ? .profileChange : .transition
+        }
+        let adjacent = try AdjacentOwnMember.before(event.nid, room: event.room, account: ownUser, in: txn)
+        let previous: AdjacentOwnMemberLookup
+        switch adjacent {
+        case .found: previous = adjacent
+        case .unknown: previous = try BatchStartOwnMember.of(event.nid, room: event.room, account: ownUser, in: txn)
+        }
+        switch previous {
+        case .found(_, let raw):
+            guard let membership = try? JSONDocument.parse(raw).root.member("content").member("membership").string() else {
+                return .unclassified
+            }
+            return membership == "join" ? .profileChange : .transition
+        case .unknown:
             return .unclassified
         }
-        return previous == "join" ? .profileChange : .transition
     }
 }
 

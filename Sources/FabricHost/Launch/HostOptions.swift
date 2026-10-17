@@ -13,7 +13,7 @@ internal import Foundation
 ///            --notification-center <file> --presenter-authorization authorized|denied|alertsOff|notDetermined
 ///            --response-routing ui|headless --timing production|accelerated --homeserver <url>
 ///            --delivered-list shared|codeIdentityBound --boot-session <32 hex digits> --runtime immediate|held
-///            --registrations current|next --ignore-yields true|false
+///            --registrations current|next --ignore-yields true|false --machine-slept <milliseconds>
 /// ```
 ///
 /// Every option but `--host-role` and `--root` has a default: build `01`, the root's `notification-center.jsonl`,
@@ -21,7 +21,9 @@ internal import Foundation
 /// timing, each account's own homeserver, the shared delivered list, this Mac's boot session and a runtime that starts
 /// at once (`held` waits for a `start` line, so a test can inspect the root after the files opened and before any
 /// account is acquired) and this build's kinds and handlers (`next` stands in for the release after it, so a host of
-/// each is a newer and an older build on one root, BB-A30). A value may follow its option as the next element or after `=`; an unknown option, a repeated
+/// each is a newer and an older build on one root, BB-A30) and a machine that has not slept since the last host
+/// (`--machine-slept` starts the continuous clock that far ahead, as a night the machine slept through before this
+/// process started moves every process's clock, BB CR-W13-4). A value may follow its option as the next element or after `=`; an unknown option, a repeated
 /// one or a malformed value is refused with the option's name. PN 4.4's `--health-thresholds` is not accepted: the
 /// runtime's thresholds are constants, and the tests reach them by jumping the host's clocks (`advanceClock`).
 struct HostOptions: Sendable {
@@ -51,6 +53,8 @@ struct HostOptions: Sendable {
     let registrations: RegistrationRelease
     /// Whether the host handles the yield requests other hosts post.
     let yieldRequests: YieldRequestHandling
+    /// How long the machine slept before this host started: its continuous clock starts that far ahead.
+    let sleptBeforeLaunch: Duration
 
     /// The options of `arguments` (without the executable's own path).
     static func parse(_ arguments: [String]) throws(HostOptionError) -> HostOptions {
@@ -76,7 +80,8 @@ struct HostOptions: Sendable {
             bootSession: try values.take("boot-session").map(BootSessionChoice.init(parsing:)) ?? .system,
             start: try values.take("runtime").map(RuntimeStart.init(parsing:)) ?? .immediate,
             registrations: try values.take("registrations").map(Self.registrations(parsing:)) ?? .current,
-            yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled)
+            yieldRequests: try values.take("ignore-yields").map(YieldRequestHandling.init(parsing:)) ?? .handled,
+            sleptBeforeLaunch: try values.take("machine-slept").map(Self.slept(parsing:)) ?? .zero)
         if let presenter = values.take("presenter"), presenter != "record" {
             throw .malformed("--presenter", presenter)
         }
@@ -84,6 +89,14 @@ struct HostOptions: Sendable {
             throw .unknown(unknown)
         }
         return options
+    }
+
+    /// A sleep before launch from whole milliseconds, none negative.
+    private static func slept(parsing text: String) throws(HostOptionError) -> Duration {
+        guard let milliseconds = Int64(text), milliseconds >= 0 else {
+            throw .malformed("--machine-slept", text)
+        }
+        return .milliseconds(milliseconds)
     }
 
     /// A build stamp from hex digits.
