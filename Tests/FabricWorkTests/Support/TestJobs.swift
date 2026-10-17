@@ -48,6 +48,81 @@ struct MarkDrainJob<Name: JobIdentity>: DeferredJob {
     }
 }
 
+/// `MarkDrainJob<UrgentJob>` whose first transaction fails after its commit body returned, as a writer whose commit
+/// fails would, and which records every body that ran and every chunk `committed` was told about.
+struct CommitWatchingJob: DeferredJob {
+    /// The inner job's name.
+    static var name: JobName { UrgentJob.name }
+    /// The inner job's policy.
+    static var drainPolicy: DrainPolicy { UrgentJob.drainPolicy }
+    /// The inner job's priority.
+    static var priority: JobPriority { UrgentJob.priority }
+
+    /// The job doing the work.
+    let inner = MarkDrainJob<UrgentJob>(beforeCommit: .nothing)
+    /// What ran.
+    let record: CommitWatch
+
+    /// Forwards.
+    func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<MarkChunk> {
+        try inner.prepareChunk(snapshot)
+    }
+
+    /// Forwards.
+    func compute(_ plan: MarkChunk) async throws(JobFailure) -> MarkChunk {
+        try await inner.compute(plan)
+    }
+
+    /// Runs the inner commit, then fails the first transaction.
+    func commit(_ output: MarkChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
+        let outcome = try inner.commit(output, in: &txn)
+        if record.bodyRan() == 1 {
+            throw .io(code: 5)
+        }
+        return outcome
+    }
+
+    /// Records the committed chunk's items.
+    func committed(_ output: MarkChunk) {
+        record.committed(output.items)
+    }
+}
+
+/// The bodies and commits a `CommitWatchingJob` saw.
+final class CommitWatch: Sendable {
+    /// Bodies run, and the items of each committed chunk in order.
+    private let state = Mutex(CommitWatchState())
+
+    /// Nothing seen yet.
+    init() {}
+
+    /// Counts a body; returns how many ran, this one included.
+    func bodyRan() -> Int {
+        state.withLock { state in
+            state.bodies += 1
+            return state.bodies
+        }
+    }
+
+    /// Records a committed chunk.
+    func committed(_ items: [[UInt8]]) {
+        state.withLock { $0.committed.append(items) }
+    }
+
+    /// How many bodies ran.
+    var bodies: Int { state.withLock { $0.bodies } }
+    /// The items of every committed chunk, in commit order.
+    var commits: [[[UInt8]]] { state.withLock { $0.committed } }
+}
+
+/// What a `CommitWatch` holds.
+private struct CommitWatchState: Sendable {
+    /// Bodies run.
+    var bodies = 0
+    /// Committed chunks' items.
+    var committed: [[[UInt8]]] = []
+}
+
 /// The name, policy and priority of a test job.
 protocol JobIdentity: Sendable {
     /// The name.

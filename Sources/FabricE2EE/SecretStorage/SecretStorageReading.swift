@@ -74,8 +74,8 @@ package enum SecretStorageReading {
     }
 }
 
-/// One synced account-data document.
-enum StoredDocument {
+/// One synced account-data document; equal copies hold equal content, so a wait can tell when sync changed one.
+enum StoredDocument: Sendable, Equatable {
     /// The store holds no such document.
     case absent
     /// Its content object.

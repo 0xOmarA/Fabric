@@ -18,6 +18,9 @@ package struct RuntimeEnvironment: Sendable {
     package let network: RuntimeNetwork
     /// `registry.sqlite`.
     package let registry: AccountRegistry
+    /// Where the process runtime reads its account set: the registry in every composition root; a test names a
+    /// source of its own to make reads fail (C15, CR-W9-17).
+    package let accountSet: AccountSetReading
     /// The process's `CredentialSource`.
     package let credentials: CredentialStore
     /// The Keychain custody of the sealing keys.
@@ -72,8 +75,9 @@ package struct RuntimeEnvironment: Sendable {
     package let census = LeaseCensus()
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
-    /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them, and
-    /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields.
+    /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
+    /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields, and the account set is read from
+    /// `registry` unless a test names another source.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
@@ -82,7 +86,7 @@ package struct RuntimeEnvironment: Sendable {
         temporary: TemporaryPlaintextRoot, uploadLimit: any UploadLimitSource, deliveredList: DeliveredListMode, probe: any HolderProbe,
         registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
-        boundaryYield: BoundaryYield = .atBoundaries
+        boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry
     ) {
         self.role = role
         self.paths = paths
@@ -111,6 +115,15 @@ package struct RuntimeEnvironment: Sendable {
         self.safetyPasses = safetyPasses
         self.migrations = migrations
         self.boundaryYield = boundaryYield
+        self.accountSet = accountSet
+    }
+
+    /// The source the process runtime reads its account set from.
+    package var accountSetSource: any AccountSetSource {
+        switch accountSet {
+        case .fromRegistry: registry
+        case .through(let source): source
+        }
     }
 }
 

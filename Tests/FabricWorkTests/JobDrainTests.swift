@@ -102,4 +102,34 @@ import Testing
         #expect(report.chunks == [UrgentJob.name])
         #expect(try await markCount(UrgentJob.name, owner: owner) == 18)
     }
+
+    /// A job is told about a chunk in `committed` only once the chunk's transaction committed (DC 5.5, CR-W8-9): the
+    /// first transaction fails after the job's commit body returned, so the first drain tells the job nothing and
+    /// leaves both marks; the next drain runs the body again, commits, and tells the job about that chunk once. A
+    /// drain that called `committed` after a rolled-back transaction, or never, would let a job's state outside the
+    /// store describe writes that never happened.
+    @Test func committedRunsOnlyAfterTheChunksTransactionCommitted() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let owner = try await fixture.owner()
+        let watch = CommitWatch()
+        var jobs = DeferredJobRegistry()
+        try jobs.register(CommitWatchingJob(record: watch))
+        try await addMarks(UrgentJob.name, count: 2, owner: owner)
+
+        // Act
+        let failed = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, jitter: .none).drainAvailable()
+        let commitsAfterFailure = watch.commits
+        let marksAfterFailure = try await markCount(UrgentJob.name, owner: owner)
+        let retried = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, jitter: .none).drainAvailable()
+
+        // Assert
+        #expect(failed.chunks.isEmpty)
+        #expect(commitsAfterFailure.isEmpty)
+        #expect(marksAfterFailure == 2)
+        #expect(retried.chunks == [UrgentJob.name])
+        #expect(watch.bodies == 2)
+        #expect(watch.commits == [[Array("item0".utf8), Array("item1".utf8)]])
+        #expect(try await markCount(UrgentJob.name, owner: owner) == 0)
+    }
 }

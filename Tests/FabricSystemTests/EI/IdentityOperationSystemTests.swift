@@ -129,10 +129,11 @@ struct IdentityOperationSystemTests {
             let versions = try await BackupVersions.all(of: first.user, in: scenario)
             let outcomes = try answers.map { try $0.decode(String.self, at: "outcome") }
             let stored = answers.map { try? $0.decode(String.self, at: "version") }
+            let reasons = answers.map { (try? $0.decode(String.self, at: "reason")) ?? "none" }
 
             // Assert
             #expect(versions.count == 1)
-            #expect(outcomes == ["succeeded", "succeeded"])
+            #expect(outcomes == ["succeeded", "succeeded"], "reasons \(reasons)")
             #expect(stored == [versions.first, versions.first])
         }
     }

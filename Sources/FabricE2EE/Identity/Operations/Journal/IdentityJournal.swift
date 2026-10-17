@@ -98,6 +98,21 @@ enum IdentityJournal {
         return .nothingPending
     }
 
+    /// The `bootstrapCrossSigning` whose journal recorded `succeeded`, if one did (its row stays until the user
+    /// dismisses it): this store published an identity, so a later read of "no master key" is a stale own query, not
+    /// a reason to bootstrap again (EI 1.12, 1.28).
+    static func succeededBootstrap<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+        -> BootstrapHistory
+    {
+        for row in try source.query(JournalAllRead.all, NoBindings()) where row.kind == .bootstrapCrossSigning {
+            guard case .ended(.succeeded) = try JournalStepCode(stored: row.step), let id = try? IntentID(bytes: row.operation) else {
+                continue
+            }
+            return .succeeded(id)
+        }
+        return .neverSucceeded
+    }
+
     /// Removes the rows of running operations whose intent no longer exists (cancelled before their first
     /// request), so no material outlives its operation.
     static func sweepOrphans(in txn: inout WriteTransaction) throws(StoreFailure) {
@@ -127,6 +142,14 @@ package enum UnpublishedIdentity: Sendable, Equatable {
     case nothingPending
     /// This operation does; resuming it finishes the publication.
     case pending(IntentID)
+}
+
+/// Whether this store's journal holds a `bootstrapCrossSigning` that succeeded.
+package enum BootstrapHistory: Sendable, Equatable {
+    /// None did, or its row was dismissed.
+    case neverSucceeded
+    /// This operation published the identity.
+    case succeeded(IntentID)
 }
 
 /// One `identity_operation` row's public columns.

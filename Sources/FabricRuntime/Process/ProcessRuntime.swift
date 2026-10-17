@@ -42,8 +42,8 @@ package actor ProcessRuntime {
     private let accountsChanged = WakeSignal()
     /// Whether the process quits.
     private var quitting = QuitState.running
-    /// The accounts whose registry retirement this process shows as `storeIntegrity`.
-    private var retirementsShown: Set<AccountKey> = []
+    /// The registry retirements this process shows as `storeIntegrity`, kept across failed reads (C15).
+    private var retirements = RetirementDisplay()
 
     /// A runtime over `environment`.
     package init(environment: RuntimeEnvironment, agentStatus: AgentStatusAccess, logouts: PendingServerLogouts) throws(CompositionFailure) {
@@ -65,7 +65,7 @@ package actor ProcessRuntime {
 
     /// Runs until `quit` was called and every account's lease ended.
     package func run() async {
-        let helpers = helpers()
+        let helpers = await helpers()
         await prefixSweep()
         _ = await environment.authorization.read(.processStart)
         await withTaskGroup(of: ProcessChild.self) { group in
@@ -76,11 +76,12 @@ package actor ProcessRuntime {
                 }
             }
             var running: Set<AccountKey> = []
+            var retry = AccountSetRetry()
             while case .running = quitting {
                 let generation = accountsChanged.generation
-                let rows = await registryRows()
-                await showRetirements(rows)
-                for account in Self.ownable(rows) where !running.contains(account.key) {
+                let read = await accountSet()
+                await showRetirements(after: read)
+                for account in Self.ownable(read) where !running.contains(account.key) {
                     running.insert(account.key)
                     let coordinator = coordinator
                     group.addTask {
@@ -88,7 +89,11 @@ package actor ProcessRuntime {
                         return .account(account.key)
                     }
                 }
-                await accountsChanged.wait(since: generation)
+                let wake = retry.wake(after: read, jitter: .random())
+                if case .unreadable(let failure) = read {
+                    Self.logUnreadable(failure, wake: wake)
+                }
+                await waitForAccountChange(since: generation, wake: wake)
             }
             while !running.isEmpty, let child = await group.next() {
                 if case .account(let key) = child {
@@ -116,8 +121,9 @@ package actor ProcessRuntime {
         accountsChanged.notify()
     }
 
-    /// The process's helper loops.
-    private func helpers() -> [@Sendable () async -> Void] {
+    /// The process's helper loops. The agent's status rows follow the coordinator and the board from here, before
+    /// `run()` starts any account (`AccountReports`), so nothing the runtime reports first is missed.
+    private func helpers() async -> [@Sendable () async -> Void] {
         let environment = environment
         var helpers: [@Sendable () async -> Void] = [
             { await environment.authorization.run() },
@@ -130,8 +136,9 @@ package actor ProcessRuntime {
             helpers.append { await loopback.forwardPlatform() }
         }
         if case .writing(let store) = agentStatus {
-            let ownership = coordinator.stateChanges()
-            helpers.append { [self] in await self.writeAgentAccounts(store, ownership: ownership) }
+            let reports = await AccountReports.open(coordinator: coordinator, board: environment.board)
+            let writer = AgentAccountWriter(store: store, coordinator: coordinator, board: environment.board)
+            helpers.append { await reports.run(into: writer) }
         }
         if case .agent(let noticer) = notices {
             let ownership = coordinator.stateChanges()
@@ -228,44 +235,54 @@ package actor ProcessRuntime {
         }
     }
 
-    /// Writes each account's ownership and health to `agent.sqlite` as they change (PN 1.10.2), so the app can show
-    /// them; nothing reads them as current without the status row's live pid. `ownership` was subscribed before
-    /// `run()` started any account; health starts with what the board shows when this task starts
-    /// (`HealthBoard.follow()`), since `run()` may report first (a retirement it reads from the registry) and the
-    /// board publishes a change once.
-    private func writeAgentAccounts(_ store: AgentStatusStore, ownership: AsyncStream<OwnershipChange>) async {
-        let board = environment.board
-        let coordinator = coordinator
-        let following = await board.follow()
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                for await change in ownership {
-                    let health = await board.health(of: change.account)
-                    try? await store.writeAccount(change.account, ownership: change.state.code, problem: Self.report(of: health))
-                }
-            }
-            group.addTask {
-                for snapshot in following.current {
-                    let state = await coordinator.state(of: snapshot.account)
-                    try? await store.writeAccount(snapshot.account, ownership: state.code, problem: Self.report(of: snapshot.health))
-                }
-                for await snapshot in following.changes {
-                    let state = await coordinator.state(of: snapshot.account)
-                    try? await store.writeAccount(snapshot.account, ownership: state.code, problem: Self.report(of: snapshot.health))
-                }
-            }
-            await group.waitForAll()
+    /// The registry's accounts, or why they cannot be read now (`AccountSetRetry` decides when they are read again).
+    private func accountSet() async -> AccountSetRead {
+        do throws(RegistryFailure) {
+            return .read(try await environment.accountSetSource.accounts())
+        } catch {
+            return .unreadable(error)
         }
     }
 
-    /// The registry's accounts, none when it cannot be read (the next wakeup reads it again).
-    private func registryRows() async -> [RegisteredAccount] {
-        (try? await environment.registry.accounts()) ?? []
+    /// Logs a failed read of the account set and when it is read again.
+    private static func logUnreadable(_ failure: RegistryFailure, wake: AccountSetWake) {
+        let failure = String(describing: failure)
+        switch wake {
+        case .onChangeOrAfter(let delay):
+            Log.ownership.error(
+                "the registry could not be read; keeping the shown account set and reading it again in \(String(describing: delay), privacy: .public) or at the next change: \(failure, privacy: .public)"
+            )
+        case .onChange:
+            Log.ownership.error(
+                "the registry could not be read; keeping the shown account set until the next change: \(failure, privacy: .public)")
+        }
     }
 
-    /// The accounts this process may own: `active` or `softLoggedOut` in the registry.
-    private static func ownable(_ rows: [RegisteredAccount]) -> [RegisteredAccount] {
-        rows.filter { row in
+    /// Waits for an `accountsChanged` after `generation` (a signal, a safety pass or the quit), or for `wake`'s
+    /// backoff on the continuous clock (backbone 3.7), whichever comes first.
+    private func waitForAccountChange(since generation: Int, wake: AccountSetWake) async {
+        let accountsChanged = accountsChanged
+        switch wake {
+        case .onChange:
+            await accountsChanged.wait(since: generation)
+        case .onChangeOrAfter(let delay):
+            let clock = MeasuredClock(environment.time.continuous)
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await accountsChanged.wait(since: generation) }
+                group.addTask { try? await clock.sleep(for: delay) }
+                await group.next()
+                group.cancelAll()
+            }
+        }
+    }
+
+    /// The accounts this process may start owning: `active` or `softLoggedOut` in the registry; none from a failed
+    /// read, which never stops an ownership already running.
+    private static func ownable(_ read: AccountSetRead) -> [RegisteredAccount] {
+        guard case .read(let rows) = read else {
+            return []
+        }
+        return rows.filter { row in
             switch row.stage {
             case .active, .softLoggedOut: true
             case .creating, .retired, .loggingOut, .unknown: false
@@ -276,19 +293,12 @@ package actor ProcessRuntime {
     /// Shows every retired account's retirement as `storeIntegrity` in this process (C13: the problem is raised in
     /// both processes). The custody check that retires an account reports it in the process that ran the check, but
     /// a process started afterwards runs no ownership loop for a retired account and so no check; the registry stage
-    /// is what it reads instead. An account that left `retired` (its removal's logout began) stops showing it.
-    private func showRetirements(_ rows: [RegisteredAccount]) async {
-        var retired: Set<AccountKey> = []
-        for row in rows {
-            if case .retired(let reason) = row.stage {
-                retired.insert(row.key)
-                await environment.board.report(.problem(.storeIntegrity(.retired(reason))), from: .custody, account: row.key)
-            }
+    /// is what it reads instead. An account that left `retired` (its removal's logout began) stops showing it; a
+    /// failed read keeps every retirement shown (`RetirementDisplay`, C15).
+    private func showRetirements(after read: AccountSetRead) async {
+        for report in retirements.reports(after: read) {
+            await environment.board.report(report.report, from: .custody, account: report.account)
         }
-        for key in retirementsShown.subtracting(retired) {
-            await environment.board.report(.clear, from: .custody, account: key)
-        }
-        retirementsShown = retired
     }
 
     /// The launch-time prefix sweep (PN 1.8.5): the delivered notifications of every account no process may own
@@ -309,14 +319,6 @@ package actor ProcessRuntime {
         let removed = await PrefixSweep(presenter: environment.presenter).run(standings: standings)
         if !removed.isEmpty {
             Log.notifications.notice("prefix sweep removed \(removed.count, privacy: .public) notifications of accounts no process may own")
-        }
-    }
-
-    /// A health value as `agent_account` stores it.
-    private static func report(of health: DeliveryHealth) -> SourceReport {
-        switch health {
-        case .healthy, .catchingUp: .clear
-        case .degraded(let problem): .problem(problem)
         }
     }
 }

@@ -126,7 +126,7 @@ package struct OwnerAssembly: Sendable {
                 IdentityOperationsKind(
                     context: IdentityOperationContext(
                         device: own, sender: sender, editing: SharedDocumentSecretEditor(editor: editor), backupJobs: BackupJobs(),
-                        progress: BackupRowWaiter(readers: lease.readers, feed: lease.feed), creator: creator)))
+                        progress: BackupRowWaiter(readers: lease.readers, feed: lease.feed, time: lease.time), creator: creator)))
             try kinds.register(ConfirmIdentityKind(marker: marker, retirements: RegistryRetirements(registry: lease.registry, account: context.key)))
             try AccountManagement.register(
                 into: &kinds, context: OperationContext(sender: sender, account: context.key, user: me, homeserver: context.account.homeserver))

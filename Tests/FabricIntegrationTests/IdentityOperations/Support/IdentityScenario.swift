@@ -26,8 +26,10 @@ struct IdentityScenario: Sendable {
     let checker: IdentityPeer
 
     /// Runs `body` against a fresh server, proxy, coordinator, device, driver and checker, and tears everything
-    /// down.
-    static func with<Result: Sendable>(_ body: @Sendable (IdentityScenario) async throws -> Result) async throws -> Result {
+    /// down; the device awaits a concurrent backup winner's key with `winnerKeyWait`.
+    static func with<Result: Sendable>(
+        winnerKeyWait: WinnerKeyWait = .standard, _ body: @Sendable (IdentityScenario) async throws -> Result
+    ) async throws -> Result {
         let instance = try await TuwunelInstance.start(InstanceVariant(suite: "e2ee-identity"))
         let proxy: FaultProxy
         let alice: TestAccount
@@ -52,7 +54,8 @@ struct IdentityScenario: Sendable {
             let result: Swift.Result<Result, any Error>
             do {
                 let sender = InterleavingSender(upstream: coordinator)
-                let device = try await IdentityDevice.create(user: alice.userID, device: alice.deviceID, account: account, sender: sender)
+                let device = try await IdentityDevice.create(
+                    user: alice.userID, device: alice.deviceID, account: account, sender: sender, winnerKeyWait: winnerKeyWait)
                 result = .success(
                     try await IdentityPeer.with(.driver, account: other, baseURL: instance.baseURL) { driver in
                         try await IdentityPeer.with(.checker, account: alice, baseURL: instance.baseURL) { checker in

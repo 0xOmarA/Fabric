@@ -1,0 +1,232 @@
+import FabricCore
+import FabricE2EE
+import FabricRuntime
+import FabricStore
+import FabricTestScratchTesting
+import Synchronization
+import Testing
+
+/// The pause `enableBackup` takes between two reads of `m.megolm_backup.v1` while it waits for a concurrent winner's
+/// key (EI 1.27 "Creating a version"): a commit that leaves another synced copy of the document ends it at once, and
+/// without one it ends at its bound on the continuous clock, so the operation reads the server's copy again either way.
+/// Commits that leave the document as it was (other account data, the same content stored again) are weighed and the
+/// pause keeps going: a pause each of them cut short would spend the 15 reads in a few seconds of ordinary sync.
+@Suite(.scratchDirectory)
+struct BackupRowWaiterTests {
+    /// The clock never moves; sync stores a changed `m.megolm_backup.v1` while the pause runs: the pause ends.
+    @Test(.timeLimit(.minutes(1)))
+    func syncedBackupKeyChangeEndsThePauseBeforeItsBound() async throws {
+        // Arrange
+        let feed = ChangeFeed()
+        let bound = try await CryptoStore.bound(feed: feed)
+        let clock = ManualClock()
+        let waiter = BackupRowWaiter(readers: try bound.fixture.readers(), feed: feed, time: TimeSource(continuous: clock, suspending: clock))
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.megolm_backup.v1", #"{"encrypted":{}}"#, in: &txn) }
+        let pause = Task { await waiter.awaitSyncedBackupKeyChange(within: .seconds(2)) }
+        await clock.waitForSleepers(1)
+
+        // Act
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
+            try SyncedAccountData.store("m.megolm_backup.v1", #"{"encrypted":{"K":{"iv":"a","ciphertext":"b","mac":"c"}}}"#, in: &txn)
+        }
+        await pause.value
+
+        // Assert
+        #expect(clock.now.offset == .zero)
+        #expect(clock.sleepers == 0)
+    }
+
+    /// No commit changes the document: the pause ends once its bound passed on the continuous clock.
+    @Test(.timeLimit(.minutes(1)))
+    func pauseWithoutAChangeEndsAtItsBound() async throws {
+        // Arrange
+        let feed = ChangeFeed()
+        let bound = try await CryptoStore.bound(feed: feed)
+        let clock = ManualClock()
+        let waiter = BackupRowWaiter(readers: try bound.fixture.readers(), feed: feed, time: TimeSource(continuous: clock, suspending: clock))
+        let pause = Task { await waiter.awaitSyncedBackupKeyChange(within: .seconds(2)) }
+        await clock.waitForSleepers(1)
+
+        // Act
+        clock.advance(by: .seconds(2))
+        await pause.value
+
+        // Assert
+        #expect(clock.sleepers == 0)
+    }
+
+    /// Sync stores `m.direct` twice while the pause runs: each commit is weighed, neither ends the pause, and it ends
+    /// only once the clock reaches its bound.
+    @Test(.timeLimit(.minutes(1)))
+    func commitsToAnotherAccountDataTypeLeaveThePauseRunningToItsBound() async throws {
+        // Arrange
+        let feed = ChangeFeed()
+        let bound = try await CryptoStore.bound(feed: feed)
+        let clock = ManualClock()
+        let record = BackupKeyPauseRecord()
+        let waiter = BackupRowWaiter(
+            readers: try bound.fixture.readers(), feed: feed, time: TimeSource(continuous: clock, suspending: clock),
+            looks: { record.add(.looked($0)) })
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.megolm_backup.v1", #"{"encrypted":{}}"#, in: &txn) }
+        let pause = Task {
+            await waiter.awaitSyncedBackupKeyChange(within: .seconds(2))
+            record.add(.ended)
+        }
+        await clock.waitForSleepers(1)
+
+        // Act
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.direct", #"{"@a:x":["!r:x"]}"#, in: &txn) }
+        await record.waitForLooksOrEnd(1)
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.direct", #"{"@b:x":["!s:x"]}"#, in: &txn) }
+        await record.waitForLooksOrEnd(2)
+        let whileRunning = BackupKeyPauseSnapshot(events: record.events, sleepers: clock.sleepers)
+        clock.advance(by: .seconds(2))
+        await pause.value
+
+        // Assert
+        #expect(whileRunning == BackupKeyPauseSnapshot(events: [.looked(.unchanged), .looked(.unchanged)], sleepers: 1))
+        #expect(record.events == [.looked(.unchanged), .looked(.unchanged), .ended])
+        #expect(clock.sleepers == 0)
+    }
+
+    /// Sync stores the same `m.megolm_backup.v1` content twice while the pause runs: the copy is the one the pause
+    /// began with, so neither commit ends it, and it ends only once the clock reaches its bound.
+    @Test(.timeLimit(.minutes(1)))
+    func storingTheSameBackupKeyAgainLeavesThePauseRunningToItsBound() async throws {
+        // Arrange
+        let feed = ChangeFeed()
+        let bound = try await CryptoStore.bound(feed: feed)
+        let clock = ManualClock()
+        let record = BackupKeyPauseRecord()
+        let waiter = BackupRowWaiter(
+            readers: try bound.fixture.readers(), feed: feed, time: TimeSource(continuous: clock, suspending: clock),
+            looks: { record.add(.looked($0)) })
+        let held = #"{"encrypted":{"K":{"iv":"a","ciphertext":"b","mac":"c"}}}"#
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.megolm_backup.v1", held, in: &txn) }
+        let pause = Task {
+            await waiter.awaitSyncedBackupKeyChange(within: .seconds(2))
+            record.add(.ended)
+        }
+        await clock.waitForSleepers(1)
+
+        // Act
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.megolm_backup.v1", held, in: &txn) }
+        await record.waitForLooksOrEnd(1)
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.megolm_backup.v1", held, in: &txn) }
+        await record.waitForLooksOrEnd(2)
+        let whileRunning = BackupKeyPauseSnapshot(events: record.events, sleepers: clock.sleepers)
+        clock.advance(by: .seconds(2))
+        await pause.value
+
+        // Assert
+        #expect(whileRunning == BackupKeyPauseSnapshot(events: [.looked(.unchanged), .looked(.unchanged)], sleepers: 1))
+        #expect(record.events == [.looked(.unchanged), .looked(.unchanged), .ended])
+        #expect(clock.sleepers == 0)
+    }
+
+    /// Sync stores `m.direct` and then a changed `m.megolm_backup.v1`: the first commit leaves the pause running and the
+    /// second ends it before the clock moved.
+    @Test(.timeLimit(.minutes(1)))
+    func changedBackupKeyAfterAnUnrelatedCommitEndsThePause() async throws {
+        // Arrange
+        let feed = ChangeFeed()
+        let bound = try await CryptoStore.bound(feed: feed)
+        let clock = ManualClock()
+        let record = BackupKeyPauseRecord()
+        let waiter = BackupRowWaiter(
+            readers: try bound.fixture.readers(), feed: feed, time: TimeSource(continuous: clock, suspending: clock),
+            looks: { record.add(.looked($0)) })
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.megolm_backup.v1", #"{"encrypted":{}}"#, in: &txn) }
+        let pause = Task {
+            await waiter.awaitSyncedBackupKeyChange(within: .seconds(2))
+            record.add(.ended)
+        }
+        await clock.waitForSleepers(1)
+
+        // Act
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try SyncedAccountData.store("m.direct", #"{"@a:x":["!r:x"]}"#, in: &txn) }
+        await record.waitForLooksOrEnd(1)
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
+            try SyncedAccountData.store("m.megolm_backup.v1", #"{"encrypted":{"K":{"iv":"a","ciphertext":"b","mac":"c"}}}"#, in: &txn)
+        }
+        await pause.value
+
+        // Assert
+        #expect(record.events == [.looked(.unchanged), .looked(.changed), .ended])
+        #expect(clock.now.offset == .zero)
+        #expect(clock.sleepers == 0)
+    }
+}
+
+/// What a pause under test reported, in order: the verdict of every re-read, then its end.
+enum BackupKeyPauseEvent: Hashable, Sendable {
+    /// A re-read after a commit decided `look`.
+    case looked(SyncedBackupKeyLook)
+    /// `awaitSyncedBackupKeyChange` returned.
+    case ended
+}
+
+/// The pause's events and the clock's parked sleepers at one moment, compared as one value.
+struct BackupKeyPauseSnapshot: Hashable {
+    /// The events so far.
+    let events: [BackupKeyPauseEvent]
+    /// The sleepers parked on the manual clock.
+    let sleepers: Int
+}
+
+/// The events of one pause with a signal per event, so a test waits for a re-read to be weighed instead of sleeping.
+final class BackupKeyPauseRecord: Sendable {
+    /// The events so far.
+    private let log = Mutex<[BackupKeyPauseEvent]>([])
+    /// Woken after every event.
+    private let signal = WakeSignal()
+
+    /// The events so far, in order.
+    var events: [BackupKeyPauseEvent] {
+        log.withLock { $0 }
+    }
+
+    /// Appends `event` and wakes the waiting test.
+    func add(_ event: BackupKeyPauseEvent) {
+        log.withLock { $0.append(event) }
+        signal.notify()
+    }
+
+    /// Returns once `count` re-reads were reported or the pause ended, whichever comes first; a pause that ended
+    /// early never reports the later re-reads, so the test cannot hang on it.
+    func waitForLooksOrEnd(_ count: Int) async {
+        while !Task.isCancelled {
+            let generation = signal.generation
+            let seen = events
+            if seen.contains(.ended) || seen.count >= count {
+                return
+            }
+            await signal.wait(since: generation)
+        }
+    }
+}
+
+/// Global account data as sync stores it: DC's `account_data` row and an account-data change at the account scope.
+enum SyncedAccountData: StoreStatement {
+    /// Upserts one global document.
+    case upsert
+
+    /// The type and the content bytes.
+    typealias Bindings = Parameters<String, [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO account_data (scope, room_nid, type, content, decode, updated_commit) VALUES (1, -1, ?1, ?2, 1, 0)
+        ON CONFLICT (scope, room_nid, type) DO UPDATE SET content = excluded.content
+        """
+    }
+
+    /// `e2ee`, writing DC's table as the test's stand-in for sync.
+    var module: SchemaModuleID { .e2ee }
+
+    /// Stores `content` as the global document `type`.
+    static func store(_ type: String, _ content: String, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(SyncedAccountData.upsert, Parameters(type, Array(content.utf8)), effect: .changes([.accountData: [.account]]))
+    }
+}

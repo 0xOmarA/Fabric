@@ -4,8 +4,8 @@ import Foundation
 import Synchronization
 
 /// A request sender in front of the real coordinator that runs a test's action at an exact point of a Fabric
-/// operation: before a chosen request leaves, or after the server answered it, optionally losing the answer the
-/// way a dropped connection does (`outcomeUnknown`). It also records every request, so a test can count what an
+/// operation: before a chosen request leaves, or after the server answered it (with a response or a definitive
+/// rejection such as a 404), optionally losing the answer the way a dropped connection does (`outcomeUnknown`). It also records every request, so a test can count what an
 /// operation sent.
 ///
 /// Each hook fires once, for the first request that matches it; the request the hook belongs to waits for the
@@ -69,7 +69,12 @@ final class InterleavingSender: RequestSender {
         if let hook, case .before = hook.timing {
             await run(hook)
         }
-        let received = try await upstream.send(endpoint, scope: scope, options: options)
+        let received: Received<E.Response>
+        do {
+            received = try await upstream.send(endpoint, scope: scope, options: options)
+        } catch .rejected(let kind, let status) {
+            try await answered(rejection: .rejected(kind, status: status), hook: hook)
+        }
         if let observer = state.withLock({ $0.observer }) {
             do {
                 try await observer(request)
@@ -95,6 +100,24 @@ final class InterleavingSender: RequestSender {
     /// Reads go through `send`.
     func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
         try await send(endpoint, scope: scope, options: options.base)
+    }
+
+    /// The server answered with a definitive rejection (a 404 for a document nobody wrote yet is an answer too): an
+    /// `after` hook runs before the rejection is handed on, an `afterLosingResponse` hook runs and the answer is lost.
+    private func answered(rejection: NetworkFailure, hook: InterleavingHook?) async throws(NetworkFailure) -> Never {
+        guard let hook else {
+            throw rejection
+        }
+        switch hook.timing {
+        case .before:
+            throw rejection
+        case .after:
+            await run(hook)
+            throw rejection
+        case .afterLosingResponse:
+            await run(hook)
+            throw .outcomeUnknown(.connectionLostAfterSend)
+        }
     }
 
     /// Runs a hook's action; a failing action is recorded, never swallowed silently.

@@ -13,11 +13,12 @@ import Testing
 @Suite(.scratchDirectory)
 struct YieldOrderTests {
     /// Every delivered-list read after the launch's prefix sweep is held, so the reconciler's loop waits in its first
-    /// pass (the second read). The drain is in the first chunk of a data migration with 10,000 chunks to go, held inside
-    /// its transaction, when the process quits. Once the last pass reads the delivered list (the third read), the chunk
+    /// pass (the second read). The drain is in the first chunk of a data migration with one more chunk to go, held
+    /// inside its transaction, when the process quits. Once the last pass reads the delivered list (the third read), the chunk
     /// is let go: its task is already cancelled, and after it commits no other chunk starts. Before, the drain stopped
     /// only after the last pass, so the chunk's task was still running when the last pass listed and the drain went on
-    /// into the next chunks.
+    /// into the next chunk. The migration has only that one next chunk, so a drain that is never stopped finishes it at
+    /// once and the test fails on the count instead of waiting for thousands of chunks at teardown.
     @Test(.timeLimit(.minutes(1)))
     func yieldStopsTheJobDrainBeforeTheReconcilersLastPass() async throws {
         // Arrange
@@ -47,15 +48,16 @@ struct YieldOrderTests {
     }
 }
 
-/// A data migration of `items` one-item chunks, each passing `gate`, so a drain that is not stopped always has a next
-/// chunk; it changes nothing but its cursor.
+/// A data migration of `items` one-item chunks, each passing `gate`, so a drain that is not stopped has a next chunk
+/// after the first; it changes nothing but its cursor, and its last chunk finishes the job, so even a drain that is
+/// never stopped ends at once.
 private struct GatedMigration: DataMigration {
     /// `test.gated`.
     static let id = DataMigrationJobID("test.gated")
     /// Nothing a reader sees changes.
     static let readiness = DataJobReadiness.consumersCorrectMeanwhile
-    /// The items, one per chunk.
-    static let items: Int64 = 10_000
+    /// The items, one per chunk: the held first one and one after it.
+    static let items: Int64 = 2
 
     /// The gate every chunk passes.
     let gate: ChunkGate
@@ -65,7 +67,7 @@ private struct GatedMigration: DataMigration {
         Self.items
     }
 
-    /// Passes the gate and moves the cursor one item on.
+    /// Passes the gate and moves the cursor one item on; the last item finishes the job.
     func migrateChunk(after cursor: MigrationCursor, in txn: inout WriteTransaction) throws(StoreFailure) -> DataMigrationChunk {
         gate.pass()
         let next: Int64 =
@@ -73,6 +75,9 @@ private struct GatedMigration: DataMigration {
             case .after(let key): key + 1
             case .beforeFirst, .notAKey: 1
             }
+        guard next < Self.items else {
+            return .finished(processed: 1)
+        }
         return .advanced(to: MigrationCursor(after: next), processed: 1)
     }
 }
