@@ -138,7 +138,7 @@ private struct ReadinessUnit {
         let context = IdentityOperationContext(
             device: own, sender: sender,
             editing: SharedDocumentSecretEditor(editor: SharedDocumentEditor(account: own.user, accountKey: own.account, sender: sender)),
-            backupJobs: BackupJobs(), progress: BackupRowWaiter(readers: readers, feed: feed), creator: IntentCreator(kinds: kinds))
+            backupJobs: BackupJobs(), progress: BackupRowWaiter(readers: readers, feed: feed, time: .system), creator: IntentCreator(kinds: kinds))
         try kinds.register(IdentityOperationsKind(context: context))
         return ReadinessUnit(bound: BoundStore(fixture: fixture, writer: writer), feed: feed, kinds: kinds, own: own)
     }
