@@ -76,6 +76,7 @@ package actor ProcessRuntime {
                 }
             }
             var running: Set<AccountKey> = []
+            var retry = AccountSetRetry()
             while case .running = quitting {
                 let generation = accountsChanged.generation
                 let read = await accountSet()
@@ -88,7 +89,11 @@ package actor ProcessRuntime {
                         return .account(account.key)
                     }
                 }
-                await accountsChanged.wait(since: generation)
+                let wake = retry.wake(after: read, jitter: .random())
+                if case .unreadable(let failure) = read {
+                    Self.logUnreadable(failure, wake: wake)
+                }
+                await waitForAccountChange(since: generation, wake: wake)
             }
             while !running.isEmpty, let child = await group.next() {
                 if case .account(let key) = child {
@@ -230,13 +235,44 @@ package actor ProcessRuntime {
         }
     }
 
-    /// The registry's accounts, or why they cannot be read now (the next wakeup reads them again).
+    /// The registry's accounts, or why they cannot be read now (`AccountSetRetry` decides when they are read again).
     private func accountSet() async -> AccountSetRead {
         do throws(RegistryFailure) {
-            return .read(try await environment.registry.accounts())
+            return .read(try await environment.accountSetSource.accounts())
         } catch {
-            Log.ownership.error("the registry could not be read; keeping the shown account set: \(String(describing: error), privacy: .public)")
             return .unreadable(error)
+        }
+    }
+
+    /// Logs a failed read of the account set and when it is read again.
+    private static func logUnreadable(_ failure: RegistryFailure, wake: AccountSetWake) {
+        let failure = String(describing: failure)
+        switch wake {
+        case .onChangeOrAfter(let delay):
+            Log.ownership.error(
+                "the registry could not be read; keeping the shown account set and reading it again in \(String(describing: delay), privacy: .public) or at the next change: \(failure, privacy: .public)"
+            )
+        case .onChange:
+            Log.ownership.error(
+                "the registry could not be read; keeping the shown account set until the next change: \(failure, privacy: .public)")
+        }
+    }
+
+    /// Waits for an `accountsChanged` after `generation` (a signal, a safety pass or the quit), or for `wake`'s
+    /// backoff on the continuous clock (backbone 3.7), whichever comes first.
+    private func waitForAccountChange(since generation: Int, wake: AccountSetWake) async {
+        let accountsChanged = accountsChanged
+        switch wake {
+        case .onChange:
+            await accountsChanged.wait(since: generation)
+        case .onChangeOrAfter(let delay):
+            let clock = MeasuredClock(environment.time.continuous)
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await accountsChanged.wait(since: generation) }
+                group.addTask { try? await clock.sleep(for: delay) }
+                await group.next()
+                group.cancelAll()
+            }
         }
     }
 

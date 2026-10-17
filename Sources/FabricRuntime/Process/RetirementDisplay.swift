@@ -6,7 +6,8 @@ package import FabricCore
 package enum AccountSetRead: Sendable, Equatable {
     /// The registry's accounts in display order.
     case read([RegisteredAccount])
-    /// The registry could not be read now; the next wakeup reads it again.
+    /// The registry could not be read now; it is read again after a backoff or at the next change
+    /// (`AccountSetRetry`).
     case unreadable(RegistryFailure)
 }
 
