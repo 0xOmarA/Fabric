@@ -12,12 +12,17 @@ internal import os
 /// further chunk reads the file forward in 256 KiB pieces through `KeyExportDecryptor` until it holds 500
 /// sessions, decodes the first 500 each independently with its own outcome, and merges them in one transaction
 /// with provenance `imported(.keyExport)` (EI 1.21), so their waiting events decrypt within the budget and the
-/// sessions become eligible for backup upload. A piece holds a few hundred sessions, so the sessions of the last
-/// piece beyond the 500 are carried to the next chunk rather than merged with them: a transaction never merges
-/// more than 500. Memory stays bounded by one piece and one batch whatever the file's size (EI 1.33: a 300 MB
-/// import stays under 150 MB above baseline). A batch whose transaction failed is
-/// offered again by the next chunk. The second pass checks that the file still has the verified bytes; a file
-/// changed between the passes ends the import with `fileChanged` and the counts merged so far.
+/// sessions become eligible for backup upload. A piece holds about 360 sessions of the usual size (about 730
+/// bytes each in the armoured file), and the decryptor yields the sessions of the piece holding the footer only
+/// when the file's end is read, so the sessions beyond the 500 are carried to the next chunk rather than merged
+/// with them: a transaction never merges more than 500. Memory stays bounded by one piece and one batch whatever
+/// the file's size (EI 1.33: a 300 MB import stays under 150 MB above baseline).
+///
+/// The batch, the totals and the user's outcome change only in `committed`, once the batch's transaction
+/// committed (CR-W8-9): a batch whose transaction failed, even after `commit` returned, is offered again by the
+/// next chunk, and the last batch reports `imported` only when it is stored. The second pass checks that the
+/// file still has the verified bytes; a file changed between the passes ends the import with `fileChanged` and
+/// the counts merged so far.
 ///
 /// ```swift
 /// let ticket = imports.submit(KeyImportRequest(source: url, passphrase: passphrase))
@@ -66,7 +71,7 @@ package struct ImportKeysJob: DeferredJob {
         }
     }
 
-    /// Merges the batch; an abandoned import writes nothing.
+    /// Merges the batch and keeps its counts until its transaction commits; an abandoned import writes nothing.
     package func commit(_ chunk: KeyImportChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         guard case .batch(let batch) = chunk else {
             return .progressed(processed: 0)
@@ -89,7 +94,16 @@ package struct ImportKeysJob: DeferredJob {
             }
         }
         _ = try decryption.decryptWaiting(waiting, in: &txn)
-        let totals = work.applied(batch, counts: counts)
+        work.merged(batch, counts: counts)
+        return .progressed(processed: batch.copies.count)
+    }
+
+    /// The batch's transaction committed: its counts join the totals and the next chunk decodes the next batch;
+    /// after the last batch the import is reported finished.
+    package func committed(_ chunk: KeyImportChunk) {
+        guard case .batch(let batch) = chunk, let totals = work.applied(batch) else {
+            return
+        }
         if case .last = batch.position {
             work.close()
             imports.finish(batch.ticket, with: .imported(totals))
@@ -97,7 +111,6 @@ package struct ImportKeysJob: DeferredJob {
                 "key import finished: \(totals.imported, privacy: .public) imported, \(totals.skipped, privacy: .public) already held, \(totals.rejected + totals.undecodable, privacy: .public) refused, \(totals.unattributable, privacy: .public) without a known sender"
             )
         }
-        return .progressed(processed: batch.copies.count)
     }
 }
 
@@ -188,7 +201,7 @@ private final class ImportWork: Sendable {
     func nextBatch(for entry: KeyTransferEntry<KeyImportRequest>, limit: Int) throws(KeyImportFailure) -> KeyImportBatch {
         var current = try take(for: entry)
         if let pending = current.pending {
-            return pending
+            return pending.batch
         }
         if case .verifying = current.pass {
             current.pass = .decrypting(try Self.verify(current.reader, passphrase: entry.request.passphrase))
@@ -215,16 +228,29 @@ private final class ImportWork: Sendable {
             case .verifying, .decrypting, .read: .more
             }
         let batch = Self.decode(Array(elements.prefix(limit)), ticket: entry.ticket, position: position)
-        current.pending = batch
+        current.pending = PendingBatch(batch: batch, merged: nil)
         active.withLock { [current] held in held = current }
         return batch
     }
 
-    /// Records that `batch` was merged with `counts`; returns the totals so far.
-    func applied(_ batch: KeyImportBatch, counts: KeyImportCounts) -> KeyImportCounts {
+    /// Records the counts of a transaction merging `batch`, which joins the totals only once it commits; a later
+    /// transaction offered the same batch replaces them.
+    func merged(_ batch: KeyImportBatch, counts: KeyImportCounts) {
         active.withLock { held in
-            guard var current = held, current.ticket == batch.ticket else {
-                return counts
+            guard var current = held, current.ticket == batch.ticket, let pending = current.pending else {
+                return
+            }
+            current.pending = PendingBatch(batch: pending.batch, merged: counts)
+            held = current
+        }
+    }
+
+    /// Records that the transaction merging `batch` committed: the batch is no longer pending and its counts join
+    /// the totals, which this returns; nil when no transaction of `batch` ran in this import.
+    func applied(_ batch: KeyImportBatch) -> KeyImportCounts? {
+        active.withLock { held -> KeyImportCounts? in
+            guard var current = held, current.ticket == batch.ticket, let counts = current.pending?.merged else {
+                return nil
             }
             current.pending = nil
             current.totals = current.totals + counts
@@ -318,12 +344,21 @@ private struct ActiveImport: Sendable {
     let reader: KeyFileReader
     /// Which pass it is in.
     var pass = ImportPass.verifying
-    /// The decoded batch not merged yet.
-    var pending: KeyImportBatch?
+    /// The decoded batch whose transaction has not committed yet.
+    var pending: PendingBatch?
     /// Sessions decrypted from the last piece read beyond the batch limit, which open the next batch.
     var carried: [KeyExportElement] = []
     /// What was merged so far.
     var totals = KeyImportCounts()
+}
+
+/// A decoded batch not yet merged by a committed transaction.
+private struct PendingBatch: Sendable {
+    /// The batch, offered again until a transaction merging it commits.
+    let batch: KeyImportBatch
+    /// The counts of the last transaction that merged it, applied to the totals only once that transaction
+    /// commits; nil before any transaction merged it.
+    let merged: KeyImportCounts?
 }
 
 /// The pass of an import.

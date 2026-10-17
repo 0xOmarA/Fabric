@@ -1161,6 +1161,9 @@ package protocol DeferredJob: Sendable {
     func compute(_ plan: JobChunkPlan) async throws(JobFailure) -> JobChunkResult
     /// Applies the chunk inside one transaction under the 50 ms budget, checking staleness first.
     func commit(_ result: JobChunkResult, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome
+    /// Runs once the transaction in which `commit` applied `result` committed, never after one that rolled back;
+    /// the default does nothing (backbone CR-W8-9).
+    func committed(_ result: JobChunkResult)
 }
 
 /// Whether a job has work.
@@ -1194,6 +1197,12 @@ package enum JobOutcome: Sendable, Equatable {
 | `projectionAudit` (4.1) | `appOnly`, app idle 5 minutes | 6 | cursor | one room per hour while the app runs |
 | `carryHeld` (9.10; member owners only) | `appOnly` | 3 | `carried_from` (a retired guest store of the user without a row) | once the first skeleton has committed |
 | data migrations (2.6) | `anyOwner`, chunks under 50 ms with the agent's memory caps | 1 | `migration_job` | marks; each job declares its `DataJobReadiness` (2.6) |
+
+A job whose chunk changes state outside the store (an open file, the outcome
+reported to the user, `e2ee.importKeys`) changes it in `committed`, never in
+`commit`: the writer can still roll the transaction back after `commit`
+returned (a lost fence, a failing projection, an I/O error), and state changed
+in the body would then describe writes that never happened.
 
 Priority across all writes: sync segment transaction, then command import,
 then intent local steps and recordings, then job chunks by job priority. A job

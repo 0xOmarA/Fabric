@@ -2895,7 +2895,12 @@ bounded by the page size (matrix-rust-sdk#2914). Import (`e2ee.importKeys`,
 `appOnly`): streams the file, verifies the HMAC before trusting any
 plaintext, decodes each session independently with a per-session outcome,
 and merges through 1.21 with provenance `imported(.exportFile)`; imported
-sessions become eligible for backup upload.
+sessions become eligible for backup upload. A batch leaves the import, its
+counts join the totals and the last batch reports the import finished only
+once the batch's transaction committed (DC 5.5 `committed`, backbone
+CR-W8-9), so a transaction that fails, even after the job's commit body
+returned, offers the same batch again and a last batch that was never stored
+is never reported imported.
 
 ### 1.32 Observability
 
