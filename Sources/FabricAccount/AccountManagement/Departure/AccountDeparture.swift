@@ -36,15 +36,24 @@ extension RegistryJournalRunner: LogoutJournalEntry {
 ///
 /// The user's one confirmation covers both: the dialog shows what deactivating or signing out everywhere does to
 /// this Mac (its local data goes, as at sign-out) and builds the `DestructiveConsent`. The consent is checked before
-/// anything is sent, so a consent for another subject never deactivates an account it cannot wipe. The operation
-/// runs as its intent in the account's owner (UIA through the sheet); only when it succeeded does the account enter
-/// the journal, whose steps then run in either process. An operation that failed, was cancelled or parks for
-/// something else leaves the account as it is, and the settings show why. After the success the token is dead, so
-/// the coordinator may already have retired the store (`deviceRevoked`) when the journal is entered: the journal
-/// accepts a retired account, and its server logout finds the token ended.
+/// anything is sent, so a consent for another subject never deactivates an account it cannot wipe, and nothing is
+/// sent for an account whose session already ended. The operation runs as its intent in the account's owner (UIA
+/// through the sheet); when it succeeded the account enters the journal, whose steps then run in either process.
+///
+/// The success itself may never be recorded (EI 1.34): the server's 2xx kills the token the request carried, so an
+/// owner that yields, or a store the coordinator retires on the dead token, between the response and the recording
+/// transaction leaves the intent pending, and its resend in the next owner finds the token dead and parks
+/// `signedOut`. So while the operation runs, the departure also watches the registry: the server destroying this
+/// device (`retired(.deviceRevoked)`) or the account entering the journal counts as the departure having happened,
+/// whether the runner is still waiting or ended without a recorded success. From the intent's commit on its request
+/// may leave from either process and its answer may be lost, so a request that took effect cannot be told from one
+/// that did not; this Mac's session is gone either way, which is what the consent was for. Any other end of the
+/// session (a retirement for another reason, a removal) leaves the account to the retired-session sheet, and an
+/// operation that failed, was cancelled or parks for something else while the session still exists changes nothing
+/// local; the settings show why. The journal accepts a retired account, and its server logout finds the token ended.
 ///
 /// ```swift
-/// let departure = AccountDeparture(account: account, runner: operations, journal: process.journal)
+/// let departure = AccountDeparture(account: account, runner: operations, journal: process.journal, session: watch)
 /// switch await departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: sheet) {
 /// case .journalEntered: close()
 /// case .stayed(let end): show(end)
@@ -58,16 +67,20 @@ package struct AccountDeparture: Sendable {
     private let runner: any AccountOperationRunner
     /// The logout journal.
     private let journal: any LogoutJournalEntry
+    /// Whether this device's session still exists.
+    private let session: any SessionWatch
 
-    /// The departure of `account`, running its operation through `runner` and entering `journal`.
-    package init(account: AccountKey, runner: any AccountOperationRunner, journal: any LogoutJournalEntry) {
+    /// The departure of `account`, running its operation through `runner`, watching its session through `session` and
+    /// entering `journal`.
+    package init(account: AccountKey, runner: any AccountOperationRunner, journal: any LogoutJournalEntry, session: any SessionWatch) {
         self.account = account
         self.runner = runner
         self.journal = journal
+        self.session = session
     }
 
     /// Runs `operation` with the user's `consent`, answering its authentication through `responder`, and enters
-    /// the logout journal once it succeeded.
+    /// the logout journal once it succeeded or the server ended this device's session while it ran.
     package func depart<Operation: SessionEndingOperation>(
         _ operation: Operation, consent: DestructiveConsent, responder: any UIAResponder
     ) async -> DepartureOutcome {
@@ -75,29 +88,77 @@ package struct AccountDeparture: Sendable {
             Log.identity.error("departure refused: the consent names another subject")
             return .refused(.consentForAnotherSubject)
         }
-        let end = await runner.run(operation, responder: responder)
-        guard case .ended(.succeeded) = end else {
-            Log.identity.notice("\(Operation.kindID, privacy: .public) did not succeed; the account stays")
-            return .stayed(end)
+        if case .ended(let end) = await session.session(of: account) {
+            Log.identity.notice("departure refused: the session already ended")
+            return .refused(.sessionAlreadyEnded(end))
         }
+        switch await race(operation, responder: responder) {
+        case .operation(.ended(.succeeded)):
+            Log.identity.notice("\(Operation.kindID, privacy: .public) succeeded")
+            return await enterJournal(consent: consent)
+        case .operation(let end):
+            guard case .ended(let sessionEnd) = await session.session(of: account), sessionEnd.isDeparture else {
+                Log.identity.notice("\(Operation.kindID, privacy: .public) did not succeed; the account stays")
+                return .stayed(end)
+            }
+            Log.identity.notice("\(Operation.kindID, privacy: .public) ended unrecorded after the server ended the session")
+            return await enterJournal(consent: consent)
+        case .sessionEnded(let end) where end.isDeparture:
+            Log.identity.notice("the server ended the session while \(Operation.kindID, privacy: .public) ran")
+            return await enterJournal(consent: consent)
+        case .sessionEnded:
+            Log.identity.notice("the session ended otherwise while \(Operation.kindID, privacy: .public) ran; the account stays")
+            return .stayed(.notOwned)
+        }
+    }
+
+    /// The operation's end or the session's, whichever comes first; the other is cancelled and awaited.
+    private func race<Operation: SessionEndingOperation>(_ operation: Operation, responder: any UIAResponder) async -> DepartureRace {
+        let runner = runner
+        let session = session
+        let account = account
+        return await withTaskGroup(of: DepartureRace?.self) { group in
+            group.addTask { .operation(await runner.run(operation, responder: responder)) }
+            group.addTask { await session.sessionEnd(of: account).map(DepartureRace.sessionEnded) }
+            while let next = await group.next() {
+                if let next {
+                    group.cancelAll()
+                    return next
+                }
+            }
+            // Unreachable: the operation's child always answers; a cancelled departure reads as cancelled.
+            return .operation(.ended(.cancelled))
+        }
+    }
+
+    /// Enters the journal with `consent`.
+    private func enterJournal(consent: DestructiveConsent) async -> DepartureOutcome {
         do throws(LogoutStartFailure) {
             let stage = try await journal.enterJournal(account, consent: consent)
-            Log.identity.notice("\(Operation.kindID, privacy: .public) succeeded; logout journal entered")
+            Log.identity.notice("logout journal entered after the departure")
             return .journalEntered(stage)
         } catch {
-            Log.identity.error(
-                "\(Operation.kindID, privacy: .public) succeeded but the journal was not entered: \(String(describing: error), privacy: .public)")
+            Log.identity.error("the session ended but the journal was not entered: \(String(describing: error), privacy: .public)")
             return .journalNotEntered(error)
         }
     }
 }
 
+/// What ended first while a departure ran.
+private enum DepartureRace: Sendable {
+    /// The runner answered.
+    case operation(OwnerOperationEnd)
+    /// The registry showed the session ended.
+    case sessionEnded(DeviceSessionEnd)
+}
+
 /// How a departure ended.
 package enum DepartureOutcome: Sendable, Equatable {
-    /// The server ended the session and the account entered the logout journal; this is the stage it holds.
+    /// The server ended the session (the operation succeeded, or the registry showed the device destroyed while it
+    /// ran) and the account entered the logout journal; this is the stage it holds.
     case journalEntered(AccountStage)
-    /// The operation did not succeed (failed, cancelled, parked for something else, not owned here): nothing
-    /// local changed.
+    /// The operation did not succeed (failed, cancelled, parked for something else, not owned here, or the session
+    /// ended for another reason while it ran): nothing local changed.
     case stayed(OwnerOperationEnd)
     /// Nothing was sent.
     case refused(DepartureRefusal)
@@ -110,6 +171,8 @@ package enum DepartureOutcome: Sendable, Equatable {
 package enum DepartureRefusal: Sendable, Equatable {
     /// The consent names something other than the departing account.
     case consentForAnotherSubject
+    /// This device's session had already ended this way: there is nothing to deactivate or sign out from here.
+    case sessionAlreadyEnded(DeviceSessionEnd)
 }
 
 /// How a user-started intent ended.

@@ -22,7 +22,7 @@ internal import Synchronization
 /// 5. maintenance: one step of each participant (FabricSearch's FTS `merge`);
 /// 6. checkpoint: `wal_checkpoint(TRUNCATE)` on a separate connection that never waits (`compute`), then the run's
 ///    record: the commit it finished at, `checkpointDeferred` when a reader held the log, and
-///    `BudgetStanding.overBudget(reached:)` when the store is still over the budget in force (nothing more was
+///    `BudgetStanding.overBudget(reached:commit:)` when the store is still over the budget in force (nothing more was
 ///    evictable), which keeps the budget trigger quiet until the store has grown 5% past that size.
 ///
 /// Where a run stands lives in memory only: every phase re-reads what is left from the store, so a run cut short by a
@@ -160,7 +160,7 @@ package struct CompactionJob: DeferredJob {
     private func perform(_ phase: CompactionPhase, progress: inout RunProgress, in txn: inout WriteTransaction) throws(StoreFailure) -> ChunkWork {
         switch phase {
         case .forgottenRooms:
-            return try ForgottenRooms.deleteChunk(rows: policy.rowsPerChunk, participants: participants, in: &txn)
+            return try ForgottenRooms.deleteChunk(rows: policy.rowsPerChunk, participants: participants, scan: &progress.forgotten, in: &txn)
         case .pruning:
             return try StoragePruning.pruneChunk(commit: try txn.storeMeta().commitSeq.value, policy: policy, in: &txn)
         case .eviction:
@@ -285,6 +285,8 @@ enum CompactionPhase: Int, Sendable, Comparable, CaseIterable {
 struct RunProgress: Sendable, Equatable {
     /// Rooms with nothing more to evict in this run.
     var exhausted: Set<RoomNid> = []
+    /// Where the deletion of the forgotten room being deleted stands; absent before its first chunk.
+    var forgotten: ForgottenScan?
     /// Whether the maintenance step ran.
     var maintained = false
 }

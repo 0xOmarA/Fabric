@@ -21,8 +21,9 @@ struct KeyImportIntegrationTests {
     /// less than 12 MB (5.1 to 5.8 MB measured). A 256 KiB piece of the file holds a few hundred sessions, so a job
     /// that merged every session of the last piece it read put more than 500 in one transaction; holding the file or
     /// its plaintext would add about 14 MB. Weaker oracles: the file is Fabric's own writer's (the format is checked
-    /// against nio and the spec by W1.3's export interop tests), and the footprint is the system `footprint` tool's
-    /// `phys_footprint_peak`; the 300 MB run in `long` checks EI 1.33's ceiling itself.
+    /// against nio and the spec by W1.3's export interop tests), and the footprint is the process's own lifetime
+    /// maximum of `phys_footprint` (`BacklogPeak`, read in-process); the 300 MB run in `long` checks EI 1.33's
+    /// ceiling itself.
     @Test(.timeLimit(.minutes(10)))
     func scaledImportMergesEverySessionInTransactionsOfAtMost500() async throws {
         // Arrange
@@ -128,9 +129,9 @@ struct ScaledImportReport: Codable, Sendable {
     let fromKeyExport: Int
     /// Sessions each of the job's transactions added, in commit order.
     let merges: [Int64]
-    /// `phys_footprint_peak` before the import.
+    /// The footprint's lifetime maximum before the import.
     let baseline: UInt64
-    /// `phys_footprint_peak` after it.
+    /// The footprint's lifetime maximum after it.
     let peak: UInt64
 
     /// How far the import raised the high-water mark.

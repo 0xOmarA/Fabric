@@ -94,7 +94,7 @@ extension LedgerPass {
     }
 
     /// A late decision (PN 1.7.6): a live candidate is presented individually, sounding only while its owner
-    /// remembers an arrival less than 30 minutes ago; a catch-up candidate joins the pending ranking while its
+    /// remembers an arrival less than 30 minutes ago (read before `decide`, whose present forgets it); a catch-up candidate joins the pending ranking while its
     /// response is still applying, else a highlight takes an individual slot while its episode is open and has
     /// budget, and everything else joins its room's summary.
     private mutating func decideLate(
@@ -115,13 +115,13 @@ extension LedgerPass {
             summaries.join(row.key, roomId: roomId, highlight: presentation.highlight)
             return row.state
         }
+        let remembered = memory.arrival(of: CandidateKey(room: row.room, subject: row.subject))
         let decided = try decide(row, event: event, sender: sender, evaluation: evaluation, roomId: roomId, facts: facts, in: &txn)
         guard case .shown(.individual) = decided, let index = drafts.indices.last,
             case .live(let highlight, let sound) = drafts[index].claim
         else {
             return decided
         }
-        let remembered = memory.arrival(of: CandidateKey(room: row.room, subject: row.subject))
         let recent = remembered.map { now - $0 < Self.lateSoundWindow } ?? false
         drafts[index] = PresentDraft(request: drafts[index].request, lane: drafts[index].lane, claim: recent ? .live(highlight, sound) : .silent)
         return decided

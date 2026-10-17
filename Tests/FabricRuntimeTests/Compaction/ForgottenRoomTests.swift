@@ -9,9 +9,10 @@ import Testing
 /// DC 16 "Forgotten rooms": a forgotten room's history leaves in compaction chunks.
 @Suite(.scratchDirectory)
 struct ForgottenRoomTests {
-    /// A room of 1,200 messages is left and forgotten next to a room of 300 that stays. The compaction run deletes the
-    /// forgotten room's messages in chunks of at most 500 (500, 500, 200), then its timeline structure, keeping its
-    /// state; nothing derived from its messages is left behind, and the other room is untouched.
+    /// A room of 1,200 messages is left and forgotten next to a room of 300 that stays. The compaction run reads the
+    /// forgotten room's events in chunks of at most 500 rows and deletes the messages among them (497 beside the
+    /// room's three state events, then 500, then 203), then its timeline structure, keeping its state; nothing
+    /// derived from its messages is left behind, and the other room is untouched.
     @Test func forgottenRoomIsDeletedInChunks() async throws {
         // Arrange
         let store = try await CompactionStore.make()
@@ -30,7 +31,7 @@ struct ForgottenRoomTests {
         let outcomes = try await store.drain(store.job(policy: policy))
 
         // Assert
-        #expect(Array(outcomes.prefix(3)) == [.progressed(processed: 500), .progressed(processed: 500), .progressed(processed: 200)])
+        #expect(Array(outcomes.prefix(3)) == [.progressed(processed: 497), .progressed(processed: 500), .progressed(processed: 203)])
         #expect(try await store.count(.messages, in: forgotten) == 0)
         #expect(try await store.count(.items, in: forgotten) == 0)
         #expect(try await store.count(.sequences, in: forgotten) == 0)
@@ -42,6 +43,208 @@ struct ForgottenRoomTests {
         #expect(try await store.count(.searchRows, in: kept) == keptSearchBefore)
         #expect(!(try await store.read { snapshot throws(StoreFailure) in try ForgottenRoomsProbe.waiting(in: snapshot) }))
         await store.release()
+    }
+
+    /// Law 11, DC 17 "Job chunk transaction": two forgotten rooms of 1,200 messages each, one with 2 members and one
+    /// with 6,000 member events it keeps as state, each in a store of its own. Every chunk of the forgotten-rooms
+    /// phase reads at most 500 of the room's rows, so the costliest chunk of the large room runs no more
+    /// virtual-machine steps than the costliest chunk of the small one (counted, not timed), while both rooms lose
+    /// all 1,200 messages and keep all their state.
+    @Test func forgottenRoomChunkCostDoesNotGrowWithTheStateItKeeps() async throws {
+        // Arrange
+        let small = try await CompactionStore.make(named: "small")
+        let large = try await CompactionStore.make(named: "large")
+        let room = try RoomId("!gone:example.org")
+        try await small.join(room)
+        try await large.join(room, extraMembers: 6_000)
+        try await small.history(1_200, prefix: "x", in: room)
+        try await large.history(1_200, prefix: "x", in: room)
+        let largeStateBefore = try await large.count(.stateEvents, in: room)
+        try await small.forget(room)
+        try await large.forget(room)
+        let policy = CompactionPolicy.standard.lowered(keptNewestEvents: 5_000, evictableRooms: .every, budget: .fixed(try StoreBytes(1 << 40)))
+
+        // Act
+        let smallChunks = try await small.drainMeasuring(small.job(policy: policy)).filter { $0.forgotten == .roomWaiting }
+        let largeChunks = try await large.drainMeasuring(large.job(policy: policy)).filter { $0.forgotten == .roomWaiting }
+        let smallCostliest = try #require(smallChunks.map(\.steps).max())
+        let largeCostliest = try #require(largeChunks.map(\.steps).max())
+
+        // Assert
+        #expect(largeCostliest <= smallCostliest, "large \(largeCostliest) steps, small \(smallCostliest) steps")
+        #expect(smallChunks.map(\.processedRows).prefix(3).reduce(0, +) == 1_200)
+        #expect(try await small.count(.messages, in: room) == 0)
+        #expect(try await large.count(.messages, in: room) == 0)
+        #expect(largeStateBefore == 6_003)
+        #expect(try await large.count(.stateEvents, in: room) == largeStateBefore)
+        await small.release()
+        await large.release()
+    }
+
+    /// DC 16 "Forgotten rooms" and "Run": a chunk's transaction fails after the job's memory moved past it, and the
+    /// owner keeps the same job and drains it on (a failed commit is retried, the job instance stays registered). A
+    /// room of 1,200 messages loses 497 in a committed chunk; the next chunk's 500 deletions roll back while the job
+    /// already stands after them. The pass that deleted something is followed by another from the start, which finds
+    /// and deletes those 500 before the timeline goes, so the room ends with no message, no timeline and no waiting
+    /// mark, and nothing derived from its messages is left.
+    @Test func messagesOfAChunkWhoseCommitFailedAreDeletedBeforeTheTimeline() async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let room = try RoomId("!gone:example.org")
+        try await store.join(room)
+        try await store.history(1_200, prefix: "x", in: room)
+        try await store.forget(room)
+        let job = store.job(policy: CompactionPolicy.standard.lowered(keptNewestEvents: 5_000, evictableRooms: .every, budget: .fixed(try StoreBytes(1 << 40))))
+        try await store.commit(1, chunksOf: job)
+        let failed = try await store.failNextChunk(of: job)
+        let messagesAfterFailure = try await store.count(.messages, in: room)
+
+        // Act
+        try await store.drain(job)
+
+        // Assert
+        #expect(failed)
+        #expect(messagesAfterFailure == 703)
+        #expect(try await store.count(.messages, in: room) == 0)
+        #expect(try await store.count(.items, in: room) == 0)
+        #expect(try await store.count(.sequences, in: room) == 0)
+        #expect(try await store.count(.stateEvents, in: room) == 3)
+        #expect(try await store.count(.orphanSearchRows) == 0)
+        #expect(try await store.count(.orphanDerivedRows) == 0)
+        #expect(!(try await store.read { snapshot throws(StoreFailure) in try ForgottenRoomsProbe.waiting(in: snapshot) }))
+        await store.release()
+    }
+
+    /// DC 16 "Forgotten rooms" and "Interning": Alice's member event, state the forgotten room keeps, was redacted by a
+    /// message-type `m.room.redaction`, and one of the room's messages was redacted too; a later message holds the
+    /// store's greatest integer, so neither redaction keeps its `event_ref` row for that reason, and the notification
+    /// candidates were pruned, so none keeps it as a candidate's event. The redactions go with
+    /// the room's other non-state events; the member event's redaction keeps its `event_ref` row, because the kept
+    /// member event names its integer in `redacted_by`, while the message's redaction, whose target went in the same
+    /// run, releases its integer.
+    @Test func forgottenRoomKeepsTheEventReferenceOfARedactionItsKeptStateNames() async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let room = try RoomId("!gone:example.org")
+        let member = try EventId("$gone-member1")
+        let memberRedaction = try EventId("$gone-member-redaction")
+        let messageRedaction = try EventId("$gone-message-redaction")
+        try await store.join(room)
+        let messages = try await store.history(40, prefix: "x", in: room)
+        try await store.redact(messages[5], with: messageRedaction.rawValue, in: room)
+        try await store.redact(member, with: memberRedaction.rawValue, in: room)
+        try await store.history(1, prefix: "z", in: room)
+        try await store.pruneCandidates()
+        let redactorBefore = try await store.redactor(of: member)
+        let messageRedactorBefore = try await store.redactor(of: messages[5])
+        try await store.forget(room)
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(budget: 1 << 40)))
+
+        // Assert
+        #expect(redactorBefore == memberRedaction.rawValue)
+        #expect(messageRedactorBefore == messageRedaction.rawValue)
+        #expect(try await store.redactor(of: member) == memberRedaction.rawValue)
+        #expect(!(try await store.isStored(memberRedaction)))
+        #expect(!(try await store.isInterned(messageRedaction)))
+        #expect(!(try await store.isInterned(messages[5])))
+        #expect(try await store.count(.messages, in: room) == 0)
+        #expect(try await store.count(.stateEvents, in: room) == 3)
+        await store.release()
+    }
+
+    /// DC 16 "Deleted rows": a room of 300 messages whose notification candidates were pruned is forgotten; when its
+    /// history goes, one row it keeps names `$x5` and nothing else does: a receipt, a threaded receipt's root, a desired own marker or its
+    /// thread root, the latest reply of a thread rooted at the room's create event, a thread unread scope's root or the
+    /// fully-read marker (a second event the row names is the newest message, or the create event for the thread). The
+    /// messages go, and `$x5` keeps its `event_ref` row, so the kept row's integer still resolves to its event ID,
+    /// while `$x6`, which nothing names and which does not hold the greatest integer, loses its own.
+    @Test(arguments: KeptNamingRow.allCases)
+    func forgottenRoomKeepsTheEventReferenceThatOneKeptRowNames(_ row: KeptNamingRow) async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let room = try RoomId("!gone:example.org")
+        try await store.join(room)
+        let messages = try await store.history(300, prefix: "x", in: room)
+        let second = row == .threadSummaryLatest ? try EventId("$gone-create") : messages[299]
+        try await store.pruneCandidates()
+        try await store.forget(room)
+        try await store.name(messages[5], by: row, alongside: second, in: room)
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(budget: 1 << 40)))
+        let interned = [try await store.isInterned(messages[5]), try await store.isInterned(messages[6])]
+
+        // Assert
+        #expect(try await store.count(.messages, in: room) == 0)
+        #expect(interned == [true, false], "\(row)")
+        await store.release()
+    }
+
+    /// DC 16 "Deleted rows": a forgotten room's thread rooted at `$x5` whose latest reply is `$x6` names neither once
+    /// both are deleted, because the thread's summary goes with its root in the same purge; with the candidates pruned
+    /// and neither holding the greatest integer, both lose their `event_ref` row.
+    @Test func forgottenRoomReleasesAThreadWhoseOnlyNameIsItsOwnSummary() async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let room = try RoomId("!gone:example.org")
+        try await store.join(room)
+        let messages = try await store.history(300, prefix: "x", in: room)
+        try await store.name(messages[6], by: .threadSummaryLatest, alongside: messages[5], in: room)
+        try await store.pruneCandidates()
+        try await store.forget(room)
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(budget: 1 << 40)))
+        let interned = [try await store.isInterned(messages[5]), try await store.isInterned(messages[6])]
+
+        // Assert
+        #expect(try await store.count(.messages, in: room) == 0)
+        #expect(interned == [false, false])
+        await store.release()
+    }
+
+    /// Law 11, DC 17 "Job chunk transaction": two forgotten rooms of 1,200 messages each, each in a store of its own;
+    /// in the small one Alice and one more member hold a receipt at the 600th message, in the large one Alice and 6,000
+    /// more members; the notification candidates were pruned, so only the receipts keep a deleted message's integer. Whether a kept receipt names a deleted event is a seek of that event, never a read of every receipt of the
+    /// room, so the costliest chunk of the large room runs no more virtual-machine steps than the costliest chunk of
+    /// the small one (counted, not timed), and in both the receipt keeps the named event's `event_ref` row while every
+    /// message goes.
+    @Test func forgottenRoomChunkCostDoesNotGrowWithTheReceiptsOfItsMembers() async throws {
+        // Arrange
+        let small = try await CompactionStore.make(named: "small")
+        let large = try await CompactionStore.make(named: "large")
+        let room = try RoomId("!gone:example.org")
+        try await small.join(room)
+        try await large.join(room)
+        let smallMessages = try await small.history(1_200, prefix: "x", in: room)
+        let largeMessages = try await large.history(1_200, prefix: "x", in: room)
+        try await small.receipt(of: CompactionStore.alice, at: smallMessages[599], in: room)
+        try await large.receipt(of: CompactionStore.alice, at: largeMessages[599], in: room)
+        try await small.receipts(ofMembers: 1, at: smallMessages[599], in: room)
+        try await large.receipts(ofMembers: 6_000, at: largeMessages[599], in: room)
+        try await small.pruneCandidates()
+        try await large.pruneCandidates()
+        try await small.forget(room)
+        try await large.forget(room)
+        let policy = CompactionPolicy.standard.lowered(keptNewestEvents: 5_000, evictableRooms: .every, budget: .fixed(try StoreBytes(1 << 40)))
+
+        // Act
+        let smallChunks = try await small.drainMeasuring(small.job(policy: policy)).filter { $0.forgotten == .roomWaiting }
+        let largeChunks = try await large.drainMeasuring(large.job(policy: policy)).filter { $0.forgotten == .roomWaiting }
+        let smallCostliest = try #require(smallChunks.map(\.steps).max())
+        let largeCostliest = try #require(largeChunks.map(\.steps).max())
+
+        // Assert
+        #expect(largeCostliest <= smallCostliest, "large \(largeCostliest) steps, small \(smallCostliest) steps")
+        #expect(try await small.count(.messages, in: room) == 0)
+        #expect(try await large.count(.messages, in: room) == 0)
+        #expect(try await small.isInterned(smallMessages[599]))
+        #expect(try await large.isInterned(largeMessages[599]))
+        #expect(!(try await large.isInterned(largeMessages[598])))
+        await small.release()
+        await large.release()
     }
 }
 

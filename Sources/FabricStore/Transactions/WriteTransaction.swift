@@ -33,6 +33,14 @@ package struct WriteTransaction: ~Copyable {
     /// projection pass, which Law 11 bounds by the change rather than by the room (DC 4.1). Tests compare it
     /// across room sizes; a whole-room read shows up as steps that grow with the room.
     package private(set) var projectionSteps: Int64 = 0
+    /// The connection's step count when the transaction began, from which `statementSteps` counts.
+    private let stepsAtBegin: Int64
+    /// The SQLite virtual-machine steps every statement of this transaction ran so far, the body's and the
+    /// projections' alike: the work of a whole chunk, which Law 11 bounds by the chunk rather than by the room or
+    /// the store. Tests compare it across room sizes (DC 16's compaction chunks); it decides nothing.
+    package var statementSteps: Int64 {
+        connection.virtualMachineSteps &- stepsAtBegin
+    }
 
     /// A transaction on `connection`, which the writer has just begun and fence-checked.
     init(
@@ -43,6 +51,7 @@ package struct WriteTransaction: ~Copyable {
         self.origin = origin
         self.context = context
         self.connection = connection
+        stepsAtBegin = connection.virtualMachineSteps
         self.registry = registry
         self.sealing = sealing
         dirty = DirtySet()

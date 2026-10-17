@@ -5,6 +5,7 @@ import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestHarness
 import FabricWork
 import Foundation
 import Synchronization
@@ -224,22 +225,13 @@ struct LiveIntent: Sendable, SQLRowDecodable {
 
 /// A wait bounded by a deadline: the deadline is a guard against a hang, never a synchronisation.
 enum Deadline {
-    /// The value of `body`, or a failure naming `what` once `timeout` passes.
+    /// The value of `body`, or `HarnessFailure.timedOut` naming `what` once `timeout` passes, whether or not `body`
+    /// has ended: `withinDeadline` never awaits the body, so an engine `outcome()` that ignores cancellation fails the
+    /// run at the deadline instead of hanging it.
     static func await<Value: Sendable>(
         _ timeout: Duration, _ what: String, _ body: @escaping @Sendable () async -> Value
-    ) async throws -> Value {
-        try await withThrowingTaskGroup(of: Value.self) { group in
-            group.addTask { await body() }
-            group.addTask {
-                try await Task.sleep(for: timeout)
-                throw DeadlineError.passed(what)
-            }
-            guard let first = try await group.next() else {
-                throw DeadlineError.passed(what)
-            }
-            group.cancelAll()
-            return first
-        }
+    ) async throws(HarnessFailure) -> Value {
+        try await withinDeadline(what, timeout: timeout, body)
     }
 }
 

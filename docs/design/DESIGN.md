@@ -2567,6 +2567,68 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   [S23].
 - Re-authentication: a sheet on the main window, avatar, "Sign in again as
   @you:example.org", the method, AuthCopy's reassurance sentence.
+- Guests (`guest_access.md`, owner decision 13, ES 1.4.7). The method page
+  shows Continue as Guest as a secondary button under the methods when the
+  server's legacy registration may be used and the server speaks Matrix v1.2
+  or later. The guest page has the same
+  column: `setupTitle` "Join as a Guest", two sentences (a guest can read and
+  join rooms that allow guests without a password; it lives only on this Mac
+  and can't be signed into again once removed), an optional Name field,
+  Continue. A server that refuses guests gets "example.org doesn't allow
+  guests." under the button, which then goes. First run shows only Get
+  Notified.
+- Create an Account (a guest's upgrade): a sheet on the main window with the
+  guest's avatar, "Create an Account", one sentence that the conversations
+  stay and the Matrix ID stays `@p77w6be7nt:example.org`, New Password and
+  Verify, Continue; the server's UIA stages follow in the same sheet; it ends
+  with the outcome's sentence from ES 1.4.7 ("Your account is ready." then the
+  first-run pages a new sign-in shows; or "example.org can't turn guest
+  accounts into full accounts." with Create New Account… and Cancel).
+- "Needs a full account": where a guest reaches for an action it is not
+  offered (the Add button, a dropped file, ⌘N), one alert-style sheet
+  with the action's sentence ("Guest accounts can't send photos or files."),
+  Create Account… (default) and Not Now. Context menus leave such items out.
+- A guest's failed join and a room that stops allowing guests (ES 1.4.7): the
+  failure line under the room's preview or invite reads "This room doesn't
+  allow guests." or "example.org can't reach this room from a guest account.",
+  with Create Account…; an invite keeps its Decline. A room whose server ended
+  the guest's membership because it no longer allows guests (a leave in the
+  guest's own name) stays in the list as left, with the line "This room no
+  longer allows guests." and Create Account… where a member's line would be;
+  a guest someone removed keeps the member's removal line and its reason.
+- Remove Guest Account… (Settings > Accounts): an alert sheet, "Remove this
+  guest account?", the sentence that it can't be signed into again, a "Leave
+  conversations" checkbox (on by default, for a signed-in guest) with the
+  line "Other people will see that you left.", Remove (destructive) and
+  Cancel (default). For a guest whose upgrade is unresolved (interrupted, or
+  ended with its result unknown) the sentence is "If example.org already
+  created your account, you can still sign in as @p77w6be7nt:example.org with
+  the password you chose. Otherwise this guest account can't be signed into
+  again." and there is no checkbox. While Create an Account is still working,
+  Remove Guest Account… is disabled with the help text "Creating your
+  account…".
+- Old guest session (a guest a full account on this Mac replaced, ES 1.4.7):
+  listed under that account's "Old session data" in Settings > Accounts as
+  "Old guest session", with Remove… only; its alert sheet reads "This removes the old guest
+  session's data from this Mac. Your account @p77w6be7nt:example.org is not
+  affected.", lists the keys at risk like any old session, and has no
+  checkbox. The account's sessions list shows the old device once as an old
+  session of this Mac, with Remove (asks for the password) and Not Now.
+- A guest invites, removes and bans people with the same sheets and menu
+  items as anyone (ES 1.4.7); only what needs an upload or a full account's
+  routes shows the "Needs a full account" sheet. When a guest adds someone on
+  another server, the person's row in the invite sheet (Add) shows a
+  secondary-text line: "Invitations from a guest account may not reach people
+  on other servers. A full account can invite them reliably." It is a hint,
+  not an error: no icon, no red, and Invite stays enabled.
+- A guest turning a room's guest access off gets an alert first: "Stop
+  Allowing Guests?", "Everyone using a guest account, including you, will
+  leave this room. You'll need a full account to join it again.", Stop
+  Allowing Guests (destructive) and Cancel (default).
+- Finish creating your account (a guest whose upgrade was interrupted): the
+  re-authentication sheet with "Finish creating your account", the password
+  field and Sign In; a refused password asks again; Remove Guest Account…
+  sits at the sheet's leading edge.
 - UIA prompts and the retired-device sheet as MAP §22.
 
 States: discovery failed ("Couldn't find a Matrix server at example.org."
@@ -2636,7 +2698,10 @@ References: 45a (structure and form style only; its options are iMessage's).
     `ignore_users.md` list); encryption, recovery and devices [S14].
   - Accounts: a Mail-style list (avatar, name, ID) with + and − under it on
     the left (200 pt), the selected account's form on the right; presence
-    ("Show when I'm online", `presence.md`).
+    ("Show when I'm online", `presence.md`). A guest's row reads "Guest" under its name;
+    its form has Create Account…, the display name, this Mac's device name
+    and Remove Guest Account…, and rows that need a full account are disabled
+    with their sentence as help text (ES 1.4.7).
   `SettingsPane.appearance` becomes `.general`.
 
 States: loading values (rows disabled for at most one frame, then filled);
@@ -2805,7 +2870,9 @@ Transparency and Increase Contrast as section 3.0.
 The order is:
 
 ```
-W13.1 engine and agent hardening (revised, 4.6)
+W13.1 engine and agent hardening (revised, 4.6), W12.5 creation recovery,
+retired-store salvage and held verifications, then W12.4 guest accounts (PLAN;
+owner decision 13)
    │
    ▼
 owner checkpoint 1 (5.7; approved 2026-10-09)

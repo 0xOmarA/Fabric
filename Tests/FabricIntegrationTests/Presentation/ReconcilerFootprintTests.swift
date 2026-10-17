@@ -15,8 +15,8 @@ struct ReconcilerFootprintTests {
     /// delivered once, and the passes raise the child's footprint high-water mark by less than 16 MB (about 12 MB
     /// measured, a third of it the journal fold of 24,000 delivered notifications the test presenter keeps), where
     /// reading every live row's header with its identifier string, sorting them in SQLite, and rebuilding the
-    /// sightings and the delivered set on every pass raised it by about 26 MB. Weaker oracle: the system `footprint`
-    /// tool's `phys_footprint_peak`.
+    /// sightings and the delivered set on every pass raised it by about 26 MB. Weaker oracle: the kernel's lifetime
+    /// maximum of the child's `phys_footprint`, which the child reads in-process (`BacklogPeak`).
     @Test(.timeLimit(.minutes(20)))
     func passesOverALargeBacklogKeepDecisionsNotRows() async throws {
         // Arrange

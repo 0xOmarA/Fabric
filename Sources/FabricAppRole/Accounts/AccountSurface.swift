@@ -102,6 +102,7 @@ nonisolated package struct AccountSurface: Sendable {
         let admin = RoomAdminBackends(
             account: account.key, user: account.userId, commands: commands, readers: readers, sender: environment.network.sender, owner: owner,
             time: environment.time, searches: searches)
+        let facts = await Self.serverFacts(of: readers)
         let submissions = OutgoingSubmissions()
         let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)
         return .opened(
@@ -109,8 +110,21 @@ nonisolated package struct AccountSurface: Sendable {
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
                 threads: threads, echoes: echoes,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
-                links: links, media: AccountMedia(account: account, environment: environment, readers: readers, shared: process.media), admin: admin,
+                links: links, media: AccountMedia(account: account, environment: environment, readers: readers, feed: feed, facts: facts, shared: process.media),
+                admin: admin,
                 owner: owner, searches: searches, searchDamage: searchDamage))
+    }
+
+    /// The account's stored server facts, read from the store the last owner wrote so the first media request already
+    /// uses the endpoints they imply (C92); a store that cannot answer starts the media as if nothing were recorded, and
+    /// the repository's follower applies the facts once they can be read.
+    private static func serverFacts(of readers: ReaderPool) async -> StoredServerFacts {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
+        } catch {
+            Log.launch.error("stored server facts unreadable: \(String(describing: error), privacy: .public)")
+            return .neverRecorded
+        }
     }
 
     /// The repository of outgoing items: submissions, then the account's inbox, then the store; without the inbox

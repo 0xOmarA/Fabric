@@ -16,8 +16,11 @@ import Foundation
 struct CrashFixture {
     /// BB-A4's points: every step of applying one `/sync` batch.
     static let syncBatchPoints = [
-        "sync.afterParse", "e2ee.afterToDevice(1)", "sync.afterSegment", "sync.afterStatePart", "sync.beforeCommit", "sync.afterCommitBeforePublish",
+        "sync.afterParse", "e2ee.afterToDevice(1)", "sync.afterSegment", statePartPoint, "sync.beforeCommit", "sync.afterCommitBeforePublish",
     ]
+    /// The BB-A4 point between two state parts of a room's state: each round at it joins a room whose state the proxy
+    /// inflates past one part (`syncBatchRounds`).
+    static let statePartPoint = "sync.afterStatePart"
     /// C10's points: EI's ingest, Olm, key-share and key-upload steps and the send path.
     static let effectsPoints = [
         inboundKeyPoint, "e2ee.afterOlmSuccessorBeforeCommit", "e2ee.afterShareCommitBeforePut", "e2ee.afterToDevicePutBeforeRecord",
@@ -34,6 +37,16 @@ struct CrashFixture {
     static let roundKinds: Set<String> = ["sync.sendRoomEvent", "e2ee.sendToDevice", "e2ee.uploadKeys"]
     /// The kinds that send something of the account; one left live after the rounds is a lost send.
     static let sendKinds: Set<String> = ["sync.sendRoomEvent", "e2ee.sendToDevice"]
+    /// BB-A4's points reached before the batch's final unit commits (`sync.afterSegment` is also reached after the final
+    /// unit, `sync.afterCommitBeforePublish` only there): a host dying at one of these leaves the stored position at the
+    /// `since` its last batch was requested from (backbone 2.2: the position changes only in the final unit).
+    static let prePositionPoints: Set<String> = ["sync.afterParse", "e2ee.afterToDevice(1)", "sync.afterStatePart", "sync.beforeCommit"]
+    /// The messages nio sends in a state-part room before the account joins it: more than the timeline limit, so the
+    /// join's timeline is limited.
+    static let inflatedHistory = 25
+    /// The synthetic members the proxy adds to a state-part room's state in the batch that joins it: more than one
+    /// state part of 2,000 events.
+    static let inflatedMembers = 2_500
 
     /// The scenario.
     let scenario: SystemScenario
@@ -77,29 +90,46 @@ struct CrashFixture {
             reader: reader)
     }
 
+    /// The number of rooms `syncBatchRounds(perPoint:)` joins: one per round at `statePartPoint`, so a run's
+    /// `inflatedRooms` holds this many when no joined room was lost. The suites compare against it rather than a count
+    /// of their own, which would hold for one round count only (the soak's 200 per point join 200 rooms, CR-W10-11).
+    static func inflatedRoomCount(perPoint: Int) -> Int {
+        perPoint * syncBatchPoints.filter { $0 == statePartPoint }.count
+    }
+
     /// BB-A4: `perPoint` rounds at each of `syncBatchPoints`, in turn. In each round, with no host running, nio changes
     /// the room's topic and sends three messages, each in a new Megolm session (and, in the state-part rounds, the
     /// account joins a new room whose state in the batch the proxy extends with 2,500 synthetic members, so it is
     /// applied in state parts of at most 2,000 events); an app host armed at the round's point applies the batch and
-    /// dies there, and the next app host applies it again.
+    /// dies there, and the next app host applies it again. The run records the stored position after each death at one
+    /// of `prePositionPoints` and, once every round is done, what the store holds of each room the state-part rounds
+    /// joined.
     func syncBatchRounds(perPoint: Int) async throws -> CrashRun {
         let points = Self.syncBatchPoints
         var crashes: [String: Int] = [:]
         var sent: [EventId] = []
+        var inflated: [InflatedRoom] = []
+        var positions: [PositionAtDeath] = []
         for round in 0..<(perPoint * points.count) {
             let point = points[round % points.count]
             try await changeTopic(round)
-            if point == "sync.afterStatePart" {
-                try await joinInflatedRoom(round, members: 2_500)
+            if point == Self.statePartPoint {
+                inflated.append(try await joinInflatedRoom(round))
             }
             sent.append(contentsOf: try await sendRotated(3, label: "bb-a4 \(round)"))
             let round3 = Array(sent.suffix(3))
+            let mark = try await scenario.logMark()
             if try await crash(at: point, done: { host in await holdsDecrypted(round3, through: host) }) {
                 crashes[point, default: 0] += 1
+                if Self.prePositionPoints.contains(point) {
+                    positions.append(try await position(afterDeathAt: point, round: round, since: mark))
+                }
             }
             try await settle(sent.suffix(3))
         }
-        return CrashRun(crashes: crashes, outcome: try await outcome(of: sent), written: [], decryptedByPeer: [])
+        return CrashRun(
+            crashes: crashes, outcome: try await outcome(of: sent), written: [], decryptedByPeer: [], accountEventsAtServer: [],
+            inflatedRooms: try await shapes(of: inflated), positionsAtDeath: positions)
     }
 
     /// C10: `rounds` rounds. In each, with no host running, nio sends a random batch (zero to three messages, a random
@@ -138,7 +168,8 @@ struct CrashFixture {
             try await waitUntilPeerDecrypts(body)
         }
         return CrashRun(
-            crashes: crashes, outcome: try await outcome(of: sent), written: written, decryptedByPeer: peerBodies(from: account.user.userID))
+            crashes: crashes, outcome: try await outcome(of: sent), written: written, decryptedByPeer: peerBodies(from: account.user.userID),
+            accountEventsAtServer: try await accountEventsInOwnRoom(), inflatedRooms: [], positionsAtDeath: [])
     }
 
     /// nio changes the room's topic (a state part for the next batch).
@@ -149,16 +180,20 @@ struct CrashFixture {
         ).requiring(status: 200..<300, path: "topic")
     }
 
-    /// nio creates a room with the account invited and sends 25 messages, the account joins it (so the join's timeline
-    /// is limited to 20 events and the room's state comes in a `state` section, or `state_after` when the request asks
-    /// for it), and the proxy adds `members` synthetic member events to that section in the next `/sync` continuation.
-    private func joinInflatedRoom(_ round: Int, members: Int) async throws {
+    /// nio creates a room with the account invited and sends `inflatedHistory` messages, the account joins it (so the
+    /// join's timeline is limited to 20 events and the room's state comes in a `state` section, or `state_after` when
+    /// the request asks for it), and the proxy adds `inflatedMembers` synthetic member events to that section in every
+    /// `/sync` continuation that carries the join: the batch a host requests again from the position a death left then
+    /// holds the same state as the one it died in, as the server's would, and a continuation without the join is left
+    /// as it is.
+    private func joinInflatedRoom(_ round: Int) async throws -> InflatedRoom {
         let joined = try await bob.createRoom(name: "state parts \(round)", invite: [account.user.userID])
-        for index in 0..<25 {
-            try await bob.sendText("history \(round).\(index)", to: joined)
+        var history: [EventId] = []
+        for index in 0..<Self.inflatedHistory {
+            history.append(try await bob.sendText("history \(round).\(index)", to: joined))
         }
         try await scenario.join(joined, as: account)
-        let values: [JSONValue] = (0..<members).map { index in
+        let values: [JSONValue] = (0..<Self.inflatedMembers).map { index in
             let user = JSONValue.string("@state-part-\(index):fabric.test")
             return [
                 "type": "m.room.member", "state_key": user, "sender": user, "content": ["membership": "join"],
@@ -168,7 +203,42 @@ struct CrashFixture {
         let rewrites: [JSONRewrite] = ["state", "state_after"].map { section in
             .append(path: "rooms/join/\(joined.rawValue)/\(section)/events", values: values)
         }
-        try await scenario.proxy.addRule(SystemSync.continuation, .rewrite(rewrites), times: 1)
+        try await scenario.proxy.addRule(SystemSync.continuation, .rewrite(rewrites))
+        return InflatedRoom(room: joined, history: history)
+    }
+
+    /// The stored position after a host died at `point` (one of `prePositionPoints`) in round `round`, beside the
+    /// `since` of the last `/sync` the proxy logged from `mark` on: the host's, since the reader's runtime is held.
+    private func position(afterDeathAt point: String, round: Int, since mark: Int) async throws -> PositionAtDeath {
+        let requested = try await scenario.syncLog(since: mark).last { $0.query["since"] != nil }?.query["since"]
+        return PositionAtDeath(point: point, round: round, stored: try await reader.syncToken(of: account.key), requested: requested)
+    }
+
+    /// What the store holds of each of `rooms`, read through the reader once every round is done.
+    private func shapes(of rooms: [InflatedRoom]) async throws -> [InflatedRoomShape] {
+        var shapes: [InflatedRoomShape] = []
+        for inflated in rooms {
+            let state = try await reader.probe("room", account: account.key, room: inflated.room)
+            shapes.append(
+                InflatedRoomShape(
+                    room: inflated, timeline: try await reader.timeline(of: inflated.room, account: account.key),
+                    members: try state.decode(Int.self, at: "members"), joined: try state.decode(Int.self, at: "joined")))
+        }
+        return shapes
+    }
+
+    /// The IDs of the account's encrypted events the server holds in `ownRoom`, read as nio: one per message the account
+    /// wrote when every send went out once. nio cannot tell a second event carrying the same frozen ciphertext from a
+    /// replay (it reports it undecryptable, not as a second message), so the server's count is the check.
+    private func accountEventsInOwnRoom() async throws -> [String] {
+        try await scenario.serverMessages(in: ownRoom, as: bob.account).compactMap { event in
+            guard (try? event.decode(String.self, at: "sender")) == account.user.userID.rawValue,
+                (try? event.decode(String.self, at: "type")) == "m.room.encrypted"
+            else {
+                return nil
+            }
+            return try? event.decode(String.self, at: "event_id")
+        }
     }
 
     /// nio sends `count` messages, each in a new Megolm session.
@@ -342,6 +412,12 @@ struct CrashRun {
     let written: [String]
     /// The account's messages nio decrypted, duplicates included.
     let decryptedByPeer: [String]
+    /// The IDs of the account's encrypted events the server holds in the room it writes in.
+    let accountEventsAtServer: [String]
+    /// What the store holds of each room the state-part rounds joined.
+    let inflatedRooms: [InflatedRoomShape]
+    /// The stored position after each death at one of `CrashFixture.prePositionPoints`.
+    let positionsAtDeath: [PositionAtDeath]
 
     /// Whether every point of `points` killed a host at least once.
     func diedAtEvery(_ points: [String]) -> Bool {
@@ -351,6 +427,69 @@ struct CrashRun {
     /// Whether nio decrypted each of the account's messages exactly once.
     var peerDecryptedEachOnce: Bool {
         written.allSatisfy { body in decryptedByPeer.filter { $0 == body }.count == 1 }
+    }
+
+    /// Whether the server holds exactly one event of the account per message it wrote: a send repeated under a new
+    /// transaction ID after a kill adds a second event nio only reports as undecryptable.
+    var serverHoldsOneEventPerMessage: Bool {
+        accountEventsAtServer.count == written.count && Set(accountEventsAtServer).count == accountEventsAtServer.count
+    }
+}
+
+/// A room a state-part round joined: nio's messages in it, oldest first.
+struct InflatedRoom {
+    /// The room.
+    let room: RoomId
+    /// nio's messages, sent before the account joined.
+    let history: [EventId]
+}
+
+/// What the store holds of an `InflatedRoom` once every round is done.
+struct InflatedRoomShape: CustomStringConvertible {
+    /// The room and what was sent in it.
+    let room: InflatedRoom
+    /// The room's main sequence.
+    let timeline: [TimelineEntry]
+    /// The room's member rows.
+    let members: Int
+    /// The rows with membership `join`.
+    let joined: Int
+
+    /// Whether the join was applied whole: its limited timeline (the last 19 of nio's messages and the account's join,
+    /// the live filter's 20 events) and every member of its state parts (the synthetic members, nio and the account),
+    /// all joined. A position stored before the state parts' remaining units leaves the room without its timeline and
+    /// the account invited.
+    var isComplete: Bool {
+        let members = CrashFixture.inflatedMembers + 2
+        return timeline.count == 20 && timeline.dropLast().map(\.event) == room.history.suffix(19).map(\.rawValue)
+            && timeline.last?.type == "m.room.member" && self.members == members && joined == members
+    }
+
+    /// The counts, for a failure message.
+    var description: String {
+        "\(room.room.rawValue): \(timeline.count) timeline entries, \(members) members, \(joined) joined"
+    }
+}
+
+/// The stored position after a host died at a point reached before its batch's final unit commits.
+struct PositionAtDeath: CustomStringConvertible {
+    /// The point.
+    let point: String
+    /// The round.
+    let round: Int
+    /// The stored position, `nil` before the first committed batch.
+    let stored: String?
+    /// The `since` of the last `/sync` the host sent, `nil` when it sent none with one.
+    let requested: String?
+
+    /// Whether the position stayed at the `since` the dying batch was requested from.
+    var isKept: Bool {
+        stored != nil && stored == requested
+    }
+
+    /// The tokens, for a failure message.
+    var description: String {
+        "round \(round) at \(point): stored \(stored ?? "none"), requested since \(requested ?? "none")"
     }
 }
 

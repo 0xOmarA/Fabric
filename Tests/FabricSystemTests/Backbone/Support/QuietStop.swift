@@ -62,17 +62,26 @@ struct HostLocks: Sendable {
     let roleLock: URL
 }
 
-extension SystemHost {
-    /// Freezes the host with `SIGSTOP` at a moment it holds none of `locks` (`QuietStop`): a stop that finds one held
-    /// lets the host run again, so it finishes that transaction or probe, and stops it anew.
-    func stopHoldingNoLock(_ locks: HostLocks, timeout: Duration = .seconds(60)) async throws {
+extension QuietStop {
+    /// Freezes the process of `controller` with `SIGSTOP` at a moment it holds none of `locks`: a stop that finds one
+    /// held lets the process run again, so it finishes that transaction or probe, and stops it anew. A process that
+    /// keeps a lock past `timeout` is left running and the call throws, so no caller goes on with a frozen holder.
+    static func stop(_ controller: ProcessController, holdingNone locks: HostLocks, timeout: Duration = .seconds(60)) async throws {
         try await eventually("\(controller.process.name) stops holding no lock", timeout: timeout, interval: .milliseconds(1)) {
             try await controller.stop()
-            if try QuietStop.noneHeld(locks) {
+            if try noneHeld(locks) {
                 return true
             }
             try await controller.resume()
             return false
         }
+    }
+}
+
+extension SystemHost {
+    /// Freezes the host with `SIGSTOP` at a moment it holds none of `locks` (`QuietStop.stop`), so a host started next
+    /// on the root never meets a write lock or `app.lock` probe the frozen host would keep.
+    func stopHoldingNoLock(_ locks: HostLocks, timeout: Duration = .seconds(60)) async throws {
+        try await QuietStop.stop(controller, holdingNone: locks, timeout: timeout)
     }
 }

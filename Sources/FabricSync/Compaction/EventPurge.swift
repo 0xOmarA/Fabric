@@ -32,6 +32,7 @@ struct EventPurge {
         }
         let pinned = try pins(of: events, in: txn)
         let doomed = events.filter { !pinned.contains($0) }
+        let namedRedactions = try redactionsNamedByKeptRows(among: doomed, in: txn)
         for event in doomed {
             for statement in EventPurgeStatement.allCases {
                 try txn.execute(statement, event, effect: statement == .timelineItem ? .changes([.timeline: [.room(room)]]) : .bookkeeping)
@@ -41,7 +42,7 @@ struct EventPurge {
         for participant in participants {
             try participant.eventsDeleted(deletion, in: &txn)
         }
-        let kept = try referenced(doomed, in: txn)
+        let kept = try referenced(doomed, in: txn).union(namedRedactions)
         var released = 0
         for event in doomed where !kept.contains(event) {
             try txn.releaseEventReference(event)
@@ -96,21 +97,47 @@ struct EventPurge {
         return result
     }
 
+    /// The redactions among `doomed` whose target stays and names them in `redacted_by`, read before the rows go.
+    ///
+    /// Only a forgotten room deletes redactions (eviction pins them all), and its kept rows are its state events, so
+    /// each doomed redaction's own target is looked at: one seek per redaction, never a walk of the room's events,
+    /// which would grow with the state the room keeps (Law 11, DC 17). A target deleted in the same chunk names
+    /// nothing afterwards.
+    private func redactionsNamedByKeptRows(among doomed: [EventNid], in txn: borrowing WriteTransaction) throws(StoreFailure) -> Set<EventNid> {
+        guard case .forgottenRoom = cause else {
+            return []
+        }
+        let leaving = Set(doomed)
+        var named = Set<EventNid>()
+        for event in doomed {
+            guard let shape = try txn.query(EventShapeQuery.byNid, event).first, shape.isRedaction,
+                let redaction = try txn.query(RelationEventQuery.byNid, event).first, case .redacts(let target) = redaction.link,
+                case .interned(let reference) = try txn.lookup(target), !leaving.contains(reference.nid),
+                let stored = try txn.query(RelationEventQuery.byNid, reference.nid).first, stored.redaction == .redacted(by: event)
+            else {
+                continue
+            }
+            named.insert(event)
+        }
+        return named
+    }
+
     /// The deleted events whose integer a kept row still names: an own receipt or marker, the fully-read marker, a
-    /// relation, a thread, an `event_fetch` row, or a participant's row (a notification candidate).
+    /// relation, a thread's latest reply or unread scope, an `event_fetch` row, or a participant's row (a notification
+    /// candidate).
+    ///
+    /// Each event is looked up through an index of the naming table (`receipt_event`, `receipt_thread_root`,
+    /// `receipt_outbox_event`, `receipt_outbox_thread_root`, `thread_summary_latest` and the tables' own keys), a
+    /// handful of seeks per event, never a read of every receipt, own marker or thread of the room, so a chunk's cost
+    /// does not grow with the members holding a receipt or the threads the room has (Law 11, DC 17). It runs after
+    /// the purge statements, so a thread rooted at a deleted event (its summary and its order) is gone by then and
+    /// names nothing: no probe asks for it.
     private func referenced(_ events: [EventNid], in txn: borrowing WriteTransaction) throws(StoreFailure) -> Set<EventNid> {
         guard !events.isEmpty else {
             return []
         }
         var kept = Set<EventNid>()
-        var roomNamed = Set<EventNid>()
-        for query in RoomEventReferenceQuery.integerNames {
-            roomNamed.formUnion(try txn.query(query, roomNid))
-        }
-        if case .forgottenRoom = cause {
-            roomNamed.formUnion(try txn.query(RoomEventReferenceQuery.redactions, roomNid))
-        }
-        for event in events where try isNamed(event, roomNamed: roomNamed, in: txn) {
+        for event in events where try isNamed(event, in: txn) {
             kept.insert(event)
         }
         for participant in participants {
@@ -122,10 +149,7 @@ struct EventPurge {
 
 extension EventPurge {
     /// Whether a kept row of the store names `event`'s integer.
-    fileprivate func isNamed(_ event: EventNid, roomNamed: Set<EventNid>, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        if roomNamed.contains(event) {
-            return true
-        }
+    fileprivate func isNamed(_ event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
         for probe in EventReferenceProbe.allCases where !(try txn.query(probe, event)).isEmpty {
             return true
         }
@@ -183,30 +207,12 @@ enum EventShapeQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
 }
 
-/// The events a room's rows name, read once per chunk (each through the room's own key or index).
+/// The events a room's rows pin, read once per eviction chunk (each through the room's own key or index).
 enum RoomEventReferenceQuery: StoreQuery {
     /// The room's latest event.
     case latestEvent
     /// Events the room's outbox names (sent events and edit targets).
     case outgoing
-    /// Events of receipts in the room.
-    case receipts
-    /// The room's fully-read marker.
-    case fullyRead
-    /// Events the room's desired own markers name.
-    case receiptOutbox
-    /// Roots and latest replies of the room's threads.
-    case threadSummaries
-    /// Thread roots of receipts in the room.
-    case receiptThreads
-    /// Thread roots of the room's desired own markers.
-    case outboxThreads
-    /// Redactions named by the room's redacted events (read for a forgotten room only: eviction keeps every
-    /// redaction's row, and this read walks the room's events).
-    case redactions
-
-    /// The queries whose rows name integers that keep an `event_ref` row.
-    static let integerNames: [RoomEventReferenceQuery] = [.receipts, .fullyRead, .receiptOutbox, .threadSummaries, .receiptThreads, .outboxThreads]
 
     /// The room.
     typealias Bindings = RoomNid
@@ -222,26 +228,27 @@ enum RoomEventReferenceQuery: StoreQuery {
             SELECT event_nid FROM outgoing WHERE room_nid = ?1 AND event_nid IS NOT NULL
             UNION SELECT target_event_nid FROM outgoing WHERE room_nid = ?1 AND target_event_nid IS NOT NULL
             """
-        case .receipts: "SELECT event_nid FROM receipt WHERE room_nid = ?1"
-        case .fullyRead: "SELECT event_nid FROM fully_read WHERE room_nid = ?1"
-        case .receiptOutbox: "SELECT event_nid FROM receipt_outbox WHERE room_nid = ?1"
-        case .threadSummaries:
-            "SELECT root_nid FROM thread_summary WHERE room_nid = ?1 UNION SELECT latest_nid FROM thread_summary WHERE room_nid = ?1"
-        case .receiptThreads: "SELECT thread_root_nid FROM receipt WHERE room_nid = ?1 AND thread = 3"
-        case .outboxThreads: "SELECT thread_root_nid FROM receipt_outbox WHERE room_nid = ?1 AND thread = 3"
-        case .redactions: "SELECT redacted_by FROM event WHERE room_nid = ?1 AND redacted_by IS NOT NULL"
         }
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
 
-/// Whether one deleted event's integer is still named elsewhere.
+/// Whether one deleted event's integer is still named elsewhere, each a seek of an index or key that leads with the
+/// event (Law 11: the cost of one probe does not grow with the room).
 enum EventReferenceProbe: StoreQuery, CaseIterable {
     /// A relation targets it.
     case relationTarget
-    /// A thread order is rooted at it.
-    case threadRoot
+    /// A receipt names it (`receipt_event`).
+    case receipt
+    /// A threaded receipt's thread is rooted at it (`receipt_thread_root`).
+    case receiptThread
+    /// A desired own marker names it (`receipt_outbox_event`).
+    case ownMarker
+    /// A desired own marker's thread is rooted at it (`receipt_outbox_thread_root`).
+    case ownMarkerThread
+    /// A thread summary's latest reply is it (`thread_summary_latest`).
+    case threadSummaryLatest
 
     /// The event.
     typealias Bindings = EventNid
@@ -252,11 +259,17 @@ enum EventReferenceProbe: StoreQuery, CaseIterable {
     var sql: StaticString {
         switch self {
         case .relationTarget: "SELECT 1 FROM event_relation WHERE target_nid = ?1 LIMIT 1"
-        case .threadRoot: "SELECT 1 FROM thread_item WHERE root_nid = ?1 LIMIT 1"
+        case .receipt: "SELECT 1 FROM receipt WHERE event_nid = ?1 LIMIT 1"
+        case .receiptThread: "SELECT 1 FROM receipt WHERE thread = 3 AND thread_root_nid = ?1 LIMIT 1"
+        case .ownMarker: "SELECT 1 FROM receipt_outbox WHERE event_nid = ?1 LIMIT 1"
+        case .ownMarkerThread: "SELECT 1 FROM receipt_outbox WHERE thread = 3 AND thread_root_nid = ?1 LIMIT 1"
+        case .threadSummaryLatest: "SELECT 1 FROM thread_summary WHERE latest_nid = ?1 LIMIT 1"
         }
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+    /// Runs once per deleted event of a chunk.
+    var heat: StatementHeat { .hot }
 }
 
 /// Whether one deleted event's integer is still named by a row of its room.
@@ -265,6 +278,8 @@ enum RoomEventReferenceProbe: StoreQuery, CaseIterable {
     case fetchRecord
     /// A thread unread scope of the room is rooted at it.
     case unreadRoot
+    /// The room's fully-read marker is at it (the table's key).
+    case fullyRead
 
     /// The room and the event.
     typealias Bindings = Parameters<RoomNid, EventNid>
@@ -277,10 +292,13 @@ enum RoomEventReferenceProbe: StoreQuery, CaseIterable {
         case .fetchRecord:
             "SELECT 1 FROM event_fetch WHERE room_nid = ?1 AND event_id = (SELECT event_id FROM event_ref WHERE event_nid = ?2) LIMIT 1"
         case .unreadRoot: "SELECT 1 FROM room_unread WHERE room_nid = ?1 AND thread = 3 AND root_nid = ?2 LIMIT 1"
+        case .fullyRead: "SELECT 1 FROM fully_read WHERE room_nid = ?1 AND event_nid = ?2"
         }
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+    /// Runs once per deleted event of a chunk.
+    var heat: StatementHeat { .hot }
 }
 
 /// Reads the events one relation step away.

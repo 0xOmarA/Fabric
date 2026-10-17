@@ -310,6 +310,84 @@ struct MediaRepositoryTests {
         }
     }
 
+    /// A repository that started without known facts and is then told the stored facts name the authenticated family
+    /// (a v1.11 server's `/versions` arrived) fails an unrecognised download as that rejection and never asks the legacy
+    /// endpoint (C92, ES 1.2.5).
+    @Test(.timeLimit(.minutes(1)))
+    func authenticatedFactsArrivingLaterStopTheLegacyFallback() async throws {
+        try await RepositoryHarness.with(generation: .unknown) { harness in
+            // Arrange
+            let uri = try RepositoryHarness.uri("modern")
+            harness.transfers.answer(RepositoryHarness.downloadPath("modern"), with: .failure(.rejected(.unrecognized, status: 404)))
+            harness.transfers.answer(RepositoryHarness.legacyDownloadPath("modern"), with: .bytes(Data("legacy bytes".utf8)))
+            let request = MediaRequest(
+                key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file, priority: .visible,
+                demand: .automatic)
+
+            // Act
+            await harness.repository.useEndpointGeneration(.authenticated)
+            let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
+            let state = await firstState(of: subscription, where: isSettled)
+            let generation = await harness.repository.endpointGeneration
+
+            // Assert
+            #expect(state == .failed(.network(.rejected(.unrecognized, status: 404)), .onUserAction))
+            #expect(harness.transfers.requests == [RepositoryHarness.downloadPath("modern")])
+            #expect(generation == .authenticated)
+        }
+    }
+
+    /// Stored facts naming the legacy family (a server that advertises only versions before v1.11) send the first
+    /// download straight to the legacy endpoint, without an authenticated request first (ES 1.2.5).
+    @Test(.timeLimit(.minutes(1)))
+    func legacyFactsSendTheFirstDownloadToTheLegacyEndpoint() async throws {
+        try await RepositoryHarness.with(generation: .unknown) { harness in
+            // Arrange
+            let uri = try RepositoryHarness.uri("vintage")
+            harness.transfers.answer(RepositoryHarness.legacyDownloadPath("vintage"), with: .bytes(Data("vintage bytes".utf8)))
+            let request = MediaRequest(
+                key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file, priority: .visible,
+                demand: .automatic)
+
+            // Act
+            await harness.repository.useEndpointGeneration(.legacy)
+            let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
+            let state = await firstState(of: subscription, where: isSettled)
+
+            // Assert
+            guard case .ready(.file(let media)) = state else {
+                Issue.record("expected a cached file, got \(String(describing: state))")
+                return
+            }
+            #expect(try Data(contentsOf: media.file.url) == Data("vintage bytes".utf8))
+            #expect(harness.transfers.requests == [RepositoryHarness.legacyDownloadPath("vintage")])
+        }
+    }
+
+    /// Facts that still say nothing about `/versions` keep the legacy family the server taught the repository through
+    /// an unrecognised authenticated read, so the next download is not sent to the authenticated endpoint again.
+    @Test(.timeLimit(.minutes(1)))
+    func unknownFactsKeepTheLegacyFamilyTheServerTaught() async throws {
+        try await RepositoryHarness.with(generation: .unknown) { harness in
+            // Arrange
+            let uri = try RepositoryHarness.uri("taught")
+            harness.transfers.answer(RepositoryHarness.downloadPath("taught"), with: .failure(.rejected(.unrecognized, status: 404)))
+            harness.transfers.answer(RepositoryHarness.legacyDownloadPath("taught"), with: .bytes(Data("taught bytes".utf8)))
+            let request = MediaRequest(
+                key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file, priority: .visible,
+                demand: .automatic)
+            let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
+            _ = await firstState(of: subscription, where: isSettled)
+
+            // Act
+            await harness.repository.useEndpointGeneration(.unknown)
+            let generation = await harness.repository.endpointGeneration
+
+            // Assert
+            #expect(generation == .legacy)
+        }
+    }
+
     /// Bytes that are not an image fail the image view as an unsupported format named by sniffing, while a
     /// file view of the same resource gets the cached file.
     @Test(.timeLimit(.minutes(1)))

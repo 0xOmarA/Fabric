@@ -10,6 +10,29 @@ struct ProxyLogTests {
     /// The versions endpoint, which needs no account and answers a small JSON body.
     private static let versions = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
 
+    /// Once the log has dropped its oldest entries, the mark taken before a request selects that request alone. The
+    /// number of entries the log holds stops at its limit while indices go on, so a mark taken from that count (what
+    /// the long crash soaks once used) also selected requests made before it.
+    @Test func markAfterTheLogDropsItsOldestEntriesSelectsOnlyLaterRequests() async throws {
+        try await ProxyFixture.with(logLimit: 2) { fixture in
+            // Arrange
+            for _ in 0..<3 {
+                _ = try await fixture.viaProxy.send(Self.versions)
+            }
+            let held = try await fixture.proxy.finishedLog()
+
+            // Act
+            let mark = try await fixture.proxy.logMark()
+            _ = try await fixture.viaProxy.send(Self.versions)
+            let later = try await fixture.proxy.finishedLog(since: mark)
+
+            // Assert
+            #expect(held.map(\.index) == [1, 2])
+            #expect(mark == 3)
+            #expect(later.map(\.index) == [3])
+        }
+    }
+
     /// A held request is logged in flight and without a status; once released it is finished with the status the
     /// client received.
     @Test func heldRequestIsLoggedInFlightWithoutStatusUntilReleased() async throws {

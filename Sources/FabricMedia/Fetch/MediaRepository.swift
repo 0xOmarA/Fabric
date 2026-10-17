@@ -36,7 +36,8 @@ package actor MediaRepository {
     let jobInput: AsyncStream<RepositoryJob>.Continuation
     /// The state machines.
     var records: [MediaResourceKey: FetchRecord] = [:]
-    /// The endpoint family; becomes `.legacy` when an unknown server does not recognise the authenticated one.
+    /// The endpoint family: the stored facts' generation, `.legacy` once an unknown server does not recognise the
+    /// authenticated one.
     var generation: MediaEndpointGeneration
     /// The last value handed out for tokens and subscription IDs.
     private var counter: UInt64 = 0
@@ -245,5 +246,16 @@ package actor MediaRepository {
     /// The endpoint family downloads use now.
     package var endpointGeneration: MediaEndpointGeneration {
         generation
+    }
+
+    /// The account's stored server facts imply `derived` (C92, ES 1.2.5): a known generation replaces the current one,
+    /// so a v1.11 server's `unrecognized` never sends a download to the legacy endpoints and a legacy-only server is
+    /// asked there first; an unknown one keeps what the current one says, including `.legacy` learnt from an
+    /// unrecognised authenticated read. Fetches already started keep the endpoints they were built with.
+    package func useEndpointGeneration(_ derived: MediaEndpointGeneration) {
+        switch derived {
+        case .authenticated, .legacy: generation = derived
+        case .unknown: break
+        }
     }
 }

@@ -19,7 +19,7 @@ struct SyncEngineBootstrapResumeTests {
     /// `BootstrapPlanStore.attemptLimit`), then a fifth runs unhindered: every room is still pending for it, so it
     /// applies all of them, every plan row is done and every room reaches full state coverage. A job that finds no
     /// pending room (its rooms spent their attempts) returns at once, and the final job then applies nothing.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func chunkCancelledAtTheServerMoreTimesThanTheAttemptLimitStillCompletes() async throws {
         try await EngineFixture.with(suite: "w61-bootstrap-resume") { fixture in
             // Arrange
@@ -74,7 +74,7 @@ struct SyncEngineBootstrapResumeTests {
     /// it cannot build) spends its rooms' attempts: the job requests it `BootstrapPlanStore.attemptLimit` times, each
     /// failure followed by a backoff on the job's own test clock, then finds nothing pending and returns, leaving the
     /// rooms pending for the stream and repair instead of retrying them for ever.
-    @Test(.reservedServerSlots(1), .serialized, .timeLimit(.minutes(4)), arguments: ChunkAnswer.allCases)
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .serialized, .timeLimit(.minutes(4)), arguments: ChunkAnswer.allCases)
     func chunkTheServerAnswersWithAFailureStopsAfterTheAttemptLimit(answer: ChunkAnswer) async throws {
         try await EngineFixture.with(suite: "w61-bootstrap-\(answer.rawValue)") { fixture in
             // Arrange
@@ -126,7 +126,7 @@ struct SyncEngineBootstrapResumeTests {
     /// one more chunk request than `BootstrapPlanStore.attemptLimit` with 503, each failure followed by a backoff on
     /// the job's own test clock, and the next request, forwarded to tuwunel, still finds every room pending and
     /// applies all of them.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func unavailableServerSpendsNoAttemptAndTheChunkCompletesAfterward() async throws {
         try await EngineFixture.with(suite: "w61-bootstrap-unavailable") { fixture in
             // Arrange

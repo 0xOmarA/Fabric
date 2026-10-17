@@ -10,8 +10,8 @@ internal import os
 /// becomes a `SetTypingCommand` in the account's inbox (DC 12.1 `sync.typing`), submitted in the order the composer
 /// produced them, so a stop never overtakes the start it ends.
 ///
-/// The composer already spaces typing notifications (`TypingPolicy`: at most one per 4 s), so one command per
-/// notification is cheap; the owner coalesces whatever queues up per room. "Started composing" signals are dropped
+/// The composer already spaces typing notifications (`TypingPolicy`: starts at most one per 4 s, each followed by at
+/// most one stop), so one command per notification is cheap; the owner coalesces whatever queues up per room. "Started composing" signals are dropped
 /// here: EI has no pre-share entry point yet (EI 1.17 shares keys when a message is sent).
 ///
 /// ```swift

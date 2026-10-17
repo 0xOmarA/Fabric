@@ -25,14 +25,20 @@ package struct FaultProxy: Sendable {
     /// The JSON-line connection to the proxy process.
     package let peer: JSONLinePeer
 
-    /// Starts a proxy in front of `upstream`.
-    package static func start(upstream: URL, clock: ProxyClock = .real) async throws(HarnessFailure) -> FaultProxy {
+    /// How many requests the log holds by default: the oldest entry goes once a new one would exceed it, so a run of
+    /// thousands of rounds keeps a bounded log while a test reads the requests of its last few.
+    package static let defaultLogLimit = 20_000
+
+    /// Starts a proxy in front of `upstream` whose request log holds the last `logLimit` requests.
+    package static func start(
+        upstream: URL, clock: ProxyClock = .real, logLimit: Int = defaultLogLimit
+    ) async throws(HarnessFailure) -> FaultProxy {
         let environment = HarnessEnvironment.current
         let peer = try await PythonPeer.launch(
             name: "fault-proxy", script: "proxy/fault_proxy.py",
             arguments: [
                 "--upstream", upstream.absoluteString, "--clock", clock.rawValue, "--spec-dir",
-                environment.specDirectory.path(),
+                environment.specDirectory.path(), "--log-limit", String(logLimit),
             ])
         do throws(HarnessFailure) {
             let listening = try await peer.waitForEvent(named: "listening", timeout: .seconds(15))
@@ -114,6 +120,15 @@ package struct FaultProxy: Sendable {
                     faults: try entry.decode([String].self, at: "faults"))
             }
         }
+    }
+
+    /// The index the next logged request gets: a mark that `log(since:)` and `finishedLog(since:)` read the later
+    /// requests from. The number of entries `log()` returns is no such mark: it stops growing at the log's limit
+    /// while indices go on, so a mark taken from it would also select earlier requests (and fetching the whole log
+    /// to count it costs a long run more each round).
+    package func logMark() async throws(HarnessFailure) -> Int {
+        let result = try await peer.send("log_mark")
+        return try Self.decoded("log_mark result") { () throws(JSONDecodingError) in try result.decode(Int.self, at: "mark") }
     }
 
     /// The requests logged since `since` that `selected` picks, once the proxy has finished every one of them.

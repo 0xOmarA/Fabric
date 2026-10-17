@@ -71,14 +71,15 @@ struct LocalEngine: Sendable {
             server: server)
     }
 
-    /// The engine's parts, with the attention facts of `contexts`, publishing typing and presence to `ephemeral`.
+    /// The engine's parts for `role` (the app unless a test checks the agent's rules), with the attention facts of
+    /// `contexts`, publishing typing and presence to `ephemeral`.
     func parts(
-        observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system, contexts: CommitContextSource = .withoutAttention,
-        ephemeral: EphemeralState = EphemeralState()
+        role: SyncRole = .app, observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system,
+        contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState()
     ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto,
-            verification: verification, kinds: kinds, user: Self.me, role: .app, time: time, observer: observer, contexts: contexts,
+            verification: verification, kinds: kinds, user: Self.me, role: role, time: time, observer: observer, contexts: contexts,
             ephemeral: ephemeral, jitter: .none)
     }
 
@@ -135,8 +136,8 @@ final class ScriptedSyncServer: RequestSender {
     private let chunkFallback = Mutex<(@Sendable (String) -> String?)?>(nil)
     /// The requests received.
     private let received = Mutex<[ScriptedSyncRequest]>([])
-    /// The traces of the bootstrap chunk requests received, in order.
-    private let chunkRequests = Mutex<[TraceID]>([])
+    /// The bootstrap chunk requests received, in order.
+    private let chunkRequests = Mutex<[ScriptedChunkRequest]>([])
     /// The `GET /joined_rooms` body, or none while that endpoint fails as a local fault.
     private let joinedRooms = Mutex<[UInt8]?>(nil)
     /// The `GET /joined_rooms` requests received, answered or failed.
@@ -186,7 +187,12 @@ final class ScriptedSyncServer: RequestSender {
 
     /// The traces of the bootstrap chunk requests so far, which the job's log lines for their responses carry.
     var chunkTraces: [TraceID] {
-        chunkRequests.withLock { $0 }
+        chunkRequests.withLock { $0 }.map(\.trace)
+    }
+
+    /// The `set_presence` of each bootstrap chunk request so far, in order.
+    var chunkPresences: [SyncSetPresence] {
+        chunkRequests.withLock { $0 }.map(\.presence)
     }
 
     /// The `GET /joined_rooms` requests so far, including those that failed.
@@ -203,7 +209,7 @@ final class ScriptedSyncServer: RequestSender {
             received.withLock { $0.append(request) }
             answer = bySince.withLock { $0[sync.since?.rawValue ?? ""] } ?? nextOrdered()
         } else if let request = endpoint as? BootstrapSyncRequest {
-            chunkRequests.withLock { $0.append(options.trace) }
+            chunkRequests.withLock { $0.append(ScriptedChunkRequest(presence: request.presence, trace: options.trace)) }
             answer = .body(chunk(request.rooms))
         } else if endpoint is GetJoinedRooms {
             joinedRoomsReads.withLock { $0 += 1 }
@@ -267,6 +273,14 @@ struct ScriptedSyncRequest: Sendable, Equatable {
     let trace: TraceID
 }
 
+/// A bootstrap chunk request as the scripted server received it.
+struct ScriptedChunkRequest: Sendable, Equatable {
+    /// `set_presence`.
+    let presence: SyncSetPresence
+    /// The request's trace, which the job's log lines for the response carry (backbone 7.4).
+    let trace: TraceID
+}
+
 /// Membership at an event, unknown in these tests.
 struct LocalMembership: EventMembershipSource {
     /// Unknown.
@@ -285,13 +299,14 @@ struct LocalRelevance: NotificationRelevance {
 
 /// Runs of an engine that end on an observed condition rather than a store state.
 extension LocalEngine {
-    /// Runs an engine until `condition` holds (or `timeout` passes, which fails), stops it, and returns how it ended.
+    /// Runs an engine of `role` until `condition` holds (or `timeout` passes, which fails), stops it, and returns how it
+    /// ended.
     func run(
-        observer: LoopObserver, time: TimeSource, contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(),
-        timeout: Duration = .seconds(60), until condition: @escaping @Sendable () -> Bool
+        role: SyncRole = .app, observer: LoopObserver, time: TimeSource, contexts: CommitContextSource = .withoutAttention,
+        ephemeral: EphemeralState = EphemeralState(), timeout: Duration = .seconds(60), until condition: @escaping @Sendable () -> Bool
     ) async throws -> Result<SyncStopReason, SyncEngineFailure> {
         let stop = SyncStopSwitch()
-        let engine = SyncEngine(parts: parts(observer: observer, time: time, contexts: contexts, ephemeral: ephemeral), stop: stop)
+        let engine = SyncEngine(parts: parts(role: role, observer: observer, time: time, contexts: contexts, ephemeral: ephemeral), stop: stop)
         let task = Task { () async throws -> SyncStopReason in try await engine.run() }
         let deadline = ContinuousClock.now.advanced(by: timeout)
         while !condition() {

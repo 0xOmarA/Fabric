@@ -271,8 +271,76 @@ struct ComposerControllerTests {
 /// Composing signals (ES 1.8.6 rule 11).
 @Suite
 struct ComposingSignalsTests {
-    /// The first keystroke announces typing and composing; keystrokes within 20 s announce nothing; after 30 s the
-    /// composing hint repeats; ending stops typing.
+    /// The typing notifications of `sink`, in order.
+    @MainActor
+    static func typing(in sink: RecordingSignalSink) -> [ComposingSignal] {
+        sink.delivered.map(\.signal).filter { $0 != .startedComposing }
+    }
+
+    /// Return pressed 1 s after the first keystroke sends the message and the stop right after the start, in the
+    /// composer's room, although the start is less than 4 s old.
+    @MainActor
+    @Test func sendRightAfterTheFirstKeystrokeStopsTyping() async {
+        // Arrange
+        let clock = ComposerSignalClock()
+        let sink = RecordingSignalSink()
+        let fixture = ComposerControllerFixture(clock: clock)
+        fixture.controller.signalSink = sink
+        fixture.type("h")
+        clock.advance(by: .seconds(1))
+
+        // Act
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+
+        // Assert
+        #expect(fixture.sender.sent.count == 1)
+        #expect(Self.typing(in: sink) == [.typing(.typing), .typing(.stopped)])
+        #expect(sink.delivered.allSatisfy { $0.room == ComposerFixture.room })
+    }
+
+    /// Clearing the composer 2 s after the first keystroke sends the stop right after the start.
+    @MainActor
+    @Test func clearRightAfterTheFirstKeystrokeStopsTyping() {
+        // Arrange
+        let clock = ComposerSignalClock()
+        let sink = RecordingSignalSink()
+        let fixture = ComposerControllerFixture(clock: clock)
+        fixture.controller.signalSink = sink
+        fixture.type("hi")
+        clock.advance(by: .seconds(2))
+
+        // Act
+        fixture.controller.textView.selectAll(nil)
+        fixture.controller.textView.deleteBackward(nil)
+
+        // Assert
+        #expect(fixture.controller.textView.string.isEmpty)
+        #expect(Self.typing(in: sink) == [.typing(.typing), .typing(.stopped)])
+    }
+
+    /// One key a second for 19 s announces typing at 0, 6, 12 and 18 s: each refresh comes before the 10 s server
+    /// timeout of the start before it runs out.
+    @MainActor
+    @Test func continuousTypingInTheComposerIsRefreshedBeforeTheServerTimeout() {
+        // Arrange
+        let clock = ComposerSignalClock()
+        let sink = RecordingSignalSink()
+        let fixture = ComposerControllerFixture(clock: clock)
+        fixture.controller.signalSink = sink
+
+        // Act
+        for _ in 0..<19 {
+            fixture.type("a")
+            clock.advance(by: .seconds(1))
+        }
+
+        // Assert
+        #expect(Self.typing(in: sink) == Array(repeating: .typing(.typing), count: 4))
+    }
+
+    /// The first keystroke announces typing and composing; a keystroke before the 6 s refresh announces nothing;
+    /// after 30 s the composing hint repeats with a refresh; ending stops typing.
     @Test func signalsFollowTheirSpacing() {
         // Arrange
         var signals = ComposingSignals()

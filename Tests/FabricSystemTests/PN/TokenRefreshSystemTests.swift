@@ -25,7 +25,7 @@ struct TokenRefreshSystemTests {
             try await app.waitForOwning(account)
             try await app.quit()
             try await agent.waitForOwning(account)
-            let mark = try await scenario.proxy.log().count
+            let mark = try await scenario.proxy.logMark()
 
             // Act
             try await eventually("the agent refreshes", timeout: .seconds(90), interval: .milliseconds(500)) {

@@ -465,7 +465,7 @@ transition is logged at `notice` with role, generation and reason.
 | `observing(.lowerPriority)` (agent) | `flock(app.lock, LOCK_SH)` returns | `acquiring` | EI's `StoreCustody.check` (EI 1.7), then a blocking acquire of `owner.lock` on the account's lock thread. |
 | `observing(.lowerPriority)` (agent) | `flock(app.lock, LOCK_SH)` returns while the account's crash-loop count says three ownerships of this build died at the store's current position before committing a final segment (`agent_account.catch_up_starts ≥ 3`, 1.10.2) | `observing(.blocked)` | `DeliveryProblem.catchUpKeepsFailing` and its health notice; no acquisition (so no recompute and no download) until the store's position digest differs (the app synced past it; re-read on `storeCommitted` and `accountsChanged`) or a process of another build runs (round 3: R3-PERFORMANCE-08). |
 | `acquiring` | `owner.lock` held, before the writer is constructed | `acquiring` or `observing` | Registry-stage re-check under the lock: the coordinator re-reads the account's stage from `registry.sqlite` and continues only when it is `active` or `softLoggedOut`; any other stage (`loggingOut(_)`, `retired(_)`, unknown) releases `owner.lock` without opening the writer, and the account leaves the coordinator's set until `accountsChanged` shows it `active` or `softLoggedOut` again (a logging-out account is driven by the journal through `acquireForWipe`, below; EI 5.2 P1, round 2: R2-INTEGRITY-13). |
-| `acquiring` | lease granted | `owning(g)` | Re-check `flock(app.lock, LOCK_SH \| LOCK_NB)` (agent only; on failure release and return to observing), in the agent record the ownership attempt for the crash-loop count (1.10.2), run migrations, run EI's `IdentityGate.onAcquire` in the first fenced transaction (it acts only when the boot session changed: outbound Megolm sessions retiring, one-time-key counter jumped, EI 1.7), build owner components (1.3.5), EI's lease-scoped `CustodyMirror` included. |
+| `acquiring` | lease granted | `owning(g)` | Re-check `flock(app.lock, LOCK_SH \| LOCK_NB)` (agent only; on failure release and return to observing), in the agent record the ownership attempt for the crash-loop count (1.10.2), run migrations, run EI's `IdentityGate.onAcquire` in the first fenced transaction (it acts only when the boot session changed: outbound Megolm sessions retiring, one-time-key counter jumped, EI 1.7; for a guest it also confirms the gate locally, and for an upgraded guest it makes the gate pending, EI 1.36), build owner components (1.3.5) for the access of the row read under the lock (`AccountContext.access`, 1.3.7), EI's lease-scoped `CustodyMirror` included. |
 | `acquiring` | `OwnershipFailure.schemaTooNew` | `observing(.blocked)` | `DeliveryProblem.storageUnavailable(.readOnly)`; no retry until the build changes. |
 | `acquiring` | `OwnershipFailure.storeNotInitialized` | `observing(.blocked)` | Wait for `accountsChanged`. |
 | `observing(.waitingForYield)` (app) | lock free | `acquiring` | |
@@ -473,8 +473,9 @@ transition is logged at `notice` with role, generation and reason.
 | `owning(g)` | app `applicationShouldTerminate` | `yielding(.terminating)` | Cancel the long poll and finish only the segment in flight (a quitting app does not wait for a server compute; the agent re-requests from the same `since` and continues the same episode, 1.7.5). Then the common teardown below. |
 | `owning(g)` | segment boundary and `flock(app.lock, LOCK_SH \| LOCK_NB)` fails (agent) | `yielding(.requested)` | Covers a lost `yieldRequested` (backbone 3.3). |
 | `owning(g)` | `StoreFailure.fenced` | `observing(.blocked(...))` then `acquiring` | `fault` log with both generations, teardown (the writer is revoked). |
+| `owning(g)` | `accountsChanged` shows the row's access changed from `guest` to `member` (EI 1.36; only the app writes it, while it owns the account) | `yielding(.accessChanged)` | Its own reason, so the `notice` log and FabricHost's `ownership` events (whose `reason` names it) never show the change as another process's request; `agent_account.ownership` stores only the state's code and is unchanged. The `/sync` work is stopped as for `requested` (its `syncStop` is `.requested`: a byte-less request is cancelled, a response that is receiving bytes is finished), then the common teardown, the reconciler's last pass included (`finalPass` is `.run`). A stronger reason that arrives meanwhile (`terminating`, `loggingOut`, `fenced`) replaces it, so a quitting app does not acquire again. Running work is never re-composed in place. |
 | `yielding(r)` | after the `/sync` work above | `yielding(r)` | Common teardown: wait at most 5 s for an in-flight token refresh to commit (EI 1.10), stop the reconciler's loop together with the owner's background work (intent engine, deferred-job drain, the app's bootstrap: each finishes the step or chunk in hand and starts nothing, so a catch-up's backlog never delays what follows; the next owner resumes it from the store, DC 5.5), run the reconciler's last pass (at most 1 s, 1.8.3; skipped for `loggingOut`, whose notifications are removed, never added, 1.8.5), let EI's `CustodyMirror` finish its in-flight Keychain watermark write (EI 1.7), tear down owner components, close the writer. Nothing about the release is recorded. |
-| `yielding(r)` | writer closed | `observing(.lowerPriority)` (agent) or process exit (app) | Post `ownershipReleased(account)`. |
+| `yielding(r)` | writer closed | `acquiring` when `r` is `accessChanged`; otherwise `observing(.lowerPriority)` (agent) or process exit (app) | Post `ownershipReleased(account)`. For `accessChanged` the coordinator acquires the account again at once in the same process, and the owner is built for the access the row now holds (the member profile, 1.3.7). |
 
 The coordinator implements EI's `WipeLeaseProvider` (EI 1.11, 5.1):
 `acquireForWipe(account)` hands the logout journal's `wipingLocal` step the
@@ -504,7 +505,7 @@ R2-INTEGRITY-13); only then does `wipingLocal` run
 
 | Event | Sequence | Budget |
 |-------|----------|--------|
-| App launches, agent owns | `app.lock`; registration reconcile (1.2.3, never blocks the first frame); per account `LOCK_NB` fails, post `yieldRequested`, wait on the lock thread; the agent yields (1.3.2), cancelling a `/sync` request without a response byte and finishing first a response that is receiving bytes, while the app renders from readers and its commands wait in the inbox for the finishing owner's import (ES 1.3.7); the app acquires and issues its first `/sync` from the stored position; that response's window is `unobserved`, so its events are classified by clamped age (1.3.4): a handover of seconds yields live events. | p95 300 ms from launch to `owning` when the agent has no response receiving bytes (a request without a byte is cancelled at the yield); otherwise that response's completion (download, every segment) plus 300 ms (backbone 9.1). |
+| App launches, agent owns | `app.lock`; EI's `CreationRecovery` finishes or undoes each registry row an earlier process left `creating`, reading the creation transaction's own row, before the coordinator acquires anything (local only, no request; a row whose store cannot be read is left for the next launch; nothing to do on almost every launch, EI 1.9); registration reconcile (1.2.3, never blocks the first frame); per account `LOCK_NB` fails, post `yieldRequested`, wait on the lock thread; the agent yields (1.3.2), cancelling a `/sync` request without a response byte and finishing first a response that is receiving bytes, while the app renders from readers and its commands wait in the inbox for the finishing owner's import (ES 1.3.7); the app acquires and issues its first `/sync` from the stored position; that response's window is `unobserved`, so its events are classified by clamped age (1.3.4): a handover of seconds yields live events. | p95 300 ms from launch to `owning` when the agent has no response receiving bytes (a request without a byte is cancelled at the yield); otherwise that response's completion (download, every segment) plus 300 ms (backbone 9.1). |
 | Agent shows no yield progress | Escalation by liveness (backbone 3.3): the app measures awake time (`SuspendingClock`) since the agent's last liveness, which is the `yieldRequested` post itself, each change of `agent_account.yield_liveness` (a response byte or a committed segment of the response being finished, published at most once per second, 1.10.2) and each commit it observes in the account store; when that exceeds twice the idle deadline (2 × 60 s, ES 1.2.1) while the agent finishes a response that is receiving bytes, and 10 s otherwise (backbone 3.3; a yielding agent keeps no request without a byte): holder record (role `agent`), `RunningProcessProbe` confirms the pid runs this bundle's executable with activation policy `.prohibited` (the headless role, never the UI; the instance-id fallback of 0.3 W0-12), `SIGTERM`; launchd restarts it (F-PN4); the new instance sees `app.lock` and observes. The app shows "Waiting for Fabric's background helper" meanwhile and keeps accepting commands. | |
 | App quits | `applicationShouldTerminate`: if background delivery is unavailable, the quit sheet of 1.10.4 first; then per account: yield; then exit. Nothing about notifications is handed over: the next owner's reconciler sees the same delivered list and the same presented rows (1.8.5). | p95 1 s until the agent's first segment commits. |
 | App crashes or is killed | Kernel releases `app.lock` and every `owner.lock`; the agent acquires within 1 s and classifies its first response by clamped age (1.3.4). | p95 1 s. |
@@ -677,6 +678,57 @@ package protocol InputIdleSource: Sendable {
 
 Change record CR-W3-3: `SystemEvent.path` carries the primary interface (`NWPath.availableInterfaces.first`) alongside the satisfied or unsatisfied status, because the request coordinator starts a network epoch when the primary interface changes (ES 1.3.7).
 
+#### 1.3.7 Guest accounts in both roles
+
+A guest account (EI 1.36, owner decision 13) is owned, handed over, notified
+and removed like any account. Both roles build its owner from the guest
+profile, chosen from `AccountContext.access` while the owner is built (the
+row is re-read under the lock, 1.3.2), so a guest owner never contains work
+that would send an operation outside `guest_access.md`'s list. FabricNet
+refuses such an operation for a guest token anyway (ES 1.3.7); in a guest
+owner that refusal is a defect, logged at `fault`.
+
+```swift
+/// Which work an owner composes (FabricRuntime), chosen from the account's access when the owner is built.
+package enum AccessProfile: Sendable, Equatable {
+    /// Everything backbone 10.3 registers.
+    case member
+    /// Only work whose every request is on `guest_access.md`'s list (EI 1.36, DC 9.10).
+    case guest
+}
+```
+
+| Part | Member | Guest |
+|------|--------|-------|
+| Intent kinds and command handlers | backbone 10.3 | the same set, so no creator meets an unregistered kind and no command row holds a lane; DC's guest variants (DC 9.10); `edge.profileEdit` runs for `displayname` only, and the name typed on the guest page is its first intent, queued at creation (EI 1.36) |
+| Bootstrap | the checklist drivers `IdentityGateDriver`, `DeviceKeysDriver`, `CrossSigningDriver`, `RetiredSessionsDriver` (its devices read from the registry before the first transaction, EI 1.11) and the `heldVerificationsSigned` driver; `CrossSigningReadinessLoop` (which also re-checks `heldVerificationsSigned`, EI 1.12); DC's room bootstrap (`BootstrapLoop`, app only) | `IdentityGateDriver` and `DeviceKeysDriver` only, so a guest evaluates `identityGateConfirmed` and `deviceKeysPublished` as EI 1.12 says: the gate driver's condition already holds, since `onAcquire` confirmed the guest's gate from local evidence earlier in the same transaction, and it never starts `e2ee.confirmIdentity`; DC's room bootstrap as for a member |
+| Deferred jobs | backbone 10.3, with EI's `e2ee.salvageRetired` and DC's `sync.carryHeld` (app only, member owners only, EI 1.11, DC 9.10) | without `e2ee.backupUpload`, `e2ee.backupRestore`, `e2ee.answerSecrets`, `e2ee.salvageRetired` and `sync.carryHeld` |
+| Identity gate | `e2ee.confirmIdentity` after a boot-session change | confirmed locally in the same transaction (EI 1.7) |
+| Ledger, poster, reconciler, notification gap fill, counts | 1.7, 1.8, DC 11 | unchanged: their inputs arrive by `/sync` and `/messages`; the rules are the server's `m.push_rules` or, while none has arrived, the spec's defaults (`PushRuleset.specDefaults`) |
+| Receipt gate (1.11.3) | DC's marker commands, published | the same commands; DC holds them locally (DC 9.10), so reading withdraws notifications and lowers counts at once and nothing is sent |
+| Notification responses (1.8.7) | Reply, Mark as Read, Accept, Decline, call Decline | the same actions: Reply and call Decline send through `PUT /send`, Accept joins by room ID (DC 9.10), Decline leaves, Mark as Read is held locally. Accept stays offered on an invite whose room's guest access is unknown (an invite's stripped state rarely carries `m.room.guest_access`); the server must refuse the join unless the room allows guests, and that refusal reaches the user as the `responseNotSent` alert with ES 1.4.7's sentence ("This room doesn't allow guests."), the invite kept |
+| Notification settings (1.12) | push-rule edits, local preferences | the local preferences only ("Notifications on this Mac", privacy, background delivery); push-rule edits are not offered, because `/pushrules` is not on the list |
+| Presence | the user's choice as `set_presence`, the explicit status outbox | `set_presence` only (sync is listed); the explicit status is not offered |
+| Agent role | backbone 10.3 without the app-only drains | the same profile, read from the row at each acquisition; the agent never runs the upgrade or its recovery (EI 1.36), and a token rejection it sees while the store holds a `guest_upgrade` row moves the account to `softLoggedOut(.upgradeInterrupted)`, never `retired` (EI 1.10), so the app's next acquisition still finds the account and its journal |
+| Verification requests (1.7.3) | presented by the owner that receives them | the same: a guest answers SAS requests from other people by either transport (EI 1.24), so the agent records the flow and presents the request exactly as for a member (the same title, body and Verify action, nothing marking a guest; decided under owner decision 13's delegation), and its Verify action opens the app |
+| Registration standing (1.2.3) | every `active` row | the same: a guest's notifications need the agent like anyone's |
+
+Handover, sleep and wake, the startup machines and the logout order are
+unchanged; an agent of an older build never owns a guest (`schemaTooNew`) and
+never advances a guest's logout journal, whose steps are stored under codes it
+decodes as unknown (1.4, EI 1.11). When
+an upgrade lands on another device, or the guest's user signs in again as a
+member (EI 1.9), the new account's row becomes `active` in the
+compare-and-set that retires the guest (EI 1.8), so the coordinators of both
+roles see one `accountsChanged` in which the guest stops being ownable and
+the new account starts being ownable. The app finishes or undoes every row an
+earlier process left `creating` when its runtime starts, before its
+coordinator acquires anything (EI 1.9 `CreationRecovery`, 1.3.3), so such a
+row never waits for the guest it replaces to be acquired again. When the upgrade turns the row's access into `member`, the app's
+coordinator re-composes its owner: it yields with `YieldReason.accessChanged`
+and acquires again at once (1.3.2); the agent, which owns no account while
+the app runs, builds a member owner at its next acquisition.
+
 ### 1.4 Version skew and schema migration
 
 Both roles are the same executable with one build ID; skew exists only while
@@ -690,7 +742,7 @@ an old headless process outlives an update of the bundle on disk.
 | Downgrade (older app opens a newer store) | `schemaTooNew`: read-only, banner, `DeliveryProblem.storageUnavailable(.readOnly)`; the re-registered older agent observes with the same problem; nothing is written or deleted (backbone 5.4). | |
 | The new agent acquires before the new app (app crashed right after re-registration, or `restartOnUpdate`) | The agent is the same build, so it runs schema steps under its lease (backbone 3.8); data transforms are deferred jobs with `DrainPolicy.anyOwner` in bounded chunks, each declaring a `DataJobReadiness`, and every job whose rows the notification path reads (ledger inputs, `PushContextSource`, `LedgerReadModel`, `ReadPosition`, counts) is `consumersCorrectMeanwhile` (DC 2.6, 5.5). | The agent never waits for the app to finish a migration, and the ledger decides correctly at every chunk boundary (round 2: R2-INTEGRITY-14). |
 | Two copies of one channel at different paths (or a moved bundle) | `app.lock` lets one UI run; at launch it writes the stamp with its own path and re-registers when the stamp path was not its own (1.2.3 steps 4 and 6); the agent that registration starts reads its own path and runs; an agent still running from the other copy reads another path, is `dormant(.notTheRegisteredCopy)` and idles without unregistering (1.2.4). | One syncing agent, from the bundle the user last opened; verification accepts only a `running` agent of this build, so a dormant one is never reported as delivering (round 3: R3-NOTIFICATIONS-01). |
-| Old agent and the new app share the non-fenced databases (`inbox.sqlite`, `registry.sqlite`, `agent.sqlite`) | Backbone 3.8: those databases evolve additively; the old agent decodes unknown registry stages as `AccountStage.unknown` (that account: `agentOutdated`). The inbox never refuses an old writer: its `min_writer_build` is pinned at 0 and every command row carries its kind and `payload_version`, so a notification reply received by the old agent's process is always committed to the inbox and imported exactly once (1.8.7). A command of a kind (or payload version) the old agent does not know, written by the new app, is left in the inbox by the old importer, without tombstone or intent, holding its lane, and is imported in order by the first owner that knows it (backbone 4.2); nothing is parked. The same rule covers intent rows in the account store: an owner neither runs nor writes an intent whose kind or payload version it does not know (backbone 4.2, round 3: R3-INTEGRITY-10), so an old agent that acquires after a failed unregister never transmits a newer build's intent without its gates. `registry.sqlite` and `agent.sqlite` keep `min_writer_build`, raised only when an old writer's rows would be wrong. | An old process never fails an insert, never misreads a new code, and never loses or reorders a reply (attack R1-IC-09; round 2: R2-INTEGRITY-08, R2-INTEGRITY-11). |
+| Old agent and the new app share the non-fenced databases (`inbox.sqlite`, `registry.sqlite`, `agent.sqlite`) | Backbone 3.8: those databases evolve additively; the old agent decodes unknown registry stages as `AccountStage.unknown` (that account: `agentOutdated`). The inbox never refuses an old writer: its `min_writer_build` is pinned at 0 and every command row carries its kind and `payload_version`, so a notification reply received by the old agent's process is always committed to the inbox and imported exactly once (1.8.7). A command of a kind (or payload version) the old agent does not know, written by the new app, is left in the inbox by the old importer, without tombstone or intent, holding its lane, and is imported in order by the first owner that knows it (backbone 4.2); nothing is parked. The same rule covers intent rows in the account store: an owner neither runs nor writes an intent whose kind or payload version it does not know (backbone 4.2, round 3: R3-INTEGRITY-10), so an old agent that acquires after a failed unregister never transmits a newer build's intent without its gates. `registry.sqlite` and `agent.sqlite` keep `min_writer_build`, raised only when an old writer's rows would be wrong. Guest accounts raise nothing: an old `RegistryJournalRunner` would run a guest's post-wipe steps as a member's (`/logout`, no leaves), so a guest's journal steps are stored under their own codes, which the old agent decodes as `AccountStage.unknown` at every read, shows as `agentOutdated` and never advances (EI 1.11). That also holds for an old agent that opened the registry before the first guest existed, which a bound checked when the database opens would not stop. | An old process never fails an insert, never misreads a new code, and never loses or reorders a reply (attack R1-IC-09; round 2: R2-INTEGRITY-08, R2-INTEGRITY-11). |
 
 Notifications need no version handling: presented rows live in the account
 store under the `notify` module, so an old build that cannot read the module
@@ -1451,7 +1503,12 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
   restarted context grace) is silent: like a late decision, a present sounds
   only while its owner remembers the arrival, so an owner change never sounds
   for a message of unknown age, and a key that arrives after the handover
-  never meets a sounding placeholder (CR-W7-12, PN-S9).
+  never meets a sounding placeholder (CR-W7-12, PN-S9). The arrival instant is
+  the one the owner saw when it first placed the candidate: a re-evaluation
+  never sets it, so an inherited candidate whose key comes before the new
+  owner's first deadline and whose context is still missing waits for the
+  restarted context grace without an arrival, and a key that needs context
+  never restarts the 30 minutes of a remembered one.
 - Undetermined evaluation (power levels, create event, member count or display
   name unknown, C4): `awaitingContext`, and DC's state fetch for that room is
   enqueued in the same transaction (5.1). When the state arrives (roomState
@@ -1981,6 +2038,10 @@ package enum ResponseEffect: Sendable, Equatable {
     case submitThenActivate(Command, ActivationURL)
 }
 ```
+
+A guest account's responses are the same commands; what DC does with them
+follows the guest profile (1.3.7): Mark as Read is held locally, Accept
+joins by room ID, Reply and call Decline send through `PUT /send`.
 
 | Response | Effect |
 |----------|--------|
@@ -2561,6 +2622,7 @@ have open in the meantime.
 | Durability | DC's receipt intent per (room, thread, type), coalesced to the newest position, never behind the effective position, applied locally at command import (so the ledger withdraws at once), executed by whichever process owns the account (U9). |
 | Rate | At most one command per (room, thread) per second. |
 | Agent | Has no attention source (`AttentionFacts.none`) and no allowlisted file that builds `seen`; its only receipts come from Mark as Read (C5). |
+| Guest account | The gate decides exactly as above and submits the same commands; DC holds a guest's receipts, fully-read marker and marked-unread flag locally and publishes them only after an upgrade (DC 9.10). The "Send read receipts" choice is not offered to a guest. |
 
 ### 1.12 Notification settings
 
@@ -2581,6 +2643,7 @@ pure) computes the patch from the latest server rules:
 | Calls, invites | `enabled` of `.m.rule.call`, `.m.rule.invite_for_me` |
 | Notifications on this Mac | local `notify_prefs.device_delivery` only, never a push rule |
 | Everything off on every device | shown when `.m.rule.master` is enabled; Fabric offers to disable it, never enables it |
+| A guest account | the local rows only: "Notifications on this Mac", the privacy choice and background delivery (1.2.3); every push-rule row is shown as needing a full account, because `/pushrules` is not on `guest_access.md`'s list (1.3.7) |
 
 ### 1.13 Startup state machines
 
@@ -2807,6 +2870,7 @@ meaning and to the owner that executes requests.
 | Core spec, stripped state (`_index.md`) | ledger | Invite notifications from `invite_state` only. |
 | `presence.md`, `typing_notifications.md` | process model | The agent's filter omits them and it syncs with `set_presence=offline`. |
 | `dm.md` | content builder | Titles: sender for two-member rooms (member count, not `m.direct`, matches the default rules). |
+| `guest_access.md` | runtime, ledger, receipt gate | A guest account is owned, handed over and notified in both roles from the guest profile (1.3.7); reading withdraws its notifications locally; its access change re-composes the owner (1.3.2). |
 | Appendices (glob matching, dot-separated paths, canonical JSON scalars, `matrix:` URI) | evaluator | Glob and path grammar; scalar comparison; activation uses a private URL, not `matrix:`, because it carries store nids and the account. |
 
 ---

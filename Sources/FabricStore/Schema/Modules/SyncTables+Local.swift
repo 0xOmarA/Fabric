@@ -1,5 +1,6 @@
 extension SyncTables {
-    /// DC 3.4: receipts and the fully-read marker, account data, ignored users, decoded `m.direct`, outgoing
+    /// DC 3.4: receipts and the fully-read marker, account data, the rooms whose `m.marked_unread` flag an own
+    /// receipt cleared only locally, ignored users, decoded `m.direct`, outgoing
     /// items and own receipts, the own typing states and presence choice to publish, shared-document echoes, bulk operations, fetch and lookup caches, the bootstrap
     /// plan, room health, and the compaction job's record and the rooms' last openings (DC 16).
     ///
@@ -23,6 +24,8 @@ extension SyncTables {
           CHECK ((thread = 3) = (thread_root_nid <> -1))
         ) STRICT
         """,
+        "CREATE INDEX receipt_event ON receipt (event_nid)",
+        "CREATE INDEX receipt_thread_root ON receipt (thread_root_nid) WHERE thread = 3",
         """
         CREATE TABLE fully_read (
           room_nid     INTEGER PRIMARY KEY,
@@ -42,6 +45,7 @@ extension SyncTables {
           CHECK ((scope = 1) = (room_nid = -1))
         ) STRICT, WITHOUT ROWID
         """,
+        "CREATE TABLE marked_unread_clear (room_nid INTEGER PRIMARY KEY) STRICT",
         "CREATE TABLE ignored_user (user_nid INTEGER PRIMARY KEY, since_commit INTEGER NOT NULL) STRICT",
         """
         CREATE TABLE direct_entry (
@@ -86,6 +90,8 @@ extension SyncTables {
           CHECK ((thread = 3) = (thread_root_nid <> -1))
         ) STRICT
         """,
+        "CREATE INDEX receipt_outbox_event ON receipt_outbox (event_nid)",
+        "CREATE INDEX receipt_outbox_thread_root ON receipt_outbox (thread_root_nid) WHERE thread = 3",
         """
         CREATE TABLE typing_outbox (
           room_nid        INTEGER PRIMARY KEY,

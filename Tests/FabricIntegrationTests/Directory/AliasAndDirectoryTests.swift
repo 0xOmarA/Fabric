@@ -19,7 +19,7 @@ struct AliasAndDirectoryTests {
     /// local aliases, publishing it again is done without a second claim, another room claiming it is refused
     /// (tuwunel answers 409 `M_UNKNOWN`, not the specification's `M_ROOM_IN_USE`, and the intent keeps the code the
     /// server gave), and removing it leaves nothing to resolve.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func directoryBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with(suite: "w122-directory") { fixture in
             // Arrange
@@ -62,7 +62,7 @@ struct AliasAndDirectoryTests {
 
     /// A room listed in the directory shows up in the public listing and in a filtered search, in pages that
     /// continue by token, and leaves them when it is unlisted; the room's own visibility reads back as set.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func listPublicRoomsBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with(suite: "w122-public-rooms") { fixture in
             // Arrange

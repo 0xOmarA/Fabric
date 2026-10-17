@@ -9,7 +9,8 @@ import Testing
 /// whatever happens to the process that wrote it, and an import is exactly once however often the rows are read.
 @Suite(.serialized, .scratchDirectory)
 struct CommandDurabilitySystemTests {
-    /// BB-A11 (full variant): the owning agent is frozen, so nothing imports; an app host, waiting for a yield it will
+    /// BB-A11 (full variant): the owning agent is frozen, at a moment it holds no lock the app's startup needs
+    /// (`QuietStop`), so nothing imports; an app host, waiting for a yield it will
     /// never get, writes three sends to the inbox and is killed. The agent continues, an app launches and owns: the
     /// server holds the three messages once each, in submission order, each with the transaction ID its command carried.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
@@ -21,7 +22,7 @@ struct CommandDurabilitySystemTests {
             try await agent.waitForOwning(account.key)
             let bob = try await scenario.peer("bob")
             let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            try await agent.controller.stop()
+            try await agent.stopHoldingNoLock(QuietStop.locks(of: account, in: scenario))
             let writer = try await scenario.launch(.app)
             try await writer.waitForState("observing", of: account.key)
             var transactions: [String] = []

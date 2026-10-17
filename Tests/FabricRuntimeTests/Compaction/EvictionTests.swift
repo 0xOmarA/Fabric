@@ -134,5 +134,75 @@ struct EvictionTests {
         #expect(newNid != oldNid)
         await store.release()
     }
-}
 
+    /// DC 16 "Deleted rows": after its candidates were pruned, 300 messages are evicted down to the newest 50 (the
+    /// newest page of 100 stays) while one kept row of one table names `$n5` and nothing else does: a receipt, a
+    /// threaded receipt's root, a desired own marker or its thread root, a thread unread scope's root or the fully-read
+    /// marker (a second event the row names is the newest, which stays; a thread's latest reply is never evicted, the
+    /// thread holds it in place). `$n5` keeps its `event_ref` row, so the row's integer still resolves to its event ID,
+    /// while `$n6`, which nothing names and which does not hold the greatest integer, loses its own.
+    @Test(arguments: KeptNamingRow.outsideThreads)
+    func evictionKeepsTheEventReferenceThatOneKeptRowNames(_ row: KeptNamingRow) async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let room = try RoomId("!names:example.org")
+        try await store.join(room)
+        let history = try await store.history(300, prefix: "n", in: room)
+        try await store.read(upTo: history[299], in: room)
+        try await store.name(history[5], by: row, alongside: history[299], in: room)
+        try await store.endGapWork()
+        try await store.pruneCandidates()
+
+        // Act
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 50)))
+        let interned = [try await store.isInterned(history[5]), try await store.isInterned(history[6])]
+
+        // Assert
+        #expect(try await store.count(.messages, in: room) == 100)
+        #expect(interned == [true, false], "\(row)")
+        await store.release()
+    }
+
+    /// Law 11, DC 17 "Job chunk transaction": two rooms of 1,200 read messages evicted down to their newest 200, each in a
+    /// store of its own; in the small one Alice and one more member hold a receipt at the 101st message, in the large
+    /// one Alice and 6,000 more members. Whether a kept receipt names an evicted event is a seek of that event, never a read
+    /// of every receipt of the room, so the costliest eviction chunk of the large room runs no more virtual-machine
+    /// steps than the costliest of the small one (counted, not timed), and in both the receipt keeps the named event's
+    /// `event_ref` row.
+    @Test func evictionChunkCostDoesNotGrowWithTheReceiptsOfTheRoomsMembers() async throws {
+        // Arrange
+        let small = try await CompactionStore.make(named: "small")
+        let large = try await CompactionStore.make(named: "large")
+        let room = try RoomId("!crowd:example.org")
+        try await small.join(room)
+        try await large.join(room)
+        let smallHistory = try await small.history(1_200, prefix: "c", in: room)
+        let largeHistory = try await large.history(1_200, prefix: "c", in: room)
+        try await small.read(upTo: smallHistory[1_199], in: room)
+        try await large.read(upTo: largeHistory[1_199], in: room)
+        try await small.receipt(of: CompactionStore.alice, at: smallHistory[100], in: room)
+        try await large.receipt(of: CompactionStore.alice, at: largeHistory[100], in: room)
+        try await small.receipts(ofMembers: 1, at: smallHistory[100], in: room)
+        try await large.receipts(ofMembers: 6_000, at: largeHistory[100], in: room)
+        try await small.endGapWork()
+        try await large.endGapWork()
+        try await small.pruneCandidates()
+        try await large.pruneCandidates()
+
+        // Act
+        let smallChunks = try await small.drainMeasuring(small.job(policy: CompactionStore.policy(kept: 200))).filter { $0.processedRows > 0 }
+        let largeChunks = try await large.drainMeasuring(large.job(policy: CompactionStore.policy(kept: 200))).filter { $0.processedRows > 0 }
+        let smallCostliest = try #require(smallChunks.map(\.steps).max())
+        let largeCostliest = try #require(largeChunks.map(\.steps).max())
+
+        // Assert
+        #expect(largeCostliest <= smallCostliest, "large \(largeCostliest) steps, small \(smallCostliest) steps")
+        #expect(try await small.count(.messages, in: room) == 200)
+        #expect(try await large.count(.messages, in: room) == 200)
+        #expect(try await small.isInterned(smallHistory[100]))
+        #expect(try await large.isInterned(largeHistory[100]))
+        #expect(!(try await large.isInterned(largeHistory[99])))
+        await small.release()
+        await large.release()
+    }
+}

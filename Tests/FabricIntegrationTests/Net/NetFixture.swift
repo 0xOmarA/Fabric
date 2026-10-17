@@ -30,12 +30,15 @@ struct NetFixture: Sendable {
     private let network: AsyncStream<NetworkObservation>.Continuation
 
     /// Runs `body` against a fresh server, proxy and coordinator, and tears everything down afterwards; the body is
-    /// one scenario, so every account store opened inside it is audited when it ends (BB-A9, `ScenarioAudit`).
+    /// one scenario, so every account store opened inside it is audited when it ends (BB-A9, `ScenarioAudit`). A
+    /// timed test without `reservedServerSlots` fails at once (`ServerSlotFailure`) instead of waiting for a server
+    /// slot inside its limit.
     static func with<Result: Sendable>(
         variant: InstanceVariant = InstanceVariant(suite: "net"), proxyClock: ProxyClock = .real,
         spill: SpillLocation = .memoryOnly, body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
-        try await ScenarioAudit.scope {
+        try ReservedServerSlots.requireReservationWhenTimed()
+        return try await ScenarioAudit.scope {
             try await run(variant: variant, proxyClock: proxyClock, spill: spill, body: body)
         }
     }

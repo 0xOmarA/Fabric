@@ -32,8 +32,8 @@ extension SystemScenario {
         try await proxy.log(since: mark).filter { $0.path == SystemSync.path }
     }
 
-    /// The proxy log's length now: a mark for later reads.
+    /// The index of the proxy's next logged request: a mark for later reads (`FaultProxy.logMark()`).
     func logMark() async throws -> Int {
-        try await proxy.log().count
+        try await proxy.logMark()
     }
 }

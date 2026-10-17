@@ -101,6 +101,32 @@ struct TestRunnerScriptTests {
         #expect(result.standardOutput == "dispatched with: gui-notify\n")
     }
 
+    /// A `--filter` narrows `swift test` suites only: each dispatch-only subcommand refuses one instead of dropping
+    /// it and running everything, and its script never starts.
+    @Test(arguments: ["profile", "gui-automation", "gui-notify"])
+    func runnerScriptRefusesAFilterForADispatchOnlySubcommand(subcommand: String) throws {
+        // Arrange
+        let scratch = try Tooling.makeScratchDirectory()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let copy = scratch.appending(path: "scripts", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: Tooling.script("test.sh"), to: copy.appending(path: "test.sh"))
+        let stand = "#!/usr/bin/env bash\necho \"dispatched with: $*\"\n"
+        for name in ["profile.sh", "gui-automation.sh"] {
+            let standURL = copy.appending(path: name)
+            try stand.write(to: standURL, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: standURL.path())
+        }
+
+        // Act
+        let result = try Tooling.run(copy.appending(path: "test.sh"), arguments: [subcommand, "--", "--filter", "agentIdleSoak"])
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("--filter narrows a swift test suite; the dispatch-only subcommand \(subcommand) takes none"))
+        #expect(!result.standardOutput.contains("dispatched with"))
+    }
+
     /// A dispatch target that a later package has not delivered yet fails with the script's name.
     @Test func runnerScriptReportsADispatchTargetThatDoesNotExistYet() throws {
         // Arrange

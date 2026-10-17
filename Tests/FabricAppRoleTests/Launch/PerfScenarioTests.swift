@@ -17,6 +17,8 @@ import Testing
 struct PerfScenarioTests {
     /// The short pacing of these runs.
     static let pacing = PerfScenarioPacing(samples: 3, gap: .milliseconds(10), settle: .milliseconds(20), run: .milliseconds(300))
+    /// The period of the display the hand-driven frames stand in for: 100 refreshes a second.
+    static let refreshMilliseconds: UInt16 = 10
 
     /// `app.roomSwitchWarm` shows every room once and then measures one switch per sample, each ending at the refresh
     /// that shows the room's rows.
@@ -46,7 +48,8 @@ struct PerfScenarioTests {
     }
 
     /// `app.scroll10k` scrolls the timeline at its fixed speed and reports the display link's intervals and each
-    /// refresh's work while it scrolls.
+    /// refresh's work while it scrolls: a 300 ms run over refreshes dated 10 ms apart lasts 31 refreshes however busy
+    /// the machine is, and every one of them is recorded.
     @Test func scrollReportsRefreshIntervalsAndWorkWhileScrolling() async throws {
         // Arrange
         let run = try await ScenarioRun.start(.scroll10k, rooms: 1, messages: 200)
@@ -57,7 +60,7 @@ struct PerfScenarioTests {
         let work = try result.decode([String].self, at: "workSamples")
 
         // Assert
-        #expect(intervals.count > 2)
+        #expect(intervals.count >= 30)
         #expect(work.count == intervals.count + 1)
         #expect(result[JSONKey("framesOver16ms")] != nil)
     }
@@ -182,12 +185,15 @@ struct ScenarioRun {
         }
         try await scene.sync(messages, in: account.key)
         let pacing = PerfScenarioPacing(samples: 1, gap: .milliseconds(10), settle: .milliseconds(20), run: .seconds(10))
-        let launch = scene.composition(scenario: .mediaScroll, root: try TestScratch.newFolder(named: "perf-root"), pacing: pacing)
+        let launch = scene.composition(
+            scenario: .mediaScroll, root: try TestScratch.newFolder(named: "perf-root"), pacing: pacing,
+            pace: .fixed(try RefreshPeriod(milliseconds: PerfScenarioTests.refreshMilliseconds)))
         let run = scene.launch(launch.composition)
         return ScenarioRun(scene: scene, account: account, launch: launch, run: run)
     }
 
-    /// Seeds `rooms` rooms of `messages` messages each and starts the composition driving `scenario`.
+    /// Seeds `rooms` rooms of `messages` messages each and starts the composition driving `scenario` over hand-driven
+    /// refreshes dated `PerfScenarioTests.refreshMilliseconds` apart.
     static func start(_ scenario: PerfScenarioName, rooms: Int, messages: Int) async throws -> ScenarioRun {
         let scene = try AppScene()
         let account = try await scene.signIn()
@@ -197,7 +203,9 @@ struct ScenarioRun {
             (0..<messages).map { SceneMessage.text("$p\(index)-\($0):fabric.test", in: room, body: "message \($0)", at: 1_700_000_100_000 + Int64($0) * 1_000) }
         }
         try await scene.sync(texts, in: account.key)
-        let launch = scene.composition(scenario: scenario, root: try TestScratch.newFolder(named: "perf-root"), pacing: PerfScenarioTests.pacing)
+        let launch = scene.composition(
+            scenario: scenario, root: try TestScratch.newFolder(named: "perf-root"), pacing: PerfScenarioTests.pacing,
+            pace: .fixed(try RefreshPeriod(milliseconds: PerfScenarioTests.refreshMilliseconds)))
         let run = scene.launch(launch.composition)
         return ScenarioRun(scene: scene, account: account, launch: launch, run: run)
     }

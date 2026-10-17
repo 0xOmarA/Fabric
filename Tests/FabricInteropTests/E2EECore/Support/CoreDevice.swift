@@ -7,6 +7,7 @@ import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricSync
+import FabricTestHarness
 import FabricTestScratch
 import FabricWork
 import Foundation
@@ -270,27 +271,12 @@ enum CoreIntentWipe: StoreStatement {
 
 /// A wait bounded by a deadline: the deadline guards against a hang, it never synchronises.
 enum CoreDeadline {
-    /// The value of `body`, or a failure naming `what` once `timeout` passes.
+    /// The value of `body`, or `HarnessFailure.timedOut` naming `what` once `timeout` passes, whether or not `body`
+    /// has ended: `withinDeadline` never awaits the body, so an engine `outcome()` that ignores cancellation fails the
+    /// run at the deadline instead of hanging it.
     static func await<Value: Sendable>(
         _ timeout: Duration, _ what: String, _ body: @escaping @Sendable () async -> Value
-    ) async throws -> Value {
-        try await withThrowingTaskGroup(of: Value.self) { group in
-            group.addTask { await body() }
-            group.addTask {
-                try await Task.sleep(for: timeout)
-                throw CoreDeadlineError.passed(what)
-            }
-            guard let first = try await group.next() else {
-                throw CoreDeadlineError.passed(what)
-            }
-            group.cancelAll()
-            return first
-        }
+    ) async throws(HarnessFailure) -> Value {
+        try await withinDeadline(what, timeout: timeout, body)
     }
-}
-
-/// A deadline passed.
-enum CoreDeadlineError: Error {
-    /// Waiting for this passed its deadline.
-    case passed(String)
 }

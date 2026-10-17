@@ -43,7 +43,8 @@
 #                <run>/platform-facts/summary.json and build/platform-facts-summary.json
 #   gui          the bundled app and app benchmarks; needs the owner at the machine
 # Dispatch-only subcommands (outside `swift test`, the scripts belong to later packages; `bench` also runs
-# inside `all`):
+# inside `all`; profile, gui-automation and gui-notify refuse a --filter after `--`, which only narrows a
+# `swift test` run):
 #   bench          the wall-clock Budget suites (names containing Budget, which unit and the target suites
 #                  integration, interop, system and ui skip) in a release build with testing enabled, since their
 #                  budgets are release budgets, in the build folder's budget-release subfolder so bench.sh's own
@@ -120,9 +121,12 @@ case "$SUITE" in
     *) fail "unknown suite $SUITE" ;;
 esac
 
-# Dispatch-only subcommands never reach swift test.
+# Dispatch-only subcommands never reach swift test. A --filter narrows a swift test suite; these scripts select
+# their own runs, so a filter given to one of them is refused rather than dropped (the run it would have narrowed
+# would run everything).
 dispatch() {
     local script="$SCRIPT_DIR/$1"; shift
+    [[ ${#USER_FILTERS[@]} -eq 0 ]] || fail "--filter narrows a swift test suite; the dispatch-only subcommand $SUITE takes none"
     [[ -x "$script" ]] || fail "${script#$REPO_ROOT/} is not present yet (it is owned by a later package)"
     exec "$script" "$@" ${EXTRA[@]+"${EXTRA[@]}"}
 }
