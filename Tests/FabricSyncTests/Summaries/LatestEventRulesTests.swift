@@ -31,6 +31,65 @@ struct LatestEventRulesTests {
         #expect(summary?.preview == row.expectedPreview, "\(row)")
         #expect(audit.isEmpty, "\(row): \(audit)")
     }
+
+    /// DC 10.4: a bump type is a 10.3 candidate, so a server notice synced into a room without the tag leaves its
+    /// activity key as the earlier message set it, while the same notice in the tagged room bumps it.
+    @Test func serverNoticeBumpsOnlyTheTaggedRoom() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let untagged = RoomID.make("untagged")
+        let tagged = RoomID.make("tagged")
+        for room in [untagged, tagged] {
+            try await fixture.join(room, state: try RoomEvents.baseRoom(in: room))
+        }
+        try await fixture.setTags(tagged, content: #"{"tags":{"m.server_notice":{}}}"#)
+        try await fixture.deliver([.message("u1", "before", sender: SummaryFixture.bob)], in: untagged)
+        try await fixture.deliver([.message("t1", "before", sender: SummaryFixture.bob)], in: tagged)
+        let untaggedBefore = try await fixture.summary(untagged)?.activity
+        let taggedBefore = try await fixture.summary(tagged)?.activity
+
+        // Act
+        try await fixture.deliver([LatestEventCase.serverNotice("un")], in: untagged)
+        try await fixture.deliver([LatestEventCase.serverNotice("tn")], in: tagged)
+        let untaggedAfter = try await fixture.summary(untagged)?.activity
+        let taggedAfter = try await fixture.summary(tagged)?.activity
+
+        // Assert
+        #expect(untaggedBefore != nil)
+        #expect(untaggedAfter == untaggedBefore)
+        #expect(taggedBefore != nil)
+        #expect(taggedAfter != taggedBefore)
+    }
+
+    /// DC 9.9 with 10.3: a server notice newer than the room's latest message is no candidate while the room lacks
+    /// the `m.server_notice` tag; tagging the room makes it the latest event in the tag's own transaction, and removing
+    /// the tag returns the preview to the message before it; each write leaves the summary equal to a rebuild.
+    @Test func writingTheServerNoticeTagRecomputesTheLatestEvent() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("notices")
+        try await fixture.join(room, state: try RoomEvents.baseRoom(in: room))
+        try await fixture.deliver([.message("a", "before", sender: SummaryFixture.bob), LatestEventCase.serverNotice("n")], in: room)
+        let untagged = try await fixture.summary(room)
+
+        // Act
+        try await fixture.setTags(room, content: #"{"tags":{"m.server_notice":{}}}"#)
+        let tagged = try await fixture.summary(room)
+        let taggedAudit = try await fixture.audit([room])
+        try await fixture.setTags(room, content: #"{"tags":{"u.work":{}}}"#)
+        let retagged = try await fixture.summary(room)
+        let retaggedAudit = try await fixture.audit([room])
+
+        // Assert
+        #expect(untagged?.latest == .event(EventID.make("a")))
+        #expect(untagged?.preview == .text(UserText("before")))
+        #expect(tagged?.latest == .event(EventID.make("n")))
+        #expect(tagged?.preview == .text(UserText("Usage limit reached")))
+        #expect(taggedAudit.isEmpty, "\(taggedAudit)")
+        #expect(retagged?.latest == .event(EventID.make("a")))
+        #expect(retagged?.preview == .text(UserText("before")))
+        #expect(retaggedAudit.isEmpty, "\(retaggedAudit)")
+    }
 }
 
 /// One row of DC 10.3's table.
@@ -53,6 +112,12 @@ enum LatestEventCase: String, CaseIterable, Sendable, CustomStringConvertible {
     case ownMembershipChange
     /// The user's own profile change (`join` after `join`) is not a membership change and is ignored.
     case ownProfileChangeIgnored
+    /// A server notice in a room without the `m.server_notice` tag is ignored (DC 9.9).
+    case serverNoticeOutsideNoticeRoomIgnored
+    /// An encrypted event that decrypts to such a server notice yields to the previous candidate.
+    case decryptedServerNoticeOutsideNoticeRoomIgnored
+    /// An edit into such a server notice is ignored: the candidate keeps its own content.
+    case editIntoServerNoticeOutsideNoticeRoomIgnored
 
     /// The row's name.
     var description: String { rawValue }
@@ -96,6 +161,23 @@ enum LatestEventCase: String, CaseIterable, Sendable, CustomStringConvertible {
                         "leave", type: "m.room.member", sender: SummaryFixture.me, stateKey: SummaryFixture.me.rawValue,
                         content: ["membership": "leave"], unsigned: ["prev_content": ["membership": "join"]])
                 ], in: room)
+        case .serverNoticeOutsideNoticeRoomIgnored:
+            try await fixture.deliver([.message("a", "before", sender: bob)], in: room)
+            try await fixture.deliver([Self.serverNotice("n")], in: room)
+        case .decryptedServerNoticeOutsideNoticeRoomIgnored:
+            try await fixture.deliver([.message("a", "before", sender: bob), Self.encrypted("e")], in: room)
+            try await fixture.decrypt(EventID.make("e"), in: room, type: "m.room.message", content: Self.serverNoticeContent)
+        case .editIntoServerNoticeOutsideNoticeRoomIgnored:
+            try await fixture.deliver([.message("a", "hello", sender: bob)], in: room)
+            try await fixture.deliver(
+                [
+                    TestEvent(
+                        "a2", sender: bob, timestamp: 2_000,
+                        content: [
+                            "msgtype": "m.text", "body": "* Usage limit reached", "m.new_content": Self.serverNoticeContent,
+                            "m.relates_to": ["rel_type": "m.replace", "event_id": .string(EventID.make("a").rawValue)],
+                        ])
+                ], in: room)
         case .ownProfileChangeIgnored:
             try await fixture.deliver([.message("a", "before", sender: bob)], in: room)
             try await fixture.deliver(
@@ -111,7 +193,8 @@ enum LatestEventCase: String, CaseIterable, Sendable, CustomStringConvertible {
     /// The latest item the row must show.
     var expectedLatest: LatestItemRecord {
         switch self {
-        case .candidateEdited, .candidateRedacted, .candidateDecryptsToHiddenType, .hiddenAndStateEventsIgnored, .ownProfileChangeIgnored:
+        case .candidateEdited, .candidateRedacted, .candidateDecryptsToHiddenType, .hiddenAndStateEventsIgnored, .ownProfileChangeIgnored,
+            .serverNoticeOutsideNoticeRoomIgnored, .decryptedServerNoticeOutsideNoticeRoomIgnored, .editIntoServerNoticeOutsideNoticeRoomIgnored:
             .event(EventID.make("a"))
         case .candidateUndecryptable, .candidateDecryptedLater: .event(EventID.make("e"))
         case .outgoingNewerThanPlaced: .outgoing(Self.transaction)
@@ -130,7 +213,8 @@ enum LatestEventCase: String, CaseIterable, Sendable, CustomStringConvertible {
         case .outgoingNewerThanPlaced: .text(UserText("on its way"))
         case .hiddenAndStateEventsIgnored: .text(UserText("visible"))
         case .ownMembershipChange: .none
-        case .ownProfileChangeIgnored: .text(UserText("before"))
+        case .ownProfileChangeIgnored, .serverNoticeOutsideNoticeRoomIgnored, .decryptedServerNoticeOutsideNoticeRoomIgnored: .text(UserText("before"))
+        case .editIntoServerNoticeOutsideNoticeRoomIgnored: .text(UserText("hello"))
         }
     }
 
@@ -140,6 +224,16 @@ enum LatestEventCase: String, CaseIterable, Sendable, CustomStringConvertible {
             preconditionFailure("t1 is a valid transaction ID")
         }
         return id
+    }
+
+    /// The content of an `m.server_notice` message.
+    static let serverNoticeContent: JSONValue = [
+        "msgtype": "m.server_notice", "body": "Usage limit reached", "server_notice_type": "m.server_notice.usage_limit_reached",
+    ]
+
+    /// A server notice from Bob, newer than the rows' other messages.
+    static func serverNotice(_ id: String) -> TestEvent {
+        TestEvent(id, sender: SummaryFixture.bob, timestamp: 2_000, content: serverNoticeContent)
     }
 
     /// A Megolm event no key decrypts yet.

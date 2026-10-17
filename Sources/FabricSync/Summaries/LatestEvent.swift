@@ -8,9 +8,11 @@ internal import FabricStore
 ///
 /// Candidates are main-sequence events (thread replies excluded) of the display types `m.room.message`,
 /// `m.room.encrypted`, `m.sticker`, `m.poll.start`, call invites, the user's own membership changes and
-/// invites. A redacted event, an edit (`m.replace`), an event decrypted to another type and every other
-/// state event are not candidates. A candidate shows its effective (edited) content, the user's queued edit
-/// winning while it exists; an undecryptable candidate shows the "encrypted message" state until it decrypts.
+/// invites. A redacted event, an edit (`m.replace`), an event decrypted to another type, every other state event
+/// and an `m.server_notice` message in a room without the `m.server_notice` tag (DC 9.9, which the timeline hides)
+/// are not candidates. A candidate shows its effective (edited) content, the user's queued edit winning while it
+/// exists, except that an edit into a server notice outside the notices room is ignored, as the timeline ignores
+/// it; an undecryptable candidate shows the "encrypted message" state until it decrypts.
 /// The preview text is the rich-text pipeline's preview projection (reply fallbacks stripped, at most
 /// `PlainProjection.previewLimit` grapheme clusters).
 ///
@@ -59,7 +61,10 @@ package enum LatestEvent {
     private static func qualification(type: String, content: JSONView?, head: LatestEventHead) -> LatestQualification {
         switch (type, head.stateKey) {
         case ("m.room.message", .none):
-            return .candidate(.message(content))
+            guard !head.serverNotices.ignores(type: type, content: content) else {
+                return .notCandidate
+            }
+            return .candidate(.message(content, head.serverNotices))
         case ("m.sticker", .none):
             return .candidate(.fixed(.media))
         case ("m.poll.start", .none), ("org.matrix.msc3381.poll.start", .none):
@@ -98,8 +103,9 @@ enum LatestQualification: Sendable {
 
 /// What a candidate's preview is built from: kept unbuilt until the candidate is known to be the one shown.
 enum LatestPreviewBasis: Sendable {
-    /// An `m.room.message` with its own content; an effective (edited) content replaces it.
-    case message(JSONView?)
+    /// An `m.room.message` with its own content and the room's server-notice status; an effective (edited) content
+    /// replaces it unless the room ignores it (an edit into a server notice outside the notices room).
+    case message(JSONView?, ServerNoticeRoom)
     /// A poll start with its content.
     case poll(JSONView?)
     /// A preview that needs no text: media, the encrypted state, or nothing.
@@ -117,8 +123,9 @@ enum LatestPreviewBasis: Sendable {
     /// without a caption, or the fixed state.
     func preview(effectiveContent: JSONView?, words: ProjectionVocabulary) -> SummaryPreview {
         switch self {
-        case .message(let content):
-            let effective = effectiveContent ?? content
+        case .message(let content, let serverNotices):
+            let shownEdit = effectiveContent.flatMap { serverNotices.ignores(type: "m.room.message", content: $0) ? nil : $0 }
+            let effective = shownEdit ?? content
             return effective.flatMap { try? RoomMessageContent(json: $0) }.map { Self.preview(of: $0, words: words) } ?? .none
         case .poll(let content):
             let question = content.flatMap { try? PollStartContent(json: $0) }?.poll.question.plainText
@@ -202,11 +209,13 @@ package struct LatestEventInput: Sendable {
     package let previousMembership: MembershipState?
     /// The account's user.
     package let ownUser: UserId
+    /// Whether the room is the server-notices room, whose `m.server_notice` messages alone are what they claim.
+    package let serverNotices: ServerNoticeRoom
 
     /// An input from its parts.
     package init(
         redaction: LatestRedaction, timeline: LatestTimeline, stateKey: String?, payload: LatestPayload, relation: LatestRelation,
-        effectiveContent: JSONView?, previousMembership: MembershipState?, ownUser: UserId
+        effectiveContent: JSONView?, previousMembership: MembershipState?, ownUser: UserId, serverNotices: ServerNoticeRoom
     ) {
         self.redaction = redaction
         self.timeline = timeline
@@ -216,13 +225,14 @@ package struct LatestEventInput: Sendable {
         self.effectiveContent = effectiveContent
         self.previousMembership = previousMembership
         self.ownUser = ownUser
+        self.serverNotices = serverNotices
     }
 
     /// Everything but the effective content, which only the preview reads.
     var head: LatestEventHead {
         LatestEventHead(
             redaction: redaction, timeline: timeline, stateKey: stateKey, payload: payload, relation: relation,
-            previousMembership: previousMembership, ownUser: ownUser)
+            previousMembership: previousMembership, ownUser: ownUser, serverNotices: serverNotices)
     }
 }
 
@@ -243,6 +253,8 @@ struct LatestEventHead: Sendable {
     let previousMembership: MembershipState?
     /// The account's user.
     let ownUser: UserId
+    /// Whether the room is the server-notices room (DC 9.9).
+    let serverNotices: ServerNoticeRoom
 }
 
 /// Whether an event is redacted.
