@@ -69,7 +69,8 @@ struct JobBox<Job: DeferredJob>: ErasedDeferredJob {
     /// `Job.priority`.
     var priority: JobPriority { Job.priority }
 
-    /// Prepares from a snapshot, computes outside any transaction, commits in one `.job` transaction.
+    /// Prepares from a snapshot, computes outside any transaction, commits in one `.job` transaction, and tells the
+    /// job once that transaction committed.
     func runChunk(readers: ReaderPool, writer: FencedWriter, context: CommitContext) async -> ChunkRun {
         let planning: JobChunkPlanning<Job.Plan>
         do {
@@ -92,6 +93,7 @@ struct JobBox<Job: DeferredJob>: ErasedDeferredJob {
         } catch {
             return .storeFailed(error)
         }
+        job.committed(output)
         switch outcome {
         case .progressed(let processed): return .progressed(processed)
         case .discardedStale: return .stale

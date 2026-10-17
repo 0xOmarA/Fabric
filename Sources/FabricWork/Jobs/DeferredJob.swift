@@ -7,7 +7,10 @@ package import FabricStore
 /// A chunk reads its inputs from a snapshot (`prepareChunk`), does its off-transaction work (`compute`), and
 /// applies the result in one fenced transaction under the 50 ms budget (`commit`), checking staleness first:
 /// inputs that changed since `prepareChunk` (a room epoch, a content version) make the commit write nothing and
-/// return `discardedStale` (backbone 6.3).
+/// return `discardedStale` (backbone 6.3). State a job holds outside the store (an open file, a user's
+/// pending request) changes only in `committed`, which runs once the chunk's transaction committed: a body
+/// that returned can still be rolled back by the writer (fence loss, projections, I/O), and state changed in
+/// the body would then describe writes that never happened (CR-W8-9).
 ///
 /// ```swift
 /// struct RecountJob: DeferredJob {
@@ -34,6 +37,14 @@ package protocol DeferredJob: Sendable {
     func compute(_ plan: Plan) async throws(JobFailure) -> Output
     /// Applies the chunk inside one transaction under the 50 ms budget, checking staleness first.
     func commit(_ output: Output, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome
+    /// Runs after the transaction in which `commit` applied `output` committed, and never after one that rolled
+    /// back, so state outside the store follows only durable writes (CR-W8-9).
+    func committed(_ output: Output)
+}
+
+extension DeferredJob {
+    /// Nothing: most jobs keep all their state in the store, which the transaction itself commits or rolls back.
+    package func committed(_ output: Output) {}
 }
 
 /// Whether a job has work (DC 5.5).
