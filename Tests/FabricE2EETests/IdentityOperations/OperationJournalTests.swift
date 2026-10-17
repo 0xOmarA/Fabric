@@ -109,6 +109,7 @@ struct OperationJournalTests {
         base.facts.backup.winner = .theirs(server)
         base.facts.backup.carry = .carry(version)
         base.facts.backup.heldInReplaced = 4
+        base.facts.backup.winnerKeyLooks = 2
         base.facts.pendingEnd = .concurrentReset
         base.pendingCrash = .afterCompensation(2)
         let stages: [PhaseStage] = [
@@ -126,6 +127,40 @@ struct OperationJournalTests {
         #expect(decoded == payloads)
         #expect(decoded.first?.facts.seenDefault == DefaultKeyName.none)
         #expect(decoded.last?.facts.seenDefault == nil)
+    }
+
+    /// A payload persisted before `enableBackup` counted its reads of a winner's key (no `winnerKeyLooks` member)
+    /// still decodes, as an operation that has made no such read yet, with every other fact as it was.
+    @Test func payloadWithoutWinnerKeyLooksDecodesAsNoReadYet() throws {
+        // Arrange
+        let version = try BackupVersionID("7")
+        let server = ServerBackupVersion(version: version, algorithm: "m.megolm_backup.v1.curve25519-aes-sha2", authData: JSONObject(), count: 3)
+        var payload = IdentityOperationPayload(operation: try IntentID(bytes: Array(repeating: 6, count: 16)), kind: .enableBackup)
+        payload.facts.backup.winner = .theirs(server)
+        let encoded = Self.removing(["facts", "backup", "winnerKeyLooks"], from: payload.jsonValue())
+
+        // Act
+        let decoded = try IdentityOperationPayload(json: try JSONDocument.parse(encoded.encoded()).root)
+
+        // Assert
+        #expect(encoded != payload.jsonValue())
+        #expect(decoded.facts.backup.winnerKeyLooks == 0)
+        #expect(decoded == payload)
+    }
+
+    /// `value` without the member at `path`.
+    private static func removing(_ path: [JSONKey], from value: JSONValue) -> JSONValue {
+        guard let head = path.first, case .object(let object) = value else {
+            return value
+        }
+        let rest = Array(path.dropFirst())
+        let members = object.members.compactMap { member -> JSONObject.Member? in
+            guard member.key == head else {
+                return member
+            }
+            return rest.isEmpty ? nil : JSONObject.Member(key: member.key, value: removing(rest, from: member.value))
+        }
+        return .object(JSONObject(members: members))
     }
 
     /// Every shape of material comes back from its layout with the same bytes, and a layout with a trailing byte

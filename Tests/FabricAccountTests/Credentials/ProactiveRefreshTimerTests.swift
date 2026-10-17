@@ -12,7 +12,7 @@ import Testing
 struct ProactiveRefreshTimerTests {
     /// Past the due instant the timer still waits for the lease's first sync segment, then for 5 s after a path
     /// change, and only then refreshes, once.
-    @Test func dueTokenWaitsForTheFirstSegmentAndAQuietPath() async throws {
+    @Test(.timeLimit(.minutes(1))) func dueTokenWaitsForTheFirstSegmentAndAQuietPath() async throws {
         // Arrange
         let fixture = try await RefresherFixture.make()
         let gate = Gate()
@@ -59,7 +59,7 @@ struct ProactiveRefreshTimerTests {
 
     /// Between `willSleep` and the next wake a due token is never refreshed; after the wake the first segment
     /// must commit again before it is.
-    @Test func sleepHoldsTheRefreshUntilAWakeAndItsFirstSegment() async throws {
+    @Test(.timeLimit(.minutes(1))) func sleepHoldsTheRefreshUntilAWakeAndItsFirstSegment() async throws {
         // Arrange
         let fixture = try await RefresherFixture.make()
         let gate = Gate()
@@ -98,12 +98,12 @@ struct ProactiveRefreshTimerTests {
 }
 
 extension ProactiveRefreshTimerTests {
-    /// Returns once `timer` took `count` moments into account, giving up after a bounded number of turns.
+    /// Returns once `timer` took `count` moments into account, however long a busy machine takes: giving up after
+    /// a bounded number of turns would let a test move time before the moment applied. The timer offers only its
+    /// count, so this re-reads it between scheduler turns; a timer that never notes the moment runs the test into
+    /// its time limit.
     fileprivate static func waitUntil(_ timer: ProactiveRefreshTimer, noted count: Int) async {
-        for _ in 0..<100_000 {
-            guard await timer.momentsNoted < count else {
-                return
-            }
+        while await timer.momentsNoted < count {
             await Task.yield()
         }
     }

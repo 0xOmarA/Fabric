@@ -60,12 +60,12 @@ final class ManualClock: Clock, Sendable {
                         return .now
                     }
                     state.sleepers[ticket] = ManualSleeper(deadline: deadline.offset, continuation: continuation)
-                    return .parked
+                    return .parked(state.sleeperWaiters.takeReached(state.sleepers.count))
                 }
                 switch arrival {
                 case .now: continuation.resume()
                 case .cancelled: continuation.resume(throwing: CancellationError())
-                case .parked: break
+                case .parked(let reached): reached.forEach { $0.resume() }
                 }
             }
         } onCancel: {
@@ -91,10 +91,20 @@ final class ManualClock: Clock, Sendable {
         due.forEach { $0.continuation.resume() }
     }
 
-    /// Waits until at least `count` tasks sleep on the clock, giving up after a bounded number of turns.
+    /// Returns once at least `count` tasks sleep on the clock (or the waiting task is cancelled). The caller parks
+    /// until the sleeper that makes `count` resumes it, however long a busy machine takes, so a test never moves
+    /// time before the code under test went to sleep; code that never sleeps runs the test into its time limit.
     func waitForSleepers(atLeast count: Int) async {
-        for _ in 0..<100_000 where sleeperCount < count {
-            await Task.yield()
+        let ticket = state.withLock { $0.sleeperWaiters.nextTicket() }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let now = state.withLock { state in
+                    state.sleeperWaiters.park(continuation, ticket: ticket, target: count, current: state.sleepers.count)
+                }
+                now?.resume()
+            }
+        } onCancel: {
+            state.withLock { $0.sleeperWaiters.cancel(ticket) }?.resume()
         }
     }
 }
@@ -116,6 +126,8 @@ private struct ManualClockState {
     var sleepers: [Int: ManualSleeper] = [:]
     /// Tickets cancelled before they parked.
     var cancelled: Set<Int> = []
+    /// `waitForSleepers` callers parked until enough tasks sleep.
+    var sleeperWaiters = CountWaiters()
 }
 
 /// A parked sleeper.
@@ -132,6 +144,6 @@ private enum Arrival {
     case now
     /// Cancelled first.
     case cancelled
-    /// Waits.
-    case parked
+    /// Waits; these `waitForSleepers` callers saw enough sleepers with it and are resumed after the lock.
+    case parked([CheckedContinuation<Void, Never>])
 }

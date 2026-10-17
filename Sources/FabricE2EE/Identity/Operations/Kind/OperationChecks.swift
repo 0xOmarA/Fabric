@@ -24,11 +24,15 @@ struct OperationChecks {
         case .carryDecision, .backupBefore, .backupAfterCreate, .replacedKeysHeld: [.version]
         case .unlockSecrets: SecretName.held.map { .document(.secret($0)) } + [.ownKeys]
         case .winnerKey: [.document(.secret(.megolmBackupV1))]
+        case .stillWinning: [.version]
+        case .backupKeyStored: [.version, .document(.secret(.megolmBackupV1))]
         case .backupKeyStaleSet: [.document(.defaultKey), .document(.secret(.megolmBackupV1))]
         }
     }
 
-    /// Whether the check has nothing to read for `payload` and is skipped.
+    /// Whether the check has nothing to read for `payload` and is skipped: `enableBackup` that found a version before
+    /// it created one created nothing, so its read-back after the create has nothing to compare (EI 1.27: it adopts
+    /// that version, whose key step 6 reads).
     static func isSkipped(_ kind: CheckKind, for payload: IdentityOperationPayload) -> Bool {
         switch kind {
         case .winnerKey:
@@ -43,7 +47,17 @@ struct OperationChecks {
                 return false
             }
             return true
-        case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .backupBefore, .backupAfterCreate:
+        case .backupAfterCreate:
+            if case .some(.existing) = payload.facts.backup.winner {
+                return true
+            }
+            return false
+        case .stillWinning, .backupKeyStored:
+            if case .some(.ours) = payload.facts.backup.winner {
+                return false
+            }
+            return true
+        case .seenDefault, .publication, .masterStillOurs, .switchConfirmed, .carryDecision, .unlockSecrets, .backupBefore:
             return false
         }
     }
@@ -84,6 +98,10 @@ struct OperationChecks {
             return try backupAfterCreate(version(results, 0), payload, in: &txn)
         case .winnerKey:
             return try OperationUnlock(context: context).winnerKey(document(results, 0), payload, in: &txn)
+        case .stillWinning:
+            return try stillWinning(version(results, 0), payload, in: &txn)
+        case .backupKeyStored:
+            return try OperationUnlock(context: context).backupKeyStored(version(results, 0), document(results, 1), payload, in: &txn)
         case .backupKeyStaleSet:
             guard let target = payload.facts.target, DefaultKeyRead(content: content(document(results, 0))) == .key(target) else {
                 return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)
@@ -267,6 +285,25 @@ struct OperationChecks {
         case .version(let current):
             Log.backup.notice("a concurrent backup version won; ours is deleted")
             return try OperationFlow(context: context).advance(payload.updatingFacts { $0.backup.winner = .theirs(current) }, in: &txn)
+        case .none:
+            return try OperationFlow(context: context).end(payload, .backupVersionChanged, in: &txn)
+        }
+    }
+
+    /// EI 1.27: before `enableBackup` adopts the version it created and won with, the version is read again. A device
+    /// that read no version before ours existed may have created a later one, which is now current and wins; ours
+    /// yields to it (`yieldLate`).
+    private func stillWinning(_ read: VersionRead, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        guard case .some(.ours(let created)) = payload.facts.backup.winner else {
+            return .failed(.localFault)
+        }
+        switch read {
+        case .version(let current) where current.version == created:
+            return try OperationFlow(context: context).advance(payload, in: &txn)
+        case .version(let current):
+            return try OperationFlow(context: context).yieldLate(to: current, payload, in: &txn)
         case .none:
             return try OperationFlow(context: context).end(payload, .backupVersionChanged, in: &txn)
         }

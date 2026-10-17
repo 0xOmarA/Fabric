@@ -34,8 +34,11 @@ final class IdentityDevice: Sendable {
         self.sender = sender
     }
 
-    /// A device of `account` sending through `sender`, with its keys uploaded and its own device list fetched.
-    static func create(user: UserId, device: DeviceId, account: AccountKey, sender: InterleavingSender) async throws -> IdentityDevice {
+    /// A device of `account` sending through `sender`, with its keys uploaded and its own device list fetched;
+    /// `enableBackup` awaits a concurrent winner's key with `winnerKeyWait`.
+    static func create(
+        user: UserId, device: DeviceId, account: AccountKey, sender: InterleavingSender, winnerKeyWait: WinnerKeyWait
+    ) async throws -> IdentityDevice {
         let own = OwnDevice(user: user, device: device, account: account)
         let store = try await E2EEStore.create(account: account)
         var kinds = IntentKindRegistry()
@@ -44,7 +47,8 @@ final class IdentityDevice: Sendable {
         let jobs = BackupJobDouble()
         let context = IdentityOperationContext(
             device: own, sender: sender, editing: SharedDocumentSecretEditor(editor: SharedDocumentEditor(account: user, accountKey: account, sender: sender)),
-            backupJobs: jobs, progress: BackupRowWaiter(readers: store.readers, feed: store.feed), creator: IntentCreator(kinds: kinds))
+            backupJobs: jobs, progress: BackupRowWaiter(readers: store.readers, feed: store.feed, time: .system), creator: IntentCreator(kinds: kinds),
+            winnerKeyWait: winnerKeyWait)
         try kinds.register(IdentityOperationsKind(context: context))
         let created = IdentityDevice(own: own, store: store, kinds: kinds, jobs: jobs, sender: sender)
         let keys = KeyMaintenance(creator: IntentCreator(kinds: kinds))

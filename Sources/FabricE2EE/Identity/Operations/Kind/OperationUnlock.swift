@@ -70,7 +70,10 @@ struct OperationUnlock {
         return try flow.advance(next, in: &txn)
     }
 
-    /// `enableBackup`: the winning version's key from `m.megolm_backup.v1` under the entered default key.
+    /// `enableBackup`: the winning version's key from `m.megolm_backup.v1` under the entered default key. The winner
+    /// writes that key only after its own read-back (its step 8 follows our step 6 by a few requests), so a read
+    /// that finds no copy opening the winner's version pauses and reads again (`WinnerKeyWait`); only after the last
+    /// read does the operation end `backupKeyUnavailable` (EI 1.27, C73: both devices end on the one version).
     func winnerKey(_ copy: DocumentCopy, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction) throws(StoreFailure)
         -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -86,12 +89,54 @@ struct OperationUnlock {
             let derived = try? Curve25519PrivateKey(secret: material.secret).publicKey, let published = winner.publicKey,
             derived.base64 == published
         else {
-            Log.backup.notice("the winning backup version's key is not in secret storage under the entered key")
-            return try flow.end(payload, .backupKeyUnavailable, in: &txn)
+            let looks = payload.facts.backup.winnerKeyLooks + 1
+            guard looks < context.winnerKeyWait.looks else {
+                Log.backup.notice("the winning backup version's key is not in secret storage under the entered key")
+                return try flow.end(payload, .backupKeyUnavailable, in: &txn)
+            }
+            Log.backup.info("the winning backup version's key is not in secret storage yet; reading it again (\(looks, privacy: .public))")
+            return .next(.drain, payload.updatingFacts { $0.backup.winnerKeyLooks = looks }.at(.waiting))
         }
         try PrivateKeyStore.store(material, as: .backupDecryption, publicKey: derived.bytes, source: .secretStorage, in: &txn)
         try context.backupJobs.adopt(AdoptedBackupVersion(version: winner.version, authData: winner.authData), in: &txn)
         return try flow.advance(payload, in: &txn)
+    }
+
+    /// `enableBackup` step 9 (EI 1.27): after its key write, the version it created is still current and the copy in
+    /// `m.megolm_backup.v1` under the default key opens it: on. A device that lost late may have overwritten that copy
+    /// with its own key before it read the later version; the key is then stored again (at most five rounds, DC
+    /// 13.2's bound), so the version that stays current is the one secret storage opens. A later version current
+    /// in place of ours: ours lost late and yields to it.
+    func backupKeyStored(_ read: VersionRead, _ copy: DocumentCopy, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
+    {
+        let flow = OperationFlow(context: context)
+        guard case .some(.ours(let created)) = payload.facts.backup.winner, let ours = payload.facts.backup.publicKey, let target = payload.facts.target,
+            case .backup(_, .key(let key)) = try IdentityJournal.material(of: payload.operation, in: txn)
+        else {
+            return .failed(.localFault)
+        }
+        let current: ServerBackupVersion
+        switch read {
+        case .none: return try flow.end(payload, .backupVersionChanged, in: &txn)
+        case .version(let version): current = version
+        }
+        guard current.version == created else {
+            return try flow.yieldLate(to: current, payload, in: &txn)
+        }
+        if case .some(.copy(let entry)) = SecretEntries(content: copy.object).entries[target],
+            let material = try? SecretStorageCrypto.decrypt(entry, as: .megolmBackupV1, key: key),
+            let derived = try? Curve25519PrivateKey(secret: material.secret).publicKey, derived.base64 == ours
+        {
+            return try flow.advance(payload, in: &txn)
+        }
+        let rounds = payload.facts.overwriteRounds + 1
+        guard rounds < PatchSteps.roundLimit, let index = OperationFlow.phaseIndex(.patches(.storeBackupKey, resume: .refetch, onPrecondition: .fault), in: payload.kind)
+        else {
+            return try flow.end(payload, .concurrentEditing, in: &txn)
+        }
+        Log.backup.notice("the backup key in secret storage was overwritten after ours; storing it again")
+        return try flow.jump(to: index, payload.updatingFacts { $0.overwriteRounds = rounds }, in: &txn)
     }
 
     /// Stores the backup key under `target` when it derives `version`'s public key; returns the version adopted.

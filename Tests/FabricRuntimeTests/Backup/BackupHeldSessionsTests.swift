@@ -54,6 +54,30 @@ struct BackupHeldSessionsTests {
         #expect(held == [0, 0])
     }
 
+    /// Seven sessions marked by generation 1 while version "1" is current at generation 1: none is held in version
+    /// "2", which is not the current version, although every mark equals the current generation (a count that ignores
+    /// the version it is asked about would report all seven, and `resetBackup` would replace a version believing this
+    /// device holds keys it never uploaded there).
+    @Test func sessionsOfTheCurrentGenerationAreNotHeldInAnotherVersion() async throws {
+        // Arrange
+        let store = try await BackupUnitStore.with(sessions: 7, uploadedTo: 1)
+        let first = try BackupUnitStore.version("1", publicKey: "first")
+        let versions = [try BackupVersionID("2"), try BackupVersionID("1")]
+
+        // Act
+        let counts = try await CryptoStore.write(store.bound.writer) { txn throws(StoreFailure) in
+            try BackupStateStore.recordRead(.known(first), trust: .keyMatchesTrustedKey, in: &txn)
+            var counts: [Int64] = []
+            for version in versions {
+                counts.append(try BackupProgressRows.sessionsHeld(in: version, in: txn))
+            }
+            return counts + [try BackupStateStore.current(in: txn).generation.value]
+        }.value
+
+        // Assert
+        #expect(counts == [0, 7, 1])
+    }
+
     /// Seven sessions never uploaded while version "1" is current: none is held in it.
     @Test func sessionsNeverUploadedAreNotHeld() async throws {
         // Arrange

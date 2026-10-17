@@ -177,7 +177,7 @@ struct SignInFlowsTests {
 
     /// The device grant shows the user code, polls through `authorization_pending` and `slow_down` (5 s slower
     /// after it) on the continuous clock, and signs in once approved.
-    @Test func deviceGrantPollsThroughPendingAndSlowDown() async throws {
+    @Test(.timeLimit(.minutes(1))) func deviceGrantPollsThroughPendingAndSlowDown() async throws {
         // Arrange
         let sender = ScriptedSender()
         let clock = ManualClock()
