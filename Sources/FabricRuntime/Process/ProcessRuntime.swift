@@ -178,7 +178,7 @@ package actor ProcessRuntime {
                     await coordinator.yield(account, reason: .requested)
                 }
             case .accountsChanged:
-                await yieldLoggingOutAccounts()
+                await yieldUnownableAccounts()
                 await coordinator.changedAll()
                 accountsChanged.notify()
             case .agentStatusChanged, .activationRequested, .sealingAccessRequested, .logExportRequested:
@@ -189,14 +189,21 @@ package actor ProcessRuntime {
 
     /// Yields at once every owned account whose stage became `loggingOut` (EI 1.11 `stoppingOwners`, PN 1.3.2): its
     /// `/sync` work is cancelled, no reconciler last pass runs, the custody mirror finishes and the lock is released.
-    private func yieldLoggingOutAccounts() async {
+    /// An owned account the registry retired (a revoked device, EI 1.11) yields with `retired`: a response receiving
+    /// bytes is finished first, and the stage re-check keeps every process from owning it again.
+    private func yieldUnownableAccounts() async {
         guard let rows = try? await environment.registry.accounts() else {
             return
         }
         for row in rows {
-            if case .loggingOut = row.stage {
+            switch row.stage {
+            case .loggingOut:
                 await coordinator.yield(row.key, reason: .loggingOut)
                 await accounts.forget(row.key)
+            case .retired:
+                await coordinator.yield(row.key, reason: .retired)
+            case .creating, .active, .softLoggedOut, .unknown:
+                break
             }
         }
     }

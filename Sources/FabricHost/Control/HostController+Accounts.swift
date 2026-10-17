@@ -1,6 +1,7 @@
 internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricNet
 internal import FabricJSON
 internal import FabricNotify
@@ -74,11 +75,26 @@ extension HostController {
         guard case .readers(let readers) = await runtime.accounts.readers(for: account) else {
             throw .hostFailure("the account's store cannot be read")
         }
+        let own = try await ownDevice(of: account)
         do throws(StoreFailure) {
-            return try await readers.read { snapshot throws(StoreFailure) in try HostProbes.answer(probe, in: snapshot) }.value
+            return try await readers.read { snapshot throws(StoreFailure) in try HostProbes.answer(probe, own: own, in: snapshot) }.value
         } catch {
             throw .hostFailure("the probe failed: \(error)")
         }
+    }
+
+    /// `account`'s device as the registry names it.
+    func ownDevice(of account: AccountKey) async throws(ControlFailure) -> OwnDevice {
+        let lookup: RegistryLookup
+        do throws(RegistryFailure) {
+            lookup = try await environment.registry.account(account)
+        } catch {
+            throw .hostFailure("the registry could not be read: \(error)")
+        }
+        guard case .found(let row) = lookup else {
+            throw .hostFailure("the account is not in the registry")
+        }
+        return OwnDevice(user: row.userId, device: row.deviceId, account: account)
     }
 
     /// Runs EI's custody check of `account` when this process holds no sealing key for it yet, so a host that owns

@@ -27,6 +27,14 @@ enum HostProbe: Sendable {
     case deviceBootstrap
     /// The placements and decrypted bodies of these events.
     case events([EventId])
+    /// The retired-store salvage's progress (EI 1.11).
+    case retiredSalvage
+    /// The identity pins (EI 1.23).
+    case pins
+    /// The held-signature refusals (EI 1.12).
+    case heldRefusals
+    /// The verification flows and their phases (EI 1.24).
+    case verificationFlows
 
     /// The probe of a `probe` line's arguments: `{"probe": name, "room": id}`.
     init(arguments: JSONView) throws(ControlFailure) {
@@ -48,6 +56,10 @@ enum HostProbe: Sendable {
         case "room": self = .room(try Self.room(arguments))
         case "bootstrapPlan": self = .bootstrapPlan
         case "deviceBootstrap": self = .deviceBootstrap
+        case "retiredSalvage": self = .retiredSalvage
+        case "pins": self = .pins
+        case "heldRefusals": self = .heldRefusals
+        case "verificationFlows": self = .verificationFlows
         case "events":
             do {
                 self = .events(try arguments.decode([EventId].self, at: "events"))

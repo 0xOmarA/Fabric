@@ -310,8 +310,9 @@ package actor AccountRuntime {
             attachments.end()
             await notice(.yielding(request.reason))
             await announce(.yielding(request.reason))
-            if request.reason == .requested {
-                _ = await environment.network.control.cancelByteLessSync(of: account)
+            switch request.reason {
+            case .requested, .retired: _ = await environment.network.control.cancelByteLessSync(of: account)
+            case .terminating, .fenced, .loggingOut: break
             }
             while !syncEnded, let end = await group.next() {
                 switch end {

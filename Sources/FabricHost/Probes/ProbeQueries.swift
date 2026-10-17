@@ -166,11 +166,17 @@ struct InboundSessionRow: SQLRowDecodable, Sendable {
     let session: String
     /// The first index EI can decrypt.
     let firstIndex: Int64
+    /// The best provenance's payload as stored (`{"source": "retiredStore"}` for a salvaged copy, EI 1.11, 1.21).
+    let provenance: String
+    /// Whether a backup holds the copy (`backed_up_gen` is not NULL).
+    let backedUp: Bool
 
-    /// Decodes `session_id, first_index`.
+    /// Decodes `session_id, first_index, provenance_ref, backed_up_gen IS NOT NULL`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         session = try row.text(0)
         firstIndex = try row.int64(1)
+        provenance = String(decoding: try row.blob(2), as: UTF8.self)
+        backedUp = try row.int64(3) != 0
     }
 }
 
@@ -185,7 +191,9 @@ enum InboundSessionProbe: StoreQuery {
     typealias Row = InboundSessionRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT session_id, first_index FROM inbound_megolm ORDER BY session_nid" }
+    var sql: StaticString {
+        "SELECT session_id, first_index, provenance_ref, backed_up_gen IS NOT NULL FROM inbound_megolm ORDER BY session_nid"
+    }
     /// `e2ee`.
     var module: SchemaModuleID { SchemaModuleID("e2ee") }
 }
@@ -296,4 +304,91 @@ enum PlacementProbe: StoreQuery {
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// One row of `retired_salvage` (EI 1.5).
+struct SalvageProbeRow: SQLRowDecodable, Sendable {
+    /// The retired store's account key.
+    let source: String
+    /// The cursor.
+    let after: Int64
+    /// `SalvageState`'s code: 1 running, 2 done, 3 unreadable.
+    let state: Int64
+    /// Sessions stored or improved.
+    let merged: Int64
+
+    /// Decodes `source_key, after_session, state, merged`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        source = try row.text(0)
+        after = try row.int64(1)
+        state = try row.int64(2)
+        merged = try row.int64(3)
+    }
+}
+
+/// The salvage rows.
+enum SalvageProbe: StoreQuery {
+    /// All rows.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One row.
+    typealias Row = SalvageProbeRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT source_key, after_session, state, merged FROM retired_salvage ORDER BY source_key" }
+    /// `e2ee`.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+}
+
+/// One identity pin with its user.
+struct PinProbeRow: SQLRowDecodable, Sendable {
+    /// The pinned user.
+    let user: String
+    /// `PinState`'s code: 1 pinned, 2 verified, 3 changed, 4 verified then changed.
+    let state: Int64
+    /// The pinned master key.
+    let masterKey: [UInt8]
+
+    /// Decodes `user_id, state, master_key`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        user = try row.text(0)
+        state = try row.int64(1)
+        masterKey = try row.blob(2)
+    }
+}
+
+/// Every identity pin.
+enum PinProbe: StoreQuery {
+    /// All rows.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One pin.
+    typealias Row = PinProbeRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT u.user_id, p.state, p.master_key FROM identity_pin AS p JOIN user_ref AS u ON u.user_nid = p.user_nid ORDER BY u.user_id"
+    }
+    /// `e2ee`.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
+}
+
+/// The held-signature refusals.
+enum RefusalProbe: StoreQuery {
+    /// Their count.
+    case count
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM held_signature_refusal" }
+    /// `e2ee`.
+    var module: SchemaModuleID { SchemaModuleID("e2ee") }
 }
