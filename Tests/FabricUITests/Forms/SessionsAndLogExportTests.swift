@@ -16,17 +16,21 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
     private let signOutAnswer: @Sendable (any UIAResponder) async -> DeviceManagementOutcome
     /// What a rename answers.
     private let renameAnswer: @Sendable () async -> DeviceManagementOutcome
+    /// What an answer to the old-sessions offer answers.
+    private let offerAnswer: @Sendable () async -> DeviceManagementOutcome
     /// What was asked, as text, in order.
     private let log = Mutex<[String]>([])
 
     /// A manager answering as scripted.
     init(
         listing: DeviceListing, rename: @escaping @Sendable () async -> DeviceManagementOutcome = { .done },
-        signOut: @escaping @Sendable (any UIAResponder) async -> DeviceManagementOutcome = { _ in .done }
+        signOut: @escaping @Sendable (any UIAResponder) async -> DeviceManagementOutcome = { _ in .done },
+        answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }
     ) {
         self.listing = listing
         renameAnswer = rename
         signOutAnswer = signOut
+        offerAnswer = answer
     }
 
     /// What was asked so far.
@@ -60,7 +64,7 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
     /// Answers the old-sessions offer.
     func answerOldSessions(_ answer: OldSessionsAnswer) async -> DeviceManagementOutcome {
         log.withLock { $0.append("answerOldSessions \(answer)") }
-        return .done
+        return await offerAnswer()
     }
 }
 
@@ -113,6 +117,11 @@ struct SessionsAndLogExportTests {
     nonisolated private static let sessions = [
         DeviceSession(id: try! DeviceId("THISDEVICE"), name: UserText("This Mac"), lastSeen: nil, isCurrent: true),
         DeviceSession(id: try! DeviceId("OTHERPHONE"), name: nil, lastSeen: nil, isCurrent: false),
+    ]
+
+    /// This device, another session and an old session of this Mac the server no longer lists.
+    nonisolated private static let withOldSessions = sessions + [
+        DeviceSession(id: try! DeviceId("OLDLAPTOP"), name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: false))
     ]
 
     /// A pane over `manager`.
@@ -278,6 +287,109 @@ struct SessionsAndLogExportTests {
         // Assert
         #expect(none == nil)
         #expect(script == nil)
+    }
+
+    /// The list offers an old session of this Mac the server no longer lists, beside an ordinary one. Signing the old one out
+    /// answers the offer `removed` once the sign-out succeeded, and the list loaded right after (whose owner has not
+    /// imported the answer yet, so `DeviceManaging` still marks the device) no longer shows it.
+    @Test(.timeLimit(.minutes(1))) func signingTheOldSessionOutAnswersTheOfferRemovedAndTheListDropsIt() async throws {
+        // Arrange
+        let manager = ScriptedDeviceManager(listing: .listed(Self.withOldSessions))
+        let model = Self.model(manager)
+        model.load()
+        _ = await awaitState(of: model) { $0.listing != .loading }
+
+        // Act
+        model.requestSignOut(of: [try DeviceId("OLDLAPTOP")])
+        model.confirmSignOut()
+        let state = await awaitState(of: model) { $0.notice != nil && $0.listing != .loading }
+
+        // Assert
+        #expect(state.notice == .signedOut(count: 1))
+        #expect(manager.asked == ["list", "signOut OLDLAPTOP", "answerOldSessions removed", "list"])
+        #expect(state.listing == .listed([Self.withOldSessions[0], Self.withOldSessions[1]]))
+    }
+
+    /// A sign-out that leaves an old session of this Mac offered (an ordinary session's, or one of two old ones'), and a
+    /// sign-out of the old session that fails, answer nothing: the offer stays open and the list still marks the old
+    /// sessions.
+    @Test(.timeLimit(.minutes(1))) func aSignOutThatLeavesAnOldSessionOrFailsAnswersNothing() async throws {
+        // Arrange
+        let twoOld = Self.withOldSessions + [DeviceSession(id: try DeviceId("OLDDESKTOP"), name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: true))]
+        let ordinary = ScriptedDeviceManager(listing: .listed(Self.withOldSessions))
+        let partial = ScriptedDeviceManager(listing: .listed(twoOld))
+        let failing = ScriptedDeviceManager(listing: .listed(Self.withOldSessions), signOut: { _ in .failed(.offline) })
+        let models = [Self.model(ordinary), Self.model(partial), Self.model(failing)]
+        for model in models {
+            model.load()
+            _ = await awaitState(of: model) { $0.listing != .loading }
+        }
+
+        // Act
+        models[0].requestSignOut(of: [try DeviceId("OTHERPHONE")])
+        models[1].requestSignOut(of: [try DeviceId("OLDLAPTOP")])
+        models[2].requestSignOut(of: [try DeviceId("OLDLAPTOP")])
+        var states: [SessionsState] = []
+        for model in models {
+            model.confirmSignOut()
+            states.append(await awaitState(of: model) { $0.notice != nil && $0.listing != .loading })
+        }
+
+        // Assert
+        #expect(ordinary.asked == ["list", "signOut OTHERPHONE", "list"])
+        #expect(partial.asked == ["list", "signOut OLDLAPTOP", "list"])
+        #expect(failing.asked == ["list", "signOut OLDLAPTOP", "list"])
+        #expect(states.map(\.listing) == [.listed(Self.withOldSessions), .listed(twoOld), .listed(Self.withOldSessions)])
+        #expect(states[2].notice == .failed(.offline))
+    }
+
+    /// Not Now answers the offer `declined`: the old session the server still lists shows as an ordinary session, the one
+    /// it no longer lists is left out, and the pane says the old sessions are kept; a failed answer leaves them offered.
+    @Test(.timeLimit(.minutes(1))) func notNowAnswersTheOfferDeclinedAndStopsMarkingTheOldSessions() async throws {
+        // Arrange
+        let listedOld = DeviceSession(id: try DeviceId("OLDDESKTOP"), name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: true))
+        let manager = ScriptedDeviceManager(listing: .listed(Self.withOldSessions + [listedOld]))
+        let refused = ScriptedDeviceManager(listing: .listed(Self.withOldSessions), answer: { .failed(.internalFault) })
+        let model = Self.model(manager)
+        let failing = Self.model(refused)
+        for each in [model, failing] {
+            each.load()
+            _ = await awaitState(of: each) { $0.listing != .loading }
+        }
+
+        // Act
+        model.declineOldSessions()
+        failing.declineOldSessions()
+        let declined = await awaitState(of: model) { $0.notice != nil }
+        let kept = await awaitState(of: failing) { $0.notice != nil }
+        model.load()
+        let reloaded = await awaitState(of: model) { $0.listing != .loading }
+
+        // Assert
+        let ordinary = DeviceSession(id: listedOld.id, name: nil, lastSeen: nil, isCurrent: false, origin: .listed)
+        #expect(manager.asked == ["list", "answerOldSessions declined", "list"])
+        #expect(declined.notice == .oldSessionsKept)
+        #expect(declined.listing == .listed([Self.withOldSessions[0], Self.withOldSessions[1], ordinary]))
+        #expect(reloaded.listing == declined.listing)
+        #expect(kept.notice == .failed(.internalFault))
+        #expect(kept.listing == .listed(Self.withOldSessions))
+    }
+
+    /// Not Now does nothing while the list offers no old session.
+    @Test(.timeLimit(.minutes(1))) func notNowWithoutOldSessionsDoesNothing() async {
+        // Arrange
+        let manager = ScriptedDeviceManager(listing: .listed(Self.sessions))
+        let model = Self.model(manager)
+        model.load()
+        _ = await awaitState(of: model) { $0.listing != .loading }
+
+        // Act
+        model.declineOldSessions()
+        let state = model.state
+
+        // Assert
+        #expect(state.activity == .idle)
+        #expect(manager.asked == ["list"])
     }
 
     /// Export Logs writes where the user chose and ends with the summary; a cancelled panel starts nothing.

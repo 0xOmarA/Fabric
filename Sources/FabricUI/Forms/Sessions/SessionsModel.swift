@@ -88,6 +88,8 @@ nonisolated package enum SessionsActivity: Sendable, Equatable {
     case confirmingSignOut([DeviceId])
     /// These sessions are being signed out.
     case signingOut([DeviceId])
+    /// The user declined the old-sessions offer (Not Now) and the answer is being recorded.
+    case decliningOldSessions
 }
 
 /// How the last action ended.
@@ -96,6 +98,8 @@ nonisolated package enum SessionsNotice: Sendable, Equatable {
     case renamed
     /// The sessions were signed out.
     case signedOut(count: Int)
+    /// The old sessions of this Mac are kept and not offered again.
+    case oldSessionsKept
     /// The action failed.
     case failed(ConnectionNotice)
     /// The user cancelled the authentication prompt.
@@ -121,6 +125,12 @@ nonisolated package struct SessionsState: Sendable, Equatable {
 /// of its own). On a server that delegates to OAuth the pane shows the account-management link instead
 /// (`AccountManagementLinks`).
 ///
+/// The old sessions of this Mac (`SessionOrigin.oldSessionOfThisMac`) are offered once (EI 1.12
+/// `retiredSessionsOffered`): a sign-out that removed every one the list offers answers the offer `removed`, and Not Now
+/// (`declineOldSessions`) answers it `declined`, both through `DeviceManaging.answerOldSessions`. Once this pane answered,
+/// its lists show no old session any more, even before the owner imported the answer: one the server still lists is an
+/// ordinary session, one it no longer lists is left out.
+///
 /// ```swift
 /// model.load()
 /// model.rename(device, to: "Work Mac")
@@ -137,6 +147,8 @@ package final class SessionsModel: StateModel<SessionsState> {
     private let loads: AttemptRunner<DeviceListing>
     /// Bounds renames and sign-outs.
     private let actions: AttemptRunner<DeviceManagementOutcome>
+    /// Whether this pane answered the old-sessions offer.
+    private var offer = OldSessionsOfferStanding.open
 
     /// A pane over `manager`, with `stages` for authentication prompts.
     package init(manager: any DeviceManaging, stages: UIAStageModel, clock: any Clock<Duration> = ContinuousClock()) {
@@ -162,7 +174,7 @@ package final class SessionsModel: StateModel<SessionsState> {
             }
             let listing: SessionsListing =
                 switch end {
-                case .finished(.listed(let sessions)): .listed(sessions)
+                case .finished(.listed(let sessions)): .listed(offer.shown(sessions))
                 case .finished(.failed(let notice)): .failed(notice)
                 case .timedOut: .failed(.noAnswer)
                 }
@@ -202,18 +214,64 @@ package final class SessionsModel: StateModel<SessionsState> {
         move(to: SessionsState(listing: state.listing, activity: .idle, notice: nil))
     }
 
-    /// The user confirmed: signs the sessions out.
+    /// The user confirmed: signs the sessions out. When they include every old session of this Mac the list offers, the
+    /// offer is answered `removed` once the sign-out succeeded, so it is not repeated.
     package func confirmSignOut() {
         guard case .confirmingSignOut(let devices) = state.activity else {
             return
         }
+        let old = Self.oldSessions(in: state.listing)
+        let answers = !old.isEmpty && old.allSatisfy(devices.contains)
         move(to: SessionsState(listing: state.listing, activity: .signingOut(devices), notice: nil))
         let manager = manager
         let stages = stages
-        actions.start(limit: Self.limit, operation: { await manager.signOut(devices, responder: stages) }) { [weak self] end in
+        let operation: @Sendable () async -> DeviceManagementOutcome = {
+            let outcome = await manager.signOut(devices, responder: stages)
+            guard case .done = outcome, answers else {
+                return outcome
+            }
+            return await manager.answerOldSessions(.removed)
+        }
+        actions.start(limit: Self.limit, operation: operation) { [weak self] end in
+            if answers, case .finished(.done) = end {
+                self?.offer = .answered
+            }
             self?.ended(end, success: .signedOut(count: devices.count))
             self?.load()
         }
+    }
+
+    /// Not Now: answers the old-sessions offer `declined`, so the old sessions of this Mac are not offered again and
+    /// show as ordinary sessions while the server lists them.
+    package func declineOldSessions() {
+        guard case .idle = state.activity, !Self.oldSessions(in: state.listing).isEmpty else {
+            return
+        }
+        move(to: SessionsState(listing: state.listing, activity: .decliningOldSessions, notice: nil))
+        let manager = manager
+        actions.start(limit: Self.limit, operation: { await manager.answerOldSessions(.declined) }) { [weak self] end in
+            guard let self else {
+                return
+            }
+            if case .finished(.done) = end {
+                offer = .answered
+            }
+            let listing: SessionsListing =
+                switch state.listing {
+                case .listed(let sessions): .listed(offer.shown(sessions))
+                case .loading, .failed: state.listing
+                }
+            move(to: SessionsState(listing: listing, activity: state.activity, notice: state.notice))
+            ended(end, success: .oldSessionsKept)
+        }
+    }
+
+    /// The old sessions of this Mac that `listing` offers.
+    private static func oldSessions(in listing: SessionsListing) -> [DeviceId] {
+        guard case .listed(let sessions) = listing else {
+            return []
+        }
+        return sessions.filter { if case .oldSessionOfThisMac = $0.origin { true } else { false } }.map(\.id)
     }
 
     /// Settles the running action.
@@ -227,5 +285,31 @@ package final class SessionsModel: StateModel<SessionsState> {
             }
         stages.cancel()
         move(to: SessionsState(listing: state.listing, activity: .idle, notice: notice))
+    }
+}
+
+/// Whether a sessions pane answered the old-sessions offer.
+private enum OldSessionsOfferStanding {
+    /// Not yet: the lists show the old sessions as `DeviceManaging` marks them.
+    case open
+    /// It did (removed or declined): the owner may not have imported the answer yet, so the lists stop offering them here.
+    case answered
+
+    /// `sessions` as the pane shows them: unchanged while the offer is open; once answered, an old session the server
+    /// lists is an ordinary one and one it no longer lists is left out.
+    func shown(_ sessions: [DeviceSession]) -> [DeviceSession] {
+        switch self {
+        case .open:
+            return sessions
+        case .answered:
+            return sessions.compactMap { session in
+                switch session.origin {
+                case .listed: session
+                case .oldSessionOfThisMac(serverListsIt: true):
+                    DeviceSession(id: session.id, name: session.name, lastSeen: session.lastSeen, isCurrent: session.isCurrent, origin: .listed)
+                case .oldSessionOfThisMac(serverListsIt: false): nil
+                }
+            }
+        }
     }
 }
