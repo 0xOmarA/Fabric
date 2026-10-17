@@ -21,6 +21,11 @@ package struct RetiredStores: Sendable, Equatable {
     /// The user's retired accounts on the homeserver, in registry order.
     package let accounts: [RetiredAccount]
 
+    /// The retired stores `accounts` (none when the registry could not be read).
+    package init(accounts: [RetiredAccount]) {
+        self.accounts = accounts
+    }
+
     /// The retired accounts of `user` on `homeserver`.
     package static func of(
         user: UserId, on homeserver: HomeserverURL, in registry: AccountRegistry, paths: FabricPaths

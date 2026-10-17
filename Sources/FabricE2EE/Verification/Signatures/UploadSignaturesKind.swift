@@ -7,20 +7,22 @@ package import FabricStore
 package import FabricWork
 internal import os
 
-/// `e2ee.uploadSignatures` (EI 1.24 step 1, 1.34; C68): uploads a verification's cross-signing signatures on
-/// the automatic lane `.serial(.signatureUploads)`, which never sits behind a parked prompt, and confirms them
-/// by read-back before the flow may report success (E6).
+/// `e2ee.uploadSignatures` (EI 1.24 step 1, 1.12, 1.34; C68): uploads a verification's cross-signing signatures, or
+/// the signature of one verified pin held without one (`heldVerificationsSigned`), on the automatic lane
+/// `.serial(.signatureUploads)`, which never sits behind a parked prompt, and confirms them by read-back before the
+/// flow may report success (E6).
 ///
-/// Steps: `sign` (local) builds the signed objects from the stored keys the flow fixed and commits them, so
-/// every attempt sends the same bytes; `upload` posts them (idempotent: a dropped response is retried with the
-/// same bytes); `confirm` reads `/keys/query` and requires every signature. A read-back that misses them sends
-/// the upload again, at most three times, then fails the flow with `signatureNotVisible`; a refusal (the
-/// response's `failures` or a definitive rejection) fails it with `signatureRejected`. The read-back is a step
-/// of its own (as in DC's shared-document kinds, CR-W4-1), so the flow learns of a refusal in a recording
-/// transaction.
+/// Steps: `sign` (local) builds the signed objects from the stored keys the flow fixed (or the pin names) and commits
+/// them, so every attempt sends the same bytes; `upload` posts them (idempotent: a dropped response is retried with the
+/// same bytes); `confirm` reads `/keys/query` and requires every signature. A read-back that misses them sends the
+/// upload again, at most three times, then ends `signatureNotVisible`; a refusal (the response's `failures` or a
+/// definitive rejection) ends `signatureRejected`. A flow learns either in a recording transaction; a held pin's
+/// refusal is recorded in `held_signature_refusal` instead, so it is not tried again until the pin's master key or our
+/// user-signing key changes, and a held pin's confirmed signature marks the peer's device list dirty, so the stored
+/// master key (with the new signature) is read again and the checklist item sees it.
 ///
 /// ```swift
-/// try kinds.register(UploadSignaturesKind(device: own, sender: coordinator, flows: service))
+/// try kinds.register(UploadSignaturesKind(device: own, sender: coordinator, flows: service, creator: creator))
 /// ```
 package struct UploadSignaturesKind: IntentKind {
     /// `e2ee.uploadSignatures`.
@@ -33,8 +35,8 @@ package struct UploadSignaturesKind: IntentKind {
     package static let userParking = UserParking.never
     /// The signature lane only.
     package static let permittedLanes: Set<LaneKind> = [.signatureUploads]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds the held-pin payload; version 1 payloads (flows) still decode.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
     /// Read-backs that may miss before the flow fails.
     static let missLimit = 3
 
@@ -44,13 +46,16 @@ package struct UploadSignaturesKind: IntentKind {
     private let sender: any RequestSender
     /// The flows the outcome is reported to.
     private let flows: VerificationService
+    /// Creates the device-list query after a held pin's signature is confirmed.
+    private let creator: IntentCreator
 
     /// A kind for `device` sending through `sender`, reporting to `flows` (whose creator holds the kinds its
-    /// effects use: `SendToDeviceKind`, `QueryKeysKind`, `ClaimKeysKind`).
-    package init(device: OwnDevice, sender: any RequestSender, flows: VerificationService) {
+    /// effects use: `SendToDeviceKind`, `QueryKeysKind`, `ClaimKeysKind`) and re-querying through `creator`.
+    package init(device: OwnDevice, sender: any RequestSender, flows: VerificationService, creator: IntentCreator) {
         self.device = device
         self.sender = sender
         self.flows = flows
+        self.creator = creator
     }
 
     /// `sign` is local; the requests are remote and idempotent, confirmed by their responses (the read-back is
@@ -74,16 +79,27 @@ package struct UploadSignaturesKind: IntentKind {
         guard case .sign = step else {
             return .failed(.localFault)
         }
-        guard case .found(let flow) = try VerificationFlowStore.flow(payload.flow, own: device, in: txn) else {
-            return .failed(.localFault)
-        }
-        switch try SignatureBuilder.build(payload.targets, flow: flow.identity, own: device, in: txn) {
-        case .success(let upload):
-            return .next(.upload, UploadSignaturesPayload(flow: payload.flow, targets: payload.targets, stage: .signed(upload), misses: payload.misses))
-        case .failure(let failure):
-            Log.verification.notice("signatures could not be built: \(String(describing: failure), privacy: .public)")
-            try flows.report(.signaturesFailed(.signingFailed), to: payload.flow, in: &txn)
-            return .failed(.localFault)
+        switch payload.subject {
+        case .flow(let flowID, let targets):
+            guard case .found(let flow) = try VerificationFlowStore.flow(flowID, own: device, in: txn) else {
+                return .failed(.localFault)
+            }
+            switch try SignatureBuilder.build(targets, flow: flow.identity, own: device, in: txn) {
+            case .success(let upload):
+                return .next(.upload, payload.with(stage: .signed(upload), misses: payload.misses))
+            case .failure(let failure):
+                Log.verification.notice("signatures could not be built: \(String(describing: failure), privacy: .public)")
+                try flows.report(.signaturesFailed(.signingFailed), to: flowID, in: &txn)
+                return .failed(.localFault)
+            }
+        case .heldPin(let pin):
+            switch try SignatureBuilder.buildHeld(pin, own: device, in: txn) {
+            case .success(let upload):
+                return .next(.upload, payload.with(stage: .signed(upload), misses: payload.misses))
+            case .failure(let failure):
+                Log.verification.notice("a held verification could not be signed now: \(String(describing: failure), privacy: .public)")
+                return .failed(.localFault)
+            }
         }
     }
 
@@ -125,8 +141,9 @@ package struct UploadSignaturesKind: IntentKind {
         }
     }
 
-    /// Records the answer: an upload goes on to its read-back; a visible read-back confirms the flow's
-    /// signatures; a miss uploads again (bounded); a refusal fails the flow.
+    /// Records the answer: an upload goes on to its read-back; a visible read-back confirms the flow's signatures (or a
+    /// held pin's, whose user's device list is queried again); a miss uploads again (bounded); a refusal fails the flow,
+    /// or records the held pin's refusal.
     package func record(
         _ step: UploadSignaturesStep, _ response: SignatureResponse, _ payload: UploadSignaturesPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<UploadSignaturesStep, UploadSignaturesPayload> {
@@ -135,20 +152,39 @@ package struct UploadSignaturesKind: IntentKind {
             return .next(.confirm, payload)
         case .refused(let code):
             Log.verification.notice("signature upload refused by the server")
-            try flows.report(.signaturesFailed(.signatureRejected(code)), to: payload.flow, in: &txn)
+            try settle(payload.subject, as: .refused(code), in: &txn)
             return code.map { .failed(.rejected($0)) } ?? .failed(.gaveUp)
         case .visible:
-            Log.verification.info("signature upload confirmed by read-back: \(payload.targets.count, privacy: .public)")
-            try flows.report(.signaturesConfirmed(payload.targets), to: payload.flow, in: &txn)
+            Log.verification.info("signature upload confirmed by read-back")
+            try settle(payload.subject, as: .confirmed, in: &txn)
             return .succeeded
         case .missing:
             let misses = payload.misses + 1
             guard misses < Self.missLimit else {
                 Log.verification.notice("uploaded signatures never appeared in /keys/query")
-                try flows.report(.signaturesFailed(.signatureNotVisible), to: payload.flow, in: &txn)
+                try settle(payload.subject, as: .notVisible, in: &txn)
                 return .failed(.gaveUp)
             }
-            return .next(.upload, UploadSignaturesPayload(flow: payload.flow, targets: payload.targets, stage: payload.stage, misses: misses))
+            return .next(.upload, payload.with(stage: payload.stage, misses: misses))
+        }
+    }
+
+    /// Tells the subject how its upload ended: the flow through the verification service; a held pin by its refusal
+    /// record, or by a fresh query of its user's keys once the signature is visible.
+    private func settle(_ subject: SignatureSubject, as end: SignatureEnd, in txn: inout WriteTransaction) throws(StoreFailure) {
+        switch (subject, end) {
+        case (.flow(let flow, _), .refused(let code)):
+            try flows.report(.signaturesFailed(.signatureRejected(code)), to: flow, in: &txn)
+        case (.flow(let flow, _), .notVisible):
+            try flows.report(.signaturesFailed(.signatureNotVisible), to: flow, in: &txn)
+        case (.flow(let flow, let targets), .confirmed):
+            try flows.report(.signaturesConfirmed(targets), to: flow, in: &txn)
+        case (.heldPin(let pin), .refused), (.heldPin(let pin), .notVisible):
+            try HeldVerifications.recordRefusal(pin, in: &txn)
+        case (.heldPin(let pin), .confirmed):
+            let tracker = DeviceTracker(creator: creator)
+            _ = try tracker.track([pin.user], in: &txn)
+            _ = try tracker.markDirty([pin.user], in: &txn)
         }
     }
 
@@ -206,6 +242,16 @@ package struct UploadSignaturesKind: IntentKind {
             }
         return signatures?.signers.contains { signerEntry in signerEntry.signatures[signer] != nil } ?? false
     }
+}
+
+/// How an upload ended, for its subject.
+private enum SignatureEnd {
+    /// The server refused it, with its error code when it gave one.
+    case refused(ErrorCode?)
+    /// Three read-backs did not show it.
+    case notVisible
+    /// The read-back showed it.
+    case confirmed
 }
 
 /// What a remote step of `e2ee.uploadSignatures` received.

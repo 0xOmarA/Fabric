@@ -13,14 +13,27 @@ nonisolated package struct DeviceSession: Sendable, Equatable {
     package let lastSeen: Date?
     /// Whether this is the device the app runs as.
     package let isCurrent: Bool
+    /// Whether it is an old session of this Mac offered for removal (EI 1.12 `retiredSessionsOffered`, ES 1.8.11).
+    package let origin: SessionOrigin
 
     /// A session of its parts.
-    package init(id: DeviceId, name: UserText?, lastSeen: Date?, isCurrent: Bool) {
+    package init(id: DeviceId, name: UserText?, lastSeen: Date?, isCurrent: Bool, origin: SessionOrigin = .listed) {
         self.id = id
         self.name = name
         self.lastSeen = lastSeen
         self.isCurrent = isCurrent
+        self.origin = origin
     }
+}
+
+/// Where a session in the list comes from.
+nonisolated package enum SessionOrigin: Sendable, Equatable {
+    /// The server lists it, and it is no old session of this Mac.
+    case listed
+    /// The device of one of the user's retired stores on this Mac, offered for removal once (Remove and Not Now) while
+    /// the offer waits for the user; `serverListsIt` says whether `GET /devices` still lists it (a revoked device usually
+    /// is gone already).
+    case oldSessionOfThisMac(serverListsIt: Bool)
 }
 
 /// The answer to a request for the sessions.
@@ -50,6 +63,9 @@ nonisolated package protocol DeviceManaging: Sendable {
     func rename(_ device: DeviceId, to name: String) async -> DeviceManagementOutcome
     /// Signs `devices` out, with the user's authentication.
     func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome
+    /// Records the user's answer to the offer of the old sessions of this Mac (`edge.deviceManagement`'s
+    /// `answerOldSessions`), so it is not repeated.
+    func answerOldSessions(_ answer: OldSessionsAnswer) async -> DeviceManagementOutcome
 }
 
 /// What the sessions pane shows of the list.

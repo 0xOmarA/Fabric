@@ -56,6 +56,12 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
         log.withLock { $0.append("signOut \(devices.map(\.rawValue).joined(separator: ","))") }
         return await signOutAnswer(responder)
     }
+
+    /// Answers the old-sessions offer.
+    func answerOldSessions(_ answer: OldSessionsAnswer) async -> DeviceManagementOutcome {
+        log.withLock { $0.append("answerOldSessions \(answer)") }
+        return .done
+    }
 }
 
 /// A log exporter that answers as scripted.

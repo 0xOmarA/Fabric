@@ -22,6 +22,7 @@ internal import Foundation
 /// | `dismiss` | `identifier` | the user removes a delivered notification |
 /// | `crashAt`, `disarm` | `rule`, `name` | arms or disarms crash points in this process |
 /// | `keychain` | `state` | locks, unlocks or holds (`awaitingUser`: reads wait) this host's view of the shared keychain |
+/// | `sessions`, `signOutSessions`, `answerOldSessions` | `account` (and `devices`, `password`, `answer`) | Settings › Accounts' sessions through the production `DeviceSessions` (owner) |
 /// | `signIn` | `homeserver`, `user`, `password` | the user's password sign-in through the production sign-in model (`SignInComposition`), answered with the created account |
 /// | `yield` | `account` | asks this host's owner of the account to yield, as a `yieldRequested` does |
 /// | `leases` | | the lease census: every watched lease, whether it ended and which owner components of it are alive |
@@ -92,6 +93,9 @@ struct HostController: Sendable {
         case "disarm": return try disarm(arguments)
         case "keychain": return try keychain(arguments)
         case "signIn": return try await signIn(arguments)
+        case "sessions": return try await sessions(arguments)
+        case "signOutSessions": return try await signOutSessions(arguments)
+        case "answerOldSessions": return try await answerOldSessions(arguments)
         case "yield": return try await yield(arguments)
         case "leases": return leases()
         case "footprint": return try footprint()

@@ -36,6 +36,10 @@ package enum BootstrapItem: Int64, PersistedCode, CaseIterable, Sendable {
     case agentRegistered = 6
     /// Notification permission decided (reported by PN).
     case notificationPermission = 7
+    /// Every verified pin of another user signed by the current user-signing key, or its refusal recorded (EI 1.12;
+    /// PLAN W12.5). Production's evaluation seeds it in a store from before it existed, and it is re-checked after it is
+    /// done.
+    case heldVerificationsSigned = 8
 }
 
 /// `device_bootstrap.state`: where one checklist item stands (EI 1.12).

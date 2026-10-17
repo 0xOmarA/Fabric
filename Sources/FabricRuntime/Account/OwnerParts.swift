@@ -74,6 +74,7 @@ struct OwnerParts: Sendable {
         } catch {
             throw .store(error)
         }
+        let retired = await Self.retiredStores(of: context, environment: environment)
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: environment.custodian.maintainer)
         let custody = GateCustody(gate: IdentityGateObserver(readers: readers, feed: feed), mirror: mirror, initial: await mirror.state)
@@ -83,11 +84,12 @@ struct OwnerParts: Sendable {
                 context: context,
                 lease: LeaseParts(
                     writer: writer, readers: readers, feed: feed, projections: composition.projections, registryOfProjections: composition.registry,
-                    custody: custody, registry: environment.registry, inputIdle: environment.attention.idleSource, time: environment.time))
+                    custody: custody, registry: environment.registry, inputIdle: environment.attention.idleSource, time: environment.time,
+                    salvage: RuntimeSalvageSources(retired: retired, environment: environment)))
         } catch {
             throw .composition(error)
         }
-        try await firstTransaction(context: context, environment: environment, writer: writer, assembly: assembly)
+        try await firstTransaction(context: context, environment: environment, writer: writer, assembly: assembly, retired: retired)
         try await crashLoop.ownershipStarted(context.key, readers: readers)
         let reconciler = PresentationReconciler(
             parts: ReconcilerParts(
@@ -136,12 +138,27 @@ struct OwnerParts: Sendable {
             processConditions: conditions, crashLoop: crashLoop)
     }
 
+    /// The user's retired accounts on this Mac, read from the registry before the first transaction (EI 1.11, 1.12): the
+    /// devices `retiredSessionsOffered` offers and the sources of `e2ee.salvageRetired`. A registry that cannot be read
+    /// now gives none; the next acquisition reads it again.
+    private static func retiredStores(of context: AccountContext, environment: RuntimeEnvironment) async -> RetiredStores {
+        do throws(RegistryFailure) {
+            return try await RetiredStores.of(
+                user: context.account.userId, on: context.account.homeserver, in: environment.registry, paths: environment.paths)
+        } catch {
+            Log.ownership.error("the retired accounts of the user could not be read: \(String(describing: error), privacy: .public)")
+            return RetiredStores(accounts: [])
+        }
+    }
+
     /// The owner's first fenced transaction after the schema steps (PN 1.3.2, EI 1.7, 1.12): the identity gate's
     /// acquisition step with the boot session converted for the store, then the device bootstrap checklist with the
-    /// drivers of the identity gate, the device keys and cross-signing (`CrossSigningReadinessLoop` evaluates the
-    /// cross-signing item again once the own keys are known).
+    /// drivers of the identity gate, the device keys, cross-signing, the old-sessions offer (its devices read from the
+    /// registry before the transaction) and the held verifications (`CrossSigningReadinessLoop` evaluates the
+    /// cross-signing item again once the own keys are known, and re-checks the held verifications after every trust
+    /// commit).
     private static func firstTransaction(
-        context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly
+        context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly, retired: RetiredStores
     ) async throws(AccountStartFailure) {
         let boot: BootSessionID
         do {
@@ -153,6 +170,8 @@ struct OwnerParts: Sendable {
         let drivers = BootstrapDrivers([
             IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys),
             CrossSigningDriver(own: context.own, operations: IdentityOperations(kinds: assembly.kinds), material: .generate()),
+            RetiredSessionsDriver(offering: retired.devices(except: context.own.device)),
+            HeldVerificationsDriver(own: context.own, creator: IntentCreator(kinds: assembly.kinds)),
         ])
         do {
             _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext(environment.time)) { txn throws(StoreFailure) in

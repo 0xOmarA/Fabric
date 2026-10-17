@@ -79,8 +79,13 @@ package final class AccountSettings {
         if let sessionsModel {
             return sessionsModel
         }
+        let offer = OldSessionsOffer(
+            own: device, registry: context.environment.registry, paths: context.environment.paths, homeserver: surface.account.homeserver,
+            readers: surface.readers)
         let model = SessionsModel(
-            manager: DeviceSessions(device: device, sender: context.environment.network.sender, operations: operations), stages: stages)
+            manager: DeviceSessions(
+                device: device, sender: context.environment.network.sender, operations: operations, offer: offer, commands: surface.commands),
+            stages: stages)
         sessionsModel = model
         model.load()
         discoverLinks()

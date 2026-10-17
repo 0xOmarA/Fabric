@@ -115,7 +115,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
             try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
             try kinds.register(CompleteSharesKind(context: services.encryptionContext, creator: creator))
-            try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: services.verification))
+            try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: services.verification, creator: creator))
             try kinds.register(ReadBackupVersionKind(device: own, sender: sender))
             try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: services.decryption))
             try kinds.register(
@@ -198,6 +198,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(ImportBundleJob(device: context.own, sender: context.sender, decryption: services.decryption))
             try jobs.register(ExportKeysJob(exports: context.exports))
             try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption))
+            try jobs.register(SalvageRetiredJob(own: context.own, sources: lease.salvage, decryption: services.decryption, creator: creator))
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
             try jobs.register(AnswerSecretRequestsJob(device: context.own, creator: creator))
             try jobs.register(E2EEPruneJob(own: context.user, clock: context.homeserverClock))
@@ -233,11 +234,13 @@ package struct LeaseParts: Sendable {
     package let inputIdle: any InputIdleSource
     /// The clocks.
     package let time: TimeSource
+    /// The user's retired stores on this Mac, read before the lease's first transaction (`e2ee.salvageRetired`).
+    package let salvage: any RetiredSalvageSources
 
     /// Parts from their values.
     package init(
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, projections: [any Projection], registryOfProjections: ProjectionRegistry,
-        custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource
+        custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource, salvage: any RetiredSalvageSources
     ) {
         self.writer = writer
         self.readers = readers
@@ -248,6 +251,7 @@ package struct LeaseParts: Sendable {
         self.registry = registry
         self.inputIdle = inputIdle
         self.time = time
+        self.salvage = salvage
     }
 }
 

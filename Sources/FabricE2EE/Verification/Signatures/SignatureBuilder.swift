@@ -32,6 +32,35 @@ enum SignatureBuilder {
         return .success(SignedUpload(body: .object(body), expected: expected))
     }
 
+    /// The signed upload of a verified pin held without a signature (EI 1.12): the pinned user's stored master key, which
+    /// must still be the pinned one and still verified, signed with the held user-signing key the pin names. A key that
+    /// changed, a pin no longer verified, or a user-signing key no longer held is not signed (the checklist starts a
+    /// new upload for the key that is current then).
+    static func buildHeld(_ pin: HeldPin, own: OwnDevice, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> Result<SignedUpload, SignatureBuildFailure>
+    {
+        guard case .interned(let nid) = try txn.lookup(pin.user), case .found(let stored) = try CrossSigningKeys.key(.master, of: nid, in: txn),
+            stored.validity == .valid, stored.publicKey == pin.masterKey.bytes, case .found(let held) = try IdentityPins.pin(of: nid, in: txn),
+            held.state == .verified, held.masterKey == pin.masterKey.bytes
+        else {
+            return .failure(.keyChanged)
+        }
+        guard case .found(let signing) = try PrivateKeyStore.key(.userSigning, in: txn), signing.publicKey == pin.signer.bytes else {
+            return .failure(.keyNotHeld)
+        }
+        switch try sign(stored.signedJSON, keyName: pin.masterKey.base64, owner: pin.user, signer: own.user, with: .userSigning, in: txn) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let piece):
+            let body = JSONObject(members: [
+                JSONObject.Member(key: JSONKey(piece.user.rawValue), value: .object(JSONObject(members: [JSONObject.Member(key: JSONKey(piece.keyName), value: piece.object)])))
+            ])
+            return .success(
+                SignedUpload(
+                    body: .object(body), expected: [ExpectedSignature(user: piece.user, keyName: piece.keyName, signer: piece.signer, target: .peerMaster)]))
+        }
+    }
+
     /// One signed object.
     private static func signed(
         _ target: SignatureTarget, flow: FlowIdentity, own: OwnDevice, in txn: borrowing WriteTransaction

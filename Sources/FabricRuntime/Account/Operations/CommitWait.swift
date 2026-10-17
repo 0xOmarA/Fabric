@@ -9,7 +9,7 @@ package import FabricStore
 /// ```swift
 /// let flow = await CommitWait.until(feed: surface.feed) { await newFlow() }
 /// ```
-nonisolated package enum CommitWait {
+package enum CommitWait {
     /// The first non-nil result of `read`, called now and after each commit of `feed`; nil when the calling task is
     /// cancelled or the feed ends first.
     package static func until<Value: Sendable>(feed: ChangeFeed, _ read: @Sendable () async -> Value?) async -> Value? {
