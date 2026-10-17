@@ -9,6 +9,10 @@ internal import os
 /// chunks through the same writer, so each chunk is a wakeup). The wait for a winner's backup key re-reads the
 /// synced `m.megolm_backup.v1` after every commit that changed account data, bounded on the continuous clock.
 ///
+/// Only a changed copy ends that wait early: sync commits other account data (`m.direct`, room tags, a re-upsert of
+/// the same document) all the time, and a pause each such commit cut short would spend the operation's reads in a few
+/// seconds instead of the 30 s `WinnerKeyWait` grants the winner.
+///
 /// The subscription is taken before the first read, so a commit between the read and the wait still wakes it.
 /// A read that fails (the store is being retired) ends the wait; the step it guards then runs, finds its
 /// condition unmet in its own transaction and waits again, so nothing proceeds on a failed read.
@@ -24,12 +28,21 @@ package struct BackupRowWaiter: BackupProgressWaiting {
     private let feed: ChangeFeed
     /// The clocks the bounded waits are measured on.
     private let time: TimeSource
+    /// Told what every re-read during a backup-key pause decided, before the pause acts on it. A pause that keeps
+    /// going changes nothing a caller can see, so this is how a test learns that a commit was weighed and did not end
+    /// it; the production composition passes nothing.
+    private let looks: @Sendable (SyncedBackupKeyLook) -> Void
 
-    /// A waiter over `readers`, woken by `feed`, with bounds measured on `time`'s continuous clock.
-    package init(readers: ReaderPool, feed: ChangeFeed, time: TimeSource) {
+    /// A waiter over `readers`, woken by `feed`, with bounds measured on `time`'s continuous clock; `looks` hears the
+    /// verdict of every re-read of `m.megolm_backup.v1` while a pause runs.
+    package init(
+        readers: ReaderPool, feed: ChangeFeed, time: TimeSource,
+        looks: @escaping @Sendable (SyncedBackupKeyLook) -> Void = { _ in }
+    ) {
         self.readers = readers
         self.feed = feed
         self.time = time
+        self.looks = looks
     }
 
     /// Returns once the full restore of `version` finished.
@@ -53,6 +66,7 @@ package struct BackupRowWaiter: BackupProgressWaiting {
     package func awaitSyncedBackupKeyChange(within bound: Duration) async {
         let subscription = feed.subscribe([.accountData])
         let readers = self.readers
+        let looks = self.looks
         let clock = time.continuous
         guard case .read(let start) = await Self.syncedBackupKey(in: readers) else {
             return
@@ -61,7 +75,9 @@ package struct BackupRowWaiter: BackupProgressWaiting {
             group.addTask {
                 for await _ in subscription.wakeups {
                     _ = subscription.drain()
-                    guard case .read(let now) = await Self.syncedBackupKey(in: readers), now == start else {
+                    let look = SyncedBackupKeyLook(await Self.syncedBackupKey(in: readers), since: start)
+                    looks(look)
+                    guard case .unchanged = look else {
                         return
                     }
                 }
@@ -102,6 +118,27 @@ package struct BackupRowWaiter: BackupProgressWaiting {
             guard await wakeups.next() != nil else {
                 return
             }
+        }
+    }
+}
+
+/// What one re-read of the synced `m.megolm_backup.v1` during a pause decided: only a changed copy or a failed read
+/// ends the pause before its bound, so commits that leave the document as it was do not spend the operation's reads.
+package enum SyncedBackupKeyLook: Sendable, Hashable {
+    /// The snapshot holds the copy the pause began with (another account-data type changed, or the same content was
+    /// stored again): the pause keeps going.
+    case unchanged
+    /// The snapshot holds another copy: the pause ends so the operation reads the server's document again.
+    case changed
+    /// The snapshot could not be read (the store is being retired): the pause ends.
+    case unreadable
+
+    /// The verdict on `read`, against the copy `start` held when the pause began.
+    fileprivate init(_ read: SyncedBackupKeyRead, since start: StoredDocument) {
+        switch read {
+        case .read(let now) where now == start: self = .unchanged
+        case .read: self = .changed
+        case .failed: self = .unreadable
         }
     }
 }
