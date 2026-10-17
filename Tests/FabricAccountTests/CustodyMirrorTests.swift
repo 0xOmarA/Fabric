@@ -184,7 +184,7 @@ struct CustodyMirrorTests {
     /// item's thread (a Keychain call is never cancelled); `finish()` returns only after that update landed, so
     /// the owner never closes its writer while its own write can still reach the item and the next owner never
     /// writes it at the same time (EI 1.7, backbone 3.3).
-    @Test func finishWaitsForAMirrorWriteThatOutlivedItsDeadline() async throws {
+    @Test(.timeLimit(.minutes(1))) func finishWaitsForAMirrorWriteThatOutlivedItsDeadline() async throws {
         // Arrange
         let clock = ManualClock()
         let fixture = try await CustodyFixture.make(time: clock.timeSource)
@@ -230,7 +230,7 @@ struct CustodyMirrorTests {
     /// its deadline passes is withdrawn by `finish()`: the lease ends without waiting for the dialog, and once
     /// the dialog is answered the withdrawn write never reads or updates the item, so nothing of this owner
     /// reaches the item after its writer closed.
-    @Test func finishWithdrawsAMirrorWriteQueuedBehindABlockedRead() async throws {
+    @Test(.timeLimit(.minutes(1))) func finishWithdrawsAMirrorWriteQueuedBehindABlockedRead() async throws {
         // Arrange
         let clock = ManualClock()
         let fixture = try await CustodyFixture.make(time: clock.timeSource)

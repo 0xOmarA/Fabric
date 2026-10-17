@@ -147,10 +147,12 @@ final class Gate: Sendable {
 
     /// Returns once the gate is open, or when the waiting task is cancelled first (a cancelled request).
     func wait() async -> GateExit {
-        let ticket = state.withLock { state -> Int in
+        let arrival = state.withLock { state -> GateArrival in
             state.arrivals += 1
-            return state.arrivals
+            return GateArrival(ticket: state.arrivals, reached: state.arrivalWaiters.takeReached(state.arrivals))
         }
+        arrival.reached.forEach { $0.resume() }
+        let ticket = arrival.ticket
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<GateExit, Never>) in
                 let exit = state.withLock { state -> GateExit? in
@@ -177,12 +179,31 @@ final class Gate: Sendable {
         }
     }
 
-    /// Returns once `count` callers reached the gate, giving up after a bounded number of turns.
+    /// Returns once `count` callers reached the gate (or the waiting task is cancelled). The caller parks until the
+    /// arrival that makes `count` resumes it, however long a busy machine takes, so a test never reads the
+    /// arrivals before the code under test got to the gate; code that never arrives runs the test into its time
+    /// limit instead of passing on a stale count.
     func waitForArrivals(_ count: Int) async {
-        for _ in 0..<100_000 where arrivals < count {
-            await Task.yield()
+        let ticket = state.withLock { $0.arrivalWaiters.nextTicket() }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let now = state.withLock { state in
+                    state.arrivalWaiters.park(continuation, ticket: ticket, target: count, current: state.arrivals)
+                }
+                now?.resume()
+            }
+        } onCancel: {
+            state.withLock { $0.arrivalWaiters.cancel(ticket) }?.resume()
         }
     }
+}
+
+/// What one arrival at a gate took from its state.
+private struct GateArrival {
+    /// The arrival's number, which also tickets its wait.
+    let ticket: Int
+    /// The `waitForArrivals` callers this arrival satisfied, resumed after the lock is released.
+    let reached: [CheckedContinuation<Void, Never>]
 }
 
 /// The state of a gate.
@@ -195,6 +216,8 @@ private struct GateState {
     var waiters: [Int: CheckedContinuation<GateExit, Never>] = [:]
     /// Arrivals cancelled before they parked.
     var cancelled: Set<Int> = []
+    /// `waitForArrivals` callers parked until enough callers arrive.
+    var arrivalWaiters = CountWaiters()
 }
 
 /// How a wait at a gate ended.
