@@ -9,8 +9,9 @@ import Testing
 
 /// The sync batch hands in-room verification events to EI's flows (EI 1.24, CR-W7-4; DC 6.4 step 5g): an in-room
 /// request addressed to the user becomes a responder flow under the request's event ID, and a later
-/// `m.key.verification.*` event of the peer reaches that flow; several in one batch reach EI in timeline order, and a
-/// bootstrap chunk's history reaches it not at all. The scripted server stands in for tuwunel; the
+/// `m.key.verification.*` event of the peer reaches that flow; several in one batch reach EI in timeline order, a
+/// re-delivered copy of an event already in main reaches it not again, and a bootstrap chunk's history reaches it
+/// not at all. The scripted server stands in for tuwunel; the
 /// encrypted path, with a nio peer, is `InRoomVerificationTests` in the integration suite.
 @Suite(.scratchDirectory)
 struct InRoomVerificationIngestTests {
@@ -106,6 +107,71 @@ struct InRoomVerificationIngestTests {
         #expect(flow?.phase == .done(.cancelled(by: .peer, code: .user)))
     }
 
+    /// Bob's in-room ready for a request of this device that is not recorded yet waits in an initiator placeholder.
+    /// The next live response re-delivers that ready beside a new message, which this merge places in main: the
+    /// ready is already in main, so it is not handed to EI again and the placeholder still holds it once. EI keeps
+    /// no digest for a placeholder's buffered message, so a second hand-over would buffer it twice.
+    @Test func readyRedeliveredBesideANewEventIsNotHandedToEIAgain() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        let own = try Self.own(local)
+        _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
+            do {
+                try OlmAccountStore.create(try DeviceIdentity.generate(for: own), in: &txn)
+            } catch {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "test account generation failed"))
+            }
+        }
+        let me = LocalEngine.me.rawValue
+        let ready = Self.ready("$ready", of: "$ownRequest")
+        let first = SyntheticSync.room(
+            Self.room, state: SyntheticSync.baseState(room: Self.room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: me)],
+            timeline: [ready])
+        let later = SyntheticSync.message("$later", sender: Self.bob, body: "later", ts: Self.requestTime + 900)
+        local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [first])))
+        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: [ready, later])])))
+        let id = FlowID(event: try EventId("$ownRequest"))
+
+        // Act
+        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        let held = try await local.read { snapshot throws(StoreFailure) in try Self.buffered(id, own: own, in: snapshot) }
+        let laterPlaced = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MainPlacement.ofEvent, "$later").first ?? 0 }
+
+        // Assert
+        #expect(laterPlaced == 1)
+        #expect(held.map(\.body.type) == [.ready])
+    }
+
+    /// A live response that lists bob's ready twice is read with one copy of it (the batch is de-duplicated by event
+    /// ID before the merge), so EI takes it once: the placeholder that waits for this device's own request holds it
+    /// once, not once per copy.
+    @Test func readyListedTwiceInOneResponseIsHandedToEIOnce() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        let own = try Self.own(local)
+        _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
+            do {
+                try OlmAccountStore.create(try DeviceIdentity.generate(for: own), in: &txn)
+            } catch {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "test account generation failed"))
+            }
+        }
+        let me = LocalEngine.me.rawValue
+        let ready = Self.ready("$ready", of: "$ownRequest")
+        let joined = SyntheticSync.room(
+            Self.room, state: SyntheticSync.baseState(room: Self.room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: me)],
+            timeline: [ready, ready])
+        local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [joined])))
+        let id = FlowID(event: try EventId("$ownRequest"))
+
+        // Act
+        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        let held = try await local.read { snapshot throws(StoreFailure) in try Self.buffered(id, own: own, in: snapshot) }
+
+        // Assert
+        #expect(held.map(\.body.type) == [.ready])
+    }
+
     /// A bootstrap chunk whose timeline overlaps the main sequence places bob's request in main, but only the live
     /// stream hands events to EI: the chunk's history creates no flow.
     @Test func bootstrapChunkRequestPlacedInMainCreatesNoFlow() async throws {
@@ -139,6 +205,22 @@ struct InRoomVerificationIngestTests {
     /// Bob's in-room cancel of the request `request`, half a second after it.
     private static func cancel(_ id: String, of request: String) -> String {
         #"{"event_id":"\#(id)","type":"m.key.verification.cancel","sender":"\#(bob)","origin_server_ts":\#(requestTime + 500),"content":{"code":"m.user","reason":"cancelled","m.relates_to":{"rel_type":"m.reference","event_id":"\#(request)"}}}"#
+    }
+
+    /// Bob's in-room ready for the request `request`, half a second after the request time.
+    private static func ready(_ id: String, of request: String) -> String {
+        #"{"event_id":"\#(id)","type":"m.key.verification.ready","sender":"\#(bob)","origin_server_ts":\#(requestTime + 500),"content":{"from_device":"BOBDEVICE","methods":["m.sas.v1"],"m.relates_to":{"rel_type":"m.reference","event_id":"\#(request)"}}}"#
+    }
+
+    /// The peer messages the placeholder flow `id` holds for this device's own request, or none when it is absent
+    /// or no longer waits for that request.
+    private static func buffered(_ id: FlowID, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [PeerMessage] {
+        guard case .found(let flow) = try VerificationFlowStore.flow(id, own: own, in: snapshot), case .requested(let request) = flow.state.phase,
+            case .awaitingOwnRequest = request.origin
+        else {
+            return []
+        }
+        return request.buffered
     }
 
     /// The engine's own device.
