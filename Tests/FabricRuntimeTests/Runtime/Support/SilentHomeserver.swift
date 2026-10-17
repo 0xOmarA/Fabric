@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricJSON
 import FabricNet
 import FabricRuntime
 import FabricSync
@@ -9,6 +10,10 @@ import Synchronization
 /// A homeserver that never sends a byte: every request waits until its task is cancelled or the yield's
 /// `cancelByteLessSync` cancels it, as a black-holed long poll does. It also stands in for the coordinator's network
 /// control and byte counts, recording what the runtime asked of them.
+///
+/// A server made with `facts: .answering` makes one exception, so the owner's server facts refresh (ES 1.2.5) can
+/// finish: it answers `/versions` from its script and counts those requests, and refuses the other three facts reads
+/// at once as unreachable, which keeps what was known of them.
 final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource, NetworkControl {
     /// The waiting requests and the record.
     private let state = Mutex(SilentState())
@@ -16,9 +21,31 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
     private let arrived = WakeSignal()
     /// Woken when a request stops waiting.
     private let left = WakeSignal()
+    /// Woken by every `/versions` request.
+    private let versionsAsked = WakeSignal()
+    /// What the server answers to the server facts reads.
+    private let facts: SilentFacts
 
-    /// A server with nothing waiting.
-    init() {}
+    /// A server with nothing waiting, answering the server facts reads as `facts` says.
+    init(facts: SilentFacts = .silent) {
+        self.facts = facts
+    }
+
+    /// The `/versions` requests answered so far.
+    var versionRequests: Int {
+        state.withLock { $0.versionRequests }
+    }
+
+    /// Returns once at least `count` `/versions` requests were answered, or the calling task is cancelled.
+    func waitForVersionRequests(_ count: Int) async {
+        while !Task.isCancelled {
+            let generation = versionsAsked.generation
+            if versionRequests >= count {
+                return
+            }
+            await versionsAsked.wait(since: generation)
+        }
+    }
 
     /// The number of requests waiting now.
     var waiting: Int {
@@ -58,14 +85,37 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
         }
     }
 
-    /// Waits for cancellation.
+    /// Answers a server facts read when the server is scripted to; waits for cancellation otherwise.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await silence(scope)
+        guard case .answering(let first, let later) = facts, Self.isServerFact(endpoint) else {
+            return try await silence(scope)
+        }
+        guard endpoint is GetVersions else {
+            throw .connectivity(.noPath)
+        }
+        let versions = state.withLock { state -> [String] in
+            state.versionRequests += 1
+            return state.versionRequests == 1 ? first : later
+        }
+        versionsAsked.notify()
+        let body = Array(#"{"versions":[\#(versions.map { "\"\($0)\"" }.joined(separator: ","))]}"#.utf8)
+        do throws(ResponseDecodingError) {
+            let value = try E.decode(HTTPResponse(status: 200, body: .memory(body)))
+            return Received(
+                value: value, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+        } catch {
+            throw .protocolViolation(error)
+        }
     }
 
-    /// Waits for cancellation.
+    /// The same as `send`.
     func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        try await silence(scope)
+        try await send(endpoint, scope: scope, options: options.base)
+    }
+
+    /// Whether `endpoint` is one of the four reads of the server facts refresh.
+    private static func isServerFact<E: Endpoint>(_ endpoint: E) -> Bool {
+        endpoint is GetVersions || endpoint is GetCapabilities || endpoint is GetConfigAuthed || endpoint is GetAuthMetadata
     }
 
     /// Waits for cancellation.
@@ -138,6 +188,15 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
     }
 }
 
+/// What a `SilentHomeserver` answers to the four server facts reads.
+enum SilentFacts: Sendable {
+    /// Nothing: they wait for cancellation like every other request.
+    case silent
+    /// `/versions` lists `first` for the first request and `later` for every one after; the other three reads are
+    /// refused at once as unreachable.
+    case answering(first: [String], later: [String])
+}
+
 /// One waiting request.
 private struct SilentRequest {
     /// Whose request.
@@ -156,6 +215,8 @@ private struct SilentState {
     var started = 0
     /// Requests the yields cancelled.
     var cancelledByYield = 0
+    /// `/versions` requests answered.
+    var versionRequests = 0
 
     /// A fresh ticket for a starting request.
     mutating func issue() -> Int {
