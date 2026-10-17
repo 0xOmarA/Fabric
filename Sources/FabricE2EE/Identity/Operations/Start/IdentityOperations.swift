@@ -130,6 +130,13 @@ package struct IdentityOperations: Sendable {
         }
     }
 
+    /// The silent bootstrap that already published this store's identity, if one did (EI 1.12, 1.28).
+    package static func succeededBootstrap<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+        -> BootstrapHistory
+    {
+        try IdentityJournal.succeededBootstrap(in: source)
+    }
+
     /// The consent `operation` asks for once it ended `consentRequired`: the server's key count the user must accept
     /// to lose before `resetBackup(.acceptedLoss(keysAtRisk:))` replaces the backup (EI 1.27, C73).
     package static func consentRequest<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)

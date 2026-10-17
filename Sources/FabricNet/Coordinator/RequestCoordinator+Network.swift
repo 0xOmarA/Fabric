@@ -53,6 +53,14 @@ extension RequestCoordinator {
         }.count
     }
 
+    /// Whether a request carrying `trace` is in flight and has received its first response byte: its head, or body
+    /// bytes. This is the byte rule `cancelRequestsWithoutResponseBytes` applies, so the sync engine's own yield
+    /// decision agrees with it instead of waiting for a published body-byte count (backbone 3.3: a response whose head
+    /// arrived has its server compute paid and is finished, not cancelled).
+    package func hasResponseBytes(trace: TraceID) -> Bool {
+        inFlight.all.contains { exchange in exchange.facts.trace.id == trace && exchange.activity.firstByteAt != nil }
+    }
+
     /// This process became the owner of an account: retry attempt counts reset, at most once per 60 s
     /// (backbone 4.6), like on a network epoch.
     package func ownershipAcquired() {

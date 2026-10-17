@@ -93,6 +93,9 @@ extension SyncEngineParts {
 package protocol ResponseByteSource: Sendable {
     /// The running totals of response bytes received by requests carrying `trace`, newest only.
     func receivedBytes(of trace: TraceID) -> AsyncStream<Int>
+    /// Whether the request carrying `trace` has received a response byte now (its head or body bytes), asked when a
+    /// yield arrives: the published totals are rate-limited body counts that a yield can outrun.
+    func hasResponseBytes(of trace: TraceID) async -> Bool
 }
 
 /// A byte source that never reports bytes: a request then counts as byte-less until it completes.
@@ -103,6 +106,11 @@ package struct NoResponseBytes: ResponseByteSource {
     /// A stream that finishes at once.
     package func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
         AsyncStream { $0.finish() }
+    }
+
+    /// Never.
+    package func hasResponseBytes(of trace: TraceID) async -> Bool {
+        false
     }
 }
 

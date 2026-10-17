@@ -108,6 +108,11 @@ struct CoordinatorBytes: ResponseByteSource {
     /// The coordinator.
     let coordinator: RequestCoordinator
 
+    /// Whether the coordinator's request carrying `trace` has received its head or body bytes.
+    func hasResponseBytes(of trace: TraceID) async -> Bool {
+        await coordinator.hasResponseBytes(trace: trace)
+    }
+
     /// The totals of `trace`.
     func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
         let board = coordinator.progress.receivedBytes(of: trace)

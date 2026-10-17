@@ -67,6 +67,11 @@ package struct CoordinatorNetwork: NetworkControl, ResponseByteSource {
         await coordinator.ownershipAcquired()
     }
 
+    /// Whether the coordinator's request carrying `trace` has received its head or body bytes.
+    package func hasResponseBytes(of trace: TraceID) async -> Bool {
+        await coordinator.hasResponseBytes(trace: trace)
+    }
+
     /// The running totals of the request carrying `trace`, from the coordinator's progress board.
     package func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
         let source = ByteTotals(stream: coordinator.progress.receivedBytes(of: trace))

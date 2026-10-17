@@ -16,6 +16,7 @@ import FabricTestHarness
 import FabricTestScratch
 import FabricWork
 import Foundation
+import Synchronization
 
 /// tuwunel behind the fault proxy, the real coordinator, and one app process's runtime environment over a scratch
 /// data root (backbone 3.3, 6.4; PN 1.3.2, 1.10.2): the starting point of the runtime's integration tests. Accounts
@@ -48,6 +49,8 @@ final class RuntimeScenario: Sendable {
     let awake: TestTimeSource?
     /// The runtime's environment.
     let environment: RuntimeEnvironment
+    /// The traces of the `/sync` requests the runtime's engines issued, as their byte subscriptions name them.
+    let syncTraces: SyncTraceLog
 
     /// Runs `body` against a fresh server, proxy and environment on `time`, and tears everything down; the body is
     /// one scenario, so the store of every account it signs in is audited when it ends (BB-A9, `ScenarioAudit`). The
@@ -217,8 +220,13 @@ final class RuntimeScenario: Sendable {
                 time: .system, receipts: clocks, spill: .memoryOnly))
         let presenter = RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 1]), label: "app")
         let board = HealthBoard()
+        let syncTraces = SyncTraceLog()
         let environment = RuntimeEnvironment(
-            role: .app, paths: paths, network: RuntimeNetwork(coordinator: coordinator), registry: registry, credentials: credentials,
+            role: .app, paths: paths,
+            network: RuntimeNetwork(
+                sender: coordinator, transfers: coordinator, bytes: TracedSyncBytes(base: CoordinatorNetwork(coordinator: coordinator), log: syncTraces),
+                control: CoordinatorNetwork(coordinator: coordinator)),
+            registry: registry, credentials: credentials,
             custodian: custodian, host: LogoutHost(), bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(),
             presenter: presenter,
             authorization: AuthorizationMonitor(presenter: presenter, role: .interface, presence: ScenarioInput(), time: clocks, sink: board),
@@ -230,15 +238,16 @@ final class RuntimeScenario: Sendable {
         return RuntimeScenario(
             instance: instance, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
             namespace: namespace, custodian: custodian, registry: registry, logouts: try await PendingServerLogouts.open(paths, profile: .host),
-            awake: awake, environment: environment)
+            awake: awake, environment: environment, syncTraces: syncTraces)
     }
 
     /// A scenario of its parts.
     private init(
         instance: TuwunelInstance, proxy: FaultProxy, coordinator: RequestCoordinator, homeserver: HomeserverURL, paths: FabricPaths,
         keychain: MemoryKeychain, namespace: KeychainNamespace, custodian: KeyCustodian, registry: AccountRegistry, logouts: PendingServerLogouts,
-        awake: TestTimeSource?, environment: RuntimeEnvironment
+        awake: TestTimeSource?, environment: RuntimeEnvironment, syncTraces: SyncTraceLog
     ) {
+        self.syncTraces = syncTraces
         self.instance = instance
         self.proxy = proxy
         self.coordinator = coordinator
@@ -284,4 +293,43 @@ enum RuntimeScenarioError: Error {
     case custody
     /// A registry transition was refused.
     case registry
+}
+
+/// The traces of the `/sync` requests a scenario's engines issued, in order: the engine subscribes to a request's
+/// byte counts with its trace before it sends it, so the newest trace is the request in flight.
+final class SyncTraceLog: Sendable {
+    /// The traces so far.
+    private let traces = Mutex<[TraceID]>([])
+
+    /// None yet.
+    init() {}
+
+    /// Records `trace`.
+    func record(_ trace: TraceID) {
+        traces.withLock { $0.append(trace) }
+    }
+
+    /// The newest trace, absent before the first request.
+    var newest: TraceID? {
+        traces.withLock { $0.last }
+    }
+}
+
+/// The coordinator's byte source, recording the trace of every request the engines follow.
+struct TracedSyncBytes: ResponseByteSource {
+    /// The coordinator's source.
+    let base: CoordinatorNetwork
+    /// Where traces go.
+    let log: SyncTraceLog
+
+    /// Records `trace` and follows it on the coordinator.
+    func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
+        log.record(trace)
+        return base.receivedBytes(of: trace)
+    }
+
+    /// The coordinator's answer.
+    func hasResponseBytes(of trace: TraceID) async -> Bool {
+        await base.hasResponseBytes(of: trace)
+    }
 }

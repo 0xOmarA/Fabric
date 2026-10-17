@@ -10,7 +10,10 @@ internal import os
 /// Issuing a request and applying its response (DC 6.3 steps 3 to 7).
 extension SyncEngine {
     /// Issues `plan` on the sync lane, forwarding received bytes as liveness, and honours a stop meanwhile: a yield
-    /// cancels the request only while it has received no byte; every other stop cancels it at once.
+    /// cancels the request only while it has received no byte; every other stop cancels it at once. Whether a byte
+    /// arrived is asked of the byte source when the yield arrives (the head counts, as for the coordinator's own
+    /// cancellation of byte-less requests), since the published totals count body bytes only and reach the watch
+    /// through a task of their own, which a yield can outrun.
     func issue(_ plan: RequestPlan) async -> IssueOutcome {
         let trace = TraceID.random()
         let started = clock.elapsed()
@@ -51,7 +54,14 @@ extension SyncEngine {
                 case .bytesEnded:
                     continue
                 case .stopRequested:
-                    if case .stopping(let reason) = stop.current, !(reason.finishesFlowingResponse && watch.hasBytes) {
+                    guard case .stopping(let reason) = stop.current else {
+                        continue
+                    }
+                    guard reason.finishesFlowingResponse else {
+                        group.cancelAll()
+                        continue
+                    }
+                    if !watch.hasBytes, !(await bytes.hasResponseBytes(of: trace)) {
                         group.cancelAll()
                     }
                 }

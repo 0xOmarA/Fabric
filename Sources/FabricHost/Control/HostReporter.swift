@@ -12,50 +12,32 @@ internal import FabricStore
 /// ← {"event": "health", "data": {"account": "…", "health": "degraded(syncStalled)", "at": 9120}}
 /// ```
 struct HostReporter: Sendable {
-    /// The coordinator's ownership changes, subscribed when the reporter was made.
-    private let ownership: AsyncStream<OwnershipChange>
-    /// The health board whose health is reported.
-    private let board: HealthBoard
+    /// The coordinator's and the board's changes, followed from before the host starts the runtime.
+    private let reports: AccountReports
     /// Where events go.
     private let output: HostOutput
 
-    /// A reporter of `coordinator`'s and `board`'s changes. The ownership subscription is taken here, before the host
-    /// starts the runtime, because a subscription receives only what is published after it, and the coordinator
-    /// publishes each state once.
-    init(coordinator: OwnershipCoordinator, board: HealthBoard, output: HostOutput) {
-        ownership = coordinator.stateChanges()
-        self.board = board
+    /// A reporter of `coordinator`'s and `board`'s changes. Both are followed here (`AccountReports.open`), before the
+    /// host starts the runtime, because each ownership state and each health change is published once: the runtime
+    /// may report first (an app shows a retired account's `storeIntegrity` as soon as it reads the account set, C13),
+    /// and a problem the board shows when the reporter opens is reported as well.
+    static func open(coordinator: OwnershipCoordinator, board: HealthBoard, output: HostOutput) async -> HostReporter {
+        HostReporter(reports: await AccountReports.open(coordinator: coordinator, board: board), output: output)
+    }
+
+    /// A reporter of opened reports.
+    private init(reports: AccountReports, output: HostOutput) {
+        self.reports = reports
         self.output = output
     }
 
-    /// Reports until the calling task is cancelled. Health starts with what the board shows when this task starts
-    /// (`HealthBoard.follow()`): the runtime runs beside this task and may report first (an app shows a retired
-    /// account's `storeIntegrity` as soon as it reads the account set, C13), and a change the board published
-    /// before a subscription existed is never published again.
+    /// Reports until the calling task is cancelled.
     func run() async {
-        let ownership = ownership
-        let following = await board.follow()
-        let output = output
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                for await change in ownership {
-                    output.event("ownership", Self.describe(account: change.account, state: change.state))
-                }
-            }
-            group.addTask {
-                for snapshot in following.current {
-                    Self.reportHealth(snapshot, to: output)
-                }
-                for await snapshot in following.changes {
-                    Self.reportHealth(snapshot, to: output)
-                }
-            }
-            await group.waitForAll()
-        }
+        await reports.run(into: HostEventSink(output: output))
     }
 
     /// Writes one account's health as a `health` event.
-    private static func reportHealth(_ snapshot: HealthSnapshot, to output: HostOutput) {
+    fileprivate static func reportHealth(_ snapshot: HealthSnapshot, to output: HostOutput) {
         output.event(
             "health",
             JSONObject(members: [
@@ -89,5 +71,21 @@ struct HostReporter: Sendable {
         case .owning: "owning"
         case .yielding: "yielding"
         }
+    }
+}
+
+/// The host's events of what `AccountReports` follows.
+private struct HostEventSink: AccountReportSink {
+    /// Where events go.
+    let output: HostOutput
+
+    /// An `ownership` event.
+    func ownershipChanged(_ change: OwnershipChange) async {
+        output.event("ownership", HostReporter.describe(account: change.account, state: change.state))
+    }
+
+    /// A `health` event.
+    func healthChanged(_ snapshot: HealthSnapshot) async {
+        HostReporter.reportHealth(snapshot, to: output)
     }
 }

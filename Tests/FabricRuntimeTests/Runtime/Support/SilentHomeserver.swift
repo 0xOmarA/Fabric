@@ -83,6 +83,11 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
         AsyncStream { _ in }
     }
 
+    /// A request it holds never received a byte.
+    func hasResponseBytes(of trace: TraceID) async -> Bool {
+        false
+    }
+
     /// Nothing to follow.
     func follow(_ observations: AsyncStream<NetworkObservation>) async {
         for await _ in observations {}

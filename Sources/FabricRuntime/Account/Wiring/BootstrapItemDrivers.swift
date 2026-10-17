@@ -70,7 +70,9 @@ package struct DeviceKeysDriver: BootstrapItemDriver {
 /// is published. While an identity exists that has not verified this device, the verification prompt is the user's
 /// to answer (`awaitingUser`); a deferral is recorded as `declined` by the prompt. Before the own keys were ever
 /// queried nothing can be decided, and nothing is started: `CrossSigningReadinessLoop` evaluates the item again
-/// once the own keys arrive.
+/// once the own keys arrive. Once a bootstrap of this store succeeded, a reading of "no master key" is an own query
+/// older than its publication, so the driver names that bootstrap instead of starting a second one over the identity
+/// it published; the next own query reads the identity back and marks the item done.
 package struct CrossSigningDriver: BootstrapItemDriver {
     /// This device.
     private let own: OwnDevice
@@ -98,10 +100,15 @@ package struct CrossSigningDriver: BootstrapItemDriver {
         }
     }
 
-    /// The bootstrap when no identity is published; otherwise nothing runs until the user (or the own keys) moves.
+    /// The bootstrap when no identity is published and none succeeded here; otherwise nothing runs until the user (or
+    /// the own keys) moves.
     package func start(in txn: inout WriteTransaction) throws(StoreFailure) -> BootstrapStart {
         guard case .noIdentity = try OwnCrossSigning.standing(of: own, in: txn) else {
             return .awaitingUser
+        }
+        if case .succeeded(let published) = try IdentityOperations.succeededBootstrap(in: txn) {
+            Log.identity.notice("the own keys read no master key after this store's bootstrap succeeded; waiting for the next own query")
+            return .intent(published)
         }
         switch material {
         case .prepared(let prepared):
