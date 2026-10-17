@@ -12,7 +12,7 @@ import Testing
 struct TokenRefresherTests {
     /// Five rejections of one generation arriving while the refresh is on the wire join it: one request, one
     /// commit of generation 1 with both new tokens, the new schedule and `refresh_state` idle.
-    @Test func concurrentRejectionsOfOneGenerationSendOneRefresh() async throws {
+    @Test(.timeLimit(.minutes(1))) func concurrentRejectionsOfOneGenerationSendOneRefresh() async throws {
         // Arrange
         let fixture = try await RefresherFixture.make()
         let gate = Gate()
@@ -233,7 +233,7 @@ struct TokenRefresherTests {
 
     /// A yield waits at most its limit for a refresh on the wire, then abandons it: the in-flight mark stays for
     /// the next owner and every later call answers that ownership was lost.
-    @Test func yieldAbandonsARefreshThatOutlastsTheLimit() async throws {
+    @Test(.timeLimit(.minutes(1))) func yieldAbandonsARefreshThatOutlastsTheLimit() async throws {
         // Arrange
         let fixture = try await RefresherFixture.make()
         let gate = Gate()
