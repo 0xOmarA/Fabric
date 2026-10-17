@@ -61,7 +61,7 @@ package struct QuarantineResidue: Sendable {
     package func apply(in txn: inout WriteTransaction) throws(StoreFailure) {
         try ReceiptIngest(account: account).apply(receipts.map(\.entry), room: room, in: &txn)
         for data in accountData {
-            try ResidueAccountData.write(data.event, raw: data.raw, room: room, account: account, in: &txn)
+            try RoomAccountDataIngest.store(data.event, room: room, account: account, in: &txn)
         }
         if let stripped {
             try stripped.apply(room: room, account: account, batch: batch, in: &txn)
@@ -97,7 +97,7 @@ package struct QuarantineResidue: Sendable {
                 guard let event = try? AccountDataEvent(json: root) else {
                     continue
                 }
-                try ResidueAccountData.write(event, raw: item.raw, room: room, account: account, in: &txn)
+                try RoomAccountDataIngest.store(event, room: room, account: account, in: &txn)
             case .stripped:
                 guard let stripped = try? ResidueStripped(json: root) else {
                     continue
@@ -168,23 +168,6 @@ struct ResidueAccountData: Sendable {
     /// The event keyed by type.
     var item: ResidueItem {
         ResidueItem(key: QuarantineItemKey("accountData:\(event.type.rawValue)"), raw: raw)
-    }
-
-    /// Writes one room account-data event: `m.fully_read` moves the marker (DC 11.1), every other type is
-    /// stored as the room's document of that type.
-    static func write(_ event: AccountDataEvent, raw: [UInt8], room: RoomId, account: UserId, in txn: inout WriteTransaction)
-        throws(StoreFailure)
-    {
-        if event.type.rawValue == "m.fully_read" {
-            guard let target = try? event.content.view.decode(EventId.self, at: "event_id") else {
-                return
-            }
-            try ReceiptIngest(account: account).applyFullyRead(target, room: room, in: &txn)
-            return
-        }
-        try txn.execute(
-            AccountDataUpsert.roomDocument, Parameters(try txn.intern(room).value, event.type.rawValue, event.content.raw.bytes),
-            effect: .changes([.accountData: [.room(room)]]))
     }
 }
 

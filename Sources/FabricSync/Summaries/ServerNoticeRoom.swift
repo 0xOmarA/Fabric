@@ -8,8 +8,10 @@ package import FabricStore
 ///
 /// It is DC's one answer to that question, read from the room's `m.tag` account data (primary data, so a
 /// projection reads it in the transaction that wrote the tag): the unread counts leave an ignored notice
-/// uncounted, PN's ledger records it as `suppressed(.serverNoticeOutsideNoticeRoom)` and the timeline hides it,
-/// so a notice any member of another room sends is never counted, notified or styled as the homeserver's.
+/// uncounted, PN's ledger records it as `suppressed(.serverNoticeOutsideNoticeRoom)`, the timeline and the thread
+/// surfaces hide it, and the room-list preview never takes it as the room's latest event (DC 10.3), so a notice any
+/// member of another room sends is never counted, notified, previewed or styled as the homeserver's. The search
+/// index does not apply it (DC 14.2).
 ///
 /// ```swift
 /// if try ServerNoticeRoom.of(room, in: txn).ignores(type: event.type, content: content) { return .notCounted }
@@ -53,7 +55,7 @@ package enum ServerNoticeRoom: Sendable, Equatable {
     }
 
     /// Whether the running transaction wrote `room`'s `m.tag`, so what the room ignores may have changed and
-    /// anything computed from it (the room's counts) has to be computed again.
+    /// anything computed from it (the room's counts, its latest-event pointer) has to be computed again.
     static func tagWritten(room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
         try !txn.query(TagWrittenQuery.inPendingCommit, room).isEmpty
     }

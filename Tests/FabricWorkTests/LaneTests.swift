@@ -159,4 +159,70 @@ import Testing
         #expect(otherInsertion == .inserted(other.id))
         #expect(try await harness.owner.header(other.id).lane?.position == 1)
     }
+
+    /// A row behind the parked head of its serial lane reads `queued` (the engine never starts it), while the head and
+    /// the head of another lane read `head` (EI 1.34 "Account departure" tells a queued operation that was never sent
+    /// from one that may have been).
+    @Test func rowBehindAParkedHeadReadsQueuedAndHeadsReadHead() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let server = FakeServer()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server)
+        let head = newIntent(PolicyKind.self, RoomPayload(room: try TestRooms.r()))
+        let behind = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "behind", txnId: .generate()))
+        let other = newIntent(PolicyKind.self, RoomPayload(room: try TestRooms.s()))
+        for new in [try await harness.insert(head), try await harness.insert(behind), try await harness.insert(other)] {
+            #expect(new.isInserted)
+        }
+        let running = harness.startEngine()
+        try await eventually("both heads park") {
+            let heads = [try await harness.owner.header(head.id).state, try await harness.owner.header(other.id).state]
+            return heads == [.parked, .parked]
+        }
+        await running.stop()
+
+        // Act
+        let places = [try await harness.owner.lanePlace(head.id), try await harness.owner.lanePlace(behind.id)]
+        let otherLane = try await harness.owner.lanePlace(other.id)
+
+        // Assert
+        #expect(places == [.head, .queued])
+        #expect(otherLane == .head)
+    }
+
+    /// Once the row ahead is cancelled, the row behind it heads its lane: the place is read from the live rows, not
+    /// from the position alone.
+    @Test func rowBehindACancelledHeadReadsHead() async throws {
+        // Arrange
+        let fixture = try WorkFixture.fresh()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: FakeServer())
+        let head = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "head", txnId: .generate()))
+        let behind = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "behind", txnId: .generate()))
+        _ = try await harness.insert(head)
+        _ = try await harness.insert(behind)
+        let before = try await harness.owner.lanePlace(behind.id)
+        let control = IntentControl(kinds: harness.kinds)
+
+        // Act
+        let cancelled = try await harness.owner.write { txn throws(StoreFailure) in try control.cancel(head.id, in: &txn) }
+        let after = try await harness.owner.lanePlace(behind.id)
+
+        // Assert
+        #expect(before == .queued)
+        #expect(cancelled == .cancelled)
+        #expect(after == .head)
+    }
+}
+
+/// The lane place of an intent, read with its header in one snapshot.
+extension Owner {
+    /// Where intent `id` stands in its lane.
+    func lanePlace(_ id: IntentID) async throws -> LanePlace {
+        try await readers.read { snapshot throws(StoreFailure) -> LanePlace in
+            guard case .found(let header) = try IntentRecords.header(of: id, in: snapshot) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "no intent \(id)"))
+            }
+            return try IntentRecords.lanePlace(of: header, in: snapshot)
+        }.value
+    }
 }

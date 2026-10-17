@@ -22,7 +22,7 @@ package import FabricWork
 /// let writer = try FencedWriter(store: context.store, lease: lease, registry: composition.registry, ...)
 /// ```
 package struct AccountComposition: Sendable {
-    /// The account store's modules, `core` first: core, work, sync, search, account, e2ee, voip, notify.
+    /// The account store's modules, `core` first: core, work, sync, search, account, e2ee, voip, notify, edge.
     package let modules: SchemaModuleSet
     /// The projections in registration order.
     package let projections: [any Projection]
@@ -64,7 +64,7 @@ package struct AccountComposition: Sendable {
 
     /// The modules of an account store as this build registers them.
     package static func accountModules() throws(SchemaModuleSetError) -> SchemaModuleSet {
-        try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self, VoIPModule.self, NotifyModule.self])
+        try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self, VoIPModule.self, NotifyModule.self, EdgeModule.self])
     }
 }
 

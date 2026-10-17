@@ -16,7 +16,15 @@ internal import os
 ///
 /// The intent row exists from the insert's commit on, so a row that is gone afterwards means the intent succeeded (a
 /// succeeded row is deleted in its recording transaction); no timer is involved, every answer comes with the commit that
-/// made it.
+/// made it. An account operation that failed for good is removed once its reason was read, so it never stays the failed
+/// head of `.serial(.accountSecurity)` in front of the user's next operation (C54); `follow` alone, which identity
+/// operations use, keeps a failed intent, whose retry resumes its journal (EI 1.28).
+///
+/// A run whose task is cancelled before its intent ended stops changing the intent (an answer the sheet gives after the
+/// cancellation is not applied) and answers `interrupted` with how far the request got, read from the row after the
+/// cancellation: parked for the user's answer to a challenge, or queued behind another intent of its lane, nothing that
+/// can take effect has left; heading its lane, the engine may have sent it (EI 1.34 "Account departure": the departure
+/// cancels the run when the registry shows the session ended and counts the end only after a possible send).
 ///
 /// ```swift
 /// let end = await OwnerOperations(owner: surface.owner, readers: surface.readers, feed: surface.feed, context: uia)
@@ -46,6 +54,9 @@ nonisolated package struct OwnerOperations: AccountOperationRunner {
         guard let runtime = await owner.runtime() else {
             return .notOwned
         }
+        guard !Task.isCancelled else {
+            return .interrupted(.held(.notWritten))
+        }
         let creator = IntentCreator(kinds: runtime.kinds)
         let intent = NewIntent<AccountOperationKind<Operation>>(
             id: id, payload: AccountOperationPayload(operation), key: IdempotencyKey(kind: Operation.kindID, natural: id.bytes),
@@ -58,7 +69,7 @@ nonisolated package struct OwnerOperations: AccountOperationRunner {
             return Self.end(of: error)
         }
         let control = IntentControl(kinds: runtime.kinds)
-        return await follow(id, responder: responder) { snapshot throws(StoreFailure) -> UIAChallenge? in
+        let end = await follow(id, responder: responder) { snapshot throws(StoreFailure) -> UIAChallenge? in
             guard case .found(let payload) = try IntentRecords.payload(of: id, as: AccountOperationKind<Operation>.self, in: snapshot),
                 case .awaitingUser(let challenge) = payload.authentication
             else {
@@ -83,6 +94,24 @@ nonisolated package struct OwnerOperations: AccountOperationRunner {
                 }
             }
         }
+        if case .ended(.failed) = end {
+            await discard(id, control: control)
+        }
+        return end
+    }
+
+    /// Removes the failed intent `id` once its failure was read for the user (EI 1.34, C54): the settings show the
+    /// reason and offer no Retry (another attempt is a new operation with what the user enters then), so a failed head
+    /// left in `.serial(.accountSecurity)` would hold every later account and identity operation behind it. A removal
+    /// that cannot be written now is logged; the failed head then waits for the next cancel as any failed head does.
+    private func discard(_ id: IntentID, control: IntentControl) async {
+        do throws(OwnerWriteFailure) {
+            try await owner.write { txn throws(StoreFailure) in
+                _ = try control.cancel(id, in: &txn)
+            }
+        } catch {
+            Log.ui.error("a failed account operation could not be removed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// Follows intent `id` until it ends: `challenge` reads the challenge it parked with, and `answer` applies the
@@ -105,7 +134,7 @@ nonisolated package struct OwnerOperations: AccountOperationRunner {
             }
             switch reading {
             case .none:
-                return .ended(.cancelled)
+                return await interruption(of: id, replied: replied, challenge: challenge)
             case .some(.running):
                 continue
             case .some(.ended(.succeeded)) where replied == .cancelled:
@@ -127,6 +156,9 @@ nonisolated package struct OwnerOperations: AccountOperationRunner {
                 guard let reply else {
                     return .ended(.cancelled)
                 }
+                guard !Task.isCancelled else {
+                    return await interruption(of: id, replied: replied, challenge: challenge)
+                }
                 answered = parked
                 if case .cancel = reply {
                     replied = .cancelled
@@ -138,7 +170,61 @@ nonisolated package struct OwnerOperations: AccountOperationRunner {
                 }
             }
         }
-        return .ended(.cancelled)
+        return await interruption(of: id, replied: replied, challenge: challenge)
+    }
+
+    /// How intent `id` stands once the run's task was cancelled, read after the cancellation: an ended intent's end,
+    /// otherwise how far its request got. An intent whose payload holds the server's challenge waits for the user (that
+    /// challenge answered its latest request, and nothing goes out until the user answers), and one with a live row
+    /// ahead of it in its lane was never started; any other unfinished intent heads its lane, and the engine may have
+    /// sent its request.
+    private func interruption(
+        of id: IntentID, replied: InteractiveAuthReplyRecord, challenge: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> UIAChallenge?
+    ) async -> OwnerOperationEnd {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> OwnerOperationEnd in
+                guard case .found(let header) = try IntentRecords.header(of: id, in: snapshot) else {
+                    return replied == .cancelled ? .ended(.cancelled) : .ended(.succeeded)
+                }
+                if let end = Self.end(of: header) {
+                    return replied == .cancelled && end == .succeeded ? .ended(.cancelled) : .ended(end)
+                }
+                if try challenge(snapshot) != nil {
+                    return .interrupted(.held(.awaitingUser))
+                }
+                switch try IntentRecords.lanePlace(of: header, in: snapshot) {
+                case .queued: return .interrupted(.held(.queued))
+                case .head: return .interrupted(.mayHaveLeft)
+                }
+            }.value
+        } catch {
+            Log.ui.error("an interrupted operation could not be read: \(String(describing: error), privacy: .public)")
+            return .storeUnreadable(error)
+        }
+    }
+
+    /// The end of an intent whose row is `header`, or none while it is unfinished (pending, awaiting its observation,
+    /// or parked for the user's authentication or with a reason this build cannot read).
+    private static func end(of header: IntentHeader) -> OperationIntentEnd? {
+        switch header.state {
+        case .pending, .awaitingObservation:
+            return nil
+        case .succeeded:
+            return .succeeded
+        case .cancelled:
+            return .cancelled
+        case .failed:
+            switch header.terminalReason {
+            case .known(.cancelled): return .cancelled
+            case .known(let reason): return .failed(reason)
+            case .absent, .unreadable: return .failed(.localFault)
+            }
+        case .parked:
+            switch header.parkReason {
+            case .known(.interactiveAuthRequired), .absent, .unreadable: return nil
+            case .known(let reason): return .parked(reason)
+            }
+        }
     }
 
     /// Where intent `id` stands now; a row that is gone reads as succeeded (a succeeded row is deleted in its recording
@@ -149,28 +235,13 @@ nonisolated package struct OwnerOperations: AccountOperationRunner {
                 guard case .found(let header) = try IntentRecords.header(of: id, in: snapshot) else {
                     return .ended(.succeeded)
                 }
-                switch header.state {
-                case .pending, .awaitingObservation: return .running
-                case .succeeded: return .ended(.succeeded)
-                case .cancelled: return .ended(.cancelled)
-                case .failed:
-                    switch header.terminalReason {
-                    case .known(.cancelled): return .ended(.cancelled)
-                    case .known(let reason): return .ended(.failed(reason))
-                    case .absent, .unreadable: return .ended(.failed(.localFault))
-                    }
-                case .parked:
-                    guard case .known(.interactiveAuthRequired) = header.parkReason else {
-                        switch header.parkReason {
-                        case .known(let reason): return .ended(.parked(reason))
-                        case .absent, .unreadable: return .running
-                        }
-                    }
-                    guard let parked = try challenge(snapshot) else {
-                        return .running
-                    }
-                    return .waitingForUser(parked)
+                if let end = Self.end(of: header) {
+                    return .ended(end)
                 }
+                guard case .parked = header.state, case .known(.interactiveAuthRequired) = header.parkReason, let parked = try challenge(snapshot) else {
+                    return .running
+                }
+                return .waitingForUser(parked)
             }.value
         } catch {
             Log.ui.error("an operation could not be read: \(String(describing: error), privacy: .public)")

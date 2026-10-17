@@ -640,12 +640,24 @@ package enum MediaEndpointGeneration: Sendable, Hashable {
 }
 ```
 
-`ServerFactsJob` (a deferred job kind registered by the runtime, `DrainPolicy.anyOwner`)
+`ServerFactsJob` (FabricNet: the four reads and the merge) runs in the runtime's
+`ServerFactsLoop`, a supervised owner loop of either role (CR-W4-9), which
 refreshes the four documents on ownership acquisition and on wake when the
 last refresh is older than 1 hour of awake time; the app additionally refreshes
-every 6 hours, the agent never on a timer (backbone 9.1 agent idle rule); the requests
-are idempotent reads, recorded by one fenced transaction. Readers in any
-process read the persisted row; nothing ever blocks on a refresh (C58, C81).
+every 6 hours of awake time, the agent never on a timer (backbone 9.1 agent idle
+rule; `ServerFactsSchedule`); the requests are idempotent reads, and a refresh
+that changed anything is recorded by one fenced transaction (origin
+`edge.serverFacts`) that writes the `edge` module's one-row table
+`server_facts` (`singleton`, `document`: the `ServerFacts` JSON) and marks
+`InputKind.serverFacts` at account scope. The refresh is not a deferred job:
+the drain runs one chunk at a time, and a refresh waiting for a network path
+would hold every other job behind it. Readers in any process read the
+persisted row (`ServerFactsRecord`); nothing ever blocks on a refresh (C58,
+C81). The window's `MediaRepository` starts with the generation of the facts
+the account surface read when it opened (`AccountMedia`) and follows every
+later `serverFacts` change (`ServerFactsFollower`, `MediaRepository.useEndpointGeneration`):
+a known generation replaces the current one; an unknown one keeps the
+`.legacy` an unrecognised authenticated read taught.
 
 #### 1.2.6 The media locator
 
@@ -3305,7 +3317,10 @@ suite seeds through DC's writers (`SeedPlan`: rooms in list order, their
 messages, a 10,000-member room for ES-B5), drive the window after the runtime
 started, and write their samples: room switches end at the refresh that shows
 the room's rows; ES-B4 times the display link itself (`FrameMeter`: each
-refresh's start and duration while the clip view moves at 2,400 pt/s); ES-B5
+refresh's start and duration while the clip view moves at 2,400 pt/s; the
+scroll moves with the meter's refresh dates, each refresh's start in the
+bundle and a fixed period apart for hand-driven test frames, so a run of
+`pacing.run` lasts a fixed number of refreshes in tests, CR-W12-23); ES-B5
 counts a keystroke's insertion plus the refreshes until the next key, with the
 "50 events/s elsewhere" load made of 50 sends a second recorded in the second
 room (store commits, echo and list updates the window applies; an offline

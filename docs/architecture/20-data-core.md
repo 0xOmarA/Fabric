@@ -633,6 +633,8 @@ CREATE TABLE receipt (
   PRIMARY KEY (room_nid, user_nid, raw_type, thread, thread_root_nid),
   CHECK ((thread = 3) = (thread_root_nid <> -1))
 ) STRICT;
+CREATE INDEX receipt_event ON receipt (event_nid);  -- whether a receipt names an event (16, CR-W12-24)
+CREATE INDEX receipt_thread_root ON receipt (thread_root_nid) WHERE thread = 3;  -- whether a receipt's thread is rooted at it
 
 CREATE TABLE fully_read (                -- own m.fully_read marker per room
   room_nid     INTEGER PRIMARY KEY,
@@ -650,6 +652,10 @@ CREATE TABLE account_data (
   PRIMARY KEY (scope, room_nid, type),
   CHECK ((scope = 1) = (room_nid = -1))
 ) STRICT, WITHOUT ROWID;
+
+CREATE TABLE marked_unread_clear (       -- rooms whose m.marked_unread reads false only because an own receipt cleared it locally (11.3, 11.5)
+  room_nid    INTEGER PRIMARY KEY
+) STRICT;
 ```
 
 The `room_nid = -1` for global rows is a primary-key placeholder: SQLite
@@ -712,6 +718,8 @@ CREATE TABLE receipt_outbox (            -- desired own receipts and markers; on
   PRIMARY KEY (room_nid, kind, thread, thread_root_nid),
   CHECK ((thread = 3) = (thread_root_nid <> -1))
 ) STRICT;
+CREATE INDEX receipt_outbox_event ON receipt_outbox (event_nid);  -- whether an own marker names an event (16, CR-W12-24)
+CREATE INDEX receipt_outbox_thread_root ON receipt_outbox (thread_root_nid) WHERE thread = 3;
 
 CREATE TABLE typing_outbox (             -- the typing state to announce per room; coalesces sync.typing (12.1, CR-W6-10)
   room_nid        INTEGER PRIMARY KEY,
@@ -869,6 +877,7 @@ CREATE TABLE thread_summary (
   activity_commit   INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX thread_summary_room ON thread_summary (room_nid, activity_commit);
+CREATE INDEX thread_summary_latest ON thread_summary (latest_nid);  -- whether a thread's latest reply is an event (16, CR-W12-24)
 
 -- RoomSummary (10)
 CREATE TABLE room_summary (
@@ -2502,7 +2511,7 @@ predecessor is read (rooms M8, unread U11).
 |---------|--------|
 | Ignored users | `ignored_user` from `m.ignored_user_list`; timelines hide their events at read time (no rows change): every main, cursor, around and thread window statement (DC's `TimelineWindows` and presentation's in-snapshot copies) leaves out events whose sender is in `ignored_user`, so a window holds the requested number of shown rows and its live edge is judged by the newest row it may show; reaction groups subtract the distinct ignored senders among their counted annotations at read time (a group left with no sender and no own reaction is not shown; its display key comes from a shown sender), so the stored aggregates never change. Invites from them are hidden. A change of a user's ignored state marks `accountData` at the account and at the rooms that user invited the account to, shares a DM with, or is joined to in a joined room (an open timeline of that room reads again; ES's timeline query takes `accountData` at its own room only); at an invite that mark is what makes `RoomListOrder`, which takes `accountData`, hide or show it in the same commit, and the live room list reads again on the entry's `roomListOrder` mark. No `membership` is marked: no membership changed. Unignoring queues `sync.refreshRoomState` (idempotent per room) only for the joined rooms the user is joined to, not a global resync (ignore_users.md, STARTUP-05). |
 | Room previews | `GET /room_summary/{roomIdOrAlias}`, and for world-readable rooms `GET /rooms/{roomId}/initialSync` / `GET /events?room_id=` (peeking): idempotent reads whose results the view model holds in memory; nothing is written to the account store, so a preview never creates membership-epoch confusion. |
-| Server notices | `m.server_notice` messages in rooms tagged `m.server_notice` render in their own section. `ServerNoticeRoom` (`tagged`, `untagged`, read from the room's stored `m.tag`) is the one predicate: outside the tagged room the msgtype must be ignored (server_notices.md), so counts leave it uncounted (11.2), PN's ledger records it `suppressed(.serverNoticeOutsideNoticeRoom)` and the timeline hides it, and an edit into one is ignored (CR-W7-14). |
+| Server notices | `m.server_notice` messages in rooms tagged `m.server_notice` render in their own section. `ServerNoticeRoom` (`tagged`, `untagged`, read from the room's stored `m.tag`) is the one predicate: outside the tagged room the msgtype must be ignored (server_notices.md), so counts leave it uncounted (11.2), PN's ledger records it `suppressed(.serverNoticeOutsideNoticeRoom)`, the timeline and the thread surfaces hide it, the room-list preview never takes it as the latest event (10.3), and an edit into one is ignored (CR-W7-14, CR-W7-15). The search index does not apply it (14.2). |
 | Aliases, directory | `PUT/DELETE /directory/room/{alias}`, `GET /rooms/{roomId}/aliases`, visibility endpoints: `userVisible` intents; `GET /publicRooms`/`POST /publicRooms`: idempotent reads. Alias joins resolve to a room ID first and reuse an existing record (M4). |
 | Bulk membership | "Leave space and its rooms" creates one membership intent per room in the room's lane plus a `BulkOperation` row listing them; DMs are excluded unless selected; progress and the final per-item report come from the intents' states (M11). |
 | Report content | `POST /rooms/{roomId}/report[/{eventId}]`, `POST /users/{userId}/report`: `userVisible` intents. |
@@ -2672,6 +2681,7 @@ excluded) of display types: `m.room.message`, `m.room.encrypted`, `m.sticker`,
 | Candidate undecryptable | "Encrypted message" state, recomputed when it decrypts (C87). |
 | Outgoing item newer than the latest placed candidate | The outgoing item with its phase (sending, failed). |
 | Hidden or state events newer than the candidate | Ignored. |
+| `m.server_notice` message in a room without the `m.server_notice` tag (9.9), clear or decrypted | Not a candidate, so the previous candidate stays; an edit into one is ignored (the candidate shows its own content). A write of the room's `m.tag` finds the pointer again by the bounded scan from the newest item, in the same transaction (CR-W7-15). |
 
 The preview text is produced by FabricRichText's plain-text projection with
 reply fallbacks stripped, truncated to 200 characters, and sealed for
@@ -2681,8 +2691,9 @@ Cost (attack R1-P5): `room_summary.latest_event_nid` is a maintained pointer. A
 newly placed event replaces it only when it is a candidate type newer than the
 pointer (O(1)); a hidden or state event never triggers a scan. Only when the
 pointed-to event stops qualifying (redacted, an edit makes it hidden, it
-decrypts to a hidden type) does `apply` scan backwards from it, at most 200
-items; if none qualifies within the bound, `latest_kind` becomes `none` with
+decrypts to a hidden type) does `apply` scan backwards from it, and only when
+the commit wrote the room's `m.tag` does it scan from the newest item, at most
+200 items; if none qualifies within the bound, `latest_kind` becomes `none` with
 `preview_state = none` and a `latestEventScan` job mark finds the candidate in
 chunks.
 
@@ -2736,7 +2747,8 @@ space filter (R12).
 ### 11.2 What counts as unread
 
 `UnreadRules.counts(event, effective, thread, ownUser, ignored)` is the one
-classification, used by counts, list, ledger (PN) and receipt targeting:
+classification, used by counts (which the room list shows), the ledger (PN) and
+receipt targeting:
 
 | Event | Counts |
 |-------|--------|
@@ -2748,7 +2760,10 @@ classification, used by counts, list, ledger (PN) and receipt targeting:
 | `m.server_notice` messages in a room without the `m.server_notice` tag (9.9) | no |
 | Malformed events kept inert (6.4 "Item isolation", `event.decode = malformed`: content that breaks its type's grammar, or an event over the size cap) | no (BB CR-W13-3) |
 
-The last row governs counts, the ledger and the timeline. The room-list preview (10.3's latest-event pointer) and the search index still read such a message (CR-W7-14, "Not changed").
+The last row is `ServerNoticeRoom`, the predicate of 9.9, which the timeline
+and thread surfaces, the room-list preview (10.3, as a latest-event rule of its
+own) and the activity key (10.4, whose bump types are 10.3's candidates) apply
+as well. The search index does not apply it (14.2, CR-W7-15).
 
 ### 11.3 Counts
 
@@ -2811,9 +2826,10 @@ Formula, per room and per scope (main, each thread with activity):
 - Room total (scope 1) = main + all threads (U3).
 - `marked_unread` from room account data `m.marked_unread`, cleared locally
   when an unthreaded own receipt is sent or received (U13). The clear
-  publishes nothing by itself; a sent receipt that clears it comes with the
-  reset intent of 11.5, and a received one leaves the server's value unknown
-  until the reset on the next opening (11.5).
+  publishes nothing by itself and records the room in `marked_unread_clear`;
+  a sent receipt that clears it comes with the reset intent of 11.5, and a
+  received one leaves the server's value unknown until the reset on the next
+  opening (11.5).
 - Server hints (`server_hint.notification_count`) are used only as the floor
   of an `atLeast` count for an unencrypted room whose own receipt is unknown
   (U1); never for encrypted rooms and never to lower a local value (Law 17,
@@ -2848,15 +2864,18 @@ nothing: no echo, no intent, so PN's reset on every room opening costs a request
 only for a room the server may still show as marked unread). The local flag is
 the account's when it is the server's document or a value a `sync.publishMarker`
 intent publishes; it is not after 11.3's local clear, which an own unthreaded
-receipt makes in its own transaction. `MarkedUnreadStanding` therefore trusts a
-local `false` only when the `m.marked_unread` row was written in a later
-transaction than every own unthreaded read receipt (`account_data.updated_commit`
-against `receipt.updated_commit`; neither table deletes rows), so a reset after a
-receipt from another client that never resets the flag is still published. The test is conservative: a receipt written in the same transaction as the
-row, or one that cleared nothing, also distrusts a local `false` (a receipt upsert
-overwrites `updated_commit`, so no finer test is possible), so the next opening
-of a room that ever had an `m.marked_unread` document may send one extra
-idempotent `false`; its echo write is in a later transaction and restores trust. An
+receipt makes in its own transaction when it finds the flag set. That clear
+records its room in `marked_unread_clear`, and every write that makes the local
+value the account's again forgets the room: sync storing the server's
+`m.marked_unread` document (`RoomAccountDataIngest`, the room ingest and the
+quarantine residue alike, whichever order a batch's receipts and account data
+apply in), the command's echo, and the reset intent a clearing receipt command
+ensures. `MarkedUnreadStanding` therefore distrusts a local `false` exactly
+while its room is recorded, so a reset after a receipt from another client that
+never resets the flag is still published, while a receipt that cleared nothing
+(the server's document already said `false`), a batch whose server document
+follows its receipt, or an opening after a mark-read whose reset is already
+queued or published costs no request (CR-W3-11). An
 imported unthreaded receipt (`markRead` unthreaded, `markRoomRead`) whose echo
 clears a set flag also ensures the `markedUnread` intent, which publishes
 `false` (spec: marking a room read with a receipt resets the flag
@@ -3159,7 +3178,14 @@ once decrypted to one of these: the effective content's plain text
 stripped), plus `filename` for files. Edits replace the original's indexed
 text (latest valid edit, 8.3); the edit events themselves are not indexed.
 Redacted events, state events and malformed events are not indexed
-(malformed ones count as `unindexable` in coverage).
+(malformed ones count as `unindexable` in coverage). An `m.server_notice`
+message outside the room tagged `m.server_notice` (9.9) is indexed like any
+other message (CR-W7-15): a hit shows its plain text and room, never the
+server-notice role the spec forbids it to take; the index already covers
+messages the timelines hide at read time (ignored senders, 9.9); server search
+(14.9) returns the same events, merged by event ID; and an index whose contents
+depended on room account data would have to re-examine a room's history at
+every `m.tag` write (a favourite toggled).
 
 ### 14.3 Blind tokens
 
@@ -3414,12 +3440,12 @@ How the job does it (W12.3, BB CR-W12-11):
 | Ranges | A range is a run of events of the main sequence that ends right before an event holding a boundary token, starts after the last gap, boundary or held event before it (or at the boundary event that ended the previous range), and gathers consecutive pages up to 200 events (a page is never split). It never reaches the newest 5,000 events, nor past the user's read position (the receipt and join terms of DC 11.3, a lower bound of the position, so unread counts never change), nor an undecryptable event or an event of a thread (thread order and counts live outside the main sequence). A range whose older neighbour is a gap with open `notify_gap_work` is refused (PN), and the walk goes on after it. |
 | Eviction | The range's items and page boundaries go; a room-start or visibility boundary that opened the sequence goes too (search coverage then reads `gapsRemain` from the top item); the gap takes its place, or the older gap right before it takes the range's token and the cause `eviction` and keeps its ID (7.3: gaps never sit next to each other). The room's `notify_horizon` moves up to the key of the first kept item: every event a later page brings back is placed below that key, which is stricter than "the newest evicted key" (a re-placed event can sort between the newest evicted key and the first kept item). |
 | Pins | An event leaves the timeline but keeps its `event` row and everything derived from it when its row is still read: a state event, the room's latest event, an event the outbox names, a redaction (a kept event's `redacted_by`), a call's event (the call history), and every event joined by a relation, in either direction, to an event that stays, so no kept relation, aggregate or edit names a deleted row. A pinned event is "known but unplaced" and a later page places it again. |
-| Deleted rows | For every other evicted event: its `event` row, `event_txn`, relation rows (as the relating event), reaction aggregates, effective content, thread assignment, search rows (with the coverage counters' exact deltas) and, through EI, its decrypted payload and replay-guard row (`eventsEvicted`). Its `event_ref` row goes unless a kept row names the integer (receipts, the fully-read marker, desired own markers, relations, threads, `event_fetch`, a notification candidate) or it holds the greatest integer: `event_nid` has no `AUTOINCREMENT`, and keeping the greatest row means no integer is ever handed out twice. |
+| Deleted rows | For every other evicted event: its `event` row, `event_txn`, relation rows (as the relating event), reaction aggregates, effective content, thread assignment, search rows (with the coverage counters' exact deltas) and, through EI, its decrypted payload and replay-guard row (`eventsEvicted`). Its `event_ref` row goes unless a kept row names the integer (receipts and their thread roots, the fully-read marker, desired own markers and their thread roots, relations, a thread's latest reply, a thread unread scope's root, `event_fetch`, a notification candidate; each asked by a seek of the event, through `receipt_event`, `receipt_thread_root`, `receipt_outbox_event`, `receipt_outbox_thread_root`, `thread_summary_latest` or a key, never by a read of the room's receipts, markers or threads, so a chunk's cost does not grow with the members holding a receipt; Law 11, 17, CR-W12-24; a thread rooted at a deleted event loses its summary and order in the same purge, before the seeks, so they name nothing and are not asked; `evictionKeepsTheEventReferenceThatOneKeptRowNames`, `forgottenRoomKeepsTheEventReferenceThatOneKeptRowNames`) or it holds the greatest integer: `event_nid` has no `AUTOINCREMENT`, and keeping the greatest row means no integer is ever handed out twice. |
 | Participants | `EvictionParticipant` (FabricSync) is implemented by PN's ledger (refusal beside open gap work, the horizon move, candidates' integers), FabricSearch (documents, coverage, FTS `merge`, adapted by the runtime because FabricSearch cannot import FabricSync), EI's decryption (undecryptable events held in place, `eventsEvicted`, `eventsForgotten`) and the call history; the runtime composes them (`AccountCompaction`). |
 | Forgotten rooms | The forget step of `sync.membership` writes a compaction `job_mark` keyed by the room ID in the transaction that records the server's forget; the job deletes the room's non-state events, their derived rows, its timeline items, gaps, boundaries and sequences, and keeps its state. A room joined again before the deletion finished keeps what is left. The events go in passes over the room's rows of `event_room_type` in (type, integer) order: a chunk reads at most 500 rows after the place the previous chunk stopped, state rows included, and deletes the non-state ones among them, so a chunk never steps over the kept state again and its cost does not grow with the room's state (Law 11, 17; `forgottenRoomChunkCostDoesNotGrowWithTheStateItKeeps`). Where a pass stands lives in the run's memory; a pass that deleted something is followed by another from the start, and the timeline goes only after a whole pass found nothing, so a chunk whose progress was lost or an event stored behind the pass is still deleted. A deleted redaction keeps its `event_ref` row when its own target stays and names it in `redacted_by` (one seek per redaction, never a walk of the room's events). |
 | Re-paginated pages | Events a fetch places or stores (pages, `/context` islands, fetch by ID) are decrypted in the fetch's transaction with the stored inbound sessions (`FetchedEventSettlement`, EI `decryptFetched`), so an evicted encrypted page decrypts locally when it comes back. |
 | Free pages | New account stores run `VACUUM` right after `auto_vacuum = INCREMENTAL` (2.1): the writer connection had already switched the empty file to WAL, which left auto-vacuum off, and `incremental_vacuum` returns nothing without it. A vacuum chunk that frees no page ends the phase. |
-| Storage use | `StorageReport` reads SQLite's `dbstat` on a reader snapshot (a walk of the file, asked for by settings only): bytes per class (history, search, rooms, crypto, notifications, interning, work, bookkeeping; every table of this build named), the free pages, the raw bytes of all events and of encrypted rooms' events, and the compaction record (settings, `overBudget(reached:)`). |
+| Storage use | `StorageReport` reads SQLite's `dbstat` on a reader snapshot (a walk of the file, asked for by settings only): bytes per class (history, search, rooms, crypto, notifications, interning, work, bookkeeping; every table of this build named), the free pages, the raw bytes of all events and of encrypted rooms' events, and the compaction record (settings, `overBudget(reached:commit:)`). |
 
 ---
 

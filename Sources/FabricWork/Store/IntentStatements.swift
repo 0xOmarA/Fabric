@@ -77,6 +77,22 @@ enum IntentLaneTailQuery: StoreQuery {
     var module: SchemaModuleID { WorkModule.id }
 }
 
+/// Finds a live row ahead of a position in a serial lane (the `intent_lane_order` index).
+enum IntentLaneAheadQuery: StoreQuery {
+    /// A pending, awaiting, parked or failed row of the lane with a lower `lane_seq`; no row when the position heads it.
+    case ahead
+
+    /// The stored lane text and the position.
+    typealias Bindings = Parameters<String, Int64>
+    /// The ahead row's intent ID.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT intent_id FROM intent WHERE lane = ? AND lane_seq < ? AND state IN (1, 2, 3, 5) LIMIT 1" }
+    /// The work module.
+    var module: SchemaModuleID { WorkModule.id }
+}
+
 /// Inserts a new intent; `created_commit` is the commit this transaction will be.
 enum IntentInsertStatement: StoreStatement {
     /// The insert.

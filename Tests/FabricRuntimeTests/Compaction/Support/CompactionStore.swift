@@ -219,6 +219,22 @@ struct CompactionStore: Sendable {
         }
     }
 
+    /// Records the unthreaded `m.read` receipts of `count` members (`@r<k>:example.org`) at `event` in one transaction,
+    /// as a large room's receipts arrive.
+    func receipts(ofMembers count: Int, at event: EventId, in room: RoomId) async throws {
+        let readers = try (0..<count).map { try UserId("@r\($0):example.org") }
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            guard case .interned(let reference) = try txn.lookup(event) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the read event is not stored"))
+            }
+            for reader in readers {
+                let user = try txn.intern(reader)
+                try txn.execute(TestReceiptWrite.ownRead, Parameters(roomNid, user, reference.nid), effect: .changes([.receipts: [.room(room)]]))
+            }
+        }
+    }
+
     /// Ends every notification gap fill, as a finished fill does (PN 1.7.7): the ledger opened one for the gap the
     /// first sync batch left before the history.
     func endGapWork() async throws {
@@ -259,6 +275,22 @@ struct CompactionStore: Sendable {
         try await write { txn throws(StoreFailure) in
             let roomNid = try txn.intern(room)
             try txn.execute(TestFetchWrite.row, Parameters(roomNid, event.rawValue, outcome, commit), effect: .bookkeeping)
+        }
+    }
+
+    /// Writes one row of `room` that names `event` the way `row` does, as that table's writer would have; a row that names
+    /// a second event (a threaded receipt's or marker's position, a summary's root) names `other` there, so `event` is
+    /// named only by the one column `row` stands for.
+    func name(_ event: EventId, by row: KeptNamingRow, alongside other: EventId, in room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            guard case .interned(let named) = try txn.lookup(event), case .interned(let second) = try txn.lookup(other) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a named event is not stored"))
+            }
+            switch row.write {
+            case .single(let statement): try txn.execute(statement, Parameters(roomNid, named.nid), effect: .bookkeeping)
+            case .paired(let statement): try txn.execute(statement, Parameters(roomNid, named.nid, second.nid), effect: .bookkeeping)
+            }
         }
     }
 
@@ -309,6 +341,40 @@ struct CompactionStore: Sendable {
                 throw CompactionStoreError.neverDrained
             }
         }
+    }
+
+    /// Commits `chunks` chunks of `job`, fewer when it drains first.
+    func commit(_ chunks: Int, chunksOf job: CompactionJob) async throws {
+        for _ in 0..<chunks {
+            let planning = try await read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+            guard case .chunk(let plan) = planning else {
+                return
+            }
+            let output = try await job.compute(plan)
+            _ = try await writer.write(.job(CompactionJob.name, TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+                try job.commit(output, in: &txn)
+            }
+        }
+    }
+
+    /// Runs `job`'s next chunk to the end of its body and then fails its transaction, as a failed `COMMIT` or a process
+    /// that dies before it does: the chunk's writes roll back whole while the job's memory has already moved on.
+    /// Returns whether there was a chunk to fail.
+    func failNextChunk(of job: CompactionJob) async throws -> Bool {
+        let planning = try await read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        guard case .chunk(let plan) = planning else {
+            return false
+        }
+        let output = try await job.compute(plan)
+        do {
+            _ = try await writer.write(.job(CompactionJob.name, TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+                _ = try job.commit(output, in: &txn)
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the chunk's transaction failed before COMMIT"))
+            }
+        } catch {
+            return true
+        }
+        return false
     }
 
     /// The items of `room`'s main sequence, oldest first.
@@ -720,6 +786,128 @@ enum TestFetchWrite: StoreStatement {
     /// The SQL.
     var sql: StaticString {
         "INSERT OR REPLACE INTO event_fetch (room_nid, event_id, outcome, attempts, recorded_commit) VALUES (?1, ?2, ?3, 1, ?4)"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The kept rows of DC 16 "Deleted rows" that name an event's integer, one per column `EventPurge` seeks, so a test can
+/// leave an evicted event named by exactly one of them.
+enum KeptNamingRow: CaseIterable, Sendable {
+    /// Alice's unthreaded receipt at the event (`receipt.event_nid`).
+    case receipt
+    /// Alice's receipt in the thread rooted at the event, at another event (`receipt.thread_root_nid`).
+    case receiptThread
+    /// The account's desired own read marker at the event (`receipt_outbox.event_nid`).
+    case ownMarker
+    /// The account's desired own read marker in the thread rooted at the event, at another event
+    /// (`receipt_outbox.thread_root_nid`).
+    case ownMarkerThread
+    /// The latest reply of a thread rooted at another event (`thread_summary.latest_nid`).
+    case threadSummaryLatest
+    /// The room's thread unread scope rooted at the event (`room_unread.root_nid`).
+    case unreadRoot
+    /// The room's fully-read marker at the event (`fully_read.event_nid`).
+    case fullyRead
+
+    /// The rows that can name an evicted event: eviction never evicts a thread's replies or summarised roots (they are
+    /// held in place), so a thread summary names only events that stay.
+    static let outsideThreads: [KeptNamingRow] = allCases.filter { $0 != .threadSummaryLatest }
+
+    /// How the row is written: naming the event alone, or the event and a second one.
+    var write: KeptNamingWrite {
+        switch self {
+        case .receipt: .single(.receipt)
+        case .receiptThread: .paired(.receiptThread)
+        case .ownMarker: .single(.ownMarker)
+        case .ownMarkerThread: .paired(.ownMarkerThread)
+        case .threadSummaryLatest: .paired(.threadSummaryLatest)
+        case .unreadRoot: .single(.unreadRoot)
+        case .fullyRead: .single(.fullyRead)
+        }
+    }
+}
+
+/// The statement that writes a `KeptNamingRow`, by how many events it names.
+enum KeptNamingWrite {
+    /// A row naming only the event.
+    case single(TestSingleNamingWrite)
+    /// A row naming the event and a second one.
+    case paired(TestPairedNamingWrite)
+}
+
+/// Writes a kept row that names one event.
+enum TestSingleNamingWrite: StoreStatement {
+    /// Alice's unthreaded `m.read` receipt at the event.
+    case receipt
+    /// The account's desired own `m.read` marker at the event, at its main-sequence key.
+    case ownMarker
+    /// A thread unread scope rooted at the event.
+    case unreadRoot
+    /// The fully-read marker at the event.
+    case fullyRead
+
+    /// Room, event.
+    typealias Bindings = Parameters<RoomNid, EventNid>
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .receipt:
+            """
+            INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts,
+                                            resolved_key, updated_commit)
+            SELECT ?1, user_nid, 1, 'm.read', 1, -1, ?2, NULL, NULL, 0 FROM user_ref WHERE user_id = '@alice:example.org'
+            """
+        case .ownMarker:
+            """
+            INSERT OR REPLACE INTO receipt_outbox (room_nid, kind, thread, thread_root_nid, event_nid, desired_key, sent_key)
+            SELECT ?1, 1, 1, -1, ?2, order_key, NULL FROM timeline_item WHERE event_nid = ?2
+            """
+        case .unreadRoot:
+            """
+            INSERT OR REPLACE INTO room_unread (room_nid, thread, root_nid, unread, notify, highlight, certainty, marked_unread)
+            VALUES (?1, 3, ?2, 1, 0, 0, 0, 1)
+            """
+        case .fullyRead: "INSERT OR REPLACE INTO fully_read (room_nid, event_nid, resolved_key) VALUES (?1, ?2, NULL)"
+        }
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Writes a kept row that names two events, the named one in the column under test.
+enum TestPairedNamingWrite: StoreStatement {
+    /// Alice's `m.read` receipt in the thread rooted at the named event, at the second one.
+    case receiptThread
+    /// The account's desired own `m.read` marker in the thread rooted at the named event, at the second one's key.
+    case ownMarkerThread
+    /// A thread rooted at the second event whose latest reply is the named one.
+    case threadSummaryLatest
+
+    /// Room, named event, second event.
+    typealias Bindings = Parameters<RoomNid, EventNid, EventNid>
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .receiptThread:
+            """
+            INSERT OR REPLACE INTO receipt (room_nid, user_nid, receipt_type, raw_type, thread, thread_root_nid, event_nid, receipt_ts,
+                                            resolved_key, updated_commit)
+            SELECT ?1, user_nid, 1, 'm.read', 3, ?2, ?3, NULL, NULL, 0 FROM user_ref WHERE user_id = '@alice:example.org'
+            """
+        case .ownMarkerThread:
+            """
+            INSERT OR REPLACE INTO receipt_outbox (room_nid, kind, thread, thread_root_nid, event_nid, desired_key, sent_key)
+            SELECT ?1, 1, 3, ?2, ?3, order_key, NULL FROM timeline_item WHERE event_nid = ?3
+            """
+        case .threadSummaryLatest:
+            """
+            INSERT OR REPLACE INTO thread_summary (root_nid, room_nid, reply_count, server_count, latest_nid, participated, activity_commit)
+            VALUES (?3, ?1, 1, NULL, ?2, 1, 0)
+            """
+        }
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }

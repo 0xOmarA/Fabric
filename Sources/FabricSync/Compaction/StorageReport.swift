@@ -68,7 +68,8 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
     case interning
     /// Intents, commands and job marks.
     case work
-    /// Fetch, lookup and hierarchy caches, bootstrap and compaction bookkeeping, schema and store metadata.
+    /// Fetch, lookup and hierarchy caches, the homeserver's facts, bootstrap and compaction bookkeeping, schema and
+    /// store metadata.
     case bookkeeping
     /// A table this build does not classify.
     case other
@@ -126,6 +127,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "receipt": .rooms,
         "fully_read": .rooms,
         "account_data": .rooms,
+        "marked_unread_clear": .rooms,
         "ignored_user": .rooms,
         "direct_entry": .rooms,
         "room_summary": .rooms,
@@ -194,6 +196,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "migration_job": .bookkeeping,
         "compaction_state": .bookkeeping,
         "ownership": .bookkeeping,
+        "server_facts": .bookkeeping,
     ]
 }
 

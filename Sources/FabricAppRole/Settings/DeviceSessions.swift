@@ -69,7 +69,7 @@ nonisolated package struct DeviceSessions: DeviceManaging {
     static func outcome(of end: OwnerOperationEnd) -> DeviceManagementOutcome {
         switch end {
         case .ended(.succeeded): .done
-        case .ended(.cancelled): .cancelledByUser
+        case .ended(.cancelled), .interrupted: .cancelledByUser
         case .ended(.failed(let reason)): .failed(ConnectionNotice(reason))
         case .ended(.parked): .failed(.sessionNeedsAttention)
         case .notOwned, .storeUnreadable: .failed(.internalFault)

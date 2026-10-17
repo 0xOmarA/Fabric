@@ -56,12 +56,13 @@ struct LatestEventReading {
             return nil
         }
         let content = try outgoingContent(row.transaction, sealed: row.content, in: store)
+        let serverNotices = try ServerNoticeRoom.of(room, in: store)
         let preview: SummaryPreview =
             switch row.kind {
             case .sticker: .media
             case .message, .media, .location, .poll:
                 content.map { view in
-                    LatestEvent.candidacy(of: outgoingInput(view, kind: row.kind), words: words).preview ?? .none
+                    LatestEvent.candidacy(of: outgoingInput(view, kind: row.kind, serverNotices: serverNotices), words: words).preview ?? .none
                 } ?? .none
             case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification: .none
             }
@@ -93,7 +94,7 @@ struct LatestEventReading {
         return LatestEventHead(
             redaction: event.redaction == .none ? .none : .redacted, timeline: timeline, stateKey: envelope.stateKey,
             payload: try payload(of: event, in: store), relation: relation, previousMembership: envelope.previousMembership,
-            ownUser: ownUser)
+            ownUser: ownUser, serverNotices: try ServerNoticeRoom.of(event.room, in: store))
     }
 
     /// The readable type and content of an event, decrypted when it is encrypted.
@@ -137,8 +138,8 @@ struct LatestEventReading {
         return try? JSONDocument.parse(bytes).root
     }
 
-    /// The input of an outgoing item's content.
-    private func outgoingInput(_ content: JSONView, kind: OutgoingKind) -> LatestEventInput {
+    /// The input of an outgoing item's content in a room of `serverNotices`.
+    private func outgoingInput(_ content: JSONView, kind: OutgoingKind, serverNotices: ServerNoticeRoom) -> LatestEventInput {
         let type =
             switch kind {
             case .poll: "m.poll.start"
@@ -146,7 +147,7 @@ struct LatestEventReading {
             }
         return LatestEventInput(
             redaction: .none, timeline: .main, stateKey: nil, payload: .readable(type: type, content: content), relation: .notReplacement,
-            effectiveContent: nil, previousMembership: nil, ownUser: ownUser)
+            effectiveContent: nil, previousMembership: nil, ownUser: ownUser, serverNotices: serverNotices)
     }
 }
 

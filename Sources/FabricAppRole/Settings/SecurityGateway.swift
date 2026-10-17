@@ -201,7 +201,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             return .completed(.recoveryKeyCreated(key))
         }
         switch followed {
-        case .ended(.cancelled): return .cancelledByUser
+        case .ended(.cancelled), .interrupted: return .cancelledByUser
         case .ended(.succeeded), .ended(.parked): return .failed(.internalFault)
         case .ended(.failed(let reason)): return .failed(.connection(ConnectionNotice(reason)))
         case .notOwned: return .failed(.storage(.ownershipLost))
