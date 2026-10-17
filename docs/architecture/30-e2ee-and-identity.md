@@ -1668,7 +1668,17 @@ not verified this device waits for the verification prompt (`awaitingUser`,
 recorded at the next acquisition); the user's deferral is recorded as
 `declined`. Reading first keeps the owner from adding a commit to every trust
 commit (FabricRuntime's `CrossSigningDriver` and `CrossSigningReadinessLoop`,
-CR-W9-9).
+CR-W9-9). "No master key is published" means the own query listed none: a
+listed master key that is invalid or does not parse is a published identity
+(the trust graph reads it as no identity for trust only), so it waits for the
+user like any identity that has not verified this device, and the silent
+bootstrap never runs over it. Once a `bootstrapCrossSigning` of this store
+ended `succeeded`, a reading of no master key is an own query older than its
+publication: neither the loop nor an acquisition starts a second bootstrap
+(the driver names the one that succeeded, and the loop keeps watching for the
+query that reads the identity back). A recorded bootstrap that ended otherwise
+or whose journal row is gone is not restarted by the loop; the next
+acquisition's evaluation is its retry (CR-W9-15).
 
 `heldVerificationsSigned` can become unmet again after it is done. A
 verification completed on a device that does not hold the user-signing key

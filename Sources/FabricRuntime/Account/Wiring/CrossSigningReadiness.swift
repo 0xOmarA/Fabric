@@ -6,17 +6,22 @@ package import FabricWork
 
 /// Where this device's cross-signing stands for EI 1.12's `crossSigningReady` item, read from the stored own keys.
 ///
-/// It reads only what the item needs: whether the own device list was ever queried, whether a valid master key is
-/// published, and whether this device is verified by it. Secret storage, which `OwnIdentityState` also waits on, does
-/// not decide whether a silent bootstrap may run, so it is not read here.
-enum OwnCrossSigning: Sendable, Equatable {
+/// It reads only what the item needs: whether the own device list was ever queried, whether the own query listed a
+/// master key at all, and whether this device is verified by a master key this account trusts. A listed master key
+/// that is invalid (wrong user or usage) or whose stored key does not parse is still a published identity: the trust
+/// graph reads it as no identity for trust (`TrustGraph.ownMaster`), but a silent bootstrap over it would try to
+/// replace the account's published keys, so it reads as `needsUser` here (EI 1.28: the silent bootstrap is only for
+/// an account with no master key). Secret storage, which `OwnIdentityState` also waits on, does not decide whether a
+/// silent bootstrap may run, so it is not read here.
+enum OwnCrossSigning: Sendable, Equatable, CaseIterable {
     /// The own keys were never queried: nothing is known about the identity yet.
     case unknown
-    /// The own query found no master key: the bootstrap runs silently (EI 1.28).
+    /// The own query listed no master key: the bootstrap runs silently (EI 1.28).
     case noIdentity
     /// This device is cross-signed by a master key this account trusts.
     case verified
-    /// An identity exists that has not verified this device: the user verifies or defers.
+    /// A master key is published (readable or not) that has not verified this device: the user verifies, resets or
+    /// defers.
     case needsUser
 
     /// The standing of `own`'s account in `source` (the owner's transaction or a reader snapshot).
@@ -26,7 +31,7 @@ enum OwnCrossSigning: Sendable, Equatable {
         else {
             return .unknown
         }
-        if case .noIdentity = try TrustGraph.ownMaster(of: own, in: source) {
+        guard case .found = try CrossSigningKeys.key(.master, of: nid, in: source) else {
             return .noIdentity
         }
         if case .verified = try TrustGraph.deviceTrust(of: own.user, device: own.device, own: own, in: source) {
@@ -45,10 +50,14 @@ enum OwnCrossSigning: Sendable, Equatable {
 /// evaluates the `crossSigningReady` item (which starts the bootstrap), and once this device reads back as verified it
 /// evaluates the item a last time, which marks it done. Between the bootstrap's publication and the own keys' next
 /// query this device is not yet verified locally, so the loop keeps watching while its bootstrap runs or has
-/// succeeded. An identity this loop did not create that has not verified this device is the user's to answer, so
-/// the loop ends there without writing, and the next acquisition evaluates the item again. Reading first keeps the
-/// loop from adding a commit to every trust commit. It evaluates only this item, so no other item's work restarts.
-/// Both roles run it: the bootstrap needs no interactive authentication on an account without an identity.
+/// succeeded, and never evaluates then: a stale own query that still reads "no master key" after the bootstrap
+/// succeeded must not start a second one, which would try to replace the identity just published. An identity this
+/// loop did not create that has not verified this device is the user's to answer, so the loop ends there without
+/// writing, and the next acquisition evaluates the item again. A bootstrap that ended otherwise (superseded,
+/// cancelled at its prompt, or its row gone) is not restarted by this loop either: the checklist retries it at the
+/// next acquisition (EI 1.12), not at every later trust commit. Reading first keeps the loop from adding a commit to
+/// every trust commit. It evaluates only this item, so no other item's work restarts. Both roles run it: the
+/// bootstrap needs no interactive authentication on an account without an identity.
 package struct CrossSigningReadinessLoop: SupervisedLoop {
     /// `crossSigningReadiness`.
     package static let name = LoopName("crossSigningReadiness")
@@ -110,19 +119,35 @@ package struct CrossSigningReadinessLoop: SupervisedLoop {
         } catch {
             throw LoopExit(error)
         }
-        switch (reading.item, reading.standing) {
+        switch Self.decision(item: reading.item, standing: reading.standing) {
+        case .watch:
+            return .watching
+        case .evaluateAndWatch:
+            try await evaluate()
+            return .watching
+        case .evaluateAndFinish:
+            try await evaluate()
+            return .finished
+        case .finish:
+            return .finished
+        }
+    }
+
+    /// EI 1.12's table for one reading: only a pending item without a recorded bootstrap over an account with no master
+    /// key starts one, and a device read back as verified marks the item done.
+    static func decision(item: BootstrapRecord, standing: OwnCrossSigning) -> ReadinessDecision {
+        switch (item, standing) {
         case (.settled, _):
-            return .finished
-        case (_, .unknown), (.bootstrapRunning, .noIdentity), (.bootstrapRunning, .needsUser), (.bootstrapSucceeded, .needsUser):
-            return .watching
-        case (.bootstrapSucceeded, .noIdentity), (.noBootstrap, .noIdentity):
-            try await evaluate()
-            return .watching
+            .finish
+        case (_, .unknown), (.bootstrapRunning, .noIdentity), (.bootstrapRunning, .needsUser), (.bootstrapSucceeded, .noIdentity),
+            (.bootstrapSucceeded, .needsUser):
+            .watch
+        case (.noBootstrap, .noIdentity):
+            .evaluateAndWatch
         case (_, .verified):
-            try await evaluate()
-            return .finished
-        case (.noBootstrap, .needsUser):
-            return .finished
+            .evaluateAndFinish
+        case (.noBootstrap, .needsUser), (.bootstrapEnded, .noIdentity), (.bootstrapEnded, .needsUser):
+            .finish
         }
     }
 
@@ -150,8 +175,20 @@ private struct ReadinessReading: Sendable {
     let item: BootstrapRecord
 }
 
+/// What the loop does after one reading.
+enum ReadinessDecision: Sendable, Equatable {
+    /// Nothing now; read again after the next relevant commit.
+    case watch
+    /// Evaluate the item (which starts the bootstrap), then keep watching.
+    case evaluateAndWatch
+    /// Evaluate the item (which marks it done), then end.
+    case evaluateAndFinish
+    /// End without writing: nothing more for this lease.
+    case finish
+}
+
 /// The `crossSigningReady` row as the loop needs it: settled, or pending with the bootstrap it recorded.
-private enum BootstrapRecord: Sendable {
+enum BootstrapRecord: Sendable, CaseIterable {
     /// Done or declined.
     case settled
     /// Pending; the recorded bootstrap is still running (or compensating).
@@ -159,7 +196,10 @@ private enum BootstrapRecord: Sendable {
     /// Pending; the recorded bootstrap ended `succeeded`, and this device reads back as verified once the own keys
     /// are queried again.
     case bootstrapSucceeded
-    /// Pending without a bootstrap, or with one that ended otherwise or is gone.
+    /// Pending; the recorded bootstrap ended otherwise (superseded, a precondition that did not hold), or its journal
+    /// row is gone (cancelled at its prompt, dismissed).
+    case bootstrapEnded
+    /// Pending without a recorded bootstrap (never started, or the user's prompt was recorded instead).
     case noBootstrap
 
     /// The record in `snapshot`.
@@ -177,7 +217,7 @@ private enum BootstrapRecord: Sendable {
         switch try IdentityOperations.status(of: operation, in: snapshot) {
         case .running, .compensating: return .bootstrapRunning
         case .ended(.succeeded): return .bootstrapSucceeded
-        case .ended, .unknown: return .noBootstrap
+        case .ended, .unknown: return .bootstrapEnded
         }
     }
 }

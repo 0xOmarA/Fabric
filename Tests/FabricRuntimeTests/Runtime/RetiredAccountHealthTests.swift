@@ -1,6 +1,7 @@
 import FabricAccount
 import FabricCore
 import FabricRuntime
+import FabricStore
 import FabricTestScratchTesting
 import Testing
 
@@ -28,6 +29,34 @@ struct RetiredAccountHealthTests {
 
         // Assert
         #expect(shown == .degraded(.storeIntegrity(.retired(.rolledBack(.keychainAhead)))))
+    }
+
+    /// A registry read that fails while a retirement is shown changes nothing: the retirement stays shown and no
+    /// clear is asked for, so a transient registry error is never taken as "no retirement" (C15). The next read that
+    /// succeeds and finds the account no longer retired (its logout began) clears it.
+    @Test(.timeLimit(.minutes(1)))
+    func failedRegistryReadKeepsTheShownRetirement() async throws {
+        // Arrange
+        let unit = try await RuntimeUnit.make()
+        let account = try await unit.signIn()
+        _ = try await AccountRetirement(registry: unit.registry).retire(account.key, reason: .rolledBack(.keychainAhead))
+        let retiredRows = try await unit.registry.accounts()
+        try await unit.beginLogout(account.key)
+        let leftRows = try await unit.registry.accounts()
+        var display = RetirementDisplay()
+
+        // Act
+        let first = display.reports(after: .read(retiredRows))
+        let failed = display.reports(after: .unreadable(.store(.busy)))
+        let showingAfterFailure = display.showing
+        let left = display.reports(after: .read(leftRows))
+
+        // Assert
+        #expect(first == [RetirementReport(account: account.key, report: .problem(.storeIntegrity(.retired(.rolledBack(.keychainAhead)))))])
+        #expect(failed.isEmpty)
+        #expect(showingAfterFailure == [account.key])
+        #expect(left == [RetirementReport(account: account.key, report: .clear)])
+        #expect(display.showing.isEmpty)
     }
 
     /// The first health the board publishes for `account`.

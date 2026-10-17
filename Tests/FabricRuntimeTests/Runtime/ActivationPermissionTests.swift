@@ -32,30 +32,27 @@ struct ActivationPermissionTests {
 }
 
 /// A presenter whose permission is `notDetermined` until asked, and that tells waiters about its first read and about
-/// each request.
+/// each request. Its waits end when the waiting task is cancelled (the test's time limit), so a runtime that never reads
+/// or never asks fails the test instead of hanging it.
 private actor UndecidedPresenter: NotificationPresenter {
     /// Requests made so far.
     private(set) var requests = 0
     /// Reads made so far.
     private var reads = 0
-    /// Waiters for the first read.
-    private var readWaiters: [CheckedContinuation<Void, Never>] = []
-    /// Waiters for a request.
-    private var requestWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Woken by every read and every request.
+    private let changed = WakeSignal()
 
     /// `notDetermined` until a request was made, then `authorized`.
     func authorization() async -> PresenterAuthorization {
         reads += 1
-        readWaiters.forEach { $0.resume() }
-        readWaiters = []
+        changed.notify()
         return requests == 0 ? .notDetermined : .authorized
     }
 
     /// Records the request; the user allows.
     func requestAuthorization() async -> AuthorizationRequestOutcome {
         requests += 1
-        requestWaiters.forEach { $0.resume() }
-        requestWaiters = []
+        changed.notify()
         return .granted
     }
 
@@ -70,19 +67,19 @@ private actor UndecidedPresenter: NotificationPresenter {
     /// Nothing to remove.
     func remove(_ identifiers: [NotificationIdentifier]) async {}
 
-    /// Returns once the permission was read at least once (the process start's read).
+    /// Returns once the permission was read at least once (the process start's read), or the task is cancelled.
     func waitForFirstRead() async {
-        guard reads == 0 else {
-            return
+        while reads == 0, !Task.isCancelled {
+            let generation = changed.generation
+            await changed.wait(since: generation)
         }
-        await withCheckedContinuation { readWaiters.append($0) }
     }
 
-    /// Returns once a request was made.
+    /// Returns once a request was made, or the task is cancelled.
     func waitForRequest() async {
-        guard requests == 0 else {
-            return
+        while requests == 0, !Task.isCancelled {
+            let generation = changed.generation
+            await changed.wait(since: generation)
         }
-        await withCheckedContinuation { requestWaiters.append($0) }
     }
 }

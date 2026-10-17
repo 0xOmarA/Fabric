@@ -1,6 +1,7 @@
 import FabricAccount
 import FabricCore
 import FabricJSON
+import FabricNet
 import FabricRuntime
 import FabricStore
 import FabricTestHarness
@@ -16,6 +17,13 @@ struct YieldIntegrationTests {
     /// poll's deadline. A room created meanwhile reaches the next owner's first request, whose response is throttled:
     /// a yield while it flows finishes and applies it before the lease ends, so the room is in the store although
     /// every later `/sync`, initial or not, is black-holed.
+    ///
+    /// "Flows" is the client's view: the yield is asked for only once the coordinator has the throttled response's
+    /// head, since the proxy counts bytes handed to its connection, which a loaded client may not have read yet (a yield
+    /// then rightly cancels a request that has received no byte). The room is read once the next owner holds the lease:
+    /// the yielding owner releases it only after the finished response's final unit committed, so that read is ordered
+    /// after the commit that applies the response, and a response lost by the yield fails the test instead of being
+    /// waited for.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
@@ -43,6 +51,7 @@ struct YieldIntegrationTests {
             await runtime.coordinator.yield(device.account.key, reason: .requested)
             let third = try await scenario.nextOwner(of: device, after: second, in: runtime)
             let flowing = try await scenario.flowingResponse(since: mark)
+            try await scenario.waitUntilTheClientReceivesItsHead()
             try await scenario.proxy.addRule(RuntimeScenario.anySync, .blackHole)
             await runtime.coordinator.yield(device.account.key, reason: .requested)
             let fourth = try await scenario.nextOwner(of: device, after: third, in: runtime)
@@ -86,6 +95,17 @@ extension RuntimeScenario {
             bearer: device.user.accessToken
         ).requiring(status: 200..<300, path: "createRoom")
         return try created.document().root.decode(String.self, at: "room_id")
+    }
+
+    /// Returns once the coordinator reports a response byte (the head or body bytes) for the `/sync` request in flight,
+    /// the newest one an engine issued.
+    func waitUntilTheClientReceivesItsHead() async throws {
+        try await eventually("the client receives the throttled response's head", timeout: .seconds(30)) {
+            guard let trace = syncTraces.newest else {
+                return false
+            }
+            return await coordinator.hasResponseBytes(trace: trace)
+        }
     }
 
     /// The log position of the throttled `/sync` logged after `mark`, once its response bytes flow.
