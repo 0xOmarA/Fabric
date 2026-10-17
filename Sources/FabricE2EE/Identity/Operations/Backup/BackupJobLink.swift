@@ -38,18 +38,24 @@ package struct AdoptedBackupVersion: Sendable, Equatable {
     }
 }
 
-/// Waits on the backup jobs' rows (EI 1.27 `resetBackup` steps 1 and 3): readiness waits of the operation's
-/// steps, which write nothing and are simply repeated by whichever owner resumes (backbone 4.4).
+/// Waits on the backup jobs' rows (EI 1.27 `resetBackup` steps 1 and 3) and on the synced backup key (`enableBackup`
+/// step 6): readiness waits of the operation's steps, which write nothing and are simply repeated by whichever owner
+/// resumes (backbone 4.4).
 ///
 /// ```swift
-/// await progress.awaitRestore(of: old)      // every restore_progress row of the version is done or failed
-/// await progress.awaitUploadDrained()       // no stored session is waiting for upload
+/// await progress.awaitRestore(of: old)                        // every restore_progress row of the version is done or failed
+/// await progress.awaitUploadDrained()                         // no stored session is waiting for upload
+/// await progress.awaitSyncedBackupKeyChange(within: .seconds(2))   // sync stored another m.megolm_backup.v1, or 2 s passed
 /// ```
 package protocol BackupProgressWaiting: Sendable {
     /// Returns once the full restore of `version` has no room left to fetch.
     func awaitRestore(of version: BackupVersionID) async
     /// Returns once no stored Megolm session is waiting for upload to the current version.
     func awaitUploadDrained() async
+    /// Returns once sync stored an `m.megolm_backup.v1` other than the copy the store held when the wait began, or
+    /// once `bound` passed: the pause between two reads of the document while a concurrent winner's key is awaited
+    /// (EI 1.27 "Creating a version"). The bound keeps the reads going when sync is not running.
+    func awaitSyncedBackupKeyChange(within bound: Duration) async
 }
 
 /// The restore and upload state as the jobs' rows show it, read on one snapshot.

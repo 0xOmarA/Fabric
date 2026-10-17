@@ -158,6 +158,11 @@ struct BackupFacts: Sendable, Equatable, JSONCodable {
     /// The stored sessions known to be in the version `resetBackup` replaces (uploaded to it or restored from it),
     /// counted when its keys-held check is entered.
     var heldInReplaced: Int64?
+    /// The reads of `m.megolm_backup.v1` that found no copy of a concurrent winner's key under the entered default key
+    /// (`enableBackup` step 6, EI 1.27): the winner writes its key only after its own read-back, so the loser looks
+    /// again, at most `WinnerKeyWait.looks` times, before it ends `backupKeyUnavailable`. Absent in a payload encoded
+    /// before the field existed, which reads as no look yet.
+    var winnerKeyLooks: Int64 = 0
 
     /// No backup facts yet.
     init() {}
@@ -174,6 +179,7 @@ struct BackupFacts: Sendable, Equatable, JSONCodable {
         carry = try OperationJSON.optional(CarryDecision.self, json, "carry")
         signTarget = try OperationJSON.optional(BackupVersionID.self, json, "signTarget")
         heldInReplaced = try OperationJSON.optional(Int64.self, json, "heldInReplaced")
+        winnerKeyLooks = try OperationJSON.optional(Int64.self, json, "winnerKeyLooks") ?? 0
     }
 
     /// Encodes the JSON form; `before` is wrapped so "not read" and "read: none" differ.
@@ -182,7 +188,7 @@ struct BackupFacts: Sendable, Equatable, JSONCodable {
             "publicKey": publicKey.map { .string($0) } ?? .null, "authData": authData.map { .object($0) } ?? .null,
             "before": before.map { .array([$0.jsonValue()]) } ?? .null, "created": created?.jsonValue() ?? .null,
             "winner": winner?.jsonValue() ?? .null, "carry": carry?.jsonValue() ?? .null, "signTarget": signTarget?.jsonValue() ?? .null,
-            "heldInReplaced": heldInReplaced.map { .number(JSONNumber($0)) } ?? .null,
+            "heldInReplaced": heldInReplaced.map { .number(JSONNumber($0)) } ?? .null, "winnerKeyLooks": .number(JSONNumber(winnerKeyLooks)),
         ]
     }
 }
