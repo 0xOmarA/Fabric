@@ -3006,19 +3006,46 @@ the recording transaction leaves the intent pending, and the next owner's
 resend finds the token dead and parks it `signedOut`. So the departure also
 watches the registry while the operation runs (`SessionWatch`; production
 `RegistrySessionWatch`, the registry read again at every `accountsChanged`;
-CR-W5-10): the server destroying this device (`retired(.deviceRevoked)`) or
-the account entering the journal while the operation runs, whether the runner
-still waits or ended without a recorded success, counts as the departure
-having happened, and the journal is entered with the same consent. From the
-intent's commit on its request may leave from either process and its answer
-may be lost, so a request that took effect cannot be told from one that did
-not; this Mac's session is gone either way, which is what the consent was
-for. A retirement for another reason or a removal while it runs ends the
-departure with nothing entered (`stayed(.notOwned)`; the retired-session
-sheet takes over), and a departure asked for an account whose session already
-ended sends nothing (`refused(.sessionAlreadyEnded)`). A failed, cancelled or
-otherwise parked operation while the session exists changes nothing local.
-The journal accepts a retired account and its server logout finds the token
+CR-W5-10). The registry does not say who ended the session: another device
+or an administrator removing this one looks the same as the operation's
+success. So when the watch sees the session end first, the departure cancels
+the runner and awaits its answer, which `OwnerOperations` reads from the
+intent's row after the cancellation (`OwnerOperationEnd.interrupted` with an
+`OperationDelivery`; an answer the sheet gives after the cancellation is not
+applied); when the runner ends first, the registry is read again (CR-W5-11).
+A session that ended by the server destroying this device
+(`retired(.deviceRevoked)`) or by the account entering the journal counts as
+the departure only when a request that can take effect may have left: the
+intent heads its lane with a request the engine may have sent
+(`.mayHaveLeft`), or it ended in a way that follows a send (a park for
+something other than the user, a failure other than the server's refusal, an
+unreadable store). Its answer was lost or never recorded, so whether the
+account was deactivated or the other sessions signed out cannot be told; this
+Mac's session is gone either way, which is what the consent was for, so the
+journal is entered with the same consent and the departure answers
+`journalEnteredUnconfirmed` (only a recorded success answers
+`journalEntered`), and the settings say that the server did not confirm it.
+Nothing that can take effect left when the intent was never written
+(`.held(.notWritten)`), waits for the user's answer to the server's challenge
+(`.held(.awaitingUser)`: that challenge answered its latest request, which
+therefore did nothing, and nothing goes out until the user answers), is
+queued behind another intent of `.serial(.accountSecurity)` (`.held(.queued)`,
+read with `IntentRecords.lanePlace`: a serial lane runs only its head and a
+later row never moves ahead, so a queued row was never started), was
+cancelled by the user, or was refused by the server (a request sent after one
+that took effect carries a dead token, which ends the session, never in a
+refusal). Then the device was removed some other way: the departure enters
+nothing and answers `sessionEndedElsewhere`, so a user who signs out
+everywhere because of a stolen device is never told it worked while the
+other sessions survive, and the retired-session sheet takes over. A
+retirement for another reason or a removal while it runs is
+`sessionEndedElsewhere` too, and a departure asked for an account whose
+session already ended sends nothing (`refused(.sessionAlreadyEnded)`). A
+failed, cancelled or otherwise parked operation while the session exists
+changes nothing local (`stayed`). Known limit: the window's authentication
+sheet (`UIAStageModel`) answers only when the user does, so a departure whose
+device is removed while the sheet asks settles once the user answers or
+closes it (the answer is then not applied). The journal accepts a retired account and its server logout finds the token
 ended (a 401 completes the step). `administrative_contact.yaml`'s binding and
 unbinding are `account.administrativeContact` actions too (`bind`, `unbind`).
 

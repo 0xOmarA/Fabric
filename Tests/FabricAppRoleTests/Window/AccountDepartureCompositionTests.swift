@@ -1,0 +1,197 @@
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricRuntime
+import FabricStore
+import FabricTestScratchTesting
+import FabricWork
+import Synchronization
+import Testing
+
+/// The departure of EI 1.34 over the window's composed parts: `OwnerOperations` over the shown account's owner (the
+/// production runner), the process's registry watched through `RegistrySessionWatch` and the process's logout journal.
+/// Another device or an administrator removing this device while the operation's intent cannot have sent anything that
+/// takes effect is not the departure: the journal is not entered, and the user is not told the account was deactivated
+/// or every session signed out.
+@MainActor
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+struct AccountDepartureCompositionTests {
+    /// Deactivation parks for the password the server's challenge asks for, and this device is removed while the sheet
+    /// waits; the password the user types just then is not applied. Nothing that can take effect left (the challenge
+    /// answered the only request), so the departure enters nothing and says the session ended elsewhere.
+    @Test func deviceRemovedWhileDeactivationWaitsForThePasswordEntersNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let parts = try DepartureParts(open)
+        let path = "/_matrix/client/v3/account/deactivate"
+        open.scene.transport.answer(.post, path, status: 401, body: SettingsCompositionTests.passwordChallenge)
+        let sheet = LateSheet()
+
+        // Act
+        async let outcome = parts.departure.depart(
+            DeactivateAccountOperation(erasure: .keepContent), consent: DestructiveConsent(confirming: .account(parts.account)), responder: sheet)
+        await sheet.asked()
+        _ = try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout))
+        let ended = await outcome
+        let stage = try await parts.stage()
+        let deactivations = open.scene.transport.count(.post, path)
+        await open.close()
+
+        // Assert
+        #expect(ended == .sessionEndedElsewhere(.retired(.deviceRevoked(.hardLogout))))
+        #expect(stage == .retired(.deviceRevoked(.hardLogout)))
+        #expect(deactivations == 1)
+    }
+
+    /// "Sign out everywhere" is queued in `.serial(.accountSecurity)` behind a session sign-out that waits for its
+    /// password, and this device is removed then: the engine never started it, so `/logout/all` is never sent, the
+    /// departure enters nothing and says the session ended elsewhere.
+    @Test func deviceRemovedWhileSignOutEverywhereIsQueuedEntersNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let parts = try DepartureParts(open)
+        let transport = open.scene.transport
+        transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 401, body: SettingsCompositionTests.passwordChallenge)
+        transport.answer(.post, "/_matrix/client/v3/logout/all", status: 200, body: "{}")
+        let headSheet = LateSheet()
+        let operations = parts.operations
+        let surface = open.session.surface
+        let old = try DeviceId("OLDLAPTOP")
+
+        // Act
+        let ended = await withTaskGroup(of: DepartureOutcome?.self) { group in
+            group.addTask {
+                _ = await operations.run(DeleteDevicesOperation(devices: [old]), responder: headSheet)
+                return nil
+            }
+            await headSheet.asked()
+            group.addTask {
+                await parts.departure.depart(LogoutAllOperation(), consent: DestructiveConsent(confirming: .account(parts.account)), responder: LateSheet())
+            }
+            _ = await CommitWait.until(feed: surface.feed) { () async -> Bool? in
+                await Self.liveIntents(of: LogoutAllOperation.kindID, in: surface.readers) > 0 ? true : nil
+            }
+            _ = try? await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout))
+            var outcome: DepartureOutcome?
+            while let next = await group.next() {
+                if let next {
+                    outcome = next
+                    group.cancelAll()
+                }
+            }
+            return outcome
+        }
+        let stage = try await parts.stage()
+        let logouts = transport.count(.post, "/_matrix/client/v3/logout/all")
+        await open.close()
+
+        // Assert
+        #expect(ended == .sessionEndedElsewhere(.retired(.deviceRevoked(.hardLogout))))
+        #expect(stage == .retired(.deviceRevoked(.hardLogout)))
+        #expect(logouts == 0)
+    }
+
+    /// The number of live intents of `kind` in the account's store.
+    nonisolated static func liveIntents(of kind: IntentKindID, in readers: ReaderPool) async -> Int {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in
+                try snapshot.query(LiveIntentsOfKind.all, kind.rawValue).count
+            }.value
+        } catch {
+            Issue.record("the intents could not be read: \(error)")
+            return 0
+        }
+    }
+}
+
+/// The departure's parts over a launched window.
+struct DepartureParts: Sendable {
+    /// The shown account.
+    let account: AccountKey
+    /// The process's registry.
+    let registry: AccountRegistry
+    /// The production runner over the account's owner.
+    let operations: OwnerOperations
+    /// The departure over the runner, the registry's watch and the process's journal.
+    let departure: AccountDeparture
+
+    /// The parts of `open`'s shown account.
+    @MainActor
+    init(_ open: OpenWindow) throws {
+        let process = try #require(open.composition.process)
+        let surface = open.session.surface
+        account = surface.key
+        registry = process.registry
+        operations = OwnerOperations(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed,
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+        departure = AccountDeparture(
+            account: surface.key, runner: operations, journal: process.runtime.journal,
+            session: RegistrySessionWatch(registry: process.registry, signals: process.signals))
+    }
+
+    /// The account's registry stage.
+    func stage() async throws -> AccountStage {
+        guard case .found(let row) = try await registry.account(account) else {
+            throw DepartureCompositionError.accountMissing
+        }
+        return row.stage
+    }
+}
+
+/// Why a departure composition test could not read what it checks.
+enum DepartureCompositionError: Error {
+    /// The registry no longer names the account.
+    case accountMissing
+}
+
+/// A sheet the user answers only once the run asking it is cancelled, with a password typed just then.
+final class LateSheet: UIAResponder {
+    /// Yields once when the sheet is first asked.
+    private let asks: AsyncStream<Void>
+    /// The continuation of `asks`.
+    private let ask: AsyncStream<Void>.Continuation
+    /// Never yields; its iteration ends with the task's cancellation.
+    private let unanswered: AsyncStream<Void>
+    /// Kept so `unanswered` never finishes by itself.
+    private let held: AsyncStream<Void>.Continuation
+
+    /// A sheet not yet asked.
+    init() {
+        (asks, ask) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        (unanswered, held) = AsyncStream.makeStream(of: Void.self)
+    }
+
+    /// Returns once the sheet was asked.
+    func asked() async {
+        for await _ in asks {
+            return
+        }
+    }
+
+    /// Waits until the asking task is cancelled, then answers with a password.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        ask.yield()
+        for await _ in unanswered {}
+        return .password(Passphrase("correct horse"))
+    }
+}
+
+/// The live intents of one kind.
+enum LiveIntentsOfKind: StoreQuery {
+    /// Pending, awaiting, parked or failed rows of the kind.
+    case all
+
+    /// The kind ID.
+    typealias Bindings = String
+    /// The intent ID.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT intent_id FROM intent WHERE kind = ? AND state IN (1, 2, 3, 5)" }
+    /// The work module.
+    var module: SchemaModuleID { WorkModule.id }
+}

@@ -46,6 +46,19 @@ package enum IntentRecords {
         }
     }
 
+    /// Where the intent of `header` stands in its lane in a snapshot. A serial lane runs only its head, the live row with
+    /// the lowest position whatever its state (a parked or failed head blocks it, C54), and a row written later never
+    /// moves ahead of one written before it, so a row that is `queued` now was never started (EI 1.34 "Account
+    /// departure" reads it to know that a queued operation's request never left).
+    package static func lanePlace(of header: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> LanePlace {
+        switch header.lane {
+        case .independent:
+            return .head
+        case .serial(let text, let position):
+            return try snapshot.query(IntentLaneAheadQuery.ahead, Parameters(text, position)).isEmpty ? .head : .queued
+        }
+    }
+
     /// The header of an intent inside a write transaction.
     package static func header(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> IntentLookup<IntentHeader>
@@ -104,6 +117,14 @@ package enum IntentLookup<Value: Sendable>: Sendable {
     init(_ value: Value?) {
         self = value.map(IntentLookup.found) ?? .noRow
     }
+}
+
+/// Where a live intent stands in its lane.
+package enum LanePlace: Sendable, Equatable {
+    /// No live row is ahead of it: it has no serial lane, or it heads its lane.
+    case head
+    /// A live row of its serial lane is ahead of it, so the engine has never started it.
+    case queued
 }
 
 /// A typed payload read by identity.
