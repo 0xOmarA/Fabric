@@ -7,7 +7,9 @@ import Testing
 
 /// Account creation recovery across processes (EI 1.9, PN 1.3.3; PLAN W12.5): a member sign-in through an app host's
 /// `signIn` line, the production `SignInSurface.model`, killed at a crash point of account creation, and the next app
-/// launch's `CreationRecovery`, which decides from the creation transaction's own `credentials` row.
+/// launch's `CreationRecovery`, which decides from the creation transaction's own `credentials` row. Each test runs under
+/// the plain proxy and under the `spec-minimum` and `hostile` profiles too (PLAN W12.5), so the sign-in's discovery and
+/// `/login` and the finished account's first sync go through those answers as well.
 @Suite(.serialized, .scratchDirectory)
 struct CreationRecoverySystemTests {
     /// A sign-in killed at `creation.afterRow` and at `creation.afterBinding` is undone at the next launch: its row,
@@ -17,10 +19,11 @@ struct CreationRecoverySystemTests {
     /// account directory's search permission removed (`EACCES`, which only a lookup that treats `ENOENT` alone as absence
     /// tells apart from a missing store, build note b), leaves the row `creating` and the item and the store untouched;
     /// the launch after that, with the file readable, finishes it.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
-    func aHalfCreatedAccountIsFinishedOrUndoneAtTheNextLaunch() async throws {
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)), arguments: SalvageProfile.allCases)
+    func aHalfCreatedAccountIsFinishedOrUndoneAtTheNextLaunch(_ profile: SalvageProfile) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
+            try await scenario.proxy.setProfiles(profile.profiles, for: .userAgentPrefix("Fabric"))
             let rounds = HalfCreation(scenario: scenario)
 
             // Act
@@ -68,10 +71,11 @@ struct CreationRecoverySystemTests {
     /// (the Keychain's read in the creation's custody check waits for the user) is skipped by the launch's recovery that
     /// runs meanwhile (build note a): its row, item and bound store stay, and once the Keychain answers the sign-in
     /// completes `active` with its store and the account is owned.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
-    func aLaunchRecoveryLeavesASignInHeldAfterItsBinding() async throws {
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: SalvageProfile.allCases)
+    func aLaunchRecoveryLeavesASignInHeldAfterItsBinding(_ profile: SalvageProfile) async throws {
         try await SystemScenario.with { scenario in
             // Arrange
+            try await scenario.proxy.setProfiles(profile.profiles, for: .userAgentPrefix("Fabric"))
             let rounds = HalfCreation(scenario: scenario)
             let user = try await scenario.instance.registerUser(prefix: "hcheld")
             let app = try await scenario.launch(.app, arguments: ["--runtime", "held"])
