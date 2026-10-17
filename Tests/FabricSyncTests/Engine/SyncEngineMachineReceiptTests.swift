@@ -54,11 +54,12 @@ struct SyncEngineMachineReceiptTests {
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         try await local.sync(machine: stale.first) { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2")))
-        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
+        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s3")))
+        local.server.answer(since: "s3", with: .body(SyntheticSync.response(nextBatch: "s3")))
         let subscription = local.feed.subscribeToEveryCommit()
 
         // Act
-        try await local.sync(machine: stale.next) { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s2" }
+        try await local.sync(machine: stale.next) { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s3" }
         let windows = MachineReceiptScript.windows(subscription.drain())
 
         // Assert
