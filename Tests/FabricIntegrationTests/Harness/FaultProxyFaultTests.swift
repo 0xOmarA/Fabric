@@ -122,6 +122,37 @@ struct FaultProxyFaultTests {
         }
     }
 
+    /// An append that creates its array adds the section a response left out to a room the response carries, and
+    /// makes up no room it does not carry; a plain append to the missing section adds nothing.
+    @Test func creatingAppendAddsAMissingSectionOnlyToACarriedRoom() async throws {
+        try await ProxyFixture.with { fixture in
+            // Arrange
+            let room = try await fixture.createRoom(name: "created section")
+            try await fixture.send("carried", to: room)
+            let absent = "!absent:fabric.test"
+            let member: JSONValue = ["type": "m.room.member", "state_key": "@made-up:fabric.test", "content": ["membership": "join"]]
+            try await fixture.proxy.addRule(
+                .exactPath("/_matrix/client/v3/sync"),
+                .rewrite([
+                    .delete(path: "rooms/join/\(room)/state"),
+                    .append(path: "rooms/join/\(room)/ephemeral_made_up/events", values: [member]),
+                    .appendCreating(path: "rooms/join/\(room)/state/events", values: [member]),
+                    .appendCreating(path: "rooms/join/\(absent)/state/events", values: [member]),
+                ]))
+
+            // Act
+            let rewritten = try await fixture.viaProxy.send(fixture.syncRequest(), bearer: fixture.alice.accessToken)
+
+            // Assert
+            let joined = try rewritten.document().root.member("rooms").member("join")
+            let state = try joined.member(JSONKey(room)).member("state").member("events").elements()
+            #expect(state.count == 1)
+            #expect(try state.first?.decode(String.self, at: "state_key") == "@made-up:fabric.test")
+            #expect(joined[JSONKey(absent)] == nil)
+            #expect(try joined.member(JSONKey(room))[JSONKey("ephemeral_made_up")] == nil)
+        }
+    }
+
     /// A held response waits for the release call, and only for the named hold.
     @Test func heldResponseIsReleasedByNameAndNotBefore() async throws {
         try await ProxyFixture.with { fixture in

@@ -39,7 +39,9 @@ struct HealthSystemTests {
     }
 
     /// PN-S14: every `/sync` gets a 500, then a reset, then a stall: exactly one `syncStalled` health notice, removed
-    /// once sync recovers, and the five messages nio sent during the stall are posted. Then a computed request (the
+    /// once sync recovers, and the five messages nio sent during the stall are posted (each individually by its age;
+    /// under the sweep's `spec-minimum`, which sends no age, the 41-minute window makes them catch-up, so each is
+    /// notified individually or in the room's summary, `CenterRecords.waitForEachNotified`). Then a computed request (the
     /// fresh account's first sync) whose first byte is held six minutes over three attempts: the account reports
     /// `catchingUp(serverPreparing)` and no notice is shown.
     ///
@@ -70,9 +72,10 @@ struct HealthSystemTests {
 
             // Act
             var sent: [String] = []
+            var events: [EventId] = []
             for index in 0..<5 {
                 let text = BurstText.text("stalled-s14", index)
-                try await bob.sendText(text, to: room)
+                events.append(try await bob.sendText(text, to: room))
                 sent.append(text)
             }
             try await agent.advanceAwake(by: .seconds(2_460))
@@ -80,7 +83,7 @@ struct HealthSystemTests {
             let notice = try await center.waitForHealthNotice("syncStalled")
             try await scenario.proxy.removeRule(stall)
             try await agent.command("wake")
-            try await center.waitForEvents(sent)
+            try await center.waitForEachNotified(sent, events: events, store: StoreRows(account, in: scenario))
             try await eventually("the notice is removed", timeout: .seconds(60), interval: .milliseconds(200)) {
                 try !center.state().isDelivered(notice.add.request.identifier)
             }
@@ -176,7 +179,9 @@ struct HealthSystemTests {
     /// recreated; or `rolledBack` (returned to its state before the disk-full host ran, as a log restarted over
     /// unflushed pages leaves it), opened and written again. The next agent reports the problem again and records the
     /// notice as shown without touching it: no second add, no removal, still delivered. Once space is freed the
-    /// messages sent meanwhile are posted once each and the notice is withdrawn. Clicks relayed before the disk fills
+    /// messages sent meanwhile are posted once each (or, under the sweep's `spec-minimum`, which sends no age, once the
+    /// window from the last stored receipt exceeds 120 s, individually or in the room's summary:
+    /// `CenterRecords.waitForEachNotified`) and the notice is withdrawn. Clicks relayed before the disk fills
     /// and one relayed after the damage: the request of the recreated file is newer than the position a running UI consumed in the
     /// old file (a new file identity), and a rolled-back file keeps its identity (PN 1.8.7, 1.10.2). The account
     /// store's corruption and integrity variants are `StoreDamageSystemTests`.
@@ -206,9 +211,10 @@ struct HealthSystemTests {
             _ = try image.exhaustSpace()
             try DiskRemainder.fill(image.mountPoint)
             var sent: [String] = []
+            var events: [EventId] = []
             for index in 0..<DiskRemainder.messages {
                 let text = BurstText.text("diskfull-s42", index)
-                try await bob.sendText("\(text) \(DiskRemainder.padding())", to: room)
+                events.append(try await bob.sendText("\(text) \(DiskRemainder.padding())", to: room))
                 sent.append(text)
             }
             try await full.waitForHealth("storageUnavailable", of: account.key)
@@ -227,7 +233,7 @@ struct HealthSystemTests {
             try image.releaseSpace()
             try await recreated.command("wake")
             try await recreated.waitForOwning(account.key)
-            let posted = try await center.waitForEvents(sent, timeout: .seconds(120))
+            let posted = try await center.waitForEachNotified(sent, events: events, store: StoreRows(account, in: scenario), timeout: .seconds(120))
             try await eventually("the notice is withdrawn", timeout: .seconds(60), interval: .milliseconds(200)) {
                 try !center.state().isDelivered(notice.add.request.identifier)
             }
