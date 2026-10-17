@@ -15,7 +15,8 @@ struct RetiredSalvageSystemTests {
     /// another session of A deletes A's Fabric device, A's next request meets `M_UNKNOWN_TOKEN` and `whoami` 401, and A
     /// is `retired(.deviceRevoked)`. "Sign in again" through the `signIn` line creates a new device and store, whose
     /// salvage is killed at its second commit (`salvage.beforeCommit(2)`); the relaunch resumes from the cursor, records
-    /// the source `done` with 600 sessions merged once, every session stored with provenance `imported(.retiredStore)` and
+    /// the source `done` with every session the retired store holds merged once (nio's 600, and A's own outbound session
+    /// when its send after the revocation got that far before the `401`), every session stored with provenance `imported(.retiredStore)` and
     /// no backup generation; the new store's back-pagination places the old events and each decrypts to nio's text; the
     /// retired store's bytes never changed after its owner yielded. `retiredSessionsOffered` waits with the old device,
     /// the sessions list shows it as an old session of this Mac, and its removal (tuwunel answers 200 after the password
@@ -57,6 +58,7 @@ struct RetiredSalvageSystemTests {
             }
             try await first.waitForLeaseEnd(of: old, timeout: .seconds(90))
             let digestsBefore = try rig.storeDigests(of: old)
+            let retiredSessions = try await first.sessions(of: old).count
             try await first.command("crashAt", ["rule": "salvage.beforeCommit(2)=terminate"])
 
             // Act
@@ -94,8 +96,9 @@ struct RetiredSalvageSystemTests {
             #expect(firstOffer == "done")
             #expect(killed)
             #expect(salvaged.source == old.rawValue)
-            #expect(salvaged.merged == 600)
-            #expect(sessions.count == 600)
+            #expect(retiredSessions >= 600)
+            #expect(salvaged.merged == Int64(retiredSessions))
+            #expect(sessions.count == retiredSessions)
             #expect(sessions.allSatisfy { $0.provenance.contains("retiredStore") && !$0.backedUp })
             #expect(states.count == 600)
             for state in states {
