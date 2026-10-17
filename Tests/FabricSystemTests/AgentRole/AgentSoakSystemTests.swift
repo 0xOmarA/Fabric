@@ -62,8 +62,11 @@ struct AgentSoakBudgetTests {
 
 /// PN-S28's schedule against an agent-role `FabricHost`: each batch stored, the footprint read (the host's own figure
 /// from its `footprint` line, so no tool inspects the host from outside), a handover to an app-role host and back (the
-/// middle one with the catch-up), the census read once the agent owns the account again; then a last batch and the
-/// idle window.
+/// middle one with the catch-up), the census read once the agent owns the account again; then a last batch and, once
+/// the agent has posted its notifications, the idle window. Started when the batch was only stored, the window began
+/// with the agent still presenting a hundred notifications, and that work, not idleness, decided much of the 0.1% it
+/// used: with one build, from the batch's storage the agent used 0.25 s to 0.64 s over the 10 minutes, depending on how
+/// much of the presentation fell inside them (W13.1 fix round 1).
 enum HostSoakRun {
     /// Runs `plan` in `scenario`.
     static func run(_ plan: SoakPlan, scenario: SystemScenario) async throws -> SoakRun {
@@ -90,6 +93,7 @@ enum HostSoakRun {
                 rounds.append(SoakRound(footprint: footprint, leftovers: leftovers, currentGenerations: current))
             }
             try await agent.waitForStored(try await traffic.send(perRoom: 1, label: "settle"), account: account.key)
+            try await CenterRecords(file: scenario.center).waitForEvents(traffic.rooms.indices.map { "settle room \($0) message 0" }, timeout: .seconds(120))
             return SoakRun(rounds: rounds, idle: try await IdleMeasurement.measure(agent.pid, proxy: scenario.proxy, for: plan.idle))
         }
     }
