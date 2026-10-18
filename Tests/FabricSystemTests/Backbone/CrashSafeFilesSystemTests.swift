@@ -77,7 +77,10 @@ struct CrashSafeFilesSystemTests {
     /// The join can land in the account's first response, the skeleton, which plans the room for the app's bootstrap
     /// job (DC 6.5): the first host then quits only once its bootstrap plan has no room left to run. A host that quit
     /// with the room still pending left the 5 MB state to the next hosts' bootstrap chunk, which spills under its own
-    /// name, `bootstrap.json`, beside the stream's `sync.json` (backbone 2.1).
+    /// name, `bootstrap.json`, beside the stream's `sync.json` (backbone 2.1). The catch-up counts as applied once the
+    /// last of the 90 events is placed: the room's timeline already held its creation and join from the first host,
+    /// so a timeline that is merely not empty says nothing about the catch-up, whose body may then still be arriving
+    /// as `sync.json.partial`.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
     func crashLoopOnLargeCatchUpKeepsOneSpillFile() async throws {
         try await SystemScenario.with { scenario in
@@ -91,7 +94,7 @@ struct CrashSafeFilesSystemTests {
             try await scenario.waitForJoined([heavy], account: account, through: first)
             try await first.waitUntilNoBootstrapPending(of: account)
             try await first.quit()
-            try await scenario.fillState(of: heavy, by: creator, count: 90, size: 58_000)
+            let filled = try await scenario.fillState(of: heavy, by: creator, count: 90, size: 58_000)
             let spill = scenario.root.appending(path: "accounts/\(account.key.rawValue)/staging/spill", directoryHint: .isDirectory)
             var crashes = 0
             var listings: [[String]] = []
@@ -107,9 +110,7 @@ struct CrashSafeFilesSystemTests {
             }
             let last = try await scenario.launch(.app)
             try await last.waitForOwning(account.key)
-            try await eventually("the catch-up is applied", timeout: .seconds(120), interval: .milliseconds(200)) {
-                !(((try? await last.timeline(of: heavy, account: account.key)) ?? []).isEmpty)
-            }
+            try await scenario.waitForPlaced(Array(filled.suffix(1)), account: account, through: last, timeout: .seconds(120))
             let final = RootFiles.entries(of: spill)
 
             // Assert
