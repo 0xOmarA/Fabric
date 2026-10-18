@@ -5,7 +5,7 @@ package import FabricE2EE
 internal import FabricNotify
 internal import FabricSearch
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 package import FabricWork
 internal import Foundation
 
@@ -209,6 +209,7 @@ package struct OwnerAssembly: Sendable {
                 try jobs.register(BackupUploadJob(device: context.own, sender: context.sender, creator: creator))
                 try jobs.register(BackupRestoreJob(device: context.own, sender: context.sender, decryption: services.decryption, creator: creator))
                 try jobs.register(SalvageRetiredJob(own: context.own, sources: lease.salvage, decryption: services.decryption, creator: creator))
+                try jobs.register(CarryHeldJob(account: context.user, kinds: kinds, sources: lease.held))
                 try jobs.register(AnswerSecretRequestsJob(device: context.own, creator: creator))
             case .guest:
                 break
@@ -259,11 +260,14 @@ package struct LeaseParts: Sendable {
     package let time: TimeSource
     /// The user's retired stores on this Mac, read before the lease's first transaction (`e2ee.salvageRetired`).
     package let salvage: any RetiredSalvageSources
+    /// The user's retired guest stores, read with them (`sync.carryHeld`, DC 9.10).
+    package let held: any HeldValueSources
 
     /// Parts from their values.
     package init(
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, projections: [any Projection], registryOfProjections: ProjectionRegistry,
-        custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource, salvage: any RetiredSalvageSources
+        custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource, salvage: any RetiredSalvageSources,
+        held: any HeldValueSources
     ) {
         self.writer = writer
         self.readers = readers
@@ -275,6 +279,7 @@ package struct LeaseParts: Sendable {
         self.inputIdle = inputIdle
         self.time = time
         self.salvage = salvage
+        self.held = held
     }
 }
 

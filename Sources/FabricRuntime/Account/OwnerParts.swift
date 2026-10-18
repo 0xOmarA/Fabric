@@ -85,7 +85,8 @@ struct OwnerParts: Sendable {
                 lease: LeaseParts(
                     writer: writer, readers: readers, feed: feed, projections: composition.projections, registryOfProjections: composition.registry,
                     custody: custody, registry: environment.registry, inputIdle: environment.attention.idleSource, time: environment.time,
-                    salvage: RuntimeSalvageSources(retired: retired, environment: environment)))
+                    salvage: RuntimeSalvageSources(retired: retired, environment: environment),
+                    held: RuntimeHeldSources(retired: retired, environment: environment)))
         } catch {
             throw .composition(error)
         }

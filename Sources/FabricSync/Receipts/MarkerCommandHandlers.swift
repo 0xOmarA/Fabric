@@ -51,14 +51,14 @@ package struct MarkerImport: Sendable {
 
     /// Imports a receipt at `event` in `thread`.
     func receipt(
-        _ kind: OwnReceiptKind, room: RoomId, event: EventId, thread: MarkerThread, command: ImportedCommandContext,
+        _ kind: OwnReceiptKind, room: RoomId, event: EventId, thread: MarkerThread, source: MarkerSource,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         guard let placed = try placedEvent(event, in: room, txn: txn), let scope = try MarkerScopes.scope(of: thread, in: txn) else {
             Log.sync.notice("receipt command ignored: the event is not placed in the room's main timeline")
             return
         }
-        try receipt(kind, placed: placed, scope: scope, thread: thread, command: command, in: &txn)
+        try receipt(kind, placed: placed, scope: scope, thread: thread, source: source, in: &txn)
     }
 
     /// Imports a receipt at an event known to be placed. An unthreaded receipt whose echo clears the room's
@@ -67,15 +67,15 @@ package struct MarkerImport: Sendable {
     /// as marked unread (PN 1.11.3). The reset's intent publishes the cleared value, so the clear is no longer only
     /// local and opening the room before the server's echo adds nothing (`MarkedUnreadStanding`).
     func receipt(
-        _ kind: OwnReceiptKind, placed: PlacedMarkerEvent, scope: ReceiptScope, thread: MarkerThread, command: ImportedCommandContext,
+        _ kind: OwnReceiptKind, placed: PlacedMarkerEvent, scope: ReceiptScope, thread: MarkerThread, source: MarkerSource,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let markedBefore = try markedUnreadBeforeEcho(of: scope, room: placed.roomNid, in: txn)
         try ReceiptOutbox.desire(OutboxKey(room: placed.roomNid, kind: kind.markerKind, scope: scope), event: placed.event, at: placed.key, in: &txn)
         try ReceiptIngest(account: account).echoOwnReceipt(kind, scope: scope, event: placed.event, room: placed.room, in: &txn)
-        try ensureIntent(room: placed.room, target: .receipt(kind, thread), command: command, in: &txn)
+        try ensureIntent(room: placed.room, target: .receipt(kind, thread), source: source, in: &txn)
         if case .marked = markedBefore, try MarkedUnreadFlag.read(room: placed.roomNid, in: txn) == .no {
-            try ensureResetIntent(room: placed.room, command: command, in: &txn)
+            try ensureResetIntent(room: placed.room, source: source, in: &txn)
             try MarkedUnreadEcho.settle(placed.roomNid, in: &txn)
         }
     }
@@ -92,21 +92,21 @@ package struct MarkerImport: Sendable {
     }
 
     /// Imports a fully-read marker at `event`.
-    func fullyRead(room: RoomId, event: EventId, command: ImportedCommandContext, in txn: inout WriteTransaction) throws(StoreFailure) {
+    func fullyRead(room: RoomId, event: EventId, source: MarkerSource, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard let placed = try placedEvent(event, in: room, txn: txn) else {
             Log.sync.notice("fully-read command ignored: the event is not placed in the room's main timeline")
             return
         }
         try ReceiptOutbox.desire(OutboxKey(room: placed.roomNid, kind: .fullyRead, scope: .unthreaded), event: placed.event, at: placed.key, in: &txn)
         try ReceiptIngest(account: account).echoFullyRead(placed.event, room: room, in: &txn)
-        try ensureIntent(room: room, target: .fullyRead, command: command, in: &txn)
+        try ensureIntent(room: room, target: .fullyRead, source: source, in: &txn)
     }
 
     /// Imports the marked-unread flag; a flag the account already holds changes nothing, so the reset the app
     /// submits each time the user opens a room (PN 1.11.3) writes account data only for a room the server may still
     /// show as marked unread: one marked locally or on the server, or one an own unthreaded receipt cleared only
     /// locally (DC 11.3, `MarkedUnreadStanding`).
-    func markedUnread(room: RoomId, flag: MarkedUnread, command: ImportedCommandContext, in txn: inout WriteTransaction)
+    func markedUnread(room: RoomId, flag: MarkedUnread, source: MarkerSource, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
         let nid = try txn.intern(room)
@@ -114,7 +114,7 @@ package struct MarkerImport: Sendable {
             return
         }
         try MarkedUnreadEcho.write(flag, room: room, nid: nid, in: &txn)
-        try ensureIntent(room: room, target: .markedUnread, command: command, in: &txn)
+        try ensureIntent(room: room, target: .markedUnread, source: source, in: &txn)
     }
 
     /// The newest event placed in the room's main sequence, of any type (U4).
@@ -139,27 +139,60 @@ package struct MarkerImport: Sendable {
 
     /// Inserts the publishing intent of the marked-unread reset a receipt command makes, unless one is live. The
     /// receipt's own intent holds the command's ID, so this one takes a fresh ID with the command's origin and trace.
-    private func ensureResetIntent(room: RoomId, command: ImportedCommandContext, in txn: inout WriteTransaction) throws(StoreFailure) {
+    private func ensureResetIntent(room: RoomId, source: MarkerSource, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .published = publication else {
             return
         }
         let payload = PublishMarkerPayload(room: room, target: .markedUnread, request: .notFrozen)
         _ = try creator.insert(
             NewIntent<PublishMarkerKind>(
-                id: IntentID.random(), payload: payload, key: payload.key, source: .command(command.origin), dependencies: [],
-                trace: command.trace),
+                id: IntentID.random(), payload: payload, key: payload.key, source: source.intentSource, dependencies: [],
+                trace: source.trace),
             in: &txn)
     }
 
     /// Inserts the publishing intent unless one is live for the marker.
-    private func ensureIntent(room: RoomId, target: MarkerTarget, command: ImportedCommandContext, in txn: inout WriteTransaction)
+    private func ensureIntent(room: RoomId, target: MarkerTarget, source: MarkerSource, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
         guard case .published = publication else {
             return
         }
         let payload = PublishMarkerPayload(room: room, target: target, request: .notFrozen)
-        _ = try creator.insert(NewIntent<PublishMarkerKind>(command: command, payload: payload, key: payload.key), in: &txn)
+        switch source {
+        case .command(let command):
+            _ = try creator.insert(NewIntent<PublishMarkerKind>(command: command, payload: payload, key: payload.key), in: &txn)
+        case .carriedOver:
+            _ = try creator.insert(
+                NewIntent<PublishMarkerKind>(
+                    id: IntentID.random(), payload: payload, key: payload.key, source: .internalWork, dependencies: [], trace: TraceID.random()),
+                in: &txn)
+        }
+    }
+}
+
+/// Where a marker change comes from: the user's command, or a retired guest store's held value carried over
+/// (`sync.carryHeld`, DC 9.10).
+enum MarkerSource {
+    /// An imported command.
+    case command(ImportedCommandContext)
+    /// The carry of a retired guest store.
+    case carriedOver
+
+    /// The intent's source.
+    var intentSource: IntentSource {
+        switch self {
+        case .command(let command): .command(command.origin)
+        case .carriedOver: .internalWork
+        }
+    }
+
+    /// The intent's trace.
+    var trace: TraceID {
+        switch self {
+        case .command(let command): command.trace
+        case .carriedOver: TraceID.random()
+        }
     }
 }
 
@@ -201,7 +234,7 @@ struct MarkReadHandler: CommandHandler {
     /// Imports the receipt.
     func handle(_ command: ImportedCommand<MarkReadCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         let payload = command.payload
-        try markers.receipt(payload.receipt, room: payload.room, event: payload.event, thread: payload.thread, command: command.context, in: &txn)
+        try markers.receipt(payload.receipt, room: payload.room, event: payload.event, thread: payload.thread, source: .command(command.context), in: &txn)
     }
 }
 
@@ -218,7 +251,7 @@ struct MarkRoomReadHandler: CommandHandler {
             return
         }
         try markers.receipt(
-            command.payload.receipt, placed: newest, scope: .unthreaded, thread: .unthreaded, command: command.context, in: &txn)
+            command.payload.receipt, placed: newest, scope: .unthreaded, thread: .unthreaded, source: .command(command.context), in: &txn)
     }
 }
 
@@ -231,7 +264,7 @@ struct SetFullyReadHandler: CommandHandler {
 
     /// Imports the marker.
     func handle(_ command: ImportedCommand<SetFullyReadCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try markers.fullyRead(room: command.payload.room, event: command.payload.event, command: command.context, in: &txn)
+        try markers.fullyRead(room: command.payload.room, event: command.payload.event, source: .command(command.context), in: &txn)
     }
 }
 
@@ -244,7 +277,7 @@ struct SetMarkedUnreadHandler: CommandHandler {
 
     /// Imports the flag.
     func handle(_ command: ImportedCommand<SetMarkedUnreadCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try markers.markedUnread(room: command.payload.room, flag: command.payload.flag, command: command.context, in: &txn)
+        try markers.markedUnread(room: command.payload.room, flag: command.payload.flag, source: .command(command.context), in: &txn)
     }
 }
 

@@ -1,9 +1,10 @@
 package import FabricAccount
-internal import FabricCore
+package import FabricCore
 package import FabricE2EE
 internal import FabricStore
 internal import Foundation
 internal import Synchronization
+package import FabricSync
 internal import os
 
 /// The user's retired stores as `e2ee.salvageRetired` reads them (EI 1.11; PLAN W12.5), over FabricAccount's
@@ -30,7 +31,12 @@ package struct RuntimeSalvageSources: RetiredSalvageSources {
 
     /// The salvage sources of `retired`, opened through `environment`.
     package init(retired: RetiredStores, environment: RuntimeEnvironment) {
-        sources = retired.salvageSources.map { account in
+        self.init(accounts: retired.salvageSources, environment: environment)
+    }
+
+    /// Sources of `accounts`, opened through `environment`.
+    init(accounts: [RetiredAccount], environment: RuntimeEnvironment) {
+        sources = accounts.map { account in
             switch account.reason {
             case .copiedFromAnotherMac: SalvageSource(account: account.row.key, pins: .notCopied)
             case .rolledBack, .deviceRevoked, .storeIdentityConflict, .sealingKeyLost, .storeMissing, .replacedAtUpgrade:
@@ -107,5 +113,35 @@ private final class OpenedSources: Sendable {
     /// Keeps `readers` for `account`.
     func keep(_ readers: ReaderPool, for account: AccountKey) {
         pools.withLock { $0[account] = readers }
+    }
+}
+
+/// The sources of `sync.carryHeld` (DC 9.10): the user's retired guest stores, whatever their retirement reason, opened
+/// with their own keys as `e2ee.salvageRetired`'s are.
+package struct RuntimeHeldSources: HeldValueSources {
+    /// The retired guest stores, in registry order.
+    package let sources: [AccountKey]
+    /// The opening of the same stores.
+    private let opening: RuntimeSalvageSources
+
+    /// The held-value sources of `retired`, opened through `environment`.
+    package init(retired: RetiredStores, environment: RuntimeEnvironment) {
+        let accounts = retired.heldValueSources
+        sources = accounts.map(\.row.key)
+        opening = RuntimeSalvageSources(accounts: accounts, environment: environment)
+    }
+
+    /// The source's readers.
+    package func open(_ source: AccountKey) async -> HeldSourceOpening {
+        switch await opening.open(SalvageSource(account: source, pins: .notCopied)) {
+        case .readers(let readers): .readers(readers)
+        case .notNow: .notNow
+        case .unreadable: .unreadable
+        }
+    }
+
+    /// Whether the source's `owner.lock` is held now.
+    package func previousOwnerMayCommit(_ source: AccountKey) async -> Bool {
+        await opening.previousOwnerMayCommit(SalvageSource(account: source, pins: .notCopied))
     }
 }

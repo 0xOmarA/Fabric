@@ -8,8 +8,9 @@ internal import FabricE2EE
 /// The first read asks the room's `initialSync` for its recent events and state in one answer. A server that does
 /// not serve that deprecated endpoint answers `M_UNRECOGNIZED` or 404, and the peek then reads the same two things
 /// through `/messages` and `/state`, which every server serves to a user who may see a world-readable room, and so
-/// does a server that refuses a guest `initialSync` (`M_GUEST_ACCESS_FORBIDDEN`, as tuwunel does) although the
-/// specification lists it among the guest endpoints. A room
+/// does a server that refuses a guest `initialSync` (`M_GUEST_ACCESS_FORBIDDEN`) although the specification lists it
+/// among the guest endpoints; tuwunel answers a guest's `initialSync` with 200 (EI T6), so there the first read
+/// serves. A room
 /// the user may not see is the server's `M_FORBIDDEN`, not a peek of nothing. Later events come from `/events`
 /// with the `end` token of the previous read; a peek read through `/messages` has no such token (its tokens are
 /// for paging back through history), so it ends there and the preview shows a snapshot.
