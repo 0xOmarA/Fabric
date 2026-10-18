@@ -14,6 +14,8 @@ extension AccountRuntime {
     /// ```
     package nonisolated func threadLoader(sender: any RequestSender, time: TimeSource) -> ThreadLoader {
         let settlement = FetchedEventSettlement(account: context.user, payloads: DecryptionPayloads(decryption: owner.assembly.services.decryption))
-        return ThreadLoader(sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time)
+        return ThreadLoader(
+            sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time,
+            route: context.access.dataCore.threads)
     }
 }

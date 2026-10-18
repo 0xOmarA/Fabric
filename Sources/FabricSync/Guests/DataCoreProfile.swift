@@ -74,6 +74,14 @@ package enum DataCoreProfile: Sendable, Equatable {
         case .guest: .ownMemberState
         }
     }
+
+    /// How thread gaps are filled and the thread list is read.
+    package var threads: ThreadRoute {
+        switch self {
+        case .member: .relations
+        case .guest: .roomMessages
+        }
+    }
 }
 
 /// Whether a send's emoji are recorded in `m.recent_emoji` (DC 13; a guest writes no account data, DC 9.10).
