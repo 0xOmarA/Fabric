@@ -31,6 +31,11 @@ package struct ServerFacts: Sendable, Equatable {
     package var mediaEndpointGeneration: MediaEndpointGeneration {
         MediaEndpointGeneration(versions: versions)
     }
+
+    /// The media endpoints an account whose token has `access` uses (ES 1.2.7): a guest's.
+    package func mediaEndpointGeneration(for access: TokenAccess) -> MediaEndpointGeneration {
+        MediaEndpointGeneration(versions: versions, access: access)
+    }
 }
 
 /// Which media endpoints to use; derived from `versions` (C92).
@@ -48,6 +53,20 @@ package enum MediaEndpointGeneration: Sendable, Hashable {
         switch versions {
         case .known(let supported): self = supported.mediaEndpointGeneration
         case .confirmedAbsent, .unknown, .unavailable: self = .unknown
+        }
+    }
+
+    /// The generation a token of `access` uses (ES 1.2.7): a member's as above; a guest's authenticated reads only on a
+    /// server that advertises v1.12 or later, where `guest_access.md` lists them, and the legacy reads, which carry no
+    /// token, below it.
+    package init(versions: Knowledge<SupportedVersions>, access: TokenAccess) {
+        switch (access, versions) {
+        case (.member, _):
+            self.init(versions: versions)
+        case (.guest, .known(let supported)):
+            self = GuestAdmission.isListed(.getContentAuthed, on: supported) ? .authenticated : .legacy
+        case (.guest, .confirmedAbsent), (.guest, .unknown), (.guest, .unavailable):
+            self = .unknown
         }
     }
 }

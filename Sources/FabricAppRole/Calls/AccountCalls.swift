@@ -58,7 +58,12 @@ package final class AccountCalls {
         user = surface.account.userId
         readers = surface.readers
         self.recording = recording
-        let turn = TurnCredentialCache(sender: sender, account: surface.key, time: time)
+        let turnRequests: TurnRequests =
+            switch surface.account.access {
+            case .member: .asked
+            case .guest, .unknown: .never
+            }
+        let turn = TurnCredentialCache(sender: sender, account: surface.key, time: time, requests: turnRequests)
         signals = RoomCallSignals(commands: surface.commands, readers: surface.readers, feed: surface.feed)
         registry = CallSessionRegistry(ownUser: surface.account.userId, engine: media.engine, sender: signals, iceServers: turn, time: time)
         intake = CallIntake(readers: surface.readers, feed: surface.feed, registry: registry, turn: turn, time: time, start: start)

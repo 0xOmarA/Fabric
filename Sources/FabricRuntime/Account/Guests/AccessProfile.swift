@@ -41,6 +41,30 @@ package enum AccessProfile: Sendable, Equatable {
         }
     }
 
+    /// Which verification flows the account runs (EI 1.24, 1.36).
+    var verification: VerificationPolicy {
+        switch self {
+        case .member: .member
+        case .guest: .guest
+        }
+    }
+
+    /// Whether a verification request creates a direct chat (EI 1.36).
+    var verificationChats: VerificationChats {
+        switch self {
+        case .member: .createdWhenNeeded
+        case .guest: .neverCreated
+        }
+    }
+
+    /// The decryption sources' backup status: a guest has no backup (EI 1.36).
+    var backupStatus: any SessionBackupStatus {
+        switch self {
+        case .member: KeyBackupStatus()
+        case .guest: NoKeyBackup()
+        }
+    }
+
     /// The evidence the identity gate is confirmed with (EI 1.7).
     var gateEvidence: GateEvidence {
         switch self {

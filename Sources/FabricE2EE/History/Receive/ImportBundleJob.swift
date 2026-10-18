@@ -1,4 +1,4 @@
-package import FabricAPI
+internal import FabricAPI
 internal import FabricCore
 internal import FabricCrypto
 internal import FabricJSON
@@ -29,15 +29,16 @@ package struct ImportBundleJob: DeferredJob {
 
     /// This device.
     private let device: OwnDevice
-    /// The request coordinator.
-    private let sender: any RequestSender
+    /// Where the bundle's bytes come from: the account's media locator.
+    private let media: any BundleMedia
     /// The inbound merge and late keys.
     private let decryption: DecryptionService
 
-    /// A job downloading for `device` through `sender`, merging through `decryption`.
-    package init(device: OwnDevice, sender: any RequestSender, decryption: DecryptionService) {
+    /// A job downloading for `device` through `media` (the account's `MediaLocator`, EI 1.36), merging through
+    /// `decryption`.
+    package init(device: OwnDevice, media: any BundleMedia, decryption: DecryptionService) {
         self.device = device
-        self.sender = sender
+        self.media = media
         self.decryption = decryption
     }
 
@@ -57,18 +58,13 @@ package struct ImportBundleJob: DeferredJob {
             return .unusable(bundle, .malformedFile)
         }
         let ciphertext: [UInt8]
-        do {
-            let received = try await sender.read(
-                GetContentAuthed(serverName: file.url.server, mediaId: file.url.mediaId), scope: device.scope,
-                options: ReadOptions(base: SendOptions(priority: .visible, trace: TraceID.random())))
-            ciphertext = try ResponseDecoding.bytes(of: received.value.body)
-        } catch let failure as NetworkFailure {
-            if case .rejected = failure {
+        do throws(NetworkFailure) {
+            ciphertext = try await media.ciphertext(of: file.url, trace: TraceID.random())
+        } catch {
+            if case .rejected = error {
                 return .unusable(bundle, .mediaGone)
             }
-            throw .classified(failure.failureClass ?? .outcomeUnknown)
-        } catch {
-            throw .classified(.storageTransient)
+            throw .classified(error.failureClass ?? .outcomeUnknown)
         }
         var decryptor = AttachmentDecryptor(encryption: encryption, sink: MemoryAttachmentSink())
         do {

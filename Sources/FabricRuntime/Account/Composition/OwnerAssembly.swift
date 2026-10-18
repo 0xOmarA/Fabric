@@ -58,12 +58,13 @@ package struct OwnerAssembly: Sendable {
         let facts = DataCoreRoomFacts(account: context.user)
         let sources = DecryptionSources(
             events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: context.user), relevance: LedgerRelevance(),
-            backup: KeyBackupStatus())
+            backup: context.access.backupStatus)
         let decryption = DecryptionService(device: context.own, creator: creator, sources: sources, requests: context.access.keyRequests)
         let encryptionContext = EncryptionContext(device: context.own, facts: facts, homeserverClock: context.homeserverClock, time: lease.time)
         let release = BlockedSendRelease(context: encryptionContext, kinds: kinds)
-        let room = VerificationRoomSends(account: context.user, creator: creator)
-        let verification = VerificationService(device: context.own, creator: creator, clock: context.homeserverClock, room: room, release: release)
+        let room = VerificationRoomSends(account: context.user, creator: creator, chats: context.access.verificationChats)
+        let verification = VerificationService(
+            device: context.own, creator: creator, clock: context.homeserverClock, room: room, release: release, policy: context.access.verification)
         let consumers: [any ToDeviceConsumer] = [
             VerificationToDeviceConsumer(service: verification, receipt: SecretReceipt(device: context.own, creator: creator)),
             RoomKeyBundleConsumer(clock: context.homeserverClock, joins: UnrecordedJoins()),
@@ -199,7 +200,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(SearchIndexJob(plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: context.homeserverClock)))
             try jobs.register(SearchVerificationJob())
             try jobs.register(RedecryptJob(decryption: services.decryption))
-            try jobs.register(ImportBundleJob(device: context.own, sender: context.sender, decryption: services.decryption))
+            try jobs.register(ImportBundleJob(device: context.own, media: bundleMedia(context: context, lease: lease), decryption: services.decryption))
             try jobs.register(ExportKeysJob(exports: context.exports))
             try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption))
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
@@ -222,6 +223,17 @@ package struct OwnerAssembly: Sendable {
             throw .jobs(error)
         }
         return jobs
+    }
+
+    /// The history bundles' media (EI 1.36): the account's media locator of the generation its stored server facts and
+    /// access give, read anew for each bundle.
+    private static func bundleMedia(context: AccountContext, lease: LeaseParts) -> LocatorBundleMedia {
+        let readers = lease.readers
+        let access = context.account.access
+        return LocatorBundleMedia(transfers: context.transfers, scope: .account(context.key), staging: context.store.paths.staging) {
+            let stored = try? await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
+            return stored?.mediaEndpointGeneration(for: access) ?? .unknown
+        }
     }
 }
 
