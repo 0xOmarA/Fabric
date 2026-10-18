@@ -17,8 +17,8 @@ internal import Foundation
 /// let context = AccountContext(account: registered, role: .app, environment: environment)
 /// ```
 package struct AccountContext: Sendable {
-    /// The registry row.
-    package let account: RegisteredAccount
+    /// The registry row, as read under the lock of the lease the context serves (PN 1.3.2).
+    package private(set) var account: RegisteredAccount
     /// This device.
     package let own: OwnDevice
     /// The role this process runs.
@@ -83,6 +83,14 @@ package struct AccountContext: Sendable {
     /// The account's user.
     package var user: UserId {
         account.userId
+    }
+
+    /// The same context for `row`, the account's row read again under the lock: its access decides the owner's profile
+    /// (PN 1.3.7); every other part is kept, so channels the UI holds (key transfers) stay the same.
+    package func reading(_ row: RegisteredAccount) -> AccountContext {
+        var copy = self
+        copy.account = row
+        return copy
     }
 
     /// Which work the owner composes, from the row's access read under the lock (PN 1.3.7).

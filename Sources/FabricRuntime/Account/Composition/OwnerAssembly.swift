@@ -152,7 +152,8 @@ package struct OwnerAssembly: Sendable {
     /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease.
     private static func roomAdmin(context: AccountContext, lease: LeaseParts) -> RoomAdminPipeline {
         RoomAdminPipeline(
-            context: RoomAdminContext(device: context.own, sender: context.sender, readers: lease.readers, feed: lease.feed, time: lease.time))
+            context: RoomAdminContext(device: context.own, sender: context.sender, readers: lease.readers, feed: lease.feed, time: lease.time),
+            successorWait: .standard, profile: context.access.dataCore)
     }
 
     /// Every command handler over the complete `kinds`.

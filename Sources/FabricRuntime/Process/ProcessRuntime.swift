@@ -190,7 +190,9 @@ package actor ProcessRuntime {
     /// Yields at once every owned account whose stage became `loggingOut` (EI 1.11 `stoppingOwners`, PN 1.3.2): its
     /// `/sync` work is cancelled, no reconciler last pass runs, the custody mirror finishes and the lock is released.
     /// An owned account the registry retired (a revoked device, EI 1.11) yields with `retired`: a response receiving
-    /// bytes is finished first, and the stage re-check keeps every process from owning it again.
+    /// bytes is finished first, and the stage re-check keeps every process from owning it again. An owned account whose
+    /// access changed (a guest's upgrade, EI 1.36 step 6) yields with `accessChanged` and is acquired again at once with
+    /// the owner built for its new access; running work is never re-composed in place.
     private func yieldUnownableAccounts() async {
         guard let rows = try? await environment.registry.accounts() else {
             return
@@ -202,7 +204,11 @@ package actor ProcessRuntime {
                 await accounts.forget(row.key)
             case .retired:
                 await coordinator.yield(row.key, reason: .retired)
-            case .creating, .active, .softLoggedOut, .unknown:
+            case .active, .softLoggedOut:
+                if let runtime = await coordinator.runtime(of: row.key), runtime.composedAccess != AccessProfile(row.access) {
+                    await coordinator.yield(row.key, reason: .accessChanged)
+                }
+            case .creating, .unknown:
                 break
             }
         }
@@ -300,16 +306,17 @@ package actor ProcessRuntime {
         }
     }
 
-    /// The accounts this process may start owning: `active` or `softLoggedOut` in the registry; none from a failed
-    /// read, which never stops an ownership already running.
+    /// The accounts this process may start owning: `active` or `softLoggedOut` in the registry with an access this build
+    /// knows (EI 1.36: an access a newer build wrote is not loadable); none from a failed read, which never stops an
+    /// ownership already running.
     private static func ownable(_ read: AccountSetRead) -> [RegisteredAccount] {
         guard case .read(let rows) = read else {
             return []
         }
         return rows.filter { row in
-            switch row.stage {
-            case .active, .softLoggedOut: true
-            case .creating, .retired, .loggingOut, .unknown: false
+            switch (row.stage, row.access) {
+            case (.active, .member), (.active, .guest), (.softLoggedOut, .member), (.softLoggedOut, .guest): true
+            case (.creating, _), (.retired, _), (.loggingOut, _), (.unknown, _), (_, .unknown): false
             }
         }
     }

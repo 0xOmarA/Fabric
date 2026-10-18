@@ -47,12 +47,13 @@ package enum AgentStanding {
         }
     }
 
-    /// Whether `accounts` holds an account the agent could own: `active` or `softLoggedOut` (backbone 2.6, EI 1.8).
+    /// Whether `accounts` holds an account the agent could own: `active` or `softLoggedOut` with an access this build
+    /// knows (backbone 2.6, EI 1.8, 1.36); a guest needs the agent like anyone (PN 1.3.7).
     package static func presence(of accounts: [RegisteredAccount]) -> AccountPresence {
         let ownable = accounts.contains { row in
-            switch row.stage {
-            case .active, .softLoggedOut: true
-            case .creating, .retired, .loggingOut, .unknown: false
+            switch (row.stage, row.access) {
+            case (.active, .member), (.active, .guest), (.softLoggedOut, .member), (.softLoggedOut, .guest): true
+            case (.creating, _), (.retired, _), (.loggingOut, _), (.unknown, _), (_, .unknown): false
             }
         }
         return ownable ? .some : .none

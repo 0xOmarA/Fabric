@@ -59,6 +59,14 @@ package enum DataCoreProfile: Sendable, Equatable {
         }
     }
 
+    /// What a tombstone's settings migration carries.
+    package var settingsCarry: SettingsCarry {
+        switch self {
+        case .member: .sharedDocuments
+        case .guest: .heldDirectChats
+        }
+    }
+
     /// How rooms absent from a continuity loss's skeleton are settled.
     package var absentRooms: AbsentRoomReconciliation {
         switch self {

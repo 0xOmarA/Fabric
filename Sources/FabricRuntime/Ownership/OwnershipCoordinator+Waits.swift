@@ -7,14 +7,22 @@ internal import os
 /// The coordinator's waits and bookkeeping: the registry stage check, the waits for the app to quit and for a
 /// change, the `ownershipUnavailable` timer, the hand-over to a waiting wipe, and the published state.
 extension OwnershipCoordinator {
-    /// Whether `account`'s registry stage lets a process own it (`active` or `softLoggedOut`).
+    /// Whether `account`'s registry stage lets a process own it (`active` or `softLoggedOut`, with an access this build
+    /// knows).
     func stageIsOwnable(_ account: AccountKey) async -> Bool {
+        await ownableRow(account) != nil
+    }
+
+    /// `account`'s registry row when its stage lets a process own it (`active` or `softLoggedOut`) and this build knows
+    /// its access (an access a newer build wrote is not loadable, backbone 3.8, EI 1.36); the row read under the lock is
+    /// the one the owner is built for (PN 1.3.2, 1.3.7).
+    func ownableRow(_ account: AccountKey) async -> RegisteredAccount? {
         guard case .found(let row) = try? await environment.registry.account(account) else {
-            return false
+            return nil
         }
-        switch row.stage {
-        case .active, .softLoggedOut: return true
-        case .creating, .retired, .loggingOut, .unknown: return false
+        switch (row.stage, row.access) {
+        case (.active, .member), (.active, .guest), (.softLoggedOut, .member), (.softLoggedOut, .guest): return row
+        case (.creating, _), (.retired, _), (.loggingOut, _), (.unknown, _), (_, .unknown): return nil
         }
     }
 

@@ -67,13 +67,18 @@ package enum YieldReason: Sendable, Equatable {
     /// reach its store for the salvage), the reconciler's last pass runs, and no process owns the account again, so the
     /// salvage of a new store of the user can finish (PLAN W12.5 build note d; CR-W12-30).
     case retired
+    /// The registry turned the account's access from `guest` into `member` while this process owned it (EI 1.36 step 5,
+    /// PN 1.3.2): `/sync` work stops as for `requested`, the reconciler's last pass runs, and the coordinator acquires
+    /// again at once in the same process, building the owner for the access the row now holds. Weaker than
+    /// `terminating`, `loggingOut` and `fenced`, so a quitting app does not acquire again.
+    case accessChanged
 }
 
 extension YieldReason {
     /// The sync engine's stop for this reason.
     package var syncStop: SyncStopReason {
         switch self {
-        case .requested, .retired: .requested
+        case .requested, .retired, .accessChanged: .requested
         case .terminating: .terminating
         case .fenced: .fenced
         case .loggingOut: .loggingOut
@@ -84,7 +89,7 @@ extension YieldReason {
     /// notifications are only removed; never for a fenced writer, which can no longer record a pass).
     package var finalPass: FinalPassRule {
         switch self {
-        case .requested, .terminating, .retired: .run
+        case .requested, .terminating, .retired, .accessChanged: .run
         case .loggingOut, .fenced: .skip
         }
     }
