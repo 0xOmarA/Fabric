@@ -126,8 +126,9 @@ nonisolated package struct SessionsState: Sendable, Equatable {
 /// (`AccountManagementLinks`).
 ///
 /// The old sessions of this Mac (`SessionOrigin.oldSessionOfThisMac`) are offered once (EI 1.12
-/// `retiredSessionsOffered`): a sign-out that removed every one the list offers answers the offer `removed`, and Not Now
-/// (`declineOldSessions`) answers it `declined`, both through `DeviceManaging.answerOldSessions`. Once this pane answered,
+/// `retiredSessionsOffered`): a sign-out of an old session after which the server lists none of them any more answers the
+/// offer `removed` (one it no longer lists is removed already, EI 1.12 T9, so the user may remove them one by one), and
+/// Not Now (`declineOldSessions`) answers it `declined`, both through `DeviceManaging.answerOldSessions`. Once this pane answered,
 /// its lists show no old session any more, even before the owner imported the answer: one the server still lists is an
 /// ordinary session, one it no longer lists is left out.
 ///
@@ -214,14 +215,13 @@ package final class SessionsModel: StateModel<SessionsState> {
         move(to: SessionsState(listing: state.listing, activity: .idle, notice: nil))
     }
 
-    /// The user confirmed: signs the sessions out. When they include every old session of this Mac the list offers, the
-    /// offer is answered `removed` once the sign-out succeeded, so it is not repeated.
+    /// The user confirmed: signs the sessions out. When they include an old session of this Mac and leave none the server
+    /// still lists, the offer is answered `removed` once the sign-out succeeded, so it is not repeated.
     package func confirmSignOut() {
         guard case .confirmingSignOut(let devices) = state.activity else {
             return
         }
-        let old = Self.oldSessions(in: state.listing)
-        let answers = !old.isEmpty && old.allSatisfy(devices.contains)
+        let answers = Self.removesTheLastOldSessions(devices, in: state.listing)
         move(to: SessionsState(listing: state.listing, activity: .signingOut(devices), notice: nil))
         let manager = manager
         let stages = stages
@@ -264,6 +264,18 @@ package final class SessionsModel: StateModel<SessionsState> {
             move(to: SessionsState(listing: listing, activity: state.activity, notice: state.notice))
             ended(end, success: .oldSessionsKept)
         }
+    }
+
+    /// Whether signing `devices` out removes the last old sessions of this Mac `listing` offers: they include one of them,
+    /// and every one the server still lists. One the server no longer lists is removed already (EI 1.12: deleting it
+    /// succeeds, T9, and a 404 counts as removed), so a user who removes them one at a time answers with the last.
+    private static func removesTheLastOldSessions(_ devices: [DeviceId], in listing: SessionsListing) -> Bool {
+        guard case .listed(let sessions) = listing else {
+            return false
+        }
+        let old = sessions.filter { if case .oldSessionOfThisMac = $0.origin { true } else { false } }
+        let stillListed = old.filter { $0.origin == .oldSessionOfThisMac(serverListsIt: true) }.map(\.id)
+        return old.contains { devices.contains($0.id) } && stillListed.allSatisfy(devices.contains)
     }
 
     /// The old sessions of this Mac that `listing` offers.

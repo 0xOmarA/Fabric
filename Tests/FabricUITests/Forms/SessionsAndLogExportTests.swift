@@ -10,8 +10,8 @@ import Testing
 
 /// A device manager that answers as scripted and records what it was asked.
 final class ScriptedDeviceManager: DeviceManaging, Sendable {
-    /// What listing answers.
-    private let listing: DeviceListing
+    /// What the lists answer, in order; the last one answers every later list.
+    private let listings: Mutex<[DeviceListing]>
     /// What a sign-out answers; it may ask the responder first.
     private let signOutAnswer: @Sendable (any UIAResponder) async -> DeviceManagementOutcome
     /// What a rename answers.
@@ -21,13 +21,23 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
     /// What was asked, as text, in order.
     private let log = Mutex<[String]>([])
 
-    /// A manager answering as scripted.
-    init(
+    /// A manager answering as scripted, every list with `listing`.
+    convenience init(
         listing: DeviceListing, rename: @escaping @Sendable () async -> DeviceManagementOutcome = { .done },
         signOut: @escaping @Sendable (any UIAResponder) async -> DeviceManagementOutcome = { _ in .done },
         answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }
     ) {
-        self.listing = listing
+        self.init(listings: [listing], rename: rename, signOut: signOut, answer: answer)
+    }
+
+    /// A manager answering as scripted, the lists with `listings` in order (the last one repeats), as a server whose
+    /// sessions change between lists does.
+    init(
+        listings: [DeviceListing], rename: @escaping @Sendable () async -> DeviceManagementOutcome = { .done },
+        signOut: @escaping @Sendable (any UIAResponder) async -> DeviceManagementOutcome = { _ in .done },
+        answer: @escaping @Sendable () async -> DeviceManagementOutcome = { .done }
+    ) {
+        self.listings = Mutex(listings)
         renameAnswer = rename
         signOutAnswer = signOut
         offerAnswer = answer
@@ -46,7 +56,9 @@ final class ScriptedDeviceManager: DeviceManaging, Sendable {
     /// Lists the sessions.
     func list() async -> DeviceListing {
         log.withLock { $0.append("list") }
-        return listing
+        return listings.withLock { listings in
+            listings.count > 1 ? listings.removeFirst() : listings.first ?? .failed(.internalFault)
+        }
     }
 
     /// Renames a session.
@@ -341,6 +353,46 @@ struct SessionsAndLogExportTests {
         #expect(failing.asked == ["list", "signOut OLDLAPTOP", "list"])
         #expect(states.map(\.listing) == [.listed(Self.withOldSessions), .listed(twoOld), .listed(Self.withOldSessions)])
         #expect(states[2].notice == .failed(.offline))
+    }
+
+    /// Two old sessions of this Mac the server still lists, removed one by one as the pane offers them (one sign-out per
+    /// row). The first sign-out leaves the other listed and answers nothing; the list after it still offers the first, now
+    /// as one the server no longer lists (the offer is still open). The second sign-out leaves none the server lists, so it
+    /// answers the offer `removed`, and the list after it shows neither.
+    @Test(.timeLimit(.minutes(1))) func removingTwoOldSessionsOneByOneAnswersTheOfferRemovedWithTheLast() async throws {
+        // Arrange
+        let laptop = try DeviceId("OLDLAPTOP")
+        let desktop = try DeviceId("OLDDESKTOP")
+        let bothListed = Self.sessions + [
+            DeviceSession(id: laptop, name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: true)),
+            DeviceSession(id: desktop, name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: true)),
+        ]
+        let laptopGone = Self.sessions + [
+            DeviceSession(id: desktop, name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: true)),
+            DeviceSession(id: laptop, name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: false)),
+        ]
+        let bothGone = Self.sessions + [
+            DeviceSession(id: laptop, name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: false)),
+            DeviceSession(id: desktop, name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: false)),
+        ]
+        let manager = ScriptedDeviceManager(listings: [.listed(bothListed), .listed(laptopGone), .listed(bothGone)])
+        let model = Self.model(manager)
+        model.load()
+        _ = await awaitState(of: model) { $0.listing != .loading }
+
+        // Act
+        model.requestSignOut(of: [laptop])
+        model.confirmSignOut()
+        let first = await awaitState(of: model) { $0.notice != nil && $0.listing != .loading }
+        model.requestSignOut(of: [desktop])
+        model.confirmSignOut()
+        let second = await awaitState(of: model) { $0.notice != nil && $0.listing != .loading && $0.listing != first.listing }
+
+        // Assert
+        #expect(first.listing == .listed(laptopGone))
+        #expect(manager.asked == ["list", "signOut OLDLAPTOP", "list", "signOut OLDDESKTOP", "answerOldSessions removed", "list"])
+        #expect(second.notice == .signedOut(count: 1))
+        #expect(second.listing == .listed(Self.sessions))
     }
 
     /// Not Now answers the offer `declined`: the old session the server still lists shows as an ordinary session, the one
