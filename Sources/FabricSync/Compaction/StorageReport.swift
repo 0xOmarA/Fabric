@@ -174,6 +174,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "identity_operation": .crypto,
         "device_bootstrap": .crypto,
         "credentials": .crypto,
+        "guest_upgrade": .bookkeeping,
         "account": .crypto,
         "pending_server_logout": .crypto,
         "room_ref": .interning,

@@ -1,0 +1,19 @@
+{
+  "accessToken" : "syt_fixture_access_token",
+  "bootstrap" : [
+    [
+      1,
+      2
+    ],
+    [
+      4,
+      3
+    ]
+  ],
+  "gate" : 1,
+  "generation" : 2,
+  "refreshToken" : "syr_fixture_refresh_token",
+  "sealingKeyLabel" : "fabric e2ee crypto-state fixtures",
+  "watermark" : 5,
+  "watermarkCommit" : 3
+}
