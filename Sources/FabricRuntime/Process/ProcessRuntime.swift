@@ -174,6 +174,12 @@ package actor ProcessRuntime {
         GuestUpgrade(environment: environment, coordinator: coordinator, authenticator: authenticator)
     }
 
+    /// The removal of this process's guests (EI 1.36): the Accounts pane's model and FabricHost's `removeAccount` line
+    /// reach it here, over the process's logout journal.
+    package nonisolated func guestRemoval() -> GuestRemoval {
+        GuestRemoval(environment: environment, journal: journal)
+    }
+
     /// Checks the upgrade journal of every guest the app acquires (EI 1.36 "Recovery"): the app checks it whenever it
     /// acquires the account, in the guest's queue, so never while an attempt of that guest runs.
     private func recoverGuestUpgrades(_ ownership: AsyncStream<OwnershipChange>) async {
