@@ -1,4 +1,5 @@
 import FabricCore
+import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
@@ -187,6 +188,38 @@ struct UnreadScopeTests {
         // Assert
         #expect(counts.unread == .exact(2))
         #expect(position == .at(EffectiveReadPosition(key: try #require(try await fixture.orderKey(of: "$join")), term: .ownJoin(try await fixture.nid(try EventId("$join"))))))
+    }
+
+    /// A join a lazy server delivered without the user's member event (the membership read back, DC 9.1) leaves the
+    /// room's state without an own member key, so the join a page or batch places later is not the term yet; the
+    /// member list naming it afterwards writes only state, and that write moves the position to the join, as a
+    /// rebuild reads it (DC 11.3, 11.4; W13.1's lazy-everywhere sweep, BB-A9).
+    @Test func ownMemberStateWrittenAfterItsJoinWasPlacedMovesThePositionToTheJoin() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.applyOwnMembership(.joined, room: Self.room)
+        let others = try UnreadFixture.baseState(of: Self.room).filter { decoded in
+            guard case .valid(let event, _) = decoded else {
+                return true
+            }
+            return event.eventId.rawValue != "$me-\(Self.room.rawValue)"
+        }
+        try await fixture.applyState(try RoomEvents.join(RoomEvents.fullSnapshot(others), in: Self.room))
+        let invite = Self.ownMember("$invite", content: #"{"membership":"invite"}"#, previous: nil, replaces: nil)
+        let join = Self.ownMember("$join", content: #"{"membership":"join"}"#, previous: #""invite""#, replaces: nil)
+        try await fixture.sync(Self.room, [.message("$s1"), invite.event, join.event, .message("$s2"), .message("$s3")], edges: try UnreadEdges.first())
+        let before = try await fixture.mainCounts(Self.room)
+
+        // Act
+        try await fixture.applyState(try RoomEvents.join(RoomEvents.legacy([try RoomEvents.decode(join.json, in: Self.room)]), in: Self.room))
+        let after = try await fixture.mainCounts(Self.room)
+        let position = try await fixture.position(Self.room, scope: .main)
+
+        // Assert
+        #expect(before.unread == .exact(3))
+        #expect(after.unread == .exact(2))
+        #expect(position == .at(EffectiveReadPosition(key: try #require(try await fixture.orderKey(of: "$join")), term: .ownJoin(try await fixture.nid(try EventId("$join"))))))
+        #expect(try await fixture.auditMatches(Self.room))
     }
 
     /// When the newest own join cannot be classified (no `prev_content`, and the event it replaced is not
