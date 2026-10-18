@@ -44,6 +44,9 @@ struct LedgerPass {
     var fetchedCatchUp: [FetchedCatchUp] = []
     /// For a gap-fill page, the episode of the work row each room's page drew on (PN 1.7.5 "Gap-fill pages").
     var pageEpisodes: [RoomNid: Int64] = [:]
+    /// The rooms whose horizon this transaction raised to an own join an earlier transaction placed, which an own member
+    /// event this transaction placed right before it classified (PN 1.7.3): a gap-fill page that reached the join.
+    var lateJoins: Set<RoomNid> = []
     /// Episodes that may have lost their last gap work in this transaction, deleted at its end once ended.
     var episodesToEnd: Set<Int64> = []
     /// Summary changes, written at the end.

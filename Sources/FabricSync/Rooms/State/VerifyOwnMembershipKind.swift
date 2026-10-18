@@ -92,6 +92,14 @@ package struct VerifyOwnMembershipKind: IntentKind {
     package func runRemote(_ step: VerifyOwnMembershipStep, _ payload: VerifyOwnMembershipPayload, trace: TraceID) async throws(RemoteFailure)
         -> OwnMembershipReading
     {
+        try await Self.read(payload.room, user: user, sender: sender, scope: scope, priority: .maintenance, trace: trace)
+    }
+
+    /// `GET /rooms/{roomId}/state/m.room.member/{user}` as `OwnMembershipReading`: 404 and 403 are "not in the room".
+    /// The intent's step and the sync engine's read before a mismatched room's transaction (DC 9.1) share it.
+    package static func read(
+        _ room: RoomId, user: UserId, sender: any RequestSender, scope: RequestScope, priority: RequestPriority, trace: TraceID
+    ) async throws(RemoteFailure) -> OwnMembershipReading {
         let type: EventType
         do {
             type = try EventType("m.room.member")
@@ -100,8 +108,8 @@ package struct VerifyOwnMembershipKind: IntentKind {
         }
         do {
             let received = try await sender.read(
-                GetRoomStateWithKey(roomId: payload.room, eventType: type, stateKey: StateKey(user.rawValue), format: nil), scope: scope,
-                options: ReadOptions(base: SendOptions(priority: .maintenance, trace: trace)))
+                GetRoomStateWithKey(roomId: room, eventType: type, stateKey: StateKey(user.rawValue), format: nil), scope: scope,
+                options: ReadOptions(base: SendOptions(priority: priority, trace: trace)))
             return OwnMembershipReading(content: received.value)
         } catch .rejected(_, status: 404) {
             return .notInRoom
@@ -121,11 +129,8 @@ package struct VerifyOwnMembershipKind: IntentKind {
         else {
             return .succeeded
         }
-        let membership: OwnMembership
-        switch response {
-        case .member(let read): membership = read
-        case .notInRoom: membership = .left
-        case .unreadable: return .succeeded
+        guard let membership = response.decided else {
+            return .succeeded
         }
         let listing: DirectListing =
             membership == .joined ? try AcceptedDirectInvites.pendingListing(of: payload.room, account: user, in: txn) : .notNeeded
@@ -167,6 +172,15 @@ package enum VerifyOwnMembershipStep: String, IntentStep {
 
 /// What the read of the own member event said.
 package enum OwnMembershipReading: Sendable, Equatable {
+    /// The own membership the reading decides, `nil` when it decides nothing (`unreadable`).
+    package var decided: OwnMembership? {
+        switch self {
+        case .member(let membership): membership
+        case .notInRoom: .left
+        case .unreadable: nil
+        }
+    }
+
     /// The member event's content names this membership.
     case member(OwnMembership)
     /// No own member state the user may read (404, 403): the user is not in the room.

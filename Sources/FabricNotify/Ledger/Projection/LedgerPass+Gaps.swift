@@ -137,7 +137,7 @@ extension LedgerPass {
         else {
             return
         }
-        var joinPlaced = false
+        var joinPlaced = lateJoins.contains(room)
         for event in placed where try OwnJoinClassifier.kind(of: event.event, ownUser: configuration.account, in: txn) == .transition {
             joinPlaced = true
         }

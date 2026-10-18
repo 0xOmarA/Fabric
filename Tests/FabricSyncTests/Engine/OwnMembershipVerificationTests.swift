@@ -6,17 +6,19 @@ import FabricWork
 import Foundation
 import Testing
 
-/// The targeted read that settles an own-membership mismatch (`sync.verifyOwnMembership`, DC 9.1, 6.10; C49): a section
-/// that contradicts the stored own membership without an own member event changes nothing until the user's own member
-/// event is read back, and then the read decides. The `lazy-everywhere` sweep of PLAN W13.1 found the read missing: a
-/// room joined on another device, whose join reached Fabric in a limited batch without the user's member event, stayed
-/// an invite for good.
+/// The targeted read that settles an own-membership mismatch (DC 9.1, 6.10; C49): a section that contradicts the stored
+/// own membership without an own member event changes nothing until the user's own member event is read back, and then
+/// the read decides. The engine reads it before the room's transaction (BB CR-W13-4), so the transition commits with
+/// the batch's timeline; a read that fails leaves the mismatch to `sync.verifyOwnMembership`. The `lazy-everywhere`
+/// sweep of PLAN W13.1 found the read missing (a room joined on another device stayed an invite for good), then found
+/// it too late: read back after the batch was placed, the join's notification horizon sat above the batch's gap
+/// (PN-S6c).
 @Suite(.scratchDirectory, .timeLimit(.minutes(1)))
 struct OwnMembershipVerificationTests {
     /// The room is an invite; the next batch lists it under `join`, limited, with Bob's messages and no member event of
-    /// the user. The room stays invited until the read of the user's member event answers `join`; then it is joined,
-    /// with its live end sealed as every join seals it.
-    @Test func joinSectionAfterInviteWithoutOwnEventIsReadBackAndJoins() async throws {
+    /// the user. The engine reads the user's member event before the batch's transaction: the batch itself joins the
+    /// room, in the commit that places its messages, and no verification intent is queued.
+    @Test func joinSectionAfterInviteWithoutOwnEventIsReadBackBeforeTheBatchCommits() async throws {
         // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
@@ -24,9 +26,33 @@ struct OwnMembershipVerificationTests {
         local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
         local.server.answerMemberState(#"{"membership":"join"}"#)
         let room = Self.room
+
+        // Act
+        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        let afterBatch = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
+        let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
+        let commits = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(JoinCommitQuery.ofMessage, Parameters("$lazy-0", room)).first }
+
+        // Assert
+        #expect(afterBatch?.own == OwnMembership.joined.rawValue)
+        #expect(queued == 0)
+        #expect(local.server.memberStateRequests == 1)
+        #expect(commits.map { $0.placed == $0.membership } == true, "\(String(describing: commits))")
+    }
+
+    /// The same batch while the read fails (the server cannot answer it): the room stays invited and the mismatch
+    /// queues the verification, whose read then joins it.
+    @Test func failedReadBackLeavesTheMismatchToTheVerification() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        local.server.answer(since: nil, with: .body(Self.invite(nextBatch: "s1")))
+        local.server.answer(since: "s1", with: .body(Self.lazyJoin(nextBatch: "s2")))
+        local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
+        let room = Self.room
         try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
         let beforeRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
         let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
+        local.server.answerMemberState(#"{"membership":"join"}"#)
 
         // Act
         try await Self.runIntents(local) { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot)?.own == OwnMembership.joined.rawValue }
@@ -37,11 +63,11 @@ struct OwnMembershipVerificationTests {
         #expect(queued == 1)
         #expect(afterRead?.own == OwnMembership.joined.rawValue)
         #expect(afterRead?.live == Self.sealed)
-        #expect(local.server.memberStateRequests == 1)
+        #expect(local.server.memberStateRequests == 2)
     }
 
-    /// The room is joined; a batch lists it under `leave` without the user's leave event. It stays joined until the
-    /// read answers 404 (no member state the user may read): then it is left.
+    /// The room is joined; a batch lists it under `leave` without the user's leave event. The read before the batch's
+    /// transaction answers 404 (no member state the user may read): the batch leaves the room, and nothing is queued.
     @Test func leaveSectionWithoutOwnEventReadAsNotFoundLeaves() async throws {
         // Arrange
         let local = try await LocalEngine.make()
@@ -52,21 +78,22 @@ struct OwnMembershipVerificationTests {
         local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
         local.server.answerMemberState(nil)
         let room = Self.room
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
-        let beforeRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
 
         // Act
-        try await Self.runIntents(local) { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot)?.own == OwnMembership.left.rawValue }
-        let afterRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
+        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        let afterBatch = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
+        let queued = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first }
 
         // Assert
-        #expect(beforeRead?.own == OwnMembership.joined.rawValue)
-        #expect(afterRead?.own == OwnMembership.left.rawValue)
+        #expect(afterBatch?.own == OwnMembership.left.rawValue)
+        #expect(queued == 0)
+        #expect(local.server.memberStateRequests == 1)
     }
 
-    /// The mismatch queues the read while the room is invited; before it runs, the stream delivers the user's own leave
-    /// (the invite was rejected elsewhere). The read, answered with an older `join`, changes nothing: the stream's own
-    /// member event decided, and the read applies only while the room still holds what the mismatch saw.
+    /// The mismatch queues the read while the room is invited (the read before the batch failed); before the intent
+    /// runs, the stream delivers the user's own leave (the invite was rejected elsewhere). The intent's read, answered
+    /// with an older `join`, changes nothing: the stream's own member event decided, and the read applies only while the
+    /// room still holds what the mismatch saw.
     @Test func readNeverOverwritesAMembershipTheStreamChangedMeanwhile() async throws {
         // Arrange
         let local = try await LocalEngine.make()
@@ -74,16 +101,16 @@ struct OwnMembershipVerificationTests {
         local.server.answer(since: "s1", with: .body(Self.lazyJoin(nextBatch: "s2")))
         local.server.answer(since: "s2", with: .body(Self.ownLeave(nextBatch: "s3")))
         local.server.answer(since: "s3", with: .body(SyntheticSync.response(nextBatch: "s3")))
-        local.server.answerMemberState(#"{"membership":"join"}"#)
         let room = Self.room
         try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s3" }
+        local.server.answerMemberState(#"{"membership":"join"}"#)
 
         // Act
         try await Self.runIntents(local) { snapshot throws(StoreFailure) in try snapshot.query(VerificationIntentsQuery.live, NoBindings()).first == 0 }
         let afterRead = try await local.read { snapshot throws(StoreFailure) in try Self.meta(of: room, in: snapshot) }
 
         // Assert
-        #expect(local.server.memberStateRequests == 1)
+        #expect(local.server.memberStateRequests == 2)
         #expect(afterRead?.own == OwnMembership.left.rawValue)
     }
 
@@ -202,4 +229,39 @@ private enum VerificationIntentsQuery: StoreQuery {
     var sql: StaticString { "SELECT COUNT(*) FROM intent WHERE kind = 'sync.verifyOwnMembership' AND state IN (1, 2, 3)" }
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
+}
+
+/// The commit that placed a message and the commit that last wrote its room's own membership.
+private struct JoinCommits: Sendable, SQLRowDecodable {
+    /// `timeline_item.inserted_commit` of the message.
+    let placed: Int64
+    /// `room_meta.member_coverage_commit`, which a join's coverage reset writes in the join's commit.
+    let membership: Int64
+
+    /// Decodes `placed, membership`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        placed = try row.int64(0)
+        membership = try row.int64(1)
+    }
+}
+
+/// Reads the commits of `JoinCommits`.
+private enum JoinCommitQuery: StoreQuery {
+    /// By message and room ID.
+    case ofMessage
+
+    /// The message's event ID and the room ID.
+    typealias Bindings = Parameters<String, String>
+    /// The commits.
+    typealias Row = JoinCommits
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT ti.inserted_commit, m.member_coverage_commit FROM event_ref AS e JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
+        JOIN room_ref AS r ON r.room_id = ?2 JOIN room_meta AS m ON m.room_nid = r.room_nid WHERE e.event_id = ?1
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

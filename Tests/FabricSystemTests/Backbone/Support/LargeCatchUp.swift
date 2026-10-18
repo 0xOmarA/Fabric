@@ -155,6 +155,11 @@ enum CatchUpRooms {
                 "event_id": .string("$\(prefix)-\(index)"), "origin_server_ts": 1_700_000_000_000,
             ]
         }
+        guard !HarnessEnvironment.current.profileSweep.runs(.specMinimum) else {
+            // `spec-minimum` drops `use_state_after`, so the chunk carries legacy `state` only, and a small room's
+            // whole state fits its timeline: the empty `state` it then leaves out is created for the members.
+            return [.appendCreating(path: "rooms/join/\(room.rawValue)/state/events", values: values)]
+        }
         return ["state", "state_after"].map { section in .append(path: "rooms/join/\(room.rawValue)/\(section)/events", values: values) }
     }
 

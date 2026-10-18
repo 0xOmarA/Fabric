@@ -9,10 +9,16 @@ travel over the JSON-line control protocol:
     {"op": "add", "path": "rooms/join/*/timeline/events/*/origin_server_ts", "amount": 5000}
     {"op": "flip", "path": "rooms/join/*/timeline/limited"}
     {"op": "append", "path": "rooms/join/*/timeline/events", "values": [{...}]}
+    {"op": "append", "path": "rooms/join/!r:x/state/events", "values": [{...}], "create": true}
     {"op": "move_key", "path": "rooms/join/*", "to": "rooms/leave"}
     {"op": "copy_key", "path": "rooms/join/*", "to": "rooms/invite", "value": {...}}
     {"op": "strip_empty"}
     {"op": "keys_first", "keys": ["rooms"]}
+
+An ``append`` with ``"create": true`` (a path without ``*`` only) creates the array and the object holding it when
+they are missing, and only those two: the object above them must exist, so a room the response does not carry is never
+made up. A server may leave an empty array or object out (the sweep's ``spec-minimum`` profile does), and a test that
+inflates a section must find it whether or not the server sent it.
 
 ``keys_first`` works on the document itself (it has no path): the named top-level keys move to the front in the
 given order and the others keep theirs, so a reader that streams the body meets ``rooms`` before ``to_device``
@@ -42,6 +48,8 @@ def apply_rule(document, rule):
     if not isinstance(path, str):
         raise RewriteError(f"rule {rule!r} has no path")
     targets = list(resolve(document, path))
+    if operation == "append" and rule.get("create") and not targets:
+        targets = _create(document, path)
     if operation == "delete":
         for parent, key in targets:
             _delete(parent, key)
@@ -76,6 +84,27 @@ def apply_rule(document, rule):
     else:
         raise RewriteError(f"unknown operation {operation!r}")
     return document
+
+
+def _create(document, path):
+    """Creates the final array of a path without wildcards and the object holding it when missing; returns its one
+    target, or none when anything above them is missing or a value on the way is not an object."""
+    segments = [segment for segment in path.split("/") if segment != ""]
+    if not segments or "*" in segments:
+        raise RewriteError(f"append with create needs a path without wildcards, not {path!r}")
+    node = document
+    for index, segment in enumerate(segments[:-1]):
+        if not isinstance(node, dict):
+            return []
+        if segment not in node:
+            if index < len(segments) - 2:
+                return []
+            node[segment] = {}
+        node = node[segment]
+    if not isinstance(node, dict):
+        return []
+    node.setdefault(segments[-1], [])
+    return [(node, segments[-1])]
 
 
 def resolve(document, path):

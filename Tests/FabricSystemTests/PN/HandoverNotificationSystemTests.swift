@@ -191,7 +191,8 @@ struct HandoverNotificationSystemTests {
             // Arrange
             let night = try await OvernightRooms.prepare(scenario, rooms: 15, cut: cut)
             let events = try await night.sendNight(perRoom: 20, mentionRooms: [0, 1])
-            try await scenario.proxy.setProfiles([.skewedAge(age: .seconds(36_000), timestamp: .seconds(-36_000), date: nil)])
+            try await scenario.proxy.setProfiles([.skewedAge(age: OvernightRooms.night, timestamp: .zero - OvernightRooms.night, date: nil)])
+            try await night.passNight()
 
             // Act
             let finisher = try await night.cut(cut)
