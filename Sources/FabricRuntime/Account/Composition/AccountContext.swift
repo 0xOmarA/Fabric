@@ -84,6 +84,11 @@ package struct AccountContext: Sendable {
     package var user: UserId {
         account.userId
     }
+
+    /// Which work the owner composes, from the row's access read under the lock (PN 1.3.7).
+    package var access: AccessProfile {
+        AccessProfile(account.access)
+    }
 }
 
 /// The role this process runs, and how it holds locks (backbone 1.4.1, 3.2): the app role, the headless agent

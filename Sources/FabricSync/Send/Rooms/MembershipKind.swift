@@ -20,6 +20,13 @@ package import FabricWork
 /// when it already states the requested membership the request is done (a retry after a lost response whose
 /// effect happened), otherwise the server's rejection stands. `interpret` therefore only sees real failures.
 ///
+/// A guest's variant (`MembershipRoute.guest`, DC 9.10): `guest_access.md` lists only `POST /rooms/{roomId}/join` (no
+/// `via` servers) and the state write, so a join goes by room ID, and an invite, removal, ban or unban is the member
+/// event written through `PUT /rooms/{roomId}/state/m.room.member/{userId}` with the target's new membership (`invite`,
+/// `leave` for a removal or an unban, `ban`) and the reason; the read-back and the echo are the member event's, as for a
+/// member. An accepted direct invite is held locally (`direct_held`). Knock and forget are not offered to a guest; a
+/// command that arrives anyway reaches the coordinator's guest rule.
+///
 /// ```swift
 /// try kinds.register(MembershipKind(device: own, sender: coordinator, kinds: kinds))
 /// ```
@@ -43,13 +50,21 @@ package struct MembershipKind: IntentKind {
     private let sender: any RequestSender
     /// Queues the `m.direct` edit of an accepted direct invite.
     private let documents: SharedDocumentImport
+    /// Which endpoints carry the changes.
+    private let route: MembershipRoute
 
-    /// A kind sending for `device` through `sender`, queuing follow-up edits through `kinds` (which must hold the
-    /// shared-document edit kinds).
+    /// A full account's kind sending for `device` through `sender`, queuing follow-up edits through `kinds` (which must
+    /// hold the shared-document edit kinds).
     package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry) {
+        self.init(device: device, sender: sender, kinds: kinds, route: .member)
+    }
+
+    /// A kind sending along `route`.
+    package init(device: OwnDevice, sender: any RequestSender, kinds: IntentKindRegistry, route: MembershipRoute) {
         self.device = device
         self.sender = sender
         documents = SharedDocumentImport(kinds: kinds)
+        self.route = route
     }
 
     /// One effect-idempotent request, observed in the store.
@@ -88,6 +103,24 @@ package struct MembershipKind: IntentKind {
         let options = SendOptions(trace: trace)
         let room = payload.room
         let reason = payload.reason.text
+        if case .guest = route {
+            switch payload.action {
+            case .join:
+                _ = try await sender.send(JoinRoomById(roomId: room, request: JoinRoomByIdRequest(reason: reason)), scope: scope, options: options)
+                return
+            case .invite(let user):
+                try await writeMember(user, membership: "invite", reason: reason, room: room, trace: trace)
+                return
+            case .kick(let user), .unban(let user):
+                try await writeMember(user, membership: "leave", reason: reason, room: room, trace: trace)
+                return
+            case .ban(let user):
+                try await writeMember(user, membership: "ban", reason: reason, room: room, trace: trace)
+                return
+            case .leave, .knock, .forget:
+                break
+            }
+        }
         switch payload.action {
         case .join(let via):
             _ = try await sender.send(JoinRoom(roomIdOrAlias: .room(room), via: via, request: JoinRoomRequest(reason: reason)), scope: scope, options: options)
@@ -106,6 +139,20 @@ package struct MembershipKind: IntentKind {
         case .forget:
             _ = try await sender.send(ForgetRoom(roomId: room), scope: scope, options: options)
         }
+    }
+
+    /// A guest's change of another member's membership: the member event through the listed state write (DC 9.10).
+    private func writeMember(_ user: UserId, membership: String, reason: String?, room: RoomId, trace: TraceID) async throws(NetworkFailure) {
+        guard let type = try? EventType("m.room.member") else {
+            throw .localFault(.unclassifiedTransportOutcome)
+        }
+        var content = JSONObject(members: [JSONObject.Member(key: "membership", value: .string(membership))])
+        if let reason {
+            content["reason"] = .string(reason)
+        }
+        _ = try await sender.send(
+            SetRoomStateWithKey(roomId: room, eventType: type, stateKey: StateKey(user.rawValue), content: content), scope: device.scope,
+            options: SendOptions(trace: trace))
     }
 
     /// Settles a definitive rejection (backbone 4.5): the member event already stating the requested membership
@@ -140,7 +187,7 @@ package struct MembershipKind: IntentKind {
         case .join:
             let listing = try AcceptedDirectInvites.pendingListing(of: payload.room, account: device.user, in: txn)
             let decision = try ingest.applyOwnMembership(.joined, room: payload.room, in: &txn)
-            try AcceptedDirectInvites.list(listing, after: decision, documents: documents, trace: TraceID.random(), in: &txn)
+            try AcceptedDirectInvites.list(listing, after: decision, acceptance: route.acceptance, documents: documents, trace: TraceID.random(), in: &txn)
         case .leave: _ = try ingest.applyOwnMembership(.left, room: payload.room, in: &txn)
         case .knock: _ = try ingest.applyOwnMembership(.knocked, room: payload.room, in: &txn)
         case .forget:
@@ -212,6 +259,22 @@ package struct MembershipKind: IntentKind {
     /// Membership changes of the room re-check the observation.
     package func watchedChanges(for step: MembershipStep, _ payload: MembershipCommand) -> ObservationWatch {
         .changes([WatchedChange(kind: .membership, scope: .room(payload.room))])
+    }
+}
+
+/// Which endpoints carry a membership change (DC 12.1, 9.10).
+package enum MembershipRoute: Sendable, Equatable {
+    /// `/join/{roomIdOrAlias}` with `via`, `/invite`, `/kick`, `/ban`, `/unban`: a full account.
+    case member
+    /// `/rooms/{roomId}/join` and the member event's state write: a guest.
+    case guest
+
+    /// How an accepted direct invite stays direct.
+    var acceptance: DirectAcceptance {
+        switch self {
+        case .member: .listedInAccountData
+        case .guest: .heldLocally
+        }
     }
 }
 

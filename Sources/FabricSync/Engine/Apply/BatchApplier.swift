@@ -42,6 +42,13 @@ package struct BatchApplier: Sendable {
     /// An applier for `account`'s store, whose intents (repairs, refreshes, sender lookups, EI's queries) are created
     /// through `kinds`, and whose in-room verification events go to `verification` (EI 1.24).
     package init(account: UserId, crypto: CryptoIngest, verification: VerificationService, kinds: IntentKindRegistry) {
+        self.init(account: account, crypto: crypto, verification: verification, kinds: kinds, acceptance: .listedInAccountData)
+    }
+
+    /// An applier whose accepted direct invites stay direct as `acceptance` says (a guest holds them, DC 9.10).
+    package init(
+        account: UserId, crypto: CryptoIngest, verification: VerificationService, kinds: IntentKindRegistry, acceptance: DirectAcceptance
+    ) {
         self.account = account
         self.crypto = crypto
         let anomalies = RoomAnomalies(kinds: kinds)
@@ -49,7 +56,7 @@ package struct BatchApplier: Sendable {
         quarantine = QuarantineWrite(account: account, anomalies: anomalies)
         rooms = RoomIngest(
             account: account, crypto: crypto, verification: InRoomVerificationIngest(flows: verification), anomalies: anomalies,
-            creator: creator, documents: SharedDocumentImport(kinds: kinds),
+            creator: creator, documents: SharedDocumentImport(kinds: kinds), acceptance: acceptance,
             settlement: SyncRoomSettlement(account: account, cascade: RedactionCascade(eraser: DecryptionPayloads(decryption: crypto.decryption))))
     }
 

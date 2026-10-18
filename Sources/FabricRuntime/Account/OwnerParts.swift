@@ -156,7 +156,8 @@ struct OwnerParts: Sendable {
     /// drivers of the identity gate, the device keys, cross-signing, the old-sessions offer (its devices read from the
     /// registry before the transaction) and the held verifications (`CrossSigningReadinessLoop` evaluates the
     /// cross-signing item again once the own keys are known, and re-checks the held verifications after every trust
-    /// commit).
+    /// commit). A guest owner (PN 1.3.7) confirms its gate from local evidence and composes the gate and device-key
+    /// drivers only, so it evaluates `identityGateConfirmed` and `deviceKeysPublished` and starts nothing else.
     private static func firstTransaction(
         context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly, retired: RetiredStores
     ) async throws(AccountStartFailure) {
@@ -167,15 +168,22 @@ struct OwnerParts: Sendable {
             throw .hostIdentity
         }
         let gate = assembly.services.gate
-        let drivers = BootstrapDrivers([
-            IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys),
-            CrossSigningDriver(own: context.own, operations: IdentityOperations(kinds: assembly.kinds), material: .generate()),
-            RetiredSessionsDriver(offering: retired.devices(except: context.own.device)),
-            HeldVerificationsDriver(own: context.own, creator: IntentCreator(kinds: assembly.kinds)),
-        ])
+        let evidence = context.access.gateEvidence
+        let drivers: BootstrapDrivers
+        switch context.access {
+        case .member:
+            drivers = BootstrapDrivers([
+                IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys),
+                CrossSigningDriver(own: context.own, operations: IdentityOperations(kinds: assembly.kinds), material: .generate()),
+                RetiredSessionsDriver(offering: retired.devices(except: context.own.device)),
+                HeldVerificationsDriver(own: context.own, creator: IntentCreator(kinds: assembly.kinds)),
+            ])
+        case .guest:
+            drivers = BootstrapDrivers([IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys)])
+        }
         do {
             _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext(environment.time)) { txn throws(StoreFailure) in
-                _ = try gate.onAcquire(bootSession: boot, in: &txn)
+                _ = try gate.onAcquire(bootSession: boot, evidence: evidence, in: &txn)
                 _ = try DeviceBootstrap.evaluate(with: drivers, in: &txn)
             }
         } catch {
@@ -224,7 +232,8 @@ struct OwnerParts: Sendable {
             sender: WatchedSender(base: context.sender, watchdog: watchdog, beforeRequest: teardownCheck), bytes: context.bytes,
             crypto: assembly.services.ingest, verification: assembly.services.verification, kinds: assembly.kinds, user: context.user, role: context.role.syncRole, time: environment.time,
             observer: SyncWatch(watchdog: watchdog, liveness: liveness), contexts: environment.attention.syncContexts,
-            activity: environment.activity, machine: machineClock)
+            activity: environment.activity, machine: machineClock, absentRooms: context.access.dataCore.absentRooms,
+            directAcceptance: context.access.dataCore.directAcceptance)
     }
 
     /// The machine's clock in this boot session, which stamps every receipt so the next owner's first response keeps
@@ -237,8 +246,9 @@ struct OwnerParts: Sendable {
         return .system(bootSession: boot.bytes)
     }
 
-    /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12),
-    /// the server facts refresh (ES 1.2.5) and, in the app, the bootstrap, each returning when stopped or fenced. A
+    /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12; not
+    /// in a guest owner, which has no cross-signing identity, PN 1.3.7), the server facts refresh (ES 1.2.5) and, in the
+    /// app, the bootstrap, each returning when stopped or fenced. A
     /// yielding owner stops them with the reconciler's loop, before the last pass (backbone 3.3, 9.1): a stopped loop
     /// finishes the step or chunk in hand and starts nothing, so the last pass does not share the one reader and the
     /// writer with a backlog the next owner resumes from the store anyway.
@@ -262,12 +272,18 @@ struct OwnerParts: Sendable {
             Self.supervised(supervisor) {
                 DrainLoop(drain: { JobDrain(writer: writer, readers: readers, jobs: jobs, role: role, time: time, context: contexts) }, wakeups: drainWakeups)
             },
-            Self.supervised(supervisor) {
-                CrossSigningReadinessLoop(
-                    writer: writer, readers: readers, feed: feed, own: own, kinds: kinds, context: { Self.plainContext(time) })
-            },
             Self.supervised(supervisor) { ServerFactsLoop(parts: facts) },
         ]
+        switch context.access {
+        case .member:
+            loops.append(
+                Self.supervised(supervisor) {
+                    CrossSigningReadinessLoop(
+                        writer: writer, readers: readers, feed: feed, own: own, kinds: kinds, context: { Self.plainContext(time) })
+                })
+        case .guest:
+            break
+        }
         if case .app = context.role.behaviour {
             let parts: @Sendable (LivenessReporter) -> SyncEngineParts = { liveness in syncParts(liveness) }
             let stop = stop
@@ -286,7 +302,7 @@ struct OwnerParts: Sendable {
             case .agent: .agent
             }
         return ServerFactsLoopParts(
-            account: context.key, facts: ServerFactsJob(sender: context.sender), writer: writer, readers: readers, role: role,
+            account: context.key, facts: ServerFactsJob(sender: context.sender, reads: context.access.factReads), writer: writer, readers: readers, role: role,
             conditions: processConditions, awake: time.suspending, context: { Self.plainContext(time) })
     }
 

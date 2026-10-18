@@ -12,6 +12,11 @@ package import FabricWork
 /// deduplicated by its transaction ID (backbone 4.5). The redaction's own row shows it as outgoing until sync
 /// places the redaction event (DC 12.6).
 ///
+/// A guest may not call `/redact` (DC 9.10): its variant (`RedactionRoute.sendEvent`) sends the redaction as an
+/// `m.room.redaction` event through `PUT /rooms/{roomId}/send/m.room.redaction/{txnId}` with `redacts` in the content,
+/// which a server advertising v1.18 or later must accept for every room version (EI S13); a guest is offered redaction
+/// only on such a server.
+///
 /// ```swift
 /// try kinds.register(RedactKind(device: own, sender: coordinator))
 /// ```
@@ -33,11 +38,19 @@ package struct RedactKind: IntentKind {
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender
+    /// Which endpoint carries the redaction.
+    private let route: RedactionRoute
 
-    /// A kind sending for `device` through `sender`.
+    /// A full account's kind sending for `device` through `sender`.
     package init(device: OwnDevice, sender: any RequestSender) {
+        self.init(device: device, sender: sender, route: .redactEndpoint)
+    }
+
+    /// A kind sending along `route`.
+    package init(device: OwnDevice, sender: any RequestSender, route: RedactionRoute) {
         self.device = device
         self.sender = sender
+        self.route = route
     }
 
     /// `prepare` is local; `redact` is the idempotent `PUT`.
@@ -86,18 +99,37 @@ package struct RedactKind: IntentKind {
         guard case .redact = step, case .event(let event) = payload.target else {
             throw .classified(.localFault)
         }
-        let received: Received<RedactEventResponse>
-        do {
-            received = try await sender.send(
-                RedactEvent(roomId: payload.room, eventId: event, txnId: payload.transaction, request: RedactEventRequest(reason: payload.reason.text)),
-                scope: device.scope, options: SendOptions(trace: trace))
-        } catch {
-            throw RemoteFailure(error)
+        switch route {
+        case .redactEndpoint:
+            let received: Received<RedactEventResponse>
+            do {
+                received = try await sender.send(
+                    RedactEvent(roomId: payload.room, eventId: event, txnId: payload.transaction, request: RedactEventRequest(reason: payload.reason.text)),
+                    scope: device.scope, options: SendOptions(trace: trace))
+            } catch {
+                throw RemoteFailure(error)
+            }
+            guard let redaction = received.value.eventId else {
+                throw .classified(.protocolViolation)
+            }
+            return redaction
+        case .sendEvent:
+            guard let type = try? EventType("m.room.redaction") else {
+                throw .classified(.localFault)
+            }
+            var content = JSONObject(members: [JSONObject.Member(key: "redacts", value: .string(event.rawValue))])
+            if let reason = payload.reason.text {
+                content["reason"] = .string(reason)
+            }
+            do {
+                return try await sender.send(
+                    SendMessage(roomId: payload.room, eventType: type, txnId: payload.transaction, content: content), scope: device.scope,
+                    options: SendOptions(trace: trace)
+                ).value.eventId
+            } catch {
+                throw RemoteFailure(error)
+            }
         }
-        guard let redaction = received.value.eventId else {
-            throw .classified(.protocolViolation)
-        }
-        return redaction
     }
 
     /// The row shows the redaction as sent until sync places it.
@@ -187,4 +219,12 @@ package struct RedactPayload: IntentPayload {
     func targeting(_ event: EventId) -> RedactPayload {
         RedactPayload(room: room, transaction: transaction, target: .event(event), reason: reason)
     }
+}
+
+/// Which endpoint carries a redaction (DC 12.1, 9.10).
+package enum RedactionRoute: Sendable, Equatable {
+    /// `PUT /rooms/{roomId}/redact/{eventId}/{txnId}`: a full account.
+    case redactEndpoint
+    /// `PUT /rooms/{roomId}/send/m.room.redaction/{txnId}` with `redacts` (v1.18, EI S13): a guest.
+    case sendEvent
 }

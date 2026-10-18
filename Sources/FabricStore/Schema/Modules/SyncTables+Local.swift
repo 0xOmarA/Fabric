@@ -56,6 +56,19 @@ extension SyncTables {
         ) STRICT, WITHOUT ROWID
         """,
         """
+        CREATE TABLE direct_held (
+          room_nid      INTEGER PRIMARY KEY,
+          inviter_nid   INTEGER NOT NULL,
+          held_commit   INTEGER NOT NULL
+        ) STRICT
+        """,
+        """
+        CREATE TABLE carried_from (
+          account_key   TEXT    PRIMARY KEY,
+          carried_commit INTEGER NOT NULL
+        ) STRICT
+        """,
+        """
         CREATE TABLE outgoing (
           txn_id          TEXT    PRIMARY KEY,
           intent_id       BLOB    NOT NULL,

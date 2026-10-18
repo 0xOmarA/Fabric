@@ -130,6 +130,8 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "marked_unread_clear": .rooms,
         "ignored_user": .rooms,
         "direct_entry": .rooms,
+        "direct_held": .rooms,
+        "carried_from": .bookkeeping,
         "room_summary": .rooms,
         "member_display": .rooms,
         "room_unread": .rooms,

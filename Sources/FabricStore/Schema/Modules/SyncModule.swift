@@ -13,17 +13,37 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 1.
-    package static let currentVersion = SchemaVersion.first
-    /// Every build reads version 1.
+    /// Version 2: version 1 with a guest's held direct chats (`direct_held`) and the retired guest stores whose held state
+    /// a new store carried over (`carried_from`, DC 9.10).
+    package static let currentVersion = SchemaVersion.second
+    /// Every build reads version 2: its additions are tables an older build never queries.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 1.
+    /// Every build writes version 2: no row of version 1 changes meaning.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
         SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections
-    /// No steps yet.
-    package static let steps: [MigrationStep] = []
+    /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10).
+    package static let steps: [MigrationStep] = [
+        MigrationStep(
+            from: .first,
+            statements: [
+                """
+                CREATE TABLE direct_held (
+                  room_nid      INTEGER PRIMARY KEY,
+                  inviter_nid   INTEGER NOT NULL,
+                  held_commit   INTEGER NOT NULL
+                ) STRICT
+                """,
+                """
+                CREATE TABLE carried_from (
+                  account_key   TEXT    PRIMARY KEY,
+                  carried_commit INTEGER NOT NULL
+                ) STRICT
+                """,
+            ],
+            followUp: .schemaOnly)
+    ]
 }
 
 /// The DDL of module `sync`, one array per section of DC 3, split across files by section.

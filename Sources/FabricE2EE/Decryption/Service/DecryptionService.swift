@@ -42,9 +42,17 @@ package struct DecryptionService: Sendable {
         device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, cache: MegolmRatchetCache = MegolmRatchetCache(),
         meter: DecryptionMeter = DecryptionMeter()
     ) {
+        self.init(device: device, creator: creator, sources: sources, requests: .ownDevices, cache: cache, meter: meter)
+    }
+
+    /// A service for `device` that asks for keys as `requests` says (a guest asks nobody, EI 1.22, 1.36).
+    package init(
+        device: OwnDevice, creator: IntentCreator, sources: DecryptionSources, requests policy: KeyRequestPolicy,
+        cache: MegolmRatchetCache = MegolmRatchetCache(), meter: DecryptionMeter = DecryptionMeter()
+    ) {
         self.device = device
         self.sources = sources
-        requests = KeyRequests(device: device, creator: creator)
+        requests = KeyRequests(device: device, creator: creator, policy: policy)
         self.cache = cache
         self.meter = meter
     }

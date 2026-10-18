@@ -1,5 +1,6 @@
 internal import FabricAPI
 internal import FabricCore
+internal import FabricJSON
 internal import FabricStore
 internal import os
 
@@ -10,6 +11,11 @@ internal import os
 ///
 /// The step is best effort: a failed read leaves the rooms joined, and the next continuity loss or the rooms' own
 /// next deltas settle them.
+///
+/// A guest may not call `/joined_rooms` (DC 9.10, `guest_access.md`): its owner reads each absent room's own member
+/// state instead (`GET /rooms/{roomId}/state/m.room.member/{userId}`, listed). The room is left when that event's
+/// membership is not `join`, or when the server answers 403 or 404 (the guest is not in the room); a transient failure
+/// leaves it joined, as a failed `/joined_rooms` read does for a member.
 struct JoinedRoomsReconciliation {
     /// The engine's dependencies.
     let parts: SyncEngineParts
@@ -29,16 +35,22 @@ struct JoinedRoomsReconciliation {
         guard !absent.isEmpty else {
             return
         }
-        let listed: Set<RoomId>
-        do {
-            let received = try await parts.sender.read(
-                GetJoinedRooms(), scope: .account(parts.store.account), options: ReadOptions(base: SendOptions(priority: .maintenance, trace: .random())))
-            listed = Set(received.value.joinedRooms)
-        } catch {
-            Log.sync.error("joined-room reconciliation could not read /joined_rooms: \(error.failureClass?.name.rawValue ?? "cancelled", privacy: .public)")
-            return
+        let left: Set<RoomId>
+        switch parts.absentRooms {
+        case .joinedRoomsList:
+            let listed: Set<RoomId>
+            do {
+                let received = try await parts.sender.read(
+                    GetJoinedRooms(), scope: .account(parts.store.account), options: ReadOptions(base: SendOptions(priority: .maintenance, trace: .random())))
+                listed = Set(received.value.joinedRooms)
+            } catch {
+                Log.sync.error("joined-room reconciliation could not read /joined_rooms: \(error.failureClass?.name.rawValue ?? "cancelled", privacy: .public)")
+                return
+            }
+            left = absent.subtracting(listed)
+        case .ownMemberState:
+            left = await roomsLeftByOwnMemberState(absent)
         }
-        let left = absent.subtracting(listed)
         guard !left.isEmpty else {
             return
         }
@@ -56,6 +68,53 @@ struct JoinedRoomsReconciliation {
             Log.sync.error("joined-room reconciliation could not commit: \(error.caseName, privacy: .public)")
         }
     }
+}
+
+extension JoinedRoomsReconciliation {
+    /// The absent rooms whose own member state shows the account is no longer joined: one listed state read per room.
+    private func roomsLeftByOwnMemberState(_ absent: Set<RoomId>) async -> Set<RoomId> {
+        guard let member = try? EventType("m.room.member") else {
+            return []
+        }
+        var left: Set<RoomId> = []
+        for room in absent.sorted(by: { $0.rawValue < $1.rawValue }) {
+            let read = GetRoomStateWithKey(roomId: room, eventType: member, stateKey: StateKey(parts.user.rawValue))
+            do {
+                let received = try await parts.sender.read(
+                    read, scope: .account(parts.store.account), options: ReadOptions(base: SendOptions(priority: .maintenance, trace: .random())))
+                if !Self.isJoin(received.value) {
+                    left.insert(room)
+                }
+            } catch {
+                switch error {
+                case .rejected(_, status: 403), .rejected(_, status: 404):
+                    left.insert(room)
+                case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired, .rejected,
+                    .protocolViolation, .cancelled, .localFault:
+                    Log.sync.notice("an absent room's own member state could not be read; the room stays joined")
+                }
+            }
+        }
+        return left
+    }
+}
+
+extension JoinedRoomsReconciliation {
+    /// Whether a member event's content says `join`.
+    private static func isJoin(_ content: JSONValue) -> Bool {
+        guard case .object(let object) = content, case .string(let membership) = object["membership"] else {
+            return false
+        }
+        return membership == "join"
+    }
+}
+
+/// How rooms absent from a continuity loss's skeleton are settled (DC 6.8, 9.10).
+package enum AbsentRoomReconciliation: Sendable, Equatable {
+    /// `GET /joined_rooms` confirms which are gone: a full account.
+    case joinedRoomsList
+    /// Each room's own member state is read: a guest, whose list does not include `/joined_rooms`.
+    case ownMemberState
 }
 
 /// The rooms the store holds as joined.

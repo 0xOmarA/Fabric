@@ -23,6 +23,8 @@ struct KeyRequests: Sendable {
     let device: OwnDevice
     /// Creates the request and cancellation intents.
     let creator: IntentCreator
+    /// Whether this device asks at all.
+    let policy: KeyRequestPolicy
 
     /// The `m.room_key_request` event type.
     static let requestType = "m.room_key_request"
@@ -33,6 +35,9 @@ struct KeyRequests: Sendable {
     func ensure(_ session: MegolmSessionId, room: RoomId, roomNid: RoomNid, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
+        guard case .ownDevices = policy else {
+            return
+        }
         if case .found(let existing) = try KeyRequestStore.request(for: session, in: txn), try Self.stands(existing, in: txn) {
             return
         }
@@ -117,4 +122,12 @@ struct KeyRequests: Sendable {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "m.room_key_request is not an event type"))
         }
     }
+}
+
+/// Whether a device sends key requests (EI 1.22, 1.36).
+package enum KeyRequestPolicy: Sendable, Equatable {
+    /// To the account's own cross-signed devices: a full account.
+    case ownDevices
+    /// Never: a guest has no other device to ask, so `e2ee.requestKey` is registered but never created.
+    case none
 }

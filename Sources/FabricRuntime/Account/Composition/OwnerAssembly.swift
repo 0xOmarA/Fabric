@@ -59,7 +59,7 @@ package struct OwnerAssembly: Sendable {
         let sources = DecryptionSources(
             events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: context.user), relevance: LedgerRelevance(),
             backup: KeyBackupStatus())
-        let decryption = DecryptionService(device: context.own, creator: creator, sources: sources)
+        let decryption = DecryptionService(device: context.own, creator: creator, sources: sources, requests: context.access.keyRequests)
         let encryptionContext = EncryptionContext(device: context.own, facts: facts, homeserverClock: context.homeserverClock, time: lease.time)
         let release = BlockedSendRelease(context: encryptionContext, kinds: kinds)
         let room = VerificationRoomSends(account: context.user, creator: creator)
@@ -97,7 +97,9 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(RepairRoomKind(steps: steps, account: me, projections: lease.projections))
             try kinds.register(RefreshRoomStateKind(steps: steps))
             try kinds.register(ResolveSendersKind(sender: sender, account: context.key))
-            try kinds.register(VerifyOwnMembershipKind(sender: sender, account: context.key, user: me, kinds: registry))
+            try kinds.register(
+                VerifyOwnMembershipKind(
+                    sender: sender, account: context.key, user: me, kinds: registry, acceptance: context.access.dataCore.directAcceptance))
             try kinds.register(PublishMarkerKind(account: me, accountKey: context.key, sender: sender))
             try kinds.register(PublishTypingKind(account: me, accountKey: context.key, sender: sender))
             try kinds.register(PublishPresenceKind(account: me, accountKey: context.key, sender: sender))
@@ -109,7 +111,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
             try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
             try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
-            try kinds.register(QueryKeysKind(device: own, sender: sender))
+            try kinds.register(QueryKeysKind(device: own, sender: sender, changes: context.access.keyChanges))
             try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
             try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
             try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
@@ -130,7 +132,8 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(ConfirmIdentityKind(marker: marker, retirements: RegistryRetirements(registry: lease.registry, account: context.key)))
             try AccountManagement.register(
                 into: &kinds, context: OperationContext(sender: sender, account: context.key, user: me, homeserver: context.account.homeserver))
-            try SendPipeline(context: sendContext(context: context, lease: lease, services: services)).register(into: &kinds)
+            try SendPipeline(context: sendContext(context: context, lease: lease, services: services), profile: context.access.dataCore)
+                .register(into: &kinds)
             try roomAdmin(context: context, lease: lease).register(into: &kinds)
         } catch {
             throw .kinds(error)
@@ -158,10 +161,11 @@ package struct OwnerAssembly: Sendable {
     {
         var handlers = CommandHandlerRegistry()
         do throws(CommandRegistrationError) {
-            try SendPipeline(context: sendContext(context: context, lease: lease, services: services)).register(into: &handlers, kinds: kinds)
+            try SendPipeline(context: sendContext(context: context, lease: lease, services: services), profile: context.access.dataCore)
+                .register(into: &handlers, kinds: kinds)
             try roomAdmin(context: context, lease: lease).register(into: &handlers, kinds: kinds)
-            try MarkerImport(account: context.user, kinds: kinds).register(into: &handlers)
-            try OwnEphemeralImport(kinds: kinds).register(into: &handlers)
+            try MarkerImport(account: context.user, kinds: kinds, publication: context.access.dataCore.markers).register(into: &handlers)
+            try OwnEphemeralImport(kinds: kinds, publication: context.access.dataCore.ephemeral).register(into: &handlers)
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
@@ -175,7 +179,8 @@ package struct OwnerAssembly: Sendable {
     }
 
     /// Every deferred job with its drain policy (backbone 10.3, DC 5.5, EI 1.34, PN 1.15), the context's data migrations
-    /// last (DC 2.6).
+    /// last (DC 2.6). A guest owner registers no backup, secret or salvage job (PN 1.3.7): a guest has no backup and no
+    /// secrets, and salvages no retired store.
     private static func jobs(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices, creator: IntentCreator)
         throws(CompositionFailure) -> DeferredJobRegistry
     {
@@ -193,14 +198,19 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(SearchIndexJob(plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: context.homeserverClock)))
             try jobs.register(SearchVerificationJob())
             try jobs.register(RedecryptJob(decryption: services.decryption))
-            try jobs.register(BackupUploadJob(device: context.own, sender: context.sender, creator: creator))
-            try jobs.register(BackupRestoreJob(device: context.own, sender: context.sender, decryption: services.decryption, creator: creator))
             try jobs.register(ImportBundleJob(device: context.own, sender: context.sender, decryption: services.decryption))
             try jobs.register(ExportKeysJob(exports: context.exports))
             try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption))
-            try jobs.register(SalvageRetiredJob(own: context.own, sources: lease.salvage, decryption: services.decryption, creator: creator))
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
-            try jobs.register(AnswerSecretRequestsJob(device: context.own, creator: creator))
+            switch context.access {
+            case .member:
+                try jobs.register(BackupUploadJob(device: context.own, sender: context.sender, creator: creator))
+                try jobs.register(BackupRestoreJob(device: context.own, sender: context.sender, decryption: services.decryption, creator: creator))
+                try jobs.register(SalvageRetiredJob(own: context.own, sources: lease.salvage, decryption: services.decryption, creator: creator))
+                try jobs.register(AnswerSecretRequestsJob(device: context.own, creator: creator))
+            case .guest:
+                break
+            }
             try jobs.register(E2EEPruneJob(own: context.user, clock: context.homeserverClock))
             try jobs.register(
                 AccountCompaction.job(

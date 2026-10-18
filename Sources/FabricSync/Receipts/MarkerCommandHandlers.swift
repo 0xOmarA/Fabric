@@ -12,6 +12,11 @@ internal import os
 /// events it displayed. A marked-unread command whose value the account already holds changes nothing either, and an
 /// unthreaded receipt that clears the room's marked-unread flag also publishes the reset.
 ///
+/// A guest's markers are held locally (DC 9.10, `MarkerPublication.heldLocally`): the outbox and the echo move exactly
+/// as for a member, so counts drop, the ledger withdraws and the positions survive a relaunch, but no publishing intent
+/// is created, since receipts, read markers and account data are not on `guest_access.md`'s list. A guest has exactly
+/// one device and nothing else writes its markers, so the held values stay coherent; an upgrade publishes them (DC 9.10).
+///
 /// ```swift
 /// var handlers = CommandHandlerRegistry()
 /// try MarkerImport(account: account, kinds: kinds).register(into: &handlers)
@@ -21,11 +26,19 @@ package struct MarkerImport: Sendable {
     let account: UserId
     /// Creates the publishing intents.
     let creator: IntentCreator
+    /// Whether the markers are published.
+    let publication: MarkerPublication
 
-    /// The import for `account`, creating intents of `kinds` (which must register `PublishMarkerKind`).
+    /// A full account's import for `account`, creating intents of `kinds` (which must register `PublishMarkerKind`).
     package init(account: UserId, kinds: IntentKindRegistry) {
+        self.init(account: account, kinds: kinds, publication: .published)
+    }
+
+    /// The import for `account` whose markers are published or held as `publication` says.
+    package init(account: UserId, kinds: IntentKindRegistry, publication: MarkerPublication) {
         self.account = account
         creator = IntentCreator(kinds: kinds)
+        self.publication = publication
     }
 
     /// Registers the four handlers.
@@ -127,6 +140,9 @@ package struct MarkerImport: Sendable {
     /// Inserts the publishing intent of the marked-unread reset a receipt command makes, unless one is live. The
     /// receipt's own intent holds the command's ID, so this one takes a fresh ID with the command's origin and trace.
     private func ensureResetIntent(room: RoomId, command: ImportedCommandContext, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .published = publication else {
+            return
+        }
         let payload = PublishMarkerPayload(room: room, target: .markedUnread, request: .notFrozen)
         _ = try creator.insert(
             NewIntent<PublishMarkerKind>(
@@ -139,9 +155,20 @@ package struct MarkerImport: Sendable {
     private func ensureIntent(room: RoomId, target: MarkerTarget, command: ImportedCommandContext, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
+        guard case .published = publication else {
+            return
+        }
         let payload = PublishMarkerPayload(room: room, target: target, request: .notFrozen)
         _ = try creator.insert(NewIntent<PublishMarkerKind>(command: command, payload: payload, key: payload.key), in: &txn)
     }
+}
+
+/// Whether an account's own markers are published (DC 11.5, 9.10).
+package enum MarkerPublication: Sendable, Equatable {
+    /// Each import ensures `sync.publishMarker`: a full account.
+    case published
+    /// The outbox and the echo move and nothing is published: a guest.
+    case heldLocally
 }
 
 /// Whether a receipt's echo can clear the room's marked-unread flag, read before the echo.

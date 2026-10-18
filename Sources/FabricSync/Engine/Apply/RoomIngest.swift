@@ -34,6 +34,8 @@ struct RoomIngest {
     let creator: IntentCreator
     /// Queues the `m.direct` edit of a direct invite whose join the stream delivered.
     let documents: SharedDocumentImport
+    /// How such an invite stays direct (a guest holds it locally, DC 9.10).
+    let acceptance: DirectAcceptance
     /// The post-merge writes.
     let settlement: SyncRoomSettlement
 
@@ -53,7 +55,7 @@ struct RoomIngest {
         }
         let state = try RoomStateIngest(account: account).apply(delta, from: delivery.stateDelivery, readBack: readBack, in: &txn)
         try followUp(state, delta: delta, delivery: delivery, in: &txn)
-        try AcceptedDirectInvites.list(listing, after: state.membership, documents: documents, trace: delivery.trace, in: &txn)
+        try AcceptedDirectInvites.list(listing, after: state.membership, acceptance: acceptance, documents: documents, trace: delivery.trace, in: &txn)
         try restoreCoverageBeforeParts(state, delta: delta, delivery: delivery, in: &txn)
         let events = SyncTimelineEvents(delta.timeline.events, room: room)
         let arrival = delivery.arrival
