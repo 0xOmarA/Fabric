@@ -11,6 +11,10 @@ package import FabricStore
 /// creation transaction writes `olm_account`, the sealed `credentials` and the bootstrap checklist); then `active`.
 /// FabricAccount cannot reach FabricE2EE or DC's schema modules (backbone G1), so the runtime supplies the store step.
 ///
+/// The creation takes an `AccountGrant` (EI 1.9, 1.36): a guest's row is written with access `guest`, and a row that
+/// replaces a guest (`replacingGuest`) records that guest in `replaces` and, in place of the last step, becomes `active` in
+/// the one compare-and-set that retires the guest (`AccountRegistry.finishReplacement`, EI 1.8).
+///
 /// The creation transaction is the one commit point: before it the store holds no token, after it only the registry's
 /// `active` remains. The creation is registered in the process's `LiveCreations` from before its row is written until
 /// `create` returns, so no `CreationRecovery` run of this process touches it while it runs (PLAN W12.5 build note a).
@@ -21,7 +25,7 @@ package import FabricStore
 ///
 /// ```swift
 /// let creation = AccountCreation(registry: registry, custodian: custodian, stores: runtimeStoreCreator, recovery: recovery)
-/// let account = try await creation.create(for: session)
+/// let account = try await creation.create(for: .member(session))
 /// ```
 package struct AccountCreation: Sendable {
     /// The registry the account row goes into.
@@ -41,14 +45,14 @@ package struct AccountCreation: Sendable {
         self.recovery = recovery
     }
 
-    /// Creates the account of `session` and returns its key once the registry shows it `active`.
-    package func create(for session: SignedInSession) async throws(AccountCreationFailure) -> AccountKey {
+    /// Creates the account of `grant` and returns its key once the registry shows it `active`.
+    package func create(for grant: AccountGrant) async throws(AccountCreationFailure) -> AccountKey {
         let identifiers = try NewAccountIdentifiers.random()
         let account = identifiers.account
         recovery.live.begin(account)
         let attempt: CreationAttemptResult
         do {
-            try await steps(of: session, identifiers: identifiers)
+            try await steps(of: grant, identifiers: identifiers)
             attempt = .created
         } catch {
             attempt = .failed(error)
@@ -68,14 +72,15 @@ package struct AccountCreation: Sendable {
         try await recovery.undo(row)
     }
 
-    /// The creation's steps in production's order, through `active`.
-    private func steps(of session: SignedInSession, identifiers: NewAccountIdentifiers) async throws(AccountCreationFailure) {
+    /// The creation's steps in production's order, through `active` (for a row that replaces a guest, the joint
+    /// compare-and-set).
+    private func steps(of grant: AccountGrant, identifiers: NewAccountIdentifiers) async throws(AccountCreationFailure) {
         let row: RegisteredAccount
         do throws(RegistryFailure) {
             row = try await registry.create(
                 NewRegistration(
-                    key: identifiers.account, userId: session.userId, deviceId: session.deviceId,
-                    homeserver: session.homeserver))
+                    key: identifiers.account, userId: grant.userId, deviceId: grant.deviceId, homeserver: grant.homeserver,
+                    access: grant.access, replaces: grant.replaces))
         } catch {
             throw .registry(error)
         }
@@ -90,11 +95,30 @@ package struct AccountCreation: Sendable {
         let storing = try await advance(row, to: .creating(.creatingStore))
         do throws(StoreCreationFailure) {
             try await stores.createStore(
-                StoreCreationRequest(account: identifiers.account, storeID: identifiers.store, session: session, sealingKey: key))
+                StoreCreationRequest(account: identifiers.account, storeID: identifiers.store, grant: grant, sealingKey: key))
         } catch {
             throw .store(error)
         }
-        _ = try await advance(storing, to: .active)
+        switch grant.replaces {
+        case .original:
+            _ = try await advance(storing, to: .active)
+        case .replacing:
+            try await finishReplacement(storing)
+        }
+    }
+
+    /// The joint compare-and-set that makes `row` `active` and retires the guest it replaces (EI 1.8).
+    private func finishReplacement(_ row: RegisteredAccount) async throws(AccountCreationFailure) {
+        let outcome: ReplacementOutcome
+        do throws(RegistryFailure) {
+            outcome = try await registry.finishReplacement(row)
+        } catch {
+            throw .registry(error)
+        }
+        switch outcome {
+        case .applied: return
+        case .lostRace(let current): throw .lostRace(current.stage)
+        }
     }
 
     /// A failed creation resolved at once for its own row (EI 1.9): the account when recovery finished it, the
@@ -139,7 +163,7 @@ package struct AccountCreation: Sendable {
 /// transaction's own `credentials` row says that it committed (EI 1.9).
 package protocol AccountStoreCreating: Sendable {
     /// Creates the store of `request.account` with `request.storeID`, sealed under `request.sealingKey`, writes the
-    /// binding and then the creation transaction (credentials from `request.session.credentials`).
+    /// binding and then the creation transaction (credentials from `request.grant.credentials`).
     func createStore(_ request: StoreCreationRequest) async throws(StoreCreationFailure)
 }
 
@@ -149,10 +173,18 @@ package struct StoreCreationRequest: Sendable {
     package let account: AccountKey
     /// The store ID the sealing key embeds; the store must be created with it.
     package let storeID: StoreID
-    /// The sign-in that produced the device and its tokens.
-    package let session: SignedInSession
+    /// The sign-in that produced the device and its tokens, with what the account's access asks of the store.
+    package let grant: AccountGrant
     /// The new sealing key and its key check for `identity_binding`.
     package let sealingKey: CreatedSealingKey
+
+    /// A request from its parts.
+    package init(account: AccountKey, storeID: StoreID, grant: AccountGrant, sealingKey: CreatedSealingKey) {
+        self.account = account
+        self.storeID = storeID
+        self.grant = grant
+        self.sealingKey = sealingKey
+    }
 }
 
 /// How the creation's steps ended, before the live registration ends.

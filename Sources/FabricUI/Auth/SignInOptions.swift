@@ -17,10 +17,15 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     package let singleSignOn: [SingleSignOnChoice]
     /// The OAuth authorisation server, when the homeserver delegates to one.
     package let oauth: OAuthOffer?
+    /// Whether "Continue as Guest" is offered: the legacy registration API may be used and the server advertises v1.2 or
+    /// later (EI 1.36). Discovery cannot tell whether the server registers guests, so a refusal ends as
+    /// `methodNotOffered`.
+    package let guest: Bool
 
     /// The methods `profile` offers.
     package init(_ profile: HomeserverProfile) {
         homeserver = profile.baseURL
+        guest = profile.offersGuestAccounts
         switch profile.auth {
         case .oauth(let metadata, let legacy):
             oauth = OAuthOffer(metadata)

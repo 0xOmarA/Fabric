@@ -77,6 +77,9 @@ package struct RuntimeEnvironment: Sendable {
     /// registers in it, and no `CreationRecovery` run of the process touches one of them. One set per environment, so
     /// every copy of the environment shares it.
     package let creations = LiveCreations()
+    /// The queue of work that decides about a stored guest (EI 1.9, 1.36): upgrade attempts, their recovery and member
+    /// sign-ins of a guest's user. One queue per environment, so every copy of the environment shares it.
+    package let guestUpgrades = GuestUpgradeQueue()
     /// Hears what each creation recovery of the app's launch resolved: the test host reports it, nobody else.
     package let creationRecoveries: any CreationRecoveryObserver
 

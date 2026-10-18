@@ -25,8 +25,9 @@ internal import os
 /// Absence is read one way throughout: only `ENOENT` means absent (`FilePresence`), for the read, the undo's "already
 /// gone" checks and `SealingKeyCreator.abandon`. A row at `creating(creatingKey)` is read like any other: its store
 /// step never began in production, so its store answers `ENOENT` and it is undone, as EI 1.9's table says, but a store
-/// that is there is never deleted unread. W12.4 adds the compare-and-set that finishes a row that `replaces` a guest
-/// and the run from `GuestRemoval` (`finish(_:)` is that seam).
+/// that is there is never deleted unread. A row that `replaces` a guest is finished with the one compare-and-set that
+/// also retires that guest while it is still a guest (`AccountRegistry.finishReplacement`, EI 1.8), whether or not the
+/// guest is ever acquired again; `GuestRemoval` runs `resolve(_:)` for such a row before a guest's removal (EI 1.36).
 ///
 /// ```swift
 /// let recovery = CreationRecovery(registry: registry, custodian: custodian, paths: paths, profile: .app, live: environment.creations)
@@ -106,16 +107,23 @@ package struct CreationRecovery: Sendable {
     }
 
     /// Finishes `row`, whose store holds the device's tokens: the row becomes `active` (through `creatingStore` for a row
-    /// whose stage is `creatingKey`). A lost race re-reads the row: one that is no longer `creating` was resolved by
-    /// another writer.
+    /// whose stage is `creatingKey`); a row that replaces a guest becomes `active` in the joint compare-and-set that
+    /// retires the guest (EI 1.8). A lost race re-reads the row: one that is no longer `creating` was resolved by another
+    /// writer.
     func finish(_ row: RegisteredAccount) async -> CreationRecoveryOutcome {
         var current = row
         while true {
             let next: AccountStage
-            switch current.stage {
-            case .creating(.creatingKey): next = .creating(.creatingStore)
-            case .creating(.creatingStore): next = .active
-            case .active, .softLoggedOut, .retired, .loggingOut, .unknown: return .notCreating
+            switch (current.stage, current.replaces) {
+            case (.creating(.creatingKey), _): next = .creating(.creatingStore)
+            case (.creating(.creatingStore), .original): next = .active
+            case (.creating(.creatingStore), .replacing):
+                switch await finishReplacement(current) {
+                case .done(let outcome): return outcome
+                case .reread(let latest): current = latest
+                }
+                continue
+            case (.active, _), (.softLoggedOut, _), (.retired, _), (.loggingOut, _), (.unknown, _): return .notCreating
             }
             do throws(RegistryFailure) {
                 switch try await registry.transition(current.key, from: current.sequence, to: next) {
@@ -131,6 +139,18 @@ package struct CreationRecovery: Sendable {
             } catch {
                 return .failed(.registry(error))
             }
+        }
+    }
+
+    /// The joint compare-and-set of a committed row that replaces a guest.
+    private func finishReplacement(_ row: RegisteredAccount) async -> ReplacementStep {
+        do throws(RegistryFailure) {
+            switch try await registry.finishReplacement(row) {
+            case .applied: return .done(.finished)
+            case .lostRace(let latest): return .reread(latest)
+            }
+        } catch {
+            return .done(.failed(.registry(error)))
         }
     }
 
@@ -184,6 +204,14 @@ package struct CreationRecovery: Sendable {
 
     /// `SQLITE_IOERR_DELETE`, the code SQLite's own VFS reports for a deletion that failed.
     private static let removalCode: Int32 = 2570
+}
+
+/// Where one joint compare-and-set of a recovery left the row.
+private enum ReplacementStep {
+    /// The recovery of the row is decided.
+    case done(CreationRecoveryOutcome)
+    /// The row moved; decide again from its current state.
+    case reread(RegisteredAccount)
 }
 
 /// The account creations running in this process (EI 1.9; PLAN W12.5 build note a): `AccountCreation` adds each from

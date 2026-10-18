@@ -21,8 +21,13 @@ internal import os
 /// 3. EI's custody check matches the sealing item to that binding and publishes the key in memory, which the sealed
 ///    columns of the next transaction need; any verdict but `usable` stops the creation here.
 /// 4. The creation transaction writes the Olm account with its first key upload queued, the session's `credentials`
-///    (sealed), and the device bootstrap checklist with every item pending (`creation.afterCreationTransaction`). It is
-///    the creation's one commit point: nothing before it holds a token.
+///    (sealed, with the token's access), the device bootstrap checklist with every item pending and, for a guest whose
+///    name was typed on the guest page, that name as an `edge.profileEdit` intent (`set` of `displayname`), so a kill
+///    before the owner runs cannot lose it (`creation.afterCreationTransaction`). It is the creation's one commit point:
+///    nothing before it holds a token.
+///
+/// A guest's binding starts with the identity gate confirmed from local evidence, and its credentials and registry row
+/// say `guest` (EI 1.36).
 ///
 /// The lease is released at the end, so the runtime acquires the store like any owner once the row is `active`. A
 /// failure leaves what was written, and `AccountCreation` has `CreationRecovery` resolve the row at once from the
@@ -91,12 +96,14 @@ package struct AppStoreCreation: AccountStoreCreating {
         try Self.reach("creation.afterBinding")
         do throws(StoreFailure) {
             try await publishKey(of: request.account)
-            let own = OwnDevice(user: request.session.userId, device: request.session.deviceId, account: request.account)
-            let credentials = request.session.credentials
+            let own = OwnDevice(user: request.grant.userId, device: request.grant.deviceId, account: request.account)
+            let credentials = request.grant.credentials
+            let name = try nameEdit(of: request)
             _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
                 _ = try keys.createAccount(for: own, in: &txn)
                 try CredentialsRecord.create(credentials, in: &txn)
                 try DeviceBootstrap.seed(in: &txn)
+                try name?.queue(in: &txn)
             }
         } catch {
             throw .store(error)
@@ -107,10 +114,15 @@ package struct AppStoreCreation: AccountStoreCreating {
     /// The binding row of the new store.
     private func binding(of request: StoreCreationRequest) throws(StoreCreationFailure) -> NewIdentityBinding {
         do {
+            let gate: InitialGate =
+                switch request.grant.access {
+                case .member: .pendingServerMarker
+                case .guest, .unknown: .confirmedFromLocalEvidence
+                }
             return NewIdentityBinding(
-                storeID: request.storeID, userId: request.session.userId, deviceId: request.session.deviceId,
+                storeID: request.storeID, userId: request.grant.userId, deviceId: request.grant.deviceId,
                 hostUUID: try environment.host.hostUUID(), keyCheck: request.sealingKey.keyCheck, bootSession: try environment.host.bootSession(),
-                build: BuildIdentity.buildNumber)
+                build: BuildIdentity.buildNumber, gate: gate)
         } catch {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "this Mac's identity: \(error)")))
         }
@@ -118,7 +130,7 @@ package struct AppStoreCreation: AccountStoreCreating {
 
     /// The key maintenance that creates the Olm account and queues its first upload.
     private func keyMaintenance(of request: StoreCreationRequest) throws(StoreCreationFailure) -> KeyMaintenance {
-        let own = OwnDevice(user: request.session.userId, device: request.session.deviceId, account: request.account)
+        let own = OwnDevice(user: request.grant.userId, device: request.grant.deviceId, account: request.account)
         var kinds = IntentKindRegistry()
         do {
             try kinds.register(UploadKeysKind(device: own, sender: environment.network.sender, custody: CreationCustody()))
@@ -126,6 +138,23 @@ package struct AppStoreCreation: AccountStoreCreating {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "key upload kind: \(error)")))
         }
         return KeyMaintenance(creator: IntentCreator(kinds: kinds))
+    }
+
+    /// The typed guest name's intent, created through a creator that registers `AccountOperationKind<ProfileEditOperation>`
+    /// (the kind the owner registers too, so it runs there); `nil` for every grant without a typed name.
+    private func nameEdit(of request: StoreCreationRequest) throws(StoreFailure) -> GuestNameIntent? {
+        guard case .typed(let name) = request.grant.guestName else {
+            return nil
+        }
+        let context = OperationContext(
+            sender: environment.network.sender, account: request.account, user: request.grant.userId, homeserver: request.grant.homeserver)
+        var kinds = IntentKindRegistry()
+        do {
+            try kinds.register(AccountOperationKind<ProfileEditOperation>(context: context))
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "profile edit kind: \(error)"))
+        }
+        return GuestNameIntent(creator: IntentCreator(kinds: kinds), operation: GuestNameEdit.operation(name))
     }
 
     /// EI's custody check of the new store, which publishes its key; anything but `usable` stops the creation.
@@ -150,6 +179,24 @@ package struct AppStoreCreation: AccountStoreCreating {
         if CrashPoint(name).reach() == .fail {
             throw .store(.constraint(ConstraintName(kind: .storeInvariant, detail: "injected at \(name)")))
         }
+    }
+}
+
+/// The guest's typed name, queued in the creation transaction as its first `edge.profileEdit` intent (EI 1.36).
+private struct GuestNameIntent {
+    /// The creator whose registry holds the profile edit kind.
+    let creator: IntentCreator
+    /// `set` of `displayname`.
+    let operation: ProfileEditOperation
+
+    /// Inserts the intent in the creation transaction.
+    func queue(in txn: inout WriteTransaction) throws(StoreFailure) {
+        let kind = ProfileEditOperation.kindID
+        _ = try creator.insert(
+            NewIntent<AccountOperationKind<ProfileEditOperation>>(
+                id: IntentID.random(), payload: AccountOperationPayload(operation), key: IdempotencyKey(kind: kind, naturalText: "guest name"),
+                source: .internalWork, dependencies: [], trace: TraceID.random()),
+            in: &txn)
     }
 }
 

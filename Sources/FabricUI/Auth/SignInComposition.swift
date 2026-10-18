@@ -37,24 +37,26 @@ package struct SignInComposition {
             sender: environment.network.sender, authenticator: authenticator, channel: BuildIdentity.channel,
             estimate: ServerClockEstimate(time: environment.time), time: environment.time)
         let creation = AccountCreation(stores: AppStoreCreation(environment: environment), recovery: environment.creationRecovery)
-        let accounts = CreatedAccounts(creation: creation, created: created)
+        let completion = GrantCompletion(creation: creation, registry: environment.registry, queue: environment.guestUpgrades)
+        let accounts = CreatedAccounts(completion: completion, created: created)
         backend = flows
         self.accounts = accounts
         model = SignInModel(backend: flows, accounts: accounts, deviceName: deviceName)
     }
 }
 
-/// The account creation of the sign-in and registration forms: EI's `AccountCreation`, then the composition hears of
-/// the new account before the form shows it signed in.
+/// The account creation of the sign-in and registration forms: EI's `AccountCreation` through `GrantCompletion` (a member
+/// sign-in of a stored guest's user replaces the guest, EI 1.9), then the composition hears of the new account before
+/// the form shows it signed in.
 nonisolated private struct CreatedAccounts: AccountCompleting {
-    /// The creation.
-    let creation: AccountCreation
+    /// The completion.
+    let completion: GrantCompletion
     /// The composition's handler of a created account.
     let created: @MainActor (AccountKey) async -> Void
 
-    /// Creates the account of `session` and reports it.
-    func complete(_ session: SignedInSession) async throws(AccountCreationFailure) -> AccountKey {
-        let account = try await creation.complete(session)
+    /// Creates the account of `grant` and reports it.
+    func complete(_ grant: AccountGrant) async throws(AccountCreationFailure) -> AccountKey {
+        let account = try await completion.complete(grant)
         Log.launch.notice("an account was created by sign-in")
         await created(account)
         return account

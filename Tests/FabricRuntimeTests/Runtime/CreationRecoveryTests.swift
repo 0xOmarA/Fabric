@@ -23,7 +23,7 @@ struct CreationRecoveryTests {
         // Arrange
         let rig = try await CreationRig.make()
         rig.unit.keychain.holdReads()
-        let creating = Task { try await rig.creation().create(for: try CreationRig.session()) }
+        let creating = Task { try await rig.creation().create(for: .member(try CreationRig.session())) }
         await rig.unit.keychain.waitForHeldRead()
         let held = try #require(try await rig.creatingRows().first)
 
@@ -82,7 +82,7 @@ struct CreationRecoveryTests {
         defer { CrashPoints.disarm(name: "creation.afterCreationTransaction") }
 
         // Act
-        let created = try await rig.creation().create(for: try CreationRig.session())
+        let created = try await rig.creation().create(for: .member(try CreationRig.session()))
 
         // Assert
         #expect(try await rig.stage(of: created) == .active)
@@ -176,7 +176,7 @@ private struct CreationRig {
     func failedCreation() async throws -> AccountCreationFailure? {
         let session = try Self.session()
         do throws(AccountCreationFailure) {
-            _ = try await creation().create(for: session)
+            _ = try await creation().create(for: .member(session))
             return nil
         } catch {
             return error

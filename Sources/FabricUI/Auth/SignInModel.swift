@@ -72,7 +72,26 @@ package final class SignInModel: StateModel<SignInState> {
         let credentials = Passphrase(password)
         run(.password, options: options) {
             do throws(SignInFailure) {
-                return .session(try await backend.signIn(user: .user(user), password: credentials, on: options.homeserver, deviceName: deviceName))
+                return .granted(.member(try await backend.signIn(user: .user(user), password: credentials, on: options.homeserver, deviceName: deviceName)))
+            } catch {
+                return .failed(SignInNotice(error))
+            }
+        }
+    }
+
+    /// Continues as a guest on the chosen server (ES 1.4.7): a guest registration, then a stored guest account whose
+    /// typed `name` (none when empty) its creation transaction queues as the first profile edit. Does nothing on a server
+    /// whose options offer no guest sign-in, so no `kind=guest` request is sent there (EI 1.36).
+    package func continueAsGuest(name: String) {
+        guard let options = currentOptions, options.guest else {
+            return
+        }
+        let backend = backend
+        let deviceName = deviceName
+        let typed: GuestName = name.allSatisfy(\.isWhitespace) ? .serverDefault : .typed(UserText(name))
+        run(.guest, options: options) {
+            do throws(SignInFailure) {
+                return .granted(.guest(try await backend.signInAsGuest(on: options.homeserver, deviceName: deviceName), typed))
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -88,8 +107,10 @@ package final class SignInModel: StateModel<SignInState> {
         let deviceName = deviceName
         run(.singleSignOn, options: options) {
             do throws(SignInFailure) {
-                return .session(
-                    try await backend.signInWithSSO(on: options.homeserver, provider: choice.provider, intent: .signIn, deviceName: deviceName))
+                return .granted(
+                    .member(
+                        try await backend.signInWithSSO(
+                            on: options.homeserver, provider: choice.provider, intent: .signIn, deviceName: deviceName)))
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -104,7 +125,7 @@ package final class SignInModel: StateModel<SignInState> {
         let backend = backend
         run(.oauth(intent), options: options) {
             do throws(OAuthFailure) {
-                return .session(try await backend.signInWithOAuth(metadata: offer.metadata, on: options.homeserver, intent: intent))
+                return .granted(.member(try await backend.signInWithOAuth(metadata: offer.metadata, on: options.homeserver, intent: intent)))
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -121,7 +142,7 @@ package final class SignInModel: StateModel<SignInState> {
         let presenter = GrantPresentation(model: self, attempt: mine, options: options)
         run(.deviceGrant, options: options) {
             do throws(OAuthFailure) {
-                return .session(try await backend.signInWithDeviceGrant(metadata: offer.metadata, on: options.homeserver, presenter: presenter))
+                return .granted(.member(try await backend.signInWithDeviceGrant(metadata: offer.metadata, on: options.homeserver, presenter: presenter)))
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -221,12 +242,12 @@ package final class SignInModel: StateModel<SignInState> {
                 return
             }
             move(to: .choosing(options, notice))
-        case .session(let session):
+        case .granted(let grant):
             if mine == attempt {
                 move(to: .working(options, .creatingAccount))
             }
             creations.spawn { [weak self] in
-                await self?.createAccount(for: session, options: options, attempt: mine)
+                await self?.createAccount(for: grant, options: options, attempt: mine)
             }
         }
     }
@@ -234,9 +255,9 @@ package final class SignInModel: StateModel<SignInState> {
     /// Creates the account of an issued session. The result is shown when its attempt is current; a session that
     /// arrived after the user left that attempt still becomes an account, and then ends whatever else is running,
     /// because the account is active whatever the sheet shows.
-    private func createAccount(for session: SignedInSession, options: SignInOptions, attempt mine: Int) async {
+    private func createAccount(for grant: AccountGrant, options: SignInOptions, attempt mine: Int) async {
         do throws(AccountCreationFailure) {
-            let account = try await accounts.complete(session)
+            let account = try await accounts.complete(grant)
             if mine != attempt {
                 _ = beginAttempt()
                 tasks.cancelAll()
@@ -262,8 +283,8 @@ package final class SignInModel: StateModel<SignInState> {
 
 /// How an attempt's network part ended.
 private enum SessionResult: Sendable {
-    /// The server issued a session.
-    case session(SignedInSession)
+    /// The server issued a session (a member's, or a guest's with its typed name).
+    case granted(AccountGrant)
     /// It did not; the notice, absent when the user cancelled.
     case failed(SignInNotice?)
 }
