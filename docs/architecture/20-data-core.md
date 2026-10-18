@@ -2870,6 +2870,14 @@ backbone 2.3), so a busy room's receipt traffic costs nothing here. A scope
 with more than 1,000 unread events reports `atLeast(1000, ...)` with the same
 cause set. A write of the room's `m.tag` recounts the room, since the
 `m.server_notice` tag decides whether its server notices count (9.9, CR-W7-14).
+A write of the room's own `m.room.member` state key recounts the room as well:
+the own-join term starts at that key's event (11.3), so a member list that names
+a join a page placed earlier (a lazy server delivers the join without the user's
+member event, 9.1, and the member list after the join's page) moves every scope's
+position although no event is placed, and a key naming a join that is not placed
+can move it back past events of threads with no row (W13.1's `lazy-everywhere`
+cell: the counts kept the gap the batch gave while a rebuild counted exactly from
+the join).
 `rebuild` (repair, audit) recomputes from primary data with the same
 per-event classification function. FabricBench seeds 40 rooms with 1,000+
 unread events each and receipt traffic (17).
