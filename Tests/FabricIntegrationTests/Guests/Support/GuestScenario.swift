@@ -1,0 +1,246 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricE2EE
+import FabricJSON
+import FabricNet
+import FabricNotify
+import FabricRichText
+import FabricRuntime
+import FabricStore
+import FabricStrings
+import FabricSync
+import FabricTestDoubles
+import FabricTestHarness
+import FabricTestScratch
+import FabricUI
+import FabricWork
+import Foundation
+
+/// tuwunel of a guest variant behind the fault proxy, the real coordinator, and one app process's runtime environment
+/// over a scratch data root (EI 1.36, PN 1.3.7): the starting point of the guest integration tests. A guest is signed in
+/// through the production sign-in composition (`SignInComposition`, the one the window's `SignInSurface` and the test
+/// host's `signIn` line build), so the account is created exactly as the app creates it, and the runtime under test is
+/// the production `ProcessRuntime`.
+final class GuestScenario: Sendable {
+    /// The server.
+    let instance: TuwunelInstance
+    /// The proxy Fabric's requests go through.
+    let proxy: FaultProxy
+    /// The coordinator.
+    let coordinator: RequestCoordinator
+    /// The homeserver as Fabric knows it: the proxy.
+    let homeserver: HomeserverURL
+    /// The data root.
+    let paths: FabricPaths
+    /// The Keychain double.
+    let keychain: MemoryKeychain
+    /// The custodian.
+    let custodian: KeyCustodian
+    /// The registry.
+    let registry: AccountRegistry
+    /// The pending server logouts.
+    let logouts: PendingServerLogouts
+    /// The runtime's environment.
+    let environment: RuntimeEnvironment
+
+    /// Runs `body` against a fresh server of `variant`, a proxy whose `guest_strict` rule is on, and an environment, and
+    /// tears everything down.
+    static func with<Result: Sendable>(
+        _ variant: InstanceVariant, _ body: @Sendable (GuestScenario) async throws -> Result
+    ) async throws -> Result {
+        let instance = try await TuwunelInstance.start(variant)
+        let proxy: FaultProxy
+        do {
+            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+            try await proxy.enableGuestStrict()
+        } catch {
+            await instance.stop(retaining: .keep)
+            throw error
+        }
+        let result: Swift.Result<Result, any Error>
+        do {
+            let scenario = try await GuestScenario.make(instance: instance, proxy: proxy)
+            result = .success(try await body(scenario))
+        } catch {
+            result = .failure(error)
+        }
+        await proxy.stop()
+        switch result {
+        case .success: await instance.stop()
+        case .failure: await instance.stop(retaining: .keep)
+        }
+        return try result.get()
+    }
+
+    /// Continues as a guest named `name` through the production sign-in sheet; returns how the sheet ended and the
+    /// options it offered, failing after 90 s instead of hanging.
+    func continueAsGuest(name: String) async throws -> GuestSignIn {
+        try await withinDeadline("the guest sign-in settles", timeout: .seconds(90)) { await self.guestOnMain(name: name) }
+    }
+
+    /// Signs in `user` with its password through the production sign-in sheet (a member sign-in, perhaps of a stored
+    /// guest's user), failing after 90 s instead of hanging.
+    func signIn(user: String, password: String) async throws -> SignInState {
+        try await withinDeadline("the sign-in settles", timeout: .seconds(90)) { await self.passwordOnMain(user: user, password: password) }
+    }
+
+    /// The guest sign-in on the main actor, where the sheet's model lives.
+    @MainActor
+    private func guestOnMain(name: String) async -> GuestSignIn {
+        let signIn = composition()
+        signIn.model.submitServer(homeserver.baseText)
+        let methods = await Self.settled(signIn.model)
+        signIn.model.continueAsGuest(name: name)
+        let end = await Self.settled(signIn.model)
+        return GuestSignIn(methods: methods, end: end)
+    }
+
+    /// The password sign-in on the main actor.
+    @MainActor
+    private func passwordOnMain(user: String, password: String) async -> SignInState {
+        let signIn = composition()
+        signIn.model.submitServer(homeserver.baseText)
+        _ = await Self.settled(signIn.model)
+        signIn.model.signIn(user: user, password: password)
+        return await Self.settled(signIn.model)
+    }
+
+    /// A process runtime over the environment.
+    func processRuntime() throws -> ProcessRuntime {
+        try ProcessRuntime(environment: environment, agentStatus: .none, logouts: logouts)
+    }
+
+    /// The runtime of `account` once `runtime` owns it.
+    func owner(of account: AccountKey, in runtime: ProcessRuntime) async throws -> AccountRuntime {
+        try await eventuallyFinds("the runtime owns the account", timeout: .seconds(30)) {
+            await runtime.coordinator.runtime(of: account)
+        }
+    }
+
+    /// Readers of `account`'s store under its sealing key.
+    func readers(of account: AccountKey) throws -> ReaderPool {
+        try ReaderPool(
+            store: StoreLocation(root: paths, account: account), connections: .forRole(.host), profile: .host,
+            sealing: custodian.sealingKey(for: account))
+    }
+
+    /// The registry row of `account`.
+    func row(of account: AccountKey) async throws -> RegisteredAccount {
+        guard case .found(let row) = try await registry.account(account) else {
+            throw GuestScenarioError.noRow(account)
+        }
+        return row
+    }
+
+    /// The production sign-in composition of the environment, without a browser.
+    @MainActor
+    private func composition() -> SignInComposition {
+        SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, created: { _ in })
+    }
+
+    /// The model's state once no task of the sheet runs any more.
+    @MainActor
+    private static func settled(_ model: SignInModel) async -> SignInState {
+        while true {
+            let state = model.state
+            switch state {
+            case .discovering, .working:
+                await model.change(from: state)
+            case .askingServer, .confirmingServer, .choosing, .showingDeviceGrant, .registrationRequested, .signedIn:
+                return state
+            }
+        }
+    }
+
+    /// Builds the scenario's parts.
+    private static func make(instance: TuwunelInstance, proxy: FaultProxy) async throws -> GuestScenario {
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "guests"))
+        let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
+        let keychain = MemoryKeychain()
+        let namespace = KeychainNamespace.testRun("w124-\(UUID().uuidString.prefix(8))")
+        let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
+        let signals = LoopbackSignals(platform: CountingSignals())
+        let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
+        let credentials = CredentialStore(registry: registry)
+        let coordinator = RequestCoordinator(
+            configuration: CoordinatorConfiguration(
+                accounts: AnyAccountAt(homeserver: homeserver), credentials: credentials, transport: URLSessionTransport(appVersion: "test"),
+                time: .system, receipts: .system, spill: .memoryOnly))
+        let presenter = RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 1]), label: "app")
+        let board = HealthBoard()
+        let environment = RuntimeEnvironment(
+            role: .app, paths: paths,
+            network: RuntimeNetwork(
+                sender: coordinator, transfers: coordinator, bytes: CoordinatorNetwork(coordinator: coordinator),
+                control: CoordinatorNetwork(coordinator: coordinator)),
+            registry: registry, credentials: credentials,
+            custodian: custodian, host: LogoutHost(), bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(),
+            presenter: presenter,
+            authorization: AuthorizationMonitor(presenter: presenter, role: .interface, presence: ScenarioInput(), time: .system, sink: board),
+            board: board, attention: AttentionSource(idle: ScenarioInput(), time: .system), time: .system, build: BuildStamp(bytes: [9, 1]),
+            renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
+            vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
+            temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
+            deliveredList: .shared, probe: NoHolderProbe())
+        return GuestScenario(
+            instance: instance, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
+            custodian: custodian, registry: registry, logouts: try await PendingServerLogouts.open(paths, profile: .host), environment: environment)
+    }
+
+    /// A scenario of its parts.
+    private init(
+        instance: TuwunelInstance, proxy: FaultProxy, coordinator: RequestCoordinator, homeserver: HomeserverURL, paths: FabricPaths,
+        keychain: MemoryKeychain, custodian: KeyCustodian, registry: AccountRegistry, logouts: PendingServerLogouts,
+        environment: RuntimeEnvironment
+    ) {
+        self.instance = instance
+        self.proxy = proxy
+        self.coordinator = coordinator
+        self.homeserver = homeserver
+        self.paths = paths
+        self.keychain = keychain
+        self.custodian = custodian
+        self.registry = registry
+        self.logouts = logouts
+        self.environment = environment
+    }
+}
+
+/// How a guest sign-in through the sheet went.
+struct GuestSignIn: Sendable {
+    /// The methods screen the sheet showed.
+    let methods: SignInState
+    /// Where it ended.
+    let end: SignInState
+
+    /// The created account, when the sheet ended signed in.
+    var account: AccountKey? {
+        guard case .signedIn(let account) = end else {
+            return nil
+        }
+        return account
+    }
+
+    /// The options of the methods screen.
+    var options: SignInOptions? {
+        guard case .choosing(let options, _) = methods else {
+            return nil
+        }
+        return options
+    }
+}
+
+/// Why a scenario could not answer.
+enum GuestScenarioError: Error {
+    /// The registry has no row for the account.
+    case noRow(AccountKey)
+}
+
+/// The scenario has no browser: every browser sheet is unavailable, as in the test host.
+struct NoBrowser: WebAuthenticator {
+    /// No window can present the sheet.
+    func authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult {
+        throw .presentationUnavailable
+    }
+}
