@@ -92,8 +92,11 @@ struct HandoverNotificationSystemTests {
     /// PN-S4, at each crash point of the ledger and reconciler pipeline (armed in the running agent once it is
     /// steady, so the crash hits the messages' processing): 20 messages in 4 rooms (and, for the removal point, a
     /// receipt of the second session withdrawing an earlier notification) kill the agent at the point; a fresh owner
-    /// then gives exactly 20 notifications, one add each (an add made before the crash is found in the delivered list
-    /// and recorded, never added twice), and the withdrawn notification is gone.
+    /// then gives exactly 20 notifications, each presented once (an add made before the crash is found in the
+    /// delivered list and recorded, never added twice), and the withdrawn notification is gone. A presentation may be
+    /// followed by silent updates that change its text: under a lazy server (the sweep's `lazy-everywhere`) the sender's
+    /// name arrives after the first add labelled the sender by user ID, and the ledger updates the row silently
+    /// (PN 1.7.8, 1.7.10), which `presentOnceWithSilentUpdates` tells apart from a second post.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: PipelineCrash.allCases)
     func killAtEveryLedgerAndReconcilerCrashPointPostsEachMessageOnce(crash: PipelineCrash) async throws {
         try await SystemScenario.with { scenario in
@@ -132,8 +135,7 @@ struct HandoverNotificationSystemTests {
             // Assert
             #expect(crashed)
             #expect(posted.count == 20)
-            #expect(posted.values.allSatisfy { $0.identifiers.count == 1 })
-            #expect(posted.values.allSatisfy { $0.count == 1 })
+            #expect(posted.values.allSatisfy { $0.presentOnceWithSilentUpdates }, "the adds by message: \(posted.mapValues { $0.map(\.alerts) })")
         }
     }
 
