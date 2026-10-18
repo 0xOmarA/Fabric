@@ -22,12 +22,26 @@ struct GuestRun: Sendable {
     let row: RegisteredAccount
     /// Every ownership change of the run, in order.
     let changes: OwnershipLog
+    /// The guest's access token as the proxy logs it, read once the runtime owned the guest.
+    let tokenText: String
 
     /// Starts the runtime, signs a guest in and waits until the runtime owns it and its first `/sync` was answered.
     static func start(_ scenario: GuestScenario, name: String = "") async throws -> GuestRun {
         let runtime = try scenario.processRuntime()
         let changes = OwnershipLog(runtime.coordinator.stateChanges())
         let running = Task { await runtime.run() }
+        return try await signIn(scenario, runtime: runtime, running: running, changes: changes, name: name)
+    }
+
+    /// Another guest signed in and owned by the same runtime.
+    func another(name: String = "") async throws -> GuestRun {
+        try await Self.signIn(scenario, runtime: runtime, running: running, changes: changes, name: name)
+    }
+
+    /// Signs a guest in through the sheet and waits until `runtime` owns it and its first `/sync` was answered.
+    private static func signIn(
+        _ scenario: GuestScenario, runtime: ProcessRuntime, running: Task<Void, Never>, changes: OwnershipLog, name: String
+    ) async throws -> GuestRun {
         let signIn = try await scenario.continueAsGuest(name: name)
         guard let account = signIn.account else {
             await runtime.quit(.terminating)
@@ -36,7 +50,12 @@ struct GuestRun: Sendable {
         }
         let row = try await scenario.row(of: account)
         _ = try await scenario.owner(of: account, in: runtime)
-        let run = GuestRun(scenario: scenario, runtime: runtime, running: running, account: account, row: row, changes: changes)
+        guard case .token(let token, _, _) = await scenario.environment.credentials.current(for: account) else {
+            throw GuestRunError.notSignedIn("no readable token")
+        }
+        let run = GuestRun(
+            scenario: scenario, runtime: runtime, running: running, account: account, row: row, changes: changes,
+            tokenText: token.revealForAuthorizationHeader())
         try await run.waitForSync()
         return run
     }
