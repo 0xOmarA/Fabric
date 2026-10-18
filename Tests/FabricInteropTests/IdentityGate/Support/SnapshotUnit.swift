@@ -66,7 +66,7 @@ struct ReopenedUnit: Sendable {
     /// The gate's step of an acquisition in boot session `boot`.
     func acquire(in boot: BootSessionID) async throws -> GateAcquisition {
         let gate = self.gate
-        return try await unit.core.write { txn throws(StoreFailure) in try gate.onAcquire(bootSession: boot, in: &txn) }
+        return try await unit.core.write { txn throws(StoreFailure) in try gate.onAcquire(bootSession: boot, evidence: .serverMarker, in: &txn) }
     }
 
     /// The identity gate's state.
