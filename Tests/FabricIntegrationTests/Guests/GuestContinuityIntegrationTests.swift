@@ -13,13 +13,12 @@ import Testing
 /// leaves out is settled from the guest's own member state.
 @Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
 struct GuestContinuityIntegrationTests {
-    /// After a forced continuity loss three rooms are absent from the skeleton (the proxy deletes them from its `join` and
-    /// `leave` sections): one a member removed the guest from while
-    /// the proxy answered the guest's `/sync` continuations with `M_UNKNOWN_POS` (the long poll in flight is ended by a
-    /// message first, so no answered `/sync` carries the removal; its member read answers `leave`, the room becomes left), one the proxy cut
-    /// from the skeleton while the guest is still joined (`join`, stays joined), and one whose member read the proxy
-    /// answers 500 (stays joined). The log holds one `GET /rooms/{roomId}/state/m.room.member/{userId}` per absent room
-    /// and no `/joined_rooms`.
+    /// After a forced continuity loss three rooms are absent from the skeleton (the proxy deletes them from each of its
+    /// room sections): one a member removed the guest from (the proxy also deletes it from every later continuation's
+    /// `leave` and `invite` sections, the poll in flight being ended by a message first, so no `/sync` tells the guest;
+    /// its member read answers `leave`, the room becomes left), one the proxy cut from the skeleton while the guest is
+    /// still joined (`join`, stays joined), and one whose member read the proxy answers 500 (stays joined). The log
+    /// holds one `GET /rooms/{roomId}/state/m.room.member/{userId}` per absent room and no `/joined_rooms`.
     @Test func guestContinuityLossSettlesAbsentRoomsFromTheOwnMemberState() async throws {
         try await GuestScenario.with(InstanceVariant(suite: "guests", guests: .allowed)) { scenario in
             // Arrange
@@ -33,20 +32,22 @@ struct GuestContinuityIntegrationTests {
             let unknownPosition = ReplacementResponse(status: 400, body: .json(["errcode": "M_UNKNOWN_POS", "error": "Unknown position"]))
             try await proxy.addRule(
                 ProxyMatch(path: sync, since: .absent, token: run.tokenText),
-                .rewrite([
-                    .delete(path: "rooms/join/\(cut.rawValue)"), .delete(path: "rooms/join/\(failing.rawValue)"),
-                    .delete(path: "rooms/leave/\(removed.rawValue)"),
-                ]))
+                .rewrite(GuestContinuity.absence(of: [removed, cut, failing])))
             try await proxy.addRule(
                 ProxyMatch(method: .get, path: GuestContinuity.memberReadPattern(of: failing), token: run.tokenText),
                 .replace(ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN", "error": "injected"])), forward: .never), times: 1)
+            try await proxy.addRule(
+                ProxyMatch(path: sync, since: .present, token: run.tokenText), .rewrite(GuestContinuity.absence(of: [removed], from: ["leave", "invite"])))
+            let before = try await GuestRooms.send("before the removal", in: cut, as: member, scenario: scenario)
+            try await GuestPositions.waitUntilPlaced([before], of: run)
+            try await GuestContinuity.kick(run.row.userId, from: removed, as: member, scenario: scenario)
+            let quiet = try await GuestRooms.send("after the removal", in: cut, as: member, scenario: scenario)
+            try await GuestPositions.waitUntilPlaced([quiet], of: run)
             let mark = try await proxy.logMark()
-            try await proxy.addRule(ProxyMatch(path: sync, since: .present, token: run.tokenText), .replace(unknownPosition, forward: .never), times: 3)
-            let nudge = try await GuestRooms.send("nudge", in: removed, as: member, scenario: scenario)
-            try await GuestPositions.waitUntilPlaced([nudge], of: run)
 
             // Act
-            try await GuestContinuity.kick(run.row.userId, from: removed, as: member, scenario: scenario)
+            try await proxy.addRule(ProxyMatch(path: sync, since: .present, token: run.tokenText), .replace(unknownPosition, forward: .never), times: 3)
+            _ = try await GuestRooms.send("wake", in: cut, as: member, scenario: scenario)
             let held = try await GuestContinuity.waitUntilLeft(removed, of: run)
             try await run.waitForSync(after: try await proxy.logMark())
             let log = try await proxy.log(since: mark).filter { $0.accessToken == run.tokenText }
@@ -66,6 +67,12 @@ struct GuestContinuityIntegrationTests {
 
 /// The steps of the continuity scenario.
 enum GuestContinuity {
+    /// Deletes `rooms` from every section of a `/sync` answer named in `sections`, so a room a profile also lists in
+    /// another section (the `hostile` sweep copies joined rooms into `invite`) is absent too.
+    static func absence(of rooms: [RoomId], from sections: [String] = ["join", "invite", "leave", "knock"]) -> [JSONRewrite] {
+        rooms.flatMap { room in sections.map { JSONRewrite.delete(path: "rooms/\($0)/\(room.rawValue)") } }
+    }
+
     /// A path pattern matching the guest's member read in `room`, encoded or not.
     static func memberReadPattern(of room: RoomId) -> String {
         let localpart = room.rawValue.dropFirst().split(separator: ":").first.map(String.init) ?? room.rawValue
