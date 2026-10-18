@@ -8,7 +8,8 @@ Standard input carries commands, standard output carries answers and events, sta
     <- {"event": "listening", "data": {"port": 54321}}
 
 Commands: add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, pending,
-release, advance_clock, refuse, accept, recorded, shutdown. See ``rules.py`` for rule matching and faults.
+release, advance_clock, refuse, accept, recorded, guest_strict, guest_upgrade, clear_guest_upgrade, guest_state,
+shutdown. See ``rules.py`` for rule matching and faults and ``guest_rules.py`` for the guest rules.
 """
 
 import argparse
@@ -24,6 +25,7 @@ import profiles as profile_module
 import ranges
 from clock import RealClock, VirtualClock
 from counters import LOG_LIMIT, Counters
+from guest_rules import GuestRules
 from jsonrewrite import apply_rules
 from rules import RuleSet, RuleError
 from spec_schema import SpecIndex
@@ -68,6 +70,7 @@ class Proxy:
         self.counters = Counters(clock, log_limit)
         self.holds = {}
         self.recorded = []
+        self.guests = GuestRules(spec_dir)
         self.black_holes = 0
         self.previous = {}
         self.session = None
@@ -131,7 +134,27 @@ class Proxy:
         finally:
             self.counters.end(entry)
 
+    async def upstream_json(self, method, path, token=None, body=None):
+        """One request of the proxy's own to the upstream (the upgrade emulation's operator calls): status and JSON."""
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        async with self.session.request(method, self.upstream + path, headers=headers, data=data) as response:
+            payload = await response.read()
+            try:
+                return response.status, json.loads(payload)
+            except ValueError:
+                return response.status, {}
+
     async def _pipeline(self, request, context, body, entry):
+        rejection = self.guests.rejection(context)
+        if rejection is not None:
+            entry.faults.append("guest_rule")
+            status, document = rejection
+            return await self._write(
+                request, entry, WritePlan(), status, {"Content-Type": "application/json"}, json.dumps(document).encode("utf-8")
+            )
         faults = self.rules.take_matching(context)
         entry.faults.extend(fault["kind"] for fault in faults)
         plan = WritePlan()
@@ -147,7 +170,18 @@ class Proxy:
         range_faults = [fault for fault in faults if fault["kind"] == "serve_ranges"]
         routes = [fault["url"] for fault in faults if fault["kind"] == "forward"]
         target = routes[-1] if routes else self.upstream + context.path
-        status, headers, payload = await self._forward(request, context, body, target, strip_ranges=bool(range_faults))
+        emulated = None
+        if self.guests.is_upgrade(context, body):
+            entry.faults.append("upgrade_emulation")
+            emulated_status, document, forward_body = await self.guests.emulate(self, context, body)
+            if forward_body is not None:
+                body = forward_body
+            else:
+                emulated = (emulated_status, {"Content-Type": "application/json"}, json.dumps(document).encode("utf-8"))
+        if emulated is None:
+            status, headers, payload = await self._forward(request, context, body, target, strip_ranges=bool(range_faults))
+        else:
+            status, headers, payload = emulated
         payload = self._rewrite(context, faults, headers, payload)
         for fault in range_faults:
             status, headers, payload = ranges.serve(fault, request.headers, status, headers, payload)
@@ -180,6 +214,7 @@ class Proxy:
                     {"path": context.path, "status": status, "body": payload.decode("utf-8", errors="replace")}
                 )
         self.previous[(context.method, context.path)] = payload
+        self.guests.observe(context, status, payload)
         return await self._write(request, entry, plan, status, headers, payload)
 
     async def _forward(self, request, context, body, target, strip_ranges=False):
@@ -382,7 +417,21 @@ class ControlLoop:
         return {}
 
     async def cmd_counters(self, args):
-        return self.proxy.counters.snapshot()
+        snapshot = self.proxy.counters.snapshot()
+        snapshot["guest_forbidden"] = self.proxy.guests.forbidden
+        return snapshot
+
+    async def cmd_guest_strict(self, args):
+        return self.proxy.guests.configure_strict(args)
+
+    async def cmd_guest_upgrade(self, args):
+        return self.proxy.guests.configure_upgrade(args)
+
+    async def cmd_clear_guest_upgrade(self, args):
+        return self.proxy.guests.clear_upgrade()
+
+    async def cmd_guest_state(self, args):
+        return self.proxy.guests.snapshot()
 
     async def cmd_reset_counters(self, args):
         self.proxy.counters.reset()

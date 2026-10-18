@@ -86,13 +86,23 @@ struct TuwunelConfiguration: Sendable, Equatable {
     /// The scalar keys of the variant's optional behaviours.
     private func variantLines() throws(HarnessFailure) -> [String] {
         oauthLines + tokenLines + turnLines + (try mediaLines()) + previewLines + bundlingLines + appserviceLines + guestLines
+            + tokenlessLines
     }
 
     /// Guest registration.
     private var guestLines: [String] {
         switch variant.guests {
         case .refused: []
-        case .allowed: ["allow_guest_registration = true"]
+        case .allowed, .allowedWithOperator: ["allow_guest_registration = true"]
+        }
+    }
+
+    /// The token-less reads (EI T6).
+    private var tokenlessLines: [String] {
+        switch variant.tokenlessReads {
+        case .serverDefaults: []
+        case .allowed: ["allow_public_room_directory_without_auth = true"]
+        case .profilesNeedAToken: ["require_auth_for_profile_requests = true"]
         }
     }
 

@@ -111,7 +111,7 @@ final class GateDevice: Sendable {
         let gate = owner.gate
         let boot = try host.bootSessionID()
         let acquisition = try await owner.write { txn throws(StoreFailure) in
-            let acquisition = try gate.onAcquire(bootSession: boot, in: &txn)
+            let acquisition = try gate.onAcquire(bootSession: boot, evidence: .serverMarker, in: &txn)
             if case .pending = try gate.standing(in: txn) {
                 _ = try gate.startConfirmation(in: &txn)
             }
@@ -245,4 +245,14 @@ enum GateDeviceError: Error {
     case noOwner
     /// A send did not go out.
     case notSent(String)
+}
+
+extension GateConfirmation {
+    /// The confirmation intent of a member's boot-session change, `nil` for a guest's local confirmation.
+    var intent: IntentID? {
+        guard case .intent(let id) = self else {
+            return nil
+        }
+        return id
+    }
 }
