@@ -19,6 +19,9 @@ Sources/FabricAccount/Keychain/SealingItem.swift
 Sources/FabricAccount/Credentials/TokenSealing.swift
 # FabricAccount: the pending-logout Keychain item codec, which holds the tokens of the server logout after the wipe (EI 1.11).
 Sources/FabricAccount/Logout/PendingLogoutRecord.swift
+# FabricAPI: the guest upgrade's registration body, which carries the guest's access token as `guest_access_token`
+# (W12.4, EI 1.36 step 2).
+Sources/FabricAPI/Guests/GuestUpgradeRequest.swift
 # User text: rendering and the rich-text pipeline.
 Sources/FabricRichText/
 Sources/FabricStrings/L10nFormatter.swift

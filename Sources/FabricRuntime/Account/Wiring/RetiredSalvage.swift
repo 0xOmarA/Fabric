@@ -33,7 +33,7 @@ package struct RuntimeSalvageSources: RetiredSalvageSources {
         sources = retired.salvageSources.map { account in
             switch account.reason {
             case .copiedFromAnotherMac: SalvageSource(account: account.row.key, pins: .notCopied)
-            case .rolledBack, .deviceRevoked, .storeIdentityConflict, .sealingKeyLost, .storeMissing:
+            case .rolledBack, .deviceRevoked, .storeIdentityConflict, .sealingKeyLost, .storeMissing, .replacedAtUpgrade:
                 SalvageSource(account: account.row.key, pins: .copied)
             }
         }
@@ -48,7 +48,7 @@ package struct RuntimeSalvageSources: RetiredSalvageSources {
         let custody = StoreCustody(custodian: environment.custodian, host: environment.host, bindings: environment.bindings, root: environment.paths)
         switch await custody.check(source.account, deadline: .background) {
         case .usable, .retired(.copiedFromAnotherMac), .retired(.rolledBack), .retired(.deviceRevoked), .retired(.storeIdentityConflict),
-            .retired(.sealingKeyLost):
+            .retired(.sealingKeyLost), .retired(.replacedAtUpgrade):
             break
         case .retired(.storeMissing), .keyMissing:
             return .unreadable

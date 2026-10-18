@@ -53,7 +53,7 @@ struct CredentialStoreTests {
         #expect(staleRecovery == .retry(with: try CredentialGeneration(2)))
         #expect(refresher.calls == 1)
         #expect(requests.calls == 1)
-        guard case .token(let token, let generation) = current else {
+        guard case .token(let token, let generation, _) = current else {
             Issue.record("expected the second token, got \(current)")
             return
         }
@@ -106,7 +106,7 @@ struct CredentialStoreTests {
         try #expect(signalled == CredentialGeneration(3))
         try #expect(announced == CredentialGeneration(3))
         try #expect(next == CredentialGeneration(4))
-        guard case .token(let token, let generation) = unlockedRead else {
+        guard case .token(let token, let generation, _) = unlockedRead else {
             Issue.record("expected the token after the unlock, got \(unlockedRead)")
             return
         }

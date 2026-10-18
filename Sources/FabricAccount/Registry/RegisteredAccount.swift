@@ -18,6 +18,10 @@ package struct RegisteredAccount: Sendable, Equatable {
     package let sequence: StageSequence
     /// The display order.
     package let ordinal: Int64
+    /// What the account may do on its server (EI 1.36); orthogonal to the stage.
+    package let access: AccountAccess
+    /// The guest this row replaces, if any (EI 1.8).
+    package let replaces: RowReplacement
 }
 
 /// `account.stage_seq`: +1 per transition; every transition names the value it expects (EI 1.8).
@@ -47,13 +51,26 @@ package struct NewRegistration: Sendable {
     package let deviceId: DeviceId
     /// The homeserver.
     package let homeserver: HomeserverURL
+    /// The account's access, written with the row (EI 1.36).
+    package let access: AccountAccess
+    /// The guest the row replaces (EI 1.8).
+    package let replaces: RowReplacement
 
-    /// A registration from its parts.
+    /// A full account's registration that replaces no guest: every sign-in before guests existed.
     package init(key: AccountKey, userId: UserId, deviceId: DeviceId, homeserver: HomeserverURL) {
+        self.init(key: key, userId: userId, deviceId: deviceId, homeserver: homeserver, access: .member, replaces: .original)
+    }
+
+    /// A registration from all its parts.
+    package init(
+        key: AccountKey, userId: UserId, deviceId: DeviceId, homeserver: HomeserverURL, access: AccountAccess, replaces: RowReplacement
+    ) {
         self.key = key
         self.userId = userId
         self.deviceId = deviceId
         self.homeserver = homeserver
+        self.access = access
+        self.replaces = replaces
     }
 }
 
@@ -71,6 +88,30 @@ package enum TransitionOutcome: Sendable, Equatable {
     case applied(RegisteredAccount)
     /// Another process changed the row first; this is its current state, and nothing was written.
     case lostRace(current: RegisteredAccount)
+}
+
+/// The result of the joint compare-and-set that finishes a row replacing a guest (EI 1.8).
+package enum ReplacementOutcome: Sendable, Equatable {
+    /// The row is `active`; what became of the guest it replaces.
+    case applied(RegisteredAccount, guest: ReplacedGuestOutcome)
+    /// The row is not `creating(creatingStore)` at the expected sequence any more; its current state, nothing written.
+    case lostRace(current: RegisteredAccount)
+}
+
+/// What the joint compare-and-set did with the replaced guest's row.
+package enum ReplacedGuestOutcome: Sendable, Equatable {
+    /// It was a guest that was `active` or `softLoggedOut`: now `retired(.replacedAtUpgrade)`.
+    case retired
+    /// It was not ownable, no longer a guest, or gone: left as it was (EI 1.36 residual risks).
+    case leftAsItWas
+
+    /// The case name, for logs.
+    var name: String {
+        switch self {
+        case .retired: "retired"
+        case .leftAsItWas: "was left as it was"
+        }
+    }
 }
 
 /// The result of removing a row.
@@ -91,10 +132,14 @@ package enum RegistryFailure: Error, Sendable, Equatable {
     case invalidTransition(StageChange)
     /// The registry has no row for the account.
     case accountNotFound(AccountKey)
+    /// The account's access cannot make this change: only `guest → member` exists (EI 1.8, 1.36).
+    case accessUnchanged(AccountAccess)
     /// The account is registered already; a new device login always has a new key.
     case alreadyRegistered(AccountKey)
     /// Only the app creates rows.
     case creationForbidden(RegistryWriter)
+    /// Only the app changes an account's access or finishes a replacement (EI 1.8).
+    case appOnlyChange(RegistryWriter)
     /// The row is in a stage whose row may not be removed by this writer (only an interrupted creation, by the
     /// app, or a finished server logout).
     case removalForbidden(StageChange)
@@ -105,8 +150,8 @@ struct AccountRow: SQLRowDecodable, Sendable {
     /// The decoded row.
     let account: RegisteredAccount
 
-    /// Decodes `account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal`. Malformed
-    /// identifiers and URLs are `corruptRow`; an unknown stage is `AccountStage.unknown`, never corruption.
+    /// Decodes `account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces`.
+    /// Malformed identifiers and URLs are `corruptRow`; an unknown stage or access is `unknown`, never corruption.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let rawKey = try row.text(0)
         let rawUser = try row.text(1)
@@ -115,6 +160,8 @@ struct AccountRow: SQLRowDecodable, Sendable {
         let stage = StoredStage(code: try row.int64(4), detail: try row.optionalBlob(5)).stage
         let rawSequence = try row.int64(6)
         let ordinal = try row.int64(7)
+        let access = AccountAccess(code: try row.int64(8))
+        let rawReplaces = try row.optionalText(9)
         guard let key = try? AccountKey(rawKey) else {
             throw row.failure(0, .outOfRange)
         }
@@ -130,8 +177,18 @@ struct AccountRow: SQLRowDecodable, Sendable {
         guard let sequence = try? StageSequence(rawSequence) else {
             throw row.failure(6, .outOfRange)
         }
+        let replaces: RowReplacement
+        switch rawReplaces {
+        case .none:
+            replaces = .original
+        case .some(let text):
+            guard let guest = try? AccountKey(text) else {
+                throw row.failure(9, .outOfRange)
+            }
+            replaces = .replacing(guest)
+        }
         account = RegisteredAccount(
             key: key, userId: userId, deviceId: deviceId, homeserver: homeserver, stage: stage, sequence: sequence,
-            ordinal: ordinal)
+            ordinal: ordinal, access: access, replaces: replaces)
     }
 }

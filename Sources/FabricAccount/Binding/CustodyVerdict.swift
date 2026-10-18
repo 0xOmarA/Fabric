@@ -69,6 +69,10 @@ package enum RetirementReason: Sendable, Equatable {
     case storeMissing
     /// A rollback marker for this device names another store ID.
     case storeIdentityConflict
+    /// A guest that a full account on this Mac replaced (EI 1.8, 1.36): its upgrade landed on another device, or its user
+    /// signed in again as a member. Written only in the compare-and-set that makes the replacing row `active`; the store
+    /// is that account's old session data and a salvage source of its new store (EI 1.11).
+    case replacedAtUpgrade
 }
 
 /// What showed that a store was rolled back.

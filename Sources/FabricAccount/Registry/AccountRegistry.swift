@@ -88,7 +88,12 @@ package actor AccountRegistry {
         guard case .app = writer else {
             throw .creationForbidden(writer)
         }
-        let stored = StoredStage(.creating(.creatingKey))
+        let stored = StoredStage(.creating(.creatingKey), access: registration.access)
+        let replaces: String? =
+            switch registration.replaces {
+            case .original: nil
+            case .replacing(let guest): guest.rawValue
+            }
         let attempt: CreationAttempt
         do throws(StoreFailure) {
             attempt = try await database.write { txn throws(StoreFailure) in
@@ -99,7 +104,7 @@ package actor AccountRegistry {
                     RegistryInsertStatement.insert,
                     Parameters(
                         registration.key.rawValue, registration.userId.rawValue, registration.deviceId.rawValue,
-                        registration.homeserver.baseText, stored.code, stored.detail))
+                        registration.homeserver.baseText, stored.code, stored.detail, registration.access.code, replaces))
                 guard let created = try Self.row(registration.key, in: txn) else {
                     throw .constraint(ConstraintName(kind: .storeInvariant, detail: "inserted registry row missing"))
                 }
@@ -121,8 +126,23 @@ package actor AccountRegistry {
     package func transition(
         _ key: AccountKey, from expected: StageSequence, to stage: AccountStage
     ) async throws(RegistryFailure) -> TransitionOutcome {
+        try await transition(key, from: expected, to: stage, leaves: [])
+    }
+
+    /// Enters a guest's logout journal (`loggingOut(.stoppingOwners)`, app only) with one `pending_guest_leave` row per
+    /// room in `leaves`, in the same compare-and-set (EI 1.11): the leaves its `serverLogout` step sends after the wipe.
+    package func beginGuestLogout(
+        _ key: AccountKey, from expected: StageSequence, leaves: [RoomId]
+    ) async throws(RegistryFailure) -> TransitionOutcome {
+        try await transition(key, from: expected, to: .loggingOut(.stoppingOwners), leaves: leaves)
+    }
+
+    /// The compare-and-set of a stage change, writing `leaves` as `pending_guest_leave` rows in the same transaction.
+    private func transition(
+        _ key: AccountKey, from expected: StageSequence, to stage: AccountStage, leaves: [RoomId]
+    ) async throws(RegistryFailure) -> TransitionOutcome {
         let writer = writer
-        let stored = StoredStage(stage)
+        let rooms = leaves.map(\.rawValue)
         let attempt: TransitionAttempt
         do throws(StoreFailure) {
             attempt = try await database.write { txn throws(StoreFailure) in
@@ -138,18 +158,161 @@ package actor AccountRegistry {
                 case .invalid: return .invalid(change)
                 case .permitted: break
                 }
+                let stored = StoredStage(stage, access: current.access)
                 try txn.execute(
                     RegistryTransitionStatement.transition, Parameters(stored.code, stored.detail, key.rawValue, expected.value))
                 guard try txn.changes() == 1, let updated = try Self.row(key, in: txn) else {
                     throw .constraint(ConstraintName(kind: .storeInvariant, detail: "registry transition changed no row"))
+                }
+                for room in rooms {
+                    try txn.execute(PendingGuestLeaveInsert.insert, Parameters(key.rawValue, room))
                 }
                 return .applied(updated)
             }
         } catch {
             throw .store(error)
         }
+        return try settle(attempt, key: key)
+    }
+
+    /// Makes the guest `key` a full account (EI 1.36 step 5, app only): access `guest → member` at `expected`, moving
+    /// `softLoggedOut(.upgradeInterrupted)` to `active` in the same compare-and-set, then `accountsChanged`. Only a guest row
+    /// that is `active` or `softLoggedOut` changes; the access never moves `member → guest`.
+    package func transitionAccess(
+        _ key: AccountKey, from expected: StageSequence, to access: AccountAccess
+    ) async throws(RegistryFailure) -> TransitionOutcome {
+        guard case .app = writer else {
+            throw .appOnlyChange(writer)
+        }
+        guard case .member = access else {
+            throw .accessUnchanged(access)
+        }
+        let attempt: TransitionAttempt
+        do throws(StoreFailure) {
+            attempt = try await database.write { txn throws(StoreFailure) in
+                guard let current = try Self.row(key, in: txn) else {
+                    return .notFound
+                }
+                guard current.sequence == expected else {
+                    return .lostRace(current)
+                }
+                let stage: AccountStage
+                switch (current.access, current.stage) {
+                case (.guest, .softLoggedOut(.upgradeInterrupted)): stage = .active
+                case (.guest, .active), (.guest, .softLoggedOut): stage = current.stage
+                case (.guest, _), (.member, _), (.unknown, _):
+                    return .invalid(StageChange(from: current.stage, to: current.stage, writer: .app))
+                }
+                let stored = StoredStage(stage, access: .member)
+                try txn.execute(
+                    RegistryAccessStatement.transition,
+                    Parameters(AccountAccess.member.code, stored.code, stored.detail, key.rawValue, expected.value))
+                guard try txn.changes() == 1, let updated = try Self.row(key, in: txn) else {
+                    throw .constraint(ConstraintName(kind: .storeInvariant, detail: "registry access transition changed no row"))
+                }
+                return .applied(updated)
+            }
+        } catch {
+            throw .store(error)
+        }
+        return try settle(attempt, key: key)
+    }
+
+    /// Finishes the creation of `row`, which replaces a guest and whose creation transaction committed (EI 1.8, app only):
+    /// one compare-and-set over both rows, `row` `creating(creatingStore) → active` at its sequence and the guest it names
+    /// `active` or `softLoggedOut` `→ retired(.replacedAtUpgrade)` only while that guest's access is still `guest`; a guest
+    /// that is not ownable or became a member meanwhile keeps its stage, and only `row` changes. Then `accountsChanged`, so
+    /// no reader sees the two ownable together.
+    package func finishReplacement(_ row: RegisteredAccount) async throws(RegistryFailure) -> ReplacementOutcome {
+        guard case .app = writer else {
+            throw .appOnlyChange(writer)
+        }
+        guard case .replacing(let guest) = row.replaces else {
+            throw .invalidTransition(StageChange(from: row.stage, to: .active, writer: .app))
+        }
+        let active = StoredStage(.active, access: row.access)
+        let retired = StoredStage(.retired(.replacedAtUpgrade), access: .guest)
+        let attempt: ReplacementAttempt
+        do throws(StoreFailure) {
+            attempt = try await database.write { txn throws(StoreFailure) in
+                guard let current = try Self.row(row.key, in: txn) else {
+                    return .notFound
+                }
+                guard current.sequence == row.sequence, current.stage == .creating(.creatingStore) else {
+                    return .lostRace(current)
+                }
+                try txn.execute(
+                    RegistryTransitionStatement.transition, Parameters(active.code, active.detail, row.key.rawValue, row.sequence.value))
+                guard try txn.changes() == 1, let finished = try Self.row(row.key, in: txn) else {
+                    throw .constraint(ConstraintName(kind: .storeInvariant, detail: "registry replacement changed no row"))
+                }
+                try txn.execute(RegistryReplacedGuestStatement.retire, Parameters(retired.code, retired.detail, guest.rawValue))
+                let guestRetired = try txn.changes() == 1
+                return .applied(finished, guestRetired ? .retired : .leftAsItWas)
+            }
+        } catch {
+            throw .store(error)
+        }
+        switch attempt {
+        case .applied(let finished, let guestOutcome):
+            Log.identity.notice("registry replacement applied; the replaced guest \(guestOutcome.name, privacy: .public)")
+            signals.post(.accountsChanged)
+            return .applied(finished, guest: guestOutcome)
+        case .lostRace(let current):
+            return .lostRace(current: current)
+        case .notFound:
+            throw .accountNotFound(row.key)
+        }
+    }
+
+    /// The leaves a removed guest still owes (`pending_guest_leave`, EI 1.11), in room order.
+    package func pendingGuestLeaves(_ key: AccountKey) async throws(RegistryFailure) -> [RoomId] {
+        do throws(StoreFailure) {
+            return try await database.read { txn throws(StoreFailure) in
+                try txn.query(PendingGuestLeaveQuery.of, key.rawValue).map { text throws(StoreFailure) in
+                    guard let room = try? RoomId(text) else {
+                        throw .corruptRow(RowLocation(module: .accountRegistry, column: "pending_guest_leave.room_id", defect: .outOfRange))
+                    }
+                    return room
+                }
+            }
+        } catch {
+            throw .store(error)
+        }
+    }
+
+    /// Adds leaves a guest's journal owes for rooms its stopped store holds that the rows lack (EI 1.11
+    /// `savingServerLogout`); a room already listed changes nothing.
+    package func addPendingGuestLeaves(_ key: AccountKey, rooms: [RoomId]) async throws(RegistryFailure) {
+        let texts = rooms.map(\.rawValue)
+        do throws(StoreFailure) {
+            try await database.write { txn throws(StoreFailure) in
+                for room in texts {
+                    try txn.execute(PendingGuestLeaveInsert.insert, Parameters(key.rawValue, room))
+                }
+            }
+        } catch {
+            throw .store(error)
+        }
+    }
+
+    /// Deletes one leave a guest owed, once the server answered it (2xx, 403 or 404, EI 1.11).
+    package func removePendingGuestLeave(_ key: AccountKey, room: RoomId) async throws(RegistryFailure) {
+        let text = room.rawValue
+        do throws(StoreFailure) {
+            try await database.write { txn throws(StoreFailure) in
+                try txn.execute(PendingGuestLeaveDelete.one, Parameters(key.rawValue, text))
+            }
+        } catch {
+            throw .store(error)
+        }
+    }
+
+    /// Reports what a transition's transaction decided.
+    private func settle(_ attempt: TransitionAttempt, key: AccountKey) throws(RegistryFailure) -> TransitionOutcome {
         switch attempt {
         case .applied(let updated):
+            let stored = StoredStage(updated.stage, access: updated.access)
             Log.identity.notice("registry transition applied: stage code \(stored.code, privacy: .public)")
             signals.post(.accountsChanged)
             return .applied(updated)
@@ -158,7 +321,7 @@ package actor AccountRegistry {
         case .notFound:
             throw .accountNotFound(key)
         case .forbidden(let change):
-            Log.identity.error("registry transition refused for this writer: stage code \(stored.code, privacy: .public)")
+            Log.identity.error("registry transition refused for this writer")
             throw .forbidden(change)
         case .invalid(let change):
             throw .invalidTransition(change)
@@ -185,6 +348,7 @@ package actor AccountRegistry {
                     return .forbidden(StageChange(from: current.stage, to: current.stage, writer: writer))
                 }
                 try txn.execute(RegistryRemoveStatement.remove, Parameters(key.rawValue, expected.value))
+                try txn.execute(PendingGuestLeaveClear.all, key.rawValue)
                 return .applied(current)
             }
         } catch {
@@ -217,6 +381,16 @@ private enum CreationAttempt: Sendable {
     case exists
     /// The new row.
     case created(RegisteredAccount)
+}
+
+/// What the joint compare-and-set's transaction decided.
+private enum ReplacementAttempt: Sendable {
+    /// Written; the finished row and what became of the guest.
+    case applied(RegisteredAccount, ReplacedGuestOutcome)
+    /// The row moved; its current state.
+    case lostRace(RegisteredAccount)
+    /// No row.
+    case notFound
 }
 
 /// What a transition's transaction decided.
