@@ -157,11 +157,38 @@ package actor ProcessRuntime {
             let writer = AgentAccountWriter(store: store, coordinator: coordinator, board: environment.board)
             helpers.append { await reports.run(into: writer) }
         }
+        if case .app = environment.role.behaviour {
+            let ownership = coordinator.stateChanges()
+            helpers.append { [self] in await self.recoverGuestUpgrades(ownership) }
+        }
         if case .agent(let noticer) = notices {
             let ownership = coordinator.stateChanges()
             helpers.append { await noticer.run(ownership: ownership) }
         }
         return helpers
+    }
+
+    /// The upgrade of this process's guests (EI 1.36): the app's Accounts pane and upgrade sheet reach it here, through
+    /// the process runtime that owns the guests, opening browser stages through `authenticator`.
+    package nonisolated func guestUpgrade(authenticator: any WebAuthenticator) -> GuestUpgrade {
+        GuestUpgrade(environment: environment, coordinator: coordinator, authenticator: authenticator)
+    }
+
+    /// Checks the upgrade journal of every guest the app acquires (EI 1.36 "Recovery"): the app checks it whenever it
+    /// acquires the account, in the guest's queue, so never while an attempt of that guest runs.
+    private func recoverGuestUpgrades(_ ownership: AsyncStream<OwnershipChange>) async {
+        let upgrade = GuestUpgrade(environment: environment, coordinator: coordinator, authenticator: NoRecoveryBrowser())
+        for await change in ownership {
+            guard case .owning = change.state, case .found(let row) = try? await environment.registry.account(change.account),
+                case .guest = row.access
+            else {
+                continue
+            }
+            let outcome = await upgrade.recover(change.account)
+            if outcome != .nothingToDo {
+                Log.ownership.notice("a guest's upgrade journal was recovered at acquisition")
+            }
+        }
     }
 
     /// Handles the cross-process signals (backbone 2.5, 3.3; PN 1.3.2).
@@ -378,4 +405,12 @@ private enum ProcessChild: Sendable {
     case helper
     /// An account's ownership loop.
     case account(AccountKey)
+}
+
+/// The recovery of an upgrade sends no UIA request, so it opens no browser sheet.
+struct NoRecoveryBrowser: WebAuthenticator {
+    /// No sheet is ever opened.
+    func authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult {
+        throw .presentationUnavailable
+    }
 }

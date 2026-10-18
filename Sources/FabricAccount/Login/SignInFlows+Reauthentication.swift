@@ -91,7 +91,7 @@ extension SignInFlows {
 
     /// The continuity check: whether the own `/keys/query`, read with the new token, lists `device` with
     /// exactly `keys`. A server that granted another device fails it without a query.
-    private func continuity(
+    func continuity(
         of session: SignedInSession, expecting device: DeviceId, keys: DeviceIdentityKeys
     ) async throws(ReauthFailure) -> Continuity {
         guard session.deviceId == device else {
@@ -137,7 +137,7 @@ extension SignInFlows {
 
     /// Logs the re-authentication's own token out (best effort: a failure leaves a server device that the
     /// sessions list offers for removal).
-    private func logOut(_ session: SignedInSession) async {
+    func logOut(_ session: SignedInSession) async {
         do throws(NetworkFailure) {
             _ = try await sender.send(
                 Logout(), scope: .provisional(ProvisionalCredential(homeserver: session.homeserver, token: session.tokens.access)),
@@ -182,7 +182,7 @@ package enum ReauthOutcome: Sendable, Equatable {
 }
 
 /// Whether the device survived the soft logout.
-private enum Continuity {
+enum Continuity {
     /// Listed with identical keys.
     case intact
     /// Missing, replaced or with other keys.

@@ -157,7 +157,9 @@ struct OwnerParts: Sendable {
     /// registry before the transaction) and the held verifications (`CrossSigningReadinessLoop` evaluates the
     /// cross-signing item again once the own keys are known, and re-checks the held verifications after every trust
     /// commit). A guest owner (PN 1.3.7) confirms its gate from local evidence and composes the gate and device-key
-    /// drivers only, so it evaluates `identityGateConfirmed` and `deviceKeysPublished` and starts nothing else.
+    /// drivers only, so it evaluates `identityGateConfirmed` and `deviceKeysPublished` and starts nothing else. A member
+    /// owner whose store still holds an upgrade journal (an upgraded guest's first member lease, EI 1.36 step 6) publishes
+    /// what the guest held (DC 9.10) and deletes the journal in the same transaction.
     private static func firstTransaction(
         context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly, retired: RetiredStores
     ) async throws(AccountStartFailure) {
@@ -181,9 +183,15 @@ struct OwnerParts: Sendable {
         case .guest:
             drivers = BootstrapDrivers([IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys)])
         }
+        let profile = context.access
+        let held = HeldStatePublication(kinds: assembly.kinds)
         do {
             _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext(environment.time)) { txn throws(StoreFailure) in
                 _ = try gate.onAcquire(bootSession: boot, evidence: evidence, in: &txn)
+                if case .member = profile, case .found = try GuestUpgradeRecord.read(in: txn) {
+                    try held.publish(in: &txn)
+                    try GuestUpgradeRecord.delete(in: &txn)
+                }
                 _ = try DeviceBootstrap.evaluate(with: drivers, in: &txn)
             }
         } catch {

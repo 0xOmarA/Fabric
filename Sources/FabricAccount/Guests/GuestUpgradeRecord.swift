@@ -162,3 +162,11 @@ private enum GuestUpgradeDelete: StoreStatement {
     /// `account`.
     var module: SchemaModuleID { .account }
 }
+
+/// What a credentials commit of an upgrade does to the journal.
+package enum GuestUpgradeJournalChange: Sendable, Equatable {
+    /// The journal moves to this step (`credentialsCommitted` with a member's token).
+    case write(GuestUpgradeStep)
+    /// The attempt ended (`notUpgraded`: the token is committed as a guest's again).
+    case delete
+}
