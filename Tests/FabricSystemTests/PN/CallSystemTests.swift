@@ -81,7 +81,8 @@ struct CallSystemTests {
 
     /// PN-S17. An invite and its hangup that arrive together after an outage never ring; an invite whose lifetime (60 s)
     /// ended before it arrives (an outage of over two minutes) gives only a missed call; a catch-up invite
-    /// without `unsigned.age` (stripped by the proxy, in the first response of a fresh owner) never rings. Under the
+    /// without `unsigned.age` (stripped by the proxy, in the first response of an owner started after the machine slept
+    /// three minutes) never rings. Under the
     /// `skewed-age` profile a live invite with a 60 s lifetime, arriving in a response whose window (which bounds the
     /// clamped age) is over the 10 s plausibility bound of PN 1.9 (a `WindowJump` makes it so), rings about 50 s with
     /// ages shifted by +70 s and about 60 s with ages shifted by −300 s, never under 10 s nor over the 120 s cap. The
@@ -573,16 +574,24 @@ enum CallSkew: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// Whether a fresh invite's ring of `seconds` (nil when nothing removed it) lasted `lifetime` less its age as the
     /// skew makes it: a real age under a second unskewed, the 10 s bound at +70 s (the window is over it), zero at
     /// −300 s (an age clamped at zero). The ring is added a moment after the invite's receipt, which shortens it, and
-    /// removed a moment after its deadline, which lengthens it.
+    /// removed a moment after its deadline, which lengthens it. Under the sweep's `spec-minimum` profile the server
+    /// sends no `unsigned.age`, so no skew has an age to shift and every live invite rings its lifetime from its receipt
+    /// (PN 1.9 "Unknown age", at most 60 s): the +70 s case then lasts as long as the others.
     func acceptsLifetimeRing(_ seconds: Int64?, lifetime: Int64) -> Bool {
         guard let seconds else {
             return false
         }
-        switch self {
-        case .unskewed: return (lifetime - 4...lifetime + 1).contains(seconds)
-        case .slow: return (lifetime - 13...lifetime - 9).contains(seconds)
-        case .fast: return (lifetime - 3...lifetime + 1).contains(seconds)
+        switch (self, Self.agesSent) {
+        case (.unskewed, _), (.slow, false): return (lifetime - 4...lifetime + 1).contains(seconds)
+        case (.slow, true): return (lifetime - 13...lifetime - 9).contains(seconds)
+        case (.fast, _): return (lifetime - 3...lifetime + 1).contains(seconds)
         }
+    }
+
+    /// Whether Fabric receives the events' `unsigned.age`: the sweep's `spec-minimum` profile leaves it out (bookkeeping a
+    /// server may omit), so a skew applied after it has nothing to shift.
+    static var agesSent: Bool {
+        HarnessEnvironment.current.profileSweep.age != .omitted
     }
 
     /// Whether PN-S16's ring ended `elapsed` after its batch was let through: its deadline is the batch's receipt plus
@@ -591,10 +600,9 @@ enum CallSkew: String, Sendable, CaseIterable, CustomTestStringConvertible {
     /// Under the sweep's `spec-minimum` profile the server sends no `unsigned.age` (bookkeeping a server may omit) and a
     /// skew has none to shift, so the invite's age is unknown and it rings its whole lifetime (PN 1.9 "Unknown age").
     func acceptsAgedInviteEnd(_ elapsed: Duration) -> Bool {
-        let ageSent = HarnessEnvironment.current.profileSweep.age != .omitted
         let cut: Duration =
             switch self {
-            case .unskewed, .slow: ageSent ? .seconds(10) : .zero
+            case .unskewed, .slow: Self.agesSent ? .seconds(10) : .zero
             case .fast: .zero
             }
         let deadline = Duration.milliseconds(Self.agedInviteLifetime) - cut
@@ -608,12 +616,16 @@ enum EndedCall: String, Sendable, CaseIterable, CustomTestStringConvertible {
     case hungUpWhileOffline
     /// Arrives after a night: its age and timestamp skewed by an hour (`Night`), so its 60 s lifetime ended long before.
     case expiredOnArrival
-    /// A catch-up invite with no `unsigned.age`.
+    /// A catch-up invite with no `unsigned.age`: the machine slept three minutes before the next owner started, so that
+    /// owner's first window, from the receipt the killed agent stored, is over 120 s (BB CR-W13-4).
     case catchUpWithoutAge
     /// A live invite with ages shifted +70 s.
     case skewedSlow
     /// A live invite with ages shifted −300 s.
     case skewedFast
+
+    /// How long the machine slept before `catchUpWithoutAge`'s next owner started: past the 120 s live bound.
+    static let sleptBeforeRelaunch = Duration.seconds(180)
 
     /// The name in test results.
     var testDescription: String {
@@ -638,12 +650,14 @@ enum EndedCall: String, Sendable, CaseIterable, CustomTestStringConvertible {
     }
 
     /// Whether a ring of `seconds` (nil when nothing rang) is what the case expects: about 50 s for +70 s, about 60 s
-    /// for −300 s, within 10 s to 120 s; nothing for the others.
+    /// for −300 s, within 10 s to 120 s; nothing for the others. Under the sweep's `spec-minimum` profile no age reaches
+    /// Fabric (`CallSkew.agesSent`), so the +70 s invite has an unknown age and rings its 60 s lifetime (PN 1.9
+    /// "Unknown age"), as the −300 s one does.
     func acceptsDuration(_ seconds: Int64?) -> Bool {
-        switch self {
-        case .hungUpWhileOffline, .expiredOnArrival, .catchUpWithoutAge: seconds == nil
-        case .skewedSlow: seconds.map { (42...58).contains($0) } ?? false
-        case .skewedFast: seconds.map { (52...68).contains($0) } ?? false
+        switch (self, CallSkew.agesSent) {
+        case (.hungUpWhileOffline, _), (.expiredOnArrival, _), (.catchUpWithoutAge, _): seconds == nil
+        case (.skewedSlow, true): seconds.map { (42...58).contains($0) } ?? false
+        case (.skewedSlow, false), (.skewedFast, _): seconds.map { (52...68).contains($0) } ?? false
         }
     }
 
@@ -668,7 +682,7 @@ enum EndedCall: String, Sendable, CaseIterable, CustomTestStringConvertible {
             try await agent.kill()
             let invite = try await bob.send("m.call.invite", CallEvents.invite(callID: "s17-ageless", lifetime: 60_000), to: room)
             try await scenario.proxy.addRule(SystemSync.any, .rewrite([.delete(path: "rooms/join/*/timeline/events/*/unsigned/age")]))
-            let next = try await scenario.launch(.agent)
+            let next = try await scenario.launch(.agent, arguments: ["--machine-slept", String(HostDurations.milliseconds(Self.sleptBeforeRelaunch))])
             try await next.waitForOwning(account.key)
             try await scenario.waitForPlaced([invite], account: account, through: next)
         case .skewedSlow, .skewedFast:

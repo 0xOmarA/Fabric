@@ -284,6 +284,10 @@ package enum JSONRewrite: Sendable, Equatable {
     case flip(path: String)
     /// Appends items to an array.
     case append(path: String, values: [JSONValue])
+    /// Appends items to the array at a path without `*`, creating the array and the object holding it when the response
+    /// left them out (a server may omit an empty array or object; the sweep's `spec-minimum` profile does); everything
+    /// above them must exist, so a room the response does not carry is never made up.
+    case appendCreating(path: String, values: [JSONValue])
     /// Moves the matched member into the object at `to`, such as a joined room into `rooms/leave`.
     case moveKey(path: String, to: String)
     /// Copies the matched member (or `value`) into the object at `to`.
@@ -302,6 +306,7 @@ package enum JSONRewrite: Sendable, Equatable {
         case .add(let path, let amount): ["op": "add", "path": .string(path), "amount": .number(JSONNumber(amount))]
         case .flip(let path): ["op": "flip", "path": .string(path)]
         case .append(let path, let values): ["op": "append", "path": .string(path), "values": .array(values)]
+        case .appendCreating(let path, let values): ["op": "append", "path": .string(path), "values": .array(values), "create": true]
         case .moveKey(let path, let to): ["op": "move_key", "path": .string(path), "to": .string(to)]
         case .copyKey(let path, let to, let value):
             .object(

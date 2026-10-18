@@ -1,5 +1,7 @@
 import FabricCore
+import FabricJSON
 import FabricNotify
+import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -78,6 +80,178 @@ struct JoinHorizonTests {
         #expect(outcome.preWithCandidate == 0)
         #expect(outcome.cause == .joined)
         #expect(horizon?.key == joinKey)
+        await fixture.release()
+    }
+
+    /// On a server that sends neither `unsigned.prev_content` nor `replaces_state` (the sweep's `spec-minimum`, PN-S52),
+    /// a join whose batch carries the own invite before it is still a transition: the own member event placed right
+    /// before it with no gap between is the state it replaced, so the horizon is raised to the join and the pre-join
+    /// history of the batch gets no candidate, while a later own join of the same run with the join before it is a
+    /// profile change that moves nothing.
+    @Test func joinWithoutUnsignedFieldsIsClassifiedByTheInviteBeforeIt() async throws {
+        // Arrange
+        let pre = (0..<4).map { TestEvent.text("$bare_pre_\($0)", from: Self.alice, "before \($0)") }
+        let invite = TestEvent.member("$bare_invite", user: LedgerFixture.me, "invite")
+        let join = TestEvent.member("$bare_join", user: LedgerFixture.me, "join")
+        let post = (0..<3).map { TestEvent.text("$bare_post_\($0)", from: Self.alice, "after \($0)") }
+        let profile = TestEvent.member("$bare_profile", user: LedgerFixture.me, "join", name: "Me")
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.alice])
+        try await fixture.setMembership(Self.room, .invited, epoch: 2)
+
+        // Act
+        try await fixture.sync(Self.room, pre + [invite, join] + post, origin: LedgerOrigins.live()) { txn throws(StoreFailure) in
+            try LedgerFixture.membershipWrite(Self.room, .joined, epoch: 3, in: &txn)
+        }
+        let afterJoin = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.horizon(of: Self.room, in: snapshot) }
+        try await fixture.sync(Self.room, [profile], origin: LedgerOrigins.live())
+        let afterProfile = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.horizon(of: Self.room, in: snapshot) }
+        let candidates = try await fixture.candidates(Self.room)
+        var preCandidates = 0
+        for event in pre {
+            let nid = try await fixture.eventNid(event.id)
+            preCandidates += candidates.filter { $0.event == nid }.count
+        }
+        var postCandidates = 0
+        for event in post {
+            let nid = try await fixture.eventNid(event.id)
+            postCandidates += candidates.filter { $0.event == nid }.count
+        }
+        let joinKey = try await fixture.itemKey(join.id)
+
+        // Assert
+        #expect(afterJoin?.key == joinKey)
+        #expect(afterProfile == afterJoin)
+        #expect(preCandidates == 0)
+        #expect(postCandidates == post.count)
+        await fixture.release()
+    }
+
+    /// Without unsigned fields, a gap fill whose page ends exactly at the join (the join is that page's oldest event, the
+    /// own invite before it still behind the gap): the join is unclassified when placed, and the next page, which places
+    /// the invite right before it, classifies it after the fact. The horizon is then raised to the join, so the pre-join
+    /// history of that page gets no candidate, and the gap work ends at the join.
+    @Test func joinClassifiedByTheNextPageRaisesTheHorizonAndEndsTheFill() async throws {
+        // Arrange
+        let pre = (0..<3).map { TestEvent.text("$late_pre_\($0)", from: Self.alice, "before \($0)") }
+        let invite = TestEvent.member("$late_invite", user: LedgerFixture.me, "invite")
+        let join = TestEvent.member("$late_join", user: LedgerFixture.me, "join")
+        let post = (0..<4).map { TestEvent.text("$late_post_\($0)", from: Self.alice, "after \($0)") }
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.alice])
+        try await fixture.setMembership(Self.room, .invited, epoch: 2)
+        try await fixture.sync(Self.room, Array(post.suffix(1)), limited: true, origin: LedgerOrigins.live()) { txn throws(StoreFailure) in
+            try LedgerFixture.membershipWrite(Self.room, .joined, epoch: 3, in: &txn)
+        }
+        let first = try #require(try await fixture.gaps(Self.room).first)
+        try await fixture.page(Self.room, gap: first, [join] + post.dropLast(), closing: false, origin: LedgerOrigins.gapFill)
+        let afterFirst = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
+        let second = try #require(try await fixture.gaps(Self.room).first)
+
+        // Act
+        try await fixture.page(Self.room, gap: second, pre + [invite], closing: false, origin: LedgerOrigins.gapFill)
+        let horizon = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.horizon(of: Self.room, in: snapshot) }
+        let work = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
+        let candidates = try await fixture.candidates(Self.room)
+        var preCandidates = 0
+        for event in pre {
+            let nid = try await fixture.eventNid(event.id)
+            preCandidates += candidates.filter { $0.event == nid }.count
+        }
+        var postCandidates = 0
+        for event in post {
+            let nid = try await fixture.eventNid(event.id)
+            postCandidates += candidates.filter { $0.event == nid }.count
+        }
+        let joinKey = try await fixture.itemKey(join.id)
+
+        // Assert
+        #expect(afterFirst.count == 1)
+        #expect(horizon?.key == joinKey)
+        #expect(work.isEmpty)
+        #expect(preCandidates == 0)
+        #expect(postCandidates == post.count)
+        await fixture.release()
+    }
+
+    /// Without unsigned fields, a join whose batch is limited and whose own invite lies far behind the batch's gap (an
+    /// invite accepted long after it arrived, PN-S47): the batch's legacy `state` block, the state at its timeline's
+    /// start, carries the own invite, so the join is the transition. The horizon is raised to it in the batch, the
+    /// batch's pre-join history gets no candidate and the gap before it, below the horizon, gets no gap work.
+    @Test func joinClassifiedByTheLegacyStateBlockOfItsBatch() async throws {
+        // Arrange
+        let pre = (0..<3).map { TestEvent.text("$block_pre_\($0)", from: Self.alice, "before \($0)") }
+        let join = TestEvent.member("$block_join", user: LedgerFixture.me, "join")
+        let post = (0..<2).map { TestEvent.text("$block_post_\($0)", from: Self.alice, "after \($0)") }
+        let invite = #"{"event_id":"$block_invite","type":"m.room.member","state_key":"@me:example.org","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"membership":"invite"}}"#
+        let delta = try Self.legacyDelta(block: [invite], timeline: [join])
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.alice])
+        try await fixture.setMembership(Self.room, .invited, epoch: 2)
+
+        // Act
+        try await fixture.sync(Self.room, pre + [join] + post, limited: true, origin: LedgerOrigins.live()) { txn throws(StoreFailure) in
+            _ = try RoomStateIngest(account: LedgerFixture.me).apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+        }
+        let horizon = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.horizon(of: Self.room, in: snapshot) }
+        let work = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
+        let candidates = try await fixture.candidates(Self.room)
+        var preCandidates = 0
+        for event in pre {
+            let nid = try await fixture.eventNid(event.id)
+            preCandidates += candidates.filter { $0.event == nid }.count
+        }
+        var postCandidates = 0
+        for event in post {
+            let nid = try await fixture.eventNid(event.id)
+            postCandidates += candidates.filter { $0.event == nid }.count
+        }
+        let joinKey = try await fixture.itemKey(join.id)
+
+        // Assert
+        #expect(horizon?.key == joinKey)
+        #expect(work.isEmpty)
+        #expect(preCandidates == 0)
+        #expect(postCandidates == post.count)
+        await fixture.release()
+    }
+
+    /// A `rooms.join` delta of the room with a legacy `state` block of `block` (JSON texts) and `timeline`'s events.
+    static func legacyDelta(block: [String], timeline: [TestEvent]) throws -> RoomDelta {
+        let decode = { (bytes: [UInt8]) throws -> Decoded<TimelineEvent> in
+            TimelineEvent.decode(try JSONDocument.parse(bytes).root, room: .container(Self.room))
+        }
+        return RoomDelta(
+            room: Self.room, section: .join, state: .beforeThenTimeline(StateBlock(events: try block.map { try decode(Array($0.utf8)) }), scope: .delta),
+            timeline: TimelineBatch(events: try timeline.map { try decode($0.raw) }, limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)),
+            receipts: [], accountData: [], hints: .none)
+    }
+
+    /// Without unsigned fields an own join whose nearest earlier own member event lies behind a gap stays unclassified:
+    /// the gap may hide another join, so the horizon is not raised past it and the post-join events behind the gap
+    /// stay eligible for the gap fill.
+    @Test func joinWithoutUnsignedFieldsAcrossAGapIsNotClassified() async throws {
+        // Arrange
+        let invite = TestEvent.member("$gap_invite", user: LedgerFixture.me, "invite")
+        let join = TestEvent.member("$gap_join", user: LedgerFixture.me, "join")
+        let post = (0..<2).map { TestEvent.text("$gap_post_\($0)", from: Self.alice, "after \($0)") }
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.alice])
+        try await fixture.sync(Self.room, [invite], origin: LedgerOrigins.live())
+        try await fixture.setMembership(Self.room, .invited, epoch: 2)
+
+        // Act
+        try await fixture.sync(Self.room, [join] + post, limited: true, origin: LedgerOrigins.live()) { txn throws(StoreFailure) in
+            try LedgerFixture.membershipWrite(Self.room, .joined, epoch: 3, in: &txn)
+        }
+        let horizon = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.horizon(of: Self.room, in: snapshot) }
+        let joinKey = try await fixture.itemKey(join.id)
+        let work = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.gapWork(in: snapshot) }
+
+        // Assert
+        #expect(horizon != nil)
+        #expect(horizon?.key != joinKey)
+        #expect(work.count == 1)
         await fixture.release()
     }
 

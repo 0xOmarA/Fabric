@@ -243,12 +243,17 @@ enum UnclassifiedJoinCase: CaseIterable, Sendable {
     case transitionThenProfileChange
     /// Only an own join that cannot be classified either: no term.
     case noClassifiedTransition
+    /// A join without unsigned fields right after the own invite in the same run (a server that omits `prev_content`
+    /// and `replaces_state`, the sweep's `spec-minimum`): the invite before it classifies it as the transition.
+    case bareJoinAfterOwnInvite
 
     /// The first batch and the own member events in it.
     var history: UnclassifiedJoinHistory {
         let join = UnreadScopeTests.ownMember("$join", content: #"{"membership":"join"}"#, previous: #""invite""#, replaces: nil)
         let profile = UnreadScopeTests.ownMember("$profile", content: #"{"membership":"join","displayname":"New"}"#, previous: #""join""#, replaces: "$join")
         let unknown = UnreadScopeTests.ownMember("$unknown", content: #"{"membership":"join"}"#, previous: nil, replaces: "$gone")
+        let invite = UnreadScopeTests.ownMember("$invite", content: #"{"membership":"invite"}"#, previous: nil, replaces: nil)
+        let bare = UnreadScopeTests.ownMember("$bare", content: #"{"membership":"join"}"#, previous: nil, replaces: nil)
         switch self {
         case .placedTransition:
             return UnclassifiedJoinHistory(members: [join], batch: [.message("$u1"), join.event, .message("$u2")])
@@ -256,6 +261,8 @@ enum UnclassifiedJoinCase: CaseIterable, Sendable {
             return UnclassifiedJoinHistory(members: [join, profile], batch: [.message("$u1"), join.event, .message("$u2"), profile.event])
         case .noClassifiedTransition:
             return UnclassifiedJoinHistory(members: [unknown], batch: [.message("$u1"), unknown.event, .message("$u2")])
+        case .bareJoinAfterOwnInvite:
+            return UnclassifiedJoinHistory(members: [invite, bare], batch: [.message("$u1"), invite.event, bare.event, .message("$u2")])
         }
     }
 
@@ -263,6 +270,7 @@ enum UnclassifiedJoinCase: CaseIterable, Sendable {
     var term: String? {
         switch self {
         case .placedTransition, .transitionThenProfileChange: "$join"
+        case .bareJoinAfterOwnInvite: "$bare"
         case .noClassifiedTransition: nil
         }
     }
@@ -270,7 +278,7 @@ enum UnclassifiedJoinCase: CaseIterable, Sendable {
     /// The expected main unread count: the messages after the term.
     var unread: Int {
         switch self {
-        case .placedTransition, .transitionThenProfileChange: 3
+        case .placedTransition, .transitionThenProfileChange, .bareJoinAfterOwnInvite: 3
         case .noClassifiedTransition: 4
         }
     }

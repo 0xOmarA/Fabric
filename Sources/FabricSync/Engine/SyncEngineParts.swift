@@ -46,13 +46,17 @@ package struct SyncEngineParts: Sendable {
     package let jitter: SyncJitter
     /// The assertion held while a response is applied, so the agent is not napped inside a batch (PN 1.2.4).
     package let activity: any ActivityAssertions
+    /// Stamps receipts with the machine's clock, so an owner change keeps the observation window (`MachineReceipt`).
+    package let machine: MachineClock
 
-    /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions.
+    /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions, and
+    /// `machine` stamps nothing unless it passes the machine's clock (every receipt of another engine instance then
+    /// starts an `unobserved` window).
     package init(
         store: StoreLocation, writer: FencedWriter, readers: ReaderPool, sender: any RequestSender, bytes: any ResponseByteSource,
         crypto: CryptoIngest, verification: VerificationService, kinds: IntentKindRegistry, user: UserId, role: SyncRole, time: TimeSource, observer: any SyncObserver,
         contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(), jitter: SyncJitter = .random,
-        activity: any ActivityAssertions = NoActivityAssertions()
+        activity: any ActivityAssertions = NoActivityAssertions(), machine: MachineClock = .unavailable
     ) {
         self.store = store
         self.writer = writer
@@ -70,6 +74,7 @@ package struct SyncEngineParts: Sendable {
         self.ephemeral = ephemeral
         self.jitter = jitter
         self.activity = activity
+        self.machine = machine
     }
 }
 

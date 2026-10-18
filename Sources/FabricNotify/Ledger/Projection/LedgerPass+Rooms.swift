@@ -89,10 +89,36 @@ extension LedgerPass {
                 horizon = HorizonRow(key: event.placement.key, cause: .joined, membershipEpoch: meta.membershipEpoch)
             }
         }
+        if let current = horizon, let late = try lateJoin(room: room, placed: placed, admittedBy: current, in: txn) {
+            horizon = HorizonRow(key: late, cause: .joined, membershipEpoch: meta.membershipEpoch)
+            lateJoins.insert(room)
+        }
         if let horizon, horizon != stored {
             try writeHorizon(horizon, room: room, roomId: roomId, in: &txn)
         }
         return horizon
+    }
+
+    /// The key of an own join an earlier transaction placed, above `horizon`, that an own member event placed in this
+    /// transaction right before it (no gap between) now classifies as the transition (PN 1.7.3): without
+    /// `prev_content` or `replaces_state` (a server may leave both out) the join that a gap-fill page placed as its
+    /// oldest event is unclassified until the next page places the own member event before it, and only then can the
+    /// horizon be raised to it, so the pre-join events of that page and later ones stay below it.
+    private func lateJoin(room: RoomNid, placed: [PlacedEvent], admittedBy horizon: HorizonRow, in txn: borrowing WriteTransaction)
+        throws(StoreFailure) -> [UInt8]?
+    {
+        let ownMembers = placed.filter { event in
+            event.event.type == "m.room.member" && event.event.stateKey.map { $0.utf8.elementsEqual(configuration.account.rawValue.utf8) } == true
+        }
+        guard let newest = ownMembers.last,
+            case .found(let next, _) = try AdjacentOwnMember.after(newest.event.nid, room: room, account: configuration.account, in: txn),
+            let joinEvent = try EventReads.event(next, in: txn), let slot = try TimelineReads.placement(of: next, in: txn),
+            slot.role == .main, slot.insertedCommit != commit, horizon.admits(slot.key),
+            case .transition = try OwnJoinClassifier.kind(of: joinEvent, ownUser: configuration.account, in: txn)
+        else {
+            return nil
+        }
+        return slot.key
     }
 
     /// Writes a room's horizon.

@@ -67,6 +67,12 @@ struct CrashSafeFilesSystemTests {
     /// 50 times an app host acquires, spills the response to `staging/spill/` and is killed at the parse's crash
     /// point. After every kill the spill folder holds at most `sync.json` (each acquisition empties it and the reader
     /// writes the one fixed name); a last host applies the catch-up, and the folder still holds at most that file.
+    ///
+    /// The 5 MB are 90 state events of 58 KB sent into a room the user already joined while no host runs, so the
+    /// stream must deliver them as the room's state changes whatever the server's sync shape: with `state_after` and
+    /// with legacy `state` alike. Sent before the join, they reached the stream only as a newly joined room's full
+    /// state, which a server without `use_state_after` need not send in the stream (the sweep's `spec-minimum` drops
+    /// that flag): Fabric then read the room's state through its bootstrap instead, and no `/sync` body spilled.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
     func crashLoopOnLargeCatchUpKeepsOneSpillFile() async throws {
         try await SystemScenario.with { scenario in
@@ -75,9 +81,11 @@ struct CrashSafeFilesSystemTests {
             let account = try await scenario.signIn("spill", through: first)
             try await first.waitForOwning(account.key)
             let creator = try await scenario.instance.registerUser(prefix: "creator")
-            let heavy = try await scenario.heavyRoom(by: creator, inviting: account, count: 90, size: 58_000)
-            try await first.quit()
+            let heavy = try await scenario.createRoom(named: "heavy", by: creator, inviting: account.user)
             try await scenario.join(heavy, as: account)
+            try await scenario.waitForJoined([heavy], account: account, through: first)
+            try await first.quit()
+            try await scenario.fillState(of: heavy, by: creator, count: 90, size: 58_000)
             let spill = scenario.root.appending(path: "accounts/\(account.key.rawValue)/staging/spill", directoryHint: .isDirectory)
             var crashes = 0
             var listings: [[String]] = []
@@ -102,7 +110,7 @@ struct CrashSafeFilesSystemTests {
             #expect(crashes == 50)
             #expect(listings.allSatisfy { $0.isEmpty || $0 == ["sync.json"] })
             #expect(listings.contains(["sync.json"]))
-            #expect(final.isEmpty || final == ["sync.json"])
+            #expect(final.isEmpty || final == ["sync.json"], "the spill folder after the catch-up: \(final)")
         }
     }
 }

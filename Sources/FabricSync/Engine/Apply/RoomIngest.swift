@@ -37,10 +37,12 @@ struct RoomIngest {
     /// The post-merge writes.
     let settlement: SyncRoomSettlement
 
-    /// Applies a whole room or the final part of an oversized room.
-    func apply(_ unit: RoomUnit, delivery: ApplyDelivery, prepared: PreparedDecryptions, ledger: ResponseLedger, in txn: inout WriteTransaction)
-        throws(StoreFailure) -> RoomIngestOutcome
-    {
+    /// Applies a whole room or the final part of an oversized room; `readBack` is the own membership the engine read
+    /// back for a delta that contradicts the stored one (`RoomStateIngest.needsOwnMembershipRead`).
+    func apply(
+        _ unit: RoomUnit, delivery: ApplyDelivery, prepared: PreparedDecryptions, readBack: OwnMembership?, ledger: ResponseLedger,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> RoomIngestOutcome {
         let delta = unit.delta
         let room = delta.room
         let listing: DirectListing
@@ -49,7 +51,7 @@ struct RoomIngest {
         } else {
             listing = .notNeeded
         }
-        let state = try RoomStateIngest(account: account).apply(delta, from: delivery.stateDelivery, in: &txn)
+        let state = try RoomStateIngest(account: account).apply(delta, from: delivery.stateDelivery, readBack: readBack, in: &txn)
         try followUp(state, delta: delta, delivery: delivery, in: &txn)
         try AcceptedDirectInvites.list(listing, after: state.membership, documents: documents, trace: delivery.trace, in: &txn)
         try restoreCoverageBeforeParts(state, delta: delta, delivery: delivery, in: &txn)

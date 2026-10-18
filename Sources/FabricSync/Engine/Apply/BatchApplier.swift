@@ -120,7 +120,9 @@ package struct BatchApplier: Sendable {
             let current = ledger
             do {
                 let outcome = try txn.isolated(.room(unit.delta.room)) { txn throws(StoreFailure) in
-                    try rooms.apply(unit, delivery: delivery, prepared: prepared.decryptions(of: unit.delta.room), ledger: current, in: &txn)
+                    try rooms.apply(
+                        unit, delivery: delivery, prepared: prepared.decryptions(of: unit.delta.room), readBack: prepared.readBack(of: unit.delta.room),
+                        ledger: current, in: &txn)
                 }
                 if outcome.planned {
                     ledger.plannedRooms += 1
@@ -176,7 +178,8 @@ package struct BatchApplier: Sendable {
 
     /// The final unit's writes: the new position, and `initialized` for a new store's skeleton (DC 22, row 22.5).
     private func finish(_ response: StreamResponse, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try StreamPositionStore.advance(response.planned, to: response.nextBatch, filterDigest: response.filterDigest, in: &txn)
+        try StreamPositionStore.advance(
+            response.planned, to: response.nextBatch, filterDigest: response.filterDigest, receipt: response.receipt, in: &txn)
         if case .skeleton = response.kind, try txn.storeMeta().lifecycle != .initialized {
             try txn.setLifecycle(.initialized)
         }
@@ -197,18 +200,27 @@ enum RoomApplication {
 package struct PreparedRooms: Sendable {
     /// The results by room.
     private let rooms: [RoomId: PreparedDecryptions]
+    /// The own memberships read back before the unit for rooms whose section contradicts the stored one without an
+    /// own member event (DC 9.1, `RoomStateIngest.needsOwnMembershipRead`).
+    private let readBacks: [RoomId: OwnMembership]
 
     /// Nothing prepared: every event decrypts inside the transaction.
     package static let none = PreparedRooms(rooms: [:])
 
     /// Results from their parts.
-    package init(rooms: [RoomId: PreparedDecryptions]) {
+    package init(rooms: [RoomId: PreparedDecryptions], readBacks: [RoomId: OwnMembership] = [:]) {
         self.rooms = rooms
+        self.readBacks = readBacks
     }
 
     /// The results of `room`.
     func decryptions(of room: RoomId) -> PreparedDecryptions {
         rooms[room] ?? .none
+    }
+
+    /// The own membership read back for `room`, when one was.
+    func readBack(of room: RoomId) -> OwnMembership? {
+        readBacks[room]
     }
 }
 

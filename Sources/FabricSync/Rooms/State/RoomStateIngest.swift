@@ -31,16 +31,19 @@ package struct RoomStateIngest: Sendable {
         self.account = account
     }
 
-    /// Applies one room's delta: a whole room, or the final part of a room applied in state parts.
-    package func apply(_ delta: RoomDelta, from delivery: StateDelivery, in txn: inout WriteTransaction) throws(StoreFailure)
-        -> RoomStateOutcome
+    /// Applies one room's delta: a whole room, or the final part of a room applied in state parts. `readBack` is the own
+    /// membership the sync engine read back before this transaction for a stream delta whose section contradicts the
+    /// stored one without an own member event (`needsOwnMembershipRead`, DC 9.1): it decides as definitive, so the
+    /// transition commits with the delta's timeline.
+    package func apply(_ delta: RoomDelta, from delivery: StateDelivery, readBack: OwnMembership? = nil, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomStateOutcome
     {
         let nid = try txn.intern(delta.room)
         let commit = try PendingCommit.read(in: txn)
         let presence = try RoomMetaStore.presence(of: nid, in: txn)
         let encryptionBefore = try RoomEncryptionStore.encryption(of: nid, in: txn)
         let sections = StateSections(delta, room: delta.room)
-        let decision = membershipDecision(delta, sections: sections, presence: presence, delivery: delivery)
+        let decision = membershipDecision(delta, sections: sections, presence: presence, delivery: delivery, readBack: readBack)
         let meta = try RoomMetaStore.ensureRow(presence, room: delta.room, nid: nid, commit: commit, in: &txn)
         let scope = sections.effectiveScope
         let context = StateWriteContext(
@@ -134,19 +137,52 @@ package struct RoomStateIngest: Sendable {
         return decision
     }
 
-    /// The own-membership decision for a delta; snapshots fetched outside the stream never decide.
-    private func membershipDecision(_ delta: RoomDelta, sections: StateSections, presence: RoomPresence, delivery: StateDelivery)
-        -> OwnMembershipDecision
-    {
+    /// The own-membership decision for a delta; snapshots fetched outside the stream never decide. A mismatch the
+    /// engine read back before the transaction is decided by that read.
+    private func membershipDecision(
+        _ delta: RoomDelta, sections: StateSections, presence: RoomPresence, delivery: StateDelivery, readBack: OwnMembership?
+    ) -> OwnMembershipDecision {
         switch (delivery, presence) {
         case (.fetchedSnapshot, .known(let meta)):
             return .unchanged(meta.ownMembership)
         case (.fetchedSnapshot, .unseen):
             return .unchanged(.left)
         case (.stream, _):
-            let evidence = sections.ownMembership(of: account).map(OwnMembershipEvidence.memberEvent) ?? .sectionOnly(delta.section.group)
-            return OwnMembershipMachine.decide(prior: presence.prior, evidence: evidence)
+            let decision = streamDecision(delta, sections: sections, presence: presence)
+            guard case .mismatch = decision, let readBack else {
+                return decision
+            }
+            return OwnMembershipMachine.decide(prior: presence.prior, definitive: readBack)
         }
+    }
+
+    /// The own-membership machine's decision for a stream delta from its own evidence alone.
+    private func streamDecision(_ delta: RoomDelta, sections: StateSections, presence: RoomPresence) -> OwnMembershipDecision {
+        let evidence = sections.ownMembership(of: account).map(OwnMembershipEvidence.memberEvent) ?? .sectionOnly(delta.section.group)
+        return OwnMembershipMachine.decide(prior: presence.prior, evidence: evidence)
+    }
+
+    /// Whether a stream `delta` contradicts the own membership `snapshot` holds without an own member event, so its
+    /// own member state is read back before its transaction (DC 9.1 "before changing anything"; BB CR-W13-4). The
+    /// read makes the transition commit with the delta's timeline: a join a lazy server delivered without the user's
+    /// member event, read back only after the delta was placed, set its notification horizon above the delta's gap,
+    /// and the post-join events behind it were never filled or notified (PN-S6c, W13.1's `lazy-everywhere` sweep).
+    package func needsOwnMembershipRead<Store: RoomStateQuerying & ~Copyable>(_ delta: RoomDelta, in snapshot: borrowing Store) throws(StoreFailure)
+        -> Bool
+    {
+        switch delta.section.group {
+        case .join, .leave: break
+        case .invite, .knock: return false
+        }
+        guard case .interned(let nid) = try snapshot.lookup(delta.room) else {
+            return false
+        }
+        let presence = try RoomMetaStore.presence(of: nid, in: snapshot)
+        guard case .known = presence, case .mismatch = OwnMembershipMachine.decide(prior: presence.prior, evidence: .sectionOnly(delta.section.group))
+        else {
+            return false
+        }
+        return StateSections(delta, room: delta.room).ownMembership(of: account) == nil
     }
 
     /// Writes the decision's effects and the coverage the delta proves; returns whether a refresh is needed.

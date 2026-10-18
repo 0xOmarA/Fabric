@@ -6,8 +6,20 @@ import Testing
 
 /// An account whose rooms fill while no process owns it (PN 1.3.4: "Nobody owned the account overnight"; PN-S43,
 /// PN-S55): the rooms exist before the user signs in, the app signs it in and quits, and messages are sent at the
-/// server as bob while nothing syncs, so the next owner's first response is an `unobserved` catch-up.
+/// server as bob while nothing syncs. The night is the machine's: `passNight` sleeps the host standing by through it
+/// and every host launched afterwards starts with its continuous clock that far ahead (`morningArguments`), as a
+/// machine asleep overnight moves the clock of every process, so the next owner's first response is a catch-up whose
+/// window spans the night from the receipt the app stored before it quit (BB CR-W13-4), with the events aged by the
+/// proxy as much.
 struct OvernightRooms: Sendable {
+    /// How long the night lasts.
+    static let night = Duration.seconds(36_000)
+
+    /// The arguments of a host launched after the night.
+    static var morningArguments: [String] {
+        ["--machine-slept", String(HostDurations.milliseconds(night))]
+    }
+
     /// The scenario.
     let scenario: SystemScenario
     /// The account.
@@ -64,6 +76,11 @@ struct OvernightRooms: Sendable {
         return events
     }
 
+    /// The night passes: the agent standing by sleeps through it (the hosts launched later start after it).
+    func passNight() async throws {
+        try await lockedAgent?.command("advanceClock", ["milliseconds": .number(JSONNumber(HostDurations.milliseconds(Self.night))), "asleep": true])
+    }
+
     /// Cuts the morning's catch-up after its first segment as `cut` says; returns the host that finishes it.
     func cut(_ cut: CatchUpCut) async throws -> SystemHost {
         let store = StoreRows(account, in: scenario)
@@ -73,7 +90,7 @@ struct OvernightRooms: Sendable {
                 throw HarnessFailure.malformed(what: "the overnight rooms", reason: "no agent stands by")
             }
             let throttle = try await scenario.proxy.addRule(SystemSync.any, .throttle(bytesPerSecond: 40_000))
-            let app = try await scenario.launch(.app)
+            let app = try await scenario.launch(.app, arguments: Self.morningArguments)
             try await app.waitForOwning(account.key)
             try await eventually("the first segment of the catch-up is committed", timeout: .seconds(120), interval: .milliseconds(20)) {
                 (try? store.pendingCatchUpCount()) ?? 0 > 0
@@ -84,11 +101,12 @@ struct OvernightRooms: Sendable {
             try await scenario.proxy.removeRule(throttle)
             return agent
         case .agentKilled:
-            let agent = try await scenario.launch(.agent, crashPoints: [CrashPointRule(name: "sync.afterSegment", index: .exactly(1), action: .terminate)])
+            let agent = try await scenario.launch(
+                .agent, crashPoints: [CrashPointRule(name: "sync.afterSegment", index: .exactly(1), action: .terminate)], arguments: Self.morningArguments)
             guard try await agent.waitForCrashPoint(timeout: .seconds(120)) else {
                 throw HarnessFailure.malformed(what: "the agent", reason: "it finished the catch-up without reaching segment 1")
             }
-            return try await scenario.launch(.app)
+            return try await scenario.launch(.app, arguments: Self.morningArguments)
         }
     }
 }

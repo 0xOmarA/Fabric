@@ -16,12 +16,17 @@ package enum SkeletonKind: Sendable, Equatable {
 }
 
 /// How long the events of a response can have waited at the homeserver before this process received
-/// them. Measured on `ContinuousClock` (counts sleep) inside one `SyncEngine` instance; never persisted.
+/// them. Measured on `ContinuousClock` (counts sleep): inside one `SyncEngine` instance, or from the
+/// machine receipt stored with `since` (its boot session and the machine's continuous clock since boot,
+/// one clock for every process until a reboot; DC 6.3 step 4, CR-W13-4). The window itself is never
+/// persisted.
 package enum ObservationWindow: Sendable, Equatable {
-    /// `since` came from a response this engine instance received; `span` is the time from that
-    /// response's receipt to this response's receipt, an upper bound on every event's wait.
+    /// `since` came from a response this engine instance received, or from one whose stored machine
+    /// receipt is of this boot session; `span` is the time from that response's receipt to this
+    /// response's receipt, an upper bound on every event's wait.
     case continuous(span: Duration)
-    /// `since` was produced by another process, before a restart, or before this lease: no bound.
+    /// No receipt of the response that produced `since` bounds it: another boot session, a receipt
+    /// that was never stamped, or one ahead of this response's: no bound.
     case unobserved
 }
 

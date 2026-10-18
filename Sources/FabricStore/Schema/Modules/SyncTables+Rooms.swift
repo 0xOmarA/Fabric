@@ -18,6 +18,10 @@ extension SyncTables {
     /// first part's `partial`. A row exists only while a response from the stored position is being applied: every
     /// write of `sync_position` empties the table.
     ///
+    /// `sync_position.received_boot` and `received_ns` (BB CR-W13-4) are the machine receipt of the response whose
+    /// `next_batch` is `token` (`MachineReceipt`), so the next owner's response from that token has an observation
+    /// window (backbone 2.3); they are absent without a token and when the boot session could not be read.
+    ///
     /// Changing this DDL without a version bump is allowed only while `sync`'s version is unreleased, and then
     /// every account-store fixture is regenerated: `everyFixtureSchemaEqualsItsModulesDDL` fails on any
     /// fixture whose schema differs from what the modules create at its catalog's versions.
@@ -29,7 +33,11 @@ extension SyncTables {
           token             TEXT,               -- present iff streaming
           continuity_epoch  INTEGER NOT NULL,
           filter_digest     BLOB    NOT NULL,
-          CHECK ((stream_phase = 2) = (token IS NOT NULL))
+          received_boot     BLOB,               -- boot session of the receipt of the response that wrote token
+          received_ns       INTEGER,            -- the machine's continuous clock since boot at that receipt
+          CHECK ((stream_phase = 2) = (token IS NOT NULL)),
+          CHECK ((received_boot IS NULL) = (received_ns IS NULL)),
+          CHECK (received_boot IS NULL OR token IS NOT NULL)
         ) STRICT
         """,
         """

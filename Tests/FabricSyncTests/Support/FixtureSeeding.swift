@@ -130,7 +130,11 @@ enum FixtureInsert: StoreStatement, CaseIterable {
             VALUES ('room:!alpha:fixture.example', 'receipt:m.read', CAST('{}' AS BLOB), 2)
             """
         case .syncPosition:
-            "INSERT INTO sync_position VALUES (1, 2, 's72_fixture', 3, x'ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB')"
+            """
+            INSERT INTO sync_position VALUES
+              (1, 2, 's72_fixture', 3, x'ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB', x'01010101010101010101010101010101',
+               86400000000000)
+            """
         case .roomMeta:
             """
             INSERT INTO room_meta VALUES
