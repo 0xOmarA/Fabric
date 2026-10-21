@@ -912,6 +912,29 @@ text, as Messages renders a mention (bold with tint, recall). Formatting
 **Changes to ES/code.** The composer gets a container, a placeholder that
 depends on encryption, an Add menu and a reply/edit strip.
 
+**Additions (CR-W14-22; DESIGN.md [C13], [S11] are binding).** Each names the
+fact that gates it, and the control is absent where the fact says no:
+
+- Captions: one draft attachment plus text sends one media message with the
+  text as its caption, on servers advertising v1.10 or later; otherwise, and
+  with several attachments, the text follows as its own message. Placeholder
+  "Add a Caption" while the text is empty.
+- Stickers send as `m.sticker` through the sticker command. A pack tab's
+  context menu has "Use in All Conversations" and "Show Pack Info"; Recents'
+  has "Manage Sticker Packs…", a sheet that removes any `m.image_pack.rooms`
+  reference (full accounts only). In encrypted conversations the picker and
+  the `:` panel end with "Stickers aren't encrypted, so your server can see
+  them." (or "Custom emoji…").
+- `:` results show pack images with shortcode and pack name, list both packs
+  on a shared shortcode, and never turn a typed `:shortcode:` into an emote.
+  An emote in the field is an inline attachment that survives editing.
+- Location sends one `m.location` fix, Messages' Send My Current Location,
+  with the permission prompt, a progress indicator in the plus circle and a
+  notice line when it is not allowed or not found.
+- Add menu items, the read-only caption and the moderation slash commands
+  follow the room's power levels (`RoomCapabilities`); unknown power levels
+  leave everything offered.
+
 ## 12. Sending states and "Not Delivered"
 
 **Fabric today.** `OutgoingEchoItem` with `OutgoingPhase`: `queued`,
@@ -1225,6 +1248,20 @@ sender (recall).
 added. Unknown Senders is a new list derived from "shares a joined room with
 the inviter" (DC query). (Withdrawn in 0.1: no Fabric document defines
 Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
+
+**Additions (CR-W14-22; DESIGN.md [C14] is binding).**
+
+- Ask to Join (server v1.1 or later, a `knock` or `knock_restricted` room,
+  a full account) turns the bar into a field, "Add a message (optional)",
+  with Send Request; the text is the knock's reason. Pending: "Request sent"
+  with Cancel Request (a `/leave`). An invite that answers the knock becomes
+  the invite bar; a refusal reads "Your request to join wasn't accepted."
+  with Ask Again. Invite-only rooms read "You need an invitation to join this
+  conversation."; banned users "You're banned from this conversation."
+- The invite bar's Block Sam… asks first ("Block Sam?"), then adds Sam to
+  `m.ignored_user_list` and declines. Guests get Decline and Join only.
+- Go to New Room joins the successor via the tombstone sender's server and
+  selects it.
 
 ## 16. Room directory, space browser and joining
 
