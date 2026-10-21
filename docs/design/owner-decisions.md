@@ -75,3 +75,10 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     session copied from another Mac gives its message keys but not its verifications, while an older copy of this
     Mac's own session gives both); and signing the same user in twice as a full account stays allowed, as it is
     today (EI 1.36, residual risks).
+
+14. **App icon.** Fabric's icon is "Fold", a coral sheet of silk with a sculptural fold, chosen by the owner from the candidates made
+    for it (Icon 2). It ships as the Icon Composer document `Packaging/AppIcon.icon` (delivered as `Fabric.icon`), whose background
+    fill and foreground layer stay separate so macOS draws the system's rim, highlights and appearance variants; it has a default
+    (light) and a dark appearance, and the app shows whichever the system uses. `Packaging/AppIcon-1024.png` and
+    `Packaging/AppIcon-Dark-1024.png` are its flat 1024-pixel exports. The art is final; DESIGN.md's app-icon paragraph says how the
+    bundle carries it.
