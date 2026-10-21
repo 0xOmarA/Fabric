@@ -1161,9 +1161,12 @@ own-devices card), never as an unsolicited sheet.
   rows with device glyph (`laptopcomputer`, `desktopcomputer`, `iphone`),
   name, "This Mac", last seen, and a verified seal. Selecting a row shows
   details with Rename… and Sign Out… (UIA sheet if required). On a server
-  that uses OAuth 2.0 the list and Rename… stay, and Sign Out… becomes "Sign
-  Out on example.org…", a deep link with `action=org.matrix.device_delete`
-  and the device ID; no deletion request is ever sent there (DESIGN 3.24.3).
+  that uses OAuth 2.0 the list and Rename… stay, and Sign Out… becomes a
+  deep link into the server's account page with the first action its
+  metadata lists: "Sign Out on example.org…" (`org.matrix.device_delete`
+  and the device ID), "Show on example.org…" (`org.matrix.device_view`) or
+  "Show Devices on example.org…" (`org.matrix.devices_list`), otherwise a
+  line; no deletion request is ever sent there (DESIGN 3.24.3).
 
 **Changes to ES/code.** A per-message authenticity glyph is added to the
 timeline item (`EventHeader` carries no authenticity today; it needs
@@ -1610,8 +1613,8 @@ System Settings" is honoured inside each pane: grouped forms
 | Pane (symbol) | Contents | Apple model |
 |---------------|----------|-------------|
 | General (`gearshape`) | text size, appearance follows system, Return key behaviour, Send Read Receipts, Show Joins and Leaves default, link previews in unencrypted conversations, screen unknown senders | Messages General |
-| Accounts (`at`) | Mail-style list of accounts with + and −; per account, in Mail's tabs (DESIGN 3.24.1 to 3.24.4): Account Information (photo and name, Matrix ID, Show when I'm online, status, Share my time zone, email and phone, Change Password… or Manage Account… (OAuth link), Sign Out…, Sign Out of All Devices…, Deactivate Account…), Devices (sessions list, section 14.4, Sign In Another Device…), Server Settings (server, identity server); each row only where the server allows it | Mail Accounts, Messages iMessage pane, System Settings Apple Account |
-| Notifications (`bell.badge`) | "Receive messages while Fabric is closed" (background item and its status), Notify me when my name is mentioned, keywords, sound, privacy of previews, link to System Settings > Notifications > Fabric, push services of other apps with removal (DESIGN 3.24.5) | Messages General's notification rows |
+| Accounts (`at`) | Mail-style list of accounts with + and −; per account, in Mail's tabs (DESIGN 3.24.1 to 3.24.4): Account Information (photo and name, Matrix ID, Show when I'm online, status, Share my time zone, email and phone with Let people find me, Change Password… or, on OAuth, the Account row with Manage Account…, Sign Out…, Deactivate Account…), Devices (sessions list, section 14.4, Rename…, Get Sign-In Code…, Sign Out of All Devices… on legacy servers, old session data), Server Settings (server, identity server); the same tabs for a guest with fewer rows; each row only where the server allows it | Mail Accounts, Messages iMessage pane, System Settings Apple Account |
+| Notifications (`bell.badge`) | "Receive messages while Fabric is closed" (background item and its status), Notify me when my name is mentioned, keywords, sound, privacy of previews, link to System Settings > Notifications > Fabric, an "Other apps:" row, drawn only when other apps get the account's notifications, whose Details… sheet lists them and removes one (DESIGN 3.24.5) | Messages General's notification rows |
 | Privacy & Security (`lock.shield`) | This Mac's verification, recovery key, key backup, cross-signing reset, export and import keys, blocked people (Messages' "Blocked" list, bundle), "Send message keys to:" (DESIGN 3.24.6) | Messages Blocked, System Settings Privacy & Security |
 | Media (`photo.on.rectangle`) | auto-download limit, cache size and Clear Media Cache | Messages "Keep messages" row style |
 | Calls (`video`) | camera, microphone, speaker; permission state with links to System Settings | FaceTime Settings |

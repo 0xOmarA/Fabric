@@ -1465,9 +1465,11 @@ apply. Where a guest reaches for one through a control that is always there
 one explanation sheet with a sentence for that action
 ("Guest accounts can't send photos or files."), Create Account… and Not Now.
 Settings rows that need a full account are drawn disabled with that sentence
-as help text; the rows DESIGN 3.24.1 adds (CR-W14-27) are left out of a
-guest's form instead, under one explanation line (owner decision 15). When several accounts are open, the New Message "From" pop-up
-lists only full accounts. A verification request someone sends a guest
+as help text. Inside a guest's own Accounts form the rows DESIGN 3.24.1
+adds (CR-W14-27) are left out instead, under one explanation line (owner
+decision 15); the panes every account shares keep the disabled rows.
+When several accounts are open, the New Message "From" pop-up lists only
+full accounts. A verification request someone sends a guest
 notifies exactly as a member's does (PN 1.3.7): the same title, body and
 Verify action, with nothing marking the account as a guest.
 
@@ -3997,9 +3999,9 @@ tests and typed-error tests (weaker oracle, 4.2).
 | File | Ops | Effect (rate class) | Used by (owner) |
 |------|-----|---------------------|-----------------|
 | `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC); ES settings for ignored users, recent emoji, image packs, invite permissions |
-| `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Accounts → Account Information, Deactivate Account… (DESIGN 3.24.2; the account page on OAuth servers), journal (EI) |
+| `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Accounts → Account Information, Deactivate Account… (DESIGN 3.24.2, W14.13's consent; on OAuth servers the account page instead, and this endpoint is never sent), journal (EI) |
 | `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): whois, lock and suspension state read through EI's `AccountReads`, changes through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
-| `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send) | Settings → Accounts → Email and phone (DESIGN 3.24.2), intent kind `edge.threePid` (ES); `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |
+| `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send) | Settings → Accounts → Email and phone (DESIGN 3.24.2; `bind3PID` and `unbind3pidFromAccount` for Let people find me, after the identity server's own validation session), intent kind `edge.threePid` (ES); `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |
 | `appservice_ping.yaml` | 1 | nonIdempotent (send) | Appservice-token operation; implemented, not used by a user client |
 | `appservice_room_directory.yaml` | 1 | idempotentWrite (send) | Appservice-token operation; implemented, not used; tuwunel ✗ |
 | `authed-content-repo.yaml` | 5 | read (mediaDownload; `getConfigAuthed` fetch) | `MediaLocator` and `MediaRepository` (ES); `getConfigAuthed` in `ServerFactsJob` |
@@ -4022,20 +4024,20 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `list_joined_rooms.yaml` | 1 | read (maintenance) | Repair (DC) |
 | `list_public_rooms.yaml` | 4 | read (fetch), idempotentWrite (send) | Directory browser with per-server negative cache (ES); visibility in room settings (DC intent, ES UI) |
 | `login.yaml` | 2 | `getLoginFlows` read, `login` nonIdempotent (authentication) | Sign-in flows (ES design, EI executor) |
-| `login_token.yaml` | 1 | nonIdempotent + UIA (send) | "Sign in another device" sheet showing the token (ES). Not built yet: `SignInFlows.generateLoginToken` is built and integration-tested against tuwunel (UIA with the password, the token signs one device in once), but no sheet calls it; the sheet, gated by `m.get_login_token`, is Settings → Accounts → Devices → Sign In Another Device… (DESIGN 3.24.3, W14.9) |
+| `login_token.yaml` | 1 | nonIdempotent + UIA (send) | "Sign in another device" sheet showing the token (ES). Not built yet: `SignInFlows.generateLoginToken` is built and integration-tested against tuwunel (UIA with the password, the token signs one device in once), but no sheet calls it; the sheet, gated by `m.get_login_token`, comes with the interface phase |
 | `logout.yaml` | 2 | idempotentWrite (authentication) | Logout journal (EI) |
 | `message_pagination.yaml` | 1 | read (pagination) | Pagination and back-fill (DC) |
 | `mutual_rooms.yaml` | 1 | read (fetch) | User profile "rooms in common" (ES) |
 | `notifications.yaml` | 1 | read (fetch) | Not used for UI (local ledger is authoritative, Law 17); differential oracle in DC and PN tests for unencrypted rooms |
 | `oauth_server_metadata.yaml` | 1 | read (authentication) | Discovery and `ServerFactsJob` (ES) |
 | `old_sync.yaml` | 3 | read, deprecated (fetch) | Implemented, never sent; tuwunel ✗ `initialSync`, `getOneEvent` |
-| `openid.yaml` | 1 | nonIdempotent (send) | Implemented and integration-tested; no v1.19 feature of Fabric needs it (no widgets) |
+| `openid.yaml` | 1 | nonIdempotent (send) | Implemented and integration-tested; its token registers the account with the identity server (`/account/register`) before a lookup, validation or bind: Settings → Accounts → Identity server and Let people find me (DESIGN 3.24.2, 3.24.4) and W14.10's email and phone invitations; no widgets |
 | `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA; token requests nonIdempotent (authentication) | Settings → Accounts → Change Password… (DESIGN 3.24.2) and sign-in "Forgot password" (ES UI); tuwunel ✗ MSISDN |
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
 | `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); tuwunel ✗ |
 | `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report (DC 6.3, 6.4, 12.1, CR-W6-10); `getPresence` is used only by the integration test that reads a choice back. Not built yet: no Settings control submits `sync.setPresence` and no view reads `EphemeralState`; the control and the indicators come with the interface phase |
 | `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
-| `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Push services lists existing pushers and removes one (DESIGN 3.24.5); Fabric registers none (the agent is the delivery path) |
+| `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5); Fabric registers none (the agent is the delivery path) |
 | `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |
 | `read_markers.yaml` | 1 | idempotentWrite (send) | Receipt intents (DC) from PN's `ReceiptGate` over ES's `AttentionFacts` |
 | `receipts.yaml` | 1 | idempotentWrite (send) | Same |
