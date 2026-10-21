@@ -1059,11 +1059,6 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
   This keeps Messages' single checkbox instead of a three-level popup. An
   "All Messages" override for big rooms sits under Hide Alerts as "Notify for
   every message" and appears only in rooms whose default is mentions-only.
-- Added by CR-W14-19 (DESIGN 3.13, W14.8): a group or space with image packs
-  gains a "Stickers and Emoji" disclosure row whose list has a switch per
-  pack to use it in all conversations (`m.image_pack.rooms`), for every
-  member with a full account; a space's Info gains "Add Conversations…" for
-  people who may send `m.space.child`; the member menu gains a Role submenu.
 
 **Matrix tuning.** Topic, address, encryption, threads and pinned events are
 Matrix rows added between Messages' own rows, in an order that keeps
@@ -1229,12 +1224,13 @@ sender (recall).
   presentation over `RoomPreviewModel`, opened from the directory's View,
   room and alias links and "Have an address?". A world-readable room's peek
   keeps following the room through `GET /events` while the preview is open,
-  with no unread marks, and stops when it closes. The bar follows the join
-  rule: Join; Ask to Join with Cancel Request; for `knock_restricted`, Join
-  beside Ask to Join with "Members of Design Team can join directly.";
-  captions for invitation-only, restricted, refused and banned. Ask to Join
-  appears only in rooms whose version defines the rule (knock 7,
-  knock_restricted 10).
+  with no unread marks, and stops when it closes. The bar is [C14]'s, with
+  its join conditions (W14.7): what it offers follows the join rule, the
+  allowed rooms, the room's version against the server's `m.room_versions`,
+  the spec version that added the rule (knock v1.1, restricted v1.2,
+  knock_restricted v1.3) and the account's access; the intro and the
+  summary request are [C23]'s (W14.5), and a guest's preview reads no
+  summary.
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with
@@ -1283,14 +1279,15 @@ To field.
   Rows are grouped by subspace, with "Join" per row and "Join All" in the
   footer. The Join All report becomes per-row states: Joined ✓, Queued (clock
   glyph, "Will join shortly"), Failed (red with reason).
-- Added by CR-W14-19 (DESIGN 3.16, W14.10): rows choose Join, Ask to Join
-  (a popover with an optional message, then "Request sent"), "Invitation
-  Only" or "Only members of Design Team can join." from the room's
-  `join_rule`, with the same answers as the preview's bar: the room version
-  and allowed rooms come from the room summary (v1.15) for the few knock and
-  restricted rows of the directory, and from the hierarchy chunk in the
-  space browser; when they are unknown the row takes the rule at its word
-  and shows a refusal in place of the button. When the account's server has bridges
+- Added by CR-W14-19 (DESIGN 3.16, W14.10): each row shows what the
+  preview's [C14] bar would for the same room: Join, Ask to Join (a popover
+  with an optional message, then "Request sent"), Ask Again, or [C14]'s
+  caption in its words under the topic. The room version and allowed rooms
+  come from the room summary for the few knock and restricted rows of the
+  directory (full accounts, [C23]'s gate), with the button disabled while
+  it is read, and from the hierarchy chunk in the space browser (v1.15); a
+  version the server doesn't offer gives "example.org can't join this
+  conversation"; unknown facts follow [C14]. When the account's server has bridges
   (`/thirdparty/protocols`), the server pop-up gains a Networks section
   (Matrix, each protocol instance, All Networks) that scopes the list
   (`third_party_instance_id`), and "Find a Channel…" searches a network's
@@ -1343,14 +1340,19 @@ New Message (⌘N): the transcript pane becomes
   with reason).
 - Added by CR-W14-19 (DESIGN 3.17, W14.10): "Who can join" is a pop-up of
   the five join rules as parallel noun phrases (Only Invited People, People
-  in Design Team, People Who Ask, People in Design Team or Who Ask, Anyone),
-  limited to those of the room version Fabric will create (`m.room_versions`
-  default, by the spec's feature matrix; a custom version unlocks none),
-  with space tokens for the space-naming rules; a room created inside a
-  space scope is added to it; co-creators (owner decision 3) for version 12,
+  in Design Team, People Who Ask to Join, People in Design Team or Who Ask
+  to Join, Anyone), limited to those of the room version Fabric will create
+  (`m.room_versions` default, by the spec's feature matrix; a custom version
+  unlocks none) and to the spec versions that added them, with space tokens
+  for the space-naming rules (only with a joined space) and, for the rules
+  that ask, the footer "Requests to join appear in the member list. People
+  who can invite choose who joins." (W14.8's Asked to Join group); a room
+  created inside a space scope is added to it where the account may send
+  `m.space.child`; co-creators (owner decision 16, answer 3) for version 12,
   as a checkable "Co-creator" item in each person token's menu; email and
   phone tokens through the identity server the account chose (owner
-  decision 8: Use, Choose Another…, Don't Use, then its terms), resolving to
+  decision 16, answer 8: Use, Choose Another…, Don't Use, then its terms
+  with Agree), resolving to
   the bound person, or for an unbound email address an invitation by email
   (an unbound phone number reads "No one on Matrix uses this number.", since
   invitations go by email only); "Find on Another Network…" in the people picker; a
@@ -1383,22 +1385,27 @@ that, System Settings' grouped forms.
   the sheet.
 - Added by CR-W14-19 (DESIGN 3.18, W14.10), each row offered only where the
   room and the user's power allow it (owner decision 15): General's "Address:"
-  pop-up, whose "Edit Addresses…" item opens a sheet with Alternative
-  Addresses and, closed by default, All Addresses on example.org; Access's join
-  rule pop-up by room version, keeping `restricted`, `knock_restricted` and
-  the `allow` list, and the directory switch; History's footer that says
-  encrypted messages sent with a shared setting can be shared with people
-  invited later; Permissions'
+  pop-up of the main and alternative addresses only, whose "Edit
+  Addresses…" item opens a sheet with Alternative Addresses and, closed by
+  default, All Addresses on example.org; Access's join rule pop-up by room
+  version and advertised version, keeping `restricted`, `knock_restricted`
+  and the `allow` list, with the upgrade footer only where Upgrade Room… is
+  offered and would add the rules, and the directory switch; History's
+  footer that says encrypted messages sent with a shared setting may be
+  shared with people invited later; Permissions'
   per-action pop-ups and Roles list, capped at the user's own level, with
   version 12 creators fixed; Moderation's Banned People with Unban, Blocked
-  Servers (editable for admins, with Allowed Servers and the IP switch) and
-  Policy Server (owner decision 2, settable from v1.18, always shown when
-  set); a new Stickers and Emoji section between Moderation and Advanced
-  with a pack editor and, in encrypted rooms, the note that pack images
-  aren't encrypted (using a pack everywhere is a Details row, §13);
-  Advanced's version row with the unstable advice and an
-  Upgrade Room… sheet with co-creators. Change Name and Photo sets and
-  removes `m.room.avatar`.
+  Servers (editable for admins, with Allowed Servers and the IP switch; a
+  first ACL allows `*`, and an ACL without `allow` reads as allowing no
+  server) and Policy Server (owner decision 16, answer 2, settable from
+  v1.18, always shown when set, "Not in use" when no user of its server has
+  joined); a new Stickers and Emoji section between Moderation and Advanced
+  with a pack editor whose shortcode problems are secondary help text, and,
+  in encrypted rooms, the note that pack images aren't encrypted (using a
+  pack everywhere is the sticker picker's pack tab menu, §11, W14.7);
+  Advanced's version row with the unstable advice and an Upgrade Room…
+  sheet listing every other offered version, with co-creators. Change Name
+  and Photo sets `m.room.avatar` and removes it with Remove Photo.
 
 ## 19. Multiple accounts
 
