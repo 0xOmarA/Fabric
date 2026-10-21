@@ -1883,8 +1883,11 @@ Tier 3: card at the top of the transcript (the account cannot work without you)
 | `storage(.full)` | 3 | "Your disk is full. New messages can't be saved." Show Storage… |
 | `storage(.corrupt / .readOnly)`, `keyMissing`, `retired`, `deviceRevoked` | 3 | Review… opens the existing sheets |
 | `session(.softLoggedOut)` | 3 | Sign In Again |
-| `session(.restricted)` | 3 | no button ("Ask your server's administrator") |
 | own `identityChanged` | 3 | Open Security… |
+| `serverNotice(active)` (a pinned `m.server_notice` in the room tagged `m.server_notice`; CR-W14-25) | 3, or a tier-2 line "Message from example.org" while a higher-ranked card is up (DESIGN 3.20's ranking: health cards, suspended, resource limit, notice) | "Message from example.org" and the notice, Contact Administrator… (only a `mailto:` or `https:` `admin_contact`), Show Notice (no key equivalent); `usage_limit_reached` with the triangle and not dismissible, any other type with `info.circle.fill` and dismissible until another notice; cleared when unpinned; never in Details > Pinned Messages (section 13, W14.8's CR-W14-21) |
+| `delivery(.resourceLimited(adminContact:, message:))` (`M_RESOURCE_LIMIT_EXCEEDED`; CR-W14-25) | 3; dismissible unless the sync engine's retry waits on the limit; a pinned `usage_limit_reached` notice's card stands for both | "example.org has reached a usage limit", "example.org may refuse messages and other changes from @you:example.org until an administrator raises the limit.", the server's message, Contact Administrator… by the same rule; cleared when a later state-changing request succeeds |
+| `session(.restricted(.locked))` (`401 M_USER_LOCKED`; CR-W14-25) | no card: the window's locked state (DESIGN 3.3), the sidebar and pane states of section 31 | "Your Account Is Locked"; Contact Server Support… only when the support document lists a contact or a support page; filters and Find disabled; shown from the first frame after a relaunch while the stored lock holds; cleared when a rate-limited `/sync` succeeds |
+| `session(.restricted(.suspended))` (`403 M_USER_SUSPENDED`; CR-W14-25) | 3, dismissible; no control is disabled, each refusal shows where its action does (a send waits, section 12) | "Your account is suspended", Contact Server Support… by the same rule; cleared when a later request of a refused kind succeeds |
 | another person's identity change | inline card (section 14.2) | |
 
 - At most one tier-3 card per account, as ES requires one banner. Tier 1 and 2
@@ -2386,7 +2389,7 @@ Recommended menu bar, Messages order with Matrix additions:
 | View | Show Sidebar, Show Details (⌥⌘I), All Conversations (⌃⌘1), Unread (⌃⌘2), People (⌃⌘3), Unknown Senders (⌃⌘4), spaces (⌃⌘5…), Show Joins and Leaves, Bigger (⌘+), Smaller (⌘−), Actual Size, Enter Full Screen (⌃⌘F) |
 | Conversation | Reply (⌘R), Reply in Thread (⇧⌘R), Add Reaction (⌘T), Edit Last Message (⌘E), Mark as Read/Unread (⇧⌘U), Hide Alerts (⌥⌘M), Pin, Start Video Call, Start Voice Call, Previous/Next Conversation (⌃⇧Tab, ⌃Tab), Previous/Next Unread (⌥⇧↑, ⌥⇧↓), Jump to Latest (⌘↓), Jump to First Unread, Verify [Person]…, Leave Conversation… |
 | Window | Minimize (⌘M), Zoom, Messages window equivalent "Fabric" (⌘0), Call Window, Bring All to Front |
-| Help | Fabric Help, Export Logs…, Report a Problem… |
+| Help | Fabric Help, Export Logs…, Report a Problem…, Contact Server Support… (hidden when the window's account's support document lists no contact or support page; CR-W14-25) |
 
 Conflicts with ES, for the implementation plan:
 
@@ -2461,6 +2464,20 @@ what they do, and "Don't ask again" as a suppression checkbox.
 - Destructive consents (reset identity, remove account data): an alert that
   names the consequence, with the button in destructive style and the
   confirmation constructed only by that button (ES DestructiveConsent).
+- Sign Out of All Devices and Deactivate Account (CR-W14-25 with
+  CR-W14-27): the buttons, their places and when each is drawn are section
+  24's alone (DESIGN 3.24.1 to 3.24.3); their consents are alerts with
+  Cancel as the default button, "Sign Out of All Devices?" with the keys at
+  risk and "Deactivate @you:example.org?" with "Also erase my messages" only
+  on servers that advertise v1.10, never built while the server answers
+  `/auth_metadata`; while the request runs Cancel stays until the request
+  may leave and removes the queued request; every outcome has its sentence
+  and none offers Try Again (DESIGN 3.30).
+- Contact Server Support (CR-W14-25): a grouped-form sheet, each contact laid
+  out like a card in Contacts, for the account of whoever opens it (the main
+  window's, or the Settings account from an Account Suspended or Account
+  Locked alert), listing the support document's contacts by role and its
+  support page, with Done (DESIGN 3.30).
 
 ## 31. Empty, loading and error states
 
@@ -2471,6 +2488,7 @@ what they do, and "Don't ask again" as a suppression checkbox.
 | Empty filter (Unread, Unknown Senders, a space) | sidebar | "No Unread Conversations" etc., centred secondary text |
 | Loading rooms (first sync) | sidebar | skeleton rows (grey avatar circle, two bars) for the first screen, plus the footer line; replaces "Loading rooms…" |
 | Loading a cold room | transcript | nothing for the first 150 ms, then skeleton bubbles; never a spinner in the middle |
+| Account locked (`401 M_USER_LOCKED`; CR-W14-25) | sidebar and transcript, switched by the window (DESIGN 3.3) | sidebar: `lock.fill`, "Account Locked", no rows; transcript: "Your Account Is Locked" with the sentence of DESIGN 3.20 and Contact Server Support… when the support document lists a contact or a support page; the normal interface returns when a rate-limited `/sync` succeeds |
 | Store cannot be opened (C81) | whole window | `ContentUnavailableView` with `externaldrive.badge.exclamationmark`, the sentence from BannerCopy, and its action buttons; never an empty UI |
 | No search results | sidebar | "No Results for "ali"" with "Encrypted conversations are searched on this Mac only" under it |
 | Offline, cached content | everywhere | normal UI plus the footer line; gap rows say "Offline" |
