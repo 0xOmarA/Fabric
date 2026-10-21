@@ -276,7 +276,7 @@ menu test of W14.3 and rubric item G17 use this table.
 | Display density | ES 1.8.4 | [C4] |
 | Transcript text size | ES 1.8 (Bigger, Smaller, Actual Size) | [S24], [S29] |
 | Message times | ES 1.8.9 | [D19] |
-| Authenticity in notifications (bridged messages noted, messages from unverified devices without text) | `end_to_end_encryption.md` lines 68 to 71 and 81 to 91, EI 1.23, PN 1.7.10, owner decision 16 answer 5, CR-W14-16 | [S27] |
+| Authenticity in notifications (bridged messages warned as from an unconfirmed sender, messages from unverified devices without content) | `end_to_end_encryption.md` lines 68 to 71 and 81 to 91, EI 1.23, PN 1.7.10, owner decision 16 answer 5, CR-W14-16 | [S27] |
 | Dock menu "Show All Mentions" opening the Mentions list | the stored, bounded history of highlight and notify decisions that W7.2's repair adds (CR-W14-16), owner decision 16 answer 17 | [S28] |
 
 ### 1.6 What revision 2 changed
@@ -2791,9 +2791,9 @@ which says the client "MUST annotate the message with a warning"), or the
 sending device is not cross-signed by its owner (EI `notCrossSigned`, spec
 lines 68 to 71, collapsed by owner decision 16, answer 5). PN's builder puts
 it in the typed text (W7.2's repair, CR-W14-16); W14.14's presenter lays it
-out as below. Alice is the claimed sender, "Telegram Bridge" the label of the
-session owner, both resolved and wrapped like any sender label (PN 1.7.10),
-with the full user ID while a name is pending.
+out as below. Alice is the claimed sender and "Telegram Bridge" the session
+owner's name in the warning line (below); both are wrapped in FSI/PDI like any
+sender label (PN 1.7.10).
 
 Only the body changes. Title and subtitle stay those of the bullets above in
 every row but `hidden` (the room, or Alice in two-member rooms; Alice in groups; the
@@ -2801,31 +2801,54 @@ account when there are several), and other messages keep PN 1.7.10's table.
 
 | Authenticity | Privacy | Body |
 |--------------|---------|------|
-| `otherUsersDevice` | `full` | line 1: "Sent through Telegram Bridge's device"; line 2: the preview |
-| `otherUsersDevice` | `senderOnly` | "Sent through Telegram Bridge's device" alone, in place of "New message" |
-| `notCrossSigned` | `full` and `senderOnly` | "Alice sent a message from an unverified device", and no preview text in the body, the intent's `content` or the presented row |
+| `otherUsersDevice` | `full` | line 1: "Unconfirmed sender, via Telegram Bridge"; line 2: the preview |
+| `otherUsersDevice` | `senderOnly` | "Unconfirmed sender, via Telegram Bridge" alone, in place of "New message" |
+| `notCrossSigned` | `full` and `senderOnly` | "Alice sent a message from an unverified device", and no preview of any kind (text, emote, file name, poll question, media kind) in the body, the intent's `content` or the presented row |
 | either | `hidden` | "New activity", title "Fabric", no subtitle, as for any message |
 
-- The bridge note is one short line of its own in the body, never folded
-  into the title or subtitle and never replacing the sender's name, so it
-  reads the way Messages keeps its system notes ("Sent as Text Message"):
-  plain body text, no symbol, no colour. It keeps the banner's second line
-  for the preview: the session owner's label is cut to at most 24 grapheme
-  clusters, the last one "…" when cut, in this line only, so the line holds
-  at most 46 characters in the base language. The explanation of why Fabric can't
-  confirm the sender belongs to the bubble's glyph and its popover (3.8.3,
-  W14.5), not to the notification.
-- String keys of their own: `notificationSentThroughDevice` (the session
-  owner's label) and `notificationFromUnverifiedDevice` (the claimed
-  sender's label). Neither is shared with the bubble or its popover, whose
-  text W14.5 defines in 3.8.3 and surface-map 14.1.
+- The bridge line is the warning the spec asks for: it says first that the
+  sender is not confirmed, then whose session carried the message. It is one
+  line of its own in the body, never folded into the title or subtitle and
+  never replacing the sender's name: plain body text, no symbol, no colour
+  (system notification text has none). It leads the body because the reader must
+  meet the caution before the text written under Alice's name, as Mail puts
+  its cautions ("Mail thinks this message is Junk Mail.") above the message, not
+  after it; Messages' system notes ("Sent as Text Message") follow the
+  content only because they are not cautions. Placed first, it is also what
+  a Notification Center stack and VoiceOver show and read first.
+- One line: the line holds at most 46 visible characters in the base
+  language, counted as grapheme clusters without the FSI and PDI marks
+  around the name (each mark is a cluster of its own, so the posted string
+  is up to 48). The fixed text takes 24, so the session owner's name in the
+  line is at most 22, chosen so that it never hides who the owner is:
+  - DC's label for the session owner when it is a display name of at most
+    22 visible characters that is not ambiguous in the room (DC's
+    "name (user ID)" form) and neither equals nor contains Alice's display
+    name, compared case-insensitively;
+  - otherwise the session owner's user ID: a display name is never cut, so
+    a bot named "Alice" or "Alice " followed by padding shows as
+    "@telegrambot:t2bot.io", never as "Alice…". The user ID is also what
+    shows while a name is pending (PN 1.7.10).
+  - A user ID longer than 22 visible characters keeps its server name
+    whole and loses the end of its localpart, marked "…"
+    ("@whatsappbridgebot:example.org" shows as "@whatsapp…:example.org");
+    the localpart keeps at least its first character. When the server name
+    leaves no room for that, the user ID is shown whole and the line wraps:
+    the server name is what tells the bot from Alice, so it is never cut.
+  Why Fabric can't confirm the sender, and what to do, stays with the
+  bubble's glyph and its popover (3.8.3, W14.5).
+- String keys of their own: `notificationUnconfirmedSenderVia` (the session
+  owner's name in the line) and `notificationFromUnverifiedDevice` (the
+  claimed sender's label). Neither is shared with the bubble or its popover,
+  whose text W14.5 defines in 3.8.3 and surface-map 14.1.
 - On the Q2 branch the intent's sender `INPerson` stays the claimed sender
   with the claimed sender's avatar; the session owner never becomes the
-  person or the avatar. The body is the table's body, so the note and the
-  withheld text survive `updating(from:)`.
+  person or the avatar. The body is the table's body, so the warning and the
+  withheld content survive `updating(from:)`.
 - Other authenticity values (`unauthenticatedSource`, `deletedDevice`,
   `identitylessDevice`, `senderIdentityChanged`, `crossSignedUnverifiedUser`,
-  `sharedByInviter`, `verified`) change nothing here; the transcript's glyph
+  `sharedByInviter`, `verified`) change nothing here: the body is PN
+  1.7.10's, with no warning line and no sentence, and the transcript's glyph
   carries them (3.8.3). `identitylessDevice` (a user who publishes no
   cross-signing identity) deliberately follows EI 1.23's split, which keeps
   it apart from `notCrossSigned`, so the notification shows the preview as
@@ -2833,19 +2856,19 @@ account when there are several), and other messages keep PN 1.7.10's table.
   notification takes the `notCrossSigned` row with the bubble.
 - A placeholder that late decryption turns into a message (PN 1.7.6) takes
   its row of the table in the same silent update: a bridged message gains
-  the note, and an unverified device's message gets the sentence and never
-  its text.
+  the warning line, and an unverified device's message gets the sentence and
+  never its content.
 - A notification keeps the row it was built with at commit time. A later
   change in the message's authenticity (the device cross-signed afterwards,
   the session creator's keys arriving after the first `/keys/query`) shows
   in the transcript (3.8.3), not in a posted notification: it is not one of
-  PN 1.7.8's update causes, and text withheld at commit time is never added
-  later.
+  PN 1.7.8's update causes, and content withheld at commit time is never
+  added later.
 - A reply in a thread from a bridged or unverified device takes the same
-  row. Only thread grouping and the Reply and Mark as Read actions stay as
-  they are; Reply answers the room as usual.
+  row. Thread grouping and the Reply and Mark as Read actions are unchanged;
+  Reply answers in the thread (PN 1.8.7).
 - VoiceOver reads the notification's title, subtitle and body in order, so
-  the note is heard before the preview.
+  the warning line is heard before the preview.
 - Gating fact: none. These lines annotate received content, which owner
   decision 15 (3.0) shows whatever the server, room version or account
   access; they follow only the event's authenticity, which EI computes per
@@ -2854,39 +2877,63 @@ account when there are several), and other messages keep PN 1.7.10's table.
 
 Checks: content and action table tests with the recording presenter; PN
 suites unchanged; the authenticity rows of the content table on both Q2
-branches; both authenticity cases through the production composition.
+branches, for text, emote, file, poll and media messages; the seven other
+authenticity values keep PN 1.7.10's body; both authenticity cases through
+the production composition.
 
 ### 3.28 Dock
 
 - Badge: PN's `DockBadge.value` through `NSDockTile.badgeLabel`, unchanged.
 - Dock menu (`applicationDockMenu(_:)`): a "Mentions" section header, up to
-  five conversations with mentions, "Show All Mentions", separator, New
-  Message.
+  five conversations with mentions from every signed-in account, "Show All
+  Mentions", separator, New Message.
 - "Show All Mentions" opens the Mentions list (owner decision 16, answer 17,
-  which routes the list from the Dock menu's Mentions header). The header
-  stays a `sectionHeader`, which macOS menus never let the user choose, so
-  the route is an item of the section, as Safari's History menu offers
-  "Show All History" beside its recent pages. Choosing it activates Fabric, brings
-  the main window forward and shows the list W14.4 reaches from the Filter
-  menu's Mentions entry: every account, encrypted rooms included, newest
-  first, built from the stored, bounded history of highlight and notify
-  decisions that W7.2's repair adds (CR-W14-16). Choosing a conversation
-  opens it, as before.
+  which names the Dock menu's Mentions header as the route). The header
+  stays a `sectionHeader`, which a menu never lets the user choose, so the
+  route is the section's last item, right after the conversations whose
+  list it continues. Choosing a conversation opens it, as before.
+- What it opens: Fabric activates and brings the main window forward on the
+  account that window shows (a window shows one account at a time, 3.19;
+  with the window closed, the account it showed last). It sets the window's
+  scope to Messages, leaving any space scope, and chooses Filter By >
+  Mentions, which turns Unread, People and Tags off (W14.4, [S5]). The list
+  is then that account's mentions in all its conversations, encrypted rooms
+  included, newest first, built from the stored, bounded history of
+  highlight and notify decisions that W7.2's repair adds (CR-W14-16); "All"
+  in the title means all conversations. Answer 17's "every account" is read
+  as W14.4 reads it: every account, guest or member, has its own list.
+  Another account's list is one Filter menu account switch away, and the
+  Dock's conversation items above already span every account.
 - With no mentions the header is followed by "Show All Mentions" alone, which
-  opens the list's empty state that W14.4 gives it [S31]. Offline it stays
-  enabled: the list reads stored records.
-- Temporary state: while no account's store can be read (the window's
-  "Store cannot open" state [S31], or the keychain unavailable, C56) the
-  section lists no conversations and "Show All Mentions" is disabled; it is
-  enabled again once a store opens.
+  opens the list's empty state that W14.4 gives it ("No Mentions",
+  [C21]). Offline it stays enabled: the list reads stored records.
+- Temporary state: while the store of the window's account cannot be read
+  (the window's "Store cannot open" state [S31], or the keychain
+  unavailable, C56) "Show All Mentions" is disabled, and the section lists no
+  conversations of an account whose store is closed; the item is enabled
+  again once that store opens.
 - With no account signed in (the window shows sign-in [S22]) the section is
   absent: there are no records to list.
 - Accessibility: standard menu items; VoiceOver reads the "Mentions" header,
   each conversation's name and "Show All Mentions"; the arrows and Return
-  work as in any menu.
+  work as in any menu. The window then announces "Mentions", as W14.4's
+  scope change does.
 - Gating fact: none. The list comes from Fabric's own notification records,
   which every account keeps, guest or member, whatever the server advertises;
   the spec's `GET /notifications` is not used.
+- Merge note (W14.4, CR-W14-18 on `design-add-W14-4`; owner decision 16 in
+  3.0 on `design-add-decisions`): the route is this item, not the header.
+  At merge, W14.4's [S5] sentence "The Dock menu's Mentions header [S28]
+  (W14.14) opens the main window with Mentions chosen." becomes "The Dock
+  menu's "Show All Mentions" item [S28] (W14.14) opens the main window on
+  the Messages scope with Mentions chosen."; the clause "the Dock menu's
+  Mentions header opens the list" in W14.4's
+  `mentionsListShowsRecordedMentionsNewestFirst` (PLAN and 4.3) becomes "the
+  Dock menu's Show All Mentions item opens the list on the Messages scope";
+  and 3.0's decision summary row 17, "reached from the Filter menu and the
+  Dock menu's Mentions header", becomes "reached from the Filter menu and
+  the Dock menu's Show All Mentions item". owner-decisions.md keeps the
+  answer as recorded.
 
 ### 3.29 Menus and keyboard
 
@@ -3050,7 +3097,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.11 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets, [S22], [S23] |
 | W14.12 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, Quick Look for single items, stacks and the gallery tabs | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3 | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `callsOnlyInTwoMemberConversations`; `quickLookOrderFollowsStackAndTab`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; renders of [S25] (still image in place of video) and [S26] |
 | W14.13 | Status and alerts: the three health tiers, footer lines, tier-3 cards, migration line, quit sheet, export logs, destructive consents, store-unavailable state | `Sources/FabricUI/Forms/Banners/`, `Sources/FabricUI/Forms/Support/`, `Sources/FabricPresentation/Settings/HealthBanner.swift`, `Sources/FabricAppRole/Window/MigrationProgress.swift`, `Sources/FabricAppRole/Window/ExportLogsSheet.swift` | W14.3 | sonnet | `everyBannerFactMapsToItsTier` (MAP §20 table); `atMostOneTierThreeCardPerAccount`; `footerShowsTwoLinesThenMore`; the W11.4 banner tests per `DeliveryProblem`, updated to tiers; kept unchanged: `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` (R1-IC-15); `alertButtonsFollowTheHIGOrder` for the quit sheet and consents; renders of [S20], [S30], [S31] store state |
-| W14.14 | Notifications and Dock: communication notifications behind the Q2 check, actions per the HIG, Dock badge and menu | `Sources/FabricPlatform/Notifications/`, `Sources/FabricAppRole/Dock/` (new), `Sources/FabricAppRole/AppDelegate.swift` | W14.1, W14.4 (the Mentions list and its empty state); the W7.2 repairs it draws on (CR-W14-16): the `otherUsersDevice` note and the `notCrossSigned` text in `NotificationText.message`, and the stored, bounded history of highlight and notify decisions (owner decision 16, answer 17) | opus | `communicationNotificationsWorkInTheSignedBundle` (opt-in `platform` suite; its result is recorded as a fact and picks the branch); `communicationIntentCarriesSenderAvatarAndConversation` (recording presenter); `notificationActionsFollowTheHIGTable`; `dockMenuListsMentionsThenNewMessage`; `bridgedMessageNotificationShowsTheWarning` (recording presenter: the [S27] content table's `otherUsersDevice` rows at `full`, `senderOnly` and `hidden` on both Q2 branches, with one account and with several; fails when the note is missing, joined to the title or subtitle, or below the preview, when it exceeds 46 characters in the base language for a session owner whose label is 60 characters long, when the account subtitle is dropped, or when the intent's `INPerson` is the session owner); `unverifiedDeviceNotificationWithholdsTheText` (recording presenter: the `notCrossSigned` rows: the sentence, and no preview text in the body, the intent's `content` or the presented row); `lateDecryptedMessageTakesItsAuthenticityRow` (placeholders decrypted later as `otherUsersDevice` and as `notCrossSigned` are each updated silently: the first with the note above the preview, the second with the sentence and no text in the body, the intent's `content` or the presented row); `notificationKeepsItsAuthenticityRowWhenTrustChanges` (a posted `notCrossSigned` notification whose device its owner cross-signs afterwards gets no update and never gains the text; a posted `otherUsersDevice` one keeps its note); `authenticityLinesShowOnEveryServer` (production composition over tuwunel with nio peers: a cross-signed bot device creates the session another user sends with, and a user whose published identity has not signed their second nio device sends from that device; with the default proxy profile, with `FABRIC_PROXY_PROFILE=spec-minimum` and with `/versions` advertising only v1.2 (the oldest a guest account signs in on), for a member and a guest account, the bridged message is posted with "Sent through" and the bot's label above its text, the other with "Alice sent a message from an unverified device" and no message text in the posted body, the intent's `content` or the `notify_presented` payload; an ordinary message in the same room has no line); `dockShowAllMentionsOpensTheMentionsList` (production composition: the "Mentions" section header, up to five conversations, then an enabled "Show All Mentions"; choosing it brings the main window forward on W14.4's Mentions list with every account's mentions newest first; it is present and enabled with no mentions, offline, for a guest account and with `FABRIC_PROXY_PROFILE=spec-minimum`; it is disabled while no store can be read and enabled once one opens; the section is absent with no account signed in); the PN suites that use the presenter pass unchanged |
+| W14.14 | Notifications and Dock: communication notifications behind the Q2 check, actions per the HIG, Dock badge and menu | `Sources/FabricPlatform/Notifications/`, `Sources/FabricAppRole/Dock/` (new), `Sources/FabricAppRole/AppDelegate.swift` | W14.1, W14.4 (the Mentions list, its empty state and its Messages scope); two audit repairs of FabricNotify that must be scheduled rows before this one (CR-W14-16; the finished W7.2 does not satisfy them): audit item A54 (the `otherUsersDevice` warning in `NotificationText.message`), extended with owner decision 16 answer 5's `notCrossSigned` sentence and withheld preview, and a new audit item for the stored, bounded history of highlight and notify decisions (owner decision 16, answer 17) | opus | `communicationNotificationsWorkInTheSignedBundle` (opt-in `platform` suite; its result is recorded as a fact and picks the branch); `communicationIntentCarriesSenderAvatarAndConversation` (recording presenter); `notificationActionsFollowTheHIGTable`; `dockMenuListsMentionsThenNewMessage`; `bridgedMessageNotificationShowsTheWarning` (recording presenter: the [S27] content table's `otherUsersDevice` rows at `full`, `senderOnly` and `hidden` on both Q2 branches, with one account and with several; the body's first line is "Unconfirmed sender, via" and the session owner's name; fails when the line is missing, joined to the title or subtitle, or below the preview, when it exceeds 46 visible characters in the base language (grapheme clusters counted without the FSI and PDI marks), when the account subtitle is dropped, or when the intent's `INPerson` is the session owner; session owners: "Telegram Bridge" shows by name; a bot whose display name equals Alice's, one whose name is Alice's followed by padding, one whose name is 60 characters long and one whose name is ambiguous in the room each show the bot's user ID and never "Alice"; a 30-character user ID keeps its server name whole with "…" in the localpart; a pending name shows the user ID); `unverifiedDeviceNotificationWithholdsTheText` (recording presenter: the `notCrossSigned` rows at `full` and `senderOnly` on both Q2 branches, for a text, an emote, a file, a poll and an image message: the sentence, and no preview of any kind (text, emote, file name, poll question, media kind) in the body, the intent's `content` or the presented row); `otherAuthenticityValuesKeepThePreview` (recording presenter: messages marked `unauthenticatedSource`, `deletedDevice`, `identitylessDevice`, `senderIdentityChanged`, `crossSignedUnverifiedUser`, `sharedByInviter` and `verified`, each as a text, a file and a poll message at `full` and `senderOnly` on both Q2 branches, keep PN 1.7.10's body exactly, with no warning line and no sentence; fails when any of them, `identitylessDevice` included, withholds the preview or gains either line); `lateDecryptedMessageTakesItsAuthenticityRow` (on both Q2 branches, placeholders decrypted later as `otherUsersDevice` and as `notCrossSigned` are each updated silently: the first with the warning line above the preview, the second, as a text, a file and a poll message, with the sentence and no preview of any kind in the body, the intent's `content` or the presented row); `notificationKeepsItsAuthenticityRowWhenTrustChanges` (a posted `notCrossSigned` notification whose device its owner cross-signs afterwards gets no update and never gains its content; a posted `otherUsersDevice` one keeps its warning line); `authenticityLinesShowOnEveryServer` (production composition over tuwunel with nio peers: a cross-signed bot device creates the session another user sends with, and a user whose published identity has not signed their second nio device sends from that device; with the default proxy profile, with `FABRIC_PROXY_PROFILE=spec-minimum` and with `/versions` advertising only v1.2 (the oldest a guest account signs in on), for a member and a guest account, the bridged message is posted with "Unconfirmed sender, via" and the bot's name above its text, the other with "Alice sent a message from an unverified device" and no message text in the posted body, the intent's `content` or the `notify_presented` payload; an ordinary message in the same room has no line); `dockShowAllMentionsOpensTheMentionsList` (production composition: the "Mentions" section header, up to five conversations, then an enabled "Show All Mentions"; with the main window scoped to a space with Unread on, choosing it brings the window forward on the Messages scope with Mentions chosen and Unread off, listing newest first the window account's mentions, one in a conversation outside that space included; with two accounts it lists only the window account's mentions, and after the Filter menu switches account, the other's; with the window closed it opens on the account last shown; it is present and enabled with no mentions (the list's empty state), offline, for a guest account and with `FABRIC_PROXY_PROFILE=spec-minimum`; it is disabled while the window account's store cannot be read and enabled once it opens; the section is absent with no account signed in); the PN suites that use the presenter pass unchanged |
 | W14.15 | Integration and final review: the full render matrix, the critic loop, cross-surface fixes, the accessibility and contrast sweep, menu reachability, owner checkpoint 2 | while it runs, any file under `Sources/FabricUI/`, `Sources/FabricAppRole/` and `docs/design/` that a finding names (it is alone in its wave), including the checkpoint 2 entry of `docs/design/approvals.md` | W14.1 to W14.14 | opus | every surface of the matrix passes the rubric with no blocker and no major; every audit of 5.5 clean on the whole matrix; `everyMenuItemIsReachableAndEnabled`; `accessibilityAuditPassesOnEverySurface`; the optional XCUI `swiftUIFormsPassAccessibilityAudit` (ES-S7) run once and its result recorded; ES-B1 to ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 and ES-B20 run once in the bench suite as a smoke check (the gate is W13.2); checkpoint 2 approval recorded in `docs/design/approvals.md` |
 
 W14.6 and W14.5 share the timeline: W14.5 owns the row and layout code and
