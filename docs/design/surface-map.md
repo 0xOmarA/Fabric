@@ -1540,6 +1540,17 @@ sender (recall).
   default button is pressed, and a sheet appears only while its room is
   still the shown destination. On event and person links the action is
   ignored.
+- Added by CR-W14-19 (DESIGN 3.15, W14.10): the preview is a content-pane
+  presentation over `RoomPreviewModel`, opened from the directory's View,
+  room and alias links and "Have an address?". A world-readable room's peek
+  keeps following the room through `GET /events` while the preview is open,
+  with no unread marks, and stops when it closes. The bar is [C14]'s, with
+  its join conditions (W14.7): what it offers follows the join rule, the
+  allowed rooms, the room's version against the server's `m.room_versions`,
+  the spec version that added the rule (knock v1.1, restricted v1.2,
+  knock_restricted v1.3) and the account's access; the intro and the
+  summary request are [C23]'s (W14.5), and a guest's preview reads no
+  summary.
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with
@@ -1628,6 +1639,21 @@ To field.
   Rows are grouped by subspace, with "Join" per row and "Join All" in the
   footer. The Join All report becomes per-row states: Joined ✓, Queued (clock
   glyph, "Will join shortly"), Failed (red with reason).
+- Added by CR-W14-19 (DESIGN 3.16, W14.10): each row shows what the
+  preview's [C14] bar would for the same room: Join, Ask to Join (a popover
+  with an optional message, then "Request sent"), Ask Again, or [C14]'s
+  caption in its words under the topic. The room version and allowed rooms
+  come from the room summary for the few knock and restricted rows of the
+  directory (full accounts, [C23]'s gate), with the button disabled while
+  it is read, and from the hierarchy chunk in the space browser (v1.15); a
+  version the server doesn't offer gives "example.org can't join this
+  conversation"; unknown facts follow [C14]. When the account's server has bridges
+  (`/thirdparty/protocols`), the server pop-up gains a Networks section
+  (Matrix, each protocol instance, All Networks) that scopes the list
+  (`third_party_instance_id`), and "Find a Channel…" searches a network's
+  locations by its `location_fields`. The space browser gains "Add
+  Conversations…" and a row menu item "Remove from Space" for people whose
+  power allows `m.space.child`.
 
 ## 17. New message, create room and invite people
 
@@ -1665,13 +1691,33 @@ New Message (⌘N): the transcript pane becomes
   Messages (recall).
 - ⇧⌘N "New Group or Room…" opens the full create sheet for named rooms, public
   rooms and spaces. It is grouped in a System Settings-style form: Name, Topic,
-  then "Who can join": Only Invited People / Anyone in [Space] / Anyone
-  (needs an address), then "End-to-end encryption" (on, locked after
+  then "Who can join": Only Invited People / People in [Space] / Anyone
+  (needs an address; the full list by room version is CR-W14-19's below), then "End-to-end encryption" (on, locked after
   creation, with the explanation), then People. "Create Space…" is the same
   sheet in space mode, from the Compose button's menu.
 - Invite: "Add Member…" in Details opens a sheet with the same token field and
   per-person result rows after sending (Invited ✓, Already a member, failed
   with reason).
+- Added by CR-W14-19 (DESIGN 3.17, W14.10): "Who can join" is a pop-up of
+  the five join rules as parallel noun phrases (Only Invited People, People
+  in Design Team, People Who Ask to Join, People in Design Team or Who Ask
+  to Join, Anyone), limited to those of the room version Fabric will create
+  (`m.room_versions` default, by the spec's feature matrix; a custom version
+  unlocks none) and to the spec versions that added them, with space tokens
+  for the space-naming rules (only with a joined space) and, for the rules
+  that ask, the footer "Requests to join appear in the member list. People
+  who can invite choose who joins." (W14.8's Asked to Join group); a room
+  created inside a space scope is added to it where the account may send
+  `m.space.child`; co-creators (owner decision 16, answer 3) for version 12,
+  as a checkable "Co-creator" item in each person token's menu; email and
+  phone tokens through the identity server the account chose (owner
+  decision 16, answer 8: Use, Choose Another…, Don't Use, then its terms
+  with Agree), resolving to
+  the bound person, or for an unbound email address an invitation by email
+  (an unbound phone number reads "No one on Matrix uses this number.", since
+  invitations go by email only); "Find on Another Network…" in the people picker; a
+  `matrix:` person link with `action=chat` opens the existing direct
+  conversation or a filled-in New Message that creates nothing until sent.
 
 ## 18. Room settings
 
@@ -1697,6 +1743,29 @@ that, System Settings' grouped forms.
   internal ID with copy).
 - Sections longer than one screen use the form's own scrolling. No tabs inside
   the sheet.
+- Added by CR-W14-19 (DESIGN 3.18, W14.10), each row offered only where the
+  room and the user's power allow it (owner decision 15): General's "Address:"
+  pop-up of the main and alternative addresses only, whose "Edit
+  Addresses…" item opens a sheet with Alternative Addresses and, closed by
+  default, All Addresses on example.org; Access's join rule pop-up by room
+  version and advertised version, keeping `restricted`, `knock_restricted`
+  and the `allow` list, with the upgrade footer only where Upgrade Room… is
+  offered and would add the rules, and the directory switch; History's
+  footer that says encrypted messages sent with a shared setting may be
+  shared with people invited later; Permissions'
+  per-action pop-ups and Roles list, capped at the user's own level, with
+  version 12 creators fixed; Moderation's Banned People with Unban, Blocked
+  Servers (editable for admins, with Allowed Servers and the IP switch; a
+  first ACL allows `*`, and an ACL without `allow` reads as allowing no
+  server) and Policy Server (owner decision 16, answer 2, settable from
+  v1.18, always shown when set, "Not in use" when no user of its server has
+  joined); a new Stickers and Emoji section between Moderation and Advanced
+  with a pack editor whose shortcode problems are secondary help text, and,
+  in encrypted rooms, the note that pack images aren't encrypted (using a
+  pack everywhere is the sticker picker's pack tab menu, §11, W14.7);
+  Advanced's version row with the unstable advice and an Upgrade Room…
+  sheet listing every other offered version, with co-creators. Change Name
+  and Photo sets `m.room.avatar` and removes it with Remove Photo.
 
 ## 19. Multiple accounts
 
@@ -1816,7 +1885,8 @@ reached), written the way Apple's alerts are written (HIG alerts).
 | Your server rejects a send | message caption (section 12) | "Not Delivered", the reason in the menu |
 | Events arriving late from slow servers | transcript | inserted in order with no marker. If an event lands above the read marker, the anchored update keeps the reading position (ES C93) |
 | Room upgraded (tombstone) | transcript end, composer | centred card "This conversation continues in a new room" with Go to New Room, and the composer disabled |
-| Server ACL in effect | Room Settings > Moderation | read-only list "Blocked servers" (W12.2) |
+| Server ACL in effect | Room Settings > Moderation | "Blocked Servers", editable for people whose power allows `m.room.server_acl` and read-only for others (W12.2, CR-W14-19) |
+| Account limit reached (`M_USER_LIMIT_EXCEEDED`, CR-W14-19) | next to the create, join or invite control that failed | "You've reached a limit on example.org.", plus "This limit can be raised." when `can_upgrade`, and "Learn More" for an http(s) `info_uri`; no Try Again, no red |
 
 No federation error ever uses red, except a send that definitively failed.
 Federation trouble is weather, not the user's fault.
@@ -2188,6 +2258,11 @@ what they do, and "Don't ask again" as a suppression checkbox.
   can rejoin if it's public or someone invites you." / Cancel, Leave (the
   destructive style). For the last admin: an extra sentence and "Leave
   Anyway".
+- A refused leave or decline (CR-W14-19, DESIGN 3.30): Can't Leave "Server
+  Notices" (or Can't Decline) / "Your server uses this conversation for
+  notices about your account." for `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`,
+  otherwise the `RoomAdminCopy` sentence / OK. The conversation stays listed
+  and selected.
 - Quit sheet: title "Fabric can't notify you while it's closed", one line per
   reason with its Fix button, a "Don't ask again" checkbox, and Cancel and
   "Quit Anyway" buttons (the HIG suppression checkbox replaces per-reason
