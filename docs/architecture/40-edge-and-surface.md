@@ -2859,7 +2859,13 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
    submission keeps the document in memory until the power-safe inbox commit
    returns; on `CommandSubmitFailure.diskFull` (or any failure) the document is
    restored into the composer with a banner (backbone 5.2), and the echo is
-   removed.
+   removed. With exactly one draft attachment, on a server that advertises
+   v1.10 or later, the serializer makes the text that attachment's caption
+   (`filename`, `body`, `format`/`formatted_body`, `m.mentions`) and one
+   Return submits one media message; with several attachments, or on an
+   older server, the attachments are submitted first and the text after
+   them as its own message, each with the reply overlay's relation
+   (DESIGN [C13], CR-W14-22).
 10. Slash commands are recognised only at the message start: `/me`, `/shrug`,
     `/plain` (sends the literal text), `/spoiler`, `/myroomnick`, `/topic`,
     `/invite`, `/join`, `/leave`, `/ban`, `/kick`; an unknown command asks
@@ -2867,8 +2873,15 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
     (a user that is not a user ID, a `/join` target that is neither a room
     address nor a room ID) stays in the composer with a notice, so the user
     corrects it in place; the composer reads the `/join` target
-    (`SlashAction.join(JoinTarget)`). The room commands are handed to the
-    window (`ComposerHost.composer(_:perform:)`), which carries them out for
+    (`SlashAction.join(JoinTarget)`). The same holds for `/invite`, `/kick`,
+    `/ban` and `/topic` when the room's `RoomCapabilities` (DC 9.7) already
+    say the user lacks the power, or that a `/kick` or `/ban` target's level
+    is the same as the user's or higher: the command stays in the composer,
+    nothing is submitted, and the notice is that command's sentence (DESIGN
+    3.11, CR-W14-22). While the capabilities are unknown the command is
+    carried out and a refusal takes the sheet below. The room commands are
+    handed to the window (`ComposerHost.composer(_:perform:)`), which
+    carries them out for
     the composer's room through the menus' and forms' backends, each one
     command on the room's lane: `/invite` as Invite People, `/topic` as Room
     Info's topic change, `/myroomnick` as the own `m.room.member` event sent

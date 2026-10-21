@@ -241,7 +241,11 @@ menu test of W14.3 and rubric item G17 use this table.
 |---------|--------|----------|
 | Text, emote, notice messages; Markdown and HTML formatting; spoilers | `instant_messaging.md`, ES 1.8.5, 1.8.6 | [C6], [C13] |
 | Images, video, audio (playback), files | `content_repo.md`, ES 1.5 | [C6], [C25], [S26] |
+| Media captions (send with one attachment, v1.10) | `instant_messaging.md` "Media captions" | [C13], [C6] |
 | Stickers (show, send from image packs) | `stickers.md`, `image_packs.md` | [C6], [C13] |
+| Custom emotes (`:` results with disambiguation, never auto-resolved; kept in edits: the [C26] edit field is W14.7's `ComposerTextView`, which loads a message's emotes as [C13]'s emote attachments) | `image_packs.md` "Sending custom emotes", "Emote picker suggestions"; ES 1.7.6 | [S11], [C13], [C26] |
+| Image packs in all conversations (the picker's pack header, Use in All Conversations, Manage Packs…) | `image_packs.md` "User image packs", "Image pack source priority", "Abusive content" | [C13] |
+| Pack images aren't encrypted (footer in encrypted conversations) | `image_packs.md` "Encrypted image packs" | [C13], [S11] |
 | Location (show, send one-off) | DC 12.x, `m.location` | [C6], [C13] |
 | Polls (show, vote, create, end) | DC 8.10, DC 12.x | [C24] |
 | Reactions, and taking one back (redacted or cancelled, never a duplicate annotation) | `event_annotations.md` | [C9], [S8.4] |
@@ -268,6 +272,9 @@ menu test of W14.3 and rubric item G17 use this table.
 | Direct messages, New Message | `dm.md` | [S17] |
 | Room creation, invites, knocks, previews, upgrades | `create_room.yaml`, `inviting.yaml`, `knocking.yaml`, `room_previews.md`, `room_upgrades.md` | [S15], [S17], [S18] |
 | Room links that ask to join (`matrix:` URI `action=join`, CR-W14-24) | `appendices.md` Matrix URI scheme (query `action`), `joining.yaml`, `knocking.yaml` | [S15], [S30] |
+| Join and Ask to Join by join rule, allow list, room version, server version and guest access; Cancel Request, Ask Again; Join, Decline and Block on an invite | `knocking.yaml`, `_index.md` "Knocking on rooms", "Restricted rooms" and "Joining rooms", `rooms/_index.md` "Feature matrix", `capabilities.yaml` `m.room_versions`, `guest_access.md`, `leaving.yaml`, `ignore_users.md` | [C14], [S15] |
+| Go to New Room (on the [C14] bar, hidden with the room-version caption when the new room's version is one the user's server doesn't offer; the room-upgraded card W14.5 places in the transcript states the upgrade with no button while the bar shows Go to New Room) | `room_upgrades.md`, `room_summary` (v1.15) | [C14], [C20] |
+| Send permissions (read-only composer, Add menu items, slash command refusals) | room version auth rules (`rooms/v12.md` rule 8), DC 9.7 | [C13], [C14], [S11] |
 | Invitation blocking | `invite_permission.md` | [S24] |
 | Ignore users (Block) | `ignore_users.md` | [S13] |
 | Directory and aliases | `directory.yaml`, `list_public_rooms.yaml` | [S16] |
@@ -1899,8 +1906,29 @@ unchanged.
   `effectIsInteractive = true`) holding a borderless `NSButton` with `plus`
   [M 09]. It opens the Add menu [M 22 for the look]: Photos…, Stickers,
   Files…, Location, Poll. Each item shows its image (24 pt circle, section
-  2.8) with `preferredImageVisibility = .visible`; Poll is hidden where the
-  room's power levels forbid `m.poll.start`.
+  2.8) with `preferredImageVisibility = .visible`. In an unencrypted room,
+  Poll is hidden where the room's power levels forbid `m.poll.start`; in an
+  encrypted room the encrypted-level rule below decides instead.
+- Add menu gating (CR-W14-22): each item is shown only where the room lets
+  the user send the event type it produces, as `RoomCapabilities.send(_:)`
+  answers (DC 9.7, the W2.6 repair, which applies the room version's power
+  rules, the creators of a version 12 room included). In an unencrypted
+  room each item follows its own type: Photos…, Files… and Location need
+  `m.room.message`, Stickers `m.sticker`, Poll the poll start type Fabric
+  sends. In an encrypted room the server checks only the type on the wire,
+  `m.room.encrypted`, so there every item follows that one level. An admin's
+  level for `m.poll.start` or `m.sticker` has no effect in an encrypted room,
+  because the server never sees those types, and Fabric does not apply it
+  there either. While the answer is unknown (power levels not loaded yet)
+  every item shows. A promotion or demotion that arrives by sync changes the
+  items the next time the menu opens. For a guest (`AccountCapabilities`,
+  ES 1.4.7) the menu opens as for anyone and keeps every item the room
+  allows: Stickers (room packs), Location and Poll work as usual, and
+  Photos… and Files…, which need an upload, open the "Needs a full account"
+  sheet [S22] with "Guest accounts can't send photos or files." They are
+  neither hidden nor disabled, since the Add button is a control that is
+  always there (ES 1.4.7). When `m.room.message` itself is denied the field
+  is replaced [C14], so the menu is not reachable.
 - Field: an `NSGlassEffectView` (`effectIsInteractive = true`,
   `cornerRadius = glassFieldRadius`) holding ES's `ComposerTextView` in a
   borderless `NSScrollView`; 32 pt for one line, growing by one line height per
@@ -1914,6 +1942,24 @@ unchanged.
   has a remove button (`xmark.circle.fill`, 18 pt) at its top trailing corner.
   The field grows with them up to 300 pt, then scrolls with a visible scroller
   [M 27a].
+- Captions (`instant_messaging.md` "Media captions", added in v1.10;
+  CR-W14-22): on a server that advertises v1.10 or later, text typed with
+  exactly one draft attachment is that attachment's caption. While the field
+  holds one attachment and no text, the placeholder reads "Add a Caption"
+  (and VoiceOver reads "Add a Caption, text field"). Return sends one media
+  message: `filename` is the file's name, `body` the caption's plain text,
+  `format` and `formatted_body` only when the caption has formatting,
+  `m.mentions` from its pills (the W12.1 caption repair builds the content).
+  With two or more attachments, or on a server that advertises only versions
+  before v1.10, the attachments go first, in order, and the text follows as
+  its own message, as Messages sends a photo and its text; the placeholder
+  stays the conversation's [D4]. A caption whose plain text is exactly the
+  file's name is sent the same way, as its own message after the
+  attachment: the spec reads a `body` equal to `filename` as the file's name
+  and not a caption, so sent as one message it would arrive without being
+  drawn as one. The reply overlay's relation (`m.in_reply_to` or `m.thread`)
+  applies to every message one Return sends. [C6] draws a received caption
+  under the media (MAP §8.1).
 - Emoji: a 30 pt glass circle with the filled `face.smiling` of section 2.8 [M 09], opening the system
   Character Viewer at the insertion point (`NSApp.orderFrontCharacterPalette`)
   [M 21].
@@ -1927,15 +1973,145 @@ unchanged.
   44 pt stickers. Clicking a sticker sends it as `m.sticker` at once (Messages'
   sticker draft step is not copied: Matrix stickers have no caption). Recents
   are the last 16 stickers sent from this Mac.
+- Sticker sending (`stickers.md`, `image_packs.md` "Sending stickers";
+  CR-W14-22): a click, or Return or Space on the selected sticker, sends
+  through the headless sticker command (`SendRoomEventCommand.sticker`, the
+  W14.7 headless repair), never through the text send path and its default
+  message kind: `m.sticker` with `body` (the image's body, else its
+  shortcode), `info` (the image's, else `{}`) and `url`, from
+  `StickerContent(packImage:)`. The local echo is a sticker row [C6], the
+  popover closes, and Recents gains the sticker. From the reply overlay the
+  sticker carries the overlay's relation. Recents lists only stickers whose
+  pack is available in this conversation (a room's pack is offered only in
+  that room unless it is used in all conversations, `image_packs.md`). With no
+  pack available, the grid's place shows "No Sticker Packs" in 13 pt
+  secondary and, under it in 11 pt secondary, "Packs from this conversation,
+  its space, or that you use in all conversations appear here." Gating: the
+  Add menu's Stickers rule above, and the packs present in the room's state
+  and the account data. `image_packs.md` carries an added-in v1.19 tag, but
+  Fabric does not use it as a gate: the module defines no endpoint, only
+  room state and account-data events that every server version stores and
+  sends unchanged, and packs were in use before v1.19 (as MSC2545). Hiding
+  the picker on a server that advertises an older version would hide packs
+  that work there. The same holds for the pack menus, Manage Packs… and the
+  `:` emote results.
+- Pack header (`image_packs.md` "Image pack source priority"; CR-W14-22):
+  between the tab row and the grid, the selected pack's 28 pt avatar, its
+  name in 13 semibold and, under it in 11 pt secondary, the room that
+  defines it and its images counted by usage: "From Design Review · 8
+  stickers", with "12 emoji" or "8 stickers, 12 emoji" as the pack holds
+  them. An image whose usage is both (stated, or inherited from a pack that
+  names none) counts in both. The pack's attribution, when it has one,
+  follows on a second 11 pt secondary line, truncated at the tail. With
+  Recents selected the header reads "Recents" alone. Every pack comes from
+  a room's `m.room.image_pack` state (this conversation, its space, or a
+  room named in `m.image_pack.rooms`), so the header always names a room.
+  This is the picker's only pack information, drawn in place, as Photos
+  titles the album above its grid; there is no second popover. VoiceOver
+  reads the header as static text before the grid, and the grid is labelled
+  with the pack's name.
+- Sticker picker keyboard and VoiceOver: the popover opens with focus on the
+  grid; Tab moves from the tab row to the grid and, in an encrypted
+  conversation, to the footer button below, then back to the tab row; arrows
+  move inside the tab row and the grid; Escape closes it and returns focus to
+  the field. Each sticker is a button labelled with its body, else its
+  shortcode; each tab with its pack's name, the clock tab "Recents".
+- Pack tab menu (`image_packs.md` "User image packs" and "Abusive content";
+  CR-W14-22), following Messages' sticker drawer and the macOS habit of
+  managing an item from its tab's context menu: secondary-clicking a pack's
+  tab, Full Keyboard Access's Show Contextual Menu on it, or its VoiceOver
+  action "Show Menu" opens an `NSMenu`:
+  - "Use in All Conversations", checked while the pack's source is
+    `enabledGlobally`. Choosing it adds or removes the pack's reference
+    (room ID and state key) in `m.image_pack.rooms` through
+    `ImagePackPreferences` (the W12.2 repair), and the pack appears in or
+    leaves every other conversation's picker and `:` results. A pack this
+    conversation or its space defines stays here either way.
+  - A separator, then "Manage Packs…".
+  The Recents tab's menu holds Manage Packs… alone.
+  Gating: both items write account data, which a guest account cannot
+  (`guest_access.md`), so a guest's tabs have no menu. Offline, the change
+  queues and the checkmark follows at once (ES).
+- Manage Packs…: choosing it closes the picker first, then shows the sheet
+  on the window, so no popover stays over a sheet. Done, or Escape, closes
+  the sheet and returns focus to the composer field. The sheet is
+  window-modal, 420 pt wide (SwiftUI grouped form),
+  titled "Sticker and Emoji Packs", since a referenced pack supplies custom
+  emoji in `:` results as well as stickers, with the sentence "Packs you use
+  in all conversations." in secondary, then one row per `m.image_pack.rooms`
+  reference: the pack's 28 pt avatar, its name, and the defining room's name
+  in 11 pt secondary. A reference Fabric cannot read (the user left the room,
+  or the pack was removed) reads "Unavailable Pack" with the room ID in
+  secondary and a monogram [D23]. Each row ends with a Remove push button;
+  Remove asks nothing (the pack can be turned on again from its tab) and the
+  row goes. With no references the form reads "You don't use any packs in all
+  conversations." Done is the default button. This is how a user drops a pack
+  that turned abusive or whose room they left; the reference list is the W12.2
+  repair's, which reads references whose room is not loaded.
+- Pack images aren't encrypted (`image_packs.md` "Encrypted image packs";
+  CR-W14-22): in a conversation with `m.room.encryption`, the picker ends with
+  a footer under the grid, a hairline and then one 11 pt secondary line with
+  `lock.open`: "Stickers aren't encrypted, so your server can see them."
+  The line is a borderless inline `NSButton` (secondary text, no bezel), the
+  last stop of the picker's key-view loop, and works as a disclosure inside
+  the same popover: clicking it, or Space or Return while it has focus,
+  shows under it, in the same 11 pt secondary, "Sticker and custom emoji
+  images are stored on servers without encryption. The message is
+  encrypted, but your server can see the image and when it's loaded." The
+  popover grows to hold the text (motion `quick`; with Reduce Motion, at
+  once), and pressing the line again hides it. No second popover opens (the
+  HIG shows one popover at a time). The text starts hidden each time the
+  picker opens. VoiceOver reads the line after the grid as a disclosure
+  button with that line as its label, "collapsed" or "expanded" as its
+  value and "Shows more about sticker privacy" as its help; its press action
+  toggles the text, which is read next as static text. The `:` panel's
+  footer [S11] is a static line with no disclosure.
+  Neither is a banner or an alert, as Messages and Mail state a property
+  inline (principle 4); unencrypted conversations show nothing. Gating: the
+  room's encryption, the same read as the placeholder [D4].
+- Custom emotes in the field (ES 1.7.6 RENDER-04, CR-W12-14; CR-W14-22): an
+  emote is an inline image attachment one line high, its width following the
+  image's aspect ratio, with its shortcode as tooltip and its alt text as
+  VoiceOver label. It selects, moves and deletes as one character; copying it
+  puts `:shortcode:` on the pasteboard as plain text. Reading the field back
+  gives `RichInline.customEmote` with the original `mxc` URI, alt and title,
+  so a sent or edited message keeps `<img data-mx-emoticon src alt title
+  height="32">`. The edit field of [C26] is the same `ComposerTextView`, so
+  editing a message that holds emotes keeps them; `ComposerDocumentWriter`
+  stops writing an emote as its alt text and `ComposerSerializer`'s comment
+  says so. No gating: this keeps what the message already holds.
+- Location (Add menu; `m.location`; CR-W14-22), following Messages' Send My
+  Current Location (one step, no draft): choosing Location asks the injected
+  `LocationSource` (the W14.7 headless location repair) for one fix. The
+  first use shows the system's permission prompt. While the fix is found, for
+  at most 15 s, the plus circle shows a small indeterminate
+  `NSProgressIndicator` in place of `plus`, and Location is disabled in the
+  menu. The fix is sent at once as `m.location` with `geo_uri`
+  `geo:37.33182,-122.03118;u=35` (RFC 5870, the uncertainty in whole metres)
+  and `body` "Location: 37.33182, -122.03118". There is no address lookup,
+  so nothing leaves for a third party, as with the [C6] location card the
+  message then shows as. When permission is denied or restricted, Location
+  stays in the menu and choosing it shows the notice line "Fabric can't use
+  your location. Allow it in System Settings › Privacy & Security › Location
+  Services." followed by an Open Settings link in `statusInteractive`; no fix
+  within 15 s shows "Your location isn't available right now." Neither is red
+  (principle 5). Gating: the Add menu's `m.room.message` rule; the Mac's
+  permission is the user's own setting, not a server fact, so the item stays
+  and explains.
 - Poll editor: [C24].
 - Notice line (ES `ComposerNotice`): 11 pt secondary text with a multicolour
   `exclamationmark.triangle.fill`, directly above the capsule, never a banner.
+  It also carries the location sentences above and the slash command refusals
+  of [S11].
 - Text context menu: the system menu of `NSTextView`, with a palette row of
   Bold, Italic, Underline, Strikethrough at the top [M 24a]; no Text Effects.
 - No send button; Return sends [M 09].
 - Checks: container structure; heights for 1, 4, 8 and 12 lines and with one,
   three and ten draft images; the IME rules of ES 1.8.6 unchanged (C103);
-  renders of every mode.
+  renders of every mode; the CR-W14-22 checks of [S11] and W14.7's row
+  (captions, sticker sending, the pack header, pack references, the pack
+  encryption footer, emotes in the field, location, Add menu gating), each
+  with a render of the state it adds.
 
 #### C14 Composer replacement bar (owner W14.7)
 
@@ -1943,12 +2119,200 @@ When sending is not possible, the field is replaced, keeping the container:
 
 | Situation | Bar |
 |-----------|-----|
-| No permission to post | centred caption "Only admins can send messages" in `scopeCaption` type |
+| No permission to post | centred caption in `scopeCaption` type naming who may post (below): "Only admins can send messages", "Only admins and moderators can send messages" or "You can't send messages in this conversation" |
 | Invite | glass buttons Decline, Block Sam…, and Join as a prominent glass button (`NSButton.tintProminence = .primary`) |
-| Preview of a room not joined | Join (or "Ask to Join" for knock rooms; then "Request sent") |
-| Room upgraded | caption "This conversation continues in a new room" and Go to New Room |
-| You left | caption "You left this conversation" and Rejoin when the join rule allows |
+| Preview of a room not joined | Join (or "Ask to Join" for knock rooms; then "Request sent"), as the join conditions below allow |
+| Writing a request | a Cancel glass button where the plus circle was, the field with the placeholder "Add a message (optional)", and Send Request as a prominent glass button where the emoji circle was, beside the field and not inside it; no plus or emoji circle; Return sends, Escape or Cancel goes back to Ask to Join (CR-W14-22) |
+| Request pending (own membership `knock`) | caption "Request sent" and a Cancel Request glass button (CR-W14-22) |
+| Request not accepted (the knock ended in a leave someone else sent) | caption "Your request to join wasn't accepted" and Ask Again while the knock conditions hold (CR-W14-22) |
+| Needs an invitation (join rule `invite` or `private`; a knock or restricted rule that the user's server or the room's version can't use; a restricted room whose allow list is known and empty) | caption "You need an invitation to join this conversation" with no button (CR-W14-22) |
+| Restricted room, the user in none of the allowed rooms | caption "Only members of Fabric Team can join this conversation", naming an allowed room or space, with no button (CR-W14-22) |
+| Room version the server doesn't offer | caption "example.org can't join this conversation" with no button (CR-W14-22) |
+| Banned | caption "You're banned from this conversation" with no button (CR-W14-22) |
+| Guest account in a knock room | caption "Guest accounts can't ask to join" and Create Account… ([S22]; CR-W14-22) |
+| Guest account where a row gives Join and the room's guest access is known and not `can_join` | caption "This conversation doesn't allow guests" and Create Account… ([S22]; CR-W14-22) |
+| Joining (after Join, Rejoin or Go to New Room) | caption "Joining…"; while the join queue retries a server that doesn't answer, the [S21] line under it and a Cancel link, as 3.21 and MAP §21 give "Joining…" everywhere (CR-W14-22) |
+| Room upgraded | caption "This conversation continues in a new room" and Go to New Room; when the new room's version is one the user's server doesn't offer, caption "This conversation continues in a new room example.org can't join" with no button (CR-W14-22) |
+| You left | caption "You left this conversation" and Rejoin when the join conditions below allow |
 | Sending paused by trust policy (C69) | caption "Sending is paused until you verify Alice or choose Send Anyway" over the field, field kept |
+
+Every caption in this table is one sentence with no closing period, matching
+the captions the bar already had.
+
+Additions of CR-W14-22:
+
+- No permission to post: shown when `RoomCapabilities.send(_:)` (DC 9.7,
+  the W2.6 repair) denies `m.room.message`, or `m.room.encrypted` in an
+  encrypted room, to the user's power under the room version's rules
+  (`rooms/v12.md` auth rule 8; a creator of a version 12 room is never
+  denied). The caption follows the level that type requires, using the role
+  names of the member list (3.13), which are the levels room creation gives
+  admins (100) and moderators (50). It names a role only when everyone with
+  that role can post, so the reader, who may hold one of those roles, is
+  never told something false:
+  - above 50 and at most 100: "Only admins can send messages";
+  - at most 50 and above the room's `users_default`: "Only admins and
+    moderators can send messages";
+  - any other level (above 100, where admins can't post either, or at or
+    below `users_default`, where the user's own level is set lower): "You
+    can't send messages in this conversation".
+  At a required level of 75 a moderator at 50 reads "Only admins can send
+  messages", never the moderators caption. The caption is not shown while
+  the answer is unknown: the field stays editable and a refused send takes
+  the [S12] path. A promotion or demotion that arrives by
+  sync switches between the field and the caption, or between captions, at
+  once; a draft typed before a demotion is kept and returns with the field.
+- The bar's state comes from `RoomPreviewModel` (its `RoomPreviewAction`)
+  and the room's own membership: `invite` gives the invite bar, `knock` the
+  pending caption, `ban` the banned caption, a `leave` that follows the
+  user's own `knock` and was sent by someone else the not-accepted caption,
+  `join` the field. Join is `MembershipAction.join`, Decline is `.leave`,
+  Ask to Join and Ask Again are `.knock(via:)` with the typed text as the
+  `StatedReason` (none when empty), Cancel Request is `.leave`, which
+  retracts the knock (`_index.md` "Knocking on rooms").
+- Join conditions (principle 15). Join, Ask to Join, Ask Again and Rejoin
+  each read these facts: the versions the user's server advertises
+  (`GET /versions`), the room versions it offers (`m.room_versions` in
+  `GET /capabilities`, both held in `ServerFacts`), the account's access
+  (`AccountCapabilities`, ES 1.4.7), and the room's join rule, allow list
+  and version (`RoomPreviewSummary`'s `joinRule`, `allowedRooms` and
+  `roomVersion`, or the room's own state for a room the user left), with,
+  for a guest, the room's guest access (below). The rows, first match
+  wins:
+  - The user is banned: the banned caption.
+  - The room's version is not among `m.room_versions`' available versions
+    (when the capability is missing, the spec says only version "1" is
+    available): the room-version caption, since the user's server cannot
+    take part in the room. When the preview carries no version, or
+    `/capabilities` has not been read yet, this row is skipped and a refused
+    join takes the [S21] path.
+  - `public`, or no join rule: Join.
+  - `restricted` (the server advertises v1.2 or later, where restricted
+    joins were added, and the room's version supports them, below): Join
+    when the user is joined to at least one of the allowed rooms or spaces.
+    When the allow list is known and empty, the needs-an-invitation
+    caption: the spec says a user who meets no condition can't join
+    (`_index.md` "Restricted rooms"). When the source carries no allow list
+    (below), Join, and only the server can tell. Otherwise the restricted
+    caption names the first allowed room or space Fabric knows by name
+    ("Only members of Fabric Team can join this conversation"), or reads
+    the needs-an-invitation caption when it knows none of their names. On a
+    server that advertises only v1.0 or v1.1, the needs-an-invitation
+    caption.
+  - `knock` (the server advertises v1.1 or later, where `POST /knock` was
+    added, and the room's version supports knocking): Ask to Join for a
+    full account (`AccountCapabilities.knock`), the guest caption for a
+    guest. On a server that advertises only v1.0, the needs-an-invitation
+    caption.
+  - `knock_restricted` (the server advertises v1.3 or later, where this
+    rule was added, and the room's version supports it): Join alone when
+    the user is joined to one of the allowed rooms or spaces, since that
+    join succeeds and a request would add nothing; otherwise Ask to Join
+    alone for a full account and the guest caption for a guest. Never both.
+    On a server that advertises only v1.2 or older, the needs-an-invitation
+    caption, because such a server can neither knock on nor make a
+    restricted join to the room.
+  - `invite`, `private` or a rule Fabric does not know: the
+    needs-an-invitation caption.
+  Room versions and join rules: the feature matrix (`rooms/_index.md`)
+  lists knocking in versions "7" to "12", restricted joins in "8" to "12"
+  and `knock_restricted` in "10" to "12". Fabric matches the room's version
+  string against those lists and never compares versions as numbers. A
+  rule in a listed version that lacks it (a `knock` rule in a version "6"
+  room, `restricted` in "7", `knock_restricted` in "8" or "9") is not
+  applied by the room's servers, so only an invitation lets the user in:
+  the needs-an-invitation caption. A version outside the matrix (a later
+  one, or a custom string such as `org.example.v13`) has passed the
+  `m.room_versions` row, so the user's server says it can use the room;
+  Fabric offers what the rule gives, as it does while the version is not
+  known, and a refusal takes the [S21] path.
+  Allow lists: `GET /summary` lists the allowed room IDs of every
+  restricted room (`allowed_room_ids`), and a left room's own
+  `m.room.join_rules` holds its `allow` list, so from either source an empty
+  list is known to be empty. A directory entry (`/publicRooms`) carries no
+  allow conditions, so until the room's summary arrives, or on a server
+  that has no `/summary` (before v1.15), the list is not known. The
+  conditions take the list as optional, absent when not known, and do not
+  read `RoomPreviewSummary.allowedRooms`'s empty array as "not given".
+  Guests: where a row above gives Join, a guest account whose room's guest
+  access is known and is not `can_join` gets the guest-access caption with
+  Create Account… in place of Join, because servers let a guest join only
+  rooms whose `m.room.guest_access` is present and `can_join`
+  (`guest_access.md`). A guest's token reaches neither `/summary` nor
+  `/publicRooms`, so it learns the room's guest access from room state:
+  a peeked world-readable room's state (`GET /rooms/{roomId}/state`, room
+  previews) or a left room's own state, where a value other than
+  `can_join`, or no such event, means guests can't join. While the guest
+  access is not known, Join stays, as ES 1.4.7 allows ("or not yet
+  known"), and a refusal takes the guest wording of [S22].
+  Ask Again and Rejoin are the same actions again, so they follow these
+  conditions at the moment the bar is drawn: after a refusal, a room that
+  turned invite-only shows the needs-an-invitation caption in place of Ask
+  Again, and a guest sees the guest caption. For a room the user left,
+  "You left this conversation" keeps Rejoin only where a row gives Join;
+  where a row gives Ask to Join or a caption, that row's bar is shown
+  instead. A join rule or guest access change that arrives by sync redraws
+  the bar at once.
+- Knock outcomes: an invite that answers the knock turns the bar into the
+  invite bar; a join the server made for the user (auto-accept) opens the
+  conversation with its field; a refused knock request shows the [S21]
+  wording with Try Again. Offline, Send Request queues (ES) and the pending
+  caption shows at once.
+- Invite bar: Join shows "Joining…", then the field once the join is in
+  sync; a failure shows the [S21] wording (a guest's per [S22]) with Try
+  Again. Decline sends the leave; the row leaves the list and the selection
+  moves as after Leave this Conversation. Block Sam… (`ignore_users.md`)
+  shows an alert sheet [S30]: title "Block Sam?", informative text "You
+  won't see messages or invitations from Sam, and this invitation will be
+  declined. Sam can see that you declined, not that you blocked them.", then
+  Cancel as the default button and Block with `hasDestructiveAction = true`
+  in the HIG order (3.30's rule for destructive buttons: the decline can't
+  be taken back). Block makes one account-data write of
+  `m.ignored_user_list` that adds the inviter (the invite's sender) and
+  keeps every other entry (the W4.2 ignore repair), then the decline; the
+  bar and the invite row go. Cancel sends nothing. Once the inviter is
+  ignored, the server may reject the invite for the user
+  (`ignore_users.md`), so the leave can find no invite to decline: a leave
+  refused while the user's membership is already `leave` counts as done,
+  with no [S21] failure, and only a refusal that leaves the invite in place
+  shows the [S21] wording. Unblocking is in Settings > Privacy & Security >
+  Blocked People [S24]. Gating: ignoring works on every server version but
+  writes account data, which a guest account cannot
+  (`AccountCapabilities.ignoreUser`), so a guest's invite bar has Decline
+  and Join only. Block is also left out when the invite's sender is not
+  known (an invite whose stripped member event carries no sender), since
+  there is no one to ignore.
+- Go to New Room calls `RoomUpgradeNavigation.goToSuccessor` (the W14.7
+  headless upgrade repair). When the user is joined to the successor it is
+  selected at once. Otherwise the bar reads "Joining…" while Fabric joins
+  the room named by the tombstone's `replacement_room` by room ID with `via`
+  set to the tombstone sender's server (`room_upgrades.md`), then selects
+  it; the old room's tags and settings carry over
+  (`MigrateRoomSettingsCommand`). A failure shows the [S21] wording with Try
+  Again (a guest's per [S22]). Gating: the room's `m.room.tombstone` state
+  with a `replacement_room`, and the new room's version. For a successor
+  the user has not joined, on a server that advertises v1.15 or later
+  (`GET /summary`, `room_summary`), Fabric reads the successor's summary
+  through `DirectoryReader.summary(of:via:)` with the tombstone sender's
+  server as `via` when the bar is first drawn. When its `room_version` is
+  not among `m.room_versions`' available versions (the room-version row of
+  the join conditions), the bar reads "This conversation continues in a new
+  room example.org can't join", naming the user's server, with no button.
+  While the summary is unread, when it fails, or on an older server, Go to
+  New Room shows (unknown means offered) and a refused join takes the [S21]
+  path. A joined successor needs no check. The bar is the one place Go to
+  New Room shows: 1.5 asks that the room-upgraded card W14.5 places at the
+  transcript's end [C20] state the upgrade with no button of its own while
+  this bar is shown, so two identical buttons never sit one above the
+  other.
+- Keyboard and VoiceOver: every bar button is in the key-view loop; the
+  prominent button is the bar's default, so Return presses it while the bar
+  has focus. The bar is a group labelled by its caption or, for an invite,
+  "Invitation from Sam Taylor"; Request sent and the other captions are read
+  as its value. While writing a request the field has focus and the loop is
+  Cancel, the field, Send Request; Return in the field sends and Escape does
+  what Cancel does. VoiceOver reads the field as "Add a message (optional),
+  text field".
 
 #### C15 Glass control buttons (owner W14.1)
 
@@ -3543,6 +3907,62 @@ suggestions [M 02]: a menu-style panel (`NSVisualEffectView`, `material =
 the ID in secondary, the selected row on a rounded `controlAccentColor` fill
 with white text. Image-pack emoji show their images in `:` results.
 
+Emote results (`image_packs.md` "Emote picker suggestions"; CR-W14-22):
+
+- `:` lists the images with emoticon usage that `ImagePackSuggestions.matching`
+  finds in the packs available here. Each row shows the 20 pt image where
+  the avatar goes, `:shortcode:`, and the pack's name in secondary.
+- When two packs share a shortcode, both rows appear, told apart by the pack
+  name (and the `shortcode/pack` text the suggestion carries), in the
+  spec's source order: packs used in all conversations, then this
+  conversation's, then its space's.
+- A shortcode that breaks the spec's grammar (letters, digits, `-` and `_`,
+  at most 100 bytes) is still listed and chosen like any other, in the
+  normal text colour and never dimmed or hidden, showing its characters as
+  the pack holds them, so the user can tell which image it is
+  (`image_packs.md` "Shortcode grammar" asks that such shortcodes be shown
+  so users can identify and correct them). The row has no marker: Fabric
+  has no pack editor, so a warning would point at something the user can't
+  fix here, and the shortcode's own text already shows what is wrong.
+- Nothing is resolved on its own: a fully typed `:cat_wave:` stays text and
+  is sent as text. Only choosing a row (Return, Tab or a click) inserts the
+  emote, as an emote attachment [C13] that is sent as
+  `RichInline.customEmote`.
+- In an encrypted conversation, while the panel lists pack images, it ends
+  with a hairline and one static 11 pt secondary line with `lock.open`,
+  "Custom emoji aren't encrypted, so your server can see them." It is not a
+  button and has no disclosure: the panel never takes key status and closes as
+  the user types, so nothing in it could be pressed. VoiceOver reads it after
+  the last row. The sticker picker's footer [C13] carries the longer
+  explanation.
+- Gating: images with emoticon usage available to this conversation, from
+  room state and account data; the v1.19 added-in tag of `image_packs.md` is
+  not a gate, for the reason given with the sticker picker [C13].
+
+Slash commands that need power (ES 1.8.6 rule 10; CR-W14-22): the `/`
+suggestions list `/invite`, `/kick`, `/ban` and `/topic` only where
+`RoomCapabilities` lets the user invite, kick, ban or send `m.room.topic` in
+this room, and list them while the answer is unknown. A typed `/invite`,
+`/kick`, `/ban` or `/topic` that the room's rules refuse is not sent (the
+W2.6 slash-command repair), and the notice line [C13] says why in one
+sentence, one per command:
+
+| Typed | Refused because | Notice line |
+|-------|-----------------|-------------|
+| `/invite` | the user's level is below `invite` | "You can't invite people to this conversation." |
+| `/kick` | the user's level is below `kick` | "You can't remove people from this conversation." |
+| `/kick` | the target's level is the same as the user's or higher | "Alice Chen's role is the same as yours or higher, so you can't remove them." |
+| `/ban` | the user's level is below `ban` | "You can't ban people from this conversation." |
+| `/ban` | the target's level is the same as the user's or higher | "Alice Chen's role is the same as yours or higher, so you can't ban them." |
+| `/topic` | the user can't send `m.room.topic` | "You can't change the topic of this conversation." |
+
+The typed text stays in the field, so the user can change or delete it.
+This is ES 1.8.6 rule 10's handling of a command Fabric can tell is invalid
+before sending it (a missing or invalid argument stays with a notice). Rule
+10's sheet still covers a command that was carried out and then failed,
+which includes every refusal while the room's power levels are unknown: by
+then the composer is already empty.
+
 States:
 
 | State | Shows |
@@ -3552,10 +3972,17 @@ States:
 | Reply overlay | placeholder "Reply" [M 17] |
 | Editing a message | the composer stays visible and disabled; the edit field is in the transcript [C26] |
 | Draft attachments | previews inside the grown field [M 25, 27a] |
+| One draft attachment, server v1.10 or later | the text is its caption; placeholder "Add a Caption" while there is no text [C13] |
 | Draft link preview | the card with a remove button inside the field [M 30a] |
 | Poll editor | [C24] |
+| Sticker picker open in an encrypted conversation | the footer "Stickers aren't encrypted, so your server can see them." [C13] |
+| `:` results with pack images in an encrypted conversation | the footer "Custom emoji aren't encrypted, so your server can see them." |
+| Finding the location | a small progress indicator in the plus circle; Location disabled [C13] |
+| Location not allowed, or no fix | notice line with the sentence of [C13] |
+| Slash command refused by the room's rules | notice line with that command's sentence, text kept |
+| `:` result whose shortcode breaks the grammar | listed and chosen like any other row, in the text colour, with no marker |
 | Submission failed before leaving (disk full) | notice line above the capsule, text restored (ES rule 9) |
-| No permission, invite, preview, upgraded, left, paused by trust policy | [C14] |
+| No permission, invite, preview, knock states, upgraded, left, paused by trust policy | [C14] |
 | Offline | normal; messages queue |
 
 Keyboard: Return sends, ⌥Return and ⇧Return insert a line break, Escape
@@ -3566,7 +3993,17 @@ is "Add", emoji is "Emoji". Motion: growth animates height with `quick`.
 
 Checks: ES 1.8.6 rule tests unchanged; ES-B5, ES-B6; heights per line count
 and per draft count; `addMenuHasExactlyFabricItems` (Photos…, Stickers,
-Files…, Location, Poll; nothing else); render of every state.
+Files…, Location, Poll; nothing else); render of every state. CR-W14-22
+adds, through the production window over tuwunel:
+`emoteAutocompleteListsBothPacksOnSharedShortcode`,
+`typedShortcodeIsNeverAutoResolved`, `chosenEmoteIsSentAsDataMxEmoticonImg`,
+`customEmoteSurvivesEditRoundTrip`, `packMediaWarningShowsOnlyInEncryptedRooms`,
+`malformedShortcodeIsListedAndChosen` (a pack image whose shortcode holds a
+space is listed in the text colour with its space shown, and choosing it
+inserts the emote),
+`slashCommandRefusalsShowNoticeAndKeepText` (each row of the table above,
+nothing sent), `slashModerationSuggestionsFollowPower`, and the caption,
+sticker, location and gating checks of W14.7's row.
 
 ### 3.12 Sending states and Not Delivered
 
@@ -3914,16 +4351,22 @@ No capture (Messages has no invitations) [R].
   into it at once; Return presses Ask to Join from the field, Escape is
   Cancel, and Tab moves to the buttons. On the Join sheet Return is Join and
   Escape is Cancel. VoiceOver reads the sheet as a system alert.
+- The bar's states and actions for invites and knocks, Block on an invite,
+  and when Join and Ask to Join are offered are in [C14] (CR-W14-22):
+  writing a request, Request sent with Cancel Request, not accepted with Ask
+  Again, needs an invitation, a restricted room the user can't join yet, a
+  room version the server doesn't offer, banned, a guest in a knock room,
+  a guest where guests can't join.
 
 States: loading preview (intro skeleton); preview failed (the [S21] wording
 with Try Again); invite withdrawn ("This invitation was withdrawn." caption,
 Remove); a link's join sheet over a loading preview never appears (it waits
 for the preview's first answer or failure), nor over a destination the user
-chose meanwhile. Checks: renders of an invite, a
-world-readable preview, a knock. W14.3 checks the links' routing with the
-checks of 4.3: the destination and its intent, the row of the table chosen
-(the sheet, or none), and the requests sent; it renders the two sheets on
-its window, light and dark. What the preview draws under a link (the bar,
+chose meanwhile. Checks: renders of an invite, a world-readable preview, a
+knock; renders of every knock row of [C14]. W14.3 checks the links' routing
+with the checks of 4.3: the destination and its intent, the row of the table
+chosen (the sheet, or none), and the requests sent; it renders the two sheets
+on its window, light and dark. What the preview draws under a link (the bar,
 its captions, the guest line) comes from W14.10, W14.7 and W14.11, which
 follow W14.3. So W14.10's checks open each no-sheet row from a
 `matrix:…?action=join` link and find the bar's caption or pending state
@@ -4601,7 +5044,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.4 | Sidebar: conversation rows, the height cache, pinned grid, Filter menu and spaces, sidebar search with suggestions and results, Low Priority, narrow and compact rows, the accounts section; the row actions of DESIGN.md [S4] with their gating facts (pin order, Low Priority, Mark as Unread, Hide Alerts for any room, user tags and the New Tag sheet, Copy Link to Conversation, Forget on the held left row, and the Conversation menu's Tags, Copy Link and Forget responders), the Mentions list and Tags filter of [S5], and server search in sidebar results [S6] (CR-W14-18) | `Sources/FabricUI/RoomList/` (except `MemberListViewController.swift`), `Sources/FabricUI/Focus/QuickSwitcher.swift` (removed), `Sources/FabricPresentation/RoomList/`, `Sources/FabricPresentation/Search/` | W14.3, W12.4; the audit repairs it builds on: the room-actions repair (`RoomActions.markUnread`, `pin`, `unpin`, `moveToLowPriority`, `removeFromLowPriority`, `PinOrder`), W3.4's tag order and user tags (its per-tag query ordered by the tag's `order`), W6.3's server search results and eligibility, W7.2's per-room notification read and mention history, W12.1's permalink builder | opus | `conversationRowGeometryMatchesReference`; `heightOfRowIsACacheLookup`; `rowLabelsCarryCountsAndState`; `everySwipeActionHasAMenuItemAndAKey`; `pinnedGridCentresPartialLines`; `pinnedGridHoldsNineInTagOrder` (with a tenth and an eleventh favourite continuing as rows in tag order, and a favourite without `order` after them); `dragToGridPinsAndDragOutUnpins` (the written `order` lies between the drop's nearest ordered neighbours; a drop before the first tile writes one below it; a drop among favourites without an `order` lands after the last ordered pin; a drop before a first tile at 0, or between equal neighbours, renumbers with `PinOrder.spread` and writes only the rooms whose order changes); `filterMenuFollowsMessagesShape`; `filterButtonNeverShowsTheScope`; `twoHundredSpacesKeepTheMenuShort`; `outOfScopeMentionMarksTheFilterItem`; `searchHasNoFilterChips`; `searchSuggestionsShowRecentsAndPhotos`; `messageResultsAreMiniBubbles`; `twentyFastKeysAfterCommandFAllReachSidebarSearch`; row actions and filters (CR-W14-18), each in the production window over tuwunel and read back from the server's request log: `markAsUnreadWritesTheFlagNotTheReadMarker` (on a read conversation the context-menu item, the leading swipe and ⇧⌘U each call `RoomActions.markUnread`; the server receives `PUT .../account_data/m.marked_unread` with `{"unread": true}`; the row shows the unread dot, the item flips to Mark as Read, the room is under Filter By > Unread, no receipt or `m.fully_read` write is queued, and opening the conversation clears the dot; a guest's flag stays on the Mac); `markAsUnreadWorksWhenTheServerAdvertisesOnlyV1_11` (the fault proxy rewrites `/versions` to advertise v1.11 only: the item, the leading swipe and ⇧⌘U are each offered on a read row and each still sends `PUT .../account_data/m.marked_unread` with `{"unread": true}`; an item hidden or a write missing turns it red); `leadingSwipeFlipsWithTheMenuItem` (the leading swipe reads Mark as Unread with `message.badge.filled.fill` on a read row and Mark as Read with `message.fill` on an unread or marked row, as the menu item and ⇧⌘U do; a title or a glyph of the other state turns it red); `contextMenuPinAppendsAndUnpinRemovesTheTag` (Pin on an untagged row puts it after the last ordered pin and the server receives `PUT .../tags/m.favourite` with an `order` in [0, 1] above every other pin's; with two favourites without an `order` written by nio, the new tile comes before them; with the last ordered pin at 1, written by nio, Pin renumbers with `PinOrder.spread`, the new room last and above every other pin, and writes only the rooms whose order changes; a received order of 1.5 is shown where it sorts and is written back inside [0, 1] only when a renumbering moves it; with nine favourites the room becomes a `pin.fill` row; Pin on a Low Priority row sends `DELETE .../tags/m.lowpriority` first; Unpin sends `DELETE` and returns the row to the list); `lowPriorityActionMovesTheRowAndBack` (an untagged row moves into the collapsed group with `PUT .../tags/m.lowpriority`; on a pinned row `DELETE .../tags/m.favourite` comes first and the grid loses it; the item's title flips; Remove from Low Priority sends `DELETE` and returns the row; dragging onto and out of the group row does the same; the item is in the [S4] menu-parity render); `lowPriorityRowsFollowTagOrder`; `tagsSubmenuTogglesTags` (checkmarks follow the room's tags; choosing one sends `PUT` or `DELETE .../tags/u.work`); `newTagWritesUPrefixedNameWithin255Bytes` (Add is disabled for an empty name and for a 254-byte name with the too-long line; a 253-byte name writes `u.` and the name, 255 bytes); `bareTagNameShowsAsIs` (a synced `work` shows as "work"; `m.unknown` and `com.example.x` never show); `filterByTagsListsUserTagsOnly`; `tagFilterCombinesWithScope`; `tagFilterRowsFollowTheTagsOrder` (rooms tagged `u.work` by nio with orders 0.7, 0 and 0.2 and two without an order list as 0, 0.2, 0.7, then the unordered two newest first; a new message in the 0.7 room does not move it); `tagsFilterAbsentWithoutUserTags`; `copyLinkToConversationUsesAliasOrViaServers` (the pasteboard holds the alias link for a room with a canonical alias, and for a multi-server room without one the percent-encoded room ID link with the builder's `via` servers in rank order); `hideAlertsFromTheRowWorksForARoomWithoutARule` (for a room with no push rule the swipe, the menu item and ⌥⌘M each send the edit W14.8's switch sends; the row then shows `bell.slash` and the hollow unread dot, and the trailing swipe, which read Hide Alerts with `bell.slash.fill`, reads Show Alerts with `bell.fill`; Show Alerts deletes the rule; a title or a glyph of the other state turns it red); `forgetLeftConversationRemovesItAfterConsent` (after Leave the held row offers Forget Conversation… in place of Leave; the alert's Cancel sends nothing; Forget sends one `POST /rooms/{roomId}/forget`, schedules the forgotten-room compaction and the row leaves; with the held row selected, the Conversation menu holds Forget Conversation… in place of Leave Conversation…, hides Pin, Mark as Read or Unread, Hide Alerts, Move to Low Priority and Tags ›, keeps Copy Link to Conversation, and its Forget opens the same alert and sends one `POST /forget`; joined rows never show the item); `leaveFromAnUnselectedRowHoldsItAndOffersForget` (Leave Conversation… from the context menu of a row that is not selected, and from its trailing swipe, holds that row in place with the left variant while another conversation stays open; its menu offers Forget Conversation…, which sends one `POST /forget`; selecting another conversation lets the row go); `forgetAbsentWhereTheServerForgetsOnLeave` (the fault proxy's `/capabilities` advertises `m.forget_forced_upon_leave` `{"enabled": true}`: after Leave the held row's menu holds Copy Link to Conversation only, no Forget item, no alert and no `POST /forget` appear, and the "You left" bar has no Forget button; the Conversation menu over the selected held row holds neither Leave nor Forget; with the entry absent, `enabled` false, or the facts not known because `/capabilities` answers 500 on a fresh store, the item is offered and enabled in the row menu and the Conversation menu); `conversationMenuOverHeldLeftRowOffersForgetNotLeave` (a held row from a leave on this Mac, one from a leave by nio's session of the same user on another device while the conversation is open, and one from a removal while open: each, selected, shows the left variant's preview and a Conversation menu whose last item is Forget Conversation…, with no Leave Conversation…, Pin, Mark as Read or Unread, Hide Alerts, Move to Low Priority or Tags ›; an item left visible turns it red); `guestRowMenuOffersNoTagPushRuleOrForgetItems` (with a guest account no Pin, Unpin, Hide Alerts, Low Priority, Tags or Forget appears in a menu, swipe or VoiceOver action, and the grid accepts no drop; Mark as Unread and Copy Link stay); `rowActionsOfferedUnderTheSpecMinimumProfile` (a full account behind the spec-minimum proxy profile is offered every row action above and each reaches the server); `mentionsListShowsRecordedMentionsNewestFirst` (a keyword match and a pill mention in an encrypted room are listed; a plain message is not, even in a room whose rule notifies for every message; a row opens the transcript at its event; the Dock menu's Mentions header opens the list); `mentionsListOfferedToAGuest` (also under the spec-minimum profile); `searchFromMentionsReturnsToMentionsOnEscape`; `serverSearchRowFollowsOfferedSearchingFailedFinished`; `encryptedOnlyScopeShowsNoServerSearchRow`; `serverSearchRowAbsentForAGuest`; `serverThatDoesNotSearchHidesTheRowAndSaysSo` (the fault proxy answers `/search` with 404 `M_UNRECOGNIZED`, and in a second run with 405 and no body: the row goes, the note says so; a 500 shows the `.failed` row instead); `serverOnlyHitShowsOnServerInMetaAndVoiceOver`; `serverHitBoldsItsHighlights`; `roomNameChangeResultRendersAsSystemLine`; kept unchanged: `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `mouseSelectedRoomKeepsListUnfrozenAndReorders` (R2-PERFORMANCE-14), `roomListRendersEachCommittedSkeletonSegment` (R2-PERFORMANCE-09), filter under one frame for 5,000 rooms (SEARCH-06/07); ES-B11 within budget; renders of [S4], [S5], [S6], [S15] rows, [S19] menu, the [S4] row menus (joined, Low Priority, held left, held left on a server that forgets on leave, guest), the Conversation menu over a held left conversation, the swipe actions in both states, the grid with nine tiles and two `pin.fill` rows, the New Tag sheet, the Mentions list and its empty state, and search results with a server page |
 | W14.5 | Transcript core: bubbles and runs, content kinds of C6 (text with mentions of you, inline emotes and images, code, media with captions, animated images, stickers, files, audio, location, link cards), date lines, the conversation header and room intro (the intro also inside W14.10's preview pane), status lines and receipts (threads included), typing, sending states with their fixes (Try Again, Delete Message, account and server limits), decryption and authenticity states (messages from unverified devices collapsed), identity cards, system events and removal lines (membership reasons and knock outcomes, server ACL changes, third-party invites, policy server removal, upgrade and predecessor lines, shared history, silenced calls, verification request cards), the read marker, floating buttons, the focused-event states and Jump to Date (CR-W14-26) | `Sources/FabricUI/Timeline/` (except `Timeline/Interactions/`), `Sources/FabricUI/Accessibility/`, `Sources/FabricPresentation/Timeline/`, `Sources/FabricPresentation/Layout/` | W14.3 | opus | `bubbleRowsMatchTheReferenceGeometry`; `runsBreakWhereTheSpecSays`; `lullInsertsATimeLine`; `everyEventHasATimeLine`; `sentBubbleFillFollowsScrollPosition`; `plainBubblesInRoomsWithoutEncryption`; `sentFileAndLinkCardsAreNeutral`; `conversationHeaderShowsAddressAndLock`; `removalIsAnEventLine`; `receiptChangesDoNotRelayoutRows` (PERF-15); `everyOutgoingPhaseRendersItsRow` ([S12] table, including `failed(.noAnswer)`, the suspended wait and the user-limit and resource-limit rows); `identityChangeCardSitsAtThePointOfChange`; `reduceMotionLeavesOnlyOpacityAnimations`; CR-W14-26 additions, each through the production composition (`DesignScene` over tuwunel) and failing when the surface is missing: `gaveUpSendShowsNotDeliveredWithTryAgain` (fault proxy answering 502 to `PUT /send` until the give-up; Try Again with the proxy healed reaches Delivered); `failedMessageTryAgainDeliversIt`; `deleteFailedMessageRemovesItsEcho`; `suspendedAccountSendWaitsWithoutRed` (`PUT /send` answered `403 M_USER_SUSPENDED`: "Waiting · Account Suspended", a status line that is not a control, `ColourAudit` finds no red, Delete Message and Copy in the context menu, Copy Link, Forward… and Pin shown and disabled, and no Try Again; when the proxy stops refusing, the parked intent's rate-limited retry (W0.4 repair) reaches Delivered without a click); `lockedAccountSendResumesAfterUnlock` (every request but logout answered `401 M_USER_LOCKED` with `soft_logout: true`: no re-authentication, no transcript row under W14.13's locked state, and after the lock lifts the same transaction ID is sent once and reads Delivered); `userLimitFailureOffersLearnMore` (offered with an `http(s)` `info_uri`, absent with another scheme; the `can_upgrade` line only when true); `resourceLimitedSendOffersContactAdministrator` (Contact Administrator… with a `mailto:` or `https:` `admin_contact`; "Administrator: …" and no item with plain text; Contact Server Support… with no contact and a support document that lists one; nothing with neither); `focusFailureShowsAnAlertAndKeepsTheRows` (404, 403, 502 and a store failure: the rows that showed stay, or the live end for a link from a notification, under a window-modal alert with the [S8.6] title, text and buttons; no [C21] state replaces the transcript); `tryAgainRefocuses`; `permalinkToEditHighlightsTheOriginal`; `jumpToDateSheetRendersItsStates` (light and dark: picker, resolving, no message, failure); `jumpToDateScrollsToThatDaysFirstMessage` (the date line flashes, no bubble does); `jumpToDateWithNoLaterMessageSaysSo`; `jumpToDateToAnEmptyDayLandsOnTheNextDay` (the later day's date line is at the top and flashes, nothing is added to the transcript, and VoiceOver announces both days in one format); `jumpToDateOfferedFromV16` (offered when supported: the item is present and enabled and sends `timestamp_to_event`); `jumpToDateAbsentBelowV16` (absent when unsupported: with the fault proxy advertising only v1.5 and `unstable_features` stripped as `spec-minimum` strips them, and again with v1.5 plus `org.matrix.msc3030`, the Conversation menu has no Jump to Date item with a conversation selected or with none, ⇧⌘T does nothing, and no `timestamp_to_event` request leaves); `guestHasNoJumpToDateItem` (shared with W14.11); `captionedMediaShowsItsCaptionBubble` (a received `m.image` with `filename` dog.jpg, a different `body` and a `formatted_body`; fails when the caption is absent or plain, or when the image joins a stack with the image before it); `inlineEmoteDrawsItsImageNotAPlaceholder` (the reserved rect's pixels match the fixture emote); `inlineEmoteFallsBackToAltText`; `receivedCustomEmoteDrawsAtLineHeightWithTitleTooltip` (received and sent bubbles, the hover tooltip shows the shortcode; a 2:1 emote is one line tall and two line heights wide, not squeezed square); `stickerTooltipIsItsBody`; `stickerAccessibilityLabelCarriesBody`; `animatedStickerAdvancesFramesWhileVisibleAndKey`; `animatedStickerShowsFirstFrameWithPlayUnderReduceMotion`; `animatedStickerStaysStillWhenSystemAutoplayIsOff` (the system's Auto-play animated images off, Reduce Motion off: first frame and the play circle, no frame advances); `animatedImagePausesWithoutPlayCircleWhenWindowIsNotKey` (the window resigns key, then the app deactivates: frames stop on the current frame and no play circle is drawn; they go on when the window is key again); `pausedAnimationPlaysFromKeyboardAndVoiceOver` (with Reduce Motion on, a selected image and a selected sticker each play once on Return, and the message's "Play" custom action plays it; with Reduce Motion off the action is absent); `stickerCellRequestsAnimatedThumbnail` (on tuwunel's own `/versions` the thumbnail request carries `animated=true`; with `/versions` rewritten to advertise only v1.10 the thumbnail request carries no `animated` and a 400 KiB GIF sticker is fetched as the original and animates, while a 3 MiB one shows its still thumbnail without the play circle); `locationCardShowsDescriptionAndCoordinates`; `openInMapsUsesTheGeoURI` (the URL handed to `NSWorkspace` is checked; an unparsable `geo_uri` has no button); `ownMentionPillIsAccentColoured`; `ownMentionWithoutPillShowsTheMentionMark` (`m.mentions` only, a keyword and `@room` from a moderator show the mark; an `m.mentions.room` from a sender below `notifications.room` shows no mark and no "mentions you"; the account's own message never shows it; another person's pill stays in the text colour); `bridgeSessionMessageShowsRedAuthenticityGlyph`; `authenticityGlyphPopoverNamesTheCase`; `unverifiedDeviceMessageIsCollapsedWithShowMessage`; `showMessageRevealsAndKeepsTheShield`; `historyBundleMessagesShowSharedBy`; `statusLineShowsReadersFromOthersReceipts`; `threadStatusUsesThreadReceipts`; `threadStatusFallsBackToUnthreadedReceipts`; `typingBubbleAppearsWhenAnotherUserTypes` (B types, A's transcript shows the bubble and "Bob is typing"; B stops, it goes); `ownTypingNeverShows`; `membershipLinesFollowTheSpecTable` (one event per cell of [C11]'s table, each by the member and by another sender where the table splits them: the line equals the table's string with the names filled in, and there is no line for the no-change and must-never-happen cells or a leave without `prev_content`, also when Fabric holds the event `replaces_state` names); `removalsAndReasonsNeverFoldIntoRuns` (in a room above `churnMemberThreshold` with Show Joins and Leaves off, a removal with a reason, a ban and a declined knock each show their line and reason while joins are hidden; below it they end the run instead of joining it); `systemLinesCarryMembershipReasons`; `ignoredCallLineShowsItsReason` (`publicRoom` and `silentByRules` read "· Silenced" with their reason; `notForMe` reads "Call from Alice to Bob" with "This call was for Bob." and no "Silenced"; an `ownCall`, `alreadySettled` and `catchUpArrival` invite each shows its ordinary call line without "Silenced"); `serverACLChangeIsAnEventLine`; `thirdPartyInviteLineNeverShowsTheAddress`; `wipedPolicyServerIsAnEventLine`; `tombstoneLineOffersTheNewRoom`; `tombstoneHidesGoToNewRoomFromARefusedGuest` (guest account, `guest_strict`: the new room's guest access `forbidden` gives the caption and no action; `can_join` gives Go to New Room); `upgradedRoomLinksBackToPredecessor` (design corpus row 12, Old Project upgraded: at the top of the new room the line's Go to Earlier Room selects the old room; absent in a room without a predecessor); `predecessorOffersJoinWhenNotAMemberViaCreateSender` (an account not in the old room sees Join Earlier Room, whose join carries `via` the create sender's server; the old room's server unreachable through the fault proxy gives the [S21] wording with Try Again; a 403 gives "The earlier messages aren't available to you." with no action, rendered); `verificationRequestCardEndsAtThePromptDeadline` (at T+2 min no Verify…, the expired line and the notification withdrawn; a cancel from Alice gives the cancelled line at once; a `ready` from the user's second nio device removes Verify… at once with "You answered Alice's request on another device", failing while Verify… remains; that device's cancel gives "You declined Alice's request on another device"); `unsupportedMethodRequestOffersDeclineSendingMUser` (a request listing only an unknown method shows the sentence and Decline without Verify…; Decline sends one cancel with `code` `m.user`, read back by nio); kept unchanged: `accessibilityAuditFindsLabelsAndActionsOnEveryRow`, `messageFloodStaysWithinAnnouncementLimit`, `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (C53), `fuzzCorpusOf10000EventsRendersEveryRow` (C97), `idleUserIsNotFocusedThroughRealPublisher` (C5); ES-B2, ES-B3, ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; renders of [S7] header, [S8], [S10], [S12], [S14] transcript parts, [S15] intro, [S8.6] focus alerts and the Jump to Date sheet |
 | W14.6 | Transcript interactions: the message menu with palette rows (C9), tapback clusters, picker and attribution, reply connectors, quotes and counts (C10), the reply overlay for replies and threads (C27), edit in place and edit history (C26), polls with the editor and Poll Details (C24), photo stacks and the photo grid (C25), popovers (C22) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7; the audit repairs it draws on, which DESIGN 4.4 asks to be planned before it starts: W2.6 (`RoomCapabilities`), W4.2 (pinned events), W10.2 (reply marks on every item kind), W12.1 (redaction rights and reason, `toggleReaction`, the permalink builder), W7.1 (`M_DUPLICATE_ANNOTATION`); and on develop, DESIGN text from two sibling records: CR-W14-26's 3.8.3 row for messages from unverified devices (the quote's words) and CR-W14-22's [C14] rule for encrypted rooms (the composer's level, which the menu shares) | opus | `messageMenuFollowsMessagesOrder`; `paletteRowsHoldClassicsThenRecents`; `recentRowFollowsRecentEmojiAccountData`; `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `pickerDimsAndShowsAttribution`; `richReplyOpensOverlayAndClosesAfterSend`; `threadReplyKeepsTheOverlayOpen`; `overlayUsesTheFullTranscriptWidth`; `connectorAndQuoteFollowAdjacency`; `editFieldReplacesTheBubbleInPlace`; `editHistoryExpandsInline`; `pollWidthsFollowVoteShare`; `pollHasNoAddChoice`; `undisclosedPollHidesVotersUntilEnded`; `pollDetailsListsVotersAndNoVotes`; `photoStackGroupingRule`; `photoGridOpensAndReturns`; `reduceTransparencyMakesOverlaysOpaque`; `threadNotificationOpensTheOverlay`; `recentRowSkipsUnrecognisedEmoji` (shortcode, `mxc://`, empty and multi-emoji entries, a lone skin-tone modifier and characters `emoji-test.txt` does not list on their own ("1", "#") take no slot and are kept by the write path; "❤️" and "1️⃣" show; the unqualified "❤" and "©" show as "❤️" and "©️", and choosing one sends and records the fully-qualified form; "❤" and "❤️" both among the recents take one slot); `paletteWithoutRecentsHoldsAddEmojiAlone` (a new account and a guest: row 1 the classics, row 2 Add Emoji… alone at its leading edge, the picker capsule the classics only); `choosingASelectedReactionRemovesIt` (production window: palette item, picker click, key and Return, and Character Viewer each give one `sync.redact` of the confirmed annotation); `removingASendingReactionCancelsIt` (offline: the queued annotation is cancelled, nothing reaches the server); `choosingTheSameTapbackNeverSendsASecondAnnotation`; `refusedReactionRemovalRestoresTheBadge` (an `M_FORBIDDEN` from the fault proxy on the reaction's redaction: the badge returns, the alert gives the reason, and the next message sends before OK is pressed); `removeReactionIsAVoiceOverAction` (a classic by its label, another emoji by its Unicode short name, "Remove Party Popper Reaction", an image-pack key by its `body`, a text key in quotes); `selectedReactionIsNotAControlWithoutTheRedactionLevel` (`m.room.redaction` at 50 for a member at 0 who may react and gave a heart: the heart is absent from the palette's classics row and the picker capsule, the other five classics keep their order, the section header "You can't remove your reactions in this conversation." sits under the palette rows, key 1 in the picker and the heart from the Character Viewer send nothing, there is no Remove action, and the badge and the VoiceOver reactions summary still show the heart; with `m.room.redaction` at 0 the heart is in the palette, selected, and no header shows); `ownReactionsStayRemovableWithoutTheReactionLevel` (`m.reaction` at 50 and `m.room.redaction` at 0 for a member at 0 who gave a heart before the change: the menu holds one palette row with the heart alone, selected, and choosing it gives one `sync.redact`, as the Remove Heart Reaction action does; without an own reaction, no palette rows); `paletteAbsentBelowTheReactionLevel` (`m.reaction` above the member's level in a room that is not encrypted: no palette rows, no picker and no Tapback action, and the menu bar's Tapback… (⌘T) is disabled while that conversation is selected and enabled once a conversation where the member may react is selected; in an encrypted room, `m.reaction` at 100 hides nothing for a member at 0 and the reaction it sends is accepted, while `m.room.encrypted` above the member's level hides the palette, the picker and the Tapback action; under the `spec-minimum` proxy profile, whose power levels omit `events` and `events_default`, a member at 0 is offered the palette); `mediaStickerLocationAndPollRepliesShowTheirQuote`; `quoteThumbnailComesOnlyFromTheCache` (an image quote shows the cached thumbnail; with the cache emptied it shows "Photo" and the media log holds no request from the quote path; a thumbnail filled in later leaves the row heights unchanged); `replyBreaksAPhotoStack`; `quoteShowsUndecryptedAndRemovedOriginals` (waiting, undecryptable, from an unverified device of its sender in 3.8.3's words with no text or thumbnail until Show Message or until the device is cross-signed, from a sender the user blocked ("Message from someone you blocked", no text, thumbnail, name, connector or Show Original, the ordinary quote once unblocked), removed and not loaded, each updating in place; a reply whose body carries a fallback quote of such an original shows none of it); `replyLabelNamesTheOriginal` (label and the Show Original action; the spoken form of each quote state, "replying to Alice: message from an unverified device, hidden", "replying to a message from someone you blocked" and "replying to a message that isn't loaded" included, never the hidden text); `replyAndEditAbsentBelowTheSendLevel` (an announcement room with `events_default` 50: a member at 0 has no Reply…, Reply in Thread…, Edit or End Poll… on any message, no swipe reply, ⌘R, ⇧⌘R and ⌘E disabled, no matching VoiceOver actions, and the composer shows [C14]'s no-permission caption; at 50 all are offered; in an encrypted room, `m.room.message` and `m.poll.end` at 100 hide nothing from a member at 0, whose reply, edit and poll end are accepted, while `m.room.encrypted` above the member's level hides them all and replaces the field); `sendingItemsAbsentOutsideJoinedRooms` (a room the account left, the same room for a former moderator still listed at 50, and a room a guest was removed from when guest access changed: no palette, Reply…, Reply in Thread…, Edit, Undo Send…, the Delete key, Remove…, Pin, Unpin, End Poll… or Report… and none of their VoiceOver actions, while Copy, Copy Link, Forward…, Share… and Tapback Details… stay); `actionItemsDisabledWhileLevelsAreUnknown` (power levels held back by the fault proxy: the palette, Undo Send…, the Delete key, Remove…, Pin and End Poll… are drawn disabled or do nothing, with no VoiceOver action, and send nothing, Reply… and Edit open the composer; once the levels arrive the next menu offers each item or leaves it out; the room's encryption held back as `unknown` with `m.reaction` at 0 and `m.room.encrypted` at 50 for a member at 0: the palette is disabled, and with both at 0 it is offered at once); `removeOfferedOnlyAtTheRedactLevel` (one room rendered for a 50-level and a 0-level account: the moderator has Remove… on others' messages, a v12 creator's included, never on own; the member has none; with `events["m.room.redaction"]` at 100 and `redact` at 50 the 50-level account has no Remove… and no Remove action on others' messages; with the event level at 0 and `redact` at 100 it has Undo Send… and no Remove…; also under the `spec-minimum` proxy profile, whose power levels omit `redact` and `events`, so the defaults decide); `undoSendWithheldBelowRedactionEventLevel` (Undo Send…, the Delete key and the VoiceOver action absent or inert when `m.room.redaction` is above the account's level, in an encrypted room too, where the `m.room.encrypted` level does not change it); `guestRedactionFollowsTheAdvertisedVersion` (a guest at moderator level with a confirmed reaction: on a server advertising v1.18 it is offered Undo Send…, taking the reaction back by its palette item and the Remove Heart Reaction action, and Remove…; when the proxy advertises v1.17 at most it has none of them: the reaction is absent from the palette and picker under the header "Guest accounts can't remove reactions on example.org.", choosing it in the Character Viewer sends nothing, and there is no Undo Send…, Remove… or Remove action); `removeSendsTheReasonThroughTheProductionComposition` (a scripted moderator's Remove… with a reason sends `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` with that `reason`); `pendingRemovalShowsItsStateAndOffersNoSecondRedaction` (offline, Undo Send… on the newest own message gives `bubblePending` and "Unsending…" in its status line after 2 s, never red; on an older own message and, for a moderator's Remove…, on a received message, `bubblePending` alone, the label carrying "unsending" or "being removed", and every row's height unchanged; meanwhile that message's Undo Send… and Remove… are drawn disabled, the Delete key does nothing and their VoiceOver actions are absent; back online one redaction reaches the server); `refusedRemovalShowsTheReasonAndFreesTheConversation` (an `M_FORBIDDEN` from the fault proxy: the next message sends before OK is pressed, the alert gives the reason, the message keeps its bubble and its items); `reportMessageReachesReportEventThroughTheProductionReporter` (Report… on another's message sends `POST /rooms/{roomId}/report/{eventId}` with the reason through the real `ServerReporter`); `reportAbsentOnOwnMessagesForGuestsAndOutsideJoinedRooms`; `forwardListsOnlyDestinationsThatMaySend` (the chooser leaves out a conversation the account left and one whose level for the type on the wire is above the account's: an encrypted destination with `m.room.message` at 100 and `m.room.encrypted` at 0 is listed and the forward is accepted there, one with `m.room.encrypted` at 100 is left out; an account whose every joined conversation denies the type, and a guest joined to one such room, have no Forward… and no Forward action); `copyLinkCarriesViaServers` (the pasteboard string from the menu item in a scripted multi-server room: percent-encoded IDs, `via` in rank order, no ACL-denied server, no IP literal); `pinAndUnpinWriteThePinnedEvents` (Pin sends the state `PUT` with the event appended and the existing order and unknown entries kept; when nio pins another event after the menu opens and before Pin is chosen, both pins are in the room's list afterwards (DC 13.2's fetch, merge and read-back); Unpin removes it; the item reads Unpin for a pinned event; a guest at the level pins too; Pin is offered in an encrypted room whose `m.room.encrypted` level is above the member's when the `m.room.pinned_events` level allows it); `pinAbsentBelowThePinnedEventsLevel` (no item and no request for a member below the level; also under the `spec-minimum` proxy profile, whose power levels omit `events` and `state_default`, so the default of 50 leaves a member at 0 without Pin and offers it at 50); `copyLinkAndPinWaitForTheEventId` (disabled while `queued`, `sending`, `waiting` and `uploading`, absent for `failed` and `blocked`, offered once the event ID arrives); `replyInThreadAbsentOnRelatedEventsAndInsideThreads` (no Reply in Thread…, ⇧⌘R action or VoiceOver action on a message carrying an `m.reference` `rel_type` or on a thread reply; offered on a rich reply; inside the thread overlay absent on every message, and Reply… there sends an `m.thread` relation to the root with `m.in_reply_to` naming the chosen message and `is_falling_back` false); `threadsEditsAndReactionsNeedNoAdvertisedVersion` (the fault proxy advertising only v1.3 with `unstable_features` stripped: Reply…, Reply in Thread…, Edit and the palette are offered, and the reply, thread reply, edit and reaction are accepted and shown, the thread in the overlay and the reaction as a badge); ES-B20 within budget; renders of [S8.4], [S8.5], [S9], polls, stacks and editing, an image reply and a sticker reply, the palette with and without recents and with a reaction left out under its section header, an image quote with its thumbnail, a reply to a stacked photo, a quote from an unverified device, a quote of a blocked sender's message, a pending unsend, the Remove alert |
-| W14.7 | Composer: the glass capsule, Add menu, sticker picker, placeholders, draft previews inside the field, notice line, autocomplete look, replacement bars, the overlay composer mode | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3 | opus | `composerIsOneGlassGroupOfThree`; `composerGeometryMatchesReference` (M52); `composerGrowsToEightLinesThenScrolls`; `draftPreviewsGrowTheFieldTo300`; `addMenuHasExactlyFabricItems`; `stickerPickerHasOneTabPerPack`; `placeholderFollowsRoomEncryption`; `composerHasNoRecordButton`; `replacementBarPerSituation` (C14 table); kept unchanged: `imeCompositionIsNeverSentOrTransformed` (C103), `returnDuringMarkedTextCommitsAndDoesNotSend`, `composerKeepsTextWhenInboxReportsDiskFull` (C54); ES-B5 and ES-B6 within budget; renders of [S11] |
+| W14.7 | Composer: the glass capsule, Add menu, sticker picker, placeholders, draft previews inside the field, notice line, autocomplete look, replacement bars, the overlay composer mode; CR-W14-22 adds media captions, the sticker send path, pack references and the pack encryption footer, `:` emote results and emotes kept in edits, the one-off location, the join conditions and the knock and invite bar actions with Block, Go to New Room, and send-permission gating over `RoomCapabilities` | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3; W2.6, W4.2, W12.1 and W12.2 for the repairs CR-W14-22 builds on | opus | `composerIsOneGlassGroupOfThree`; `composerGeometryMatchesReference` (M52); `composerGrowsToEightLinesThenScrolls`; `draftPreviewsGrowTheFieldTo300`; `addMenuHasExactlyFabricItems`; `stickerPickerHasOneTabPerPack`; `placeholderFollowsRoomEncryption`; `composerHasNoRecordButton`; `replacementBarPerSituation` (C14 table); CR-W14-22, each through the production window over tuwunel unless it says otherwise: `textWithOneAttachmentIsSentAsItsCaption` (one image with formatted text gives one `m.image` with `filename`, `body`, `format`, `formatted_body` and `m.mentions`, and in the reply overlay and in a thread the event carries the overlay's `m.relates_to`); `textWithSeveralAttachmentsIsSentSeparately` (the attachments in order, then the text as its own message, each with the overlay's relation; one image whose typed text is exactly its file name is sent the same way, the image and then the text); `captionOfferedWhenServerAdvertisesV110` (the "Add a Caption" placeholder with one attachment); `captionAbsentWhenServerAdvertisesOnlyV19` (fault proxy advertising v1.9: the placeholder stays the conversation's and the text is sent as its own message); `stickerPickerSendsAnMStickerThroughTheProductionWindow` (corpus row 11's Team Stickers pack, which reaches Weekend Climbing only through its `m.image_pack.rooms` reference: a sticker local echo, the server receives `m.sticker` with the image's body or shortcode, `info` and `url`, never an `m.room.message`, and Recents gains it); `stickerRecentsShowOnlyPacksAvailableHere`; `useInAllConversationsWritesImagePackRooms` (in Design Review, Use in All Conversations on corpus row 4's room pack writes `rooms[room][state key]` in `m.image_pack.rooms`, keeping row 11's reference, and the pack appears in Weekend Climbing's picker; choosing it again removes that entry, and the pack leaves Weekend Climbing's picker and stays in Design Review's; in Weekend Climbing the tab of row 11's Team Stickers pack shows Use in All Conversations checked, and the pack header reads "From Design Review · 8 stickers"; every pack tab's menu holds Use in All Conversations, a separator and Manage Packs…, and nothing else; choosing Manage Packs… closes the picker before the sheet shows, and Done returns focus to the field); `manageSheetRemovesUnavailablePackReference` (a reference to a room the user left reads Unavailable Pack, and Remove writes the account data without it, keeping the other references); `packReferenceItemsAbsentForGuests` (a guest's pack tabs and Recents tab have no menu, and the pack header still shows); `packMediaWarningShowsOnlyInEncryptedRooms` (the sticker picker and the `:` panel, in an encrypted and an unencrypted room; the picker's footer is reached by Tab, and Space and VoiceOver's press action each show its explanation inside the same popover, its value going from collapsed to expanded, with no second popover opened; the `:` panel's line is static text); `emoteAutocompleteListsBothPacksOnSharedShortcode`; `typedShortcodeIsNeverAutoResolved`; `malformedShortcodeIsListedAndChosen` (a shortcode holding a space is listed in the text colour with its space shown and no marker, and can be chosen); `chosenEmoteIsSentAsDataMxEmoticonImg` (the sent `formatted_body` holds `<img data-mx-emoticon src alt title height="32">`); `customEmoteSurvivesEditRoundTrip` (a received message whose `formatted_body` holds an emote is edited through the production edit path, and `m.new_content` keeps the same `img`); `locationSendsMLocationWithGeoUri` (a fixed `LocationSource`: the server event has msgtype `m.location`, the exact `geo_uri` and the body); `locationDeniedShowsNoticeLine`; `locationTimeoutShowsNoticeLine`; `knockBarSendsKnockWithReasonAndCanRetract` (corpus row 14, Knock Club: writing a request shows Cancel, the field without the plus and emoji circles, and Send Request beside the field; Cancel and Escape return to Ask to Join and send nothing; the server log holds `POST /knock` with the typed reason, then `/leave` on Cancel Request; an invite that answers a knock turns the bar into the invite bar); `askToJoinOfferedOnlyWhereKnockingWorks` (Ask to Join offered in a `knock` room of version 7, and alone in a `knock_restricted` room of version 10 for a user in none of its allowed rooms; Join alone, with no Ask to Join, in that room for a member of the allowed space; absent, with the needs-an-invitation caption, in an invite-only room, behind a fault proxy advertising only v1.0 for both rooms, and behind one advertising only v1.2 for the version 10 room while the version 7 room still offers it; behind a fault proxy whose `/capabilities` lists `m.room_versions` without 10, and behind one whose `/capabilities` has no `m.room_versions` at all (only version "1" available), the version 10 room shows the room-version caption naming the user's server and no button; a `knock` rule in a version 6 room and a `knock_restricted` rule in a version 9 room, each set by nio, show the needs-an-invitation caption and no Ask to Join, for a member of the allowed space too; a guest gets the guest caption); `refusedKnockShowsNotAcceptedAndAskAgain` (the caption and Ask Again; after nio changes the join rule to `invite`, the needs-an-invitation caption replaces Ask Again, and a guest sees the guest caption); `joinOfferedOnlyWhereRestrictedJoinWorks` (a `restricted` room of version 8 offers Join to a member of the allowed space and shows "Only members of Fabric Team can join this conversation" with no Join to a user in none of its allowed rooms; behind a fault proxy advertising only v1.1 it shows the needs-an-invitation caption; a `restricted` rule in a version 7 room shows the needs-an-invitation caption to a member of the allowed space; a version 8 `restricted` room whose `allow` nio sets to `[]` shows the needs-an-invitation caption and no Join, from its summary and, for a user who left it, from its own state; the same room found in the directory while the fault proxy holds back `/summary` offers Join, the allow list being unknown; the Join of a member succeeds and the other user's bar never sends a join); `guestJoinFollowsGuestAccess` (a guest previewing a public, world-readable room whose guest access is `can_join` sees Join and joins; after nio sets `m.room.guest_access` to `forbidden`, a second guest's preview shows "This conversation doesn't allow guests" with Create Account… and no Join, and the server log holds no join from that guest; the same caption for a public room with no `m.room.guest_access` event; a full account sees Join in both rooms; while the fault proxy holds back the room's state, so guest access is unknown, the guest sees Join); `inviteBarAcceptsAndDeclinesInTheProductionWindow` (Join produces a join and the transcript opens with its field; Decline produces a leave and the row goes); `blockOnInviteIgnoresTheInviterAndDeclines` (the alert's Block button has `hasDestructiveAction` and Cancel is the default; one account-data PUT that adds the inviter and keeps the other entries, then the leave; with the fault proxy rejecting the invite for the user before Fabric's leave and refusing that leave, the row goes and no failure line shows; Cancel sends nothing; a guest's bar has no Block, nor does an invite whose stripped member event the fault proxy sends without a sender); `goToNewRoomJoinsViaTombstoneSender` (corpus row 12, Old Project: the join request names the tombstone sender's server, the room's tags carry over, and the new room is shown); `goToNewRoomSelectsAJoinedSuccessor` (no join request is made); `goToNewRoomFollowsTheNewRoomsVersion` (corpus row 12 behind a fault proxy whose `/capabilities` lists `m.room_versions` without the successor's version: the bar reads "This conversation continues in a new room example.org can't join" with no button and no join is sent; with the successor's version listed, Go to New Room shows; behind a fault proxy advertising only v1.14, or failing `/summary`, Go to New Room shows); `composerReadOnlyWhenMessagesDenied` (corpus row 13, `users_default` 0: a member of level 0 sees "Only admins can send messages" and no field at `events_default` 100; at 75, a member and a moderator of level 50 both see "Only admins can send messages" and never the moderators caption; at 50 and at 20, a member sees "Only admins and moderators can send messages"; at 150, a member and an admin of level 100 see "You can't send messages in this conversation"; at 0 with the member's own level set to -10, "You can't send messages in this conversation"); `composerEditableWhenCapabilitiesUnknown`; `composerFollowsPowerChangesBySync` (a promotion and a demotion sent by nio switch field and caption live, and the draft returns); `pollHiddenWhenPollStartDenied`; `stickersHiddenWhenStickerDenied`; `encryptedRoomAddMenuFollowsTheEncryptedLevel` (an `m.poll.start` level of 100 hides Poll in an unencrypted room and not in an encrypted one; in an encrypted room with `events_default` 0, `events: {m.room.encrypted: 100}` gives a member of level 0 "Only admins can send messages" and no field, and `events: {m.room.message: 100}` alone leaves the field and every Add menu item); `guestAddMenuExplainsPhotosAndFiles` (a guest's Add menu keeps Photos… and Files…, which open the "Needs a full account" sheet, and sends a sticker from a room pack); `slashCommandRefusalsShowNoticeAndKeepText` (`/invite`, `/kick`, `/ban` and `/topic` typed without the power, and `/kick` and `/ban` of a target at the user's level or higher, each show their own sentence of [S11]'s table, keep the text and send nothing); `slashModerationSuggestionsFollowPower`; renders of every [C14] row and [S11] state CR-W14-22 adds; kept unchanged: `imeCompositionIsNeverSentOrTransformed` (C103), `returnDuringMarkedTextCommitsAndDoesNotSend`, `composerKeepsTextWhenInboxReportsDiskFull` (C54); ES-B5 and ES-B6 within budget; renders of [S11] |
 | W14.8 | Details panel: the inspector column, group, person and space content, member grid and full list, threads and pinned lists, Photos and Documents tabs, Change Name and Photo | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3 | opus | `detailsContentPerKind`; `detailsGeometryMatchesReference` (M53 to M59); `memberGridComesBeforeTheSwitches`; `memberGridShowsEightThenShowAll`; `detailsTabsAreInfoPhotosDocuments`; `photosTabIsThreeColumnsWithBottomBar`; `hideAlertsMapsToPushRules`; `groupsShowNoCallCircles`; `fiveThousandMembersScrollWithinFrameBudget`; kept unchanged: `partialMemberListIsLabelledPartial`; panel key-view loop and accessibility audit; renders of [S13] per kind and tab |
 | W14.9 | Settings window: toolbar panes, every pane in Messages' classic form (D13, owner decision 4), Accounts in Mail's layout, devices list, text size, read receipts, invitations | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` | W14.3 | sonnet | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheClassicFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; lint ES4; renders of [S24] every pane; ES-S7's SwiftUI audit recorded when run |
 | W14.10 | Conversation forms: the New Message "To:" capsule and suggestions, New Group or Room, Add, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3 | sonnet | `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`; `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts; kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S16], [S17], [S18], [S21] rows it owns |
@@ -4673,9 +5116,9 @@ one, three and ten days.
 | 8 | Space "Fabric Team" with subspace "Design", three joined rooms and one not joined; twelve further small spaces | nio | Filter menu spaces, sections, scope caption, "1 more conversation to join" |
 | 9 | Invites: Sam to "Book Club"; Mallory to "Free Crypto" with an avatar and a topic link | nio | invite rows, intro, invite bar |
 | 10 | Release Planning tagged low priority; six conversations tagged favourite, one of them a group | Fabric's own actions | Low Priority section, pinned grid with a composite, centred partial line |
-| 11 | Account data: `m.recent_emoji` with five entries; a user image pack with eight stickers | harness through Fabric's account-data writes | palette recents row, sticker picker tabs |
+| 11 | Account data: `m.recent_emoji` with five entries; `m.image_pack.rooms` naming Design Review's "Team Stickers" pack (`m.room.image_pack`, state key `team`, eight stickers, beside the room pack of row 4) | nio sets the pack; harness writes the account data through Fabric's account-data writes | palette recents row, sticker picker tabs, a pack used in all conversations |
 | 12 | Old Project upgraded (tombstone) | nio `raw_request` to the upgrade endpoint | upgrade card and bar |
-| 13 | Announcements: read-only by power levels | nio | "Only admins can send messages" |
+| 13 | Announcements: read-only by power levels (`events_default` 100) | nio | "Only admins can send messages" |
 | 14 | Knock Club: knock join rule, in the directory | nio | Ask to Join, Request sent |
 | 15 | An undecryptable message in Design Review from a second Priya device that never shares its key | nio | `lock.slash` bubble and its Why popover |
 | 16 | DM with Priya: verified, then Priya resets her identity; a send that the trust policy blocks | EI harness helpers, Fabric's composer | identity card, "Not Sent · Priya has a new device", paused composer bar |
