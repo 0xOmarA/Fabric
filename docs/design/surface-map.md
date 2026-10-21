@@ -1102,7 +1102,7 @@ enter a code (recall).
 | Message authenticity warning (`notCrossSigned`, `unauthenticatedSource`, `otherUsersDevice`, `deletedDevice`, `senderIdentityChanged`, `identitylessDevice`) | a small glyph beside that bubble | `exclamationmark.shield` in secondary colour (red only for `otherUsersDevice`), with a popover explaining it in one sentence and offering the fix |
 | `verified`, `crossSignedUnverifiedUser`, `sharedByInviter` | nothing, or `sharedByInviter` as a caption "Keys shared by Alice" on the room intro | |
 | This Mac unverified (`thisDeviceUnverified`) | first-run step, then Settings badge and one dismissible sidebar footer line | section 23 |
-| A notified message whose authenticity is `otherUsersDevice` or `notCrossSigned` | the system notification's body (section 27) | `otherUsersDevice`: the warning "Sent through Telegram Bridge's device. Fabric can't confirm that Alice sent it." as its own line above the preview (alone at privacy `senderOnly`); `notCrossSigned`: "Alice sent a message from an unverified device." without the text. The same `otherUsersDevice` sentence opens the bubble glyph's popover |
+| A notified bridged message (`otherUsersDevice`) | the system notification's body (section 27) | the short note "Sent through Telegram Bridge's device" as its own line above the preview (alone at privacy `senderOnly`), with its own string key; the claimed sender stays the title or subtitle. The bubble glyph's popover keeps its own text (row above) |
 
 ### 14.2 Identity change notice (Contact Key Verification pattern)
 
@@ -1743,14 +1743,16 @@ merely opens your app" (HIG).
   (PN's focus predicate). This is the HIG's "subtly inserting new data" rule.
 - Authenticity (section 14.1, spec `end_to_end_encryption.md` lines 68 to 71
   and 81 to 91): a message encrypted by another user's device (a bridge bot)
-  keeps the claimed sender as title or subtitle and carries the warning as a
-  body line of its own: above the preview at privacy full, alone at
-  senderOnly, nothing at hidden. A message from a device its owner has not
-  cross-signed says "Alice sent a message from an unverified device." with
-  no text (decision of 2026-10-22, question 5). On the communication branch
-  the `INPerson` stays the claimed sender with their avatar. No server or
-  room fact gates either line: they annotate received content. DESIGN 3.27
-  has the full table.
+  keeps the claimed sender as title or subtitle and carries the short note
+  "Sent through Telegram Bridge's device" as a body line of its own: above
+  the preview at privacy full, alone at senderOnly, nothing at hidden. The
+  note fits one line, so the banner still shows the preview; why Fabric
+  can't confirm the sender is the bubble popover's to say. A message from a
+  device its owner has not cross-signed says "Alice sent a message from an
+  unverified device" with no text (owner decision 16, answer 5). On the
+  communication branch the `INPerson` stays the claimed sender with their
+  avatar. No server or room fact gates either line: they annotate received
+  content. DESIGN 3.27 has the full table.
 
 ## 28. Dock tile, badge and Dock menu
 
@@ -1764,11 +1766,14 @@ a Dock tile plug-in (bundle: `iChatDockTile.docktileplugin`).
   notification count only.
 - Dock menu: a "Mentions" header then up to 5 conversations with highlights,
   then "New Message". It mirrors the sidebar's "@" items.
-- The "Mentions" header is itself an item: it opens the Mentions list (every
-  account, newest first, from Fabric's own notification records; decision of
-  2026-10-22, question 17), the same list the sidebar's Filter menu reaches.
-  It is always present and never gated by a server fact; with no mentions it
-  opens the list's empty state.
+- The "Mentions" header stays a section header, which a menu never lets the
+  user choose; the section ends with "Show All Mentions", which opens the
+  Mentions list (every account, newest first, from the stored history of
+  highlight and notify decisions W7.2 adds; owner decision 16, answer 17),
+  the same list the sidebar's Filter menu reaches. It is never gated by a
+  server fact; with no mentions it opens the list's empty state, it is
+  disabled only while no store can be read, and with no account signed in
+  the section is absent.
 
 ## 29. Menus and keyboard
 
