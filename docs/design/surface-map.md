@@ -1059,6 +1059,11 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
   This keeps Messages' single checkbox instead of a three-level popup. An
   "All Messages" override for big rooms sits under Hide Alerts as "Notify for
   every message" and appears only in rooms whose default is mentions-only.
+- Pinned Messages leaves out, in the room tagged `m.server_notice`, the
+  pinned `m.server_notice` messages and does not count them: active server
+  notices are shown "through special UI and not through the normal pinned
+  events interface" (`server_notices.md`), which is section 20's card
+  (CR-W14-25). Other pinned messages in that room are listed.
 
 **Matrix tuning.** Topic, address, encryption, threads and pinned events are
 Matrix rows added between Messages' own rows, in an order that keeps
@@ -1424,12 +1429,11 @@ Tier 3: card at the top of the transcript (the account cannot work without you)
 | `storage(.full)` | 3 | "Your disk is full. New messages can't be saved." Show Storage… |
 | `storage(.corrupt / .readOnly)`, `keyMissing`, `retired`, `deviceRevoked` | 3 | Review… opens the existing sheets |
 | `session(.softLoggedOut)` | 3 | Sign In Again |
-| `session(.restricted)` | 3 | no button ("Ask your server's administrator") |
 | own `identityChanged` | 3 | Open Security… |
-| `serverNotice(active)` (a pinned `m.server_notice` in the room tagged `m.server_notice`; CR-W14-25) | 3, or a tier-2 line "Message from example.org" while a health card is up | "Message from example.org" and the notice, Contact Administrator… (only a `mailto:` or `https:` `admin_contact`), Show Notice; cleared when unpinned (DESIGN 3.20) |
+| `serverNotice(active)` (a pinned `m.server_notice` in the room tagged `m.server_notice`; CR-W14-25) | 3, or a tier-2 line "Message from example.org" while a health card is up | "Message from example.org" and the notice, Contact Administrator… (only a `mailto:` or `https:` `admin_contact`), Show Notice (no key equivalent); `usage_limit_reached` with the triangle and not dismissible, any other type with `info.circle.fill` and dismissible until another notice; cleared when unpinned; never in Details > Pinned Messages (section 13, DESIGN 3.20) |
 | `delivery(.resourceLimited(adminContact:, message:))` (`M_RESOURCE_LIMIT_EXCEEDED`; CR-W14-25) | 3 | "example.org has reached a usage limit", the server's message, Contact Administrator… by the same rule |
-| `session(.restricted(.locked))` (`401 M_USER_LOCKED`; CR-W14-25) | in place of tier 3: the sidebar and pane states of section 31 | "Your Account Is Locked"; Contact Server Support… only when the support document lists a contact |
-| `session(.restricted(.suspended))` (`403 M_USER_SUSPENDED`; CR-W14-25) | 3, plus the composer's suspended bar | "Your account is suspended", Contact Server Support… by the same rule |
+| `session(.restricted(.locked))` (`401 M_USER_LOCKED`; CR-W14-25) | no card: the window's locked state (DESIGN 3.3), the sidebar and pane states of section 31 | "Your Account Is Locked"; Contact Server Support… only when the support document lists a contact; cleared when a rate-limited `/sync` succeeds |
+| `session(.restricted(.suspended))` (`403 M_USER_SUSPENDED`; CR-W14-25) | 3, dismissible; no control is disabled, each refusal shows where its action does (a send waits, section 12) | "Your account is suspended", Contact Server Support… by the same rule; cleared when a later request of a refused kind succeeds |
 | another person's identity change | inline card (section 14.2) | |
 
 - At most one tier-3 card per account, as ES requires one banner. Tier 1 and 2
@@ -1779,7 +1783,7 @@ Recommended menu bar, Messages order with Matrix additions:
 | View | Show Sidebar, Show Details (⌥⌘I), All Conversations (⌃⌘1), Unread (⌃⌘2), People (⌃⌘3), Unknown Senders (⌃⌘4), spaces (⌃⌘5…), Show Joins and Leaves, Bigger (⌘+), Smaller (⌘−), Actual Size, Enter Full Screen (⌃⌘F) |
 | Conversation | Reply (⌘R), Reply in Thread (⇧⌘R), Add Reaction (⌘T), Edit Last Message (⌘E), Mark as Read/Unread (⇧⌘U), Hide Alerts (⌥⌘M), Pin, Start Video Call, Start Voice Call, Previous/Next Conversation (⌃⇧Tab, ⌃Tab), Previous/Next Unread (⌥⇧↑, ⌥⇧↓), Jump to Latest (⌘↓), Jump to First Unread, Verify [Person]…, Leave Conversation… |
 | Window | Minimize (⌘M), Zoom, Messages window equivalent "Fabric" (⌘0), Call Window, Bring All to Front |
-| Help | Fabric Help, Export Logs…, Report a Problem…, Contact Server Support… (hidden when the account's server publishes no support document; CR-W14-25) |
+| Help | Fabric Help, Export Logs…, Report a Problem…, Contact Server Support… (hidden when the window's account's server publishes no support contacts; CR-W14-25) |
 
 Conflicts with ES, for the implementation plan:
 
@@ -1827,15 +1831,16 @@ what they do, and "Don't ask again" as a suppression checkbox.
 - Destructive consents (reset identity, remove account data): an alert that
   names the consequence, with the button in destructive style and the
   confirmation constructed only by that button (ES DestructiveConsent).
-- Sign Out of All Devices and Deactivate Account (CR-W14-25): alerts with
-  Cancel as the default button, "Sign Out of All Devices?" listing the keys
-  at risk, and "Deactivate @you:example.org?" with the erase checkbox only on
-  servers that advertise v1.10; offered only on the legacy authentication API
-  for a full account, and on OAuth 2.0 servers Deactivate Account… opens the
-  account management URL instead (DESIGN 3.30).
+- Sign Out of All Devices and Deactivate Account (CR-W14-25 with
+  CR-W14-27): the buttons and when each is drawn are section 24's (DESIGN
+  3.24.1, 3.24.2); their consents are alerts with Cancel as the default
+  button, "Sign Out of All Devices?" with the keys at risk and "Deactivate
+  @you:example.org?" with "Also erase my messages" only on servers that
+  advertise v1.10, never built while the server answers `/auth_metadata`;
+  every outcome has its sentence and none offers Try Again (DESIGN 3.30).
 - Contact Server Support (CR-W14-25): a sheet like Mail's account information
-  sheet listing the support document's contacts by role and its support page,
-  with Done (DESIGN 3.30).
+  sheet for the window's account, listing the support document's contacts by
+  role and its support page, with Done (DESIGN 3.30).
 
 ## 31. Empty, loading and error states
 
@@ -1846,7 +1851,7 @@ what they do, and "Don't ask again" as a suppression checkbox.
 | Empty filter (Unread, Unknown Senders, a space) | sidebar | "No Unread Conversations" etc., centred secondary text |
 | Loading rooms (first sync) | sidebar | skeleton rows (grey avatar circle, two bars) for the first screen, plus the footer line; replaces "Loading rooms…" |
 | Loading a cold room | transcript | nothing for the first 150 ms, then skeleton bubbles; never a spinner in the middle |
-| Account locked (`401 M_USER_LOCKED`; CR-W14-25) | sidebar and transcript | sidebar: `lock.fill`, "Account Locked", no rows; transcript: "Your Account Is Locked" with the sentence of DESIGN 3.20 and Contact Server Support… when offered; the normal interface returns when the lock is lifted |
+| Account locked (`401 M_USER_LOCKED`; CR-W14-25) | sidebar and transcript, switched by the window (DESIGN 3.3) | sidebar: `lock.fill`, "Account Locked", no rows; transcript: "Your Account Is Locked" with the sentence of DESIGN 3.20 and Contact Server Support… when the support document lists a contact; the normal interface returns when a rate-limited `/sync` succeeds |
 | Store cannot be opened (C81) | whole window | `ContentUnavailableView` with `externaldrive.badge.exclamationmark`, the sentence from BannerCopy, and its action buttons; never an empty UI |
 | No search results | sidebar | "No Results for "ali"" with "Encrypted conversations are searched on this Mac only" under it |
 | Offline, cached content | everywhere | normal UI plus the footer line; gap rows say "Offline" |
