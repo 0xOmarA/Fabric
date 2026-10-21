@@ -1470,8 +1470,8 @@ lists only full accounts. A verification request someone sends a guest
 notifies exactly as a member's does (PN 1.3.7): the same title, body and
 Verify action, with nothing marking the account as a guest.
 
-Sign-in. The guest page (from "Continue as Guest…" in the method page's
-Other Sign-In Options, 1.4.3, DESIGN.md 3.22) says what a guest is in two
+Sign-in. The guest page (from "Continue as Guest…" among the method page's
+uncommon ways in, 1.4.3, DESIGN.md 3.22) says what a guest is in two
 sentences: it can read and join rooms that allow guests without a password,
 and it lives only on this Mac and cannot be signed into again once removed.
 It has an optional Name field and Continue. The first

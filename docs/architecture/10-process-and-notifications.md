@@ -1715,6 +1715,8 @@ package enum NotificationText: Sendable, Equatable, JSONCodable {
     /// Content withheld by the privacy setting.
     case activity(AccountLabel)
     /// Another own device (or a user in a room) asks to verify (1.7.3, EI 1.24).
+    /// CR-W14-23: gains `supportedMethod: Bool` (1.7.10) with the headless repair that
+    /// DESIGN.md 4.4 assigns (A45); until then the case is as declared here.
     case verificationRequest(account: AccountLabel, requester: VerificationRequester)
     /// A message sent from a notification reply could not be sent and waits in the app.
     case responseNotSent(room: RoomLabel, reason: NotSentReason)
@@ -2011,11 +2013,15 @@ A `verificationRequest` alert whose request names no method Fabric offers
 and Ignore, the same `cancelVerification` with `m.user` as below, so the user
 can reject it as `end_to_end_encryption.md` asks ("no supported method was
 found ... allow him to manually reject the request"); nothing cancels it
-before that or its deadline. The body is DESIGN.md [S14]'s card sentence. For
-this the content case carries the fact,
-`verificationRequest(account:requester:supportedMethod: Bool)`, read from EI's
-reader of open requested flows (1.7.3), which gains the request's `methods`
-(CR-W14-23; W14.14 builds the category and the poster's choice).
+before that. The body is DESIGN.md [S14]'s card sentence, and the alert is
+withdrawn when the card goes: the earlier of the request's timestamp plus 10
+minutes and its receipt plus 2 minutes, a matching cancel, or another own
+device's `m.key.verification.ready`. For this the content case carries the
+fact, `verificationRequest(account:requester:supportedMethod: Bool)`, read
+from EI's reader of open requested flows (1.7.3), which gains the request's
+`methods` and that deadline. The declaration above changes with that
+headless repair (DESIGN.md 4.4: A45 and A47); W14.14 builds the category and
+the poster's choice over it (CR-W14-23).
 
 Both roles register the same categories at start (`setNotificationCategories`
 is per bundle, so the set is identical whichever role registered last). Both
