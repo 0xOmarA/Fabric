@@ -1461,13 +1461,16 @@ reason in each row is EI S12's list):
 How the surfaces show it. Context menus and the message menu leave out a
 guest's `needsFullAccount` items, as Apple's apps leave out what does not
 apply. Where a guest reaches for one through a control that is always there
-(the composer's Add button, a dropped file, ⌘N, a Settings row), Fabric shows
-one explanation sheet with a sentence for that action
-("Guest accounts can't send photos or files."), Create Account… and Not Now.
-Settings rows that need a full account are drawn disabled with that sentence
-as help text. Inside a guest's own Accounts form the rows DESIGN 3.24.1
-adds (CR-W14-27) are left out instead, under one explanation line (owner
-decision 15); the panes every account shares keep the disabled rows.
+(the composer's Add button, a dropped file, ⌘N), Fabric shows one
+explanation sheet with a sentence for that action ("Guest accounts can't
+send photos or files."), Create Account… and Not Now. Settings rows that
+need a full account are left out, never drawn disabled, since being a guest
+is not a temporary state (owner decision 15): in the guest's own Accounts
+form, and in every pane the accounts share (General only when every account
+is a guest, since its rows are app-wide; Notifications and Privacy &
+Security when their Account: pop-up shows the guest), with one line of
+secondary text per pane where the first left-out row would be (DESIGN 3.24
+"Guests", 3.24.1, CR-W14-27).
 When several accounts are open, the New Message "From" pop-up lists only
 full accounts. A verification request someone sends a guest
 notifies exactly as a member's does (PN 1.3.7): the same title, body and
