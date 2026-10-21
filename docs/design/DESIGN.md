@@ -294,7 +294,11 @@ menu test of W14.3 and rubric item G17 use this table.
 | Server notices | `server_notices.md` | [S4] |
 | Moderation (remove, ban, unban), room settings, ACL (edited by those with power, shown to others) | `banning.yaml`, `kicking.yaml`, `server_acls.md`, MAP §18 | [S13], [S18] |
 | Encryption, verification, recovery, devices | EI, `device_management.md`, `secrets.md` | [S14] |
-| Calls (voice, video, screen share control) | `voip_events.md`, ES 1.6.7, CR-W11-5 | [S25] |
+| Calls (voice and video) | `voip_events.md`, ES 1.6.7 | [S25] |
+| Screen sharing during a call, and the call window of a call placed by sharing (the menu item that places it is W14.3's, CR-W14-24) | `voip_events.md` "Streams", `sdp_stream_metadata.yaml` (`m.screenshare`), `m.call.negotiate.yaml`, `m.call.sdp_stream_metadata_changed.yaml`, CR-W14-17 (replaces CR-W11-5's always-disabled control) | [S25] |
+| Call hold and resume | `m.call.negotiate.yaml` lines 5-8, `m.room.power_levels`, ES 1.6.4, CR-W14-17 | [S25] |
+| Voice to video upgrade, remote upgrade and downgrade | `m.call.negotiate.yaml` lines 5-6, `m.room.power_levels`, ES 1.6.4, CR-W14-17 | [S25] |
+| Remote camera off, remote screen share, and which incoming streams are drawn | `voip_events.md` "Streams", `m.call.sdp_stream_metadata_changed.yaml`, `sdp_stream_metadata.yaml` (`video_muted`, purposes), CR-W14-17 | [S25] |
 | Share My Screen: a call that starts by sharing a screen or window (`sdp_stream_metadata` purpose `m.screenshare`; owner product decision 4 of 2026-10-22, CR-W14-24) | `voip_events.md` "Streams", `components/sdp_stream_metadata.yaml` | [S25], [S29] |
 | Notifications and push rules | `push.md`, PN | [S13], [S24], [S27] |
 | Link previews in unencrypted rooms | ES 1.5.8 | [C6] |
@@ -7172,8 +7176,10 @@ No capture; FaceTime (LANG §12.2) [R].
   one `NSGlassEffectContainerView`: microphone and camera (white circles with
   `mic.fill` in `systemOrange` and `video.fill` in `systemGreen` while on;
   clear glass with `mic.slash.fill` and `video.slash.fill` while off), screen
-  share (`rectangle.on.rectangle`, with CR-W11-5's availability rule), more
-  (`ellipsis`, the device menu), End (`xmark` on `callEnd`).
+  share (`rectangle.on.rectangle`; its states under Screen sharing below,
+  which replace CR-W11-5's always-disabled rule, CR-W14-17), more
+  (`ellipsis`: Hold Call or Resume Call when its facts below hold, then the
+  device menu), End (`xmark` on `callEnd`).
 - Controls and the name capsule hide after 3 s without pointer movement, and
   stay while VoiceOver or Full Keyboard Access runs or a menu is open.
 - Audio call: a window 360 × 420 with the 96 pt avatar, name in 22 bold,
@@ -7184,13 +7190,525 @@ No capture; FaceTime (LANG §12.2) [R].
   circle `phone.down.fill`) and Accept (green circle `video.fill` or
   `phone.fill`).
 - Calls exist only in conversations with exactly two members
-  (`voip_events.md`); elsewhere no call control is drawn.
-- Ended: the window keeps the end reason and Call Back until closed.
+  (`voip_events.md`); elsewhere no call control is drawn. The full rule for
+  placing a call is the first row of the fact table below.
+- Ended: the window keeps the end reason and Call Back until closed. Call
+  Back follows the same placing fact as Start Video Call.
 - Transcript call events: [C11].
+
+The rest of this section is CR-W14-17. It covers the call window's screen
+sharing, hold, the voice to video upgrade and what the peer sends. The
+sources are `voip_events.md` (its `version` rule and "Streams"),
+`m.call.negotiate.yaml`, `sdp_stream_metadata.yaml` and
+`m.call.sdp_stream_metadata_changed.yaml`. Messages hands calls to FaceTime,
+so FaceTime's call window is the model (owner decision 1). FaceTime on the Mac
+has no hold and cannot turn an audio call into a video call, so those two
+follow the iPhone's Phone and FaceTime apps.
+
+The Conversation menu's Share My Screen… and its place in the toolbar's Call
+menu [D26], after a separator, are W14.3's items (3.29, CR-W14-24). This
+section draws the window it opens, the window of a call placed by sharing.
+
+What gates the additions (owner decision 15). Call events travel as ordinary
+room events, so the server's advertised versions and `/capabilities` gate
+none of these controls. A call through a server that advertises only v1.1
+offers the same controls as one through a v1.19 server. The gating facts
+belong to the call and the room:
+
+| Fact | Source | Gates |
+|------|--------|-------|
+| A call can be placed here: the conversation has exactly two joined members, counted from the room's member state; the user's power level reaches the level `m.room.power_levels` sets for `m.call.invite` (its `events` entry, else `events_default`); and `AccountCapabilities` offers `placeCall` (guests included, ES 1.4.7). Read again when the members or `m.room.power_levels` change | `voip_events.md` (two parties), ES 1.6.1; `m.room.power_levels`; ES 1.4.7 | every way to place a call: Start Video Call, Start Voice Call and Share My Screen… in the Conversation menu, the toolbar's Call menu [D26] (W14.3 draws and checks them, 3.3, 3.29), and Call Back in an ended call window (this section). When the fact is false the item, the [D26] toolbar item and Call Back are not drawn; they are disabled only while offline or while a call rings, connects or is live |
+| The call can renegotiate: neither the invite nor the selected answer has `version` 0. Only the number `0` is version 0; any other value (`"1"`, the number `1`, the string `"0"`, `"2"`, `"1.1"`) counts as `"1"`, so the version is never parsed as an integer | `voip_events.md` lines 15-17; `m.call.negotiate.yaml` ("both the invite event and the accepted answer event") | Hold Call and Resume Call; Turn On Camera; the screen share circle of a call placed without sharing |
+| The peer describes its streams: the peer's invite (Fabric answering) or its selected answer (Fabric calling) carries `sdp_stream_metadata` | `voip_events.md` "Streams" (otherwise a client "shouldn't send more than one stream") | the screen share circle of a call placed without sharing; Turn On Camera in a call placed by sharing |
+| Both sides may negotiate: the user's power level and the peer's each reach the level `m.room.power_levels` sets for `m.call.negotiate` (its `events` entry, else `events_default`). Every offer needs the other side's answering `m.call.negotiate`, so both levels count | `m.room.power_levels`; `m.call.negotiate.yaml` ("the client must respond with another `m.call.negotiate` event") | Hold Call and Resume Call; Turn On Camera; the screen share circle of a call placed without sharing |
+
+When the facts are known:
+
+- Fabric answering: the invite carries the peer's `version` and
+  `sdp_stream_metadata`, and Fabric's answer always carries `version` `"1"`
+  and its own metadata. The facts are known when the window opens.
+- Fabric calling: they are known once an answer is selected (the answer
+  Fabric's `m.call.select_answer` names, or a version 0 peer's first answer).
+- Power: read from the room's state throughout the call, and read again when
+  `m.room.power_levels` changes. A change adds or removes the controls it
+  gates at once.
+
+The rules:
+
+- While a fact is unknown (Fabric calling, before an answer is selected), the
+  controls it gates are not drawn. The outgoing window shows "Calling…" with
+  only the microphone, the camera's mute in a video call, more (the device
+  menu alone) and End; a call placed by sharing also shows its screen share
+  circle in the sharing state, enabled, so a live share can be stopped while
+  it rings (below).
+- When a fact is known to be false, the controls it gates are not drawn and
+  their menu items are absent. They are never drawn disabled first. An
+  incoming call from a version 0 invite, or from one without
+  `sdp_stream_metadata`, never shows the controls those facts gate.
+- When every fact holds, the controls are drawn. They are disabled only in
+  these temporary states, with the reason as help text and accessibility
+  label (3.0):
+  - the answer is selected but the call has not connected: "Available when
+    the call connects";
+  - a renegotiation is in flight (an ICE restart, a hold, a resume, an
+    upgrade, or a share starting or stopping): the action's own text below;
+  - the call is on hold: "The call is on hold".
+- The control row keeps its order (microphone, camera, screen share, more,
+  End) as circles come and go: when an answer is selected, and when a power
+  or metadata change adds or removes a control. In the video window End stays
+  at the bottom trailing corner and the row grows and shrinks at its leading
+  end; in the audio window the row stays centred. A circle that appears or
+  leaves fades and scales from 0.8 while its neighbours slide, with
+  `standard` motion; under Reduce Motion it is a `quick` fade and the
+  neighbours move without animation.
+- The microphone mute, the camera mute of a video call, and stopping a share
+  (in either kind of call) have no gate. Each stops the track on this Mac
+  at once, and `m.call.sdp_stream_metadata_changed` only tells the peer. When
+  the room's power levels refuse that event, the mute still holds and no
+  failure is shown; the peer may then see black video.
+- Failure texts ("Couldn't share your screen", "Couldn't put the call on
+  hold", "Couldn't resume the call", "Couldn't turn on the camera") show for
+  3 s even when the menu that started the action has closed and the
+  controls have hidden, because a negotiation can fail seconds later:
+  - In the audio window the text takes the status line.
+  - In the video window it takes the name capsule, and the capsule shows
+    for those 3 s even while the controls are hidden; the control row stays
+    hidden. The text crossfades in and back to the name with `quick`. A
+    second failure within the 3 s replaces the text and restarts the 3 s.
+  - Each failure text is announced once, as the state changes below are.
+- What the peer sends is always drawn, whatever its version (owner decision
+  15). Remote hold, remote video, remote camera off and remote screen share
+  have no gate.
+
+Screen sharing (owner answer 4 of 2026-10-22: the user can start and stop
+sharing at any time once the call is connected, and can also share before the
+call). The two kinds of call lay out their streams differently.
+
+- A call placed by sharing (W14.3's Share My Screen…):
+  - Streams. Before an answer Fabric cannot know whether the peer reads
+    `sdp_stream_metadata`, and a peer that does not uses only the first
+    incoming stream. So the invite sends exactly one stream, purpose
+    `m.screenshare`, holding the microphone's audio track and the screen's
+    video track. No camera track is negotiated. The stream has the share's
+    own ID, not the user-media ID (`LocalMedia.streamID`,
+    `fabric-usermedia`, today), set by the A105 repair. The microphone circle
+    reports through that stream's `audio_muted`, and stopping and restarting
+    the share through its `video_muted`. A peer without metadata hears the
+    microphone and sees the screen; a peer with metadata draws a shared
+    screen.
+  - A recorded deviation from the purpose definitions. `sdp_stream_metadata.yaml`
+    defines `m.usermedia` as "Stream that contains the webcam and/or
+    microphone tracks" and `m.screenshare` as "Stream with the screen-sharing
+    tracks", so the microphone belongs in an `m.usermedia` stream. Fabric
+    puts it in the `m.screenshare` stream anyway. Two streams would break the
+    "Streams" rule for a peer without metadata ("the client should only use
+    the first incoming stream and shouldn't send more than one stream"),
+    and Fabric cannot know before the answer whether the peer sends
+    metadata. That
+    peer would get either the voice or the screen, never both. Labelling the
+    one stream `m.usermedia` would make a peer with metadata draw the screen
+    as a camera, aspect fill and cropped. The cost: a peer with metadata may
+    read that stream's `audio_muted` as the share's own audio rather than
+    the caller's microphone, and a peer that plays audio only from
+    `m.usermedia` streams would not hear the caller. Fabric's receive rule
+    below plays the audio of both purposes, so a Fabric peer hears it. Once
+    the call can renegotiate and the peer describes its streams, the camera
+    goes into a separate `m.usermedia` stream; the microphone does not move,
+    because moving it would cut the voice during the renegotiation.
+  - The window opens as the video window in the sharing state (below). Until
+    the peer sends video, the remote area shows the camera-off state.
+  - The screen share circle is drawn from the moment the window opens, in the
+    sharing state. It is enabled at every stage except hold, because stopping
+    and restarting change no SDP. Stop Sharing stops the screen track and
+    capture at once and sets `video_muted` true through `m.call.sdp_stream_metadata_changed`,
+    as turning a camera off does. The stream stays, because it carries the
+    microphone. The circle then reads "Share My Screen" in its off state, like
+    the camera circle when the camera is off. Pressing it opens the picker:
+    the chosen content feeds the same track (a source change on this Mac, no
+    renegotiation) and `video_muted` returns to false. Cancelling changes
+    nothing.
+  - The camera circle reads "Turn On Camera" (clear glass,
+    `video.slash.fill`) when the three call facts of the table hold (it can
+    renegotiate, the peer describes its streams, both sides may negotiate),
+    and is not drawn
+    otherwise or before an answer is selected. Pressing it adds a second
+    stream, purpose `m.usermedia`, holding the camera's video track, through
+    `m.call.negotiate`. The microphone stays in the first stream. From then
+    on the camera circle mutes and unmutes as in any video call.
+- A call placed without sharing (Start Video Call, Start Voice Call, or an
+  answered call):
+  - The screen share circle is drawn when the same three call facts hold,
+    labelled
+    "Share My Screen". Pressing it opens the same picker. The chosen content
+    is added as a second stream, purpose `m.screenshare`, holding the
+    screen's video track only, through `m.call.negotiate`; meanwhile the
+    circle is disabled with "Starting screen sharing…". The microphone and
+    camera keep their state in the `m.usermedia` stream. Cancelling changes
+    nothing.
+  - Stop Sharing, whether from the circle, the system's menu bar item or a
+    shared window that closes, first stops the share on this Mac at once:
+    the screen track stops sending, capture ends, and `video_muted` turns
+    true through `m.call.sdp_stream_metadata_changed`, as in a call placed
+    by sharing. No frame of the screen leaves the Mac after that moment. Only
+    then is the stream removed through `m.call.negotiate`. Meanwhile the
+    circle shows its off state, disabled with "Stopping screen sharing…".
+  - A removal that fails leaves the share stopped: the stream stays in the
+    call, muted, and no error is shown, because nothing the user asked for
+    failed. The circle reads "Share My Screen" again; choosing content then
+    feeds that muted stream and sets `video_muted` false, without a
+    renegotiation, as in a call placed by sharing.
+  - In a voice call the share brings video into the call, so the window
+    becomes the video window (the layout rule under the camera upgrade). The
+    self view shows the share, and the remote area shows the camera-off state
+    unless the peer sends video. When the share stops and neither side sends
+    other video, the window returns to the audio window.
+- Sharing state (both kinds):
+  - The circle is drawn filled, like the other on-state circles: a white
+    circle with `rectangle.on.rectangle` in `systemPurple`, the colour of the
+    system's screen-recording indicator. Its label is "Stop Sharing".
+  - The self view shows a live preview of the shared content, with a
+    clear-glass "Sharing Screen" capsule at its top in 13 pt. The capsule
+    belongs to the self view, not to the controls' glass group, so it stays
+    when the controls hide after 3 s (`controlsHide`), as FaceTime keeps its
+    sharing indicator.
+  - A camera that is on keeps sending, and keeps its own preview: a second
+    `callSelfView` tile with `selfViewRadius` sits `space8` above the share
+    preview, as FaceTime keeps the user's tile during a share. Its
+    accessibility label is "Your camera". It leaves with `standard` motion
+    (a `quick` fade under Reduce Motion) when the camera turns off or the
+    share ends, and the share preview, or the camera preview after a share,
+    stays at the bottom leading corner.
+  - Sharing always shows the video window, so the audio window never shows a
+    share.
+  - The macOS screen-recording indicator and its menu bar item are left to
+    the system. Changing the shared content there takes effect in the call.
+    Stopping there, or closing the shared window, ends the share as Stop
+    Sharing does.
+- Picker and capture failures:
+  - Fabric shows `SCContentSharingPicker` without asking for the Screen &
+    System Audio Recording permission first: choosing content in the system's
+    picker is the consent to capture it. So `CaptureAccessPolicy`'s screen
+    path (the A105 repair) neither preflights nor requests screen-recording
+    access (`CGPreflightScreenCaptureAccess`, `CGRequestScreenCaptureAccess`)
+    before the picker or before capture; it learns of a refusal only from
+    ScreenCaptureKit's error. The camera and microphone paths are unchanged.
+  - Capture refused: only when ScreenCaptureKit refuses to start the chosen
+    capture with its user-declined error (`SCStreamError.Code.userDeclined`),
+    which is the system's privacy setting refusing Fabric, Fabric shows the
+    standard alert as a sheet on the call window ([S30]).
+    - Title: "Fabric can't share your screen".
+    - Informative text: "Allow Fabric in System Settings › Privacy & Security ›
+      Screen & System Audio Recording."
+    - Buttons: Cancel, then Open System Settings as the default button.
+  - Every other failure (the picker cannot be shown, the stream fails to
+    start, or the negotiation fails) during a call shows no alert and leaves
+    the call as it was, with the failure text "Couldn't share your screen"
+    (the failure-text rule above).
+  - Before a call placed by sharing, the same rules hold for W14.3's Share
+    My Screen… (CR-W14-24). Only the user-declined error shows the alert
+    above, as a sheet on the main window, and no call is placed. Any other
+    failure before the invite is sent (the picker cannot be shown, or
+    capture fails to start) places no call either and shows a standard
+    alert titled "Couldn't share your screen" with OK, since no call window
+    exists to carry the text. W14.12 builds both alerts and W14.3's
+    responder presents them; W14.12's checks
+    `refusedScreenCaptureShowsSystemSettingsAlert` and
+    `failedShareSaysCouldntShareYourScreen` cover both entry points.
+
+Hold (the iPhone Phone app's in-call hold):
+
+- The more menu (`ellipsis`) starts with "Hold Call" when all its facts hold,
+  then a separator, then the device menu. While this side holds the call,
+  the item reads "Resume Call". Hold is not added to the control row. It has
+  no key equivalent; Full Keyboard Access reaches it through the more
+  circle. While the item is disabled (before connect, or during another
+  renegotiation), its reason is its accessibility help.
+- This side holds the call (its offer sets the existing media send only or
+  inactive, as WebRTC's hold recommendation says; meanwhile the item is
+  disabled with "Putting the call on hold…"):
+  - Audio window: the status line reads "On hold" in place of the duration,
+    in the sentence case of "Calling…" and "Connecting…".
+  - Video window: the remote video becomes its last frame, held still and
+    blurred (a Gaussian blur of the image, not a material) under `mediaDim`,
+    with a centred "On hold" in 22 bold white. The self view dims to 50
+    percent. The name capsule keeps the name.
+  - When the remote area shows the camera-off state (the peer's camera was
+    off, or no video is negotiated in the video window), there is no frame
+    to blur: the 96 pt avatar stays, unblurred, and the held label sits
+    `space12` below it.
+  - The microphone, camera and screen share circles are disabled with the
+    reason "The call is on hold". A share in progress sends no frames while
+    held, and continues with the same content on Resume Call.
+- The other side holds the call. Held means the peer's offer turns the audio
+  m-lines already negotiated in the call (the microphone's, whichever stream
+  carries it) send only or inactive. Video m-lines do not count, and an
+  m-line new in that offer never counts: a peer that adds an `m.screenshare`
+  stream offers it send only, and that is a remote screen share, not a hold.
+  - Audio window: the status line reads "Alice put the call on hold".
+  - Video window: the same still, blurred frame, or the avatar of the
+    camera-off state, with the held label reading "Alice put the call on
+    hold" in place of "On hold". The name capsule keeps the name, so the
+    fact is stated once.
+  - Only End and the more menu stay active, so this side can still hold or
+    end the call.
+- Both sides hold. Hold Call stays offered while the peer holds, so both can
+  hold at once. The peer's hold wins the label: while the peer holds, the
+  status line or the held label reads "Alice put the call on hold", whether
+  or not this side holds too. When the peer resumes and this side still
+  holds, it reads "On hold"; when this side resumes and the peer still
+  holds, it keeps "Alice put the call on hold" and the media circles stay
+  disabled. The more menu always follows this side alone: "Resume Call"
+  while this side holds, "Hold Call" otherwise.
+- A hold that fails leaves the call as it was, with the failure text
+  "Couldn't put the call on hold". A resume that fails leaves the call on
+  hold, with the failure text "Couldn't resume the call" (the failure-text
+  rule above).
+- Hold writes no timeline event, so the transcript's call tiles ([C11]) are
+  unchanged. Window › Call Window is unchanged.
+
+Camera upgrade and downgrade (FaceTime on the iPhone, where the camera button
+of an audio call turns it into a video call):
+
+- In a voice call, the audio window's camera circle is clear glass with
+  `video.slash.fill` and the label "Turn On Camera" when the call can
+  renegotiate and both sides may negotiate. It is not drawn otherwise, or
+  before an answer is selected.
+- Pressing it:
+  1. Fabric asks for camera access if needed (`CaptureAccessPolicy`).
+  2. A sending video track is added to the `m.usermedia` stream through
+     `m.call.negotiate`. Meanwhile the circle is disabled with the help text
+     "Turning on the camera…".
+  3. When the answer is applied, the window becomes the video window with
+     `standard` motion: remote video or the camera-off state below fills it,
+     and the self view sits at the bottom leading corner. Under Reduce
+     Motion this is a `quick` crossfade.
+- Camera access refused: the standard alert, titled "Fabric can't use the
+  camera", with the informative text "Allow Fabric in System Settings ›
+  Privacy & Security › Camera.", Cancel, and Open System Settings as the
+  default button. Nothing is negotiated; the call stays voice and the circle
+  stays "Turn On Camera".
+- An upgrade that fails keeps the audio window, with the failure text
+  "Couldn't turn on the camera" (the failure-text rule above).
+- In a video call, turning the camera off is the mute it is today. It is
+  instant and is announced to the peer by `video_muted` in
+  `m.call.sdp_stream_metadata_changed`. Fabric never sends a downgrade
+  through `m.call.negotiate`, so the camera turns back on instantly. This is
+  a recorded W14.12 choice: the spec allows a downgrade but does not require
+  one.
+- The window's layout follows whether the call has negotiated video in
+  either direction, a camera's or a screen's. Mute states never resize it.
+  When video is negotiated but neither side sends any, the video window
+  shows the camera-off state rather than shrinking to the audio window.
+- The other side adds video to a voice call: the window becomes the video
+  window showing their video, and the camera circle stays "Turn On Camera"
+  where it is drawn. The other side removes all video through
+  `m.call.negotiate`, and this side sends none: the window returns to the
+  audio window.
+
+What the peer sends (`voip_events.md` "Streams"; `sdp_stream_metadata.yaml`
+purposes `m.usermedia` and `m.screenshare`). These states come from the spec,
+not from the references (1.4, 1.5).
+
+- Which streams are drawn:
+  - When the peer's invite or answer carried `sdp_stream_metadata`, a stream
+    that the latest metadata does not list, or lists with a purpose other
+    than `m.usermedia` and `m.screenshare`, is never drawn or played.
+  - When it carried none, only the first incoming stream is used, shown as
+    the peer's camera.
+  - A track that belongs to no stream is ignored.
+  - Each stream is drawn only in its own view, never into the other's.
+- Which audio is played: the audio tracks of every listed `m.usermedia` and
+  `m.screenshare` stream (without metadata, the first stream's). A stream's
+  audio keeps playing when its `video_muted` turns true, so a peer that
+  stops a share started before the call is still heard. As "Streams"
+  recommends, `audio_muted` never silences a track on this Mac. Fabric draws
+  no remote microphone mute, so an `m.screenshare` stream's `audio_muted`
+  (which a call placed by sharing, Fabric's or another client's, may use for
+  the caller's microphone) changes nothing on screen. A104's rule that extra
+  streams are not rendered covers drawing only; it never drops this audio.
+- Remote camera off: the peer's `m.usermedia` stream has `video_muted` true,
+  or carries no video, or the peer sends no `m.usermedia` stream. The remote video view is hidden, not left black or
+  frozen. In its place:
+  - black fills the video area, and the peer's 96 pt avatar [C1] sits
+    centred alone, as FaceTime shows a participant whose camera is off. The
+    name stays in the name capsule only;
+  - the name capsule, the self view and the control row stay where they
+    are;
+  - the remote view's accessibility label reads "Alice's camera is off".
+- Remote screen share: the peer sends an `m.screenshare` stream whose
+  `video_muted` is not true.
+  - The shared screen fills the window, aspect fit (not fill), so nothing is
+    cropped. Black fills the margins.
+  - The peer's camera, when it is on, moves to a tile at the top trailing
+    corner, `callSelfView` size with `selfViewRadius`.
+  - The name capsule reads "Alice is sharing their screen".
+  - In a voice call the window becomes the video window while the share
+    lasts, with no camera tile when the peer's camera is off.
+  - The share ends when the stream is removed, or when its `video_muted`
+    turns true (a peer that stops a share started before the call, as Fabric
+    does). The window then returns to the full-bleed camera, the camera-off
+    state, or the audio window when the call has no video negotiated.
+- Accessibility: Fabric announces these changes once each, within ES 1.8.9's
+  cap:
+  - "Call on hold" and "Call resumed";
+  - "Alice put the call on hold" and "Alice resumed the call";
+  - "Alice is sharing their screen" and "Alice stopped sharing";
+  - "Alice's camera is off";
+  - each failure text: "Couldn't share your screen", "Couldn't put the call
+    on hold", "Couldn't resume the call", "Couldn't turn on the camera".
+
+  The remote view's label carries the current state ("Alice's screen",
+  "Alice's camera is off").
 
 Checks: `callWindowControlsAreLabelledAndActionable` unchanged; controls
 auto-hide rules; render with a still image in place of the video view (Metal
-views do not draw into `cacheDisplay`).
+views do not draw into `cacheDisplay`). The CR-W14-17 additions are checked
+through the production composition, with a recording media engine, a fake
+peer whose `version`, `sdp_stream_metadata` and power level each test sets,
+an injected `SCContentSharingPicker` result, injected picker, capture and
+negotiation failures, injected stop and content-change events from the
+system's sharing menu bar item, and a recording accessibility announcer. No
+test opens a real picker or triggers a permission prompt (ES 1.6.6 E5).
+W14.3 checks the placing fact on its menu items and [D26]
+(`callItemsAreOfferedOnlyWhereACallCanBePlaced`) and the invite of a call
+placed by sharing (`shareMyScreenPlacesACallWhoseVideoIsTheChosenScreen`,
+CR-W14-24). W14.12's checks add the microphone in that invite, the window
+that follows, the alerts before the call, and the placing fact on Call Back.
+
+- Placing a call:
+  - `callsOnlyInTwoMemberConversations` (unchanged)
+  - `callBackFollowsThePowerToInvite` (production composition, an ended
+    call window in a two-member room: with `m.call.invite`'s level above
+    the user's, through its `events` entry and through `events_default`,
+    Call Back is absent, never disabled; an `m.room.power_levels` change
+    that lowers the level brings it back without reopening the window, and
+    one that raises it removes it again; a third member joining removes it;
+    for a guest account it is shown; the same under the `spec-minimum`
+    proxy profile)
+
+- Before the answer and before connect:
+  - `controlsWaitForTheFactsBeforeTheAnswer` (Fabric calling: before an
+    answer is selected the window has no screen share circle, no Turn On
+    Camera and no Hold Call; after a version `"1"` answer with metadata they
+    appear disabled with "Available when the call connects" and are enabled
+    on connect; after a version 0 answer they never appear)
+- Screen sharing during a call:
+  - `screenShareControlSharesThroughNegotiate` (one `m.call.negotiate` adds a
+    second stream, purpose `m.screenshare`, video only; the camera and
+    microphone keep their state)
+  - `cancelledPickerDuringCallChangesNothing`
+  - `sharingStateShowsCapsuleAndFilledControl` (the capsule stays after the
+    controls hide)
+  - `stopSharingRemovesTheScreenStream` (the recording engine shows the
+    screen track stopped and capture ended, and `video_muted` true sent,
+    before the `m.call.negotiate` that removes the stream; the fake peer
+    delaying its answer sends no further screen frame meanwhile; a removal
+    the peer refuses or lets expire leaves the stream muted, shows no error
+    and puts the circle back to "Share My Screen", and a new picker choice
+    then unmutes that stream without `m.call.negotiate`)
+  - `localShareInVoiceCallOpensTheVideoWindowWithPreview` (and stopping it
+    returns to the audio window)
+  - `systemMenuBarItemStopsOrChangesTheShare` (a stop from the menu bar
+    item and a closed shared window stop the track and capture at once,
+    before any `m.call.negotiate`, as the circle does)
+  - `refusedScreenCaptureShowsSystemSettingsAlert` (the user-declined error
+    only, during a call and before a call placed by sharing; its title, text
+    and buttons in the HIG order; before the call no invite is sent; no
+    screen-recording access is preflighted or requested at any point)
+  - `failedShareSaysCouldntShareYourScreen` (during a call, a picker that
+    cannot be shown, a stream that fails to start and a failed negotiation:
+    no alert, the failure text for 3 s, shown with the controls hidden too,
+    the call unchanged; before a call placed by sharing, the "Couldn't share
+    your screen" alert and no invite)
+- A call placed by sharing:
+  - `callPlacedBySharingSendsOneStreamWithTheMicrophone` (the invite's
+    metadata lists one stream, purpose `m.screenshare`, holding the audio
+    and screen tracks and no camera track; the microphone circle sets that
+    stream's `audio_muted`; the outgoing window shows the circle in the
+    sharing state, enabled, and Stop Sharing works before the answer)
+  - `stopSharingInACallPlacedBySharingMutesTheScreenTrack` (with a version 0
+    peer and with a version `"1"` peer: no `m.call.negotiate` is sent,
+    `video_muted` turns true, the circle stays as "Share My Screen", and a
+    new picker choice restarts the share on the same track without
+    `m.call.negotiate`)
+  - `callPlacedBySharingCameraCircleFollowsThePeer` (a version `"1"` answer
+    with metadata: Turn On Camera appears once the answer is selected and
+    adds an `m.usermedia` stream through `m.call.negotiate`; a version 0
+    answer, or one without metadata: no camera circle at any stage)
+- Hold:
+  - `holdMenuItemTogglesHoldAndStatusShowsOnHold` (drives
+    `CallUserAction.setHold` through the production registry)
+  - `holdPausesTheShareAndResumeContinuesIt`
+  - `remoteHoldShowsHeldStateAndDisablesMediaControls` (the centred label
+    states the hold and the capsule keeps the name; over the camera-off
+    state the avatar stays unblurred with the label below it)
+  - `remoteScreenShareOfferIsNotReadAsHold` (a peer's `m.call.negotiate`
+    adding a send-only `m.screenshare` m-line shows the share, no held
+    label, and leaves the microphone, camera and share circles enabled; a
+    later offer turning its existing audio m-line send only is read as hold)
+  - `bothSidesHoldingShowsThePeersHold` (the peer holds, then this side
+    holds: the label reads "Alice put the call on hold" and the more menu
+    "Resume Call"; the peer resumes: "On hold"; in the other order, this
+    side resuming while the peer holds keeps the peer's label and the
+    circles disabled)
+  - `failedHoldLeavesTheCallAsItWas`
+  - `failedResumeLeavesTheCallHeldAndSaysCouldntResume`
+- Camera upgrade:
+  - `cameraControlInVoiceCallUpgradesAndSwitchesLayout`
+  - `refusedCameraAccessDuringUpgradeShowsAlertAndKeepsVoice`
+  - `failedUpgradeKeepsTheAudioWindow` ("Couldn't turn on the camera" for
+    3 s)
+  - `remoteVideoUpgradeSwitchesToVideoLayout`
+  - `remoteVideoDowngradeReturnsToTheAudioWindow`
+  - `cameraOffInVideoCallMutesWithoutRenegotiating`
+- Remote streams:
+  - `remoteCameraOffShowsAvatarNotBlackVideo` (the avatar alone, the name in
+    the capsule only)
+  - `remoteScreenShareFillsWindowWithCameraTile`
+  - `remoteScreenShareEndedRestoresCameraLayout` (by removal and by
+    `video_muted`)
+  - `streamsWithoutMetadataUseOnlyTheFirst`
+  - `unlistedOrUnknownPurposeStreamsAreNotDrawn` (an unlisted stream, a
+    stream with an unknown purpose and a streamless track are neither drawn
+    nor played)
+  - `screenShareStreamAudioIsPlayed` (the fake peer sends the invite that
+    `callPlacedBySharingSendsOneStreamWithTheMicrophone` records from
+    Fabric: one `m.screenshare` stream with audio and screen tracks. Fabric
+    answering plays that audio track, keeps playing it after the stream's
+    `video_muted` turns true and while its `audio_muted` is true, and draws
+    nothing for `audio_muted`; an `m.usermedia` stream's audio beside it is
+    played too)
+- Accessibility:
+  - `callStateChangesAreAnnouncedOnce` (each announcement above once per
+    change, the four failure texts included, none repeated by a redraw)
+- Gating:
+  - offered when supported: `negotiatedControlsOfferedForEveryVersionButZero`
+    (invite and answer at `"1"`, `1`, `"0"` (a string, so it counts as
+    `"1"`), `"2"` and `"1.1"`, with Fabric calling
+    and with Fabric answering, metadata present and both power levels high
+    enough: Hold Call, Turn On Camera and the screen share circle are drawn)
+  - absent when unsupported: `negotiatedControlsAbsentWhenEitherSideIsVersionZero`
+    (Fabric calling with a version 0 answer, and Fabric answering a version 0
+    invite: the item and circles are never drawn, disabled or not, at any
+    stage, while remote video is still shown)
+  - `screenShareAbsentWhenPeerSendsNoStreamMetadata` (in both directions;
+    in the same voice call Hold Call and Turn On Camera are still drawn,
+    so a control hidden for want of metadata that does not need it fails)
+  - `negotiatedControlsAbsentWithoutPowerToNegotiate` (the user's level below
+    the `m.call.negotiate` entry, the peer's level below it, and
+    `events_default` above both with no entry; an `m.room.power_levels`
+    change during the call removes and restores them)
+  - `mutesHoldWhenTheRoomRefusesStreamMetadataChanges`
+  - `callControlsIgnoreAdvertisedVersions` (under the `spec-minimum` proxy
+    profile, and with a server advertising only v1.1, a version 1 peer gets
+    the same controls)
+- Renders of [S25], each with still images in place of the video views: an
+  outgoing call before the answer, an outgoing call placed by sharing before
+  the answer, sharing in a video call with the camera tile above the share
+  preview, a share started from a voice call, held by this side, held by the
+  peer, held over the camera-off state, upgraded, remote camera off, remote
+  screen share with the camera tile, and a failure text in the name capsule
+  with the controls hidden.
 
 ### 3.26 Media and gallery
 
@@ -7591,7 +8109,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.9 | Settings window: toolbar panes, every pane in Messages' classic form (D13, owner decision 4), Accounts in Mail's layout, devices list, text size, read receipts, invitations; Accounts' three tabs (own name, photo, status, presence and time zone; email and phone with Let people find me; password or the OAuth account page; the account-ending group with the buttons of W14.13's Sign Out of All Devices… and Deactivate Account…; devices with OAuth deep links; the slots W14.11 fills (Recovery, Key Backup, Get Sign-In Code…, old session data); identity server, its Other… sheet, the unhashed-lookup sheet and the identity server question and terms sheet shared with W14.10), one guest rule for every pane (absent rows under one line), other apps that get notifications, blocked people, the key sharing policy and the restriction alerts, each drawn only where the server allows it (DESIGN 3.24.1 to 3.24.8 and 4.4's hand-offs, owner decision 15, CR-W14-27), over the headless parts the 2026-10-22 audit repairs of W0.4, W2.1, W4.2, W5.3, W6.1, W6.2, W11.4, W12.1 and W12.2 provide | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` | W14.3 | opus | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheClassicFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; `settingsPanesHostTheSecuritySlots` (CR-W14-23's check with this placement: renders of Privacy & Security and of a member account's form with stand-in views in the slots, "Recovery:" then "Key Backup:" then "Send message keys to:" in the encryption group, Get Sign-In Code… at the leading edge under the device list and Old session data at the end of Devices; a stand-in that reports nothing takes no space; red when a slot is missing or out of order); `guestSettingsRowsFollowTheCapabilities` (one rule for every pane, owner decision 15: a guest's Accounts form has the three tabs with the rows 3.24.1 gives a guest, every row it marks "full account" is absent and its explanation line is present once; with a guest chosen in Notifications and Privacy & Security, and in General when every signed-in account is a guest, the rows 3.24 lists are absent, never disabled, with the pane's one line where the first would be, while Send message keys to: stays; with a guest and a full account signed in, General draws Send read receipts and Link previews; the rows a guest is offered work; Remove Guest Account… is disabled with its help text while W12.4's upgrade attempt runs and enabled once it ends; red when any row is drawn disabled because the account is a guest); `accountFormEditsNameAndPhoto` (production composition over tuwunel: committing Name changes the `displayname` tuwunel returns; a fixture image whose subject sits off-centre, moved and zoomed in the Photo sheet, uploads the square behind the circle and `avatar_url` becomes a downloadable `mxc`; Remove Photo and an emptied Name send `deleteProfileField`); `photoOverTheUploadLimitShowsTooLarge` (`/media/config` rewritten by the proxy to an `m.upload.size` below the cropped fixture: the too-large line shows and no upload request is sent; the real limit uploads); `profileRowsFollowTheProfileFieldsCapability` (proxy-rewritten `/capabilities`: `enabled: false`, `disallowed: [displayname]` and `allowed: [avatar_url]` each draw the managed field as read-only text with its help text and send no request; with `/versions` rewritten to v1.15, `m.set_displayname: false` does the same, Remove Photo is absent and an emptied Name returns to the current name; offered under the spec-minimum profile); `shareMyTimeZoneSetsAndRemovesTz` (on sets `m.tz` to the Mac's zone and again after a zone change; off deletes it; absent with `/versions` at v1.15 and when `m.profile_fields` disallows `m.tz`); `showWhenOnlineSetsPresence` (unchecked, the next app `/sync` carries `set_presence=offline`, a nio peer reads offline, the choice survives a relaunch; the same for a guest); `statusFieldSendsStatusMessage` (one `setPresence` with `status_msg` after Return, emptying clears it, disabled while Show when I'm online is off); `contactsRowFollowsThreePidChanges` (`m.3pid_changes: false`: the list without + and −, its help text, no add or delete request; absent capability and the spec-minimum profile: offered; OAuth with and without an account page: the list read-only, no help text under it, the Account row's sentence); `emailAndPhoneAddByLinkAndCodeThroughTheWindow` (proxy-scripted `requestToken` answers for an email and for a phone, each with and without `submit_url`: with it both reach the code page and the typed code reaches `submit_url` unchanged; without it the email reaches the link page and the phone the text-message page; Resend Code, Resend Email and Resend Text send the first request's `client_secret` with `send_attempt` 2, then 3, and Cancel then a new Continue sends a new client secret with `send_attempt` 1; the UIA stage follows; the list shows the address); `emailAndPhoneListStates` (renders and assertions: two skeleton rows while `GET /account/3pid` is held by the fault proxy; "No Email or Phone" with + present for an empty answer; offline, the last answer with + and − disabled and the footer line; a failed read, the [S21] line and Try Again, which reads again); `emailAndPhoneRemoveAsksFirst` (also through the Delete key; `delete3pidFromAccount` carries the identity server in use as `id_server`; a proxy-scripted `id_server_unbind_result: no-support` shows "alice@example.org may still be linked on vector.im." for an address whose box was checked or mixed, and nothing for an unchecked one or for `success`); `findMeCheckboxesBindThroughTheIdentityServer` (scripted identity server peer behind a FixtureHTTP server: each row of the list has its own box, whose VoiceOver label names its address, and checking one acts on that row whichever row is selected; checking registers through `POST /openid/request_token` and the peer's `/account/register`, opens a session at the peer's `/validate/email/requestToken` with `send_attempt` 1, Resend sends the same client secret with `send_attempt` 2, the typed code reaches the peer's `submitToken` unchanged, and `bind3PID` then carries that `sid`, the same client secret and the access token; a phone does the same through `msisdn`; an untyped email code with an unvalidated session shows its line and binds nothing; Cancel at each step sends no `bind3PID` and returns the box to its earlier state; unchecking sends `unbind3pidFromAccount`; the boxes and their line are drawn under Ask When Needed with no lookup sent and under a chosen server, and are absent under None and for a guest; opening the pane with no stored access token for the peer, and with the peer answering the lookup `M_TERMS_NOT_SIGNED`, sends no `/openid/request_token` and no `/account/register`, opens no sheet and draws every box mixed with "Fabric hasn't asked vector.im about these addresses yet."; clicking a mixed box whose address the peer already binds ends checked with no `/validate` request); `changePasswordRowFollowsTheCapability` (absent capability and spec-minimum: Change Password…; `enabled: false`: the row's sentence, no button, no request; OAuth: the Account row with Manage Account…, or its sentence without an account page); `changePasswordSendsLogoutDevicesOnlyWhenChecked` (Continue is enabled once the fields are filled and New and Verify match; a new password that misses a part of the spec's SHOULD names the missing parts under New Password in W14.11's words and sends nothing; Current Password answers tuwunel's `m.login.password` stage with no second prompt and a wrong one shows "The password is incorrect."; `logout_devices` false unless checked; `M_WEAK_PASSWORD` shows its sentence); `departureButtonsFollowTheServer` (production Settings window with a recording departure presenter standing in for W14.13's consents, which build after W14.9: on a legacy tuwunel, Sign Out…, Sign Out of All Devices… and Deactivate Account… are regular push buttons in that order at the leading edge of Account Information's last group, none is on Devices, and each departure button reaches the presenter with its action; on an OAuth server whose metadata has an account page listing `org.matrix.devices_list` and `org.matrix.account_deactivate`, both are links with `arrow.up.forward.app` that a recording opener sees open the page with their actions, with no presenter call and no `/logout/all` or `/account/deactivate` request; with neither action listed neither button is drawn and Manage Account… carries "Deactivate your account on example.org's website."; without an account page neither is drawn; with the facts delayed by the fault proxy both are disabled; the consents, the outcomes and the account whose server starts answering `/auth_metadata` after a legacy sign-in are W14.13's `departureConsentNeverOpensOnAnOAuthServer` and `departureConsentsNameWhatIsLost`); `oauthAccountActionsOpenTheAccountPage` (a recording opener: Manage Account… opens the page with no action; no `/account/password` or `/account/3pid` write is sent; without an account page Manage Account… is absent and the Account row shows its sentence); `oauthDevicesKeepRenameAndReferSignOutToTheAccountPage` (OAuth account with a recording transport and opener: rows render, Rename sends `updateDevice`; with `device_delete` listed, Sign Out… with `arrow.up.forward.app` opens `action=org.matrix.device_delete&device_id=<id>` and VoiceOver reads it "Sign Out on example.org"; with metadata answers that omit it, Show Device… opens `action=org.matrix.device_view&device_id=<id>` when `device_view` is listed, Show Devices… opens `action=org.matrix.devices_list` when only that is listed, and with none of the three listed there is no button and the Manage Account… line shows; the no-account-page variant shows its line and no button; with a 60-character server name the titles are unchanged and fit beside Rename…); `oauthAccountsNeverOfferDeviceDeletion` (with the facts delayed by the fault proxy, Sign Out… is disabled and nothing is sent; with and without an account page no `deleteDevice` or `deleteDevices` request is ever sent; a legacy server keeps Sign Out… with the UIA sheet); `getSignInCodeFollowsTheCapability` (W14.9's slot on Devices with a stand-in view, since W14.11 builds after W14.9: absent under the spec-minimum profile, which drops the capability, with `enabled: false`, for a guest, and on an OAuth server whose `/auth_metadata` answers while the proxy rewrites the capability to `enabled: true`, where no `/login/get_token` request is sent either; drawn with `enabled: true` on a legacy tuwunel; the button, the sheet and its code are W14.11's `signInCodeSheetFollowsTheCapabilityAndSignsInAnotherDeviceOnce`); `oldSessionDataSlotEndsDevices` (a stand-in view that reports content: a separator, "Old session data:" and the view at the end of Devices; one that reports nothing: neither the label nor the separator; the row, Remove… and its alert are W14.11's); `identityServerRowWritesAccountDataOnlyWhenChosen` (Ask When Needed and the suggestion, which sits under its "Suggested by example.org" section header and closes as "vector.im", write nothing until chosen); `identityServerOtherSheetChecksBeforeWriting` (http refused; a non-identity server and a silent one show their lines; while checking, "Checking…" and the spinner are in the sheet and Use is disabled; a good server is registered with before `m.identity_server` is written; a server offering only `none` shows the unhashed sheet first, and its Cancel writes nothing); `unhashedLookupsAskFirst` (a peer whose `/hash_details` offers only `none`: no lookup leaves before Continue in "Send Addresses Without Hashing?"; opening the pane sends none and draws the boxes mixed; Cancel returns the box to its earlier state; Continue is kept per account and server, so a second bind asks nothing; a peer offering `sha256` never shows the sheet); `turningIdentityServerOffWritesNullBaseUrl` (None writes `base_url: null` and the find-me boxes and their line go; returning to a server draws them again; Ask When Needed draws them); `identityServerRowFollowsOtherClients`; `identityServerIsAskedForOnceAtFirstUse` (row at Ask When Needed with a discovery suggestion: checking a find-me box opens the question with Use vector.im, Choose Another… and Don't Use; Use writes `base_url` and the bind continues; Choose Another… shows the address field in the same sheet with the Other… sheet's checks and lines; Don't Use writes `base_url: null` and the boxes go; without a suggestion the question has Choose Another… and Don't Use; asked once per account and again for a second account); `identityTermsSheetListsOnlyMissingPolicies` (scripted identity server answering `M_TERMS_NOT_SIGNED`: only policies missing from `m.accepted_terms` are listed, Continue posts their URLs and appends them, Not Now returns the find-me box to its earlier state; opening the pane never shows the sheet); `otherAppsRowFollowsThePushers` (no pushers: no row; one: "Element on Pixel 8"; two: "Element on Pixel 8 and 1 other", and Details… lists both with their device names; an `email` pusher reads "Email to alice@example.org" in the row and "Email" over the address in the sheet; no row while the first `getPushers` is held by the fault proxy; a failed first read draws the row with its [S21] line and Try Again, which reads again); `removingAPusherAsksThenSendsNullKind` (production composition over a recording transport; the alert's destructive button is Stop Notifications for an `http` pusher and Stop Emails for an `email` one; also through the Delete key; the row goes once the last is removed and the sheet closes); `perAccountPanesFollowTheAccountPopUp` (two accounts with different pushers and ignore lists: Notifications and Privacy & Security start with the Account: pop-up, and Other apps, Blocked People and the stand-ins in W14.11's slots show the chosen account's entries; a removal or unblock changes only that account's data; General has no pop-up; one account: no pop-up); `blockedPeopleListsTheIgnoreListAndUnblocks` (over a synced `m.ignored_user_list`: rows match, − sends the account-data write without that user and keeps the rest; skeleton rows while the first read is held); `addingABlockedPersonWritesTheIgnoreList`; `blockedPeopleFollowsOtherDevices`; `sharingPolicyPopUpWritesSetSharingPolicy` (the items in 3.24.6's order and words, W14.8's names; the default is Devices Their Owners Verified; choosing issues the command; the pop-up shows the stored value after reopening); `settingsPopUpsNeverTruncate` (in the 600 pt window, for each fixed item of every Settings pop-up, Send message keys to: and the Identity server's Ask When Needed, None, Other… and its suggestion, the `NSPopUpButton`'s fitting width with that item chosen is at most its column; red for the earlier "Also People Without Verification" at about 242 pt in the 238 pt column; server addresses are data and truncate in the middle with a tooltip); `sendReadReceiptsOffSendsPrivateReceipts` (unchecked, the next read position goes out as `m.read.private` and a nio member sees no `m.read`; checked sends `m.read`; with `/versions` at v1.3 unchecked sends no receipt); `restrictedOperationsEndInTheRestrictionAlert` (fault proxy answering 403 `M_USER_SUSPENDED` and 401 `M_USER_LOCKED` to a password change, a device sign-out and a profile edit: the sheet closes, no spinner remains, the alert names the restriction and offers no sign-in; with a stand-in registered in `RestrictionSupportSlot` answering `offered`, Contact Server Support… is present and its press reaches the stand-in; with nothing registered, or a stand-in answering not offered, the alert has OK alone; the support document itself is W14.13's `contactServerSupportFollowsTheDocument`); `accountsTabLabelsFitTheirColumn` (in the 600 pt window every label of the three tabs fits its 112 pt column, every control in the column ends at or before the tab box's trailing inset, the account-ending group's buttons and Get Sign-In Code… keep their natural width inside the content inset, and no button or field title is cut); renders of [S24] Accounts' three tabs for a legacy account, an OAuth account with and without an account page (with and without each departure action listed) and a guest, the email and phone list in each state with its find-me boxes unchecked, checked and mixed, every page of the add-address (email and phone, each with and without `submit_url`), the find-me, change-password, photo, identity-server (with Choose Another…'s field), unhashed-lookup and terms sheets, the rename sheet with its help text, Notifications with the Other apps row (an `http` and an `email` pusher, and a failed first read) and its sheet, two accounts with the Account: pop-up, each shared pane with a guest chosen and its one line, Privacy & Security with and without blocked people and with the encryption group's slots, and both restriction alerts with and without Contact Server Support…; lint ES4; renders of [S24] every pane; ES-S7's SwiftUI audit recorded when run |
 | W14.10 | Conversation forms: the New Message "To:" capsule and suggestions, New Group or Room, Add, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts; the room preview content pane [S15] over `RoomPreviewModel` in W14.3's content-pane slot, with W14.5's room intro and preview rule [C23] and transcript rows dimmed to 60 percent and read-only, and W14.7's [C14] bar with its join conditions; and the additions of DESIGN 3.15 to 3.18, 3.21 and 3.30 (CR-W14-19: preview and peek, directory join rules and networks, space management, join rules by room version, co-creators, email and phone invites with the identity server choice and terms, `action=chat` links, addresses and directory visibility, history footers, permissions and roles, banned people, server ACL, policy server, image packs, room version advice and upgrades, room photo, account limits, refused leaves), each offered only where its server or room fact allows it (owner decision 15); the entries CR-W14-19 assigns to W14.3, W14.7, W14.8 and W14.9 are built and checked there, among them W14.8's Asked to Join group in the member list | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3, W14.5 (the room intro and preview rule [C23] the preview pane shows), W14.7 (the [C14] bar and its join conditions), W14.9 (the `chat` destination), and the W2.1, W2.3, W2.6, W5.3, W7.1, W12.1 and W12.2 repairs whose headless paths its surfaces call (`RoomCapabilities`, the room photo write, addresses, upgrades, image packs, the identity service, third-party networks, previews, user limits, `action=chat`, refused leaves, the policy-server write of owner decision 16, answer 2) | sonnet | `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`; `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts (the refused leave and decline, Delete the address, Block the server, Stop Using the policy server, Delete the pack, Lower Your Own Role included); `viewWorldReadableRoomPeeksWithoutJoining`; `worldReadablePreviewShowsDimmedLivePeek`; `closingPreviewStopsFollowing`; `previewOfARoomThatIsNotWorldReadableShowsNoPeek`; `previewFromLinkOffersJoinOnly` (a public room whose history is not world-readable, from a matrix.to link); `previewPaneShowsTheC14BarForItsFacts` (production window over tuwunel through the pane: a version 7 `knock` room offers Ask to Join and sends `POST /knock`, a version 10 `knock_restricted` room offers Join alone to a member of its allowed space, a proxy whose `m.room_versions` lacks 10 gives [C14]'s room-version caption; the pane's bar equals [C14]'s row for the same facts; the rows themselves are W14.7's checks); `previewPaneHandsC14ThePeekedVersion`; `guestPreviewRequestsNoRoomSummary` (a guest on a v1.15 server: no `/room_summary` request, [C14]'s row for the fallback's facts); public rooms and space browser rows show [C14]'s outcome for the room (the headless `DirectoryJoinAction`): `directoryKnockRoomAsksToJoin` (production sheet over tuwunel with fixture 14, Knock Club: the button reads Ask to Join and sending produces `POST /knock`, never `/join`), `inviteOnlyDirectoryRowShowsNoJoin`, `directoryRowWithoutJoinRuleOffersJoin` (spec-minimum proxy profile), `directoryRowMatchesItsPreviewBar` (each reachable [C14] row: the directory and space browser row's button or caption equals the preview bar's for the same room, account and server), `directoryKnockRowFollowsTheSummaryVersion`, `directoryRowWaitsDisabledForItsSummary` (the button drawn disabled while the summary is out, enabled or replaced when it answers or fails), `directoryKnockRowWithUnknownVersionFallsBack`, `directoryAndSpaceBrowserRowsShowTheRoomVersionCaption` (a proxy whose `m.room_versions` lacks 10: the version 10 room's directory and space browser rows show "example.org can't join this conversation", no `/join` or `/knock`), `guestDirectoryRowsReadNoRoomSummary`, `restrictedSpaceBrowserRowJoinsOnlyFromAnAllowedRoom`, `knockRestrictedSpaceBrowserRowOffersJoinToMembers`, `spaceBrowserRowsWithoutVersionFallBackBeforeV1_15` (the proxy advertises v1.14 and strips `room_version` and `allowed_room_ids`: [C14]'s outcomes for unknown facts, no room-version caption, no `/room_summary`); `networkPopUpScopesTheDirectory`; `networksSectionAbsentWithoutBridges`; `findAChannelUsesProtocolFields` (a failing value shows the help text with no red and Find disabled); `findOnAnotherNetworkReturnsMatrixIds` and `findOnAnotherNetworkAbsentWithoutBridges` (FixtureHTTP appservice); `networksAndFindOnAnotherNetworkAbsentForAGuest`; `addConversationsToSpaceAppearsInTheBrowser`, `removeFromSpaceDropsTheRow` and `newRoomInScopeJoinsTheSpace` (production window over tuwunel); `spaceManagementAbsentWithoutPower`; `joinRulePopUpOffersOnlyTheRoomVersionsRules` (v6, v8 and v10 server defaults, a custom default version, the `m.room_versions` capability removed, and default 10 behind a proxy advertising only v1.2); `spaceNamingJoinRulesAbsentWithoutAJoinedSpace`; `askingJoinRuleShowsTheRequestsFooter`; `newRoomInASpaceDefaultsToPeopleInThatSpace`; `newRoomInASpaceFallsBackWithoutRestricted` (default 6 with a space in scope: Only Invited People, the switch on, the footer; no footer without a space scope); `addToSpaceSwitchAbsentWithoutSpaceChildPower`; `restrictedRoomShowsPeopleInItsSpace`; `roomSettingsKeepKnockRestrictedAndAllowList`; `accessJoinRulesFollowTheAdvertisedVersion`; `upgradeLinkInAccessFollowsTheUpgradeOffer` (the footer only when Upgrade Room… is offered and lists a version with the missing rules); `coCreatorOptionOfferedOnlyForVersion12` (the token menu's Co-creator item offered with default 12, absent with default 11 and under the spec-minimum profile, the footer only once someone is ticked); `emailTokenFindsTheBoundPerson`; `unboundEmailInvitesByEmail` (production composition with a FixtureHTTP identity server); `unboundPhoneNumberOffersNoInvitation` (no invitation row, the explanation in its place, no `/invite` and no `/store-invite`); `phoneNumberTokenFindsTheBoundPerson`; `identityServerIsAskedOnceAndStored`; `identityTermsAreAskedOnce` (the default button reads Agree); `noneOnlyLookupWarnsAndWaits`; `lookupNeverRunsWhenIdentityServerIsOff`; `guestEmailAndPhoneTokensExplainAndLookNothingUp` (each token its sentence, no identity server sheet, no `/openid` or identity server request); `addSheetDisablesWhenInvitePowerIsLost`; `chatLinkOpensTheExistingDirectConversation` and `chatLinkWithNoDirectConversationPrefillsNewMessageAndCreatesNothingUntilSend` (production `AppComposition` over tuwunel: no `createRoom` before the send, exactly one after it); `guestChatLinkShowsTheFullAccountSheet`; `roomSettingsRowsReadOnlyWithoutStateLevel`; `roomAddressesSetMainAndAlternatives` and `addressRowsPublishAndRemoveAliases` (production composition over tuwunel, asserting `m.room.canonical_alias` and the directory `PUT` and `DELETE`); `addressPopUpListsOnlyCanonicalAddresses` (the main and alternative addresses only, no `GET /rooms/{roomId}/aliases` while General shows); `localAddressesStartClosedInTheAddressesSheet`; `takenAddressShowsReason` (409 `M_UNKNOWN` from `PUT /directory/room` reads taken, 400 `M_INVALID_PARAM` not valid); `directorySwitchSetsVisibility`; `directorySwitchAbsentWhenVisibilityUnreadable`; `addressesSheetAndDirectoryAbsentForAGuest` (the guest's Address pop-up writes on a v1.2 server and is read-only below it; no Edit Addresses…, no directory switch, no directory request); `historySectionFooterNamesSharedEncryptedHistory`; `permissionsPopUpsWritePowerLevels`; `nameAndPhotoPermissionShowsMixedLevels`; `permissionsPopUpCapsAtOwnLevel`; `peerAtEqualLevelReadOnly`; `selfDemotionAsksFirst`; `version12CreatorsShowAsFixedCreator`; `powerLevelViolationBlocksSave`; `bannedPeopleListsReasonsAndUnbans` (production window: unbanning queues `sync.membership` unban and the person can rejoin; the date reads "on Oct 3" in en_US); `unbanAbsentBelowKickOrBanLevel` (kick 75, ban 50, the user at 50: no Unban; kick 50, ban 75, the user at 50: no Unban; a banned person at the user's own level: no Unban on that row; the user at 75 with kick and ban 50 and the person at 0: Unban offered); `blockedServersAddAndRemoveWriteTheACL` (production window over tuwunel); `firstBlockKeepsEveryOtherServerAllowed` (no ACL, Block evil.org: the written content holds `allow ["*"]` and `deny ["evil.org"]`, and nio on another server still sends); `aclWithoutAllowReadsAsNoServers`; `ownServerCannotBeBlocked`; `policyServerSetShowsTheKeyAndWrites` (the written state holds `via` and the whole `public_keys`, with a second key algorithm kept); `policyServerWithoutAJoinedMemberReadsNotInUse`; `policyServerControlsAbsentBeforeV1_18` (the proxy advertises v1.17: Set… and Remove absent, an existing `m.room.policy` still shown); `imagePackEditorRejectsInvalidShortcodes` (help text and triangle, Save disabled, no red); `savingAPackWritesImagePackState` (production composition); `packEncryptionNoticeOnlyInEncryptedRooms`; `unstableRoomVersionShowsUpgradeAdviceToAdminsOnly`; `roomVersionsCapabilityAbsentShowsNoAdviceAndNoUpgrade`; `upgradeVersionListKeepsEveryOtherVersion` (every offered version but the room's own, older ones included; only the room's own offered gives the explanation); `upgradeSheetCarriesCoCreatorsAndUpgrades` (production window over tuwunel; the field prefilled with every current creator but the user upgrading); `coCreatorsAbsentForVersionsBefore12`; `upgradeCoCreatorsAbsentBeforeV1_16`; `upgradeRoomAbsentWithoutTombstonePowerAndForAGuest`; `changePhotoSheetUploadsAndSetsTheRoomAvatar` (production window: Choose Photo… then Done, and nio reads `m.room.avatar` with the uploaded url); `removePhotoWritesAvatarWithoutUrl` (Remove Photo only while a photo is set); `photoEditHiddenWithoutPower`; `guestChoosePhotoShowsTheFullAccountSheet` (with W14.11); `userLimitErrorsShowLearnMore` (creating a room, joining and inviting, fault-proxy rejections); `refusedLeaveKeepsTheConversationAndExplains` (production window, scripted 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM` on `/leave` and on declining an invitation, and a 403 `M_FORBIDDEN`); kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S15] preview, peek and a guest's preview, [S16] (knock, waiting, needs-an-invitation, restricted and room-version rows, the network pop-up, Find a Channel with a failing field, Add Conversations), [S17] (join rule pop-up with space tokens and the requests footer, the space-scope fallback, the co-creator token and menu, email suggestion rows, an unbound phone number, a guest's phone token, the identity server sheet with and without the unhashed warning, the terms sheet, Find on Another Network), [S18] (General with the Address pop-up, the Addresses sheet, Access for restricted and knock_restricted rooms and with the upgrade footer, History footers, Permissions with a creator and a Mixed level, Moderation with bans, blocked servers, an ACL without `allow` and a policy server settable, not in use and read-only, Stickers and Emoji and its editor in an encrypted room and with an invalid shortcode, Advanced with the upgrade advice, the sheet and the absent-capability explanation, the photo sheet), [S21] rows it owns and the account-limit line, and [S30] alerts it adds |
 | W14.11 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices; the surface-audit additions of [S14] and [S22] (CR-W14-23): the method page that follows the server (OAuth 2.0 aware servers, Create Account… routes, provider pictures, the email or phone account field, Use a Sign-In Code…), the Create Account page with password requirements, the terms, phone and browser stages, Forgot Password?, the discovery and user-limit states, the Sign-In Code sheet, the key storage line and Key Backup checkbox, the SAS method choice, requests without a shared method (the card; the notification is W14.14's) and the failure sentences; one order of step 2's secondary actions with the Other Sign-In Options pull-down; Create Account…'s legacy route gated by the registration probe and Forgot Password? by the reset probe (their headless halves and the other repairs it reads are scheduled first, 4.4); the Settings rows in W14.9's slots (3.24) | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3, W14.9 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; for the surface-audit additions (CR-W14-23), each gate checked on both sides: `methodPageHonoursOAuthAwarePreferred` (integration through the production window against tuwunel, the fault proxy rewriting `/login` to `[{type: m.login.sso, oauth_aware_preferred: true}, {type: m.login.password}]`: only "Continue" renders, with no password or account field, Forgot Password? or Other Sign-In Options, and the bottom bar holds Back alone; the proxy records no registration or reset probe; Create Account… sends no `POST /register` and opens a URL carrying `action=register`; under `spec-minimum`, which strips the flag, the same server shows the password page and Create Account… opens the Create Account page; a page that draws a method whatever the options turns it red); `createAccountFollowsTheServersRegistrationRoute` (OAuth metadata listing `create` opens the browser with `prompt=create`; an SSO-only server advertising v1.18 opens `action=register`, and with `/versions` rewritten to v1.17 there is no Create Account…; a legacy password server: on tuwunel with registration open, W11.4's probe `POST /register` with `{}` is answered 401 with flows and Create Account… opens the form, whose stages follow those flows; Back and Continue again with the same server records no second probe; with the fault proxy answering the probe 403 `M_FORBIDDEN` there is no Create Account…; with it answering 503, then 401, Create Account… renders disabled with "Checking with example.org…" under it and becomes enabled after the injected clock passes 5 s; with 429 and `retry_after_ms: 20000` the retry waits 20 s; after three more 503s the line reads "example.org didn't answer. Go back and continue to try again." and the link stays disabled (red if a temporary answer removes the link or enables it); when route 1 or 2 applies or a flow carries `oauth_aware_preferred` the proxy records no probe; a page that offers the form without a 401 probe turns it red; step 1 never shows it); `identityProviderButtonsShowTheServersIconOrTheNameAlone` (the icon served through the proxy renders leading the name; under `spec-minimum` and with the thumbnail answering 404 the button shows the name alone; a `brand` without `icon` draws no logo); `methodPageKeepsOneOrderOfSecondaryActions` (render of a legacy password server offering everything, its `/login` listing `m.login.password` and `m.login.sso` with two providers: the account field, the password field with Forgot Password? right-aligned under it, the "or" divider, the two provider buttons, Create Account…, then Other Sign-In Options holding Use a Sign-In Code… and Continue as Guest… in that order, and Back and Continue in the bottom bar; with each option taken away in turn the others keep their order; with only one of the two uncommon ways in, that one renders as a link button in the pull-down's place and no pull-down is drawn; with neither, nothing is drawn there; without `m.login.sso` there is no divider and no provider button, and without `m.login.password` there is no divider and the bottom bar holds Back alone; Tab with Keyboard Navigation on visits the controls in the order of 3.22 and the pull-down reads "Other Sign-In Options" with the pop-up button role; red for a pull-down holding one item, a divider anywhere but between the password fields and the single sign-on buttons, a bottom-bar Continue on a page without the password method, or any other button or link on the page); `passwordPageAcceptsEmailAndPhone` (render of the "Matrix ID, Email or Phone Number" field, with and without the region pop-up; through the production window an email address sends `m.id.thirdparty`, a national number `m.id.phone` with the Mac's region as `country` and, after the pop-up is set to France, with `country` "FR", "+44 7700 900123" on a Mac set to the United States `m.id.phone` with `country` "US" and the number as typed, and a Matrix ID `m.id.user`; the pop-up appears only while the text reads as a number; "12345" sends `m.id.phone`, and when refused shows the wrong-password sentence with "If 12345 is your user name, enter @12345:example.org instead.", while "@12345:example.org" sends `m.id.user`; a Matrix ID typed on step 1 gives no account field); `registrationNamesUnmetPasswordRequirements` (renders of the help line and each unmet part; a weak password sends no `/register`; a proxy-scripted `M_WEAK_PASSWORD` shows the server sentence; the guest upgrade's field behaves the same); `termsStageHasACheckboxPerPolicyAndContinueWaitsForAll` (proxy-scripted 401 with two policies: Continue disabled with one box ticked and enabled with both, one `m.login.terms` submission, the link opens the preferred-language URL, and for a user preferring `en-GB` a policy offering `en_US` and `fr` opens `en_US`; an empty `policies` map submits `m.login.terms` once with no page; a flow without the stage shows no terms page); `invalidTermsStopsRegistrationWithItsSentence` (a missing `policies` key, a policy without `version`, a policy with no translation, a policy whose only translation has a `javascript:` URL, a policy with one valid `en` translation and one `fr` translation with a `javascript:` URL, a policy with one valid translation and one without `name`, and a second policy that is invalid beside a valid first: each shows the sentence with Back only and sends no further `/register`, red if any row renders; a policy whose translation carries an extra unknown key still shows its page); `msisdnStagePagesRender` (number page, code page, the page without `submit_url`, wrong code, number in use, number not accepted, offline) and `phoneStageRegistersWithTheTextedCode` (proxy-scripted `[m.login.msisdn]` flow: `requestToken` carries the region's country, the code goes to `submit_url`, the stage is submitted with `threepid_creds`; a flow list without the stage never shows the pages); `uiaBrowserStepOpensThePageAndFinishesOnDone` (production composition: the opener records the `m.oauth` URL on cross-signing reset and the fallback URL for an SSO stage on device sign-out, Done sends `auth` with the session only, a stage still listed returns the first state with "example.org hasn't confirmed yet."; renders of both states and of the first state's sentence for `m.oauth`, SSO re-authentication, `m.login.recaptcha` and an unknown type, each as a sign-in window page, with Back in the bottom bar and no Cancel, and as the UIA sheet, with Cancel); `forgotPasswordFollowsTheResetProbe` (the fault proxy answers W5.3's probe, `POST /account/password` with `{}` and no `Authorization` header, which the check asserts: flows `[[m.login.email.identity]]` draw Forgot Password? and a page labelled "Email Address" whose number shows "Enter an email address." and sends nothing; `[[m.login.msisdn]]` draws a "Phone Number" page with the region pop-up; both stages draw "Email or Phone Number"; flows holding only `m.login.password`, a 403, and a 400 each draw no link, and the proxy records no `requestToken` and no further `/account/password`; a 503 then 401 draws the link disabled with "Checking with example.org…", then enabled; red when the link shows without a 401 naming a 3PID stage), `forgotPasswordResetsThroughTheSignInWindow` (proxy-scripted token validation, then the new password signs in on tuwunel and "Sign out of other devices" sends `logout_devices: true`), `forgotPasswordByPhoneAsksForTheCode` (the region pop-up set to Germany sends `country` "DE" to `/account/password/msisdn/requestToken`) and `forgotPasswordIsAbsentWithoutAPasswordPage` (OAuth and `oauth_aware_preferred` servers send no reset probe); `everySignInStateRenders` gains `.wellKnownUnavailable`, `.identityServerInvalid`, `.identityServerUnreachable`, the user limit with and without `can_upgrade` and its registration sentence, invalid terms, both probe lines, and every reset page and state (the reset page for each medium set, "Check Your Email" with the address in full and no promise that an account exists, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_NOT_SUPPORTED`, the fallback "doesn't offer password reset" page); `userLimitAtSignInOffersLearnMore` (proxy-scripted `M_USER_LIMIT_EXCEEDED` on `/login`: Learn More… opens `info_uri`, the upgrade sentence only with `can_upgrade: true`, no link for a URI that is not `https` or `http`); `signInCodeSheetFollowsTheCapabilityAndSignsInAnotherDeviceOnce` (production window against tuwunel: with `m.get_login_token` enabled, Get Sign-In Code… asks for the password, the code renders, a second window's Use a Sign-In Code… signs in as the same user and the same code is refused the second time; under `spec-minimum`, which strips the capability and `get_login_token`, there is no button and no link; with the capability rewritten to `enabled: false`, and for a guest, no button; renders of both pages, the sheet, its expired state and its rate-limited state; a proxy-scripted `M_LIMIT_EXCEEDED` with `retry_after_ms: 30000` on Get New Code shows "Try again in 30 seconds." with Get New Code disabled, "Try again in 10 seconds." at 20 s, and no sentence with Get New Code enabled once the injected clock passes 30 s; `retry_after_ms: 300000` shows "Try again in 5 minutes." and an answer without it "Try again in a minute."; the accessibility recorder sees exactly two announcements over a code's life, at 30 s left and at expiry); `keyStorageLineAndRepairFollowTheVerdict` (renders of every EI 1.26 verdict's line and button; through the production window over the IdentityOperations scenario where another client created secret storage without `m.cross_signing.*`, the pane shows "Your recovery key doesn't hold all your keys yet.", Finish Setting Up… with the recovery key writes the secrets and the line becomes "Recovery is set up." (exact strings, periods included); the button's hint is the line and Reset Key Backup… has the link role; red when the pane shows set up while the verdict is not `consistent`; Reset Key Backup… appears for `backupKeyMismatchesBackupVersion` and `backupUntrusted` only and opens the destructive consent with the server's key count, red when it appears for another verdict or in the Key Backup row; a guest shows no line); `keyBackupCheckboxFollowsThePreference` (`enabled` renders checked; a remotely written `disabled` renders unchecked with "Key backup was turned off on another device."; unset renders checked while Fabric backs up to a trusted version, and unchecked with "Message keys aren't backed up." with no version and with an untrusted one, red when an unset preference shows checked while nothing is backed up; a guest shows no row) and `uncheckingKeyBackupAsksThenDisables` (Cancel dispatches nothing, Turn Off dispatches exactly `.disableBackup`, checking dispatches `.enableBackup`); `requestWithoutSupportedMethodOffersOnlyIgnore` (the [C20] card for another person's request and for an own device's request with methods `["m.unknown.v1"]` shows its sentence, with the person's name and no gendered pronoun, and Ignore only; Ignore sends `cancelVerification` with `m.user`; with the injected clock, a request received at once goes after 2 minutes, a to-device request whose `timestamp` is 9 minutes old goes after 1 minute, and the card also goes at once on a matching `m.key.verification.cancel` and on an `m.key.verification.ready` from another own device, each time with nothing sent; red if Verify… or Accept is offered, if anything is sent before Ignore, or if the card outlives its deadline; the notification is W14.14's check); `bothSasMethodsOfferAChoice` (a comparison with symbols and numbers shows the control and the numbers after switching, sending nothing; a comparison with one method shows no control); `everyVerificationEndExplainsWhy` (each terminal `VerificationResult` cause renders its sentence in both the person form ("Don't trust Alice's identity…") and the own-device form ("Don't trust “Work iPhone”…", and "your other device" for a device without a name), They Don't Match with the word of the selection, symbols or numbers; red when a person flow's sentence names a device or an own-device flow's names an identity; red when a locally detected mismatch reads as a user cancel; the sheet's own Cancel closes it with no failed step); kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets and rows, [S22], [S23] |
-| W14.12 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, Quick Look for single items, stacks and the gallery tabs | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3 | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `callsOnlyInTwoMemberConversations`; `quickLookOrderFollowsStackAndTab`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; renders of [S25] (still image in place of video) and [S26] |
+| W14.12 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, screen sharing during a call and the window of a call placed by sharing, hold and resume, voice to video upgrade, remote camera-off and screen-share states (CR-W14-17; needs the call repairs of the audit's repair plan: A100 negotiate rules, A102 hold, A103 upgrade, A104 incoming `sdp_stream_metadata`, A105 the W12.1 `AccountCalls` screen-share entry point and stream labels, A121 sharing during a connected call), Quick Look for single items, stacks and the gallery tabs | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3, and the audit repairs A100, A102, A103, A104, A105 and A121 that its call surfaces call | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `callsOnlyInTwoMemberConversations`; `callBackFollowsThePowerToInvite` (an ended window's Call Back absent while `m.call.invite`'s level is above the user's or a third member has joined, back when a power change lowers the level; the menu items and [D26] are W14.3's `callItemsAreOfferedOnlyWhereACallCanBePlaced`); `quickLookOrderFollowsStackAndTab`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; CR-W14-17's checks of [S25]: `controlsWaitForTheFactsBeforeTheAnswer`; `screenShareControlSharesThroughNegotiate`; `cancelledPickerDuringCallChangesNothing`; `sharingStateShowsCapsuleAndFilledControl`; `stopSharingRemovesTheScreenStream` (track and capture stop and `video_muted` is sent before the removing `m.call.negotiate`; a failed removal leaves the share stopped with no error); `localShareInVoiceCallOpensTheVideoWindowWithPreview`; `systemMenuBarItemStopsOrChangesTheShare` (stops at once, as the circle does); `refusedScreenCaptureShowsSystemSettingsAlert` (the user-declined error only, during a call and before a call placed by sharing; no screen-recording access preflighted or requested); `failedShareSaysCouldntShareYourScreen` (also while the controls are hidden, and the alert before a call placed by sharing); `callPlacedBySharingSendsOneStreamWithTheMicrophone` (the share circle enabled in the outgoing window); `stopSharingInACallPlacedBySharingMutesTheScreenTrack` (version 0 and version `"1"` peers, no `m.call.negotiate`); `callPlacedBySharingCameraCircleFollowsThePeer`; `holdMenuItemTogglesHoldAndStatusShowsOnHold` (`CallUserAction.setHold` through the production registry); `holdPausesTheShareAndResumeContinuesIt`; `remoteHoldShowsHeldStateAndDisablesMediaControls` (over the camera-off state the avatar stays with the label below); `remoteScreenShareOfferIsNotReadAsHold`; `bothSidesHoldingShowsThePeersHold`; `failedHoldLeavesTheCallAsItWas`; `failedResumeLeavesTheCallHeldAndSaysCouldntResume`; `cameraControlInVoiceCallUpgradesAndSwitchesLayout`; `refusedCameraAccessDuringUpgradeShowsAlertAndKeepsVoice`; `failedUpgradeKeepsTheAudioWindow`; `remoteVideoUpgradeSwitchesToVideoLayout`; `remoteVideoDowngradeReturnsToTheAudioWindow`; `cameraOffInVideoCallMutesWithoutRenegotiating`; `remoteCameraOffShowsAvatarNotBlackVideo`; `remoteScreenShareFillsWindowWithCameraTile`; `remoteScreenShareEndedRestoresCameraLayout`; `streamsWithoutMetadataUseOnlyTheFirst`; `unlistedOrUnknownPurposeStreamsAreNotDrawn`; `screenShareStreamAudioIsPlayed` (a Fabric call placed by sharing, replayed by the fake peer, is heard, also after `video_muted`); `callStateChangesAreAnnouncedOnce` (the failure texts included); offered when supported `negotiatedControlsOfferedForEveryVersionButZero` (`"1"`, `1`, the string `"0"`, `"2"`, `"1.1"`, both directions); absent when unsupported `negotiatedControlsAbsentWhenEitherSideIsVersionZero` (a version 0 answer to Fabric's invite and a version 0 invite Fabric answers; never drawn disabled), `screenShareAbsentWhenPeerSendsNoStreamMetadata` (Hold Call and Turn On Camera still drawn), `negotiatedControlsAbsentWithoutPowerToNegotiate` (the user's or the peer's level below `m.call.negotiate`'s); `mutesHoldWhenTheRoomRefusesStreamMetadataChanges`; `callControlsIgnoreAdvertisedVersions` (`spec-minimum` proxy profile and a server advertising only v1.1); all through the production composition with a recording media engine, a fake peer, an injected picker result and injected failures and system sharing events, with no real picker and no permission prompt; W14.3 checks its menu items and the invite of a call placed by sharing (CR-W14-24); renders of [S25] (still image in place of video), including an outgoing call before the answer, a call placed by sharing before the answer, sharing in a video call with the camera tile, a share started from a voice call, held (by this side, by the peer, and over the camera-off state), upgraded, remote camera off, remote screen share and a failure text with the controls hidden, and [S26] |
 | W14.13 | Status and alerts: the three health tiers, footer lines, tier-3 cards, migration line, quit sheet, export logs, destructive consents, store-unavailable state | `Sources/FabricUI/Forms/Banners/`, `Sources/FabricUI/Forms/Support/`, `Sources/FabricPresentation/Settings/HealthBanner.swift`, `Sources/FabricAppRole/Window/MigrationProgress.swift`, `Sources/FabricAppRole/Window/ExportLogsSheet.swift` | W14.3 | sonnet | `everyBannerFactMapsToItsTier` (MAP §20 table); `atMostOneTierThreeCardPerAccount`; `footerShowsTwoLinesThenMore`; the W11.4 banner tests per `DeliveryProblem`, updated to tiers; kept unchanged: `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` (R1-IC-15); `alertButtonsFollowTheHIGOrder` for the quit sheet and consents; renders of [S20], [S30], [S31] store state |
 | W14.14 | Notifications and Dock: communication notifications behind the Q2 check, actions per the HIG (with the `verificationRequestUnsupported` category, Ignore only, for a verification request offering no method Fabric supports, 3.27, PN 1.7.10, CR-W14-23), Dock badge and menu | `Sources/FabricPlatform/Notifications/`, `Sources/FabricAppRole/Dock/` (new), `Sources/FabricAppRole/AppDelegate.swift` | W14.1 | opus | `communicationNotificationsWorkInTheSignedBundle` (opt-in `platform` suite; its result is recorded as a fact and picks the branch); `communicationIntentCarriesSenderAvatarAndConversation` (recording presenter); `notificationActionsFollowTheHIGTable` (with the new category's row); `requestWithoutSupportedMethodNotifiesWithIgnoreOnly` (recording presenter: the alert of a request whose `methods` are `["m.unknown.v1"]` posts `verificationRequestUnsupported` with Ignore only and the sentence of [S14], or "Verification request" when previews are hidden; Ignore submits `cancelVerification` with `m.user`, and nothing is cancelled before it; the alert is withdrawn with nothing sent when [S14]'s card goes, 2 minutes after receipt with the injected clock and at once on another own device's `m.key.verification.ready`; a request offering `m.sas.v1` still posts `verificationRequest` with Verify and Ignore; red if Verify is offered for the first); `dockMenuListsMentionsThenNewMessage`; the PN suites that use the presenter pass unchanged |
 | W14.15 | Integration and final review: the full render matrix, the critic loop, cross-surface fixes, the accessibility and contrast sweep, menu reachability, owner checkpoint 2 | while it runs, any file under `Sources/FabricUI/`, `Sources/FabricAppRole/` and `docs/design/` that a finding names (it is alone in its wave), including the checkpoint 2 entry of `docs/design/approvals.md` | W14.1 to W14.14 | opus | every surface of the matrix passes the rubric with no blocker and no major; every audit of 5.5 clean on the whole matrix; `everyMenuItemIsReachableAndEnabled`; `accessibilityAuditPassesOnEverySurface`; the optional XCUI `swiftUIFormsPassAccessibilityAudit` (ES-S7) run once and its result recorded; ES-B1 to ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 and ES-B20 run once in the bench suite as a smoke check (the gate is W13.2); checkpoint 2 approval recorded in `docs/design/approvals.md` |
