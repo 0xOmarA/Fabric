@@ -385,6 +385,24 @@ unless the owner overturns them.
 | D35 | Monograms (owner decision 6): dark mode uses the measured violet-grey gradient #6B6779 to #433B60 [M 09, 50a]; light mode uses the system's standard grey monogram, a vertical gradient from `systemGray` blended 35 percent toward white to `systemGray` (#8E8E93 in light), with white initials. The dark gradient is never reused in light mode. | The owner's decision; the light treatment is built from a system colour, so no light value is invented. | Settled |
 | D36 | Transcript text size has Messages' seven steps [M 45a], default the middle one: body 10, 11, 12, **13**, 16, 20 and 26 pt (scale 0.77 to 2.0). ⌘+ and ⌘− step it. | Messages' slider has seven ticks with the thumb in the middle; its sizes are not visible, so Fabric's steps reach 200 percent (WCAG 1.4.4). | CP2 |
 
+Owner decisions 15 and 16 (2026-10-22) change the design as follows. Decision
+15 is the gating rule of 3.0. Of decision 16's answers, these change surfaces;
+the others change only the engine or record a choice.
+
+| Answer | What changes | Where |
+|--------|--------------|-------|
+| 1 | Each sign-in provider button shows the server's `icon` small and leading; the name alone when it cannot be fetched. | [S22] |
+| 2 | Room Settings > Moderation gains a Policy Server row with Set… and Remove. | [S18] |
+| 3 | New Group or Room gains a per-person Co-creator option under People, for room version 12 or later. | [S17] |
+| 4 | Share Screen works at any time once a call is connected. | [S25] |
+| 5 | A message from a device its owner has not cross-signed is collapsed behind Show Message; notifications and previews leave out its text. | 3.8.3, [S4], [S27] |
+| 6 | A pill that names you is drawn in the accent colour; a mention without a pill gets an "@" mark beside the bubble. | [C6] |
+| 7 | Settings > Accounts gains "Share my time zone"; a person's details show their local time. | [S24], [S13] |
+| 8 | A one-time sheet chooses the identity server; Settings can change it. | [S24], [S30] |
+| 9 | Maths messages are typeset (W12.6), with the LaTeX source on demand. | [C6] |
+| 15 | The key-sharing policy has a setting and a per-conversation override. | [S24], [S13] |
+| 17 | A Mentions list, reached from the Filter menu and the Dock menu's Mentions header. | [S5], [S28] |
+
 ## 2. Design system
 
 ### 2.1 Where the system lives
@@ -1059,9 +1077,14 @@ unchanged.
 #### C6 Content inside bubbles (owner W14.5)
 
 - Text: ES's `MessageTextView` draws the prepared text. Mentions are bold in
-  the bubble's text colour; a mention of you is bold too and adds nothing else
-  (principle 4); `@room` the same. Bold, italic, underline and strikethrough
-  render as sent [M 24d].
+  the bubble's text colour; `@room` the same. A pill that names you is bold
+  in the accent colour (owner decision 16, answer 6; `mentions.md`: a mention
+  of the current user is shown differently). A message that mentions you
+  only through `m.mentions`, a keyword or a highlight rule gets a small "@"
+  in the accent colour outside the bubble on the side away from the sender,
+  where the authenticity glyph sits (3.8.3), after the glyph when both show;
+  the message item's own-mention flag decides both. Bold, italic, underline
+  and strikethrough render as sent [M 24d].
 - Links: underlined, `bubbleLinkSent` or `bubbleLinkReceived`, pointing-hand
   cursor.
 - Inline code: `bubbleCode` on a `codeRadius` background. Code blocks: the
@@ -1806,6 +1829,7 @@ only what is specific to it.
 | Loading | Nothing for 150 ms, then skeletons [C21]; never a spinner in the middle of content; never a blocking progress screen (ES 1.4.3). |
 | Offline | The normal UI with cached content plus the footer line [C19]; controls that need the network stay enabled and queue (ES), except where noted. |
 | Errors | Inline, at the place of the failure, in Apple's alert wording (HIG alerts): what happened, then what the user can do. Never a toast. Red only per principle 5. |
+| Server and room support | Owner decision 15. An action, control, field or option is offered only where it works for the account's server and, for a room action, for that room. Each one names the fact that gates it: the spec versions in `GET /versions` and its `unstable_features`, an entry of `GET /capabilities` (`m.change_password`, `m.room_versions`, `m.set_displayname`, `m.set_avatar_url`, `m.3pid_changes`, `m.get_login_token`, `m.profile_fields`), the room's version (knocking 7 or later, restricted joins 8, `knock_restricted` 10, additional creators 12; redaction and power rules by version), the authentication API (legacy or OAuth 2.0, `oauth_aware_preferred`), guest or member access (`AccountCapabilities`, ES 1.4.7) or the user's power in the room. Unsupported means not shown at all: no greyed item, no menu entry. Disabled is only for a temporary state: offline where the action cannot queue, an operation in progress, nothing selected. Where hiding would leave the user unable to tell why something expected is missing (a room version the server does not offer, for example), one line of secondary text sits where the control would be. Received content is always shown, whatever these facts say. Each surface's checks cover both sides: offered on a full server, absent with the `spec-minimum` proxy profile and with an older advertised version (W14.15). |
 
 States named in the brief and where they are specified:
 
@@ -2122,7 +2146,8 @@ References: 09, 10a, 10b, 14, 19a, 20, 23c, 24d, 26a, 27b, 29b, 30b, 50a.
 | Awaiting decryption | received bubble, `lock.circle.dotted` at 12 pt and "Waiting for this message…" in italic secondary; height reserved so nothing jumps when it decrypts |
 | Undecryptable | the same bubble with `lock.slash` and the short reason from EI's `UndecryptableReason`; click opens the "Why?" popover [C22] with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
 | Unsupported | received bubble, "This message can't be shown in Fabric." in secondary; View Source in the context menu (developer setting) |
-| Authenticity warning | `exclamationmark.shield` at 12 pt in secondary (red only for `otherUsersDevice`) outside the bubble on the side away from the sender; click opens a popover with one sentence and the fix [S14] |
+| From an unverified device (`notCrossSigned`) | collapsed (owner decision 16, answer 5; spec: "SHOULD NOT be displayed"; EI 1.23): a received bubble with "Message from an unverified device of Alice" in italic secondary and "Show Message" in `statusInteractive`, which shows the message in place; the authenticity shield stays beside it either way. The conversation row's preview and the notification read "Alice sent a message from an unverified device", never the text |
+| Authenticity warning | `exclamationmark.shield` at 12 pt in secondary (red only for `otherUsersDevice`) outside the bubble on the side away from the sender, also beside a collapsed bubble; click opens a popover with one sentence and the fix [S14] |
 
 #### 3.8.4 Reactions
 
