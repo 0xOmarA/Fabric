@@ -1108,8 +1108,8 @@ enter a code (recall).
 ```
  ┌───────────────────────────────────────────────────────────────┐
  │ ⚠︎  Alice's identity changed                                  │  centred card in the
- │    This can happen if she reset her account or signed in     │  transcript (content layer),
- │    on a new device. Verify her again to be sure.             │  not a banner
+ │    This can happen when Alice resets the account or signs    │  transcript (content layer),
+ │    in on a new device. Verify Alice again to be sure.        │  not a banner
  │                         [ Verify Alice… ]  [ Not Now ]       │
  └───────────────────────────────────────────────────────────────┘
 ```
@@ -1140,11 +1140,14 @@ caption of section 12.
 
 When both emoji and numbers were agreed, an "Emoji | Numbers" segmented
 control sits above the codes (emoji first); switching sends nothing. A failed
-verification says why it ended: cancelled here, a code that isn't the
-person's, a possible interception (warning triangle), codes that didn't
-match, or several requests from one device. A request whose methods Fabric
-does not support reads "Alice wants to verify, but her device offers no
-method Fabric supports." with Decline only, in the card and the notification.
+verification says why it ended: cancelled elsewhere, the user's own They
+Don't Match, a code that isn't the person's, a possible interception
+(warning triangle), security keys that didn't match, or several requests
+from one device; the sheet's own Cancel simply closes it. A request whose
+methods Fabric does not support reads "Alice wants to verify. Alice's device
+offers no verification method Fabric supports." with Ignore only, in the card
+(W14.11) and in the notification (W14.14, PN's
+`verificationRequestUnsupported` category).
 
 The flow follows `VerificationStep` one screen per step, as today. The
 visible changes: one centred column, the person's avatar at the top, Apple's
@@ -1166,13 +1169,19 @@ own-devices card), never as an unsolicited sheet.
   type part of it back. It runs as a sheet from Settings > Security and from
   first run.
 - The recovery row reads the EI 1.26 verdict: one line ("Recovery is set
-  up", "Your recovery key doesn't hold all your keys yet", …) and at most one
-  fix button per verdict, as System Settings shows an account problem.
+  up.", "Your recovery key doesn't hold all your keys yet.", …) and at most
+  one fix button per verdict, as System Settings shows an account problem.
+  Reset Key Backup… appears only here, beside Enter Recovery Key… for an
+  untrusted or mismatched backup, through the destructive consent.
 - Key backup is a checkbox, "Back up message keys", under the recovery row,
-  following `m.key_backup`; unchecking asks "Turn Off Key Backup?" first.
+  following `m.key_backup` (unset follows whether Fabric actually backs up);
+  unchecking asks "Turn Off Key Backup?" first.
 - Get Sign-In Code… (only with `m.get_login_token` enabled) follows Apple's
   Get Verification Code: after the UIA sheet, a sheet with the code, Copy, a
-  two-minute countdown and Done.
+  countdown to the code's expiry, Done, and "Try again in a minute." when the
+  server rate-limits Get New Code.
+- These rows sit in Settings panes W14.9 builds; W14.9 provides their slots
+  (section 24).
 - The sessions list (devices) uses System Settings' Apple Account device list:
   rows with device glyph (`laptopcomputer`, `desktopcomputer`, `iphone`),
   name, "This Mac", last seen, and a verified seal. Selecting a row shows
@@ -1512,19 +1521,30 @@ confirm.
 │  ⓘ What's Matrix?                                │   help link, leading bottom
 ╰──────────────────────────────────────────────────╯
 
-step 2 (server supports OAuth):                step 2 (password):
-  (◉) example.org                               (◉) example.org
-  [ Continue with example.org ]   → browser       Password  ╭──────────────╮
-  Sign In with Another Device…                              ╰──────────────╯
-  Create Account…                                 [ Sign In ]   Forgot Password?
-  ‹ Back                                          Create Account…
-                                                  Use a Sign-In Code…
-                                                  ‹ Back
+step 2 (server supports OAuth):          step 2 (password):
+  (◉) example.org                         (◉) example.org
+  [ Continue with example.org ] → browser  Matrix ID, Email or Phone Number
+  Sign In with Another Device…            ╭──────────────────────────────╮
+                                          ╰──────────────────────────────╯
+        Create Account…                   Password
+    Other Sign-In Options ⌄               ╭──────────────────────────────╮
+                                          ╰──────────────────────────────╯
+                                                         Forgot Password?
+                                                Create Account…
+                                            Other Sign-In Options ⌄
+                                              Use a Sign-In Code…
+                                              Continue as Guest…
+  ───────────────────────────────         ───────────────────────────────
+  ‹ Back                                  ‹ Back               [ Continue ]
 ```
 
-Each link on step 2 is drawn only when the server supports it (DESIGN.md
-3.22, CR-W14-23); step 1 has no account-creation link, because the server is
-not known until step 2.
+Step 2 keeps one order (DESIGN.md 3.22, CR-W14-23): the method; Forgot
+Password? right-aligned under the password field; Create Account… as a link;
+then the "Other Sign-In Options" pull-down holding Use a Sign-In Code… and
+Continue as Guest…; Back and Continue in the bottom bar. Each item is drawn
+only when the server supports it, and the pull-down only when it holds
+something. Step 1 has no account-creation link, because the server is not
+known until step 2.
 
 - One question per step. Server discovery happens after Continue, with an
   inline spinner in the button ("Looking up example.org…"), not a separate
@@ -1562,10 +1582,14 @@ not known until step 2.
   click Done."). The Create Account page shows the password requirements
   under the field.
 - Forgot Password? continues in the window: Reset Your Password, Check Your
-  Email or Enter the Code, Choose a New Password (with "Sign out of other
-  devices"), then "Your password was changed."
-- Use a Sign-In Code… (when the `m.login.token` flow has `get_login_token`)
-  takes a code made by Get Sign-In Code… on a signed-in device (section 14.4).
+  Email (the address in full, and no promise that an account exists) or Enter
+  the Code, Choose a New Password (with "Sign out of other devices"), then
+  "Your password was changed."
+- Use a Sign-In Code… (when the `m.login.token` flow has `get_login_token`),
+  in Other Sign-In Options, takes a code made by Get Sign-In Code… on a
+  signed-in device (section 14.4).
+- Create Account…'s legacy form appears only when the server answers a first
+  `POST /register` with the flows (registration open); a 403 means no link.
 - When step 1 gave a server address, the password page adds one field,
   "Matrix ID, Email or Phone Number", as Apple Account asks for "Email or
   Phone Number".

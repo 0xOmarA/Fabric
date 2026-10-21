@@ -1998,10 +1998,24 @@ ever adds (round 3: R3-NOTIFICATIONS-05).
 | `missedCall` | Call Back (foreground) | "Missed call" |
 | `summary` | Mark as Read | "Messages" |
 | `verificationRequest` | Verify (foreground: opens the flow after handover), Ignore | "Verification request" |
+| `verificationRequestUnsupported` | Ignore | "Verification request" |
 | `responseNotSent` | Open (foreground) | "Message not sent" |
 | `quarantinedActivity` | Open (foreground) | "New activity" |
 | `health` | Open (foreground) | none |
 | `unsupportedCall` | none | "Call" |
+
+A `verificationRequest` alert whose request names no method Fabric offers
+(its `methods` share nothing with Fabric's `m.sas.v1`, `m.qr_code.show.v1`,
+`m.qr_code.scan.v1` and `m.reciprocate.v1`) posts in
+`verificationRequestUnsupported`: no Verify, since there is nothing to start,
+and Ignore, the same `cancelVerification` with `m.user` as below, so the user
+can reject it as `end_to_end_encryption.md` asks ("no supported method was
+found ... allow him to manually reject the request"); nothing cancels it
+before that or its deadline. The body is DESIGN.md [S14]'s card sentence. For
+this the content case carries the fact,
+`verificationRequest(account:requester:supportedMethod: Bool)`, read from EI's
+reader of open requested flows (1.7.3), which gains the request's `methods`
+(CR-W14-23; W14.14 builds the category and the poster's choice).
 
 Both roles register the same categories at start (`setNotificationCategories`
 is per bundle, so the set is identical whichever role registered last). Both
