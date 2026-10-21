@@ -918,32 +918,38 @@ fact that gates it, and the control is absent where the fact says no:
 - Captions: one draft attachment plus text sends one media message with the
   text as its caption, on servers advertising v1.10 or later; otherwise, and
   with several attachments, the text follows as its own message. Placeholder
-  "Add a Caption" while the text is empty.
-- Stickers send as `m.sticker` through the sticker command. A pack tab's
-  context menu has "Use in All Conversations", "Show Pack Info" and, after a
-  separator, "Manage Packs…" (the user's own pack has no Use in All
-  Conversations; Recents' menu has Manage Packs… alone). Manage Packs… opens
-  "Sticker and Emoji Packs", a sheet that removes any `m.image_pack.rooms`
-  reference (full accounts only). In encrypted conversations the picker ends
+  "Add a Caption" while the text is empty. A caption that is exactly the
+  file's name also follows as its own message, since the spec reads it as
+  the file name.
+- Stickers send as `m.sticker` through the sticker command. Above the grid,
+  the selected pack's header names it and its room ("From Design Review · 8
+  stickers"); every pack is a room's `m.room.image_pack` state. A pack tab's
+  context menu has "Use in All Conversations" and, after a separator,
+  "Manage Packs…" (Recents' menu has Manage Packs… alone; a guest's tabs
+  have no menu). Manage Packs… closes the picker and opens "Sticker and
+  Emoji Packs", a sheet that removes any `m.image_pack.rooms` reference;
+  Done returns to the field. In encrypted conversations the picker ends
   with "Stickers aren't encrypted, so your server can see them.", a footer
-  button that opens a short explanation, and the `:` panel with the static
-  line "Custom emoji aren't encrypted, so your server can see them." Packs
-  are room state and account data, so the v1.19 added-in tag of
-  `image_packs.md` is not used as a gate.
+  button that shows a short explanation under it in the same popover, and
+  the `:` panel with the static line "Custom emoji aren't encrypted, so
+  your server can see them." Packs are room state and account data, so the
+  v1.19 added-in tag of `image_packs.md` is not used as a gate.
 - `:` results show pack images with shortcode and pack name, list both packs
-  on a shared shortcode, mark a shortcode that breaks the grammar with a
-  small trailing triangle (the row keeps the text colour), and never turn a
-  typed `:shortcode:` into an emote. An emote in the field is an inline
-  attachment that survives editing.
+  on a shared shortcode, list a shortcode that breaks the grammar like any
+  other (text colour, no marker), and never turn a typed `:shortcode:` into
+  an emote. An emote in the field is an inline attachment that survives
+  editing.
 - Location sends one `m.location` fix, Messages' Send My Current Location,
   with the permission prompt, a progress indicator in the plus circle and a
   notice line when it is not allowed or not found.
 - Add menu items, the read-only caption and the moderation slash commands
   follow the room's power levels (`RoomCapabilities`); unknown power levels
   leave everything offered. In an encrypted room every Add menu item follows
-  the `m.room.encrypted` level. The caption names who may post ("Only
-  admins…", "Only admins and moderators…") or reads "You can't send messages
-  in this conversation". A refused `/invite`, `/kick`, `/ban` or `/topic`
+  the `m.room.encrypted` level. The caption names a role only when everyone
+  holding it can post: "Only admins…" for a required level above 50 up to
+  100, "Only admins and moderators…" for 50 or less but above the room's
+  `users_default`, and otherwise "You can't send messages in this
+  conversation". A refused `/invite`, `/kick`, `/ban` or `/topic`
   stays in the field with its own notice sentence. A guest's Photos… and
   Files… open the "Needs a full account" sheet.
 
@@ -1266,12 +1272,19 @@ Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
 - Join and Ask to Join follow the room's join rule and version and the
   server's facts: the room's version must be in the server's
   `m.room_versions`, else "example.org can't join this conversation";
-  `knock` needs v1.1, `restricted` v1.2 and `knock_restricted` v1.3, else
-  the needs-an-invitation caption. A `restricted` room shows Join only to a
-  member of an allowed room or space and otherwise "Join Fabric Team to join
-  this conversation". A `knock_restricted` room shows Join alone to such a
-  member and Ask to Join alone to anyone else, never both. Ask Again and
-  Rejoin follow the same conditions.
+  `knock` needs v1.1, `restricted` v1.2 and `knock_restricted` v1.3, and
+  each a room version the feature matrix lists for it ("7", "8" and "10"
+  onwards, matched as strings; a version outside the matrix is offered),
+  else the needs-an-invitation caption. A `restricted` room shows Join only
+  to a member of an allowed room or space and otherwise "Only members of
+  Fabric Team can join this conversation"; an allow list known to be empty
+  gives the needs-an-invitation caption, and a directory entry, which
+  carries no allow list, offers Join until the summary says otherwise. A
+  `knock_restricted` room shows Join alone to such a member and Ask to Join
+  alone to anyone else, never both. Where a row gives Join and the room's
+  guest access is known and not `can_join`, a guest gets Create Account…
+  and the caption "This conversation doesn't allow guests" in place of
+  Join. Ask Again and Rejoin follow the same conditions.
 - Ask to Join (a full account) turns the bar into Cancel, a field "Add a
   message (optional)" without the plus and emoji circles, and Send Request
   beside the field; the text is the knock's reason. Pending: "Request sent"
@@ -1280,13 +1293,19 @@ Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
   with Ask Again. Invite-only rooms read "You need an invitation to join
   this conversation"; banned users "You're banned from this conversation".
   The bar's captions have no closing period.
-- The invite bar's Block Sam… asks first ("Block Sam?", Block destructive,
-  Cancel the default), then adds Sam to `m.ignored_user_list` and declines;
-  a decline that finds the invite already rejected by the server counts as
-  done. Guests get Decline and Join only.
-- Go to New Room, on the bar and on the room-upgraded card, joins the
-  successor via the tombstone sender's server and selects it; "Joining…"
-  keeps its Cancel link while the join queue retries.
+- The invite bar's Block Sam… asks first ("Block Sam?", "You won't see
+  messages or invitations from Sam, and this invitation will be declined.",
+  Block destructive, Cancel the default), then adds Sam to
+  `m.ignored_user_list` and declines; a decline that finds the invite
+  already rejected by the server counts as done. Guests get Decline and Join
+  only.
+- Go to New Room, on the bar, joins the successor via the tombstone
+  sender's server and selects it; "Joining…" keeps its Cancel link while
+  the join queue retries. On a v1.15 server Fabric reads the successor's
+  summary first, and a version the user's server doesn't offer gives "This
+  conversation continues in a new room example.org can't join" with no
+  button. The room-upgraded card in the transcript has no button of its own
+  while the bar shows Go to New Room (DESIGN 1.5).
 
 ## 16. Room directory, space browser and joining
 
