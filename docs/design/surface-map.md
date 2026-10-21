@@ -711,6 +711,34 @@ runs. This is a new layout pass in `TimelineRowMetrics` and
 `daySeparator` becomes timestamp headers that also fire on long pauses. A
 "room intro" boundary is added.
 
+**Additions from the spec audit (CR-W14-26).** DESIGN.md is binding for each;
+received content always shows, and only actions name a gating fact (owner
+decision 15):
+
+- Captions are a text bubble under the media or file card, formatted when
+  sent formatted; custom emotes and inline `mxc` images draw in the text at
+  line height, with the shortcode or `alt` text as tooltip and fallback;
+  animated images and stickers play under `AnimationPolicy`; a sticker's
+  `body` is its tooltip and label; the location card shows coordinates and
+  Open in Maps (DESIGN C6).
+- Mentions of you: an accent pill, or an "@" mark beside a bubble that
+  mentions you without a pill (DESIGN C6; this replaces 8.2's tinted bubble
+  background).
+- System lines follow the `m.room.member` table (reasons, knock outcomes, no
+  line for no change) and add silenced calls, server ACL changes, third-party
+  invites, policy server removal, the tombstone with Go to New Room, the
+  predecessor with Go to Earlier Room, and history shared on invite (DESIGN
+  C11).
+- Messages from devices their owner has not verified are collapsed with Show
+  Message, and each authenticity case has its popover sentence (DESIGN
+  3.8.3).
+- A link, search result or date opens a focused window; when the event cannot
+  be shown the transcript says why (Message Not Found, Message Not Available,
+  Couldn't Load Message) with Try Again and Jump to Latest. Conversation >
+  Jump to Date… ⇧⌘T, Calendar's Go to Date key, opens a date sheet; it exists
+  only on servers that advertise v1.6 (or `org.matrix.msc3030`) and never for
+  guests (DESIGN 3.8.6).
+
 ## 9. Replies and threads
 
 **Fabric today.** `ComposerMode.reply(to:thread)` and `.thread(root:)`;
@@ -841,6 +869,11 @@ three animated dots at the bottom of the transcript (recall).
 **Changes to ES/code.** The trailing receipt-avatar area is removed. The
 caption under the newest own message is added. The receipt-visibility setting
 gets Messages' name and placement.
+
+**Additions (CR-W14-26).** The caption's readers come from other people's
+receipts; in the thread overlay, from receipts threaded for that thread or
+unthreaded. The typing bubble is fed by the room's `m.typing` list and never
+shows the user (DESIGN C8, C12).
 
 ## 11. Composer
 
@@ -982,6 +1015,15 @@ homeserver accepted the event, and per-server delivery is not observable
 
 **Changes to ES/code.** None in the data. The echo row presentation is new.
 
+**Additions (CR-W14-26).** Rows for a send whose retries gave up (Not
+Delivered, Try Again), for `M_USER_LIMIT_EXCEEDED` ("Not Delivered · Limit
+Reached", Learn More… only with an `http(s)` `info_uri`), for
+`M_RESOURCE_LIMIT_EXCEEDED` (Contact Administrator… only with a `mailto:` or
+`https:` `admin_contact`), and a secondary, never-red "Waiting · Account
+Suspended" or "Waiting · Account Locked" for a locked or suspended account,
+which sends by itself when the restriction lifts. An unsent message's context
+menu carries the same fixes in place of Undo Send (DESIGN 3.12, 3.8.5).
+
 ## 13. Details panel (inspector)
 
 **Fabric today.** ES 1.8.2's inspector for thread, members, room info and
@@ -1101,6 +1143,8 @@ enter a code (recall).
 | Identity changed (`changedUnacknowledged`, `verifiedThenChanged`) | inline notice in the transcript at the point of change, and on the composer while it blocks sending | notice card (14.2) |
 | Message authenticity warning (`notCrossSigned`, `unauthenticatedSource`, `otherUsersDevice`, `deletedDevice`, `senderIdentityChanged`, `identitylessDevice`) | a small glyph beside that bubble | `exclamationmark.shield` in secondary colour (red only for `otherUsersDevice`), with a popover explaining it in one sentence and offering the fix |
 | `verified`, `crossSignedUnverifiedUser`, `sharedByInviter` | nothing, or `sharedByInviter` as a caption "Keys shared by Alice" on the room intro | |
+| Message from a device its owner has not cross-signed (`notCrossSigned`, decision of 2026-10-22) | the bubble, collapsed, with the shield beside it | "Sent from a device Alice hasn't verified" and Show Message (DESIGN 3.8.3) |
+| History shared on invite (`sharedByInviter`, CR-W14-26) | a system line above the first such message, and each message's tooltip and label | "Alice shared earlier messages with you"; "Shared with you by Alice" (DESIGN C11) |
 | This Mac unverified (`thisDeviceUnverified`) | first-run step, then Settings badge and one dismissible sidebar footer line | section 23 |
 
 ### 14.2 Identity change notice (Contact Key Verification pattern)
@@ -1220,6 +1264,13 @@ sender (recall).
   same screen with Join only.
 - Knocking (join rule `knock`) shows "Ask to Join" with an optional message.
   The pending state reads "Request sent".
+
+**Additions (CR-W14-26).** A preview of a room not joined is built from `GET
+/room_summary` when the server advertises v1.15 (or `im.nheko.summary`), and
+from the directory entry, a peek or the address alone on older servers. Its
+buttons follow the summary's join rule and the account's access: Join, Ask
+to Join for knock rooms (never for a guest), or a caption where neither
+applies (DESIGN C23).
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with

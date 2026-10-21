@@ -276,6 +276,12 @@ menu test of W14.3 and rubric item G17 use this table.
 | Display density | ES 1.8.4 | [C4] |
 | Transcript text size | ES 1.8 (Bigger, Smaller, Actual Size) | [S24], [S29] |
 | Message times | ES 1.8.9 | [D19] |
+| Jump to date (CR-W14-26) | `room_event_by_timestamp.yaml` (v1.6), DC 9.9 Jump to date, DC 7.5 | [S8.6], [S29] |
+| Opening a linked or searched message, and why it cannot be shown (CR-W14-26) | `event_context.md`, `event_replacements.md` Permalinks, DC 7.5 | [S8.6] |
+| Not Delivered, Try Again and Delete Message for unsent messages; account and server limits on sending (CR-W14-26) | `instant_messaging.md` (unsent messages), `_index.md` (`M_USER_LIMIT_EXCEEDED`, `M_RESOURCE_LIMIT_EXCEEDED`, account locking and suspension) | [S12], [C8] |
+| Media captions, custom emotes and inline images (show) (CR-W14-26) | `instant_messaging.md` (captions, `img`), `image_packs.md` | [C6] |
+| System lines for membership changes and reasons, knocks, server ACL changes, third-party invites, the policy server and upgrades, with links between an upgraded room and its predecessor (CR-W14-26) | `m.room.member` transition table, `server_acls.md`, `third_party_invites.md`, `policy_servers.md`, `room_upgrades.md` | [C11] |
+| Message authenticity, messages from unverified devices, history shared with keys (CR-W14-26) | `end_to_end_encryption.md`, EI 1.23, 1.30, the 2026-10-22 decision on messages from unverified devices | [S8.3], [C11] |
 
 ### 1.6 What revision 2 changed
 
@@ -1059,9 +1065,47 @@ unchanged.
 #### C6 Content inside bubbles (owner W14.5)
 
 - Text: ES's `MessageTextView` draws the prepared text. Mentions are bold in
-  the bubble's text colour; a mention of you is bold too and adds nothing else
-  (principle 4); `@room` the same. Bold, italic, underline and strikethrough
-  render as sent [M 24d].
+  the bubble's text colour; `@room` the same. Bold, italic, underline and
+  strikethrough render as sent [M 24d].
+- Mentions of you (decision of 2026-10-22, q6; `mentions.md`, `push.md`):
+  each message item carries an own-mention flag, set when a pill names the
+  account's user, when `m.mentions` lists the user or sets `room`, or when a
+  highlight push rule matched it (the user-mention and room-mention
+  rules, a keyword, or the older display-name rule). A pill that names you is bold in
+  `controlAccentColor` on a received bubble (the colour `statusInteractive`
+  already uses); on a sent bubble it stays white, because an accent on the
+  accent bubble would vanish. Pills of other people stay in the text colour.
+  A message flagged without a visible pill of you (only `m.mentions`, a
+  keyword or `@room`) gets the mention mark: `at` at 12 pt × s in `unread`
+  colour, outside the bubble on the side away from the sender, `space6` from
+  the bubble edge, centred on the bubble's last line; it is the same "@" the
+  sidebar uses for a mention (principle 6). When the bubble also has an
+  authenticity glyph [S8.3], the mark sits nearer the bubble and the glyph
+  `space4` beyond it; with View > Show Times the time follows both. The mark is
+  not a control and not a separate VoiceOver stop: the message's label adds
+  "mentions you" after the body. Received content always shows; nothing here
+  depends on the server's version.
+- Custom emotes and inline images (`image_packs.md` 105 to 150,
+  `instant_messaging.md` `img`): ES's `MessageTextView` draws each
+  `InlineImage` span from its `mxc` source through FabricMedia's
+  `MediaRepository` (the thumbnail, authenticated media where the server
+  offers it, cached); no other scheme is ever fetched. A custom emote
+  (`data-mx-emoticon`) fills the one-line-height square ES's `InlineWriter`
+  reserves, so it follows the transcript text size (image_packs.md 144 to
+  147). Another inline picture keeps its declared aspect ratio, at most two
+  line heights tall and never wider than the text column. Loading follows the
+  3.0 rule: nothing for 150 ms, then the reserved square in `skeleton`. A
+  fetch that fails re-measures that row with the image's `alt` text (an
+  emote's `:shortcode:` when it has none) in the text colour, applied as an
+  anchored update (ES C93), so a broken emote reads as words, never as a grey
+  box. Hovering an emote shows its `title` (the `:shortcode:`) as a standard
+  tooltip; hovering a picture shows its `alt` text. VoiceOver reads the `alt`
+  text in the message's label. An animated emote follows the Animated images
+  bullet below, without the play circle. A message made only of one to
+  three emotes or emoji (mixed allowed) follows the emoji-only rule: `bare`,
+  each emote one `bubbleEmojiOnly` line tall (the MAY of image_packs.md 148).
+  Messages draws Genmoji and inline images the same way, at text height inside
+  the bubble with nothing around them. Received content: never gated.
 - Links: underlined, `bubbleLinkSent` or `bubbleLinkReceived`, pointing-hand
   cursor.
 - Inline code: `bubbleCode` on a `codeRadius` background. Code blocks: the
@@ -1078,8 +1122,37 @@ unchanged.
   the bottom trailing corner. Upload progress: a 3 pt determinate bar inside
   the bottom of the media (`NSProgressIndicator` `.bar`). Consecutive images
   form a stack [C25].
+- Captions (`instant_messaging.md` 355 to 388: a media event whose `filename`
+  is present and differs from `body` carries a caption, which clients MUST
+  render): the caption is a text bubble of its own directly under the media
+  bubble or file card, in the same run, `runInnerGap` apart, on the sender's
+  side and in the sender's bubble fill. It draws `formatted_body` when the
+  event has one (ES `MessageTextView`, the Text rules above, mentions and
+  emotes included) and the plain `body` otherwise. The media bubble or card
+  loses its tail to the caption bubble, as the text bubble does to a link card
+  [M 26a]. A file card's name line always shows `filename`, never the caption.
+  Stickers have no caption. A captioned image does not join a photo stack
+  [C25]: its caption would have nowhere to go. The message's VoiceOver label
+  reads the kind, then the caption. Received content: never gated.
+- Animated images (MEDIA-11, ES 40-edge-and-surface 1780 to 1785): an image
+  or sticker whose decoded source has more than one frame animates inside its
+  reserved box, its frames advanced by the window's display link only while
+  `AnimationPolicy` allows: autoplay on, Reduce Motion off, the cell visible,
+  the window key and the app active. Otherwise the cell shows the first frame
+  and, at its bottom trailing corner 6 pt in, a 24 pt circle of `mediaDim`
+  with `play.fill` in white; a click on the circle plays the animation once.
+  Autoplay has no app setting, as in Messages: it is on, and it is off while
+  the system's Reduce Motion is on. The media interest
+  (`RepositoryMediaInterest`) asks for the server thumbnail with
+  `.animatedIfAvailable`, or the original for a small animated source, and
+  hands the cell the animated image, not its first frame. Received content:
+  never gated.
 - Stickers: `bare`, up to 160 pt, with the status line under it like any
-  message [M 23c].
+  message [M 23c]. Hovering a sticker shows its `body` as a tooltip after the
+  standard delay (`stickers.md` 11 to 13), and its VoiceOver label is
+  "Sticker: <body>", not the bare word. A sticker never opens Quick Look:
+  click selects it like a bubble, as Messages treats a sticker. Animated
+  stickers follow the Animated images bullet.
 - Files: a grey `card` bubble with a tail on the sender's side, even when sent
   [M 29b]: a 59 pt Quick Look thumbnail (`QLThumbnailGenerator`, the file
   type's icon until it arrives) 12 pt from the leading edge, the name in
@@ -1091,7 +1164,16 @@ unchanged.
   thumbnail becomes a 30 pt play button followed by the waveform in 2 pt bars
   with 2 pt gaps and the duration. Click plays inline.
 - Location: a grey card with `location.fill`, the description, and "Open in
-  Maps". No map snapshot, so no request leaves for a third party.
+  Maps". No map snapshot, so no request leaves for a third party. The
+  description is the event's `body` in `cardTitle` type; under it the
+  coordinates from `geo_uri` in `cardSubtitle` type, formatted for the locale
+  ("37.7749° N, 122.4194° W"). "Open in Maps" is a small push button that
+  hands `NSWorkspace` an Apple Maps URL built from the `geo:` URI (latitude and
+  longitude as `ll`, the `u=` uncertainty as the span, the description as the
+  label), only when the user clicks it. A `geo_uri` that does not parse shows
+  the description alone, without coordinates or the button. VoiceOver:
+  "Location: <body>", with Open in Maps as an action. Received content: never
+  gated.
 - Polls: [C24].
 - Link previews (unencrypted rooms only, ES 1.5.8) [D28]: a `card` bubble of
   its own under the message's text bubble, `runInnerGap` apart, with its own
@@ -1100,7 +1182,15 @@ unchanged.
   title in 13 semibold (two lines) and the site name in 11 regular, in
   `cardFooter` and `cardText`. Cards are never filled with the sent gradient.
 - Checks: render of each kind in the corpus; `sentFileAndLinkCardsAreNeutral`;
-  heights measured off the main thread (ES-B8 holds).
+  heights measured off the main thread (ES-B8 holds);
+  `captionedMediaShowsItsCaptionBubble`; `inlineEmoteDrawsItsImageNotAPlaceholder`;
+  `inlineEmoteFallsBackToAltText`; `receivedCustomEmoteDrawsAtLineHeightWithTitleTooltip`;
+  `stickerTooltipIsItsBody`; `stickerAccessibilityLabelCarriesBody`;
+  `animatedStickerAdvancesFramesWhileVisibleAndKey`;
+  `animatedStickerShowsFirstFrameWithPlayUnderReduceMotion`;
+  `stickerCellRequestsAnimatedThumbnail`; `locationCardShowsDescriptionAndCoordinates`;
+  `openInMapsUsesTheGeoURI`; `ownMentionPillIsAccentColoured`;
+  `ownMentionWithoutPillShowsTheMentionMark` (PLAN W14.5 describes each).
 
 #### C7 Date lines (owner W14.1 formatting, W14.5 placement)
 
@@ -1135,9 +1225,31 @@ unchanged.
 - Failure also places `exclamationmark.circle.fill` (palette white on red,
   17 pt) outside the bubble on its leading side, vertically centred; it is a
   button that opens the fix menu [R].
+- The fix menu's items act on the row's `TransactionId`: Try Again sends
+  `RoomActions.retryOutgoing` (the headless `RetryOutgoingCommand`) and the
+  row returns to "Sending…"; Delete Message sends `discardOutgoing` and the
+  echo leaves the transcript with the `standard` fade. The same items are
+  VoiceOver custom actions of the message and are in its context menu [S8.5].
+  Each item appears only for the failures [S12] lists it under.
+- Readers: the status reads other people's receipts (`m.read`, from the
+  account's receipt store; `m.read.private` is only ever the user's own). It
+  says "Delivered" until someone other than the user has a receipt at or
+  after the message, then "Read 9:41 AM" (one-to-one, the reader's receipt
+  time) or "Read by Alice, Bob and 12 others" (groups, the newest readers
+  named first). The readers popover [C22] lists each reader with the 28 pt
+  avatar, name and receipt time, newest first.
+- Threads (`receipts.md` threaded receipts, v1.4): in the thread overlay [C27]
+  the status line sits under the newest own reply and counts a receipt when
+  it is threaded for that thread or unthreaded (which covers every thread); a
+  `main` receipt never marks a thread reply read. On a server that advertises
+  no version with threaded receipts every receipt is unthreaded, so the same
+  rule needs no switch.
 - Changes crossfade with `quick`.
 - Checks: `receiptChangesDoNotRelayoutRows` (ES PERF-15 kept); render of each
-  text; the failure button is reachable by keyboard and VoiceOver.
+  text; the failure button is reachable by keyboard and VoiceOver;
+  `statusLineShowsReadersFromOthersReceipts`; `threadStatusUsesThreadReceipts`;
+  `threadStatusFallsBackToUnthreadedReceipts`; `failedMessageTryAgainDeliversIt`;
+  `deleteFailedMessageRemovesItsEcho`.
 
 #### C9 Tapback cluster, palette, picker and attribution (owner W14.6)
 
@@ -1241,7 +1353,90 @@ unchanged.
 - Call events: "Video call · 12 min", "Missed call from Alice" with "Call Back"
   in `statusInteractive`; a MatrixRTC call that Fabric cannot join is the
   line "Call started in an unsupported app" (ES 1.6.1).
+- A call invite Fabric did not ring for (`voip_events.md` Invitees: the
+  invite is still shown and annotated as ignored): "Call from Alice ·
+  Silenced" ("Video call from Alice · Silenced"), the word Phone uses for a
+  call it did not ring. The reason is in the line's tooltip and accessibility
+  label: "Calls in public conversations don't ring." or "Your notification
+  settings silenced this call." (`CallEventKind.ignored(reason)`, carried from
+  PN's ring decision). It is not a missed call and has no Call Back; a call
+  that is still live shows the toolbar's Join [D26] instead.
+- Membership lines follow the `m.room.member` transition table (`_index.md`
+  room membership; `m.room.member.yaml`). The previous membership is
+  `unsigned.prev_content`; when that is absent and Fabric holds the state event
+  that `unsigned.replaces_state` names, that event's content; otherwise
+  `leave`, as the spec requires.
+  - knock to leave by the user: "Alice withdrew the request to join";
+    by someone else: "Bob declined Alice's request to join";
+  - knock to invite: "Bob accepted Alice's request to join"; invite to
+    knock and leave to knock: "Alice asked to join";
+  - no line at all for the table's "No change" cells (invite to invite, leave
+    to leave, ban to ban, knock to knock) and for the "Must never happen"
+    cells; join to join stays the profile line ("Alice is now Al", "Alice
+    updated the profile photo", hidden with Show Joins and Leaves off);
+  - a `reason` in the content goes on the line's second line in quotation
+    marks, truncated at the tail, under "Bob removed Alice", "Bob banned
+    Alice", "Alice left" or "Bob declined Alice's request to join" (for
+    example “Posting spam links”). The full reason is in the tooltip and the
+    accessibility label.
+  These lines join the collapsed runs above the same way as joins and leaves.
+- Server ACL changes (`server_acls.md` Client behaviour, `m.room.server_acl`),
+  from the difference between the event and its previous content: one server
+  added to `deny` or removed from `allow`: "Bob stopped evil.example from
+  taking part"; one server taken back off `deny`: "Bob let evil.example take
+  part again"; anything else, including the first ACL and an
+  `allow_ip_literals` change: "Bob changed which servers can take part" with
+  the `chevron.down` disclosure of a collapsed run, which lists "Not allowed:
+  evil.example, spam.example", "Allowed again: good.example" and "Servers
+  addressed by IP: not allowed" in `systemEvent` type.
+- Third-party invites (`third_party_invites.md`): an `m.room.third_party_invite`
+  with content reads "Alice invited <display_name>"; one whose content is
+  empty (revoked) reads "Alice withdrew the invitation for <display_name>",
+  the name taken from the previous content ("an invitation" when it is
+  unknown); an `m.room.member` invite that carries `third_party_invite` reads
+  "The invitation for <display_name> went to Sam". Fabric shows the
+  `display_name` the inviter's client chose and never looks up or shows an
+  email address or phone number itself.
+- Policy server (`policy_servers.md` 20 to 23, 79 to 82): an `m.room.policy`
+  with `via` and an `ed25519` key reads "Bob set policy.example as the policy
+  server"; one whose content is wiped or lacks a required field reads "Bob
+  turned off the policy server", because such a room uses no policy server.
+- Room upgrade (`room_upgrades.md` 9 to 23): the tombstone reads "Bob upgraded
+  this conversation to a new room" with "Go to New Room" in
+  `statusInteractive`, the same action as the [C14] bar. It opens the new
+  room, joining it first with `via` set to the tombstone sender's server when
+  the user is not a member (`SuccessorJoinCommands`). Guests are offered it too
+  (ES 1.4.7: joining the room that replaced an upgraded one). It is absent
+  only when `replacement_room` is not a valid room ID; a join that fails shows
+  the [S21] wording under the line with Try Again.
+- Predecessor: in a room whose `m.room.create` names a `predecessor`, the
+  creation line, which the transcript reaches at the top of history, reads
+  "This conversation continues from an earlier room" with "Go to Earlier
+  Room" in `statusInteractive`. It opens the old room at its tombstone (at
+  `predecessor.event_id` when present; otherwise at the old room's
+  `m.room.tombstone`, as v1.16 asks) through the focused view [S8.6]. When the
+  user is not in the old room the action reads "Join Earlier Room" and joins
+  with `via` set to the server of the create event's sender (a guest is
+  offered it while the old room's guest access allows or is unknown, ES
+  1.4.7). States: the old room unreachable ([S21] wording with Try Again
+  under the line); no permission to see it ("The earlier messages aren't
+  available to you." in `systemEvent` type, the action gone). A room without
+  a predecessor has no such line. The line mirrors [C14]'s "This conversation
+  continues in a new room".
+- History shared on invite (`end_to_end_encryption.md` 1677 to 1679, EI
+  1.30): above the first message decrypted with keys from a history bundle,
+  the line "Alice shared earlier messages with you" (Alice is the inviter
+  of `MessageAuthenticity.sharedByInviter`). Each such message's tooltip adds
+  " · Shared with you by Alice" after its time, and its VoiceOver label adds
+  "shared with you by Alice". The line stays when the room intro scrolls away.
+- Every line here is received content and is never gated; only the actions
+  carry the facts named beside them.
 - Not glass, not a bubble. Breaks a run.
+- Checks: `membershipLinesFollowTheSpecTable`; `systemLinesCarryMembershipReasons`;
+  `ignoredCallLineShowsItsReason`; `serverACLChangeIsAnEventLine`;
+  `thirdPartyInviteLineNeverShowsTheAddress`; `wipedPolicyServerIsAnEventLine`;
+  `tombstoneLineOffersTheNewRoom`; `upgradedRoomLinksBackToPredecessor`;
+  `historyBundleMessagesShowSharedBy`.
 
 #### C12 Typing bubble (owner W14.5) [R, checkpoint 2 request]
 
@@ -1254,6 +1449,16 @@ unchanged.
 - Motion: `typingCycle`; still under Reduce Motion.
 - VoiceOver: "Alice is typing", "Alice and Bob are typing" (Messages'
   strings), announced only while the conversation has focus.
+- Source (`typing_notifications.md` 3 to 21): the room's `m.typing` list,
+  which replaces the previous one each time it arrives, kept per account by
+  FabricSync's `EphemeralState` and handed to the timeline through the
+  runtime (a headless repair this package depends on). The bubble never
+  shows the user's own typing. It goes when the list empties, when sync stops
+  (offline, paused) and when the conversation is left. Received typing always
+  shows; sending typing is [D17]'s setting and is never sent by a guest.
+- Checks: `typingBubbleAppearsWhenAnotherUserTypes` (production composition: B
+  types, A's transcript shows the bubble and the label "Bob is typing"; B
+  stops, it goes); `ownTypingNeverShows`.
 
 #### C13 Composer capsule (owner W14.7)
 
@@ -1546,6 +1751,34 @@ When sending is not possible, the field is replaced, keeping the container:
   active), address and member count in 11 secondary, then the header's lock
   line. Invites add "Sam Taylor invited you" in 13 semibold; a knock adds
   "Ask to join to see messages".
+- Preview of a room the user has not joined, from a link, an alias, the
+  directory or a space (`room_summary.yaml`, v1.15; `room_previews.md`):
+  `RoomPreviewModel` (W14.10's file, read here) asks `GET
+  /room_summary/{roomIdOrAlias}` with the link's `via` servers, then peeks the
+  history of a world-readable room. The intro shows the summary's avatar,
+  name, topic, canonical address, joined member count and encryption, and the
+  [C14] bar offers what the summary's `join_rule` allows: Join for `public`
+  and `restricted`, Ask to Join for `knock` (room version 7 or later), both
+  for `knock_restricted` (room version 10 or later), and for `invite` no
+  button but the caption "You need an invitation to join." A guest gets Join only when the summary's
+  `guest_can_join` is true (otherwise the caption "This conversation doesn't
+  allow guests.") and never Ask to Join (ES 1.4.7; the caption "Guest
+  accounts can't ask to join." sits where the button would be). A summary
+  whose `membership` is `join` opens the room itself; one whose `room_type` is
+  `m.space` opens the space browser [S16].
+  Gating: the summary request is made only when the server advertises v1.15
+  or later, or `im.nheko.summary` in `unstable_features`. On an older server
+  the preview is built from what Fabric already has: the directory entry it
+  came from, the peeked state of a world-readable room, or, for a bare link,
+  the address alone with Join, so a server without summaries still lets the
+  user join.
+- Checks: `linkToUnjoinedRoomShowsItsSummaryPreview` (a matrix.to link opens
+  the [C23] preview from `/room_summary`, not the bare join question);
+  `roomSummaryAbsentBelowV115` (with the fault proxy advertising only v1.14
+  and `unstable_features` stripped as `spec-minimum` strips them, no
+  `/room_summary` request leaves and the directory or address fallback
+  renders with Join);
+  `previewOffersAskToJoinOnlyForKnockRooms`; `guestPreviewHidesAskToJoin`.
 
 #### C24 Poll (owner W14.6)
 
@@ -2110,7 +2343,8 @@ References: 09, 10a, 10b, 14, 19a, 20, 23c, 24d, 26a, 27b, 29b, 30b, 50a.
 - Joins, leaves, name and avatar changes are hidden in rooms above
   `TranscriptRules.churnMemberThreshold` (50) and collapsed into one [C11]
   line per run below it. Details > Show Joins and Leaves overrides.
-- Mentions of you are bold [C6]; the "@" floating button finds them.
+- Mentions of you are an accent pill or, without a pill, the "@" mark beside
+  the bubble [C6]; the "@" floating button finds them.
 
 #### 3.8.3 Edits, removals and decryption states
 
@@ -2123,6 +2357,30 @@ References: 09, 10a, 10b, 14, 19a, 20, 23c, 24d, 26a, 27b, 29b, 30b, 50a.
 | Undecryptable | the same bubble with `lock.slash` and the short reason from EI's `UndecryptableReason`; click opens the "Why?" popover [C22] with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
 | Unsupported | received bubble, "This message can't be shown in Fabric." in secondary; View Source in the context menu (developer setting) |
 | Authenticity warning | `exclamationmark.shield` at 12 pt in secondary (red only for `otherUsersDevice`) outside the bubble on the side away from the sender; click opens a popover with one sentence and the fix [S14] |
+| From an unverified device (`notCrossSigned`; decision of 2026-10-22, q5; `end_to_end_encryption.md` 68 to 72, EI 1.23) | collapsed: a received bubble holding "Sent from a device Alice hasn't verified" in italic secondary and "Show Message" in `statusInteractive`; the shield stays beside it. Show Message expands the bubble in place to the message (an anchored update) for as long as the conversation stays open; the shield remains. VoiceOver: "Alice, message from an unverified device, hidden", with Show Message as an action |
+| Encrypted by another user's device (`otherUsersDevice(U)`, the spec's MUST for bridges, `end_to_end_encryption.md` 81 to 90) | the message shows normally with the red shield; never hidden |
+
+Popover sentences, one per `MessageAuthenticity` case that draws the shield
+(`verified` and `crossSignedUnverifiedUser` draw nothing; `sharedByInviter` is
+the [C11] shared-history line):
+
+| Case | Sentence | Fix |
+|------|----------|-----|
+| `notCrossSigned` | "Alice hasn't verified the device that sent this message, so Fabric can't be sure Alice sent it." | none; Show Message |
+| `identitylessDevice` | "This message came from an app that doesn't support verification, so Fabric can't confirm who sent it." | none |
+| `unauthenticatedSource` | "The key to this message came from a backup or another device, so Fabric can't confirm who sent it." | none |
+| `deletedDevice` | "The device that sent this message has been signed out, so Fabric can't check it anymore." | none |
+| `otherUsersDevice(U)` | "This message was encrypted by U's device, not Alice's. A bridge may have sent it." | none |
+| `senderIdentityChanged` | "Alice's identity changed after this message arrived." | Verify Alice… |
+
+The row re-renders when trust changes (a verification, an identity change, a
+better copy of the key), so a shield appears or goes without reopening the
+conversation. Received messages always show; only the shield and the
+collapse depend on trust, never on the server's version. Checks:
+`bridgeSessionMessageShowsRedAuthenticityGlyph`;
+`authenticityGlyphPopoverNamesTheCase`;
+`unverifiedDeviceMessageIsCollapsedWithShowMessage`;
+`showMessageRevealsAndKeepsTheShield`.
 
 #### 3.8.4 Reactions
 
@@ -2145,6 +2403,13 @@ cluster show who reacted.
   6. View Source (developer setting), last.
   The first group and Share… show their images [M 12]. Matrix has no
   delete-on-this-Mac-only, so there is no Delete item. Labels in title case.
+- An own message that did not go (`blocked` or `failed`, [S12]) has the same
+  menu, except that group 5 holds the fixes its red icon offers (Try Again,
+  Send as File, Review Devices…, Send Anyway, Learn More…, Contact
+  Administrator…, each only where [S12] lists it) and then Delete Message,
+  in place of Undo Send…, which has nothing to unsend. Copy, Copy Link,
+  Forward…, Pin and Share… are left out, since the message has no event on
+  the server. W14.5 exposes the row's fix list; W14.6 builds the menu from it.
 - Two-finger swipe right on a bubble starts Reply….
 - Selection: click selects a message (`bubbleSelected`); Space opens selected
   media in Quick Look; Delete on a selected own message is Undo Send….
@@ -2164,6 +2429,8 @@ States of the whole transcript:
 | Unverified sender | nothing (Apple shows nothing for unverified contacts) |
 | Identity changed | the [C20] card at the point of change [S14] |
 | Not delivered | [S12] |
+| Opening a linked message, a search result or a date | [S8.6]: the rows stay until the focused window is placed |
+| Linked message cannot be shown | [S8.6] focus states |
 | Editing | [C26] |
 | Increase Contrast | HC bubble stops and edges, HC reply lines |
 | Text at 20 and 26 pt | everything in section 2.3 marked × s scales; the maximum width rule holds; avatars stay 28 |
@@ -2187,6 +2454,86 @@ M35); `sentBubbleFillFollowsScrollPosition`; `messageMenuFollowsMessagesOrder`
 ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; anchored updates
 (C93) and focus survival (R1-P16) tests unchanged; accessibility audit with
 the new labels; Reduce Motion animation-key test.
+
+#### 3.8.6 Opening a message: links, results and Jump to Date
+
+A permalink (`matrix.to` or `matrix:` with an event), a search result, a
+notification, a reply quote whose original is not loaded, Go to Earlier Room
+[C11] and Jump to Date all open the transcript on a focused window around one
+event (DC 7.5, `TimelineModel.focus(on:)`, `GET /rooms/{roomId}/context/{eventId}`).
+
+- While it resolves, the transcript keeps its rows (3.0 loading rule: nothing
+  for 150 ms, then skeleton bubbles). When the event is placed, the transcript
+  scrolls so the message sits in the middle of the visible rows and flashes
+  `searchFlash` for 1 s, as a search result does [S6].
+- A link to an edit (`event_replacements.md` Permalinks): the link names the
+  `m.replace` event. Fabric resolves it to the original it replaces and
+  focuses that, which shows its newest version with "Edited" [C26]. The flash
+  lands on the original's bubble.
+- When the focused window cannot place its event, the transcript pane shows a
+  text-only state [C21] (D33) in place of the rows, from `TimelineModel`'s
+  focus state; the composer stays:
+
+| Focus state (`FocusResult`) | Title | Body | Buttons |
+|-----------------------------|-------|------|---------|
+| `notFound` (404) | "Message Not Found" | "It may have been removed, or it isn't in this conversation." | Jump to Latest |
+| `forbidden` (403, history visibility) | "Message Not Available" | "It's from a part of this conversation's history you can't see." | Jump to Latest |
+| `unavailable(FailureClass)` | "Couldn't Load Message" | the [S21] sentence for the failure ("example.org isn't responding.", "You're offline.") | Try Again (default), Jump to Latest |
+| `storeFailed` | "Couldn't Load Message" | "Fabric couldn't read this conversation on this Mac." | Try Again (default), Jump to Latest |
+
+Try Again calls `TimelineModel.retryFocus()`; Jump to Latest is ⌘↓, the same
+action as the floating "New Messages" capsule [C15], and returns to the live
+end. VoiceOver announces the title once when the state appears; Return presses
+Try Again. Nothing here is red (principle 5): no message failed to
+send.
+
+Jump to Date (`room_event_by_timestamp.yaml`, DC 9.9). Messages has no such
+action; the matching Apple app is Calendar, whose Go to Date… is ⇧⌘T (owner
+decision 1).
+
+- Where: Conversation > Jump to Date… ⇧⌘T [S29]. It opens a window-modal sheet on the main window
+  (3.30 sheet rules) titled "Jump to Date": an `NSDatePicker` with
+  `datePickerStyle = .clockAndCalendar` and `datePickerElements =
+  .yearMonthDay` (date only), `maxDate` today and `minDate` the room's
+  creation day when it is known; Cancel leading and Jump trailing as the
+  default button. Return jumps, Escape cancels.
+- Jump calls `TimelineModel.focus(at: start of the chosen local day,
+  direction: .forward)`. While it resolves the sheet stays, Jump is disabled
+  and a small spinning `NSProgressIndicator` sits beside it.
+  - Found on that day: the sheet closes, the transcript opens on the focused
+    window with the day's first shown message under its date line [C7], and
+    the date line flashes `searchFlash` once.
+  - Found on a later day (the server returns the next event after the chosen
+    day): the same, at that message; its own date line shows the real day,
+    and VoiceOver announces "The closest message is from Tuesday, March 3."
+  - No message on or after the day (404 `M_NOT_FOUND`): the sheet stays open
+    with the line "There are no messages on or after March 3, 2026." in
+    `emptyBody` type under the picker.
+  - A failure: the [S21] sentence under the picker; Jump tries again.
+  - The event the server names is one the transcript does not draw (a hidden
+    state event): the window centres on the next drawn item after it.
+- Afterwards Jump to Latest ⌘↓ and the floating capsule return to the live
+  end, as after any focus.
+- Gating (owner decision 15): the item is shown only when the account's server
+  advertises v1.6 or later in `GET /versions`, or `org.matrix.msc3030` in
+  `unstable_features`, and the account may use it
+  (`AccountCapabilities.availability(of: .jumpToDate)` is `.offered`; a
+  guest's is `needsFullAccount`, ES 1.4.7, so a guest never sees the item).
+  Otherwise the Conversation menu has no Jump to Date item at all. It is
+  disabled only with no conversation selected and while the account is
+  offline.
+
+Checks: `focusFailureStatesRenderTheirText` (one render per row of the table,
+from a fault proxy answering 404, 403 and 502 to `/context`, and an injected
+store failure); `tryAgainRefocuses`; `permalinkToEditHighlightsTheOriginal`;
+`jumpToDateSheetMatchesCalendarGoToDate` (render, light and dark);
+`jumpToDateScrollsToThatDaysFirstMessage`; `jumpToDateWithNoLaterMessageSaysSo`;
+`jumpToDateOutsideRangeShowsTheClosestDate`; `jumpToDateOfferedFromV16`
+(production window on tuwunel: the item is present and enabled and sends
+`timestamp_to_event`); `jumpToDateAbsentBelowV16` (the fault proxy advertises
+only v1.5, with `unstable_features` stripped as `spec-minimum` strips them:
+the Conversation menu has no Jump to Date item and no `timestamp_to_event`
+request leaves); `guestHasNoJumpToDateItem` (shared with W14.11).
 
 ### 3.9 Replies and threads
 
@@ -2223,8 +2570,14 @@ drawn; the newest message's accessibility label carries "read by 3 people".
 Typing: [C12]. Sending receipts and typing follow Settings > General > "Send
 read receipts" and the per-conversation switch in Details [D17].
 
+The status line's "Read" and "Read by…" come from other people's receipts in
+the account's receipt store, and in the thread overlay from the thread's
+receipts [C8]; the typing bubble comes from the room's `m.typing` list [C12].
+Both are received content and show on every server.
+
 Checks: `receiptChangesDoNotRelayoutRows`; popover content; typing announce
-limit.
+limit; `statusLineShowsReadersFromOthersReceipts`;
+`threadStatusUsesThreadReceipts`; `typingBubbleAppearsWhenAnotherUserTypes`.
 
 ### 3.11 Composer
 
@@ -2271,11 +2624,15 @@ owner is asked for them (section 5.7).
 |-----------------|--------|-------------|-------|
 | `queued`, `sending` | normal for 2 s, then `bubblePending` | after 2 s "Sending…" | |
 | `waiting(Prerequisite)` | `bubblePending` after 2 s | "Waiting for network", "Joining…", "Waiting for encryption keys", "Waiting for the keychain" | never red |
+| `waiting` while the account is locked or suspended (the intent parked `accountRestricted`, `_index.md` account locking and suspension, W0.4 repair) | `bubblePending` after 2 s | "Waiting · Account Suspended" or "Waiting · Account Locked" from the session's `RestrictionFact`, else "Waiting · Account Restricted"; secondary, never red, because it sends by itself once the restriction lifts | the status line opens the fix menu: disabled first item "Your server suspended this account. The message will be sent when the suspension ends." (locked: "Your server locked this account. The message will be sent when it's unlocked."), then Try Again (resends now, for a server that lifted it), Delete Message, Copy; the row preview [C4] uses the same caption |
 | `uploading(done, total)` | normal | "Sending…" | 3 pt progress bar inside the media |
 | `sent` | normal | "Delivered" (accepted by your server) [M 06, 09] | |
 | `blocked(.contentTooLarge / .fileTooLarge)` | normal | "Not Sent · Too Large" in `failure` | red icon; menu: Send as File (text), Delete Message, Copy |
 | `blocked(.trustPolicy)` | normal | "Not Sent · Alice has a new device" | red icon; menu: Review Devices…, Send Anyway, Delete Message; composer bar [C14] |
 | `failed(.rejected(code))` | normal | "Not Delivered" | red icon; menu header is the sentence from the RoomAdminCopy-style table; Try Again, Delete Message, Copy |
+| `failed(.rejected(M_USER_LIMIT_EXCEEDED))` (v1.18, `_index.md` 151 to 176) | normal | "Not Delivered · Limit Reached" in `failure` | red icon; menu: disabled "You've reached a limit on your account at example.org.", a second disabled line "Your server says this limit can be raised." only when `can_upgrade` is true, Learn More… (opens `info_uri` in the default browser; present only when `info_uri` is an `http` or `https` URL), Try Again, Delete Message, Copy |
+| `failed(.rejected(M_RESOURCE_LIMIT_EXCEEDED))` (`_index.md` 120 to 130; the `adminContact` the W6.1 repair keeps) | normal | "Not Delivered" in `failure` | red icon; menu: disabled "example.org has reached a usage limit.", Contact Administrator… (opens `admin_contact` when it is a `mailto:` or `https:` URI; any other value is added to the header as text, "Contact: …", and the item is left out), Try Again, Delete Message, Copy |
+| `failed(.noAnswer)` (the room-send retry profile gave up after its bounded backoff, `instant_messaging.md` 141 to 147, W0.2 repair) | normal | "Not Delivered" in `failure` | red icon; menu: disabled "Your server didn't respond, so this message wasn't sent.", Try Again, Delete Message, Copy (D12: the give-up is definitive for the user) |
 | `failed(.encryptionUnsupported)` | normal | "Not Sent · Encryption not supported" | no Try Again |
 | `failed(.notJoined / .targetGone)` | normal | "Not Sent · You left this conversation" | |
 | `failed(.attachmentUnreadable / .localFault)` | normal | "Not Delivered" | Try Again, Delete Message |
@@ -2287,9 +2644,28 @@ not looking at shows in the row preview [C4], in the `responseNotSent`
 notification (PN) and in the Dock menu. Federation failures never produce Not
 Delivered (MAP §12).
 
+Messages queued behind a Not Delivered one keep "Sending…" or their waiting
+reason until it is retried or deleted (C54), and a message waiting for the
+network never turns Not Delivered. Try Again returns a row to "Sending…" and
+then, once the server accepts it, "Delivered". Each fix is offered only where
+its fact holds: Try Again for the phases above that list it, Learn More… only
+with an `http(s)` `info_uri`, Contact Administrator… only with a `mailto:` or
+`https:` `admin_contact`; nothing in this table depends on the server's
+advertised version, since each row starts from an answer the server gave.
+
 Checks: render of every row of this table from the corpus (fault proxy for
 rejections, trust policy for blocked, a too-large file); red appears only on
-blocked and failed (`ColourAudit`).
+blocked and failed (`ColourAudit`); `gaveUpSendShowsNotDeliveredWithTryAgain`
+(a fault proxy answers 502 to `PUT /send` until the give-up: the row shows Not
+Delivered, the icon menu offers Try Again, Delete Message and Copy, and Try
+Again, with the proxy healed, reaches Delivered); `restrictedAccountSendWaitsWithoutRed`
+(403 `M_USER_SUSPENDED`, then `M_USER_LOCKED`: the waiting captions render and
+`ColourAudit` finds no red on the row); `userLimitFailureOffersLearnMore` (a
+rejection carrying `info_uri` and `can_upgrade: true` shows both lines and
+Learn More…, which hands `NSWorkspace` the URL; one with a `ftp:` `info_uri` and
+no `can_upgrade` shows neither); `resourceLimitedSendOffersContactAdministrator`
+(403 `M_RESOURCE_LIMIT_EXCEEDED` with a `mailto:` contact offers the item; with a
+plain-text contact the header carries it and the item is absent).
 
 ### 3.13 Details panel
 
@@ -2364,6 +2740,23 @@ The rule table of MAP §14.1 is binding. Visuals:
 - An incoming request appears as a [C20] card in the conversation ("Alice
   wants to verify. Verify…") and as a notification; never as an unsolicited
   sheet.
+- The request card (W14.5, in the transcript at the request's position)
+  offers Verify… only while the request's flow is `requested`. That ends 10
+  minutes after its `origin_server_ts` (its `timestamp` for a to-device
+  request) or 2 minutes after this Mac received it, whichever comes first, or
+  at once when an `m.key.verification.cancel` for it arrives
+  (`end_to_end_encryption.md` 620 to 626). The card then becomes a [C11]
+  line: "Alice asked to verify" when it lapsed or Alice cancelled, "You
+  verified Alice" when it completed, "You declined Alice's request to verify"
+  when the user declined; the notification is withdrawn at the same moment
+  (PN). A request whose methods Fabric supports none of reads "Alice wants to
+  verify, but uses a method Fabric doesn't support." with Decline, which sends
+  the cancel with code `m.user` (the spec's manual rejection). The card is
+  received content and always shows; only Verify… carries the `requested`
+  fact. Check: `verificationRequestCardEndsAtThePromptDeadline` (production
+  window, a request received at T: at T+2 min the card has no Verify… and the
+  notification is gone; a cancel does the same at once; an in-room request
+  whose `origin_server_ts` is 9 minutes old lapses 1 minute after arrival).
 - Verify This Mac: a sheet with two large choice rows, "Use Another Device"
   and "Use Recovery Key", and a quiet "Reset Identity…" link leading to the
   destructive consent [S30].
@@ -2400,10 +2793,17 @@ No capture (Messages has no invitations) [R].
   screening that its documents do not define.
 - Previews from links or the directory: the same with Join only. Knock rooms:
   "Ask to Join" with an optional message field; pending "Request sent".
+- What a preview shows and offers, where its data comes from, and its gating
+  (`GET /room_summary` on servers that advertise v1.15 or `im.nheko.summary`,
+  a fallback on older ones; the buttons from the summary's join rule and the
+  account's access) are in [C23]. W14.3 routes a link to a room the user has
+  not joined to this preview, never to a bare join question.
 
 States: loading preview (intro skeleton); preview failed (the [S21] wording
 with Try Again); invite withdrawn ("This invitation was withdrawn." caption,
-Remove). Checks: renders of an invite, a world-readable preview, a knock.
+Remove). Checks: renders of an invite, a world-readable preview, a knock;
+`linkToUnjoinedRoomShowsItsSummaryPreview` and `roomSummaryAbsentBelowV115`
+[C23].
 
 ### 3.16 Public rooms and space browser
 
@@ -2803,13 +3203,16 @@ Menu bar in Messages' order:
 | File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space…, Browse Public Rooms… ⌘J, Close Window ⌘W, Print… ⌘P |
 | Edit | Undo, Redo, Cut, Copy, Paste, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All, Find (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find without a key [D16]), Spelling and Grammar, Substitutions, Speech, Emoji & Symbols ⌃⌘Space |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I, Messages ⌃⌘1, spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, People ⌃⌘8, Use Compact Rows, Show Times, Show Joins and Leaves, Bigger ⌘+, Smaller ⌘−, Actual Size, Enter Full Screen ⌃⌘F |
-| Conversation | Reply… ⌘R, Reply in Thread… ⇧⌘R, Tapback… ⌘T, Edit Last Message ⌘E, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M, Pin, Start Video Call, Start Voice Call, Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Pinned 1 to 9 ⌘1 to ⌘9, First Unpinned ⌥⌘1, Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Back ⌘[, Forward ⌘], Verify Alice…, Leave Conversation… |
+| Conversation | Reply… ⌘R, Reply in Thread… ⇧⌘R, Tapback… ⌘T, Edit Last Message ⌘E, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M, Pin, Start Video Call, Start Voice Call, Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Pinned 1 to 9 ⌘1 to ⌘9, First Unpinned ⌥⌘1, Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Jump to Date… ⇧⌘T (only where the server and account offer it, [S8.6]), Back ⌘[, Forward ⌘], Verify Alice…, Leave Conversation… |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X, Add Link… ⌘K, Inline Code ⌥⌘K, Quote, Bulleted List, Numbered List, Code Block |
 | Window | Minimize ⌘M, Zoom, Fabric ⌘0, Call Window, Bring All to Front |
 | Help | Fabric Help, Export Logs…, Report a Problem… |
 
 The Go and Room menus of ES go; their items move as listed. ⌥⌘R, ⇧⌘M and ⇧⌘T
-are freed. There is no New Window item and no Open in New Window (untraced,
+are freed; ⇧⌘T then goes to Jump to Date…, Calendar's key for its Go to Date
+(CR-W14-26). An item whose capability the server or account lacks is hidden,
+not disabled (owner decision 15): its responder's `validateMenuItem(_:)` sets
+`isHidden`, as Jump to Date… does. There is no New Window item and no Open in New Window (untraced,
 section 1.4). Menu item images stay automatic (hidden on macOS 27) except the
 groups of section 2.8. Every item maps to a row of the trace table (1.5).
 
@@ -2943,7 +3346,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.2 | Verification harness: `DesignScene` (the production `AppComposition` over a real transport to tuwunel), the design corpus, the render matrix runner with sidecars and sRGB output, the audits of 5.5, the critic packet builder with the reference mapping of 5.6 | `Tests/FabricDesignTests/` (new target, except the W14.1 fixture), `Sources/FabricTestHarness/Design/` (new), `Tests/Peers/design/` (new), `scripts/design-renders.sh` (new) | W13.1 | opus | `designCorpusSeedsEveryListedState`; `rendersAreSRGBAndWindowsNeverShow`; `renderOfTodaysWindowIsNotBlank`; `contrastSamplerFlagsTheDarkModeTextBug`; `glassAuditFlagsGlassInContent`; `customViewAuditFlagsUnlistedViews`; `featureAuditFlagsExcludedItems` (a fixture with a Send Later menu item fails); `sidecarRecordsFramesColoursAndLabels`; `motionRecorderSeesOnlyOpacityUnderReduceMotion`; `criticPacketNeverIncludesOwnerCapturesInTheRepository` (packets reference capture paths outside the repository only); `renderRunStopsEveryProcessItStarted` |
 | W14.3 | Window shell: window chrome, split items with the resizing inspector, toolbar and title chip (P1's outcome), content-pane slots, narrow sidebar snap, the whole menu bar of [S29] with `FabricMenuActions` and stub validation, focus owners of CR-W14-5 | `Sources/FabricAppRole/Window/` (except the two files W14.13 takes), `Sources/FabricUI/Shell/` (new), `Sources/FabricUI/Menus/`, `Sources/FabricUI/Focus/` | W14.1, W14.2 | opus | `mainWindowChromeMatchesMessages`; `toolbarGeometryMatchesReference`; `splitItemsAreSidebarContentInspector`; `detailsPanelResizesTheTranscript`; `sidebarSnapsToNarrowBelow220`; `titleChipGeometryMatchesReference`; `titleChipTakesClicksInItsOverhang`; `titleChipHasOneGlassLayer`; `contentPaneSlotsHostComposerCardAndOverlay`; `mainMenuFollowsTheSpecTable` (titles, keys, order, selectors and trace rows; items without a registered responder are disabled, not missing); `commandFFocusesSidebarSearchInsideTheShortcut`; `overlayComposerFocusIsRestoredOnClose`; `windowTitleIsTheConversationName`; ES-B1 `app.coldLaunch`, `firstFrameMakesZeroRequestsAndZeroDecryptCalls` (C83, C74) and ES-B2 within budget; renders of [S3] at three sizes, light and dark |
 | W14.4 | Sidebar: conversation rows, the height cache, pinned grid, Filter menu and spaces, sidebar search with suggestions and results, Low Priority, narrow and compact rows, the accounts section | `Sources/FabricUI/RoomList/` (except `MemberListViewController.swift`), `Sources/FabricUI/Focus/QuickSwitcher.swift` (removed), `Sources/FabricPresentation/RoomList/`, `Sources/FabricPresentation/Search/` | W14.3 | opus | `conversationRowGeometryMatchesReference`; `heightOfRowIsACacheLookup`; `rowLabelsCarryCountsAndState`; `everySwipeActionHasAMenuItemAndAKey`; `pinnedGridCentresPartialLines`; `pinnedGridHoldsNineInTagOrder`; `dragToGridPinsAndDragOutUnpins`; `filterMenuFollowsMessagesShape`; `filterButtonNeverShowsTheScope`; `twoHundredSpacesKeepTheMenuShort`; `outOfScopeMentionMarksTheFilterItem`; `searchHasNoFilterChips`; `searchSuggestionsShowRecentsAndPhotos`; `messageResultsAreMiniBubbles`; `twentyFastKeysAfterCommandFAllReachSidebarSearch`; kept unchanged: `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `mouseSelectedRoomKeepsListUnfrozenAndReorders` (R2-PERFORMANCE-14), `roomListRendersEachCommittedSkeletonSegment` (R2-PERFORMANCE-09), filter under one frame for 5,000 rooms (SEARCH-06/07); ES-B11 within budget; renders of [S4], [S5], [S6], [S15] rows, [S19] menu |
-| W14.5 | Transcript core: bubbles and runs, content kinds of C6 (text, code, media, stickers, files, audio, location, link cards), date lines, the conversation header and room intro, status lines and receipts, typing, sending states, decryption and authenticity states, identity cards, system events and removal lines, the read marker, floating buttons | `Sources/FabricUI/Timeline/` (except `Timeline/Interactions/`), `Sources/FabricUI/Accessibility/`, `Sources/FabricPresentation/Timeline/`, `Sources/FabricPresentation/Layout/` | W14.3 | opus | `bubbleRowsMatchTheReferenceGeometry`; `runsBreakWhereTheSpecSays`; `lullInsertsATimeLine`; `everyEventHasATimeLine`; `sentBubbleFillFollowsScrollPosition`; `plainBubblesInRoomsWithoutEncryption`; `sentFileAndLinkCardsAreNeutral`; `conversationHeaderShowsAddressAndLock`; `removalIsAnEventLine`; `receiptChangesDoNotRelayoutRows` (PERF-15); `everyOutgoingPhaseRendersItsRow` ([S12] table); `identityChangeCardSitsAtThePointOfChange`; `reduceMotionLeavesOnlyOpacityAnimations`; kept unchanged: `accessibilityAuditFindsLabelsAndActionsOnEveryRow`, `messageFloodStaysWithinAnnouncementLimit`, `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (C53), `fuzzCorpusOf10000EventsRendersEveryRow` (C97), `idleUserIsNotFocusedThroughRealPublisher` (C5); ES-B2, ES-B3, ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; renders of [S7] header, [S8], [S10], [S12], [S14] transcript parts, [S15] intro |
+| W14.5 | Transcript core: bubbles and runs, content kinds of C6 (text with mentions of you, inline emotes and images, code, media with captions, animated images, stickers, files, audio, location, link cards), date lines, the conversation header and room intro with previews of unjoined rooms, status lines and receipts (threads included), typing, sending states with their fixes (Try Again, Delete Message, account and server limits), decryption and authenticity states (messages from unverified devices collapsed), identity cards, system events and removal lines (membership reasons and knock outcomes, server ACL changes, third-party invites, policy server removal, upgrade and predecessor lines, shared history, silenced calls, verification request cards), the read marker, floating buttons, the focused-event states and Jump to Date (CR-W14-26) | `Sources/FabricUI/Timeline/` (except `Timeline/Interactions/`), `Sources/FabricUI/Accessibility/`, `Sources/FabricPresentation/Timeline/`, `Sources/FabricPresentation/Layout/` | W14.3 | opus | `bubbleRowsMatchTheReferenceGeometry`; `runsBreakWhereTheSpecSays`; `lullInsertsATimeLine`; `everyEventHasATimeLine`; `sentBubbleFillFollowsScrollPosition`; `plainBubblesInRoomsWithoutEncryption`; `sentFileAndLinkCardsAreNeutral`; `conversationHeaderShowsAddressAndLock`; `removalIsAnEventLine`; `receiptChangesDoNotRelayoutRows` (PERF-15); `everyOutgoingPhaseRendersItsRow` ([S12] table, including `failed(.noAnswer)`, the account-restricted wait and the user-limit and resource-limit rows); `identityChangeCardSitsAtThePointOfChange`; `reduceMotionLeavesOnlyOpacityAnimations`; CR-W14-26 additions, each through the production composition (`DesignScene` over tuwunel) and failing when the surface is missing: `gaveUpSendShowsNotDeliveredWithTryAgain` (fault proxy answering 502 to `PUT /send` until the give-up; Try Again with the proxy healed reaches Delivered); `failedMessageTryAgainDeliversIt`; `deleteFailedMessageRemovesItsEcho`; `restrictedAccountSendWaitsWithoutRed` (403 `M_USER_SUSPENDED` and `M_USER_LOCKED`; `ColourAudit` finds no red); `userLimitFailureOffersLearnMore` (offered with an `http(s)` `info_uri`, absent with another scheme; the `can_upgrade` line only when true); `resourceLimitedSendOffersContactAdministrator` (offered with a `mailto:` or `https:` `admin_contact`, absent with plain text); `focusFailureStatesRenderTheirText` (404, 403, 502 and a store failure); `tryAgainRefocuses`; `permalinkToEditHighlightsTheOriginal`; `jumpToDateSheetMatchesCalendarGoToDate` (light and dark); `jumpToDateScrollsToThatDaysFirstMessage`; `jumpToDateWithNoLaterMessageSaysSo`; `jumpToDateOutsideRangeShowsTheClosestDate`; `jumpToDateOfferedFromV16` (offered when supported: the item is present and enabled and sends `timestamp_to_event`); `jumpToDateAbsentBelowV16` (absent when unsupported: with the fault proxy advertising only v1.5 and `unstable_features` stripped as `spec-minimum` strips them, the Conversation menu has no Jump to Date item and no `timestamp_to_event` request leaves); `guestHasNoJumpToDateItem` (shared with W14.11); `linkToUnjoinedRoomShowsItsSummaryPreview` (offered when supported: a matrix.to link opens the [C23] preview from `GET /room_summary`); `roomSummaryAbsentBelowV115` (absent when unsupported: with the proxy advertising only v1.14 and no `im.nheko.summary`, no `/room_summary` request leaves and the directory or address fallback offers Join); `previewOffersAskToJoinOnlyForKnockRooms`; `guestPreviewHidesAskToJoin`; `captionedMediaShowsItsCaptionBubble` (a received `m.image` with `filename` dog.jpg, a different `body` and a `formatted_body`; fails when the caption is absent or plain); `inlineEmoteDrawsItsImageNotAPlaceholder` (the reserved rect's pixels match the fixture emote); `inlineEmoteFallsBackToAltText`; `receivedCustomEmoteDrawsAtLineHeightWithTitleTooltip` (received and sent bubbles, the hover tooltip shows the shortcode); `stickerTooltipIsItsBody`; `stickerAccessibilityLabelCarriesBody`; `animatedStickerAdvancesFramesWhileVisibleAndKey`; `animatedStickerShowsFirstFrameWithPlayUnderReduceMotion`; `stickerCellRequestsAnimatedThumbnail`; `locationCardShowsDescriptionAndCoordinates`; `openInMapsUsesTheGeoURI` (the URL handed to `NSWorkspace` is checked; an unparsable `geo_uri` has no button); `ownMentionPillIsAccentColoured`; `ownMentionWithoutPillShowsTheMentionMark` (`m.mentions` only, a keyword and `@room`; another person's pill stays in the text colour); `bridgeSessionMessageShowsRedAuthenticityGlyph`; `authenticityGlyphPopoverNamesTheCase`; `unverifiedDeviceMessageIsCollapsedWithShowMessage`; `showMessageRevealsAndKeepsTheShield`; `historyBundleMessagesShowSharedBy`; `statusLineShowsReadersFromOthersReceipts`; `threadStatusUsesThreadReceipts`; `threadStatusFallsBackToUnthreadedReceipts`; `typingBubbleAppearsWhenAnotherUserTypes` (B types, A's transcript shows the bubble and "Bob is typing"; B stops, it goes); `ownTypingNeverShows`; `membershipLinesFollowTheSpecTable` (every `MembershipChangeKind`, and no line for the no-change cells or a leave without `prev_content`); `systemLinesCarryMembershipReasons`; `ignoredCallLineShowsItsReason` (both reasons); `serverACLChangeIsAnEventLine`; `thirdPartyInviteLineNeverShowsTheAddress`; `wipedPolicyServerIsAnEventLine`; `tombstoneLineOffersTheNewRoom`; `upgradedRoomLinksBackToPredecessor` (design corpus row 12, Old Project upgraded: at the top of the new room the line's Go to Earlier Room selects the old room; absent in a room without a predecessor); `verificationRequestCardEndsAtThePromptDeadline` (at T+2 min no Verify… and the notification withdrawn; a cancel ends it at once); kept unchanged: `accessibilityAuditFindsLabelsAndActionsOnEveryRow`, `messageFloodStaysWithinAnnouncementLimit`, `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (C53), `fuzzCorpusOf10000EventsRendersEveryRow` (C97), `idleUserIsNotFocusedThroughRealPublisher` (C5); ES-B2, ES-B3, ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; renders of [S7] header, [S8], [S10], [S12], [S14] transcript parts, [S15] intro and previews, [S8.6] focus states and the Jump to Date sheet |
 | W14.6 | Transcript interactions: the message menu with palette rows (C9), tapback clusters, picker and attribution, reply connectors, quotes and counts (C10), the reply overlay for replies and threads (C27), edit in place and edit history (C26), polls with the editor and Poll Details (C24), photo stacks and the photo grid (C25), popovers (C22) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7 | opus | `messageMenuFollowsMessagesOrder`; `paletteRowsHoldClassicsThenRecents`; `recentRowFollowsRecentEmojiAccountData`; `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `pickerDimsAndShowsAttribution`; `richReplyOpensOverlayAndClosesAfterSend`; `threadReplyKeepsTheOverlayOpen`; `overlayUsesTheFullTranscriptWidth`; `connectorAndQuoteFollowAdjacency`; `editFieldReplacesTheBubbleInPlace`; `editHistoryExpandsInline`; `pollWidthsFollowVoteShare`; `pollHasNoAddChoice`; `undisclosedPollHidesVotersUntilEnded`; `pollDetailsListsVotersAndNoVotes`; `photoStackGroupingRule`; `photoGridOpensAndReturns`; `reduceTransparencyMakesOverlaysOpaque`; `threadNotificationOpensTheOverlay`; ES-B20 within budget; renders of [S8.4], [S8.5], [S9], polls, stacks and editing |
 | W14.7 | Composer: the glass capsule, Add menu, sticker picker, placeholders, draft previews inside the field, notice line, autocomplete look, replacement bars, the overlay composer mode | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3 | opus | `composerIsOneGlassGroupOfThree`; `composerGeometryMatchesReference` (M52); `composerGrowsToEightLinesThenScrolls`; `draftPreviewsGrowTheFieldTo300`; `addMenuHasExactlyFabricItems`; `stickerPickerHasOneTabPerPack`; `placeholderFollowsRoomEncryption`; `composerHasNoRecordButton`; `replacementBarPerSituation` (C14 table); kept unchanged: `imeCompositionIsNeverSentOrTransformed` (C103), `returnDuringMarkedTextCommitsAndDoesNotSend`, `composerKeepsTextWhenInboxReportsDiskFull` (C54); ES-B5 and ES-B6 within budget; renders of [S11] |
 | W14.8 | Details panel: the inspector column, group, person and space content, member grid and full list, threads and pinned lists, Photos and Documents tabs, Change Name and Photo | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3 | opus | `detailsContentPerKind`; `detailsGeometryMatchesReference` (M53 to M59); `memberGridComesBeforeTheSwitches`; `memberGridShowsEightThenShowAll`; `detailsTabsAreInfoPhotosDocuments`; `photosTabIsThreeColumnsWithBottomBar`; `hideAlertsMapsToPushRules`; `groupsShowNoCallCircles`; `fiveThousandMembersScrollWithinFrameBudget`; kept unchanged: `partialMemberListIsLabelledPartial`; panel key-view loop and accessibility audit; renders of [S13] per kind and tab |
