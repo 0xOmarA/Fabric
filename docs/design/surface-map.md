@@ -1400,8 +1400,8 @@ enter a code (recall).
 ```
  ┌───────────────────────────────────────────────────────────────┐
  │ ⚠︎  Alice's identity changed                                  │  centred card in the
- │    This can happen if she reset her account or signed in     │  transcript (content layer),
- │    on a new device. Verify her again to be sure.             │  not a banner
+ │    This can happen when Alice resets their account or        │  transcript (content layer),
+ │    signs in on a new device. Verify Alice again to be sure.  │  not a banner
  │                         [ Verify Alice… ]  [ Not Now ]       │
  └───────────────────────────────────────────────────────────────┘
 ```
@@ -1430,6 +1430,21 @@ caption of section 12.
  "Alice is verified" (✓ seal, Done), failure with the typed reason and Try Again.
 ```
 
+When both emoji and numbers were agreed, an "Emoji | Numbers" segmented
+control sits above the codes (emoji first); switching sends nothing. A failed
+verification says why it ended: cancelled elsewhere, the user's own They
+Don't Match, a code that isn't the person's, a possible interception
+(warning triangle), security keys that didn't match, or several requests
+from one device; the sheet's own Cancel simply closes it. A sentence that
+says what not to trust names Alice's identity in a person's flow and the
+other device ("Work iPhone") in an own-device flow. A request whose methods
+Fabric does not support reads "Alice wants to verify, but their device
+doesn't offer a method Fabric supports." with Ignore only, in the card
+(W14.11) and in the notification (W14.14, PN's
+`verificationRequestUnsupported` category). Both go 2 minutes after the
+request arrives (sooner if it was sent nearly 10 minutes earlier), or at
+once when it is cancelled or another of the user's devices accepts it.
+
 The flow follows `VerificationStep` one screen per step, as today. The
 visible changes: one centred column, the person's avatar at the top, Apple's
 button order (cancelling action on the left, prominent default on the right,
@@ -1449,6 +1464,21 @@ own-devices card), never as an unsolicited sheet.
   a monospaced grouped field with Copy and Save to File…, then ask the user to
   type part of it back. It runs as a sheet from Settings > Security and from
   first run.
+- The recovery row reads the EI 1.26 verdict: one line ("Recovery is set
+  up.", "Your recovery key doesn't hold all your keys yet.", …) and at most
+  one fix button per verdict, as System Settings shows an account problem.
+  Reset Key Backup… appears only here, beside Enter Recovery Key… for an
+  untrusted or mismatched backup, through the destructive consent.
+- Key backup is a checkbox, "Back up message keys", under the recovery row,
+  following `m.key_backup` (unset follows whether Fabric actually backs up);
+  unchecking asks "Turn Off Key Backup?" first.
+- Get Sign-In Code… (only with `m.get_login_token` enabled) follows Apple's
+  Get Verification Code: after the UIA sheet, a sheet with the code, Copy, a
+  countdown to the code's expiry, Done, and a "Try again in 30 seconds."
+  countdown, from the server's `retry_after_ms`, when it rate-limits Get New
+  Code.
+- These rows sit in Settings panes W14.9 builds; W14.9 provides their slots
+  (section 24).
 - The sessions list (devices) uses System Settings' Apple Account device list:
   rows with device glyph (`laptopcomputer`, `desktopcomputer`, `iphone`),
   name, "This Mac", last seen, and a verified seal. Selecting a row shows
@@ -1924,18 +1954,53 @@ confirm.
 │                                                  │
 │                [    Continue    ]                │   prominent, Return
 │                                                  │
-│          Don't have an account? Create one        │
-│                                                  │
 │  ⓘ What's Matrix?                                │   help link, leading bottom
 ╰──────────────────────────────────────────────────╯
 
-step 2 (server supports OAuth):                step 2 (password):
-  (◉) example.org                               (◉) example.org
-  [ Continue with example.org ]   → browser       Password  ╭──────────────╮
-  Sign In with Another Device…                              ╰──────────────╯
-  ‹ Back                                          [ Sign In ]   Forgot Password?
-                                                  ‹ Back
+step 2 (server supports OAuth):          step 2 (password):
+  (◉) example.org                         (◉) example.org
+  [ Continue with example.org ] → browser  Matrix ID, Email or Phone Number
+  Sign In with Another Device…            ╭──────────────────────────────╮
+                                          ╰──────────────────────────────╯
+        Create Account…                   Password
+                                          ╭──────────────────────────────╮
+                                          ╰──────────────────────────────╯
+                                                         Forgot Password?
+                                                Create Account…
+                                            Other Sign-In Options ⌄
+                                              Use a Sign-In Code…
+                                              Continue as Guest…
+  ───────────────────────────────         ───────────────────────────────
+  ‹ Back                                  ‹ Back               [ Continue ]
+
+step 2 (legacy server listing m.login.password and m.login.sso):
+  (◉) example.org
+  Password
+  ╭──────────────────────────────╮
+  ╰──────────────────────────────╯
+                 Forgot Password?
+  ──────────── or ────────────            divider: `separator` lines, "or"
+  [ (◦) Google                   ]        provider buttons, icon when sent
+  [     Example SSO              ]
+           Create Account…
+           Use a Sign-In Code…            one uncommon way in: a link, no menu
+  ───────────────────────────────
+  ‹ Back               [ Continue ]       Continue signs in with the password
 ```
+
+Step 2 keeps one order (DESIGN.md 3.22, CR-W14-23): the methods (password
+fields, then an "or" divider and the provider buttons when the server lists
+both, then Sign In with Another Device…); Forgot Password? right-aligned
+under the password field; Create Account… as a link; then the uncommon ways
+in, Use a Sign-In Code… and Continue as Guest…, in an "Other Sign-In
+Options" pull-down when both apply and as a single link when only one does.
+The bottom bar has Continue only when the page shows the password method;
+otherwise Back alone. Each item is drawn only when the server supports it.
+Create Account… and Forgot Password? each wait on a probe (an
+unauthenticated `POST /register` or `POST /account/password` answered 401
+with flows); while a probe meets a temporary failure the link is shown
+disabled with "Checking with example.org…" under it. Step 1 has no
+account-creation link, because the server is not known until step 2.
 
 - One question per step. Server discovery happens after Continue, with an
   inline spinner in the button ("Looking up example.org…"), not a separate
@@ -1958,6 +2023,42 @@ step 2 (server supports OAuth):                step 2 (password):
 - UIA prompts (deleting a device, changing the password) are sheets with one
   field and the HIG alert button order. `m.oauth` steps say "Continue in
   Browser".
+- A server whose `m.login.sso` flow has `oauth_aware_preferred: true` gets
+  one "Continue with example.org" (or "Continue" for the SSO redirect) and
+  nothing else; Create Account… then opens the browser with `action=register`
+  and never sends `POST /register`. Create Account… follows `SignInOptions`'
+  route (OAuth `prompt=create`, SSO `action=register`, the legacy form) and is
+  absent when none applies.
+- Identity provider buttons show the server's `icon` small and leading, or
+  the name alone; Fabric ships no brand artwork.
+- Registration stages as pages in the same column: Terms and Conditions (one
+  checkbox per policy, Continue waits for all, invalid terms stop
+  registration), Add a Phone Number and Enter the Code (`m.login.msisdn`), and
+  the browser step ("Continue in Browser", then "Finish in your browser, then
+  click Done.", with Back in the bottom bar as on every page of the window;
+  the UIA sheet form has Cancel instead). The Create Account page shows the
+  password requirements under the field. Invalid terms, including one bad
+  translation beside good ones, stop registration with one sentence.
+- Forgot Password? appears only when the server's reset flows (read by the
+  unauthenticated probe) include an email or phone stage, and continues in
+  the window: Reset Your Password (an "Email Address", "Phone Number" with
+  the region pop-up, or "Email or Phone Number" field, following those
+  flows), Check Your Email (the address in full, and no promise that an
+  account exists) or Enter the Code, Choose a New Password (with "Sign out of
+  other devices"), then "Your password was changed."
+- Use a Sign-In Code… (when the `m.login.token` flow has `get_login_token`),
+  one of the uncommon ways in, takes a code made by Get Sign-In Code… on a
+  signed-in device (section 14.4).
+- Create Account…'s legacy form appears only when the server answers a first
+  `POST /register` with the flows (registration open); a 403 means no link,
+  and a 429, 5xx or timeout shows the link disabled while the probe retries.
+- When step 1 gave a server address, the password page adds one field,
+  "Matrix ID, Email or Phone Number", as Apple Account asks for "Email or
+  Phone Number". While it holds a number, the region pop-up of the phone
+  stage appears under it; a user name of digits only is entered as the full
+  Matrix ID, which the refusal sentence says.
+- Sign-in states add the unreadable `.well-known` notice, the unusable
+  identity server (Change only) and the user limit with Learn More….
 - A retired or revoked device: a sheet explaining that old messages stay
   readable, with "Sign In Again" and "Remove from This Mac…" (destructive
   consent).

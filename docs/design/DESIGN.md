@@ -301,6 +301,19 @@ menu test of W14.3 and rubric item G17 use this table.
 | Gallery (photos and documents) | ES 5.1 gallery query, ES 1.8.1 | [S13], [S26] |
 | Multiple accounts | `AccountKey`, MAP §19 | [S19] |
 | Sign-in, registration, OAuth, SSO, device grant | `login.yaml`, `sso_login.md`, ES 1.4.3 | [S22] |
+| OAuth 2.0 aware sign-in and account creation (`oauth_aware_preferred`, `action=register`, `prompt=create`) | `_index.md` "OAuth 2.0 aware clients", `sso_login_flow.yaml`, `sso_login_redirect.yaml`, `registration.yaml`, EI S14 | [S22] |
+| Identity provider pictures on sign-in buttons | `sso_login_flow.yaml` (`icon`), the 2026-10-22 decision on provider pictures | [S22] |
+| Sign-in with an email address or phone number | `login.yaml`, `user_identifier.yaml` | [S22] |
+| Password requirements and the weak-password refusal | `_index.md` "Password management" (`M_WEAK_PASSWORD`) | [S22] |
+| Terms acceptance at registration | `_index.md` "Terms of service at registration", `m.login.terms_params.yaml` | [S22] |
+| Phone number registration stage | `_index.md` `m.login.msisdn`, `registration.yaml` `/register/msisdn/requestToken` | [S22] |
+| Browser steps of interactive authentication (`m.oauth`, SSO, fallback) | `_index.md` `m.oauth` and "Fallback", `m.oauth_params.yaml` | [S22] |
+| Password reset when signed out | `password_management.yaml`, `request_token_response.yaml` (`submit_url`) | [S22] |
+| Server discovery problems and user limits at sign-in | `_index.md` "Well-known URIs", `M_USER_LIMIT_EXCEEDED` | [S22] |
+| Sign-in codes (get one; sign in with one) | `login_token.yaml`, `m.get_login_token` capability, `login.yaml` (`get_login_token`) | [S14], [S22] |
+| Key storage state and its repairs | `end_to_end_encryption.md` "Recommended client behaviour", EI 1.26 | [S14], [S24] |
+| Key backup on and off | `m.key_backup` (v1.19), EI 1.27 | [S14], [S24] |
+| Verification: emoji or numbers, requests without a shared method, why a verification ended | `end_to_end_encryption.md` "Key verification framework", SAS and QR sections | [S14], [S27] |
 | Health tiers, quit sheet, export logs | ES 1.8.11, PN | [S20], [S30] |
 | Display density | ES 1.8.4 | [C4] |
 | Transcript text size | ES 1.8 (Bigger, Smaller, Actual Size) | [S24], [S29] |
@@ -4616,9 +4629,12 @@ The rule table of MAP §14.1 is binding. Visuals:
   name in the chip, Details and member list; never in bubbles.
 - Identity change: a [C20] card in the transcript at the point of change,
   `exclamationmark.triangle.fill` multicolour, title "Alice's identity
-  changed", body "This can happen if she reset her account or signed in on a
-  new device. Verify her again to be sure.", buttons Not Now and Verify
-  Alice…. Own identity changes are a tier-3 card [S20].
+  changed", body "This can happen when Alice resets their account or signs
+  in on a new device. Verify Alice again to be sure.", buttons Not Now and
+  Verify Alice…. Fabric never words a person's text with a gendered pronoun:
+  it uses the name, or the singular "their" where repeating the name reads
+  badly, as Apple's own copy does. Own identity changes are a tier-3 card
+  [S20].
 - Verification sheet (window-modal, 480 pt wide, SwiftUI grouped form): avatar
   64, title "Verify Alice" in 17 semibold, one sentence in body secondary, then
   the step's content; buttons at the bottom, the cancelling action leading and
@@ -4630,6 +4646,55 @@ The rule table of MAP §14.1 is binding. Visuals:
   `CIFilter.qrCodeGenerator()`, or the camera view); done
   (`checkmark.seal.fill` at 48 pt, "Alice is verified", Done); failed (the
   typed reason, Try Again).
+- Emoji or numbers (`end_to_end_encryption.md`: "If multiple SAS methods are
+  available, clients should allow the users to select a method"). When the
+  agreed `short_authentication_string` holds both `emoji` and `decimal`
+  (`VerificationComparison` carries symbols and numbers), a segmented control
+  "Emoji | Numbers" (`Picker`, `.pickerStyle(.segmented)`) sits centred above
+  the codes, Emoji selected. Numbers shows the three 4-digit groups in 28 pt
+  monospaced digits separated by dashes ("4917 – 1028 – 3355"). The sentence
+  follows the selection: "Check that these symbols are the same on Alice's
+  screen." or "Check that these numbers are the same on Alice's screen."
+  Switching only changes the display and sends nothing; They Don't Match and
+  They Match keep their places and focus. When only one method was agreed
+  there is no control and that method shows. Left and Right Arrow switch the
+  control when it has focus; VoiceOver reads the numbers digit by digit.
+- Failed step: one sentence per terminal cause of `VerificationResult`, in the
+  sheet's failed step, as Apple's Contact Key Verification mismatch alert
+  words it; Done leading, Try Again trailing. A cause that tells the user
+  what not to trust has two forms, because the two flows verify different
+  things. In a person's flow ("Verify Alice") what was being verified is
+  Alice's identity, so the sentence names it. In an own-device flow (Verify
+  This Mac, or a request from another of the user's devices) it names the
+  other device by its display name in quotes, or "your other device" when
+  it has none.
+  - The sheet's own Cancel (or Escape) cancels with `m.user` and closes the
+    sheet, as Apple's sheets do; it shows no failed step.
+  - Cancelled here, from anywhere other than the open sheet (the card's or
+    the notification's Ignore, another window of Fabric for the same flow):
+    "You cancelled the verification."
+  - The user's own They Don't Match (`m.mismatched_sas`): person, "You said
+    the symbols didn't match, so nothing was verified. Don't trust Alice's
+    identity until you verify Alice again."; own device, "You said the
+    symbols didn't match, so nothing was verified. Don't trust “Work iPhone”
+    until you verify it again." ("numbers" when Numbers was selected).
+  - Scanned code does not match the expected keys (spec "the code is
+    incorrect"): person, "This code isn't Alice's. Nothing was verified.";
+    own device, "This code isn't from “Work iPhone”. Nothing was verified."
+  - Reciprocate secret does not match (spec "an attack was attempted"):
+    `exclamationmark.triangle.fill` multicolour, title "Verification
+    Stopped", then "Someone may have tried to interfere with this
+    verification." and, person, "Don't trust Alice's identity until you
+    verify Alice again."; own device, "Don't trust “Work iPhone” until you
+    verify it again."
+  - SAS MAC or commitment mismatch (`m.key_mismatch`,
+    `m.mismatched_commitment`, found by the device after the codes were
+    compared): person, "The security keys didn't match. Don't trust Alice's
+    identity."; own device, "The security keys didn't match. Don't trust
+    “Work iPhone”."
+  - Several requests from one device: "The other device started more than one
+    verification, so they were all stopped. Try again from one device."
+  - Timeout and a cancel by the other side keep their sentences.
 - An incoming request appears as a [C20] card in the conversation ("Alice
   wants to verify. Verify…") and as a notification; never as an unsolicited
   sheet.
@@ -4670,12 +4735,130 @@ The rule table of MAP §14.1 is binding. Visuals:
   and Decline and no Verify…; Decline sends one `m.key.verification.cancel`
   with `code` `m.user`, which nio reads back, and the card becomes the
   declined line; a request with `m.sas.v1` has Verify… and no such sentence).
+- An incoming request with no method Fabric supports
+  (`VerificationStep`'s no-supported-method case; `end_to_end_encryption.md`:
+  tell the user "no supported method was found, and allow him to manually
+  reject the request", without cancelling it; the gating fact is the
+  request's `methods` against the methods Fabric offers): the card reads
+  "Alice wants to verify, but their device doesn't offer a method Fabric
+  supports." with Ignore only, and for an own device, in the same form,
+  "Your other device “Work iPhone” wants to verify, but it doesn't offer a
+  method Fabric supports." Ignore is the name PN's `verificationRequest`
+  category and 3.27 already give this answer (`cancelVerification` with
+  `m.user`), so card and notification share one verb. There is no Verify…
+  and no Accept, and Fabric sends nothing until the user clicks Ignore.
+  When the card goes (`end_to_end_encryption.md`: the prompt "should be
+  automatically dismissed 10 minutes after the `timestamp` ... or
+  `origin_server_ts` ... or 2 minutes after Bob's client receives the
+  message, whichever comes first", and "hidden if an appropriate
+  `m.key.verification.cancel` message is received"): at the earlier of the
+  request's timestamp (`origin_server_ts` in a room) plus 10 minutes and its
+  receipt on this Mac plus 2 minutes; at once when a matching
+  `m.key.verification.cancel` arrives; and at once when another of the
+  user's devices answers with `m.key.verification.ready`, since the spec has
+  the other devices ignore a request one device accepted. In each case the
+  card is removed without a sentence and without sending a cancel, and the
+  notification is withdrawn at the same moment. The notification is
+  W14.14's: PN 1.7.10's `verificationRequestUnsupported` category, with the
+  same sentence and Ignore only (3.27).
+- Sign-In Code (`login_token.yaml`, v1.7; Apple's "Get Verification Code" in
+  System Settings > Apple Account > Sign-In & Security). In Settings >
+  Accounts, the selected member account's form has a "Get Sign-In Code…"
+  push button, shown only when `/capabilities` lists `m.get_login_token` with
+  `enabled: true` (absent when it is not listed, the spec's SHOULD, or false,
+  and for a guest, whose access does not include the endpoint). It first runs
+  the UIA sheet, which the server always shows for this endpoint, then opens
+  a window-modal sheet: title "Sign-In Code"; the token in `recoveryKey` type
+  in a grouped box with Copy; "Use this code once to sign in on another
+  device. Anyone with it can sign in as you."; a countdown to the code's
+  expiry from `expires_in_ms` ("Expires in 2 minutes" for a server that gives
+  120000), which becomes "This code has expired." with Get New Code; Done
+  (default). Rate limit (`login_token.yaml` asks servers to allow about one
+  request per minute): an `M_LIMIT_EXCEEDED` answer to Get Sign-In Code… or
+  Get New Code shows a sentence in the sheet where the code sits, with Get
+  New Code disabled until `retry_after_ms` has passed (60 seconds when the
+  answer has none), a temporary state under principle 15; then the sentence
+  goes and Get New Code runs the UIA sheet again as the first press did. The
+  sentence counts down the remaining wait in the expiry line's style: under
+  a minute, whole seconds rounded up ("Try again in 30 seconds."); from a
+  minute, whole minutes rounded up ("Try again in a minute.", "Try again in
+  5 minutes."). The token never reaches logs, state restoration or the
+  pasteboard except through Copy. The code's other side is [S22]'s Use a
+  Sign-In Code…. VoiceOver: the code reads as its characters one by one;
+  the countdown is a static text whose value is read when focused, never
+  announced on each tick; one announcement is posted when 30 seconds are
+  left ("The sign-in code expires in 30 seconds.") and one when the code
+  expires ("This code has expired."). Focus starts on Copy; Tab moves Copy,
+  Get New Code (when shown), Done.
 - Verify This Mac: a sheet with two large choice rows, "Use Another Device"
   and "Use Recovery Key", and a quiet "Reset Identity…" link leading to the
   destructive consent [S30].
 - Recovery key: a grouped box holding the key in `recoveryKey` type in groups
   of four, Copy and Save to File… buttons, then a confirmation field asking
   for the last group.
+- Key storage line (Privacy & Security's recovery row, member accounts only;
+  guests have no secret storage): it reads `SecurityOverview.keyStorage`, the
+  EI 1.26 verdict, never the default-key pointer alone. Each verdict gives one
+  secondary-text line and at most one trailing push button, the way System
+  Settings shows an account problem with its fix. Every status line in this
+  group, here and under Key Backup, is a sentence ending with a period:
+  - `consistent`: "Recovery is set up."
+  - `noSecretStorage`: "Recovery isn't set up.", Set Up Recovery….
+  - `crossSigningMissingFromSecretStorage`, `backupKeyMissingFromSecretStorage`:
+    "Your recovery key doesn't hold all your keys yet.", Finish Setting Up…,
+    which asks for the recovery key or passphrase and writes the held secrets.
+  - `secretEncryptedWithNonDefaultKey`: "Some keys are stored under an older
+    recovery key.", Update Recovery…, which asks for the current key, and the
+    older key when this Mac does not hold the secret.
+  - `secretAlsoEncryptedUnderOtherKeys`: "Copies of your keys are also stored
+    under another key.", Remove Other Copies…, through the destructive consent
+    [S30] that names the consequence: anyone holding the other key loses
+    access to those copies.
+  - `backupKeyMismatchesBackupVersion`, `backupUntrusted`: "Key backup can't
+    be trusted on this Mac.", Enter Recovery Key…, with "Reset Key Backup…"
+    as the quiet link beside it. This is the only place Reset Key Backup…
+    appears, and only for these two verdicts: it runs `resetBackup` (EI 1.27)
+    through the destructive consent [S30], which names the server's `count`
+    of keys at risk (C73) and has Cancel as its default.
+  - `publicKeysNotPublished`: "Setting up encryption didn't finish.", Finish
+    Setting Up….
+  - `privateKeysMismatchPublished`: "Your identity was reset on another
+    device.", Verify This Mac….
+  - `backupDisabledByPreference`: no warning; the Key Backup checkbox below is
+    off.
+  - `loading`: the rows disabled for at most one frame.
+  After a repair the verdict is read again, and a next verdict shows its own
+  line and fix. Keyboard and VoiceOver: the line is a static text element
+  read before the button; the push button reads its title with the line as
+  its hint ("Finish Setting Up…", hint "Your recovery key doesn't hold all
+  your keys yet."); Reset Key Backup…, where present, is a separate element
+  with the link role, after the button in Tab order. With Keyboard
+  Navigation off, Tab skips both, as it skips push buttons in System
+  Settings; VoiceOver reaches them either way.
+- Key Backup (member accounts only; `room_keys` is not a guest endpoint): in
+  the classic form a checkbox "Back up message keys" in Privacy & Security's
+  encryption group, under the recovery row, as Messages Settings offers
+  "Enable Messages in iCloud". A secondary help line under it comes from
+  `KeyBackupStatus` ("Message keys are backed up to your server.", "Backing
+  up… 120 keys left.", "Message keys aren't backed up."). The checkbox
+  follows the stored `m.key_backup` preference (v1.19, EI 1.27): `enabled`
+  checks it and `disabled` clears it. An unset preference (the spec lets the
+  client decide, `end_to_end_encryption.md` "Server-side key backups") follows
+  `KeyBackupStatus`, what Fabric actually does: checked only while Fabric
+  backs up to a trusted current version, and otherwise (no version, an
+  untrusted one, backup not running) unchecked with "Message keys aren't
+  backed up.", so the box never claims a backup that is not happening.
+  Checking it runs `enableBackup` (with the
+  recovery-key prompt when one is needed). Unchecking it shows an alert in the
+  HIG order [S30]: "Turn Off Key Backup?", "Keys for new messages won't be
+  saved to your server. Keys already backed up stay there, and you can turn
+  backup on again at any time. Your other devices may also stop backing up.",
+  Cancel and Turn Off; Turn Off runs `SecurityAction.disableBackup`, which
+  writes `{"enabled": false}`. When another client wrote `enabled: false` the
+  box is unchecked with the help line "Key backup was turned off on another
+  device." While an operation runs the row shows a small spinner and is
+  disabled. The row has no reset link; Reset Key Backup… belongs to the key
+  storage line above.
 - Devices (Settings > Accounts > account > Devices): rows of 44 pt with the
   device glyph (`laptopcomputer`, `desktopcomputer`, `iphone`) hierarchical,
   name, "This Mac" or "Last seen 2 days ago" in secondary, the seal trailing;
@@ -4690,9 +4873,11 @@ failed step); the other person's server unreachable (Verify disabled with
 the sentence). VoiceOver: the emoji step reads "Dog, Key, Guitar, Rocket,
 Cactus, Pizza, Anchor"; focus starts on They Match. Motion: steps crossfade.
 
-Checks: render of every `VerificationStep`;
+Checks: render of every `VerificationStep` (the comparison in both
+selections, the no-supported-method card and every failed cause included);
 `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part)
-unchanged; card render; header line render.
+unchanged; card render; header line render; the checks for this section's
+additions are in the W14.11 row of 4.3.
 
 ### 3.15 Invites, previews and knocks
 
@@ -5857,7 +6042,8 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   The bottom bar holds Back (leading, `.buttonStyle(.glass)`,
   `.keyboardShortcut(.cancelAction)`) and Continue (trailing,
   `.buttonStyle(.glassProminent)`, `.keyboardShortcut(.defaultAction)`), as
-  Setup Assistant places them.
+  Setup Assistant places them; the method page has Continue only with the
+  password method (step 2's order below).
 - The app icon is "Fold" (owner decision 14), the Icon Composer document
   `Packaging/AppIcon.icon`, compiled by `actool` into the bundle's asset
   catalog with `CFBundleIconName` `AppIcon`. Its background fill and
@@ -5874,24 +6060,269 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   Anyway and Change; an insecure local server adds the triangle caption.
 - Step 2 by method: password (the server's name and avatar at the top, the
   password field, Forgot Password? link), OAuth and SSO ("Continue with
-  example.org", one button per identity provider, never third-party logos;
-  opens `ASWebAuthenticationSession`), device grant (QR at 200 pt and the code
+  example.org", one button per identity provider; opens
+  `ASWebAuthenticationSession`), device grant (QR at 200 pt and the code
   in 28 pt monospaced digits, "Scan with a device where you're signed in",
   "Waiting…").
+- What step 2 offers (principle 15, features follow what the server
+  supports). Every method, link and button on the method page comes from
+  `SignInOptions`, which reads the server found on step 1: `GET /login`'s
+  flows, `GET /auth_metadata` and `GET /versions`. A method, link or button
+  the server does not support is not drawn at all; nothing on these pages is
+  disabled for a missing feature, only for a request in flight or a probe's
+  temporary failure (the probe rule below). Step 1 never
+  offers account creation, because the server is not known yet.
+- Order and style on step 2 (Apple Account's sign-in page: the field, then
+  two secondary links, "Forgot Password?" and "Create Apple Account"). From
+  top to bottom, each item drawn only when its own bullet below allows it:
+  1. The server's name and avatar.
+  2. The methods, in this order, each drawn when `SignInOptions` offers it:
+     the account field and the password field; the "Continue with
+     example.org" button and the identity provider buttons; Sign In with
+     Another Device…. A legacy server whose `GET /login` lists both
+     `m.login.password` and `m.login.sso` gets both: the password fields
+     first, then an "or" divider, then the provider buttons (or "Continue
+     with example.org" when the SSO flow lists no providers). The divider
+     is a 1 pt line in `separator` on each side of the word "or" in
+     `scopeCaption`, the full column width, as sign-in pages that offer
+     Sign in with Apple beside a password set the two apart. It is drawn
+     only there, between the password fields and the single sign-on
+     buttons; no other pair of methods gets one.
+  3. Forgot Password?, a link button (`.buttonStyle(.link)`, secondary text,
+     `.controlSize(.small)`) right-aligned directly under the password field,
+     the place Apple gives it, so it sits above the divider when providers
+     follow.
+  4. Create Account…, a link button (`.buttonStyle(.link)`, body size)
+     centred under the last method.
+  5. The uncommon ways in: Use a Sign-In Code… and then Continue as Guest…
+     (the guest page's entry, CR-W12-16, which moves here from its own
+     button), centred under Create Account…, in that order whichever are
+     present. When both are present they sit in a pull-down titled "Other
+     Sign-In Options" (`Menu` with `.menuStyle(.borderlessButton)`,
+     `.fixedSize()`, body size). When only one is present it is a link
+     button with its own title (`.buttonStyle(.link)`, body size) in the
+     pull-down's place, because a menu of one item hides a single action
+     behind an extra click. When neither is, nothing is drawn there.
+  The bottom bar holds Back, and Continue only when the page shows the
+  password method; Continue signs in with it. A method page without the
+  password method (OAuth, SSO only, the device grant) has Back alone, so the
+  page never shows two Continue buttons or one that does nothing. No other
+  button or link sits on the page.
+- Keyboard and VoiceOver on step 2. With Keyboard Navigation on (System
+  Settings > Keyboard), Tab follows the visual order: the account field, the
+  region pop-up when it shows, the password field, Forgot Password?, the
+  "Continue with example.org" button, each provider button, Sign In with
+  Another Device…, Create Account…, Other Sign-In Options (or the single link
+  in its place), Back, Continue; Shift-Tab reverses it. With Keyboard
+  Navigation off, Tab moves between the text fields only, as macOS does.
+  Return is Continue when the page has it; Escape is Back. Focus starts in
+  the first empty field, or on the first method button when the page has no
+  field. The pull-down's accessibility label is "Other Sign-In Options" with
+  the pop-up button role, and its items read their titles; the "or" divider
+  is one static text element reading "or". Errors under a field are announced
+  when they appear and read as the field's help.
+- Identity provider buttons (the 2026-10-22 decision on provider pictures):
+  each provider of an `m.login.sso` flow is a button at `.controlSize(.large)`
+  with its `name`. When the provider has an `icon` (`sso_login_flow.yaml`), its
+  picture sits leading the name at 16 pt, aspect fit, fetched before sign-in
+  through the unauthenticated `GET /_matrix/media/v3/thumbnail` that the
+  schema names for IdP icons. With no `icon`, or when the fetch fails, the
+  button shows the name alone, with no placeholder. Fabric ships no brand
+  artwork and never draws a logo from `brand`. VoiceOver reads the name only.
+- Account field (password method, `m.login.password` listed and no
+  `oauth_aware_preferred` flow): when step 1 gave a server address rather than
+  a Matrix ID, the page adds one field above the password field, labelled
+  "Matrix ID, Email or Phone Number" (Apple Account's "Email or Phone Number"),
+  `.textContentType(.username)`, `.controlSize(.large)`. The model's
+  classifier picks the identifier (`login.yaml`, `user_identifier.yaml`): a
+  Matrix ID or bare user name sends `m.id.user`; an email address sends
+  `m.id.thirdparty` with medium `email`; a number (digits with optional
+  spaces, dashes, dots and parentheses, with or without a leading "+")
+  sends `m.id.phone` with `phone` as typed and `country` from the region
+  pop-up. While the field reads as a number, the region pop-up of the
+  phone stage (below) appears under it, the Mac's region selected, so a
+  person abroad can say where a national number is dialled from; it goes
+  when the text stops reading as a number. The spec defines `country` as
+  the country the number "should be parsed as if it were dialled from" and
+  leaves canonicalising to the server, so "+44 7700 900123" typed with the
+  United States selected sends `{country: "US", phone: "+44 7700 900123"}`
+  and reaches the British number; Fabric never derives a country from a
+  calling code and never sends medium `msisdn` at sign-in. A user name made
+  only of digits ("12345", a valid localpart) therefore reads as a number:
+  a user with such a name types the full Matrix ID ("@12345:example.org"),
+  which sends `m.id.user`. When a number without "+" is refused, the
+  wrong-password sentence adds "If 12345 is your user name, enter
+  @12345:example.org instead." so that user is never stuck. When step 1 gave
+  a Matrix ID the page has no account field, as today. Gating: no server
+  fact advertises sign-in by email or
+  phone number before sign-in (`GET /login` lists only `m.login.password`,
+  and `/capabilities` needs a signed-in account), so the field is offered
+  wherever `m.login.password` is, and a server that has no such address
+  answers with the wrong-password sentence of the States below, the
+  principle's explanation where nothing can be checked first.
+- A server whose `m.login.sso` flow carries `oauth_aware_preferred: true`
+  (v1.18; `_index.md` "OAuth 2.0 aware clients"): the page offers that flow
+  only. One prominent "Continue with example.org" uses native OAuth when the
+  server publishes `auth_metadata`; otherwise it opens
+  `/login/sso/redirect` with `action=login` and reads "Continue" (the spec's
+  MAY). The page has no password or account field, no Forgot Password?, no
+  per-provider buttons and no Other Sign-In Options (so no Use a Sign-In
+  Code… and no Continue as Guest…). Sign In with Another Device… stays only
+  when the native OAuth metadata lists the device authorization grant.
+- Create Account… is item 4 of the order above (the place of Apple Account's
+  "Create Apple Account"). Its route comes only from `SignInOptions`, and the
+  first that applies wins:
+  1. OAuth whose metadata lists `create` in `prompt_values_supported`: the
+     browser sheet with `prompt=create` (ES 1.4.3 "Registration").
+  2. `m.login.sso` with `oauth_aware_preferred: true`, or a legacy server
+     that lists `m.login.sso` without `m.login.password` and advertises v1.18
+     or later: the browser sheet on `/login/sso/redirect` with
+     `action=register`. `POST /register` is never sent (`registration.yaml`).
+  3. Legacy registration may be used (EI S14), `m.login.password` is listed,
+     and the registration probe finds registration open: the Create Account
+     page below. Neither `GET /login` nor `GET /versions` says whether a
+     server accepts new accounts, so the gating fact is the probe:
+     `POST /register` with the body `{}`, no `auth` and no access token
+     (`kind=user`), the request the UIA API asks a client to make first
+     (`_index.md` "User-interactive API in the REST API"). A 401 with
+     `flows` means open, and those flows are the ones the Create Account
+     page's stages follow. A 403 (`M_FORBIDDEN`, "the homeserver does not
+     permit registering the account", `registration.yaml`) means closed: no
+     Create Account…. A 2xx, which a UIA endpoint never gives without
+     `auth`, or any other 4xx also means no Create Account…. A temporary
+     answer follows the probe rule below. The probe is never sent when
+     route 1 or 2 applies or when S14 forbids `/register`. It is headless:
+     W11.4's audit repair (or W12.4's sign-in work, 4.4) adds it to
+     `SignInOptions`, and W14.11 only reads the result.
+  4. Otherwise there is no Create Account… on the page.
+- Probes (the registration probe above and the reset probe of Forgot
+  Password? below). `SignInOptions` sends both, unauthenticated, while step 2
+  first loads for a server, in parallel with `GET /login`. A definitive
+  answer (a 401 with `flows`, a 403, or one of the answers each probe treats
+  as "not offered") is kept for that server while the sign-in window is
+  open, so Back to step 1 and Continue again with the same server sends no
+  second probe; servers rate-limit `/register` strictly. A temporary answer
+  (429, 5xx, a timeout, or offline) is a temporary state under principle 15:
+  the link the probe gates is drawn in its place but disabled, with one line
+  under it in `scopeCaption`, aligned as the link is: "Checking with
+  example.org…", which is also the link's VoiceOver hint. The probe is sent
+  again after `retry_after_ms` for a 429 (5 s when the answer has none) and
+  after 5, 15 and 45 s for the others; offline, when the network returns. A
+  definitive answer then draws the link enabled, or removes it, and the line
+  goes. When three retries have ended in temporary answers, the line reads
+  "example.org didn't answer. Go back and continue to try again.", the link
+  stays disabled, and the next step 2 load for the server probes again.
+  While the window is offline the page's offline sentence replaces these
+  lines.
+- Create Account page (route 3): the same column, `setupTitle` "Create
+  Account", "Choose a name and password for your account on example.org.",
+  then User Name (with ":example.org" as a trailing secondary label inside the
+  field), Password and Verify (`.textContentType(.newPassword)`), and under
+  Password a secondary help line: "Use at least 8 characters with upper- and
+  lower-case letters, a number and a symbol." (`_index.md` "Password
+  management", the spec's SHOULD). Continue with a password that misses a part
+  names the missing parts under the field, where "The password is incorrect."
+  sits, for example "Add a number and a symbol." or "Use at least 8
+  characters."; nothing is sent. A server `M_WEAK_PASSWORD` shows "example.org
+  says this password is too weak." in the same place. The guest upgrade's New
+  Password field carries the same help line and the same two failures. The
+  server's UIA stages then follow as pages in this window. A refusal with
+  `M_USER_LIMIT_EXCEEDED` here has its own sentence, since no account exists
+  yet: "example.org can't create more accounts right now." with the same
+  Learn More… link as the sign-in sentence in the States below.
+- Use a Sign-In Code… is the first of the uncommon ways in (item 5 of the
+  order above), present only when the server's `m.login.token` flow has `get_login_token: true`
+  (v1.7, `login.yaml`) and no flow carries `oauth_aware_preferred: true`. It
+  opens a page in the same column: `setupTitle` "Enter Sign-In Code", "Enter
+  the code from a device where you're signed in to example.org.", one field at
+  `.controlSize(.large)`, Continue. A refused code reads "This code is
+  incorrect or has expired." under the field. The name keeps it apart from
+  the OAuth device grant's "Sign In with Another Device…", which is unchanged.
+- Forgot Password? (item 3 of the order above, password method only; an
+  OAuth server and a server with `oauth_aware_preferred` have no password
+  page, and their own page in the browser offers its reset). Gating: the
+  reset probe. `POST /account/password` allows a request without an access
+  token and uses UIA (`password_management.yaml`), which "never succeeds
+  without auth" and "must still give a 401 response" with the flows
+  (`_index.md`), so `SignInOptions` sends `POST /account/password` with the
+  body `{}`, no `auth` and no access token while step 2 loads (the probe
+  rule above). A 401 whose `flows` hold an `m.login.email.identity` or
+  `m.login.msisdn` stage draws Forgot Password?, and the media those stages
+  name decide what the reset page accepts. A 401 whose flows hold neither,
+  a 403, a 2xx or any other 4xx draws no link, and no reset request is ever
+  sent. A temporary answer follows the probe rule. The probe is headless:
+  W5.3's reset repair adds it to `SignInOptions` (4.4), and W14.11 only reads
+  the result. It continues in the same window, one step per page, Back and
+  Continue in the bottom bar (`password_management.yaml`):
+  1. "Reset Your Password", with the field following the probe's media.
+     Email only: "Enter the email address on your account at example.org.",
+     one field labelled "Email Address", `.textContentType(.emailAddress)`;
+     Continue with text that is not an email address shows "Enter an email
+     address." under the field and sends nothing. Phone only: "Enter the
+     phone number on your account at example.org.", the region pop-up of
+     the phone stage (below, the Mac's region selected) and one field
+     labelled "Phone Number", `.textContentType(.telephoneNumber)`; text
+     that is not a number shows "Enter a phone number." and sends nothing.
+     Both: "Enter the email address or phone number on your account at
+     example.org.", one field labelled "Email or Phone Number", classified
+     as the account field is, with the region pop-up under it while the
+     text reads as a number. An email address goes to
+     `/account/password/email/requestToken`; a number goes to
+     `/account/password/msisdn/requestToken` with `country` from the pop-up
+     and `phone_number` as typed, so a person abroad picks the region a
+     national number is dialled from, as on the registration phone page.
+  2. For an email address, "Check Your Email": "If example.org has an account
+     with alice@example.org, it sent a link there. Open the link, then click
+     Continue.", the address shown in full as the user typed it, with Resend
+     Email as a link-style button. The sentence promises no account, because
+     the spec lets a server send a sign-up email instead of answering
+     `M_THREEPID_NOT_FOUND`. For a phone number, or when the token response
+     has `submit_url`, "Enter the Code": "If example.org has an account with
+     +44 7700 900123, it sent a code there.", one large field
+     `.textContentType(.oneTimeCode)` whose text is passed through unchanged,
+     and Resend Code. A phone number whose response has no `submit_url` reads
+     "If example.org has an account with +44 7700 900123, it sent a text
+     message there. Follow its link, then click Continue." with no field.
+  3. "Choose a New Password": New Password and Verify with the help line of
+     the Create Account page, and a checkbox "Sign out of other devices", on by
+     default (`logout_devices`). Continue sends `POST /account/password` with
+     `new_password` and no `auth`, reads the 401's `session` and flows, then
+     sends the 3PID stage the user completed.
+  4. "Your password was changed." with Sign In, which returns to step 2 with
+     the account field holding what step 1 of the reset held.
+  States, under the field unless stated: "example.org has no account with
+  that address." (`M_THREEPID_NOT_FOUND`); "example.org doesn't accept this
+  email address." or "example.org doesn't accept this phone number."
+  (`M_THREEPID_DENIED`, which `password_management.yaml` defines as the
+  server not allowing that identifier as a contact option, so the sentence
+  names the address, as the phone stage's does); "example.org can't reset a
+  password by phone number." or "… by email address."
+  (`M_THREEPID_MEDIUM_NOT_SUPPORTED`, which the probe makes rare: it remains
+  for a server whose flows change between the probe and the request); "Open
+  the link in the email first." under Continue while the server still
+  refuses the stage; "That code isn't right."; a weak password as on the
+  Create Account page; offline as step 1. Fallback only: when the 401 that
+  step 3's Continue reads holds neither 3PID stage (the server's flows
+  changed after the probe), the page shows "example.org doesn't offer
+  password reset. Contact your server's administrator." in place of the
+  fields, with Back, and back on the method page Forgot Password? goes.
 - "Setting up your account…" then the window continues into first run
   [S23].
 - Re-authentication: a sheet on the main window, avatar, "Sign in again as
   @you:example.org", the method, AuthCopy's reassurance sentence.
 - Guests (`guest_access.md`, owner decision 13, ES 1.4.7). The method page
-  shows Continue as Guest as a secondary button under the methods when the
-  server's legacy registration may be used and the server speaks Matrix v1.2
-  or later. The guest page has the same
+  offers Continue as Guest… as the second of the uncommon ways in (item 5)
+  when
+  the server's legacy registration may be used and the server speaks Matrix
+  v1.2 or later. The guest page has the same
   column: `setupTitle` "Join as a Guest", two sentences (a guest can read and
   join rooms that allow guests without a password; it lives only on this Mac
   and can't be signed into again once removed), an optional Name field,
   Continue. A server that refuses guests gets "example.org doesn't allow
-  guests." under the button, which then goes. First run shows only Get
-  Notified.
+  guests." under Continue on the guest page, and back on the method page the
+  item goes (and Use a Sign-In Code…, when present, becomes the single link
+  in the pull-down's place).
+  First run shows only Get Notified.
 - Create an Account (a guest's upgrade): a sheet on the main window with the
   guest's avatar, "Create an Account", one sentence that the conversations
   stay and the Matrix ID stays `@p77w6be7nt:example.org`, New Password and
@@ -5944,14 +6375,119 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   re-authentication sheet with "Finish creating your account", the password
   field and Sign In; a refused password asks again; Remove Guest Account…
   sits at the sheet's leading edge.
-- UIA prompts and the retired-device sheet as MAP §22.
+- UIA prompts and the retired-device sheet as MAP §22. A stage appears only
+  when the flow the planner chose names it; during registration each stage is
+  a page in this window's column, and for an account operation it is the UIA
+  sheet on the window that asked, with the HIG button order. The stages added
+  here:
+  - Terms (`m.login.terms`, `_index.md` "Terms of service at registration",
+    `m.login.terms_params.yaml`): `setupTitle` "Terms and Conditions",
+    "example.org asks you to agree to these before creating your account.",
+    then one row per policy, a checkbox reading "I agree to the" and the
+    policy's name as a link that opens, in the default browser, the
+    translation for the user's first preferred language that the policy has.
+    Matching reads a translation's code with "_" as "-" (the schema allows
+    `en_US` for `en-US`) and compares case-insensitively: for each of
+    `Locale.preferredLanguages` in order, a translation with the same tag,
+    then one with the same language subtag (`en-GB` takes `en_US` when there
+    is no `en-GB` or `en`); then an `en` translation; then the first code in
+    sorted order. Continue stays disabled until every box is ticked, then
+    submits the stage once; Back ends the exchange. An empty `policies` map
+    is valid by the schema and asks nothing of the user, so the stage is
+    submitted once without a page. Any invalid parameter stops
+    registration (`_index.md`: "If a client encounters an invalid
+    parameter, registration should stop with an error presented to the
+    user"): a missing `policies` key or one that is not an object, a policy
+    that is not an object, a policy without a string `version`, a policy
+    with no translation, or any translation of any policy that is not an
+    object, has no string `name`, or has a `url` that is missing or is not a
+    valid URI with the scheme `https` or `http` (`m.login.terms_params.yaml`:
+    the URL "MUST be a valid URI with scheme https:// or http://"). One
+    invalid translation stops registration even when another translation of
+    the same policy is valid; Fabric never drops it and shows the rest. Keys
+    the schema does not name are ignored. The page then shows no rows and
+    reads "example.org sent terms Fabric can't show, so registration
+    stopped." with Back only, and nothing is submitted.
+  - Phone number (`m.login.msisdn`, `_index.md`; `registration.yaml`
+    `/register/msisdn/requestToken`), following Apple Account's "Email or
+    Phone Number" and code pages. Page 1: `setupTitle` "Add a Phone Number",
+    "example.org will send a code by text message.", a pop-up button of
+    regions, each with its calling code as Apple Account's phone field shows
+    it ("United Kingdom (+44)"; names from `Locale`, calling codes from a
+    table of the ITU-T E.164 country codes that Fabric ships, sorted by name,
+    the Mac's region selected) and a phone field
+    with `.textContentType(.telephoneNumber)` at `.controlSize(.large)`;
+    Continue shows the inline spinner as step 1 does. The table is
+    `Sources/FabricPresentation/Session/CallingCodes.swift`, a static
+    region-to-code list in W14.11's own folder (no resource, so no
+    `Package.swift` change); the account field and the reset page use the
+    same pop-up. Page 2: `setupTitle`
+    "Enter the Code", "Enter the code sent to +44 7700 900123.", one field
+    with `.textContentType(.oneTimeCode)`, a Resend Code link below it
+    (secondary, where Forgot Password? sits), Continue. A wrong code shows
+    "That code isn't right." under the field (the field shakes only without
+    Reduce Motion). When the token response has no `submit_url`, page 2 reads
+    "Follow the link in the text message, then click Continue." with no field.
+    A number already on another account reads "This phone number is already
+    used by another account." under the field (`M_THREEPID_IN_USE`), and a
+    number the server does not allow reads "example.org doesn't accept this
+    phone number." (`M_THREEPID_DENIED`). As a sheet the same two pages carry
+    one field each.
+  - Browser steps (`m.oauth`, v1.17, only on cross-signing reset; `m.login.sso`
+    and `m.login.recaptcha` through the fallback page; any type Fabric does
+    not handle natively, through the fallback page). First state: one
+    sentence per stage type: "To reset your identity, confirm the reset on
+    example.org's account page." for `m.oauth`; "Confirm it's you in your
+    browser." for `m.login.sso` when it re-authenticates an account
+    operation; "Complete the check in your browser." for
+    `m.login.recaptcha`, which proves a person is there and, during
+    registration, comes before any account exists; "Complete this step for
+    example.org in your browser." for `m.login.sso` during registration and
+    any other type. "Continue in Browser" (default) opens the `m.oauth`
+    `url` or `/_matrix/client/v3/auth/<type>/fallback/web?session=…` in the
+    default browser. Second state: "Finish in your browser, then click
+    Done.", with Done (default). Done resubmits `auth` with the session
+    only; if the server still lists the stage, the first state returns with
+    "example.org hasn't confirmed yet." under the sentence. The step never
+    spins without a typed outcome. The buttons follow the form the step
+    takes. As a page of the sign-in window (registration) it uses the
+    window's bottom bar like every other page: Back leading, which ends the
+    exchange as Back does on the other stage pages, and Continue in Browser,
+    then Done, trailing and prominent. As the UIA sheet of an account
+    operation it has Cancel leading and Continue in Browser, then Done,
+    trailing, in the HIG order.
 
 States: discovery failed ("Couldn't find a Matrix server at example.org."
 under the field); wrong password (the field shakes only without Reduce Motion,
-and "The password is incorrect." under it); offline ("You're offline. Connect
-to the internet to sign in."); server unsupported. VoiceOver: each page's
-title is the window title; errors are announced. Checks: render of every
-`SignInState`; OAuth flow unchanged (ES-S1 in W13.2).
+and "The password is incorrect." under it, or "The account or password is
+incorrect." when the page has the account field); offline ("You're offline.
+Connect to the internet to sign in."); server unsupported. Also:
+
+- `.wellKnownUnavailable` (`.well-known/matrix/client` answered with a status
+  other than 200 or 404, or an empty or unreadable body; FAIL_PROMPT,
+  `_index.md` "Well-known URIs"): the `confirmingServer` notice under the
+  step 1 field reads "example.org couldn't share its server settings right
+  now.", with Use Anyway and Change.
+- `.identityServerInvalid` and `.identityServerUnreachable` (the declared
+  `m.identity_server` is not a URL, or `/_matrix/identity/v2` does not answer;
+  FAIL_ERROR): "example.org recommends an identity server Fabric can't use
+  (id.example.org).", under the step 1 field with Change only, since the
+  spec stops the sign-in.
+- `M_USER_LIMIT_EXCEEDED` (v1.18) refusing a sign-in, under the step 2
+  method: "Your account on example.org has reached a limit." with a "Learn
+  More…" link that opens `info_uri` in the default browser (only an `https`
+  or `http` URI; otherwise no link), and, when `can_upgrade` is true, the
+  second sentence "example.org may let you raise this limit." Refusing a
+  registration, under the Create Account page's Continue or a stage's: no
+  account exists yet, so the sentence is "example.org can't create more
+  accounts right now." with the same Learn More… link and no second
+  sentence.
+
+VoiceOver: each page's title is the window title; errors are announced; each
+terms checkbox reads "I agree to the" and the policy name, and the link is its
+own element. Checks: render of every `SignInState`; OAuth flow unchanged
+(ES-S1 in W13.2); the checks for this section's additions are in the W14.11
+row of 4.3.
 
 ### 3.23 First run
 
@@ -6022,6 +6558,22 @@ References: 45a (structure and form style only; its options are iMessage's).
     has the same three tabs with Create Account…, the display name, this
     Mac's device name (Rename… on Devices) and Remove Guest Account… (ES
     1.4.7), and 3.24.1 lists the rows it leaves out.
+  - Rows W14.11 draws inside these panes, as [S14] specifies them: in Privacy
+    & Security's encryption group, the key storage line with its one repair
+    button (and Reset Key Backup… for the two backup verdicts), then the
+    "Back up message keys" checkbox with its help line (both for member
+    accounts only); in a member account's form under Accounts, Get Sign-In
+    Code… (only with `m.get_login_token` enabled). W14.9 builds a slot for
+    each in its forms, in the classic geometry (a labelled row in the
+    encryption group, "Recovery:" then "Key Backup:", and a full-width push
+    button row in the account form), and W14.11 supplies the views from
+    `Forms/Security/`, as W14.6 fills W14.5's slots. A slot whose view
+    reports nothing to show (a guest, a server without the capability) takes
+    no space.
+  - Guests and principle 15: the rows above are absent for a guest, while
+    the guest rows of the Accounts bullet are disabled with help text. The
+    two rules are reconciled in W14.9's design pass (request in 4.4) before
+    W14.9 builds.
   `SettingsPane.appearance` becomes `.general`.
 
 Rows that belong to one account. General's rows are app-wide: Send read
@@ -6673,6 +7225,17 @@ No capture (system UI).
 - Actions per category follow the HIG: drop "Open" from `responseNotSent`,
   `health` and `quarantinedActivity`; keep Reply and Mark as Read, Accept and
   Decline, Call Back, Verify and Ignore.
+- A verification request whose `methods` hold none that Fabric offers
+  (`end_to_end_encryption.md`: tell the user and let them reject it, without
+  cancelling) posts in the category `verificationRequestUnsupported` (PN
+  1.7.10, CR-W14-23): Ignore only, no Verify; the body is the card's
+  sentence of [S14] ("Alice wants to verify, but their device doesn't offer
+  a method Fabric supports."), and the placeholder when previews are hidden
+  stays "Verification request". Ignore sends `cancelVerification` with
+  `m.user`, as the `verificationRequest` category's Ignore does. The
+  notification is withdrawn when [S14]'s card goes: the earlier of the
+  request's timestamp plus 10 minutes and its receipt plus 2 minutes, a
+  matching cancel, or another own device's `m.key.verification.ready`.
 
 Checks: content and action table tests with the recording presenter; PN
 suites unchanged.
@@ -6969,7 +7532,8 @@ W14 wave B: W14.3 window shell, toolbar, menus, focus ─┬─ W14.14 notificat
    │
    ▼
 W14 wave C: W14.4, W14.5, W14.7 to W14.13 in parallel (nine packages);
-            W14.6 starts when W14.5 and W14.7 are done
+            W14.6 starts when W14.5 and W14.7 are done,
+            W14.11 when W14.9 and the repairs of 4.4 are done
    │
    ▼
 W14 wave D: W14.15 integration, critic loop, owner checkpoint 2
@@ -7026,10 +7590,10 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.8 | Details panel: the inspector column, group, person and space content, member grid and full list, threads and pinned lists, Photos and Documents tabs, Change Name and Photo; and, under CR-W14-21, each gated as DESIGN [S13] states (principle 15): the full list's Invited group with pending third-party invitations by display name, role text and the member menu's Remove, Cancel Invitation, Ban and Role from `RoomCapabilities` (banned people are [S18]'s), Add, Invite People…, Room Settings… and Space Settings… by power, Browse Conversations and the two reports by access and version, Block and Unblock, the Pinned Messages page (server notices left out in the notices room), Shared Conversations over `MutualRoomsModel` and its production source with server paging, the presence line with status message and last active time from the runtime's ephemeral state (derived in `Sources/FabricPresentation/Members/`), Local Time from `m.tz`, Hide Alerts and Notify for Every Message for any conversation, the encryption pane with the shared-history line and the per-conversation key sharing override, and the Server Administration page over `AdminModerationOperation` and `AccountReads` | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3; the audit repairs it renders: W2.6 (`RoomCapabilities`), W3.4 (active server notices), W4.2 (ignore list and pinned events reads), W5.3 (admin moderation gated by `m.account_moderation`, the profile's `m.tz`), W6.1 (presence keeps `last_active_ago`, its arrival and `status_msg`; the on-demand presence read), W6.2 (`setSharingPolicy`), W7.2 (one room's notification setting), W8.3 (`HistorySharingDisplay`), W9.1 (presence exposed to the window), W12.2 (`MutualRoomsModel`'s production source) | opus | `detailsContentPerKind`; `detailsGeometryMatchesReference` (M53 to M59); `memberGridComesBeforeTheSwitches`; `memberGridShowsEightThenShowAll`; `detailsTabsAreInfoPhotosDocuments`; `photosTabIsThreeColumnsWithBottomBar`; `hideAlertsMapsToPushRules`; `groupsShowNoCallCircles`; `fiveThousandMembersScrollWithinFrameBudget`; kept unchanged: `partialMemberListIsLabelledPartial`; panel key-view loop and accessibility audit; renders of [S13] per kind and tab; CR-W14-21, each through the production window or composition unless marked unit: `sharedConversationsListsLocalThenServerRooms` (scripted `mutual_rooms` answer); `sharedConversationsPageThroughTheServer` (the recording transport sees the first page without `from`, then Show More sends the `next_batch` as `from`, and Show More goes once `next_batch` is absent); `sharedConversationsKeepTheLocalListWhenTheServerFails` (and Try Again starts from the first page); `sharedConversationsAskNothingBeforeV119` (a server advertising v1.18: no `/mutual_rooms` request; the caption "Showing conversations on this Mac." while one joined conversation's member list is partial, and none once every member list is complete); `sharedConversationsCountMatchesTheList` (a complete server page of three rooms and one room only the store knows: the row reads 4 and the page shows four rows; a two-page answer with `count` 3, page one holding A with a `next_batch` and page two B and C, while the store knows A, B and C: the row reads 3 before the first page, after it and after the second; a two-page answer with `count` 10, page one holding four rooms and page two the six others the store already knows: the row reads 10 after each page; in both the count is never above the final number and never goes down); `sharedConversationsNameServerOnlyRooms` (a room only the server lists shows its summary's name, never its room ID, and opens the conversation); `sharedConversationsAbsentForGuests`; `memberListShowsPendingThirdPartyInviteByDisplayName` (never the address; an accepted token is not listed; the VoiceOver labels of an invited member and a pending invitation); `memberMenuOffersRemoveAndBanOnlyBelowOwnLevel`; `creatorNeverOfferedRemoveOrBan` (room version 12); `roleLabelsFollowPowerLevels` (Creator for a v12 creator); `changeNameHiddenWhenNameStateDenied`; `addCellNeedsTheInviteLevel`; `spaceInvitePeopleNeedsTheInviteLevel` (a space member below the space's `invite` level has no Invite People…; at it the item is offered); `settingsRowsNeedPowerToChangeSomething` (with the default power levels an ordinary member sees neither Room Settings… nor Space Settings… and a moderator sees both; a member whose power allows only `m.room.topic` sees Room Settings…); `browseConversationsAbsentForGuests`; `reportConversationNeedsV113` (a server advertising v1.12 shows no Report Conversation…; on v1.13 it is offered and sends `POST /rooms/{roomId}/report`; absent for a guest); `reportPersonNeedsV114` (the same with v1.13 and v1.14 and `POST /users/{userId}/report`); `memberRoleSubmenuFollowsPowerLevelChange` (a moderator is offered Moderator and Member and no Admin; no Role on an equal or higher member or on a room version 12 creator; choosing writes `m.room.power_levels` through the shared-document edit; lowering one's own role asks first); `moderationItemsWaitForPowerLevels` (with the room's state, and so its `m.room.power_levels`, held back after a join, the member menu has no Remove, Ban or Role, and they appear when it arrives); `invitedMemberOffersCancelInvitation` (the alert's wording; confirming sends the kick with the reason; Keep Invitation sends nothing); `removeAndBanAskWithAReason` (the kick and the ban carry the reason; Cancel sends nothing); `blockAsksThenAddsToTheIgnoreList` (Block writes `m.ignored_user_list` with the person added and the other entries kept; Cancel writes nothing); `blockedPersonShowsUnblockAndUnblockRemovesThem` (and a synced change from another device flips the row); `blockIsAbsentForYourselfAndForGuests`; `pinnedListFollowsTheEventOrderAndOmitsUndisplayablePins` (403, 404, redacted and state-event pins left out of list and count; with the event fetches held, the Details row is there without a count from the panel's first frame and gains the count with the first displayable pin, so it never appears late; in a room whose every pin answers 404 it leaves only after the last answer); `noticesRoomPinnedListLeavesOutServerNotices` (the tagged room pins one `m.server_notice` and one `m.text`: only the `m.text` is listed, count 1; with only the notice pinned the row is absent); `pinnedRowJumpsToTheEvent`; `unpinInThePinnedListNeedsThePowerToPin`; `currentlyActiveShowsOnlineWhateverTheLastActiveTime` (unit, fixed clock: online, `currently_active` true, `last_active_ago` 2 hours reads "Online"); `presenceLineFollowsEachState` (unit); `memberRowsUseTheShortPresence` (unit: "Online" for every online state, "Away", "Last active 2h ago", "Offline"); `noPresenceShowsNoLine`; `presenceLineReachesTheWindow` (a scripted `/sync` `m.presence` for Bob changes the Details subtitle and his member row, and `unavailable` then reads "Away" within one sync); `presenceChangeDoesNotRelayoutOtherMemberRows`; `personDetailsShowsStatusMessageAndLastActive`; `openingPersonDetailsFetchesPresenceOnce` (one `GET /presence/{userId}/status` per opening, none for a guest); `localTimeShowsWhenTheProfileSharesATimeZone` (a v1.16 server, a profile with `m.tz`) and `localTimeAbsentBeforeV116` (a server advertising v1.15 whose profile still carries `m.tz`, and a profile without `m.tz`); `localTimeDoesNotDependOnProfileFieldsCapability` (a v1.16 server whose `m.profile_fields` is `enabled: false` still shows the box); `hideAlertsMapsToPushRules`, now starting from a room with no rule: with "Notify me when my name is mentioned" off it sends exactly `PUT /pushrules/global/override/{roomId}` with actions `[]` and an `event_match` condition on `room_id`, with it on the room rule `PUT /pushrules/global/room/{roomId}` with actions `[]`, off deletes the rule, and the switch shows the state after the echo; `notifyForEveryMessageAppearsOnlyInMentionsOnlyRooms` (including a one-to-one conversation, absent under the default one-to-one underrides and present only when scripted rules make its default mentions-only); `notificationSwitchesAbsentForGuests` (Hide Alerts, Notify for Every Message and Send Read Receipts); `encryptionRowShowsHistorySharingLine` (renders of shared, world_readable, joined and unencrypted rooms: the line exactly in the first two; VoiceOver label "Encrypted, new members can read earlier messages"); `historySharingLineUpdatesWhenVisibilityChanges` (a synced change updates the open panel); `roomSharingOverrideWritesSetSharingPolicyForRoom` (the items carry [S24]'s three labels; each issues `setSharingPolicy(.room(id), policy)`, Use Default clears it, and the pop-up shows the stored value on reopening); `unencryptedEncryptionRowHasNoDisclosure` (an unencrypted room's row has no chevron and opens no pane, and gains the disclosure when encryption is turned on while the panel is open); `serverAdministrationAppearsOnlyWithTheCapability` (scripted capabilities: `lock` true and `suspend` false shows only Lock Account; the capability absent or false, the `spec-minimum` proxy profile, a server advertising v1.17 whose capabilities still report `lock` and `suspend` true, a user of another server and the account's own user show no box and no menu item); `lockSwitchAsksThenSendsAdminLock` (Lock sends `PUT /_matrix/client/v1/admin/lock/{userId}` with `{"locked": true}` through `edge.adminModeration`; Cancel sends nothing; off sends `{"locked": false}` at once); `suspendSwitchAsksThenSendsAdminSuspend`; `serverAdministrationShowsCurrentStateAndSessions` (the GETs' state, and whois devices and connections, with the empty device key as "Not linked to a device"; at the 300 pt column a full IPv6 address and a long user agent are truncated in the middle, each with its full text as tooltip, and "Last seen" is on its own line); `sharedConversationsRowsKeepTheirPlace` (a second page that confirms a room the store listed leaves every shown row in place and adds server-only rooms after them; reopening the page shows `MutualRoomsModel`'s order); `personPageFromTheMemberListHoldsOnlyPersonRows` (clicking Bob in "Design Review"'s member list pushes his page with a back button holding the header with presence and status, Local Time, Verify, Shared Conversations, Block, Report… and Server Administration where each gate holds, and no notification or receipt switch, Encryption, Pinned Messages, Leave, action circle or tab; the user's own page holds the header and Local Time only; ⌘[ returns to the member list); `roomSettingsRowMarksRecommendedUpgrade` (W14.10's rule, CR-W14-19: the mark for a room version `m.room_versions` does not label stable, for a user with power for `m.room.tombstone` only); `groupedBoxRowFormsFollowTheGeometry` (static value rows 47 pt; subtitle rows 52 pt with one subtitle line and 66 pt with two; hairlines inset 16 pt); `notAnAdministratorHidesTheRows` (`M_FORBIDDEN`); `lockingFromThePersonPanelLocksTheUser` (integration against tuwunel, whose first user is an administrator); `alertButtonsFollowTheHIGOrder` for its alerts; renders of [S13] Pinned Messages, Shared Conversations, the encryption pane, Server Administration, the member list with the Invited group, the member menu with Role, the person header with presence, status message and Local Time, and the person page pushed from a group's member list |
 | W14.9 | Settings window: toolbar panes, every pane in Messages' classic form (D13, owner decision 4), Accounts in Mail's layout, devices list, text size, read receipts, invitations; Accounts' three tabs (own name, photo, status, presence and time zone; email and phone with Let people find me; password or the OAuth account page; the account-ending group with the buttons of W14.13's Sign Out of All Devices… and Deactivate Account…; devices with OAuth deep links; the slots W14.11 fills (Recovery, Key Backup, Get Sign-In Code…, old session data); identity server, its Other… sheet, the unhashed-lookup sheet and the identity server question and terms sheet shared with W14.10), one guest rule for every pane (absent rows under one line), other apps that get notifications, blocked people, the key sharing policy and the restriction alerts, each drawn only where the server allows it (DESIGN 3.24.1 to 3.24.8 and 4.4's hand-offs, owner decision 15, CR-W14-27), over the headless parts the 2026-10-22 audit repairs of W0.4, W2.1, W4.2, W5.3, W6.1, W6.2, W11.4, W12.1 and W12.2 provide | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` | W14.3 | opus | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheClassicFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; `settingsPanesHostTheSecuritySlots` (CR-W14-23's check with this placement: renders of Privacy & Security and of a member account's form with stand-in views in the slots, "Recovery:" then "Key Backup:" then "Send message keys to:" in the encryption group, Get Sign-In Code… at the leading edge under the device list and Old session data at the end of Devices; a stand-in that reports nothing takes no space; red when a slot is missing or out of order); `guestSettingsRowsFollowTheCapabilities` (one rule for every pane, owner decision 15: a guest's Accounts form has the three tabs with the rows 3.24.1 gives a guest, every row it marks "full account" is absent and its explanation line is present once; with a guest chosen in Notifications and Privacy & Security, and in General when every signed-in account is a guest, the rows 3.24 lists are absent, never disabled, with the pane's one line where the first would be, while Send message keys to: stays; with a guest and a full account signed in, General draws Send read receipts and Link previews; the rows a guest is offered work; Remove Guest Account… is disabled with its help text while W12.4's upgrade attempt runs and enabled once it ends; red when any row is drawn disabled because the account is a guest); `accountFormEditsNameAndPhoto` (production composition over tuwunel: committing Name changes the `displayname` tuwunel returns; a fixture image whose subject sits off-centre, moved and zoomed in the Photo sheet, uploads the square behind the circle and `avatar_url` becomes a downloadable `mxc`; Remove Photo and an emptied Name send `deleteProfileField`); `photoOverTheUploadLimitShowsTooLarge` (`/media/config` rewritten by the proxy to an `m.upload.size` below the cropped fixture: the too-large line shows and no upload request is sent; the real limit uploads); `profileRowsFollowTheProfileFieldsCapability` (proxy-rewritten `/capabilities`: `enabled: false`, `disallowed: [displayname]` and `allowed: [avatar_url]` each draw the managed field as read-only text with its help text and send no request; with `/versions` rewritten to v1.15, `m.set_displayname: false` does the same, Remove Photo is absent and an emptied Name returns to the current name; offered under the spec-minimum profile); `shareMyTimeZoneSetsAndRemovesTz` (on sets `m.tz` to the Mac's zone and again after a zone change; off deletes it; absent with `/versions` at v1.15 and when `m.profile_fields` disallows `m.tz`); `showWhenOnlineSetsPresence` (unchecked, the next app `/sync` carries `set_presence=offline`, a nio peer reads offline, the choice survives a relaunch; the same for a guest); `statusFieldSendsStatusMessage` (one `setPresence` with `status_msg` after Return, emptying clears it, disabled while Show when I'm online is off); `contactsRowFollowsThreePidChanges` (`m.3pid_changes: false`: the list without + and −, its help text, no add or delete request; absent capability and the spec-minimum profile: offered; OAuth with and without an account page: the list read-only, no help text under it, the Account row's sentence); `emailAndPhoneAddByLinkAndCodeThroughTheWindow` (proxy-scripted `requestToken` answers for an email and for a phone, each with and without `submit_url`: with it both reach the code page and the typed code reaches `submit_url` unchanged; without it the email reaches the link page and the phone the text-message page; Resend Code, Resend Email and Resend Text send the first request's `client_secret` with `send_attempt` 2, then 3, and Cancel then a new Continue sends a new client secret with `send_attempt` 1; the UIA stage follows; the list shows the address); `emailAndPhoneListStates` (renders and assertions: two skeleton rows while `GET /account/3pid` is held by the fault proxy; "No Email or Phone" with + present for an empty answer; offline, the last answer with + and − disabled and the footer line; a failed read, the [S21] line and Try Again, which reads again); `emailAndPhoneRemoveAsksFirst` (also through the Delete key; `delete3pidFromAccount` carries the identity server in use as `id_server`; a proxy-scripted `id_server_unbind_result: no-support` shows "alice@example.org may still be linked on vector.im." for an address whose box was checked or mixed, and nothing for an unchecked one or for `success`); `findMeCheckboxesBindThroughTheIdentityServer` (scripted identity server peer behind a FixtureHTTP server: each row of the list has its own box, whose VoiceOver label names its address, and checking one acts on that row whichever row is selected; checking registers through `POST /openid/request_token` and the peer's `/account/register`, opens a session at the peer's `/validate/email/requestToken` with `send_attempt` 1, Resend sends the same client secret with `send_attempt` 2, the typed code reaches the peer's `submitToken` unchanged, and `bind3PID` then carries that `sid`, the same client secret and the access token; a phone does the same through `msisdn`; an untyped email code with an unvalidated session shows its line and binds nothing; Cancel at each step sends no `bind3PID` and returns the box to its earlier state; unchecking sends `unbind3pidFromAccount`; the boxes and their line are drawn under Ask When Needed with no lookup sent and under a chosen server, and are absent under None and for a guest; opening the pane with no stored access token for the peer, and with the peer answering the lookup `M_TERMS_NOT_SIGNED`, sends no `/openid/request_token` and no `/account/register`, opens no sheet and draws every box mixed with "Fabric hasn't asked vector.im about these addresses yet."; clicking a mixed box whose address the peer already binds ends checked with no `/validate` request); `changePasswordRowFollowsTheCapability` (absent capability and spec-minimum: Change Password…; `enabled: false`: the row's sentence, no button, no request; OAuth: the Account row with Manage Account…, or its sentence without an account page); `changePasswordSendsLogoutDevicesOnlyWhenChecked` (Continue is enabled once the fields are filled and New and Verify match; a new password that misses a part of the spec's SHOULD names the missing parts under New Password in W14.11's words and sends nothing; Current Password answers tuwunel's `m.login.password` stage with no second prompt and a wrong one shows "The password is incorrect."; `logout_devices` false unless checked; `M_WEAK_PASSWORD` shows its sentence); `departureButtonsFollowTheServer` (production Settings window with a recording departure presenter standing in for W14.13's consents, which build after W14.9: on a legacy tuwunel, Sign Out…, Sign Out of All Devices… and Deactivate Account… are regular push buttons in that order at the leading edge of Account Information's last group, none is on Devices, and each departure button reaches the presenter with its action; on an OAuth server whose metadata has an account page listing `org.matrix.devices_list` and `org.matrix.account_deactivate`, both are links with `arrow.up.forward.app` that a recording opener sees open the page with their actions, with no presenter call and no `/logout/all` or `/account/deactivate` request; with neither action listed neither button is drawn and Manage Account… carries "Deactivate your account on example.org's website."; without an account page neither is drawn; with the facts delayed by the fault proxy both are disabled; the consents, the outcomes and the account whose server starts answering `/auth_metadata` after a legacy sign-in are W14.13's `departureConsentNeverOpensOnAnOAuthServer` and `departureConsentsNameWhatIsLost`); `oauthAccountActionsOpenTheAccountPage` (a recording opener: Manage Account… opens the page with no action; no `/account/password` or `/account/3pid` write is sent; without an account page Manage Account… is absent and the Account row shows its sentence); `oauthDevicesKeepRenameAndReferSignOutToTheAccountPage` (OAuth account with a recording transport and opener: rows render, Rename sends `updateDevice`; with `device_delete` listed, Sign Out… with `arrow.up.forward.app` opens `action=org.matrix.device_delete&device_id=<id>` and VoiceOver reads it "Sign Out on example.org"; with metadata answers that omit it, Show Device… opens `action=org.matrix.device_view&device_id=<id>` when `device_view` is listed, Show Devices… opens `action=org.matrix.devices_list` when only that is listed, and with none of the three listed there is no button and the Manage Account… line shows; the no-account-page variant shows its line and no button; with a 60-character server name the titles are unchanged and fit beside Rename…); `oauthAccountsNeverOfferDeviceDeletion` (with the facts delayed by the fault proxy, Sign Out… is disabled and nothing is sent; with and without an account page no `deleteDevice` or `deleteDevices` request is ever sent; a legacy server keeps Sign Out… with the UIA sheet); `getSignInCodeFollowsTheCapability` (W14.9's slot on Devices with a stand-in view, since W14.11 builds after W14.9: absent under the spec-minimum profile, which drops the capability, with `enabled: false`, for a guest, and on an OAuth server whose `/auth_metadata` answers while the proxy rewrites the capability to `enabled: true`, where no `/login/get_token` request is sent either; drawn with `enabled: true` on a legacy tuwunel; the button, the sheet and its code are W14.11's `signInCodeSheetFollowsTheCapabilityAndSignsInAnotherDeviceOnce`); `oldSessionDataSlotEndsDevices` (a stand-in view that reports content: a separator, "Old session data:" and the view at the end of Devices; one that reports nothing: neither the label nor the separator; the row, Remove… and its alert are W14.11's); `identityServerRowWritesAccountDataOnlyWhenChosen` (Ask When Needed and the suggestion, which sits under its "Suggested by example.org" section header and closes as "vector.im", write nothing until chosen); `identityServerOtherSheetChecksBeforeWriting` (http refused; a non-identity server and a silent one show their lines; while checking, "Checking…" and the spinner are in the sheet and Use is disabled; a good server is registered with before `m.identity_server` is written; a server offering only `none` shows the unhashed sheet first, and its Cancel writes nothing); `unhashedLookupsAskFirst` (a peer whose `/hash_details` offers only `none`: no lookup leaves before Continue in "Send Addresses Without Hashing?"; opening the pane sends none and draws the boxes mixed; Cancel returns the box to its earlier state; Continue is kept per account and server, so a second bind asks nothing; a peer offering `sha256` never shows the sheet); `turningIdentityServerOffWritesNullBaseUrl` (None writes `base_url: null` and the find-me boxes and their line go; returning to a server draws them again; Ask When Needed draws them); `identityServerRowFollowsOtherClients`; `identityServerIsAskedForOnceAtFirstUse` (row at Ask When Needed with a discovery suggestion: checking a find-me box opens the question with Use vector.im, Choose Another… and Don't Use; Use writes `base_url` and the bind continues; Choose Another… shows the address field in the same sheet with the Other… sheet's checks and lines; Don't Use writes `base_url: null` and the boxes go; without a suggestion the question has Choose Another… and Don't Use; asked once per account and again for a second account); `identityTermsSheetListsOnlyMissingPolicies` (scripted identity server answering `M_TERMS_NOT_SIGNED`: only policies missing from `m.accepted_terms` are listed, Continue posts their URLs and appends them, Not Now returns the find-me box to its earlier state; opening the pane never shows the sheet); `otherAppsRowFollowsThePushers` (no pushers: no row; one: "Element on Pixel 8"; two: "Element on Pixel 8 and 1 other", and Details… lists both with their device names; an `email` pusher reads "Email to alice@example.org" in the row and "Email" over the address in the sheet; no row while the first `getPushers` is held by the fault proxy; a failed first read draws the row with its [S21] line and Try Again, which reads again); `removingAPusherAsksThenSendsNullKind` (production composition over a recording transport; the alert's destructive button is Stop Notifications for an `http` pusher and Stop Emails for an `email` one; also through the Delete key; the row goes once the last is removed and the sheet closes); `perAccountPanesFollowTheAccountPopUp` (two accounts with different pushers and ignore lists: Notifications and Privacy & Security start with the Account: pop-up, and Other apps, Blocked People and the stand-ins in W14.11's slots show the chosen account's entries; a removal or unblock changes only that account's data; General has no pop-up; one account: no pop-up); `blockedPeopleListsTheIgnoreListAndUnblocks` (over a synced `m.ignored_user_list`: rows match, − sends the account-data write without that user and keeps the rest; skeleton rows while the first read is held); `addingABlockedPersonWritesTheIgnoreList`; `blockedPeopleFollowsOtherDevices`; `sharingPolicyPopUpWritesSetSharingPolicy` (the items in 3.24.6's order and words, W14.8's names; the default is Devices Their Owners Verified; choosing issues the command; the pop-up shows the stored value after reopening); `settingsPopUpsNeverTruncate` (in the 600 pt window, for each fixed item of every Settings pop-up, Send message keys to: and the Identity server's Ask When Needed, None, Other… and its suggestion, the `NSPopUpButton`'s fitting width with that item chosen is at most its column; red for the earlier "Also People Without Verification" at about 242 pt in the 238 pt column; server addresses are data and truncate in the middle with a tooltip); `sendReadReceiptsOffSendsPrivateReceipts` (unchecked, the next read position goes out as `m.read.private` and a nio member sees no `m.read`; checked sends `m.read`; with `/versions` at v1.3 unchecked sends no receipt); `restrictedOperationsEndInTheRestrictionAlert` (fault proxy answering 403 `M_USER_SUSPENDED` and 401 `M_USER_LOCKED` to a password change, a device sign-out and a profile edit: the sheet closes, no spinner remains, the alert names the restriction and offers no sign-in; with a stand-in registered in `RestrictionSupportSlot` answering `offered`, Contact Server Support… is present and its press reaches the stand-in; with nothing registered, or a stand-in answering not offered, the alert has OK alone; the support document itself is W14.13's `contactServerSupportFollowsTheDocument`); `accountsTabLabelsFitTheirColumn` (in the 600 pt window every label of the three tabs fits its 112 pt column, every control in the column ends at or before the tab box's trailing inset, the account-ending group's buttons and Get Sign-In Code… keep their natural width inside the content inset, and no button or field title is cut); renders of [S24] Accounts' three tabs for a legacy account, an OAuth account with and without an account page (with and without each departure action listed) and a guest, the email and phone list in each state with its find-me boxes unchecked, checked and mixed, every page of the add-address (email and phone, each with and without `submit_url`), the find-me, change-password, photo, identity-server (with Choose Another…'s field), unhashed-lookup and terms sheets, the rename sheet with its help text, Notifications with the Other apps row (an `http` and an `email` pusher, and a failed first read) and its sheet, two accounts with the Account: pop-up, each shared pane with a guest chosen and its one line, Privacy & Security with and without blocked people and with the encryption group's slots, and both restriction alerts with and without Contact Server Support…; lint ES4; renders of [S24] every pane; ES-S7's SwiftUI audit recorded when run |
 | W14.10 | Conversation forms: the New Message "To:" capsule and suggestions, New Group or Room, Add, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts; the room preview content pane [S15] over `RoomPreviewModel` in W14.3's content-pane slot, with W14.5's room intro and preview rule [C23] and transcript rows dimmed to 60 percent and read-only, and W14.7's [C14] bar with its join conditions; and the additions of DESIGN 3.15 to 3.18, 3.21 and 3.30 (CR-W14-19: preview and peek, directory join rules and networks, space management, join rules by room version, co-creators, email and phone invites with the identity server choice and terms, `action=chat` links, addresses and directory visibility, history footers, permissions and roles, banned people, server ACL, policy server, image packs, room version advice and upgrades, room photo, account limits, refused leaves), each offered only where its server or room fact allows it (owner decision 15); the entries CR-W14-19 assigns to W14.3, W14.7, W14.8 and W14.9 are built and checked there, among them W14.8's Asked to Join group in the member list | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3, W14.5 (the room intro and preview rule [C23] the preview pane shows), W14.7 (the [C14] bar and its join conditions), W14.9 (the `chat` destination), and the W2.1, W2.3, W2.6, W5.3, W7.1, W12.1 and W12.2 repairs whose headless paths its surfaces call (`RoomCapabilities`, the room photo write, addresses, upgrades, image packs, the identity service, third-party networks, previews, user limits, `action=chat`, refused leaves, the policy-server write of owner decision 16, answer 2) | sonnet | `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`; `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts (the refused leave and decline, Delete the address, Block the server, Stop Using the policy server, Delete the pack, Lower Your Own Role included); `viewWorldReadableRoomPeeksWithoutJoining`; `worldReadablePreviewShowsDimmedLivePeek`; `closingPreviewStopsFollowing`; `previewOfARoomThatIsNotWorldReadableShowsNoPeek`; `previewFromLinkOffersJoinOnly` (a public room whose history is not world-readable, from a matrix.to link); `previewPaneShowsTheC14BarForItsFacts` (production window over tuwunel through the pane: a version 7 `knock` room offers Ask to Join and sends `POST /knock`, a version 10 `knock_restricted` room offers Join alone to a member of its allowed space, a proxy whose `m.room_versions` lacks 10 gives [C14]'s room-version caption; the pane's bar equals [C14]'s row for the same facts; the rows themselves are W14.7's checks); `previewPaneHandsC14ThePeekedVersion`; `guestPreviewRequestsNoRoomSummary` (a guest on a v1.15 server: no `/room_summary` request, [C14]'s row for the fallback's facts); public rooms and space browser rows show [C14]'s outcome for the room (the headless `DirectoryJoinAction`): `directoryKnockRoomAsksToJoin` (production sheet over tuwunel with fixture 14, Knock Club: the button reads Ask to Join and sending produces `POST /knock`, never `/join`), `inviteOnlyDirectoryRowShowsNoJoin`, `directoryRowWithoutJoinRuleOffersJoin` (spec-minimum proxy profile), `directoryRowMatchesItsPreviewBar` (each reachable [C14] row: the directory and space browser row's button or caption equals the preview bar's for the same room, account and server), `directoryKnockRowFollowsTheSummaryVersion`, `directoryRowWaitsDisabledForItsSummary` (the button drawn disabled while the summary is out, enabled or replaced when it answers or fails), `directoryKnockRowWithUnknownVersionFallsBack`, `directoryAndSpaceBrowserRowsShowTheRoomVersionCaption` (a proxy whose `m.room_versions` lacks 10: the version 10 room's directory and space browser rows show "example.org can't join this conversation", no `/join` or `/knock`), `guestDirectoryRowsReadNoRoomSummary`, `restrictedSpaceBrowserRowJoinsOnlyFromAnAllowedRoom`, `knockRestrictedSpaceBrowserRowOffersJoinToMembers`, `spaceBrowserRowsWithoutVersionFallBackBeforeV1_15` (the proxy advertises v1.14 and strips `room_version` and `allowed_room_ids`: [C14]'s outcomes for unknown facts, no room-version caption, no `/room_summary`); `networkPopUpScopesTheDirectory`; `networksSectionAbsentWithoutBridges`; `findAChannelUsesProtocolFields` (a failing value shows the help text with no red and Find disabled); `findOnAnotherNetworkReturnsMatrixIds` and `findOnAnotherNetworkAbsentWithoutBridges` (FixtureHTTP appservice); `networksAndFindOnAnotherNetworkAbsentForAGuest`; `addConversationsToSpaceAppearsInTheBrowser`, `removeFromSpaceDropsTheRow` and `newRoomInScopeJoinsTheSpace` (production window over tuwunel); `spaceManagementAbsentWithoutPower`; `joinRulePopUpOffersOnlyTheRoomVersionsRules` (v6, v8 and v10 server defaults, a custom default version, the `m.room_versions` capability removed, and default 10 behind a proxy advertising only v1.2); `spaceNamingJoinRulesAbsentWithoutAJoinedSpace`; `askingJoinRuleShowsTheRequestsFooter`; `newRoomInASpaceDefaultsToPeopleInThatSpace`; `newRoomInASpaceFallsBackWithoutRestricted` (default 6 with a space in scope: Only Invited People, the switch on, the footer; no footer without a space scope); `addToSpaceSwitchAbsentWithoutSpaceChildPower`; `restrictedRoomShowsPeopleInItsSpace`; `roomSettingsKeepKnockRestrictedAndAllowList`; `accessJoinRulesFollowTheAdvertisedVersion`; `upgradeLinkInAccessFollowsTheUpgradeOffer` (the footer only when Upgrade Room… is offered and lists a version with the missing rules); `coCreatorOptionOfferedOnlyForVersion12` (the token menu's Co-creator item offered with default 12, absent with default 11 and under the spec-minimum profile, the footer only once someone is ticked); `emailTokenFindsTheBoundPerson`; `unboundEmailInvitesByEmail` (production composition with a FixtureHTTP identity server); `unboundPhoneNumberOffersNoInvitation` (no invitation row, the explanation in its place, no `/invite` and no `/store-invite`); `phoneNumberTokenFindsTheBoundPerson`; `identityServerIsAskedOnceAndStored`; `identityTermsAreAskedOnce` (the default button reads Agree); `noneOnlyLookupWarnsAndWaits`; `lookupNeverRunsWhenIdentityServerIsOff`; `guestEmailAndPhoneTokensExplainAndLookNothingUp` (each token its sentence, no identity server sheet, no `/openid` or identity server request); `addSheetDisablesWhenInvitePowerIsLost`; `chatLinkOpensTheExistingDirectConversation` and `chatLinkWithNoDirectConversationPrefillsNewMessageAndCreatesNothingUntilSend` (production `AppComposition` over tuwunel: no `createRoom` before the send, exactly one after it); `guestChatLinkShowsTheFullAccountSheet`; `roomSettingsRowsReadOnlyWithoutStateLevel`; `roomAddressesSetMainAndAlternatives` and `addressRowsPublishAndRemoveAliases` (production composition over tuwunel, asserting `m.room.canonical_alias` and the directory `PUT` and `DELETE`); `addressPopUpListsOnlyCanonicalAddresses` (the main and alternative addresses only, no `GET /rooms/{roomId}/aliases` while General shows); `localAddressesStartClosedInTheAddressesSheet`; `takenAddressShowsReason` (409 `M_UNKNOWN` from `PUT /directory/room` reads taken, 400 `M_INVALID_PARAM` not valid); `directorySwitchSetsVisibility`; `directorySwitchAbsentWhenVisibilityUnreadable`; `addressesSheetAndDirectoryAbsentForAGuest` (the guest's Address pop-up writes on a v1.2 server and is read-only below it; no Edit Addresses…, no directory switch, no directory request); `historySectionFooterNamesSharedEncryptedHistory`; `permissionsPopUpsWritePowerLevels`; `nameAndPhotoPermissionShowsMixedLevels`; `permissionsPopUpCapsAtOwnLevel`; `peerAtEqualLevelReadOnly`; `selfDemotionAsksFirst`; `version12CreatorsShowAsFixedCreator`; `powerLevelViolationBlocksSave`; `bannedPeopleListsReasonsAndUnbans` (production window: unbanning queues `sync.membership` unban and the person can rejoin; the date reads "on Oct 3" in en_US); `unbanAbsentBelowKickOrBanLevel` (kick 75, ban 50, the user at 50: no Unban; kick 50, ban 75, the user at 50: no Unban; a banned person at the user's own level: no Unban on that row; the user at 75 with kick and ban 50 and the person at 0: Unban offered); `blockedServersAddAndRemoveWriteTheACL` (production window over tuwunel); `firstBlockKeepsEveryOtherServerAllowed` (no ACL, Block evil.org: the written content holds `allow ["*"]` and `deny ["evil.org"]`, and nio on another server still sends); `aclWithoutAllowReadsAsNoServers`; `ownServerCannotBeBlocked`; `policyServerSetShowsTheKeyAndWrites` (the written state holds `via` and the whole `public_keys`, with a second key algorithm kept); `policyServerWithoutAJoinedMemberReadsNotInUse`; `policyServerControlsAbsentBeforeV1_18` (the proxy advertises v1.17: Set… and Remove absent, an existing `m.room.policy` still shown); `imagePackEditorRejectsInvalidShortcodes` (help text and triangle, Save disabled, no red); `savingAPackWritesImagePackState` (production composition); `packEncryptionNoticeOnlyInEncryptedRooms`; `unstableRoomVersionShowsUpgradeAdviceToAdminsOnly`; `roomVersionsCapabilityAbsentShowsNoAdviceAndNoUpgrade`; `upgradeVersionListKeepsEveryOtherVersion` (every offered version but the room's own, older ones included; only the room's own offered gives the explanation); `upgradeSheetCarriesCoCreatorsAndUpgrades` (production window over tuwunel; the field prefilled with every current creator but the user upgrading); `coCreatorsAbsentForVersionsBefore12`; `upgradeCoCreatorsAbsentBeforeV1_16`; `upgradeRoomAbsentWithoutTombstonePowerAndForAGuest`; `changePhotoSheetUploadsAndSetsTheRoomAvatar` (production window: Choose Photo… then Done, and nio reads `m.room.avatar` with the uploaded url); `removePhotoWritesAvatarWithoutUrl` (Remove Photo only while a photo is set); `photoEditHiddenWithoutPower`; `guestChoosePhotoShowsTheFullAccountSheet` (with W14.11); `userLimitErrorsShowLearnMore` (creating a room, joining and inviting, fault-proxy rejections); `refusedLeaveKeepsTheConversationAndExplains` (production window, scripted 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM` on `/leave` and on declining an invitation, and a 403 `M_FORBIDDEN`); kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S15] preview, peek and a guest's preview, [S16] (knock, waiting, needs-an-invitation, restricted and room-version rows, the network pop-up, Find a Channel with a failing field, Add Conversations), [S17] (join rule pop-up with space tokens and the requests footer, the space-scope fallback, the co-creator token and menu, email suggestion rows, an unbound phone number, a guest's phone token, the identity server sheet with and without the unhashed warning, the terms sheet, Find on Another Network), [S18] (General with the Address pop-up, the Addresses sheet, Access for restricted and knock_restricted rooms and with the upgrade footer, History footers, Permissions with a creator and a Mixed level, Moderation with bans, blocked servers, an ACL without `allow` and a policy server settable, not in use and read-only, Stickers and Emoji and its editor in an encrypted room and with an invalid shortcode, Advanced with the upgrade advice, the sheet and the absent-capability explanation, the photo sheet), [S21] rows it owns and the account-limit line, and [S30] alerts it adds |
-| W14.11 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets, [S22], [S23] |
+| W14.11 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices; the surface-audit additions of [S14] and [S22] (CR-W14-23): the method page that follows the server (OAuth 2.0 aware servers, Create Account… routes, provider pictures, the email or phone account field, Use a Sign-In Code…), the Create Account page with password requirements, the terms, phone and browser stages, Forgot Password?, the discovery and user-limit states, the Sign-In Code sheet, the key storage line and Key Backup checkbox, the SAS method choice, requests without a shared method (the card; the notification is W14.14's) and the failure sentences; one order of step 2's secondary actions with the Other Sign-In Options pull-down; Create Account…'s legacy route gated by the registration probe and Forgot Password? by the reset probe (their headless halves and the other repairs it reads are scheduled first, 4.4); the Settings rows in W14.9's slots (3.24) | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3, W14.9 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; for the surface-audit additions (CR-W14-23), each gate checked on both sides: `methodPageHonoursOAuthAwarePreferred` (integration through the production window against tuwunel, the fault proxy rewriting `/login` to `[{type: m.login.sso, oauth_aware_preferred: true}, {type: m.login.password}]`: only "Continue" renders, with no password or account field, Forgot Password? or Other Sign-In Options, and the bottom bar holds Back alone; the proxy records no registration or reset probe; Create Account… sends no `POST /register` and opens a URL carrying `action=register`; under `spec-minimum`, which strips the flag, the same server shows the password page and Create Account… opens the Create Account page; a page that draws a method whatever the options turns it red); `createAccountFollowsTheServersRegistrationRoute` (OAuth metadata listing `create` opens the browser with `prompt=create`; an SSO-only server advertising v1.18 opens `action=register`, and with `/versions` rewritten to v1.17 there is no Create Account…; a legacy password server: on tuwunel with registration open, W11.4's probe `POST /register` with `{}` is answered 401 with flows and Create Account… opens the form, whose stages follow those flows; Back and Continue again with the same server records no second probe; with the fault proxy answering the probe 403 `M_FORBIDDEN` there is no Create Account…; with it answering 503, then 401, Create Account… renders disabled with "Checking with example.org…" under it and becomes enabled after the injected clock passes 5 s; with 429 and `retry_after_ms: 20000` the retry waits 20 s; after three more 503s the line reads "example.org didn't answer. Go back and continue to try again." and the link stays disabled (red if a temporary answer removes the link or enables it); when route 1 or 2 applies or a flow carries `oauth_aware_preferred` the proxy records no probe; a page that offers the form without a 401 probe turns it red; step 1 never shows it); `identityProviderButtonsShowTheServersIconOrTheNameAlone` (the icon served through the proxy renders leading the name; under `spec-minimum` and with the thumbnail answering 404 the button shows the name alone; a `brand` without `icon` draws no logo); `methodPageKeepsOneOrderOfSecondaryActions` (render of a legacy password server offering everything, its `/login` listing `m.login.password` and `m.login.sso` with two providers: the account field, the password field with Forgot Password? right-aligned under it, the "or" divider, the two provider buttons, Create Account…, then Other Sign-In Options holding Use a Sign-In Code… and Continue as Guest… in that order, and Back and Continue in the bottom bar; with each option taken away in turn the others keep their order; with only one of the two uncommon ways in, that one renders as a link button in the pull-down's place and no pull-down is drawn; with neither, nothing is drawn there; without `m.login.sso` there is no divider and no provider button, and without `m.login.password` there is no divider and the bottom bar holds Back alone; Tab with Keyboard Navigation on visits the controls in the order of 3.22 and the pull-down reads "Other Sign-In Options" with the pop-up button role; red for a pull-down holding one item, a divider anywhere but between the password fields and the single sign-on buttons, a bottom-bar Continue on a page without the password method, or any other button or link on the page); `passwordPageAcceptsEmailAndPhone` (render of the "Matrix ID, Email or Phone Number" field, with and without the region pop-up; through the production window an email address sends `m.id.thirdparty`, a national number `m.id.phone` with the Mac's region as `country` and, after the pop-up is set to France, with `country` "FR", "+44 7700 900123" on a Mac set to the United States `m.id.phone` with `country` "US" and the number as typed, and a Matrix ID `m.id.user`; the pop-up appears only while the text reads as a number; "12345" sends `m.id.phone`, and when refused shows the wrong-password sentence with "If 12345 is your user name, enter @12345:example.org instead.", while "@12345:example.org" sends `m.id.user`; a Matrix ID typed on step 1 gives no account field); `registrationNamesUnmetPasswordRequirements` (renders of the help line and each unmet part; a weak password sends no `/register`; a proxy-scripted `M_WEAK_PASSWORD` shows the server sentence; the guest upgrade's field behaves the same); `termsStageHasACheckboxPerPolicyAndContinueWaitsForAll` (proxy-scripted 401 with two policies: Continue disabled with one box ticked and enabled with both, one `m.login.terms` submission, the link opens the preferred-language URL, and for a user preferring `en-GB` a policy offering `en_US` and `fr` opens `en_US`; an empty `policies` map submits `m.login.terms` once with no page; a flow without the stage shows no terms page); `invalidTermsStopsRegistrationWithItsSentence` (a missing `policies` key, a policy without `version`, a policy with no translation, a policy whose only translation has a `javascript:` URL, a policy with one valid `en` translation and one `fr` translation with a `javascript:` URL, a policy with one valid translation and one without `name`, and a second policy that is invalid beside a valid first: each shows the sentence with Back only and sends no further `/register`, red if any row renders; a policy whose translation carries an extra unknown key still shows its page); `msisdnStagePagesRender` (number page, code page, the page without `submit_url`, wrong code, number in use, number not accepted, offline) and `phoneStageRegistersWithTheTextedCode` (proxy-scripted `[m.login.msisdn]` flow: `requestToken` carries the region's country, the code goes to `submit_url`, the stage is submitted with `threepid_creds`; a flow list without the stage never shows the pages); `uiaBrowserStepOpensThePageAndFinishesOnDone` (production composition: the opener records the `m.oauth` URL on cross-signing reset and the fallback URL for an SSO stage on device sign-out, Done sends `auth` with the session only, a stage still listed returns the first state with "example.org hasn't confirmed yet."; renders of both states and of the first state's sentence for `m.oauth`, SSO re-authentication, `m.login.recaptcha` and an unknown type, each as a sign-in window page, with Back in the bottom bar and no Cancel, and as the UIA sheet, with Cancel); `forgotPasswordFollowsTheResetProbe` (the fault proxy answers W5.3's probe, `POST /account/password` with `{}` and no `Authorization` header, which the check asserts: flows `[[m.login.email.identity]]` draw Forgot Password? and a page labelled "Email Address" whose number shows "Enter an email address." and sends nothing; `[[m.login.msisdn]]` draws a "Phone Number" page with the region pop-up; both stages draw "Email or Phone Number"; flows holding only `m.login.password`, a 403, and a 400 each draw no link, and the proxy records no `requestToken` and no further `/account/password`; a 503 then 401 draws the link disabled with "Checking with example.org…", then enabled; red when the link shows without a 401 naming a 3PID stage), `forgotPasswordResetsThroughTheSignInWindow` (proxy-scripted token validation, then the new password signs in on tuwunel and "Sign out of other devices" sends `logout_devices: true`), `forgotPasswordByPhoneAsksForTheCode` (the region pop-up set to Germany sends `country` "DE" to `/account/password/msisdn/requestToken`) and `forgotPasswordIsAbsentWithoutAPasswordPage` (OAuth and `oauth_aware_preferred` servers send no reset probe); `everySignInStateRenders` gains `.wellKnownUnavailable`, `.identityServerInvalid`, `.identityServerUnreachable`, the user limit with and without `can_upgrade` and its registration sentence, invalid terms, both probe lines, and every reset page and state (the reset page for each medium set, "Check Your Email" with the address in full and no promise that an account exists, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_NOT_SUPPORTED`, the fallback "doesn't offer password reset" page); `userLimitAtSignInOffersLearnMore` (proxy-scripted `M_USER_LIMIT_EXCEEDED` on `/login`: Learn More… opens `info_uri`, the upgrade sentence only with `can_upgrade: true`, no link for a URI that is not `https` or `http`); `signInCodeSheetFollowsTheCapabilityAndSignsInAnotherDeviceOnce` (production window against tuwunel: with `m.get_login_token` enabled, Get Sign-In Code… asks for the password, the code renders, a second window's Use a Sign-In Code… signs in as the same user and the same code is refused the second time; under `spec-minimum`, which strips the capability and `get_login_token`, there is no button and no link; with the capability rewritten to `enabled: false`, and for a guest, no button; renders of both pages, the sheet, its expired state and its rate-limited state; a proxy-scripted `M_LIMIT_EXCEEDED` with `retry_after_ms: 30000` on Get New Code shows "Try again in 30 seconds." with Get New Code disabled, "Try again in 10 seconds." at 20 s, and no sentence with Get New Code enabled once the injected clock passes 30 s; `retry_after_ms: 300000` shows "Try again in 5 minutes." and an answer without it "Try again in a minute."; the accessibility recorder sees exactly two announcements over a code's life, at 30 s left and at expiry); `keyStorageLineAndRepairFollowTheVerdict` (renders of every EI 1.26 verdict's line and button; through the production window over the IdentityOperations scenario where another client created secret storage without `m.cross_signing.*`, the pane shows "Your recovery key doesn't hold all your keys yet.", Finish Setting Up… with the recovery key writes the secrets and the line becomes "Recovery is set up." (exact strings, periods included); the button's hint is the line and Reset Key Backup… has the link role; red when the pane shows set up while the verdict is not `consistent`; Reset Key Backup… appears for `backupKeyMismatchesBackupVersion` and `backupUntrusted` only and opens the destructive consent with the server's key count, red when it appears for another verdict or in the Key Backup row; a guest shows no line); `keyBackupCheckboxFollowsThePreference` (`enabled` renders checked; a remotely written `disabled` renders unchecked with "Key backup was turned off on another device."; unset renders checked while Fabric backs up to a trusted version, and unchecked with "Message keys aren't backed up." with no version and with an untrusted one, red when an unset preference shows checked while nothing is backed up; a guest shows no row) and `uncheckingKeyBackupAsksThenDisables` (Cancel dispatches nothing, Turn Off dispatches exactly `.disableBackup`, checking dispatches `.enableBackup`); `requestWithoutSupportedMethodOffersOnlyIgnore` (the [C20] card for another person's request and for an own device's request with methods `["m.unknown.v1"]` shows its sentence, with the person's name and no gendered pronoun, and Ignore only; Ignore sends `cancelVerification` with `m.user`; with the injected clock, a request received at once goes after 2 minutes, a to-device request whose `timestamp` is 9 minutes old goes after 1 minute, and the card also goes at once on a matching `m.key.verification.cancel` and on an `m.key.verification.ready` from another own device, each time with nothing sent; red if Verify… or Accept is offered, if anything is sent before Ignore, or if the card outlives its deadline; the notification is W14.14's check); `bothSasMethodsOfferAChoice` (a comparison with symbols and numbers shows the control and the numbers after switching, sending nothing; a comparison with one method shows no control); `everyVerificationEndExplainsWhy` (each terminal `VerificationResult` cause renders its sentence in both the person form ("Don't trust Alice's identity…") and the own-device form ("Don't trust “Work iPhone”…", and "your other device" for a device without a name), They Don't Match with the word of the selection, symbols or numbers; red when a person flow's sentence names a device or an own-device flow's names an identity; red when a locally detected mismatch reads as a user cancel; the sheet's own Cancel closes it with no failed step); kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets and rows, [S22], [S23] |
 | W14.12 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, Quick Look for single items, stacks and the gallery tabs | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3 | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `callsOnlyInTwoMemberConversations`; `quickLookOrderFollowsStackAndTab`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; renders of [S25] (still image in place of video) and [S26] |
 | W14.13 | Status and alerts: the three health tiers, footer lines, tier-3 cards, migration line, quit sheet, export logs, destructive consents, store-unavailable state | `Sources/FabricUI/Forms/Banners/`, `Sources/FabricUI/Forms/Support/`, `Sources/FabricPresentation/Settings/HealthBanner.swift`, `Sources/FabricAppRole/Window/MigrationProgress.swift`, `Sources/FabricAppRole/Window/ExportLogsSheet.swift` | W14.3 | sonnet | `everyBannerFactMapsToItsTier` (MAP §20 table); `atMostOneTierThreeCardPerAccount`; `footerShowsTwoLinesThenMore`; the W11.4 banner tests per `DeliveryProblem`, updated to tiers; kept unchanged: `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` (R1-IC-15); `alertButtonsFollowTheHIGOrder` for the quit sheet and consents; renders of [S20], [S30], [S31] store state |
-| W14.14 | Notifications and Dock: communication notifications behind the Q2 check, actions per the HIG, Dock badge and menu | `Sources/FabricPlatform/Notifications/`, `Sources/FabricAppRole/Dock/` (new), `Sources/FabricAppRole/AppDelegate.swift` | W14.1 | opus | `communicationNotificationsWorkInTheSignedBundle` (opt-in `platform` suite; its result is recorded as a fact and picks the branch); `communicationIntentCarriesSenderAvatarAndConversation` (recording presenter); `notificationActionsFollowTheHIGTable`; `dockMenuListsMentionsThenNewMessage`; the PN suites that use the presenter pass unchanged |
+| W14.14 | Notifications and Dock: communication notifications behind the Q2 check, actions per the HIG (with the `verificationRequestUnsupported` category, Ignore only, for a verification request offering no method Fabric supports, 3.27, PN 1.7.10, CR-W14-23), Dock badge and menu | `Sources/FabricPlatform/Notifications/`, `Sources/FabricAppRole/Dock/` (new), `Sources/FabricAppRole/AppDelegate.swift` | W14.1 | opus | `communicationNotificationsWorkInTheSignedBundle` (opt-in `platform` suite; its result is recorded as a fact and picks the branch); `communicationIntentCarriesSenderAvatarAndConversation` (recording presenter); `notificationActionsFollowTheHIGTable` (with the new category's row); `requestWithoutSupportedMethodNotifiesWithIgnoreOnly` (recording presenter: the alert of a request whose `methods` are `["m.unknown.v1"]` posts `verificationRequestUnsupported` with Ignore only and the sentence of [S14], or "Verification request" when previews are hidden; Ignore submits `cancelVerification` with `m.user`, and nothing is cancelled before it; the alert is withdrawn with nothing sent when [S14]'s card goes, 2 minutes after receipt with the injected clock and at once on another own device's `m.key.verification.ready`; a request offering `m.sas.v1` still posts `verificationRequest` with Verify and Ignore; red if Verify is offered for the first); `dockMenuListsMentionsThenNewMessage`; the PN suites that use the presenter pass unchanged |
 | W14.15 | Integration and final review: the full render matrix, the critic loop, cross-surface fixes, the accessibility and contrast sweep, menu reachability, owner checkpoint 2 | while it runs, any file under `Sources/FabricUI/`, `Sources/FabricAppRole/` and `docs/design/` that a finding names (it is alone in its wave), including the checkpoint 2 entry of `docs/design/approvals.md` | W14.1 to W14.14 | opus | every surface of the matrix passes the rubric with no blocker and no major; every audit of 5.5 clean on the whole matrix; `everyMenuItemIsReachableAndEnabled`; `accessibilityAuditPassesOnEverySurface`; the optional XCUI `swiftUIFormsPassAccessibilityAudit` (ES-S7) run once and its result recorded; ES-B1 to ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 and ES-B20 run once in the bench suite as a smoke check (the gate is W13.2); checkpoint 2 approval recorded in `docs/design/approvals.md` |
 
 W14.6 and W14.5 share the timeline: W14.5 owns the row and layout code and
@@ -7041,6 +7605,11 @@ poll rows), since any event can be a rich reply (CR-W14-20); W14.6 fills those
 slots from `Timeline/Interactions/` without editing W14.5's files. W14.6 also
 uses W14.7's composer controller for the overlay and the edit field, so it
 starts when both are done.
+
+W14.9 and W14.11 share the Settings panes the same way (CR-W14-23): W14.9
+owns the panes and builds the slots of 3.24, and W14.11 fills them from
+`Forms/Security/` without editing W14.9's files. W14.11's checks drive those
+rows through the production window, so it starts when W14.9 is done.
 
 ## 5. Verification
 
