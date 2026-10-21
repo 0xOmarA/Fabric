@@ -687,6 +687,14 @@ Fabric does not use them (section 8.4).
   popover on click lists who reacted with what.
 - Fabric never uses Apple's tapback artwork. It draws the emoji from Apple
   Color Emoji through the text system.
+- Taking a reaction back (CR-W14-20, DESIGN C9): as in Messages, choosing
+  your current reaction again removes it: Fabric redacts a confirmed
+  annotation and cancels one still sending, and never sends a key the user
+  already gave (`event_annotations.md`). Offered where the account may redact
+  its own events (the `m.room.redaction` event level; a guest from v1.18);
+  otherwise the reaction shows selected but is not a control. The palette
+  appears only where the account may send `m.reaction`. Recents skip
+  `m.recent_emoji` values that are not one emoji (`recent_emoji.md`).
 
 ### 8.5 Actions on a message
 
@@ -696,6 +704,14 @@ Fabric does not use them (section 8.4).
   (own: "Delete for Everyone…", the Matrix redaction), separator, Copy Link,
   Forward…, Pin, separator, Report…, View Source (developer setting).
 - Two-finger swipe right on a bubble starts a reply (guide).
+- Gating (CR-W14-20, DESIGN 3.8.5, owner decision 15): Undo Send at the
+  `m.room.redaction` event level; Remove… (moderators, other people's
+  messages, an alert with an optional reason sent as `reason`) also at the
+  `redact` level; Pin or Unpin at the `m.room.pinned_events` state level;
+  Report… in joined rooms, full accounts only, sent as `reportEvent`; Copy
+  Link as a `matrix.to` permalink with up to three `via` servers chosen by
+  the appendix's routing rule. Each is absent where the room's power levels or
+  the account's access rule it out, and VoiceOver's actions match the menu.
 - The hover bar from ES stays, but reduced to a small glass capsule with React
   and Reply only, revealed on hover at the bubble's trailing side (the leading
   side for own messages). Everything else is in the context menu, the keyboard
@@ -753,6 +769,11 @@ Main transcript                                   Thread overlay (⇧⌘R / clic
   message shows as a reduced, faded copy above the reply bubble, joined by a
   thin curved line, exactly where Messages draws it. Clicking the copy scrolls
   to the original and highlights it.
+- **Replies of every kind** (CR-W14-20, DESIGN C10): since v1.3 any event can
+  be a reply or be quoted, so photos, video, audio, files, stickers,
+  locations and polls carry the connector and quote too; the quote follows
+  the original's decryption and removal states; VoiceOver reads "replying to
+  Alice" and offers Show Original. A reply never joins a photo stack.
 - **Thread → the Messages reply overlay.** A thread root carries "N Replies"
   under its bubble, with the first names of up to two participants and an
   unread dot when the thread has unread messages. Clicking it, or ⇧⌘R on the
@@ -1818,6 +1839,10 @@ what they do, and "Don't ask again" as a suppression checkbox.
 - Report: a sheet with "Report Message", a reason popup and optional text,
   Cancel and Report. Then "Thanks. Your report was sent to example.org's
   administrators."
+- Remove (CR-W14-20): "Remove this message for everyone?" / "Everyone in
+  this conversation will see that you removed it." / a "Reason (Optional)"
+  field / Cancel, Remove (destructive). A refused removal or unsend: "This
+  message couldn't be removed." with the reason and OK.
 - Export Logs: a save panel with an accessory sentence, not a separate sheet
   first.
 - Destructive consents (reset identity, remove account data): an alert that
