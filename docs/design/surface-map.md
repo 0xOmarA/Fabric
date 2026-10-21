@@ -1671,40 +1671,59 @@ in-app ring mirror (app frontmost only)
   12 min", "Missed call from Alice" with Call Back), as Messages shows
   FaceTime history (recall).
 
-**Additions (CR-W14-17, DESIGN 3.25).** The source is the spec's VoIP module,
-not the references: `voip_events.md` "Streams", `m.call.negotiate.yaml` and
-`sdp_stream_metadata.yaml`. FaceTime is the model for placement and wording.
+**Additions (CR-W14-17, DESIGN 3.25 is binding).** The source is the spec's
+VoIP module, not the references: `voip_events.md` "Streams",
+`m.call.negotiate.yaml` and `sdp_stream_metadata.yaml`. FaceTime is the model
+for placement and wording; hold and the voice to video upgrade follow the
+iPhone's Phone and FaceTime apps.
 
+- Placing a call, Share My Screen… included, is W14.3's (CR-W14-24). This
+  section draws the window that follows.
 - Screen sharing:
-  - Before the call: "Share My Screen…" in the toolbar Call menu and the
-    Conversation menu opens the system's `SCContentSharingPicker`. The
-    chosen content places a video call with the camera off. Cancelling
-    places nothing.
-  - During the call: the screen share circle is disabled until the call
-    connects, then shares or stops through `m.call.negotiate`.
+  - A call placed by sharing sends one `m.screenshare` stream holding the
+    microphone and the screen, with no camera. Its circle starts in the
+    sharing state; Stop Sharing and a new picker choice mute and restart the
+    same track without renegotiating, and the circle stays. Its camera circle
+    adds an `m.usermedia` stream when the peer can take one.
+  - In any other call, the circle adds and removes a second `m.screenshare`
+    stream through `m.call.negotiate`. A share in a voice call opens the
+    video window.
   - Sharing shows a filled circle in `systemPurple`, labelled "Stop
-    Sharing", and a "Sharing Screen" capsule over a self-view preview. The
-    system's recording indicator does the rest.
+    Sharing", and a "Sharing Screen" capsule over the self-view preview that
+    stays when the controls hide. The system's recording indicator does the
+    rest.
+  - The Open System Settings alert appears only when ScreenCaptureKit
+    reports that the user declined; other failures read "Couldn't share your
+    screen".
 - Hold: "Hold Call" and "Resume Call" lead the more menu.
-  - Held by this side: "On Hold" in the status, or over a still, blurred
-    last frame.
-  - Held by the peer: "Alice put the call on hold".
+  - Held by this side: "On Hold" in the status, or centred over a still,
+    blurred last frame.
+  - Held by the peer: "Alice put the call on hold" in the same places; the
+    name capsule keeps the name.
   - Microphone, camera and share are disabled with the reason "The call is on
     hold".
 - Voice to video: in a voice call the camera circle reads "Turn On Camera"
   and upgrades the call. The window animates to the video layout. A remote
-  upgrade switches it too. Turning the camera off stays an instant mute.
+  upgrade or downgrade switches it too. Turning the camera off stays an
+  instant mute.
 - What the peer sends:
-  - Camera off (`video_muted`): the peer's 96 pt avatar and name on black,
+  - Unlisted, unknown-purpose and streamless media is never drawn; without
+    `sdp_stream_metadata`, only the first stream is used.
+  - Camera off (`video_muted`): the peer's 96 pt avatar alone on black,
     never a black or frozen frame.
   - Screen share (`m.screenshare`): the screen fills the window aspect fit,
     the camera moves to a tile at the top trailing corner, and the capsule
     reads "Alice is sharing their screen".
-- Gating (owner decision 15): the call's facts, not the server's.
-  - Hold, Turn On Camera and mid-call sharing need the invite and the
-    selected answer at `version` "1".
-  - Mid-call sharing also needs the peer's `sdp_stream_metadata`.
-  - When a fact is missing, the control is not drawn.
+- Gating (owner decision 15): the call's and the room's facts, not the
+  server's.
+  - Hold, Turn On Camera and mid-call sharing need neither the invite nor the
+    selected answer at `version` 0, and both sides' power to send
+    `m.call.negotiate`.
+  - Mid-call sharing, and a camera in a call placed by sharing, also need
+    the peer's `sdp_stream_metadata`.
+  - While a fact is unknown (before an answer is selected) or false, the
+    control is not drawn. It is disabled only while connecting,
+    renegotiating or on hold.
   - Received media is always shown.
 
 ## 26. Media viewing and gallery

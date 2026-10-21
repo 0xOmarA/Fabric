@@ -2345,7 +2345,10 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   `sdp_stream_metadata` purpose `m.screenshare`, added through
   `m.call.negotiate` (not yet built: `CallUserAction` has no screen-share
   action, so W8.4 supports screen share only as the session's video source at
-  prepare).
+  prepare). CR-W14-17 supersedes this note once the audit repairs A105 and
+  A121 land: a call placed by sharing sends one `m.screenshare` stream holding
+  the microphone and the screen, and a connected call adds and removes a
+  second `m.screenshare` stream through `m.call.negotiate` (DESIGN 3.25).
 - Power: `ProcessInfo.beginActivity` with `.userInitiated`,
   `.idleSystemSleepDisabled` (and `.idleDisplaySleepDisabled` for video) from
   ICE connected until `ended` (V10, 1.6.4); safe API, no IOKit.
@@ -2361,7 +2364,7 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
 AppKit `CallWindowController` (floating panel): remote video in
 `RTCMTLNSVideoView`, local preview from the camera capturer's
 `AVCaptureSession` (`AVCaptureVideoPreviewLayer`), labelled controls (mute,
-camera, screen share, hang up, device menu; screen share is shown disabled with `UnavailableReason.chosenBeforeTheCall` and the device menu pins `CameraChoice` for the next call, CR-W11-5). The incoming-call alert is PN's
+camera, screen share, hang up, device menu; screen share is shown disabled with `UnavailableReason.chosenBeforeTheCall` and the device menu pins `CameraChoice` for the next call, CR-W11-5). CR-W14-17 replaces the always-disabled screen share control: W14.12 builds DESIGN 3.25's states (sharing during a call, a call placed by sharing, hold, the voice to video upgrade, remote camera off and remote screen share), each gated by the call's facts there. The incoming-call alert is PN's
 system notification with Answer and Decline; Decline sends `m.call.reject`
 through a command from whichever process received the action; Answer
 activates the app with `Destination.call(account, room, call, .answer)`; Call
