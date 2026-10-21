@@ -212,7 +212,10 @@ conversation's icon and name, then the call buttons) (recall for positions).
 - Toolbar items, leading over the sidebar: the Filter menu (section 5) and the
   Compose button (`square.and.pencil`). Over the transcript: the conversation
   title capsule (section 7), centred or leading per the visual specification,
-  then Start Call (`video`, with a menu for voice), then Details (`info.circle`).
+  then the Call menu (`video`, DESIGN [D26]: Video Call, Voice Call, a
+  separator and Share My Screen…, CR-W14-24; shown only where section 29's
+  call facts hold, and a green Join while the account's call in this
+  conversation rings, connects or is live), then Details (`info.circle`).
   There is no Search button, because search is in the sidebar, and no Threads
   button, because threads are reached from bubbles and from Details.
 - The transcript scrolls under the toolbar and under the composer. The
@@ -1228,13 +1231,19 @@ sender (recall).
   opens the same way and then shows a sheet over the preview that follows
   the bar's decision: 'Join "Climbing Club"?' (Cancel, Join), or 'Ask to
   join "Climbing Club"?' with an optional message where the bar would ask to
-  join (`knock` from room version 7, `knock_restricted` from 10 when the
-  account is in none of the allowed rooms). No sheet appears for a joined
+  join (`knock` in a room version with knocking, `knock_restricted` in one
+  with it when the account is in none of the allowed rooms, in both cases
+  only on a server that advertises v1.1 or later, where `POST /knock`
+  begins). Room versions are opaque strings: only the versions v1.19
+  defines with a feature have it (DESIGN 3.15's version-features rule), and
+  an unrecognised version such as `org.example.foo` needs an invitation. No
+  sheet appears for a joined
   room (it opens), a pending request, a ban, a refused request, a
   `restricted` room whose allowed rooms the account is not in, or a room
   that needs an invitation; the bar's caption or state says why. A guest
   gets ES 1.4.7's lines and sheets. Nothing is sent until the sheet's
-  default button is pressed. On event and person links the action is
+  default button is pressed, and a sheet appears only while its room is
+  still the shown destination. On event and person links the action is
   ignored.
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
@@ -1812,17 +1821,20 @@ Conflicts with ES, for the implementation plan:
   and leaves visibility automatic.
 
 Wave 14 additions (CR-W14-24; DESIGN 3.29 is binding). Every item is hidden
-where its fact fails and disabled only with no joined conversation shown,
-offline or pending work:
+where its fact fails, and over a held left conversation, and disabled only
+with no joined conversation shown (none, a preview or an invite), offline or
+pending work. The tag items (Pin, Move to Low Priority and section 4's
+Tags ›) share that rule. For a guest, ⌥⌘M shows ES 1.4.7's sheet "Guest
+accounts can't change alerts." instead of doing nothing:
 
 | Menu | Item | Shown when | Disabled only while |
 |------|------|------------|---------------------|
-| Conversation | Pin / Unpin | the account may tag rooms (not a guest, ES 1.4.7) | no joined conversation is shown |
-| Conversation | Hide Alerts / Show Alerts ⌥⌘M | the account may set per-room notification levels (not a guest) | no joined conversation is shown; the room's notification state is still loading |
-| Conversation | Move to Low Priority / Remove from Low Priority, after Pin, no key | the account may tag rooms (not a guest) | no joined conversation is shown |
-| Conversation | Start Video Call, Start Voice Call | exactly two joined members, power to send `m.call.invite`, the account may place calls | no joined conversation is shown, offline, a call of the account ringing, connecting or live |
-| Conversation | Share My Screen…, after Start Voice Call, no key: the system screen picker, then a video call whose one video stream is the chosen screen (`m.screenshare`) | exactly when Start Video Call is shown | as Start Video Call |
-| Toolbar Call menu [D26] | Video Call, Voice Call, separator, Share My Screen… (CR-W14-17) | as the Conversation menu's call items | as the Conversation menu's call items |
+| Conversation | Pin / Unpin | the account may tag rooms (`AccountCapabilities` `tagRoom`; not a guest, ES 1.4.7) | no joined conversation is shown |
+| Conversation | Hide Alerts / Show Alerts ⌥⌘M | the account may set per-room notification levels (`AccountCapabilities` `setRoomNotificationLevel`; not a guest) | no joined conversation is shown; the room's notification state is still loading |
+| Conversation | Move to Low Priority / Remove from Low Priority, after Pin, no key | the account may tag rooms (`tagRoom`) | no joined conversation is shown |
+| Conversation | Start Video Call, Start Voice Call | exactly two joined members, power to send `m.call.invite` under the room version's power rules (a version 12 creator outranks every level), the account may place calls (`placeCall`) | no joined conversation is shown, offline, a call of the account ringing, connecting or live |
+| Conversation | Share My Screen…, after Start Voice Call, no key: the system screen picker, then a call whose one stream (`m.screenshare`) carries the chosen screen and the microphone | exactly when Start Video Call is shown | as Start Video Call |
+| Toolbar Call menu [D26] | Video Call, Voice Call, separator, Share My Screen… (CR-W14-24) | as the Conversation menu's call items | as the Conversation menu's call items. While the account's call in this conversation rings, connects or is live, [D26] is the enabled green Join (answering a ring, or bringing the call window forward); while a call elsewhere is under way, it is disabled |
 
 ## 30. Alerts, sheets and confirmations
 
