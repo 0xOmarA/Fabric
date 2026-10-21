@@ -2349,6 +2349,10 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   A121 land: a call placed by sharing sends one `m.screenshare` stream holding
   the microphone and the screen, and a connected call adds and removes a
   second `m.screenshare` stream through `m.call.negotiate` (DESIGN 3.25).
+  The screen path then neither preflights nor requests screen-recording
+  access: `SCContentSharingPicker` is the consent, and a refusal arrives as
+  ScreenCaptureKit's user-declined error. The camera and microphone paths
+  above are unchanged.
 - Power: `ProcessInfo.beginActivity` with `.userInitiated`,
   `.idleSystemSleepDisabled` (and `.idleDisplaySleepDisabled` for video) from
   ICE connected until `ended` (V10, 1.6.4); safe API, no IOKit.

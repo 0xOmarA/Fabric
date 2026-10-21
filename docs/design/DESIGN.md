@@ -2745,8 +2745,10 @@ No capture; FaceTime (LANG §12.2) [R].
   circle `phone.down.fill`) and Accept (green circle `video.fill` or
   `phone.fill`).
 - Calls exist only in conversations with exactly two members
-  (`voip_events.md`); elsewhere no call control is drawn.
-- Ended: the window keeps the end reason and Call Back until closed.
+  (`voip_events.md`); elsewhere no call control is drawn. The full rule for
+  placing a call is the first row of the fact table below.
+- Ended: the window keeps the end reason and Call Back until closed. Call
+  Back follows the same placing fact as Start Video Call.
 - Transcript call events: [C11].
 
 The rest of this section is CR-W14-17. It covers the call window's screen
@@ -2758,12 +2760,9 @@ so FaceTime's call window is the model (owner decision 1). FaceTime on the Mac
 has no hold and cannot turn an audio call into a video call, so those two
 follow the iPhone's Phone and FaceTime apps.
 
-Placing a call is W14.3's. Start Video Call, Start Voice Call, the toolbar's
-Call item [D26] and the Conversation menu's Share My Screen… are drawn and
-gated there (3.3, 3.29, CR-W14-24): exactly two joined members, the user's
-power to send `m.call.invite`, and `AccountCapabilities` `placeCall`. This
-section draws the window those items open, including the window of a call
-placed by sharing.
+The Conversation menu's Share My Screen… and its place in the toolbar's Call
+menu [D26], after a separator, are W14.3's items (3.29, CR-W14-24). This
+section draws the window it opens, the window of a call placed by sharing.
 
 What gates the additions (owner decision 15). Call events travel as ordinary
 room events, so the server's advertised versions and `/capabilities` gate
@@ -2773,7 +2772,8 @@ belong to the call and the room:
 
 | Fact | Source | Gates |
 |------|--------|-------|
-| The call can renegotiate: neither the invite nor the selected answer has `version` 0. Any other value (`"1"`, the number `1`, `"2"`, `"1.1"`) counts as `"1"` | `voip_events.md` lines 15-17; `m.call.negotiate.yaml` ("both the invite event and the accepted answer event") | Hold Call and Resume Call; Turn On Camera; the screen share circle of a call placed without sharing |
+| A call can be placed here: the conversation has exactly two joined members, counted from the room's member state; the user's power level reaches the level `m.room.power_levels` sets for `m.call.invite` (its `events` entry, else `events_default`); and `AccountCapabilities` offers `placeCall` (guests included, ES 1.4.7). Read again when the members or `m.room.power_levels` change | `voip_events.md` (two parties), ES 1.6.1; `m.room.power_levels`; ES 1.4.7 | every way to place a call: Start Video Call, Start Voice Call and Share My Screen… in the Conversation menu, the toolbar's Call menu [D26] (W14.3 draws and checks them, 3.3, 3.29), and Call Back in an ended call window (this section). When the fact is false the item, the [D26] toolbar item and Call Back are not drawn; they are disabled only while offline or while a call rings, connects or is live |
+| The call can renegotiate: neither the invite nor the selected answer has `version` 0. Only the number `0` is version 0; any other value (`"1"`, the number `1`, the string `"0"`, `"2"`, `"1.1"`) counts as `"1"`, so the version is never parsed as an integer | `voip_events.md` lines 15-17; `m.call.negotiate.yaml` ("both the invite event and the accepted answer event") | Hold Call and Resume Call; Turn On Camera; the screen share circle of a call placed without sharing |
 | The peer describes its streams: the peer's invite (Fabric answering) or its selected answer (Fabric calling) carries `sdp_stream_metadata` | `voip_events.md` "Streams" (otherwise a client "shouldn't send more than one stream") | the screen share circle of a call placed without sharing; Turn On Camera in a call placed by sharing |
 | Both sides may negotiate: the user's power level and the peer's each reach the level `m.room.power_levels` sets for `m.call.negotiate` (its `events` entry, else `events_default`). Every offer needs the other side's answering `m.call.negotiate`, so both levels count | `m.room.power_levels`; `m.call.negotiate.yaml` ("the client must respond with another `m.call.negotiate` event") | Hold Call and Resume Call; Turn On Camera; the screen share circle of a call placed without sharing |
 
@@ -2793,7 +2793,9 @@ The rules:
 - While a fact is unknown (Fabric calling, before an answer is selected), the
   controls it gates are not drawn. The outgoing window shows "Calling…" with
   only the microphone, the camera's mute in a video call, more (the device
-  menu alone) and End.
+  menu alone) and End; a call placed by sharing also shows its screen share
+  circle in the sharing state, enabled, so a live share can be stopped while
+  it rings (below).
 - When a fact is known to be false, the controls it gates are not drawn and
   their menu items are absent. They are never drawn disabled first. An
   incoming call from a version 0 invite, or from one without
@@ -2806,11 +2808,29 @@ The rules:
   - a renegotiation is in flight (an ICE restart, a hold, a resume, an
     upgrade, or a share starting or stopping): the action's own text below;
   - the call is on hold: "The call is on hold".
+- The control row keeps its order (microphone, camera, screen share, more,
+  End) as circles come and go: when an answer is selected, and when a power
+  or metadata change adds or removes a control. In the video window End stays
+  at the bottom trailing corner and the row grows and shrinks at its leading
+  end; in the audio window the row stays centred. A circle that appears or
+  leaves fades and scales from 0.8 while its neighbours slide, with
+  `standard` motion; under Reduce Motion it is a `quick` fade and the
+  neighbours move without animation.
 - The microphone mute, the camera mute of a video call, and stopping a share
-  in a call placed by sharing have no gate. Each stops the track on this Mac
+  (in either kind of call) have no gate. Each stops the track on this Mac
   at once, and `m.call.sdp_stream_metadata_changed` only tells the peer. When
   the room's power levels refuse that event, the mute still holds and no
   failure is shown; the peer may then see black video.
+- Failure texts ("Couldn't share your screen", "Couldn't put the call on
+  hold", "Couldn't resume the call", "Couldn't turn on the camera") show for
+  3 s even when the menu that started the action has closed and the
+  controls have hidden, because a negotiation can fail seconds later:
+  - In the audio window the text takes the status line.
+  - In the video window it takes the name capsule, and the capsule shows
+    for those 3 s even while the controls are hidden; the control row stays
+    hidden. The text crossfades in and back to the name with `quick`. A
+    second failure within the 3 s replaces the text and restarts the 3 s.
+  - Each failure text is announced once, as the state changes below are.
 - What the peer sends is always drawn, whatever its version (owner decision
   15). Remote hold, remote video, remote camera off and remote screen share
   have no gate.
@@ -2831,12 +2851,31 @@ call). The two kinds of call lay out their streams differently.
     the share through its `video_muted`. A peer without metadata hears the
     microphone and sees the screen; a peer with metadata draws a shared
     screen.
+  - A recorded deviation from the purpose definitions. `sdp_stream_metadata.yaml`
+    defines `m.usermedia` as "Stream that contains the webcam and/or
+    microphone tracks" and `m.screenshare` as "Stream with the screen-sharing
+    tracks", so the microphone belongs in an `m.usermedia` stream. Fabric
+    puts it in the `m.screenshare` stream anyway. Two streams would break the
+    "Streams" rule for a peer without metadata ("the client should only use
+    the first incoming stream and shouldn't send more than one stream"),
+    and Fabric cannot know before the answer whether the peer sends
+    metadata. That
+    peer would get either the voice or the screen, never both. Labelling the
+    one stream `m.usermedia` would make a peer with metadata draw the screen
+    as a camera, aspect fill and cropped. The cost: a peer with metadata may
+    read that stream's `audio_muted` as the share's own audio rather than
+    the caller's microphone, and a peer that plays audio only from
+    `m.usermedia` streams would not hear the caller. Fabric's receive rule
+    below plays the audio of both purposes, so a Fabric peer hears it. Once
+    the call can renegotiate and the peer describes its streams, the camera
+    goes into a separate `m.usermedia` stream; the microphone does not move,
+    because moving it would cut the voice during the renegotiation.
   - The window opens as the video window in the sharing state (below). Until
     the peer sends video, the remote area shows the camera-off state.
   - The screen share circle is drawn from the moment the window opens, in the
     sharing state. It is enabled at every stage except hold, because stopping
-    and restarting change no SDP. Stop Sharing stops the screen track at once
-    and sets `video_muted` true through `m.call.sdp_stream_metadata_changed`,
+    and restarting change no SDP. Stop Sharing stops the screen track and
+    capture at once and sets `video_muted` true through `m.call.sdp_stream_metadata_changed`,
     as turning a camera off does. The stream stays, because it carries the
     microphone. The circle then reads "Share My Screen" in its off state, like
     the camera circle when the camera is off. Pressing it opens the picker:
@@ -2844,22 +2883,35 @@ call). The two kinds of call lay out their streams differently.
     renegotiation) and `video_muted` returns to false. Cancelling changes
     nothing.
   - The camera circle reads "Turn On Camera" (clear glass,
-    `video.slash.fill`) when all three facts hold, and is not drawn
+    `video.slash.fill`) when the three call facts of the table hold (it can
+    renegotiate, the peer describes its streams, both sides may negotiate),
+    and is not drawn
     otherwise or before an answer is selected. Pressing it adds a second
     stream, purpose `m.usermedia`, holding the camera's video track, through
     `m.call.negotiate`. The microphone stays in the first stream. From then
     on the camera circle mutes and unmutes as in any video call.
 - A call placed without sharing (Start Video Call, Start Voice Call, or an
   answered call):
-  - The screen share circle is drawn when all three facts hold, labelled
+  - The screen share circle is drawn when the same three call facts hold,
+    labelled
     "Share My Screen". Pressing it opens the same picker. The chosen content
     is added as a second stream, purpose `m.screenshare`, holding the
     screen's video track only, through `m.call.negotiate`; meanwhile the
-    circle is disabled with "Starting to share…". The microphone and camera
-    keep their state in the `m.usermedia` stream. Cancelling changes
+    circle is disabled with "Starting screen sharing…". The microphone and
+    camera keep their state in the `m.usermedia` stream. Cancelling changes
     nothing.
-  - Stop Sharing removes that stream through `m.call.negotiate`; meanwhile
-    the circle is disabled with "Stopping sharing…".
+  - Stop Sharing, whether from the circle, the system's menu bar item or a
+    shared window that closes, first stops the share on this Mac at once:
+    the screen track stops sending, capture ends, and `video_muted` turns
+    true through `m.call.sdp_stream_metadata_changed`, as in a call placed
+    by sharing. No frame of the screen leaves the Mac after that moment. Only
+    then is the stream removed through `m.call.negotiate`. Meanwhile the
+    circle shows its off state, disabled with "Stopping screen sharing…".
+  - A removal that fails leaves the share stopped: the stream stays in the
+    call, muted, and no error is shown, because nothing the user asked for
+    failed. The circle reads "Share My Screen" again; choosing content then
+    feeds that muted stream and sets `video_muted` false, without a
+    renegotiation, as in a call placed by sharing.
   - In a voice call the share brings video into the call, so the window
     becomes the video window (the layout rule under the camera upgrade). The
     self view shows the share, and the remote area shows the camera-off state
@@ -2873,8 +2925,14 @@ call). The two kinds of call lay out their streams differently.
     clear-glass "Sharing Screen" capsule at its top in 13 pt. The capsule
     belongs to the self view, not to the controls' glass group, so it stays
     when the controls hide after 3 s (`controlsHide`), as FaceTime keeps its
-    sharing indicator. A camera that is on keeps sending and is not
-    previewed while the share is shown.
+    sharing indicator.
+  - A camera that is on keeps sending, and keeps its own preview: a second
+    `callSelfView` tile with `selfViewRadius` sits `space8` above the share
+    preview, as FaceTime keeps the user's tile during a share. Its
+    accessibility label is "Your camera". It leaves with `standard` motion
+    (a `quick` fade under Reduce Motion) when the camera turns off or the
+    share ends, and the share preview, or the camera preview after a share,
+    stays at the bottom leading corner.
   - Sharing always shows the video window, so the audio window never shows a
     share.
   - The macOS screen-recording indicator and its menu bar item are left to
@@ -2884,21 +2942,33 @@ call). The two kinds of call lay out their streams differently.
 - Picker and capture failures:
   - Fabric shows `SCContentSharingPicker` without asking for the Screen &
     System Audio Recording permission first: choosing content in the system's
-    picker is the consent to capture it.
+    picker is the consent to capture it. So `CaptureAccessPolicy`'s screen
+    path (the A105 repair) neither preflights nor requests screen-recording
+    access (`CGPreflightScreenCaptureAccess`, `CGRequestScreenCaptureAccess`)
+    before the picker or before capture; it learns of a refusal only from
+    ScreenCaptureKit's error. The camera and microphone paths are unchanged.
   - Capture refused: only when ScreenCaptureKit refuses to start the chosen
     capture with its user-declined error (`SCStreamError.Code.userDeclined`),
     which is the system's privacy setting refusing Fabric, Fabric shows the
-    standard alert as a sheet on the call window ([S30]). W14.3 shows the same
-    alert on the main window before a call placed by sharing, and places no
-    call (CR-W14-24).
+    standard alert as a sheet on the call window ([S30]).
     - Title: "Fabric can't share your screen".
     - Informative text: "Allow Fabric in System Settings › Privacy & Security ›
       Screen & System Audio Recording."
     - Buttons: Cancel, then Open System Settings as the default button.
   - Every other failure (the picker cannot be shown, the stream fails to
-    start, or the negotiation fails) shows no alert and leaves the call as it
-    was. The status line, or the name capsule in the video window, reads
-    "Couldn't share your screen" for 3 s.
+    start, or the negotiation fails) during a call shows no alert and leaves
+    the call as it was, with the failure text "Couldn't share your screen"
+    (the failure-text rule above).
+  - Before a call placed by sharing, the same rules hold for W14.3's Share
+    My Screen… (CR-W14-24). Only the user-declined error shows the alert
+    above, as a sheet on the main window, and no call is placed. Any other
+    failure before the invite is sent (the picker cannot be shown, or
+    capture fails to start) places no call either and shows a standard
+    alert titled "Couldn't share your screen" with OK, since no call window
+    exists to carry the text. W14.12 builds both alerts and W14.3's
+    responder presents them; W14.12's checks
+    `refusedScreenCaptureShowsSystemSettingsAlert` and
+    `failedShareSaysCouldntShareYourScreen` cover both entry points.
 
 Hold (the iPhone Phone app's in-call hold):
 
@@ -2908,28 +2978,46 @@ Hold (the iPhone Phone app's in-call hold):
   no key equivalent; Full Keyboard Access reaches it through the more
   circle. While the item is disabled (before connect, or during another
   renegotiation), its reason is its accessibility help.
-- This side holds the call (its offer sets the media inactive or send only;
-  meanwhile the item is disabled with "Putting the call on hold…"):
-  - Audio window: the status line reads "On Hold" in place of the duration.
+- This side holds the call (its offer sets the existing media send only or
+  inactive, as WebRTC's hold recommendation says; meanwhile the item is
+  disabled with "Putting the call on hold…"):
+  - Audio window: the status line reads "On hold" in place of the duration,
+    in the sentence case of "Calling…" and "Connecting…".
   - Video window: the remote video becomes its last frame, held still and
     blurred (a Gaussian blur of the image, not a material) under `mediaDim`,
-    with a centred "On Hold" in 22 bold white. The self view dims to 50
+    with a centred "On hold" in 22 bold white. The self view dims to 50
     percent. The name capsule keeps the name.
+  - When the remote area shows the camera-off state (the peer's camera was
+    off, or no video is negotiated in the video window), there is no frame
+    to blur: the 96 pt avatar stays, unblurred, and the held label sits
+    `space12` below it.
   - The microphone, camera and screen share circles are disabled with the
     reason "The call is on hold". A share in progress sends no frames while
     held, and continues with the same content on Resume Call.
-- The other side holds the call (its offer sets the media inactive or send
-  only):
+- The other side holds the call. Held means the peer's offer turns the audio
+  m-lines already negotiated in the call (the microphone's, whichever stream
+  carries it) send only or inactive. Video m-lines do not count, and an
+  m-line new in that offer never counts: a peer that adds an `m.screenshare`
+  stream offers it send only, and that is a remote screen share, not a hold.
   - Audio window: the status line reads "Alice put the call on hold".
-  - Video window: the same still, blurred frame, with the centred label
-    reading "Alice put the call on hold" in place of "On Hold". The name
-    capsule keeps the name, so the fact is stated once.
+  - Video window: the same still, blurred frame, or the avatar of the
+    camera-off state, with the held label reading "Alice put the call on
+    hold" in place of "On hold". The name capsule keeps the name, so the
+    fact is stated once.
   - Only End and the more menu stay active, so this side can still hold or
     end the call.
-- A hold that fails leaves the call as it was and reads "Couldn't put the call
-  on hold" for 3 s. A resume that fails leaves the call on hold and reads
-  "Couldn't resume the call" for 3 s. The text takes the status line, or the
-  name capsule in the video window.
+- Both sides hold. Hold Call stays offered while the peer holds, so both can
+  hold at once. The peer's hold wins the label: while the peer holds, the
+  status line or the held label reads "Alice put the call on hold", whether
+  or not this side holds too. When the peer resumes and this side still
+  holds, it reads "On hold"; when this side resumes and the peer still
+  holds, it keeps "Alice put the call on hold" and the media circles stay
+  disabled. The more menu always follows this side alone: "Resume Call"
+  while this side holds, "Hold Call" otherwise.
+- A hold that fails leaves the call as it was, with the failure text
+  "Couldn't put the call on hold". A resume that fails leaves the call on
+  hold, with the failure text "Couldn't resume the call" (the failure-text
+  rule above).
 - Hold writes no timeline event, so the transcript's call tiles ([C11]) are
   unchanged. Window › Call Window is unchanged.
 
@@ -2944,7 +3032,7 @@ of an audio call turns it into a video call):
   1. Fabric asks for camera access if needed (`CaptureAccessPolicy`).
   2. A sending video track is added to the `m.usermedia` stream through
      `m.call.negotiate`. Meanwhile the circle is disabled with the help text
-     "Turning on camera…".
+     "Turning on the camera…".
   3. When the answer is applied, the window becomes the video window with
      `standard` motion: remote video or the camera-off state below fills it,
      and the self view sits at the bottom leading corner. Under Reduce
@@ -2954,8 +3042,8 @@ of an audio call turns it into a video call):
   Privacy & Security › Camera.", Cancel, and Open System Settings as the
   default button. Nothing is negotiated; the call stays voice and the circle
   stays "Turn On Camera".
-- An upgrade that fails keeps the audio window. The status line reads
-  "Couldn't turn on video" for 3 s.
+- An upgrade that fails keeps the audio window, with the failure text
+  "Couldn't turn on the camera" (the failure-text rule above).
 - In a video call, turning the camera off is the mute it is today. It is
   instant and is announced to the peer by `video_muted` in
   `m.call.sdp_stream_metadata_changed`. Fabric never sends a downgrade
@@ -2984,8 +3072,17 @@ not from the references (1.4, 1.5).
     the peer's camera.
   - A track that belongs to no stream is ignored.
   - Each stream is drawn only in its own view, never into the other's.
+- Which audio is played: the audio tracks of every listed `m.usermedia` and
+  `m.screenshare` stream (without metadata, the first stream's). A stream's
+  audio keeps playing when its `video_muted` turns true, so a peer that
+  stops a share started before the call is still heard. As "Streams"
+  recommends, `audio_muted` never silences a track on this Mac. Fabric draws
+  no remote microphone mute, so an `m.screenshare` stream's `audio_muted`
+  (which a call placed by sharing, Fabric's or another client's, may use for
+  the caller's microphone) changes nothing on screen. A104's rule that extra
+  streams are not rendered covers drawing only; it never drops this audio.
 - Remote camera off: the peer's `m.usermedia` stream has `video_muted` true,
-  or carries no video. The remote video view is hidden, not left black or
+  or carries no video, or the peer sends no `m.usermedia` stream. The remote video view is hidden, not left black or
   frozen. In its place:
   - black fills the video area, and the peer's 96 pt avatar [C1] sits
     centred alone, as FaceTime shows a participant whose camera is off. The
@@ -3009,9 +3106,11 @@ not from the references (1.4, 1.5).
 - Accessibility: Fabric announces these changes once each, within ES 1.8.9's
   cap:
   - "Call on hold" and "Call resumed";
-  - "Alice put the call on hold";
+  - "Alice put the call on hold" and "Alice resumed the call";
   - "Alice is sharing their screen" and "Alice stopped sharing";
-  - "Alice's camera is off".
+  - "Alice's camera is off";
+  - each failure text: "Couldn't share your screen", "Couldn't put the call
+    on hold", "Couldn't resume the call", "Couldn't turn on the camera".
 
   The remote view's label carries the current state ("Alice's screen",
   "Alice's camera is off").
@@ -3025,9 +3124,22 @@ an injected `SCContentSharingPicker` result, injected picker, capture and
 negotiation failures, injected stop and content-change events from the
 system's sharing menu bar item, and a recording accessibility announcer. No
 test opens a real picker or triggers a permission prompt (ES 1.6.6 E5).
-Placing a call by sharing and the menu items' gates are W14.3's checks
-(`shareMyScreenIsOfferedOnlyWhereACallCanBePlaced`,
-`shareMyScreenPlacesACallWhoseVideoIsTheChosenScreen`, CR-W14-24).
+W14.3 checks the placing fact on its menu items and [D26]
+(`callItemsAreOfferedOnlyWhereACallCanBePlaced`) and the invite of a call
+placed by sharing (`shareMyScreenPlacesACallWhoseVideoIsTheChosenScreen`,
+CR-W14-24). W14.12's checks add the microphone in that invite, the window
+that follows, the alerts before the call, and the placing fact on Call Back.
+
+- Placing a call:
+  - `callsOnlyInTwoMemberConversations` (unchanged)
+  - `callBackFollowsThePowerToInvite` (production composition, an ended
+    call window in a two-member room: with `m.call.invite`'s level above
+    the user's, through its `events` entry and through `events_default`,
+    Call Back is absent, never disabled; an `m.room.power_levels` change
+    that lowers the level brings it back without reopening the window, and
+    one that raises it removes it again; a third member joining removes it;
+    for a guest account it is shown; the same under the `spec-minimum`
+    proxy profile)
 
 - Before the answer and before connect:
   - `controlsWaitForTheFactsBeforeTheAnswer` (Fabric calling: before an
@@ -3042,21 +3154,33 @@ Placing a call by sharing and the menu items' gates are W14.3's checks
   - `cancelledPickerDuringCallChangesNothing`
   - `sharingStateShowsCapsuleAndFilledControl` (the capsule stays after the
     controls hide)
-  - `stopSharingRemovesTheScreenStream`
+  - `stopSharingRemovesTheScreenStream` (the recording engine shows the
+    screen track stopped and capture ended, and `video_muted` true sent,
+    before the `m.call.negotiate` that removes the stream; the fake peer
+    delaying its answer sends no further screen frame meanwhile; a removal
+    the peer refuses or lets expire leaves the stream muted, shows no error
+    and puts the circle back to "Share My Screen", and a new picker choice
+    then unmutes that stream without `m.call.negotiate`)
   - `localShareInVoiceCallOpensTheVideoWindowWithPreview` (and stopping it
     returns to the audio window)
-  - `systemMenuBarItemStopsOrChangesTheShare`
+  - `systemMenuBarItemStopsOrChangesTheShare` (a stop from the menu bar
+    item and a closed shared window stop the track and capture at once,
+    before any `m.call.negotiate`, as the circle does)
   - `refusedScreenCaptureShowsSystemSettingsAlert` (the user-declined error
-    only; its title, text and buttons in the HIG order)
-  - `failedShareSaysCouldntShareYourScreen` (a picker that cannot be shown, a
-    stream that fails to start and a failed negotiation: no alert, the text
-    for 3 s, the call unchanged)
+    only, during a call and before a call placed by sharing; its title, text
+    and buttons in the HIG order; before the call no invite is sent; no
+    screen-recording access is preflighted or requested at any point)
+  - `failedShareSaysCouldntShareYourScreen` (during a call, a picker that
+    cannot be shown, a stream that fails to start and a failed negotiation:
+    no alert, the failure text for 3 s, shown with the controls hidden too,
+    the call unchanged; before a call placed by sharing, the "Couldn't share
+    your screen" alert and no invite)
 - A call placed by sharing:
   - `callPlacedBySharingSendsOneStreamWithTheMicrophone` (the invite's
     metadata lists one stream, purpose `m.screenshare`, holding the audio
     and screen tracks and no camera track; the microphone circle sets that
-    stream's `audio_muted`; the circle is in the sharing state and enabled
-    before the answer)
+    stream's `audio_muted`; the outgoing window shows the circle in the
+    sharing state, enabled, and Stop Sharing works before the answer)
   - `stopSharingInACallPlacedBySharingMutesTheScreenTrack` (with a version 0
     peer and with a version `"1"` peer: no `m.call.negotiate` is sent,
     `video_muted` turns true, the circle stays as "Share My Screen", and a
@@ -3071,13 +3195,24 @@ Placing a call by sharing and the menu items' gates are W14.3's checks
     `CallUserAction.setHold` through the production registry)
   - `holdPausesTheShareAndResumeContinuesIt`
   - `remoteHoldShowsHeldStateAndDisablesMediaControls` (the centred label
-    states the hold and the capsule keeps the name)
+    states the hold and the capsule keeps the name; over the camera-off
+    state the avatar stays unblurred with the label below it)
+  - `remoteScreenShareOfferIsNotReadAsHold` (a peer's `m.call.negotiate`
+    adding a send-only `m.screenshare` m-line shows the share, no held
+    label, and leaves the microphone, camera and share circles enabled; a
+    later offer turning its existing audio m-line send only is read as hold)
+  - `bothSidesHoldingShowsThePeersHold` (the peer holds, then this side
+    holds: the label reads "Alice put the call on hold" and the more menu
+    "Resume Call"; the peer resumes: "On hold"; in the other order, this
+    side resuming while the peer holds keeps the peer's label and the
+    circles disabled)
   - `failedHoldLeavesTheCallAsItWas`
   - `failedResumeLeavesTheCallHeldAndSaysCouldntResume`
 - Camera upgrade:
   - `cameraControlInVoiceCallUpgradesAndSwitchesLayout`
   - `refusedCameraAccessDuringUpgradeShowsAlertAndKeepsVoice`
-  - `failedUpgradeKeepsTheAudioWindow` ("Couldn't turn on video" for 3 s)
+  - `failedUpgradeKeepsTheAudioWindow` ("Couldn't turn on the camera" for
+    3 s)
   - `remoteVideoUpgradeSwitchesToVideoLayout`
   - `remoteVideoDowngradeReturnsToTheAudioWindow`
   - `cameraOffInVideoCallMutesWithoutRenegotiating`
@@ -3091,19 +3226,29 @@ Placing a call by sharing and the menu items' gates are W14.3's checks
   - `unlistedOrUnknownPurposeStreamsAreNotDrawn` (an unlisted stream, a
     stream with an unknown purpose and a streamless track are neither drawn
     nor played)
+  - `screenShareStreamAudioIsPlayed` (the fake peer sends the invite that
+    `callPlacedBySharingSendsOneStreamWithTheMicrophone` records from
+    Fabric: one `m.screenshare` stream with audio and screen tracks. Fabric
+    answering plays that audio track, keeps playing it after the stream's
+    `video_muted` turns true and while its `audio_muted` is true, and draws
+    nothing for `audio_muted`; an `m.usermedia` stream's audio beside it is
+    played too)
 - Accessibility:
   - `callStateChangesAreAnnouncedOnce` (each announcement above once per
-    change, none repeated by a redraw)
+    change, the four failure texts included, none repeated by a redraw)
 - Gating:
   - offered when supported: `negotiatedControlsOfferedForEveryVersionButZero`
-    (invite and answer at `"1"`, `1`, `"2"` and `"1.1"`, with Fabric calling
+    (invite and answer at `"1"`, `1`, `"0"` (a string, so it counts as
+    `"1"`), `"2"` and `"1.1"`, with Fabric calling
     and with Fabric answering, metadata present and both power levels high
     enough: Hold Call, Turn On Camera and the screen share circle are drawn)
   - absent when unsupported: `negotiatedControlsAbsentWhenEitherSideIsVersionZero`
     (Fabric calling with a version 0 answer, and Fabric answering a version 0
     invite: the item and circles are never drawn, disabled or not, at any
     stage, while remote video is still shown)
-  - `screenShareAbsentWhenPeerSendsNoStreamMetadata` (in both directions)
+  - `screenShareAbsentWhenPeerSendsNoStreamMetadata` (in both directions;
+    in the same voice call Hold Call and Turn On Camera are still drawn,
+    so a control hidden for want of metadata that does not need it fails)
   - `negotiatedControlsAbsentWithoutPowerToNegotiate` (the user's level below
     the `m.call.negotiate` entry, the peer's level below it, and
     `events_default` above both with no entry; an `m.room.power_levels`
@@ -3113,10 +3258,12 @@ Placing a call by sharing and the menu items' gates are W14.3's checks
     profile, and with a server advertising only v1.1, a version 1 peer gets
     the same controls)
 - Renders of [S25], each with still images in place of the video views: an
-  outgoing call before the answer, sharing in a video call, a share started
-  from a voice call, a call placed by sharing, held by this side, held by the
-  peer, upgraded, remote camera off, and remote screen share with the camera
-  tile.
+  outgoing call before the answer, an outgoing call placed by sharing before
+  the answer, sharing in a video call with the camera tile above the share
+  preview, a share started from a voice call, held by this side, held by the
+  peer, held over the camera-off state, upgraded, remote camera off, remote
+  screen share with the camera tile, and a failure text in the name capsule
+  with the controls hidden.
 
 ### 3.26 Media and gallery
 
@@ -3321,7 +3468,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.9 | Settings window: toolbar panes, every pane in Messages' classic form (D13, owner decision 4), Accounts in Mail's layout, devices list, text size, read receipts, invitations | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` | W14.3 | sonnet | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheClassicFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; lint ES4; renders of [S24] every pane; ES-S7's SwiftUI audit recorded when run |
 | W14.10 | Conversation forms: the New Message "To:" capsule and suggestions, New Group or Room, Add, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3 | sonnet | `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`; `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts; kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S16], [S17], [S18], [S21] rows it owns |
 | W14.11 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets, [S22], [S23] |
-| W14.12 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, screen sharing during a call and the window of a call placed by sharing, hold and resume, voice to video upgrade, remote camera-off and screen-share states (CR-W14-17; needs the call repairs of the audit's repair plan: A100 negotiate rules, A102 hold, A103 upgrade, A104 incoming `sdp_stream_metadata`, A105 the W12.1 `AccountCalls` screen-share entry point and stream labels, A121 sharing during a connected call), Quick Look for single items, stacks and the gallery tabs | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3 | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `callsOnlyInTwoMemberConversations`; `quickLookOrderFollowsStackAndTab`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; CR-W14-17's checks of [S25]: `controlsWaitForTheFactsBeforeTheAnswer`; `screenShareControlSharesThroughNegotiate`; `cancelledPickerDuringCallChangesNothing`; `sharingStateShowsCapsuleAndFilledControl`; `stopSharingRemovesTheScreenStream`; `localShareInVoiceCallOpensTheVideoWindowWithPreview`; `systemMenuBarItemStopsOrChangesTheShare`; `refusedScreenCaptureShowsSystemSettingsAlert` (the user-declined error only); `failedShareSaysCouldntShareYourScreen`; `callPlacedBySharingSendsOneStreamWithTheMicrophone`; `stopSharingInACallPlacedBySharingMutesTheScreenTrack` (version 0 and version `"1"` peers, no `m.call.negotiate`); `callPlacedBySharingCameraCircleFollowsThePeer`; `holdMenuItemTogglesHoldAndStatusShowsOnHold` (`CallUserAction.setHold` through the production registry); `holdPausesTheShareAndResumeContinuesIt`; `remoteHoldShowsHeldStateAndDisablesMediaControls`; `failedHoldLeavesTheCallAsItWas`; `failedResumeLeavesTheCallHeldAndSaysCouldntResume`; `cameraControlInVoiceCallUpgradesAndSwitchesLayout`; `refusedCameraAccessDuringUpgradeShowsAlertAndKeepsVoice`; `failedUpgradeKeepsTheAudioWindow`; `remoteVideoUpgradeSwitchesToVideoLayout`; `remoteVideoDowngradeReturnsToTheAudioWindow`; `cameraOffInVideoCallMutesWithoutRenegotiating`; `remoteCameraOffShowsAvatarNotBlackVideo`; `remoteScreenShareFillsWindowWithCameraTile`; `remoteScreenShareEndedRestoresCameraLayout`; `streamsWithoutMetadataUseOnlyTheFirst`; `unlistedOrUnknownPurposeStreamsAreNotDrawn`; `callStateChangesAreAnnouncedOnce`; offered when supported `negotiatedControlsOfferedForEveryVersionButZero` (`"1"`, `1`, `"2"`, `"1.1"`, both directions); absent when unsupported `negotiatedControlsAbsentWhenEitherSideIsVersionZero` (a version 0 answer to Fabric's invite and a version 0 invite Fabric answers; never drawn disabled), `screenShareAbsentWhenPeerSendsNoStreamMetadata`, `negotiatedControlsAbsentWithoutPowerToNegotiate` (the user's or the peer's level below `m.call.negotiate`'s); `mutesHoldWhenTheRoomRefusesStreamMetadataChanges`; `callControlsIgnoreAdvertisedVersions` (`spec-minimum` proxy profile and a server advertising only v1.1); all through the production composition with a recording media engine, a fake peer, an injected picker result and injected failures and system sharing events, with no real picker and no permission prompt; placing a call by sharing is checked by W14.3 (CR-W14-24); renders of [S25] (still image in place of video), including an outgoing call before the answer, sharing in a video call, a share started from a voice call, a call placed by sharing, held (by this side and by the peer), upgraded, remote camera off and remote screen share, and [S26] |
+| W14.12 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, screen sharing during a call and the window of a call placed by sharing, hold and resume, voice to video upgrade, remote camera-off and screen-share states (CR-W14-17; needs the call repairs of the audit's repair plan: A100 negotiate rules, A102 hold, A103 upgrade, A104 incoming `sdp_stream_metadata`, A105 the W12.1 `AccountCalls` screen-share entry point and stream labels, A121 sharing during a connected call), Quick Look for single items, stacks and the gallery tabs | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3, and the audit repairs A100, A102, A103, A104, A105 and A121 that its call surfaces call | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `callsOnlyInTwoMemberConversations`; `callBackFollowsThePowerToInvite` (an ended window's Call Back absent while `m.call.invite`'s level is above the user's or a third member has joined, back when a power change lowers the level; the menu items and [D26] are W14.3's `callItemsAreOfferedOnlyWhereACallCanBePlaced`); `quickLookOrderFollowsStackAndTab`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; CR-W14-17's checks of [S25]: `controlsWaitForTheFactsBeforeTheAnswer`; `screenShareControlSharesThroughNegotiate`; `cancelledPickerDuringCallChangesNothing`; `sharingStateShowsCapsuleAndFilledControl`; `stopSharingRemovesTheScreenStream` (track and capture stop and `video_muted` is sent before the removing `m.call.negotiate`; a failed removal leaves the share stopped with no error); `localShareInVoiceCallOpensTheVideoWindowWithPreview`; `systemMenuBarItemStopsOrChangesTheShare` (stops at once, as the circle does); `refusedScreenCaptureShowsSystemSettingsAlert` (the user-declined error only, during a call and before a call placed by sharing; no screen-recording access preflighted or requested); `failedShareSaysCouldntShareYourScreen` (also while the controls are hidden, and the alert before a call placed by sharing); `callPlacedBySharingSendsOneStreamWithTheMicrophone` (the share circle enabled in the outgoing window); `stopSharingInACallPlacedBySharingMutesTheScreenTrack` (version 0 and version `"1"` peers, no `m.call.negotiate`); `callPlacedBySharingCameraCircleFollowsThePeer`; `holdMenuItemTogglesHoldAndStatusShowsOnHold` (`CallUserAction.setHold` through the production registry); `holdPausesTheShareAndResumeContinuesIt`; `remoteHoldShowsHeldStateAndDisablesMediaControls` (over the camera-off state the avatar stays with the label below); `remoteScreenShareOfferIsNotReadAsHold`; `bothSidesHoldingShowsThePeersHold`; `failedHoldLeavesTheCallAsItWas`; `failedResumeLeavesTheCallHeldAndSaysCouldntResume`; `cameraControlInVoiceCallUpgradesAndSwitchesLayout`; `refusedCameraAccessDuringUpgradeShowsAlertAndKeepsVoice`; `failedUpgradeKeepsTheAudioWindow`; `remoteVideoUpgradeSwitchesToVideoLayout`; `remoteVideoDowngradeReturnsToTheAudioWindow`; `cameraOffInVideoCallMutesWithoutRenegotiating`; `remoteCameraOffShowsAvatarNotBlackVideo`; `remoteScreenShareFillsWindowWithCameraTile`; `remoteScreenShareEndedRestoresCameraLayout`; `streamsWithoutMetadataUseOnlyTheFirst`; `unlistedOrUnknownPurposeStreamsAreNotDrawn`; `screenShareStreamAudioIsPlayed` (a Fabric call placed by sharing, replayed by the fake peer, is heard, also after `video_muted`); `callStateChangesAreAnnouncedOnce` (the failure texts included); offered when supported `negotiatedControlsOfferedForEveryVersionButZero` (`"1"`, `1`, the string `"0"`, `"2"`, `"1.1"`, both directions); absent when unsupported `negotiatedControlsAbsentWhenEitherSideIsVersionZero` (a version 0 answer to Fabric's invite and a version 0 invite Fabric answers; never drawn disabled), `screenShareAbsentWhenPeerSendsNoStreamMetadata` (Hold Call and Turn On Camera still drawn), `negotiatedControlsAbsentWithoutPowerToNegotiate` (the user's or the peer's level below `m.call.negotiate`'s); `mutesHoldWhenTheRoomRefusesStreamMetadataChanges`; `callControlsIgnoreAdvertisedVersions` (`spec-minimum` proxy profile and a server advertising only v1.1); all through the production composition with a recording media engine, a fake peer, an injected picker result and injected failures and system sharing events, with no real picker and no permission prompt; W14.3 checks its menu items and the invite of a call placed by sharing (CR-W14-24); renders of [S25] (still image in place of video), including an outgoing call before the answer, a call placed by sharing before the answer, sharing in a video call with the camera tile, a share started from a voice call, held (by this side, by the peer, and over the camera-off state), upgraded, remote camera off, remote screen share and a failure text with the controls hidden, and [S26] |
 | W14.13 | Status and alerts: the three health tiers, footer lines, tier-3 cards, migration line, quit sheet, export logs, destructive consents, store-unavailable state | `Sources/FabricUI/Forms/Banners/`, `Sources/FabricUI/Forms/Support/`, `Sources/FabricPresentation/Settings/HealthBanner.swift`, `Sources/FabricAppRole/Window/MigrationProgress.swift`, `Sources/FabricAppRole/Window/ExportLogsSheet.swift` | W14.3 | sonnet | `everyBannerFactMapsToItsTier` (MAP §20 table); `atMostOneTierThreeCardPerAccount`; `footerShowsTwoLinesThenMore`; the W11.4 banner tests per `DeliveryProblem`, updated to tiers; kept unchanged: `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` (R1-IC-15); `alertButtonsFollowTheHIGOrder` for the quit sheet and consents; renders of [S20], [S30], [S31] store state |
 | W14.14 | Notifications and Dock: communication notifications behind the Q2 check, actions per the HIG, Dock badge and menu | `Sources/FabricPlatform/Notifications/`, `Sources/FabricAppRole/Dock/` (new), `Sources/FabricAppRole/AppDelegate.swift` | W14.1 | opus | `communicationNotificationsWorkInTheSignedBundle` (opt-in `platform` suite; its result is recorded as a fact and picks the branch); `communicationIntentCarriesSenderAvatarAndConversation` (recording presenter); `notificationActionsFollowTheHIGTable`; `dockMenuListsMentionsThenNewMessage`; the PN suites that use the presenter pass unchanged |
 | W14.15 | Integration and final review: the full render matrix, the critic loop, cross-surface fixes, the accessibility and contrast sweep, menu reachability, owner checkpoint 2 | while it runs, any file under `Sources/FabricUI/`, `Sources/FabricAppRole/` and `docs/design/` that a finding names (it is alone in its wave), including the checkpoint 2 entry of `docs/design/approvals.md` | W14.1 to W14.14 | opus | every surface of the matrix passes the rubric with no blocker and no major; every audit of 5.5 clean on the whole matrix; `everyMenuItemIsReachableAndEnabled`; `accessibilityAuditPassesOnEverySurface`; the optional XCUI `swiftUIFormsPassAccessibilityAudit` (ES-S7) run once and its result recorded; ES-B1 to ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 and ES-B20 run once in the bench suite as a smoke check (the gate is W13.2); checkpoint 2 approval recorded in `docs/design/approvals.md` |
