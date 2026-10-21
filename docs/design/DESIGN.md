@@ -277,7 +277,7 @@ menu test of W14.3 and rubric item G17 use this table.
 | Resource limit with the administrator's contact | `M_RESOURCE_LIMIT_EXCEEDED` (`admin_contact`), DC 6.3 | [S20] |
 | Locked account's hidden interface, suspended account's card | client-server API, account locking (v1.12) and suspension (v1.13); ES 1.4.5 | [S3], [S20], [S31] |
 | Contact Server Support | `support.yaml` (v1.10), ES 3.1 | [S29], [S30] |
-| Consents and outcomes of signing out everywhere and deactivation | `logout.yaml` (`logout_all`), `account_deactivation.yaml` (`erase` v1.10), EI 1.34 | [S30] (the buttons: [S24]) |
+| Consents and outcomes of signing out everywhere and deactivation | `logout.yaml` (`logout_all`), `account_deactivation.yaml` (`erase` v1.10), EI 1.34 | [S30] (the buttons and their gates: [S24], 3.24.1) |
 | Display density | ES 1.8.4 | [C4] |
 | Transcript text size | ES 1.8 (Bigger, Smaller, Actual Size) | [S24], [S29] |
 | Message times | ES 1.8.9 | [D19] |
@@ -1883,7 +1883,7 @@ States:
 | No conversation selected | the text-only empty state [C21] in the transcript; toolbar shows only Filter, Compose and, while collapsed, Show Sidebar; no chip, no Video Call |
 | New Message | the "To:" capsule replaces Compose, chip and Video Call [S17] [M 01] |
 | Store cannot open | [S31] full-window empty state; toolbar hidden (`window.toolbar?.isVisible = false`) |
-| Account locked (the window's account is `session(.restricted(.locked))`, [S20]; CR-W14-25) | W14.13's two locked views in place of the sidebar's list and the transcript, no composer (the shell reads the account's `SessionPresentation`, ES 1.4.2, and hosts the views W14.13 registers in `LockedAccountSlots.sidebar` and `.pane`, as wave-C packages fill the content-pane slots); the "No conversation selected" toolbar with Compose disabled; File > New Message, New Group or Room…, Create Space… and Browse Public Rooms… disabled; the Filter menu still switches accounts; back to the list, as it was, when the session is `active` again |
+| Account locked (the window's account is `session(.restricted(.locked))`, [S20]; CR-W14-25) | W14.13's two locked views in place of the sidebar's list and the transcript, no composer (the shell reads the account's `SessionPresentation`, ES 1.4.2, and hosts the views W14.13 registers in `LockedAccountSlots.sidebar` and `.pane`, as wave-C packages fill the content-pane slots); the "No conversation selected" toolbar with Compose disabled; File > New Message, New Group or Room…, Create Space… and Browse Public Rooms… disabled; the Filter menu's scopes and filters (Messages, the spaces, Unread, People) and their View menu items disabled, and Edit > Find's Search, Find in Conversation, Find Next and Find Previous disabled, since the search field and transcript they act on are not drawn; the Filter menu's accounts section still switches accounts; from the first frame after a relaunch while the stored lock holds ([S20]); back to the list, as it was, when the session is `active` again |
 | Offline | normal window plus the footer line |
 | Details open | the transcript narrows by 300 pt; the chip re-centres on it and Video Call moves to its trailing edge [M 33] |
 | Narrow window (760 × 480) | opening Details collapses the sidebar (Show Sidebar appears) so the transcript keeps 400 pt |
@@ -2325,12 +2325,6 @@ References: 33, 34a, 34b, 50b.
   (`QLThumbnailGenerator`) with the name (two lines) and date in 11 pt under
   each, and the same bottom bar.
 - Hide Alerts maps to push rules as MAP §13 says.
-- Pinned Messages lists the room's `m.room.pinned_events`, except that in the
-  room tagged `m.server_notice` the pinned `m.server_notice` messages are left
-  out of the list and its count: they are active server notices, which the
-  spec shows "through special UI and not through the normal pinned events
-  interface" (`server_notices.md`), so [S20]'s card shows them. A pinned
-  ordinary message in that room is listed as anywhere else (CR-W14-25).
 
 States: loading (header from the summary at once, boxes skeleton); partial
 members; offline (actions that need the server show disabled with the footer
@@ -2540,9 +2534,9 @@ for the account's server name, "@you:example.org" for its user ID.
   `m.room.pinned_events` lists an `m.server_notice` message sent in that room
   (`server_notices.md`, client behaviour). A server notice anywhere else is
   ignored, as the spec requires. The spec shows such a notice "through
-  special UI and not through the normal pinned events interface", so it is
-  left out of Details > Pinned Messages and its count [S13]; a pinned
-  ordinary message in that room stays there. The notice is a tier-3 [C20]
+  special UI and not through the normal pinned events interface", so W14.8
+  leaves it out of Details > Pinned Messages and its count ([S13],
+  CR-W14-21); a pinned ordinary message in that room stays there. The notice is a tier-3 [C20]
   card: the title "Message from example.org", the notice's `body` as the
   secondary text (three lines at most, truncated; the whole text is in the
   conversation), then Contact Administrator… (only with an `admin_contact`,
@@ -2563,22 +2557,43 @@ for the account's server name, "@you:example.org" for its user ID.
   With several active notices the card shows a usage-limit notice before any
   announcement, then the newest by `origin_server_ts`, and a last secondary
   line "and 1 more notice" ("and 2 more notices"). A card fades out when its
-  notice is unpinned. When a tier-3 health problem of the account is also
-  active, the one-card rule holds: the health card ranks above, and the
-  notice becomes a tier-2 [C19] line "Message from example.org" with Show
-  Notice.
+  notice is unpinned. The notices' place among the account's other tier-3
+  facts is the ranking below.
 - Resource limit (`delivery(.resourceLimited(adminContact:, message:))`, the
   `DeliveryProblem` the W6.1 repair adds). Gating fact: the server answered a
-  request of the account with `M_RESOURCE_LIMIT_EXCEEDED` (DC 6.3). A tier-3
-  card: `exclamationmark.triangle.fill` multicolour, the title "example.org
-  has reached a usage limit", the body "Fabric can't send messages for
-  @you:example.org until an administrator raises the limit.", and, when the
-  error carries one, a second line "example.org says: “…”" with the server's
-  `error` text, as Mail quotes a server's reply; then the contact by the rule
-  above. Not dismissible while the fact holds. W6.1 clears the fact, and the
-  card fades out, when a later request of the kind the limit refused succeeds
-  (a new send, or Try Again on a refused message). Messages the limit refused
-  stay Not Delivered with their reason [S12].
+  request of the account with `M_RESOURCE_LIMIT_EXCEEDED` (DC 6.3). The spec
+  says the error "will appear on routes which attempt to modify state" of any
+  kind, and the fact does not record which, so the wording names none. A
+  tier-3 card: `exclamationmark.triangle.fill` multicolour, the title
+  "example.org has reached a usage limit", the body "example.org may refuse
+  messages and other changes from @you:example.org until an administrator
+  raises the limit.", and, when the error carries one, a second line
+  "example.org says: “…”" with the server's `error` text, as Mail quotes a
+  server's reply; then the contact by the rule above.
+  - Clearing: W6.1 clears the fact, and the card fades out, when a later
+    state-changing request of the account succeeds: the sync engine's own
+    retry under the `maintenance` profile when `/sync` was refused (DC 6.3),
+    a new send, Try Again on a refused message, or any other change.
+    Messages the limit refused stay Not Delivered with their reason [S12].
+  - Dismissing: while the sync engine's `maintenance` retry waits on the
+    limit, the card has no close button, because that retry clears it by
+    itself. Otherwise nothing retries without the user, so the card is
+    dismissible; dismissed, it stays away until the server refuses another
+    request with `M_RESOURCE_LIMIT_EXCEEDED`.
+- Ranking. The one-card rule of MAP §20 holds across these facts. The
+  account's tier-3 card is, in this order: a health card of MAP §20's other
+  tier-3 rows; the suspended card; the resource-limit card; a server notice.
+  A dismissed card no longer ranks. Each fact below the shown card becomes a
+  tier-2 [C19] line with its title and one button ("Message from
+  example.org" with Show Notice; "example.org has reached a usage limit" with
+  Contact Administrator… when the error names a contact). One pair merges
+  instead of ranking: when a pinned `m.server_notice.usage_limit_reached`
+  notice and a resource limit are both active, they are the same limit, so
+  the notice's card stands for both, in the resource limit's place, and no
+  resource-limit card or line is drawn. It keeps the notice's text and takes
+  the error's `admin_contact` for Contact Administrator… when the notice has
+  none. When the notice is unpinned while the limit holds, the resource-limit
+  card returns.
 - Locked account (`session(.restricted(.locked))`). Gating fact: the server
   answered a request of the account with `401 M_USER_LOCKED` (account
   locking, v1.12), which W12.1's repair reports to `RestrictionBoard`. The
@@ -2603,18 +2618,29 @@ for the account's server name, "@you:example.org" for its user ID.
     lift a lock (ES 1.4.5). The toolbar is the "No conversation selected"
     toolbar with Compose disabled, and File > New Message, New Group or
     Room…, Create Space… and Browse Public Rooms… are disabled while the lock
-    holds (a temporary state). The Filter menu still switches accounts
-    [S19]; other accounts are unaffected.
-  - Settings > Accounts keeps the account's form. Sign Out… and Sign Out of
-    All Devices… work, because the spec exempts both logout requests from the
+    holds (a temporary state). The Filter menu's scopes and filters, their
+    View menu items, and Edit > Find's Search ⌘F, Find in Conversation,
+    Find Next and Find Previous are disabled too, because the search field
+    and transcript they act on are not drawn; ⌘F does nothing. Only the
+    Filter menu's accounts section works [S19]; other accounts are
+    unaffected.
+  - Settings > Accounts keeps the account's form. Sign Out… and, where
+    3.24.1 draws it, Sign Out of All Devices… work, because the spec exempts both logout requests from the
     lock; any other operation ends in the Account Locked alert of 3.24.8.
   - Clearing: the spec asks clients to keep making rate-limited requests to
     `/sync` to detect when the lock is lifted. W12.1's repair clears the
     board when one of them succeeds; the states fade out with `quick` and the
-    list returns as it was, without a relaunch. Nothing was deleted. Fabric
-    keeps no copy of the lock, because it may be lifted while Fabric is
-    closed: after a relaunch the stored list shows until a request is refused
-    again.
+    list returns as it was, without a relaunch. Nothing was deleted.
+  - Relaunch: W12.1's repair stores the lock of each account (the fact and
+    the server's reason, nothing else) when it reports it, and removes it
+    when it clears the board or the account is removed. At launch the board
+    starts from the stored locks, so a locked account's window shows the
+    locked views from the first frame and no conversation name, preview or
+    composer appears before them. The first rate-limited `/sync` that
+    succeeds clears it as above. If the lock was lifted while Fabric was
+    closed, the locked views show until that `/sync` answers, which is a
+    brief wait online; offline they stay until Fabric reconnects, and
+    nothing is queued meanwhile because no composer is drawn.
 - Suspended account (`session(.restricted(.suspended))`). Gating fact: the
   server answered a request of the account with `403 M_USER_SUSPENDED`
   (account suspension, v1.13), which W12.1's repair reports to
@@ -2656,9 +2682,11 @@ a new tier-2 or tier-3 problem is announced once. Checks: one render per
 tier (`resourceLimited` to tier 3); `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` (R1-IC-15)
 unchanged; renders of the server-notice card (a usage-limit notice with the
 monthly-users sentence, an announcement with its close button, "and 1 more
-notice", the tier-2 line under a health card), the resource-limit card (with
-a `mailto:` contact and with a contact shown as text), the locked sidebar and
-pane (with and without Contact Server Support…), and the suspended card.
+notice", the tier-2 line under a health card, the usage-limit notice standing
+for a resource limit with the error's contact), the resource-limit card (with
+a `mailto:` contact, with a contact shown as text, and dismissible), the
+locked sidebar and pane (with and without Contact Server Support…), and the
+suspended card.
 
 ### 3.21 Federation and server errors
 
@@ -2949,7 +2977,7 @@ Menu bar in Messages' order:
 | Conversation | Reply… ⌘R, Reply in Thread… ⇧⌘R, Tapback… ⌘T, Edit Last Message ⌘E, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M, Pin, Start Video Call, Start Voice Call, Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Pinned 1 to 9 ⌘1 to ⌘9, First Unpinned ⌥⌘1, Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Back ⌘[, Forward ⌘], Verify Alice…, Leave Conversation… |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X, Add Link… ⌘K, Inline Code ⌥⌘K, Quote, Bulleted List, Numbered List, Code Block |
 | Window | Minimize ⌘M, Zoom, Fabric ⌘0, Call Window, Bring All to Front |
-| Help | Fabric Help, Export Logs…, Report a Problem…, Contact Server Support… (hidden when the window's account's server publishes no support contacts, [S30]) |
+| Help | Fabric Help, Export Logs…, Report a Problem…, Contact Server Support… (hidden when the window's account's support document lists no contact or support page, [S30]) |
 
 The Go and Room menus of ES go; their items move as listed. ⌥⌘R, ⇧⌘M and ⇧⌘T
 are freed. There is no New Window item and no Open in New Window (untraced,
@@ -2961,22 +2989,25 @@ sends a selector declared in `FabricMenuActions` (a protocol in
 `Sources/FabricUI/Menus/`); until a wave-C package registers a responder for
 it, `validateMenuItem(_:)` in the shell returns false, so the item is visible
 and disabled. Each wave-C package implements its selectors in its own
-responders. W14.3's `mainMenuFollowsTheSpecTable` checks titles, keys, order,
-selectors and the trace mapping; W14.15's `everyMenuItemIsReachableAndEnabled`
-checks the responder chain once every package is in.
+responders. W14.3 also declares `FabricMenuVisibility` beside
+`FabricMenuActions` and implements the Help menu's `menuNeedsUpdate(_:)`
+(CR-W14-25), which the gated Help item below uses. W14.3's
+`mainMenuFollowsTheSpecTable` checks titles, keys, order, selectors and the
+trace mapping; W14.15's `everyMenuItemIsReachableAndEnabled` checks the
+responder chain once every package is in.
 
 Help > Contact Server Support… (CR-W14-25) is gated by a server fact, so it
 is hidden (`isHidden = true`) rather than disabled where that fact says there
-is nothing to show, by the same mechanism as the gated Conversation items of
-CR-W14-24: the Help menu's `menuNeedsUpdate(_:)` (W14.3) asks the registered
-responder of `FabricMenuActions.contactServerSupport(_:)` whether to show the
-item, through `FabricMenuVisibility` (a protocol W14.3 declares beside
-`FabricMenuActions`; with no responder registered the item is shown and
-disabled like every stub). W14.13's responder answers from the window's
-account's `supportOffer` (`offered`, `unknown` or `absent`, [S30]): shown for
-`offered` and `unknown`, hidden for `absent`, and back when a later read
-finds contacts. Both menu checks treat it as present on a server that
-publishes a support document and hidden on one that answers 404.
+is nothing to show. Its own mechanism: the Help menu's `menuNeedsUpdate(_:)`
+(W14.3) asks the registered responder of
+`FabricMenuActions.contactServerSupport(_:)` whether to show the item,
+through `FabricMenuVisibility` (with no responder registered the item is
+shown and disabled like every stub). W14.13's responder answers from the
+window's account's `supportOffer` (`offered`, `unknown` or `absent`, [S30]):
+shown for `offered` and `unknown`, hidden for `absent`, and back when a later
+read finds a contact or a support page. Both menu checks treat it as present
+on a server that publishes a support document and hidden on one that answers
+404.
 
 Checks: the ES menu test, updated by CR-W14-6: unique key equivalents, none
 reserved, the standard text-system equivalents bound to their standard actions
@@ -3001,38 +3032,27 @@ References: 43.
   DestructiveConsent).
 
 Account departure (CR-W14-25 with CR-W14-27; EI 1.34's `AccountDeparture`).
-One design, two owners. W14.9 owns the buttons: Sign Out of All Devices… and
-Deactivate Account… sit in the account-ending group under Sign Out… in
-Settings > Accounts > Account Information (3.24.2), and 3.24.1's rows are
-the single source of when each is drawn, as a native action or as a link to
-the account page. W14.13 owns what the native buttons open: the two consent
-alerts, the progress state and every outcome below, which 3.24.2 does not
-repeat. Two spec rules bind both parts:
+One design, two owners. W14.9 owns the buttons: where they sit and when each
+is drawn, as a native action or as a link to the account page, are 3.24.1's
+rows with 3.24.2 (Deactivate Account… under Sign Out… in Account
+Information) and 3.24.3 (Sign Out of All Devices… on the Devices tab, legacy
+servers only). This section does not restate those rules. W14.13 owns what a
+native button opens: the two consent alerts, the progress state and every
+outcome below, which 3.24.2 and 3.24.3 do not repeat.
 
-- Native or link follows the server's current OAuth 2.0 support: whether
-  `GET /auth_metadata` answers (the account's discovery that 3.24.1 calls
-  "OAuth", read again at launch and at each sign-in), never how the account
-  signed in (the credentials' `auth_api`). An account that signed in through
-  legacy `/login` on a server that also answers `/auth_metadata`, or whose
-  server moved to OAuth 2.0 after sign-in, gets the links, because OAuth 2.0
-  aware clients "MUST NOT use" `/account/deactivate` there and must refer
-  the user to the account management URL (`account_deactivation.yaml`,
-  `_index.md` "OAuth 2.0 aware clients"). The consent presenter checks the
-  same fact and never builds a native consent on such a server, so no
-  `/account/deactivate` or `/logout/all` request leaves even if a button
-  were drawn by mistake. Until the server's facts are read, the buttons are
-  disabled (3.24.1).
-- A link adds its `action` only when the server's
-  `account_management_actions_supported` lists it, since the parameter "Must
-  match one of the actions advertised" (`oauth2-account-management-url`).
-  On an OAuth 2.0 server with an account page, Deactivate Account… is drawn
-  with `action=org.matrix.account_deactivate` when that action is listed.
-  When it is not listed, Deactivate Account… is not drawn, because it would
-  open the same page as Manage Account… beside it; Manage Account… then
-  carries the help text "Deactivate your account on example.org's website.",
-  which still refers the user there as the spec requires. Sign Out of All
-  Devices… is drawn as a link with `action=org.matrix.devices_list` only when
-  that action is listed, and is otherwise not drawn.
+One spec rule binds the consent presenter as well as the buttons. Native or
+link follows the server's current OAuth 2.0 support, which is whether `GET
+/auth_metadata` answers (the account's discovery that 3.24.1 calls "OAuth",
+read again at launch and at each sign-in). It never follows how the account
+signed in (the credentials' `auth_api`). OAuth 2.0 aware clients "MUST NOT
+use" `/account/deactivate` when the server supports the OAuth 2.0 API and
+must refer the user to the account management URL
+(`account_deactivation.yaml`), and 3.24.1 draws Sign Out of All Devices…
+only on legacy servers. So the presenter checks the same fact and builds no
+native consent of either kind while the server answers `/auth_metadata`,
+even for an account that signed in through legacy `/login`. It opens
+nothing, logs a fault, and no `/account/deactivate` or `/logout/all` request
+leaves, even if a native button were drawn by mistake.
 
 The consents, alert sheets in the HIG order [M 43], each building its
 `DestructiveConsent` through its destructive button only:
@@ -3056,8 +3076,26 @@ The consents, alert sheets in the HIG order [M 43], each building its
   password stage reads "Enter the password for @you:example.org to
   deactivate it.").
 - While the request runs, the sheet shows "Signing out of all devices…" or
-  "Deactivating…" with a small spinner in place of the buttons; Cancel stays
-  until the request may have left.
+  "Deactivating…" with a small spinner in place of the buttons, and Cancel
+  beside it while nothing that can take effect has left. The sheet reads
+  that from the departure's progress, which `AccountDeparture` publishes
+  from the intent's row after each commit that touches it, as
+  `OwnerOperations` reads an interruption (EI 1.34): not yet written; queued
+  behind another operation of `.serial(.accountSecurity)`
+  (`IntentRecords.lanePlace` answers `.queued`); or waiting for the user's
+  answer to an authentication stage. Cancel goes, and does not return, once
+  the intent heads its lane, because the engine may send its request from
+  then.
+- Cancel removes the written intent before the departure answers:
+  `AccountDeparture.cancel()` cancels the intent in the owner
+  (`IntentEngine.cancel`, IntentControl's cancel, as a failed account
+  operation's intent is removed, EI 1.34, C54) and only then cancels the
+  run. A row the cancel removed reads as cancelled, never as a success, so
+  the departure answers `stayed(.ended(.cancelled))` and the sheet closes;
+  nothing behind the earlier operation sends it later. If the intent headed
+  its lane as the user clicked (the cancel answers `bytesFrozen` or
+  `alreadySettled`), the spinner stays and the sheet shows the outcome the
+  run answers, usually `stayed(.interrupted(.mayHaveLeft))`.
 
 Outcome (`DepartureOutcome`), the sheet's last state with OK (default)
 unless the row says it closes. No outcome offers Try Again: a failed account
@@ -3070,33 +3108,44 @@ C54). The sheet closes with nothing shown only after the user's own Cancel.
 | `journalEnteredUnconfirmed` | "example.org didn't confirm it, but this Mac is signed out." and "Sign in on another device to check whether your other sessions ended." | "example.org didn't confirm it, but this Mac is signed out." and "Sign in on another device to check whether the account was deactivated." |
 | `sessionEndedElsewhere` | "This Mac's session for @you:example.org ended another way, so your other devices weren't signed out."; the retired-session sheet of MAP §22 follows | "This Mac's session for @you:example.org ended another way, so the account wasn't deactivated."; the retired-session sheet follows |
 | `refused(.sessionAlreadyEnded)` | "This Mac was already signed out of @you:example.org, so nothing was sent."; the retired-session sheet follows | the same |
-| `journalNotEntered` | "example.org ended this Mac's session, but Fabric couldn't remove this Mac's copy of the account yet. Fabric will ask you about it again." | the same |
+| `journalNotEntered` | "example.org ended this Mac's session, but Fabric couldn't remove this Mac's copy of the account yet. Fabric will ask you about it again." | "example.org deactivated @you:example.org, but Fabric couldn't remove this Mac's copy of the account yet. Fabric will ask you about it again." |
 | `stayed(.ended(.failed))` | the failure's reason in the [S21] wording, with OK only | the same |
 | `stayed(.ended(.parked(.accountRestricted)))` | the Account Locked or Account Suspended alert of 3.24.8 | the same |
 | `stayed(.ended(.parked))`, any other reason | the account's health sentence from [S20] | the same |
 | `stayed(.interrupted(.mayHaveLeft))` | "Fabric stopped waiting, but example.org may already have signed out your devices. If it did, this Mac will show that it was signed out." | "Fabric stopped waiting, but example.org may already have deactivated @you:example.org. If it did, this Mac will show that it was signed out." |
 | `stayed(.notOwned)` | "Fabric's background process is using @you:example.org right now, so nothing was changed. Wait a moment, then try again." | the same |
-| `stayed(.storeUnreadable)` | "Fabric can't read this account's data on this Mac right now, so nothing was changed. Check Settings › Storage." | the same |
+| `stayed(.storeUnreadable)` | "Fabric can't read this account's data on this Mac right now, so nothing was changed. Check Settings > Storage." | the same |
 | `refused(.consentForAnotherSubject)` | "Fabric couldn't confirm which account this was for, so nothing was sent." (a fault, also logged) | the same |
-| `stayed(.ended(.cancelled))`, `stayed(.interrupted(.held))` | closes; the user cancelled and nothing left | the same |
+| `stayed(.ended(.cancelled))`, `stayed(.interrupted(.held(.notWritten)))` | closes; the user cancelled, and the intent was removed or never written, so nothing left | the same |
+| `stayed(.interrupted(.held(.queued)))`, `stayed(.interrupted(.held(.awaitingUser)))` (the run ended some other way than the sheet's Cancel, which removes the intent first) | "Fabric stopped waiting before anything was sent, but the request to sign out your devices is still on this Mac and may go out later." | "Fabric stopped waiting before anything was sent, but the request to deactivate @you:example.org is still on this Mac and may go out later." |
 
 `stayed(.ended(.succeeded))` does not reach the sheet: a recorded success
 enters the journal.
 
-Contact Server Support (CR-W14-25; `support.yaml`, owner W14.13). Help >
-Contact Server Support… opens a sheet on the main window for the window's
-account, laid out like Mail's account information sheet: a grouped form
-[C18] titled "Support for example.org". It always follows the window's
-account (choose another account in the Filter menu first, [S19]), so the
-item, the sheet and its Message button agree on one account.
+Contact Server Support (CR-W14-25; `support.yaml`, owner W14.13). A sheet
+with a grouped form [C18] titled "Support for example.org", each contact laid
+out like a card in Contacts: a label per row, the value, and the row's
+action. The sheet takes its account from whoever opens it, and opens on that
+window; it has no account pop-up, so the opener, the sheet and its Message
+button agree on one account:
+
+- Help > Contact Server Support…, the cards of [S20] and the locked pane pass
+  the main window's account, and the sheet opens on the main window (choose
+  another account in the Filter menu first, [S19]).
+- The Account Suspended and Account Locked alerts of 3.24.8 pass the account
+  selected in Settings > Accounts, and the sheet opens on the Settings
+  window. With the main window showing account A and Settings showing B,
+  B's alert opens B's server's contacts, and Message starts the conversation
+  from B in the main window, which switches to B as the Filter menu does.
 
 - Gating fact: the support document at
   `https://example.org/.well-known/matrix/support` (added in v1.10). The
   document itself is the gate, not `/versions`, because another web server
   may serve it. W14.13 reads it through W12.2's
   `DirectoryReader.supportContacts` at launch and at each sign-in, for every
-  account, and again when the sheet opens, and publishes the window's
-  account's `supportOffer`: `offered` when the last read found at least one
+  account, and again when the sheet opens, and publishes each account's
+  `supportOffer`, which the Help item reads for the window's account and
+  3.24.8 for the Settings account: `offered` when the last read found at least one
   usable contact or an `https:` support page; `unknown` while no read has
   finished or the last read failed (a temporary state the sheet explains);
   `absent` when the server answered 404 or the document lists nothing
@@ -3105,14 +3154,23 @@ item, the sheet and its Message button agree on one account.
 - One section per contact, its label the role: "Administrator"
   (`m.role.admin`), "Security" (`m.role.security`), "Contact" for any other
   role. Rows: the Matrix ID as selectable text with a Message button that
-  opens the direct conversation with that person in this window or starts
-  one [S17]; the email address as a link that opens a new message through
+  closes the sheet and, in the main window, opens the direct conversation
+  with that person or starts one [S17]; the email address as a link that opens a new message through
   `mailto:`. Message is drawn for a full account (`AccountCapabilities`) and
   left out for a guest. It is disabled with the help text "Your account is
   locked." while the account is locked, because the window cannot show a
-  conversation then [S20]; for a suspended account it stays enabled, and a
-  conversation the server refuses to start shows its own failure. A contact
-  without a Matrix ID or email address is skipped.
+  conversation then [S20]. For a suspended account it stays enabled, since
+  the spec leaves what a suspended user may do to the server, though the
+  spec's recommended list forbids invites, so most servers refuse to start
+  the conversation. That failure has a known place: New Message keeps the
+  first message, and its row shows "Waiting · Account Suspended" [S12] while
+  the parked conversation start (`accountRestricted`, W0.4's repair) waits,
+  and both go out by themselves when the suspension lifts. While the account
+  is suspended the form's first line, in secondary text above the sections,
+  reads "While your account is suspended, example.org may not let you start
+  a conversation. Email doesn't depend on it.", which puts the email rows
+  forward as the reliable route. A contact without a Matrix ID or email
+  address is skipped.
 - A last section "Support page" with the page's host in secondary text and
   Open Support Page, drawn only when `support_page` is an `https:` URL;
   another value is shown as selectable text.
@@ -3131,8 +3189,10 @@ item, the sheet and its Message button agree on one account.
 
 Checks: `alertButtonsFollowTheHIGOrder` over every alert the code builds,
 including the two departure consents; renders, including both consents (with
-and without the erase checkbox, with the keys-at-risk line), every row of the
-outcome table, and the support sheet in each state.
+and without the erase checkbox, with the keys-at-risk line), the progress
+state with and without Cancel, every row of the outcome table, and the
+support sheet in each state (with the suspended line, and on the Settings
+window).
 
 ### 3.31 Empty, loading and error states
 
@@ -3230,7 +3290,7 @@ Rules for every W14 package, in addition to PLAN §0:
 |----|----------------|------|-----------|------|-------------------|
 | W14.1 | Design system: the tokens of sections 2.2 to 2.10, `DisplayOptions`, `TranscriptScale`, `BubblePalette`, `TapbackGlyphRenderer`, components C1, C3, C5, C15, C18 (wrappers), C20 and C21, the relative-time styles of C4 and C7, the reference measurement data of 2.12, and a component gallery renderer that draws every component in every state | `Sources/FabricUI/Design/` (new), `Sources/FabricUI/Forms/FormHosting.swift`, `Sources/FabricPresentation/Formatting/`, `Tests/FabricDesignTests/Fixtures/ReferenceMeasurements.json` | W14.0 | opus | `designTokensMatchTheSpecTables`; `tokensMatchReferenceMeasurements`; `referenceMeasurementsReproduceFromOwnerCaptures` (opt-in); `colourRolesResolveInFourAppearances`; `lightValuesAreSystemDefinitions` (every role's light value is an AppKit colour or a listed ChatKit value); `textPairsMeetContrast` (exemptions exactly D24's list); `sentFillFollowsTheSpanModel`; `oneLineBubbleIsThirtyTwoPointsAtDefaultScale`; `onlyTheLastBubbleOfARunHasATail`; `tailStaysInsideTheBodyWidth`; `bubbleWidthNeverExceedsTheMaximum`; `rightToLeftMirrorsSides`; `tailPathMatchesFrozenPoints`; `monogramInitialsFollowTheRules`; `monogramGradientMatchesReference`; `roomMonogramColourIsStableAcrossRuns`; `timeLinesFollowTheRules` and `relativeTimesFollowMessagesRules` (en_US, de_DE, ja_JP, ar_EG, fixed clock and zone); `transcriptScaleHasSevenStepsWithThirteenInTheMiddle`; `displayOptionsReachFabricDrawing`; `componentGalleryRendersEveryStateInFourAppearances`; ES-B8 `layout.measure` within budget; the requested lint rule (no literal colour, font size or symbol name for a role of section 2 outside `Design/`) passes on the whole tree |
 | W14.2 | Verification harness: `DesignScene` (the production `AppComposition` over a real transport to tuwunel), the design corpus, the render matrix runner with sidecars and sRGB output, the audits of 5.5, the critic packet builder with the reference mapping of 5.6 | `Tests/FabricDesignTests/` (new target, except the W14.1 fixture), `Sources/FabricTestHarness/Design/` (new), `Tests/Peers/design/` (new), `scripts/design-renders.sh` (new) | W13.1 | opus | `designCorpusSeedsEveryListedState`; `rendersAreSRGBAndWindowsNeverShow`; `renderOfTodaysWindowIsNotBlank`; `contrastSamplerFlagsTheDarkModeTextBug`; `glassAuditFlagsGlassInContent`; `customViewAuditFlagsUnlistedViews`; `featureAuditFlagsExcludedItems` (a fixture with a Send Later menu item fails); `sidecarRecordsFramesColoursAndLabels`; `motionRecorderSeesOnlyOpacityUnderReduceMotion`; `criticPacketNeverIncludesOwnerCapturesInTheRepository` (packets reference capture paths outside the repository only); `renderRunStopsEveryProcessItStarted` |
-| W14.3 | Window shell: window chrome, split items with the resizing inspector, toolbar and title chip (P1's outcome), content-pane slots, narrow sidebar snap, the whole menu bar of [S29] with `FabricMenuActions` and stub validation, focus owners of CR-W14-5; the locked-account window state with `LockedAccountSlots` and `FabricMenuVisibility` (CR-W14-25) | `Sources/FabricAppRole/Window/` (except the two files W14.13 takes), `Sources/FabricUI/Shell/` (new), `Sources/FabricUI/Menus/`, `Sources/FabricUI/Focus/` | W14.1, W14.2 | opus | `mainWindowChromeMatchesMessages`; `toolbarGeometryMatchesReference`; `splitItemsAreSidebarContentInspector`; `detailsPanelResizesTheTranscript`; `sidebarSnapsToNarrowBelow220`; `titleChipGeometryMatchesReference`; `titleChipTakesClicksInItsOverhang`; `titleChipHasOneGlassLayer`; `contentPaneSlotsHostComposerCardAndOverlay`; `mainMenuFollowsTheSpecTable` (titles, keys, order, selectors and trace rows; items without a registered responder are disabled, not missing; Contact Server Support… asks `FabricMenuVisibility` and is hidden when its responder answers `absent`, shown otherwise, CR-W14-25); `commandFFocusesSidebarSearchInsideTheShortcut`; `overlayComposerFocusIsRestoredOnClose`; `windowTitleIsTheConversationName`; `lockedAccountWindowStateSwapsListAndTranscript` (production window, a `RestrictionBoard` report of `.locked` for the window's account and stand-in views in `LockedAccountSlots`: the stand-ins show in place of the list and transcript with no row and no composer, Compose and File > New Message, New Group or Room…, Create Space… and Browse Public Rooms… are disabled, the Filter menu switches to another account whose list shows, and the list returns when the board clears; with the account active none of this shows); ES-B1 `app.coldLaunch`, `firstFrameMakesZeroRequestsAndZeroDecryptCalls` (C83, C74) and ES-B2 within budget; renders of [S3] at three sizes, light and dark |
+| W14.3 | Window shell: window chrome, split items with the resizing inspector, toolbar and title chip (P1's outcome), content-pane slots, narrow sidebar snap, the whole menu bar of [S29] with `FabricMenuActions` and stub validation, focus owners of CR-W14-5; the locked-account window state with `LockedAccountSlots`, and `FabricMenuVisibility` with the Help menu's `menuNeedsUpdate(_:)` (CR-W14-25) | `Sources/FabricAppRole/Window/` (except the two files W14.13 takes), `Sources/FabricUI/Shell/` (new), `Sources/FabricUI/Menus/`, `Sources/FabricUI/Focus/` | W14.1, W14.2 | opus | `mainWindowChromeMatchesMessages`; `toolbarGeometryMatchesReference`; `splitItemsAreSidebarContentInspector`; `detailsPanelResizesTheTranscript`; `sidebarSnapsToNarrowBelow220`; `titleChipGeometryMatchesReference`; `titleChipTakesClicksInItsOverhang`; `titleChipHasOneGlassLayer`; `contentPaneSlotsHostComposerCardAndOverlay`; `mainMenuFollowsTheSpecTable` (titles, keys, order, selectors and trace rows; items without a registered responder are disabled, not missing; Contact Server Support… asks `FabricMenuVisibility` from the Help menu's `menuNeedsUpdate(_:)` and is hidden when its responder answers `absent`, shown otherwise, CR-W14-25); `commandFFocusesSidebarSearchInsideTheShortcut`; `overlayComposerFocusIsRestoredOnClose`; `windowTitleIsTheConversationName`; `lockedAccountWindowStateSwapsListAndTranscript` (production window, a `RestrictionBoard` report of `.locked` for the window's account and stand-in views in `LockedAccountSlots`: the stand-ins show in place of the list and transcript with no row and no composer, Compose and File > New Message, New Group or Room…, Create Space… and Browse Public Rooms… are disabled, the Filter menu's scopes and filters, their View menu items and Edit > Find's items are disabled and ⌘F does nothing, the Filter menu's accounts section switches to another account whose list shows, and the list returns when the board clears; a board that starts with a stored lock shows the stand-ins from the first frame; with the account active none of this shows); ES-B1 `app.coldLaunch`, `firstFrameMakesZeroRequestsAndZeroDecryptCalls` (C83, C74) and ES-B2 within budget; renders of [S3] at three sizes, light and dark |
 | W14.4 | Sidebar: conversation rows, the height cache, pinned grid, Filter menu and spaces, sidebar search with suggestions and results, Low Priority, narrow and compact rows, the accounts section | `Sources/FabricUI/RoomList/` (except `MemberListViewController.swift`), `Sources/FabricUI/Focus/QuickSwitcher.swift` (removed), `Sources/FabricPresentation/RoomList/`, `Sources/FabricPresentation/Search/` | W14.3 | opus | `conversationRowGeometryMatchesReference`; `heightOfRowIsACacheLookup`; `rowLabelsCarryCountsAndState`; `everySwipeActionHasAMenuItemAndAKey`; `pinnedGridCentresPartialLines`; `pinnedGridHoldsNineInTagOrder`; `dragToGridPinsAndDragOutUnpins`; `filterMenuFollowsMessagesShape`; `filterButtonNeverShowsTheScope`; `twoHundredSpacesKeepTheMenuShort`; `outOfScopeMentionMarksTheFilterItem`; `searchHasNoFilterChips`; `searchSuggestionsShowRecentsAndPhotos`; `messageResultsAreMiniBubbles`; `twentyFastKeysAfterCommandFAllReachSidebarSearch`; kept unchanged: `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `mouseSelectedRoomKeepsListUnfrozenAndReorders` (R2-PERFORMANCE-14), `roomListRendersEachCommittedSkeletonSegment` (R2-PERFORMANCE-09), filter under one frame for 5,000 rooms (SEARCH-06/07); ES-B11 within budget; renders of [S4], [S5], [S6], [S15] rows, [S19] menu |
 | W14.5 | Transcript core: bubbles and runs, content kinds of C6 (text, code, media, stickers, files, audio, location, link cards), date lines, the conversation header and room intro, status lines and receipts, typing, sending states, decryption and authenticity states, identity cards, system events and removal lines, the read marker, floating buttons | `Sources/FabricUI/Timeline/` (except `Timeline/Interactions/`), `Sources/FabricUI/Accessibility/`, `Sources/FabricPresentation/Timeline/`, `Sources/FabricPresentation/Layout/` | W14.3 | opus | `bubbleRowsMatchTheReferenceGeometry`; `runsBreakWhereTheSpecSays`; `lullInsertsATimeLine`; `everyEventHasATimeLine`; `sentBubbleFillFollowsScrollPosition`; `plainBubblesInRoomsWithoutEncryption`; `sentFileAndLinkCardsAreNeutral`; `conversationHeaderShowsAddressAndLock`; `removalIsAnEventLine`; `receiptChangesDoNotRelayoutRows` (PERF-15); `everyOutgoingPhaseRendersItsRow` ([S12] table); `identityChangeCardSitsAtThePointOfChange`; `reduceMotionLeavesOnlyOpacityAnimations`; kept unchanged: `accessibilityAuditFindsLabelsAndActionsOnEveryRow`, `messageFloodStaysWithinAnnouncementLimit`, `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (C53), `fuzzCorpusOf10000EventsRendersEveryRow` (C97), `idleUserIsNotFocusedThroughRealPublisher` (C5); ES-B2, ES-B3, ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; renders of [S7] header, [S8], [S10], [S12], [S14] transcript parts, [S15] intro |
 | W14.6 | Transcript interactions: the message menu with palette rows (C9), tapback clusters, picker and attribution, reply connectors, quotes and counts (C10), the reply overlay for replies and threads (C27), edit in place and edit history (C26), polls with the editor and Poll Details (C24), photo stacks and the photo grid (C25), popovers (C22) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7 | opus | `messageMenuFollowsMessagesOrder`; `paletteRowsHoldClassicsThenRecents`; `recentRowFollowsRecentEmojiAccountData`; `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `pickerDimsAndShowsAttribution`; `richReplyOpensOverlayAndClosesAfterSend`; `threadReplyKeepsTheOverlayOpen`; `overlayUsesTheFullTranscriptWidth`; `connectorAndQuoteFollowAdjacency`; `editFieldReplacesTheBubbleInPlace`; `editHistoryExpandsInline`; `pollWidthsFollowVoteShare`; `pollHasNoAddChoice`; `undisclosedPollHidesVotersUntilEnded`; `pollDetailsListsVotersAndNoVotes`; `photoStackGroupingRule`; `photoGridOpensAndReturns`; `reduceTransparencyMakesOverlaysOpaque`; `threadNotificationOpensTheOverlay`; ES-B20 within budget; renders of [S8.4], [S8.5], [S9], polls, stacks and editing |
@@ -3240,7 +3300,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.10 | Conversation forms: the New Message "To:" capsule and suggestions, New Group or Room, Add, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3 | sonnet | `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`; `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts; kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S16], [S17], [S18], [S21] rows it owns |
 | W14.11 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets, [S22], [S23] |
 | W14.12 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, Quick Look for single items, stacks and the gallery tabs | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3 | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `callsOnlyInTwoMemberConversations`; `quickLookOrderFollowsStackAndTab`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; renders of [S25] (still image in place of video) and [S26] |
-| W14.13 | Status and alerts: the three health tiers, footer lines, tier-3 cards, migration line, quit sheet, export logs, destructive consents, store-unavailable state, and (CR-W14-25) the consents, progress and outcomes of Sign Out of All Devices and Deactivate Account (W14.9 draws the buttons, CR-W14-27), the server-notice and resource-limit cards, the locked account's sidebar and pane views (the shell switches to them) and the suspended card, and the Contact Server Support sheet with its Help menu responder and support fact | `Sources/FabricUI/Forms/Banners/`, `Sources/FabricUI/Forms/Support/`, `Sources/FabricPresentation/Settings/HealthBanner.swift`, `Sources/FabricAppRole/Window/MigrationProgress.swift`, `Sources/FabricAppRole/Window/ExportLogsSheet.swift`, `Sources/FabricUI/Forms/Departure/` (new), `Sources/FabricUI/Forms/ServerSupport/` (new) | W14.3, W14.8, W14.9, and the audit repairs of W0.4 (`accountRestricted` parks), W3.4 (active server notices), W6.1 (the resource limit's contact), W11.4 (departure composition) and W12.1 (restriction reports and their clearing) | sonnet | `everyBannerFactMapsToItsTier` (MAP §20 table; a locked account maps to the window state and draws no card); `atMostOneTierThreeCardPerAccount`; `footerShowsTwoLinesThenMore`; the W11.4 banner tests per `DeliveryProblem`, updated to tiers; kept unchanged: `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` (R1-IC-15); `alertButtonsFollowTheHIGOrder` for the quit sheet and consents; renders of [S20], [S30], [S31] store state; `departureConsentNeverOpensOnAnOAuthServer` (production Settings window over the fault proxy: an account that signed in through legacy `/login` on a server whose `/auth_metadata` answers with an account page listing `org.matrix.account_deactivate` and `org.matrix.devices_list`, and an account whose server starts answering `/auth_metadata` after sign-in, read again at the next launch: Deactivate Account… and Sign Out of All Devices… open the account page with their actions in a recording workspace opener, no consent sheet opens and no `/account/deactivate` or `/logout/all` request leaves; with neither action listed neither button is drawn and Manage Account… carries the deactivation help text; the offered side: the same account on a server whose `/auth_metadata` answers 404 gets both native consents); `eraseCheckboxFollowsTheAdvertisedVersion` (on tuwunel's own `/versions` the deactivate consent has the erase checkbox off and ticking it sends `erase: true`; with `/versions` rewritten to advertise only up to v1.9 there is no checkbox and the request carries no `erase`); `departureConsentsNameWhatIsLost` (production window: each consent's title, text and keys-at-risk line; Cancel sends nothing and the account stays `active`; Deactivate is followed by tuwunel's password stage in the same sheet; every row of the 3.30 outcome table renders its sentence for each action, including the `no-support` unbind line, `stayed(.storeUnreadable)`, `stayed(.notOwned)` and `refused(.consentForAnotherSubject)`; `stayed(.ended(.failed))` has OK and no Try Again; the sheet closes with nothing shown only after the user's Cancel); `lockedAccountHidesConversationsUntilUnlocked` (the fault proxy answers every client-server request but the two logout requests with `401 M_USER_LOCKED` and `soft_logout: true`, and serves `/.well-known/matrix/support` untouched: the window shows the locked sidebar and pane with no row, no composer and no Sign In Again, and the store and keys are untouched; with a support document listing a contact the pane has Contact Server Support… and the sheet's Message is disabled with "Your account is locked.", and with the document answering 404 the pane has no button; when the proxy stops refusing, the next rate-limited `/sync` succeeds and the list returns without a relaunch); `suspendedAccountShowsTheCardAndDisablesNothing` (the proxy answers sends with `403 M_USER_SUSPENDED`: the tier-3 card shows with the server's reason, the composer field stays in every conversation and Join in a preview stays enabled; dismissing the card hides it until relaunch; with the proxy refusing only joins, a refused join raises the card too; when the proxy stops refusing, the parked send's rate-limited retry succeeds and the card fades without a relaunch, while a successful `/sync` alone leaves it up); `activeServerNoticeShowsTierThreeCard` (a seeded notices room tagged `m.server_notice` with a pinned `m.server_notice.usage_limit_reached` notice for `monthly_active_user`: the card reads the monthly-users sentence with the triangle and no close button, Show Notice has no key equivalent and opens the conversation at the event, and Details > Pinned Messages of that room neither lists the notice nor counts it while a pinned ordinary message there is listed; a pinned announcement of another type draws the information symbol and is dismissed until another notice is pinned; a pinned `m.server_notice` in an untagged room draws no card; with a tier-3 health problem active the notice is a tier-2 line); `unpinnedNoticeClearsTheCard`; `adminContactOpensOnlySafeSchemes` (server-notice and resource-limit cards: a `mailto:` and an `https:` contact reach the recording workspace opener; `http:`, `javascript:` and plain text draw no button, and the resource-limit card shows the value as text; under `spec-minimum` a notice of another type without `admin_contact` has only Show Notice); `resourceLimitCardNamesTheLimitAndContact` (the proxy answers a send with `403 M_RESOURCE_LIMIT_EXCEEDED` and an `admin_contact`: `resourceLimited` maps to tier 3, the card quotes the server's `error` and Contact Administrator… opens the contact; the card fades after a later send succeeds); `contactServerSupportListsContactsAndPage` (the fault proxy serving a support document with an admin and a security contact and a support page: one section per role, Message opens or starts the direct conversation in the window's account, the email link and Open Support Page reach the recording opener; a guest account shows no Message button; a suspended account's Message stays enabled); `contactServerSupportFollowsTheDocument` (offered: the Help item shows when the window's account's document answers 200; absent: it is hidden on tuwunel's own 404 and for a document that lists nothing usable; while the read has not finished or fails the item shows and the sheet has the federation wording with Try Again; with two accounts the item follows the window's account when the Filter menu switches it, and the sheet has no account pop-up); renders of both departure consents and every outcome row, the support sheet in each state, the server-notice (both kinds), resource-limit and suspended cards, and the locked sidebar and pane |
+| W14.13 | Status and alerts: the three health tiers, footer lines, tier-3 cards, migration line, quit sheet, export logs, destructive consents, store-unavailable state, and (CR-W14-25) the consents, progress and outcomes of Sign Out of All Devices and Deactivate Account (W14.9 draws the buttons, CR-W14-27), the server-notice and resource-limit cards, the locked account's sidebar and pane views (the shell switches to them) and the suspended card, and the Contact Server Support sheet with its Help menu responder and support fact | `Sources/FabricUI/Forms/Banners/`, `Sources/FabricUI/Forms/Support/`, `Sources/FabricPresentation/Settings/HealthBanner.swift`, `Sources/FabricAppRole/Window/MigrationProgress.swift`, `Sources/FabricAppRole/Window/ExportLogsSheet.swift`, `Sources/FabricUI/Forms/Departure/` (new), `Sources/FabricUI/Forms/ServerSupport/` (new) | W14.3, W14.8, W14.9, and the audit repairs of W0.4 (`accountRestricted` parks), W3.4 (active server notices), W6.1 (the resource limit's contact), W11.4 (departure composition, with its progress and user cancel) and W12.1 (restriction reports, the stored lock and their clearing) | sonnet | `everyBannerFactMapsToItsTier` (MAP §20 table; a locked account maps to the window state and draws no card); `atMostOneTierThreeCardPerAccount`; `footerShowsTwoLinesThenMore`; the W11.4 banner tests per `DeliveryProblem`, updated to tiers; kept unchanged: `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` (R1-IC-15); `alertButtonsFollowTheHIGOrder` for the quit sheet and consents; renders of [S20], [S30], [S31] store state; `departureConsentNeverOpensOnAnOAuthServer` (production Settings window over the fault proxy: an account that signed in through legacy `/login` on a server whose `/auth_metadata` answers with an account page, and an account whose server starts answering `/auth_metadata` after sign-in, read again at the next launch: the buttons follow DESIGN 3.24.1's table, so Deactivate Account… opens the account page in a recording workspace opener with `action=org.matrix.account_deactivate` when the server lists it and the page alone when it does not, and Sign Out of All Devices… is drawn on neither tab; no consent sheet opens; the consent presenter, asked through the production composition for either consent for such an account, builds none and logs a fault; and no `/account/deactivate` or `/logout/all` request leaves; the offered side: the same account on a server whose `/auth_metadata` answers 404 gets both native consents); `eraseCheckboxFollowsTheAdvertisedVersion` (on tuwunel's own `/versions` the deactivate consent has the erase checkbox off and ticking it sends `erase: true`; with `/versions` rewritten to advertise only up to v1.9 there is no checkbox and the request carries no `erase`); `departureConsentsNameWhatIsLost` (production window: each consent's title, text and keys-at-risk line; Cancel sends nothing and the account stays `active`; a departure started while another account operation heads `.serial(.accountSecurity)` (the fault proxy holding that operation's answer) shows Cancel, and Cancel removes its intent and closes the sheet, and after the earlier operation finishes no `/account/deactivate` or `/logout/all` request leaves, even across a relaunch; once the departure's intent heads its lane Cancel is gone; Deactivate is followed by tuwunel's password stage in the same sheet; every row of the 3.30 outcome table renders its sentence for each action, including the `no-support` unbind line, `stayed(.storeUnreadable)`, `stayed(.notOwned)` and `refused(.consentForAnotherSubject)`; `stayed(.ended(.failed))` has OK and no Try Again; the sheet closes with nothing shown only after the user's Cancel); `lockedAccountHidesConversationsUntilUnlocked` (the fault proxy answers every client-server request but the two logout requests with `401 M_USER_LOCKED` and `soft_logout: true`, and serves `/.well-known/matrix/support` untouched: the window shows the locked sidebar and pane with no row, no composer and no Sign In Again, and the store and keys are untouched; with a support document listing a contact the pane has Contact Server Support… and the sheet's Message is disabled with "Your account is locked.", and with the document answering 404 the pane has no button; the Filter menu's scopes and filters, their View menu items and Edit > Find's items are disabled, ⌘F does nothing, and the accounts section switches to another account; after a relaunch with the proxy still refusing, the first rendered frame already shows the locked views and no row, preview or composer; when the proxy stops refusing, the next rate-limited `/sync` succeeds and the list returns without a relaunch, and the relaunch after that starts with the list); `suspendedAccountShowsTheCardAndDisablesNothing` (the proxy answers sends with `403 M_USER_SUSPENDED`: the tier-3 card shows with the server's reason, the composer field stays in every conversation and Join in a preview stays enabled; dismissing the card hides it until relaunch; with the proxy refusing only joins, a refused join raises the card too; when the proxy stops refusing, the parked send's rate-limited retry succeeds and the card fades without a relaunch, while a successful `/sync` alone leaves it up); `activeServerNoticeShowsTierThreeCard` (a seeded notices room tagged `m.server_notice` with a pinned `m.server_notice.usage_limit_reached` notice for `monthly_active_user`: the card reads the monthly-users sentence with the triangle and no close button, Show Notice has no key equivalent and opens the conversation at the event, and Details > Pinned Messages of that room neither lists the notice nor counts it while a pinned ordinary message there is listed; a pinned announcement of another type draws the information symbol and is dismissed until another notice is pinned; a pinned `m.server_notice` in an untagged room draws no card; with a tier-3 health problem active the notice is a tier-2 line); `unpinnedNoticeClearsTheCard`; `adminContactOpensOnlySafeSchemes` (server-notice and resource-limit cards: a `mailto:` and an `https:` contact reach the recording workspace opener; `http:`, `javascript:` and plain text draw no button, and the resource-limit card shows the value as text; under `spec-minimum` a notice of another type without `admin_contact` has only Show Notice); `resourceLimitCardNamesTheLimitAndContact` (the proxy answers a send with `403 M_RESOURCE_LIMIT_EXCEEDED` and an `admin_contact`: `resourceLimited` maps to tier 3, the card's body names no request kind, it quotes the server's `error` and Contact Administrator… opens the contact; the card is dismissible and stays away until the next refusal, and it fades after a later state-changing request succeeds; with the proxy refusing `/sync` instead the card has no close button and fades when the sync engine's retry succeeds; with a pinned `m.server_notice.usage_limit_reached` notice active too, one notice card shows, with the error's contact when the notice has none, no resource-limit card or line is drawn, and unpinning the notice brings the resource-limit card back); `contactServerSupportListsContactsAndPage` (the fault proxy serving a support document with an admin and a security contact and a support page: one section per role, Message opens or starts the direct conversation in the window's account, the email link and Open Support Page reach the recording opener; a guest account shows no Message button; a suspended account's Message stays enabled, the form starts with the suspended line, and with the proxy refusing `createRoom` with `403 M_USER_SUSPENDED` the first message waits as "Waiting · Account Suspended" and goes out when the proxy stops refusing); `contactServerSupportFollowsTheDocument` (offered: the Help item shows when the window's account's document answers 200; absent: it is hidden on tuwunel's own 404 and for a document that lists nothing usable; while the read has not finished or fails the item shows and the sheet has the federation wording with Try Again; with two accounts the item follows the window's account when the Filter menu switches it, and the sheet has no account pop-up; with the main window showing account A and Settings showing B, a refused Settings operation of B opens 3.24.8's alert, whose Contact Server Support… opens B's server's contacts on the Settings window, and Message there starts the conversation from B); renders of both departure consents and every outcome row, the support sheet in each state, the server-notice (both kinds), resource-limit and suspended cards, and the locked sidebar and pane |
 | W14.14 | Notifications and Dock: communication notifications behind the Q2 check, actions per the HIG, Dock badge and menu | `Sources/FabricPlatform/Notifications/`, `Sources/FabricAppRole/Dock/` (new), `Sources/FabricAppRole/AppDelegate.swift` | W14.1 | opus | `communicationNotificationsWorkInTheSignedBundle` (opt-in `platform` suite; its result is recorded as a fact and picks the branch); `communicationIntentCarriesSenderAvatarAndConversation` (recording presenter); `notificationActionsFollowTheHIGTable`; `dockMenuListsMentionsThenNewMessage`; the PN suites that use the presenter pass unchanged |
 | W14.15 | Integration and final review: the full render matrix, the critic loop, cross-surface fixes, the accessibility and contrast sweep, menu reachability, owner checkpoint 2 | while it runs, any file under `Sources/FabricUI/`, `Sources/FabricAppRole/` and `docs/design/` that a finding names (it is alone in its wave), including the checkpoint 2 entry of `docs/design/approvals.md` | W14.1 to W14.14 | opus | every surface of the matrix passes the rubric with no blocker and no major; every audit of 5.5 clean on the whole matrix; `everyMenuItemIsReachableAndEnabled` (an item hidden by its gating fact is checked hidden instead, such as Contact Server Support… on tuwunel, whose support document answers 404, CR-W14-25); `accessibilityAuditPassesOnEverySurface`; the optional XCUI `swiftUIFormsPassAccessibilityAudit` (ES-S7) run once and its result recorded; ES-B1 to ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 and ES-B20 run once in the bench suite as a smoke check (the gate is W13.2); checkpoint 2 approval recorded in `docs/design/approvals.md` |
 
