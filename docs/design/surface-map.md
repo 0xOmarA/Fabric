@@ -648,9 +648,12 @@ Fabric does not use them (section 8.4).
 - Display names are never coloured per user. Messages does not do it, and
   colour cannot carry identity for colour-blind users. Disambiguation is the
   server part of the user ID in secondary text (section 7).
-- Mentions of you are shown in bold inside the bubble, with a subtle
-  highlighted bubble background (the visual specification sets the tint).
-  `@room` is a highlighted mention too.
+- Mentions of you (decision of 2026-10-22, q6): a pill that names you is
+  bold in the accent colour on a received bubble; a message that mentions you
+  without such a pill (`m.mentions`, a keyword, or an `@room` from a sender
+  with the room's `notifications.room` power) gets a small "@" mark outside
+  the bubble on the side away from the sender. The bubble's fill never
+  changes, and your own messages never carry either (DESIGN C6).
 
 ### 8.3 Edits, redactions, decryption states
 
@@ -721,9 +724,8 @@ decision 15):
   animated images and stickers play under `AnimationPolicy`; a sticker's
   `body` is its tooltip and label; the location card shows coordinates and
   Open in Maps (DESIGN C6).
-- Mentions of you: an accent pill, or an "@" mark beside a bubble that
-  mentions you without a pill (DESIGN C6; this replaces 8.2's tinted bubble
-  background).
+- Mentions of you: an accent pill or an "@" mark, as 8.2 states (DESIGN
+  C6).
 - System lines follow the `m.room.member` table (reasons, knock outcomes, no
   line for no change) and add silenced calls, server ACL changes, third-party
   invites, policy server removal, the tombstone with Go to New Room, the
@@ -938,7 +940,8 @@ replying:
   sheet's wording follows the HIG alert rules (section 30).
 
 **Matrix tuning.** Pills for people and rooms render as rounded tokens in the
-text, as Messages renders a mention (bold with tint, recall). Formatting
+text, as Messages renders a mention in the field (recall); in the
+transcript a pill naming you follows section 8.2. Formatting
 (Format menu, ⌘B, ⌘I, ⌘U) stays, since Messages macOS 27 formats text too
 (guide: "Select text in the field to format or animate it").
 
@@ -1019,10 +1022,14 @@ homeserver accepted the event, and per-server delivery is not observable
 Delivered, Try Again), for `M_USER_LIMIT_EXCEEDED` ("Not Delivered · Limit
 Reached", Learn More… only with an `http(s)` `info_uri`), for
 `M_RESOURCE_LIMIT_EXCEEDED` (Contact Administrator… only with a `mailto:` or
-`https:` `admin_contact`), and a secondary, never-red "Waiting · Account
-Suspended" or "Waiting · Account Locked" for a locked or suspended account,
-which sends by itself when the restriction lifts. An unsent message's context
-menu carries the same fixes in place of Undo Send (DESIGN 3.12, 3.8.5).
+`https:` `admin_contact`, else Contact Server Support… when the support
+document lists a contact, the labels of section 20's cards), and a
+secondary, never-red "Waiting · Account Suspended" for a send refused with
+`M_USER_SUSPENDED`, which sends by itself when the suspension lifts. A
+locked account has no row: section 20's locked state hides the transcript.
+An unsent message's context menu carries the same fixes and Delete Message
+in place of Undo Send, keeps Copy and Share…, and shows Copy Link, Forward…
+and Pin disabled until the message has an event ID (DESIGN 3.12, 3.8.5).
 
 ## 13. Details panel (inspector)
 
@@ -1141,9 +1148,9 @@ enter a code (recall).
 | Verified person (`UserIdentityState.verified`) | after their name in header, Details and member list; never in bubbles | `checkmark.seal.fill` in the accent colour |
 | Pinned or unverified person | nothing | Apple shows nothing for unverified contacts |
 | Identity changed (`changedUnacknowledged`, `verifiedThenChanged`) | inline notice in the transcript at the point of change, and on the composer while it blocks sending | notice card (14.2) |
-| Message authenticity warning (`notCrossSigned`, `unauthenticatedSource`, `otherUsersDevice`, `deletedDevice`, `senderIdentityChanged`, `identitylessDevice`) | a small glyph beside that bubble | `exclamationmark.shield` in secondary colour (red only for `otherUsersDevice`), with a popover explaining it in one sentence and offering the fix |
-| `verified`, `crossSignedUnverifiedUser`, `sharedByInviter` | nothing, or `sharedByInviter` as a caption "Keys shared by Alice" on the room intro | |
-| Message from a device its owner has not cross-signed (`notCrossSigned`, decision of 2026-10-22) | the bubble, collapsed, with the shield beside it | "Sent from a device Alice hasn't verified" and Show Message (DESIGN 3.8.3) |
+| Message authenticity warning (`unauthenticatedSource`, `otherUsersDevice`, `deletedDevice`, `senderIdentityChanged`, `identitylessDevice`) | a small glyph beside that bubble; the message shows normally | `exclamationmark.shield` in secondary colour (red only for `otherUsersDevice`), with a popover holding the case's one sentence from DESIGN 3.8.3's table; only `senderIdentityChanged` has a fix (Verify Alice…), the others have none |
+| Message from a device its owner has not cross-signed (`notCrossSigned`, decision of 2026-10-22) | the bubble, collapsed, with the shield beside it | "Sent from a device Alice hasn't verified" and Show Message; the shield's popover has 3.8.3's sentence and no fix (DESIGN 3.8.3) |
+| `verified`, `crossSignedUnverifiedUser` | nothing | |
 | History shared on invite (`sharedByInviter`, CR-W14-26) | a system line above the first such message, and each message's tooltip and label | "Alice shared earlier messages with you"; "Shared with you by Alice" (DESIGN C11) |
 | This Mac unverified (`thisDeviceUnverified`) | first-run step, then Settings badge and one dismissible sidebar footer line | section 23 |
 
@@ -1261,16 +1268,17 @@ sender (recall).
   is replaced by a glass action bar: Decline, Block [Person]… (ignores the
   user and declines), and the prominent Join.
 - Room previews from links and directory results (`RoomPreviewModel`) use the
-  same screen with Join only.
+  same screen, with the buttons or caption of the additions below.
 - Knocking (join rule `knock`) shows "Ask to Join" with an optional message.
   The pending state reads "Request sent".
 
 **Additions (CR-W14-26).** A preview of a room not joined is built from `GET
 /room_summary` when the server advertises v1.15 (or `im.nheko.summary`), and
 from the directory entry, a peek or the address alone on older servers. Its
-buttons follow the summary's join rule and the account's access: Join, Ask
-to Join for knock rooms (never for a guest), or a caption where neither
-applies (DESIGN C23).
+buttons follow the summary's join rule, the room's version and the account's
+access: Join (for a `restricted` or `knock_restricted` room only when the
+account is in one of its allowed rooms), Ask to Join for knock rooms (never
+for a guest), or a caption where neither can work (DESIGN C23, C14).
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with
