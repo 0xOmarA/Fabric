@@ -3995,7 +3995,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 
 | File | Ops | Effect (rate class) | Used by (owner) |
 |------|-----|---------------------|-----------------|
-| `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC); ES settings for ignored users, recent emoji, image packs, invite permissions |
+| `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC) for global account data (`getAccountData`, `setAccountData`); `m.marked_unread` written by the `sync.publishMarker` intent (`setAccountDataPerRoom`, DC 11); ES settings for ignored users, recent emoji, image packs, invite permissions. Room account data is read from `/sync` only, so `getAccountDataPerRoom` is implemented but not used by the app (owner decision 16, answer 10) |
 | `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Account (ES UI), journal (EI) |
 | `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): whois, lock and suspension state read through EI's `AccountReads`, changes through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
 | `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send) | Settings → Email and phone (ES), intent kind `edge.threePid` (ES); `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |

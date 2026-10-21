@@ -1099,7 +1099,8 @@ enter a code (recall).
 | Verified person (`UserIdentityState.verified`) | after their name in header, Details and member list; never in bubbles | `checkmark.seal.fill` in the accent colour |
 | Pinned or unverified person | nothing | Apple shows nothing for unverified contacts |
 | Identity changed (`changedUnacknowledged`, `verifiedThenChanged`) | inline notice in the transcript at the point of change, and on the composer while it blocks sending | notice card (14.2) |
-| Message authenticity warning (`notCrossSigned`, `unauthenticatedSource`, `otherUsersDevice`, `deletedDevice`, `senderIdentityChanged`, `identitylessDevice`) | a small glyph beside that bubble | `exclamationmark.shield` in secondary colour (red only for `otherUsersDevice`), with a popover explaining it in one sentence and offering the fix |
+| Message from an unverified device (`notCrossSigned`) | that bubble, collapsed; the conversation row's preview; the notification | owner decision 16, answer 5 (the spec: such messages "SHOULD NOT be displayed"; EI 1.23): the bubble reads "Message from an unverified device of Alice" with Show Message, which shows it in place, and keeps the authenticity glyph of the next row; the preview and the notification read "Alice sent a message from an unverified device" and never carry the text |
+| Message authenticity warning (`notCrossSigned`, `unauthenticatedSource`, `otherUsersDevice`, `deletedDevice`, `senderIdentityChanged`, `identitylessDevice`) | a small glyph beside that bubble, collapsed or not | `exclamationmark.shield` in secondary colour (red only for `otherUsersDevice`), with a popover explaining it in one sentence and offering the fix |
 | `verified`, `crossSignedUnverifiedUser`, `sharedByInviter` | nothing, or `sharedByInviter` as a caption "Keys shared by Alice" on the room intro | |
 | This Mac unverified (`thisDeviceUnverified`) | first-run step, then Settings badge and one dismissible sidebar footer line | section 23 |
 
