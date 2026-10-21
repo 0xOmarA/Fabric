@@ -1024,7 +1024,7 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
 │  ▢ ▢ ▢ ▢                             │
 │  ▢ ▢ ▢ ▢           See All        ›  │
 │──────────────────────────────────────│
-│  Room Settings…                      │  admins only (section 18)
+│  Room Settings…                      │  admins and moderators (section 18)
 │  Report Conversation…                │
 │  Leave this Conversation             │  red text, confirmation
 ╰──────────────────────────────────────╯
@@ -1045,8 +1045,9 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
   Conversations" (Matrix mutual rooms, W12.2), Photos/Links/Files, Block…,
   Report….
 - For a space (scope header's Details button, section 5): avatar, name, topic,
-  address, member count, "Browse Conversations" (section 16), "Invite
-  People…", Space Settings… for admins, Leave Space….
+  address, member count, "Browse Conversations" (section 16; not for a
+  guest), "Invite People…" (at the space's `invite` level), Space Settings…
+  for admins and moderators, Leave Space….
 - Member list: joined, then invited. Roles are shown as trailing text (Admin,
   Moderator, Bot), not colour. "Loading all members…" stays while the list is
   partial (STARTUP-09). A member's context menu holds Message, Verify…,
@@ -1062,38 +1063,52 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
 - Additions of CR-W14-21 (DESIGN 3.13 holds the full wording and states).
   Each names the fact that gates it; an unsupported item is absent, never
   disabled:
-  - Member list groups: Joined, Invited (invited members, then pending
-    third-party invitations by their `display_name` only, "Invited by Alice")
-    and Banned ("Banned by Bob", the reason). Role text from the power levels,
-    "Owner" for a room version 12 creator. Remove From Conversation…, Ban…
-    and Unban show exactly when the room's power rules let the user act on
-    that member; Remove and Ban ask with a Reason field.
+  - Member list groups: Joined and Invited (invited members, then pending
+    third-party invitations by their `display_name` only, "Invited by
+    Alice"). Banned people are listed and unbanned only in Room Settings'
+    Banned People (section 18). Role text from the power levels, "Creator"
+    for a room version 12 creator, as section 18 says. Remove From
+    Conversation… (Cancel Invitation… on an invited member), Ban… and a Role
+    submenu show exactly when the room's power rules let the user act on
+    that member, and not before the power levels are known; Remove, Cancel
+    Invitation and Ban ask with a Reason field.
+  - Add and the space's Invite People… need the `invite` level. Room
+    Settings… and Space Settings… show only to someone whose power changes
+    something there. Report Conversation… needs v1.13 and a person's
+    Report… v1.14; neither is offered to a guest.
   - Block Alice… asks ("Block Alice?", "You won't see messages or invitations
     from Alice. Alice isn't told.", Cancel, Block); Unblock Alice applies at
     once. Absent for yourself and a guest. Also in the member menu.
   - Pinned Messages: a page of mini bubbles in the pinned list's order,
-    displayable pins only; in the server notices room, pinned server notices
+    displayable pins only; the Details row is there without a count while
+    pins resolve and leaves only if none is displayable; in the server notices room, pinned server notices
     are left out (they get the server-notice card, section 20). Unpin needs
     the power to pin; Copy Link always.
-  - Shared Conversations: the count, then a page of compact rows, the
-    store's conversations at once and the server's pages merged in with Show
-    More. Asked of the server only when it advertises v1.19; otherwise, or
-    when it fails, the store's list with a caption (section 21). Absent for a
-    guest.
+  - Shared Conversations: the count, equal to the merged list, then a page
+    of compact rows, the store's conversations at once and the server's
+    pages merged in with Show More. Asked of the server only when it
+    advertises v1.19; otherwise the store's list, captioned only while a
+    member list is partial; when the server fails, the store's list with
+    section 21's caption. Absent for a guest.
   - Presence: "Online" (always, while `currently_active`), "Online, last
     active 12 minutes ago", "Away", "Last active 2 hours ago", "Offline"; no
     line without presence. The status message follows on its own line.
-    Opening a person asks once for their presence.
-  - Local Time: a value row from the profile's `m.tz` on v1.16 servers.
+    Member rows use the short form ("Online", "Away", "Last active 2h
+    ago", "Offline"). Opening a person asks once for their presence.
+  - Local Time: a value row in its own box under the header, from the
+    profile's `m.tz` on servers advertising v1.16 (decision 7, the decided
+    exception to showing received content whatever the server supports).
   - Hide Alerts and Notify for Every Message work for a conversation with no
     rule yet; absent for a guest.
   - Encryption: the row's second line "New members can read earlier
-    messages" where history is shared; the encryption pane repeats it and, in
-    encrypted conversations, holds "Send message keys to:" with Use Default
-    and the three Settings policies.
-  - Server Administration: for an administrator whose server's
-    `m.account_moderation` allows lock or suspend, on a person of the same
-    server, a page with Suspend Account and Lock Account switches (asking
+    messages" where history is shared; in encrypted conversations the row
+    opens the encryption pane, which repeats it and holds "Send message keys
+    to:" with Use Default and the three Settings policies under the same
+    labels. In an unencrypted conversation "Not Encrypted" is a plain row
+    with no disclosure.
+  - Server Administration: for an administrator whose server advertises
+    v1.18 or later and whose `m.account_moderation` allows lock or suspend,
+    on a person of the same server, a page with Suspend Account and Lock Account switches (asking
     before turning on) and the person's sessions and connections (whois).
 
 **Matrix tuning.** Topic, address, encryption, threads and pinned events are
@@ -1487,7 +1502,7 @@ reached), written the way Apple's alerts are written (HIG alerts).
 | Preview of a room on an unreachable server | preview pane | the room intro with what is known, and "Messages from this room aren't available right now" with Try Again |
 | Directory of a remote server unreachable | directory list | inline empty state: "matrix.org isn't responding." with Try Again |
 | A person's server unreachable (profile or keys query fails) | person panel, member row | secondary line "Their server isn't responding". Verification is disabled with the reason. No red |
-| Your server can't list shared conversations (no v1.19, or `/mutual_rooms` fails) | the person panel's Shared Conversations page | the conversations on this Mac stay listed, with the caption "Showing conversations on this Mac." (no v1.19) or "Your server didn't list shared conversations; showing the ones on this Mac." and Try Again (failure). No red |
+| Your server doesn't answer `/mutual_rooms` or refuses its `from` | the person panel's Shared Conversations page | the conversations on this Mac stay listed, with the caption "Your server didn't list shared conversations; showing the ones on this Mac." and Try Again. No red |
 | Your own homeserver unreachable | sidebar footer (tier 1) | "Can't reach example.org · Fabric will keep trying" (rather than a generic "Offline" when the network is up) |
 | Your server rejects a send | message caption (section 12) | "Not Delivered", the reason in the menu |
 | Events arriving late from slow servers | transcript | inserted in order with no marker. If an event lands above the read marker, the anchored update keeps the reading position (ES C93) |
