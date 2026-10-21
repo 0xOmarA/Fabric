@@ -211,6 +211,8 @@ exclusions of section 1.4, is a defect for the rubric.
 | Pending invitations by email or phone (`third_party_invites.md`) | An "Invited" group in the full member list names each by its display name only [S13] | Messages has no invitations; Matrix keeps them as room state until someone accepts. |
 | Shared history and key sharing per conversation (`end_to_end_encryption.md` shared history and key sharing; EI 1.18, 1.30; CR-W14-21) | The Encryption row's second line "New members can read earlier messages"; an encryption pane with "Send message keys to:" [S13] | Messages decides both for the user; Matrix leaves them to the sender's client. |
 | A person's local time (`profile.yaml` `m.tz`, decision 7 of 2026-10-22) | A Local Time row in the person's Details [S13] | Messages has no time zones; Matrix profiles can carry one. |
+| Key sharing policy (EI 1.18, `end_to_end_encryption.md`) | Settings > Privacy & Security > "Send message keys to:" [S24] | Messages has no choice; Matrix lets the sender decide which devices get message keys. |
+| Account management (`password_management.yaml`, `account_deactivation.yaml`, `administrative_contact.yaml`, OAuth 2.0 account management) | Settings > Accounts in Mail's three tabs; on OAuth servers the server's account page opens in the browser [S24] | Messages' account settings are iMessage's; a Matrix account is managed on its own server. |
 
 ### 1.4 What Messages shows that Fabric does not have
 
@@ -236,6 +238,11 @@ shows one (rubric G17).
 | Data detectors on times and dates in bubbles | 09 |
 | Name and Photo Sharing, iMessage account settings | 45a, 45b |
 
+"Name and Photo Sharing" is iMessage's sharing of a card with contacts.
+The Matrix profile (name, photo, time zone), contact addresses, password and
+devices that [S24] Accounts edits come from the specification (1.5), not from
+iMessage's account settings, so rubric G17 does not fail them.
+
 ### 1.5 Feature trace
 
 Each Fabric feature this spec draws, with its source and where it appears. The
@@ -258,7 +265,7 @@ menu test of W14.3 and rubric item G17 use this table.
 | Threads and the thread list | `threading.md`, `threads_list.yaml` | [C10], [C27], [S13] |
 | Edits and edit history | `event_replacements.md` | [C26] |
 | Redaction (own: Undo Send; others: Remove, with an optional reason), offered by the `m.room.redaction` event level and the `redact` level | `redaction.yaml`, `m.room.power_levels.yaml`, DC 9.7 | [C11], [S8.5], [S30] |
-| Read receipts, typing | `receipts.md`, `typing_notifications.md` | [C8], [C12] |
+| Read receipts (public and private), typing | `receipts.md`, `typing_notifications.md` | [C8], [C12], [S24] |
 | Read marker | `read_markers.md` | [S8.1] |
 | Mentions and pills | `mentions.md` | [C6], [S11] |
 | Search (local and server) | `search.md`, W6.3 | [S6] |
@@ -311,6 +318,16 @@ menu test of W14.3 and rubric item G17 use this table.
 | Message key sharing per conversation | `end_to_end_encryption.md` (sharing with cross-signed devices), EI 1.18, decision 15 of 2026-10-22 | [S13] |
 | Status messages and last active times of others | `presence.md`, `presence.yaml` (getPresence) | [C17], [S13] |
 | A person's local time | `profile.yaml` (`m.tz`), decision 7 of 2026-10-22 | [S13] |
+| Own profile name, photo and time zone | `profile.yaml`, `content_repo.md`, `m.profile_fields` (`m.set_displayname`, `m.set_avatar_url` below v1.16) | [S24] Accounts |
+| Own presence and status message | `presence.md`, `presence.yaml` | [S24] Accounts |
+| Contact addresses (email and phone) | `administrative_contact.yaml`, `m.3pid_changes`, `request_token_response.yaml` | [S24] Accounts |
+| Identity server choice, terms, discoverability | `identity-service-api.md` (registration, terms, `/validate` sessions), `bind3PID`, `unbind3pidFromAccount`, `m.identity_server`, `m.accepted_terms`, client-server `_index.md` "Notes on identity servers" | [S24] Accounts |
+| Password, sign out everywhere and deactivation (W14.13's consents) | `password_management.yaml`, `logout.yaml`, `account_deactivation.yaml`, `m.change_password`, OAuth 2.0 account management | [S24] Accounts |
+| Devices list, rename, sign out, Get Sign-In Code… (W14.11's sheet) | `device_management.md`, `login_token.yaml`, `m.get_login_token`, OAuth `org.matrix.device_delete`, `org.matrix.device_view`, `org.matrix.devices_list` | [S14], [S24] Accounts |
+| Other apps that get notifications (pushers) | `pusher.yaml`, `push.md` | [S24] Notifications |
+| Blocked People list | `ignore_users.md` | [S24] Privacy & Security |
+| Key sharing policy | `end_to_end_encryption.md`, EI 1.18 | [S24] Privacy & Security |
+| Account suspended or locked | client-server `_index.md` "Account locking", "Account suspension" | [S20], [S24] |
 
 ### 1.6 What revision 2 changed
 
@@ -824,6 +841,8 @@ too.
 | Store unavailable | `externaldrive.badge.exclamationmark` | empty state | |
 | Offline | `wifi.slash` | footer | |
 | Devices | `laptopcomputer`, `desktopcomputer`, `iphone` | device list | |
+| Opens the server's website | `arrow.up.forward.app`, trailing on the button | Settings buttons that open the account page [S24] | [R] |
+| Contact addresses | `envelope`, `phone`, hierarchical | Settings > Accounts email and phone list | [R] |
 | Settings panes | `gearshape`, `at`, `bell.badge`, `lock.shield`, `photo.on.rectangle`, `video`, `internaldrive`, `ellipsis.circle` | settings toolbar | style [M 45a] |
 | Call controls | `mic.fill`, `mic.slash.fill`, `video.fill`, `video.slash.fill`, `rectangle.on.rectangle`, `ellipsis`, `xmark`, `phone.down.fill` | call window | |
 | QR | `qrcode`, `qrcode.viewfinder` | device grant, verification | |
@@ -4643,7 +4662,9 @@ The rule table of MAP §14.1 is binding. Visuals:
 - Devices (Settings > Accounts > account > Devices): rows of 44 pt with the
   device glyph (`laptopcomputer`, `desktopcomputer`, `iphone`) hierarchical,
   name, "This Mac" or "Last seen 2 days ago" in secondary, the seal trailing;
-  selecting shows Rename… and Sign Out….
+  selecting shows Rename… and Sign Out…. The list sits on the account's
+  Devices tab; its OAuth sign-out, rename sheet and Get Sign-In Code…
+  are in 3.24.3.
 
 States: unverified (nothing shown anywhere for others); this Mac unverified
 (first-run step, a Settings badge on Privacy & Security, one dismissible
@@ -5104,17 +5125,57 @@ References: 45a (structure and form style only; its options are iMessage's).
     Send read receipts (checkbox, help text: also controls typing
     notifications) [D17]; Return key behaviour; Show joins and leaves
     (default); Link previews in unencrypted conversations (ES 1.5.8); display
-    density (Standard, Compact).
+    density (Standard, Compact). What the receipts box sends is in 3.24.7.
   - Privacy & Security: Allow invitations (checkbox, `invite_permission.md`:
     off sets the default action to block); Blocked People (the
-    `ignore_users.md` list); encryption, recovery and devices [S14].
+    `ignore_users.md` list, 3.24.6); then the encryption group of 3.24.6,
+    top to bottom "Recovery:" and "Key Backup:" (W14.11's rows [S14] in
+    W14.9's slots, CR-W14-23) and "Send message keys to:" (the key sharing
+    policy). The devices list is under Accounts (3.24.3), as MAP §24 moves
+    it.
   - Accounts: a Mail-style list (avatar, name, ID) with + and − under it on
-    the left (200 pt), the selected account's form on the right; presence
-    ("Show when I'm online", `presence.md`). A guest's row reads "Guest" under its name;
-    its form has Create Account…, the display name, this Mac's device name
-    and Remove Guest Account…, and rows that need a full account are disabled
-    with their sentence as help text (ES 1.4.7).
+    the left (200 pt), the selected account's form on the right, in three
+    tabs laid out in 3.24.1 to 3.24.4; presence ("Show when I'm online",
+    `presence.md`). A guest's row reads "Guest" under its name; its form
+    has the same three tabs with Create Account…, the display name, this
+    Mac's device name (Rename… on Devices) and Remove Guest Account… (ES
+    1.4.7), and 3.24.1 lists the rows it leaves out.
   `SettingsPane.appearance` becomes `.general`.
+
+Rows that belong to one account. General's rows are app-wide: Send read
+receipts and Link previews apply to every full account, and a guest sends no
+receipts and gets no previews whatever they say (ES 1.4.7, 1.5.8, PN 1.11),
+so General has no account pop-up. Notifications and Privacy & Security hold
+rows that belong to one account (the mention and keyword rules, Other apps,
+Allow invitations, Blocked People, Recovery, Key Backup, the key sharing
+policy). With two or more accounts signed in, these two panes start with an
+"Account:" pop-up (avatar and name, as the accounts list shows them) above
+their first section, and every row below it follows the chosen account; with
+one account the pop-up is absent. Accounts has its own list. W14.11's slots
+follow the same pop-up.
+
+Guests (owner decision 15, ES 1.4.7). Being a guest is a fact about the
+account's access, not a temporary state, so in every pane a row a guest
+cannot use is left out, never drawn disabled. Where a pane leaves rows out,
+one line of secondary help text sits where the first of them would be, once
+per pane:
+
+- General, only when every signed-in account is a guest: Send read receipts
+  and Link previews are left out, with "Guest accounts don't send read
+  receipts or show link previews." With at least one full account they are
+  drawn, since they apply to it.
+- Notifications with a guest chosen: Notify me when my name is mentioned,
+  keywords and Other apps are left out, with "With a full account you can
+  also choose keywords and which messages notify you."
+- Privacy & Security with a guest chosen: Allow invitations, Blocked People,
+  Recovery and Key Backup are left out, with "With a full account you can
+  also choose who may invite you, block people, and set up recovery and key
+  backup." Send message keys to: stays, since guests encrypt too.
+- Accounts: the guest's form, in 3.24.1.
+
+The line is plain text, not a button; Create Account… lives in the guest's
+Accounts form. When the chosen account becomes a full account (W12.4's
+upgrade), its rows appear at the next commit.
 
 States: loading values (rows disabled for at most one frame, then filled);
 background delivery needs approval (a row with "Allow in Login Items…" and the
@@ -5122,6 +5183,548 @@ tier-2 glyph); permission denied (a row with "Open System Settings…").
 VoiceOver: panes are toolbar buttons with their names. Checks: tab style,
 title, restoration, width 600 (M68), seven slider steps; lint ES4; renders of
 every pane in both D13 styles for checkpoint 1; optional XCUI audit (ES-S7).
+
+#### 3.24.1 What the server allows (account rows)
+
+Messages has no counterpart for the rows below; their layout follows Mail
+Settings > Accounts (Account Information, Server Settings) and System
+Settings' Apple Account pane [R]. Every row added here follows owner decision
+15 ("Features follow what the server and room support", 2026-10-22): it is
+drawn only when the account's server, its sign-in API and the account's
+access allow it, and is disabled only for a temporary state
+(offline where a row says so, an operation running, no selection, or the
+server's facts not read yet). The facts come from `ServerFactsJob` (ES 1.2.5:
+`/versions`, `/capabilities`, `/media/config`), the account's discovery
+(legacy or OAuth 2.0: `GET /auth_metadata` answers, with its
+`account_management_uri` and `account_management_actions_supported`) and
+`AccountCapabilities` (ES 1.4.7). "OAuth" below means the server answers
+`auth_metadata`; "account page" means it also publishes an http(s)
+`account_management_uri`; an action is "listed" when
+`account_management_actions_supported` contains it.
+
+| Row or control | Drawn when | Otherwise |
+|----------------|------------|-----------|
+| Name: field (3.24.2) | v1.16 or later: `m.profile_fields` lets the user change `displayname` (absent capability: allowed; `enabled: false`, an `allowed` list without it, or a `disallowed` list with it: managed). Below v1.16: `m.set_displayname` absent or enabled. Guests too (ES 1.4.7) | the name as read-only text, help text "example.org manages your name." |
+| Clearing the name | v1.16 or later (`deleteProfileField`) | an emptied field returns to the current name |
+| Photo: Choose Photo… | full account; `avatar_url` allowed by `m.profile_fields` (v1.16 or later) or by `m.set_avatar_url` (older) | the photo without "Edit", help text "example.org manages your photo."; a guest's form has no photo row |
+| Remove Photo | as Choose Photo…, and v1.16 or later | not in the photo menu |
+| Status: field | full account (`setPresence` is not on `guest_access.md`'s list) | absent |
+| Show when I'm online | every account (a guest sets `set_presence` on `/sync`, ES 1.4.7) | |
+| Share my time zone | full account; v1.16 or later; `m.profile_fields` lets the user change `m.tz` | absent |
+| Email and phone: list | full account | absent |
+| its + and − | full account; legacy; `m.3pid_changes` absent or enabled | legacy with `enabled: false`: absent, help text "example.org doesn't allow changing these here."; OAuth: absent, and the Account row's sentence covers them (3.24.2) |
+| Find-me checkbox on each email and phone row, with the line "People can find you by checked addresses." | full account (registering with an identity server needs `POST /openid/request_token`, which a guest may not call); the Identity server row is not None, so it is drawn under Ask When Needed and under a chosen server (3.24.4); legacy and OAuth alike. Its state is in 3.24.2 | absent under None: the rows have no checkbox and the line goes |
+| Password: Change Password… | full account; legacy; `m.change_password` absent or enabled | legacy with `enabled: false`: the row's text "example.org doesn't allow changing your password here." |
+| Account: Manage Account… (in place of the Password row) | full account; OAuth with an account page | OAuth without one: the row's text "example.org doesn't let apps change your password, email or phone." |
+| Sign Out of All Devices… (3.24.2; W14.13's consent, 3.30) | full account; legacy (the native consent, `logout.yaml`), or OAuth with an account page that lists `org.matrix.devices_list` (a link with that action) | absent |
+| Deactivate Account… (3.24.2; W14.13's consent, 3.30) | full account; legacy (the native consent), or OAuth with an account page that lists `org.matrix.account_deactivate` (a link with that action) | OAuth with an account page that does not list it: absent, and Manage Account… carries the help text "Deactivate your account on example.org's website."; OAuth without an account page: absent |
+| Devices list and Rename… (3.24.3) | every account (a guest renames this Mac only, ES 1.4.7) | |
+| Sign Out… on another device | full account; legacy | OAuth: the first listed of `org.matrix.device_delete`, `org.matrix.device_view` and `org.matrix.devices_list` as a link, otherwise a line (3.24.3) |
+| Get Sign-In Code… (W14.11's button and sheet in W14.9's slot, 3.24.3) | full account; legacy (`POST /login/get_token` authenticates by UIA, which "is not compatible with the OAuth 2.0 API", client-server `_index.md` "OAuth 2.0 API"); `m.get_login_token` present with `enabled: true` (absent means unable) | absent; on OAuth also when the capability says `enabled: true` |
+| Old session data (W14.11's row in W14.9's slot, 3.24.3) | this Mac holds a retired store or an old guest session of the account (ES 1.4.7) | absent |
+| Identity server: (3.24.4) | full account | absent |
+| Other apps: (3.24.5) | full account; the last `getPushers` answer lists at least one pusher, or the first read failed (the row then holds the failure, a temporary state) | absent, also while the first read runs |
+| Allow invitations (3.24) | full account | absent, under the guest line of 3.24 |
+| Blocked People (3.24.6) | full account (ES 1.4.7) | absent, under the guest line of 3.24 |
+| Recovery: and Key Backup: (W14.11's rows in W14.9's slots, 3.24.6) | full account (`room_keys` and secret storage are not guest endpoints) | absent, under the guest line of 3.24 |
+| Send message keys to: (3.24.6) | every account (guests encrypt too); the policy lives on this Mac, so no server fact gates it | |
+
+Until `ServerFactsJob` has answered once for a new account, the server-gated
+controls are drawn disabled and nothing is sent on a guess; Sign Out… on
+another device in particular never sends a deletion before Fabric knows the
+server is not OAuth. When a later answer withdraws a capability, its row goes
+at the next commit.
+
+A guest gets the same three tabs as a full account; only their rows differ.
+Account Information: Create Account… (a push button in the column) with one
+line of secondary help text under it, "With a full account you can also set
+a photo and a status, add email and phone, and block people."; then Name,
+Matrix ID and Show when I'm online; then Remove Guest Account… where a full
+account has Sign Out… (3.22). Devices: the list (this Mac only) with
+Rename…, which is the "this Mac's device name" row of ES 1.4.7. Server
+Settings: Server only. Every other row this table marks "full account" is
+left out, and the help line is not repeated per row. The panes every
+account shares follow the same rule (3.24, "Guests"): a guest's rows there
+are left out under one line per pane, never drawn disabled.
+
+#### 3.24.2 Accounts: Account Information
+
+The selected account's form opens with Mail's tab row (SwiftUI `TabView`,
+which macOS draws as Mail's top tabs): Account Information, Devices, Server
+Settings, the same three for every account; the tab is restored per account.
+The tab box starts 20 pt after the accounts list and ends 20 pt before the
+window's trailing edge (340 pt wide at the 600 pt window). Inside it, with a
+16 pt content inset on each side, the classic form rules above hold, measured
+from the tab box rather than the window: labels trailing-aligned in a 112 pt
+column and ending in colons, controls starting 8 pt after it and filling to
+the trailing inset (188 pt at 600 pt; 112 + 8 + 188 = 308 pt, the box less
+its two insets), separators across the content inset. The longest label is
+"Old session data:" on Devices, about 104.4 pt at 13 pt, with "Email and
+phone:" at 103.7 pt; the render check of 4.3 measures every label against
+its column and every control against the trailing inset. Push buttons that
+end a tab (the account-ending group below, and Get Sign-In Code… on
+Devices) are not in the control column: they keep their natural width and
+sit at the content inset's leading edge, as System Settings places Sign
+Out… at the foot of an account pane; the widest, Sign Out of All Devices…
+with `arrow.up.forward.app`, is about 190 pt of the 308. A full account's
+Account Information on a legacy server, top to bottom (help texts left out
+of the drawing):
+
+```
+                 ╭──────╮
+                 │ photo│  64 pt, "Edit" on hover and focus
+                 ╰──────╯
+           Name: [ Alice Chen         ]
+      Matrix ID: @alice:example.org
+  ─────────────────────────────────────
+                 [✓] Show when I'm online
+         Status: [ Add a status       ]
+                 [ ] Share my time zone
+  ─────────────────────────────────────
+Email and phone: ╭──────────────────────╮
+                 │ [✓] ✉ alice@example.org│
+                 │ [ ] ☏ +44 7700 900123  │
+                 ╰──────────────────────╯
+                 [+|−]
+       Password: [ Change Password…     ]
+  ─────────────────────────────────────
+  [ Sign Out… ]
+  [ Sign Out of All Devices… ]
+  [ Deactivate Account… ]
+```
+
+- Photo (`profile.yaml`, `content_repo.md`: "an avatar the user wants to
+  use"). The account's [C1] avatar at 64 pt, as Contacts' My Card and Users
+  & Groups show it. Pointer hover and keyboard focus show "Edit" in 10 pt
+  semibold white on a dark band across the photo's lower third. A click,
+  Space or Return opens a small menu: Choose Photo… and Remove Photo.
+  Choose Photo… opens `NSOpenPanel` (`allowedContentTypes = [.image]`, one
+  file); dropping an image file on the photo does the same. The chosen image
+  then opens a sheet "Photo" (420 pt), as Users & Groups' picture editor
+  does: the image in a 200 pt circle, dragged to move it inside the circle,
+  a zoom slider under it (from the image filling the circle to four times
+  that), Cancel and Save (default). Save crops the square behind the circle,
+  scales it to at most 1,024 pixels on a side, uploads it and sets
+  `avatar_url` to the returned `mxc` URI; Remove Photo sends
+  `deleteProfileField` at once (the photo is the user's own and comes back
+  with Choose Photo…). States: uploading (the photo at 50 percent opacity
+  with a small spinner over it); too large (the cropped file is larger than
+  the `m.upload.size` of the server's `/media/config`: nothing is uploaded
+  and "This photo is larger than example.org accepts." shows under the
+  photo); failed (the [S21] line with Try Again under the photo). This is the
+  Matrix profile; Messages' "Name and Photo Sharing" stays excluded (1.4).
+  VoiceOver: one button "Profile photo" with the actions Choose Photo and
+  Remove Photo; in the Photo sheet the image is an adjustable element whose
+  arrow keys move it, and the slider reads "Zoom".
+- Name: a text field that commits on Return or when it loses focus and
+  reverts on Escape (`setProfileField` `displayname`; an emptied field sends
+  `deleteProfileField`). Matrix ID: read-only text, selectable.
+- Show when I'm online: unchanged checkbox, now with the help text "When this
+  is off, people see you as offline." Off sends `set_presence=offline` on
+  `/sync` (DC `sync.setPresence`); the choice survives a relaunch. Guests have
+  it too.
+- Status: a text field, placeholder "Add a status", committed on Return or
+  when it loses focus, cleared by emptying it; it sends the user's presence
+  with `status_msg` (`setPresence`). While Show when I'm online is off it is
+  disabled with the help text "People see your status only while Show when
+  I'm online is on."
+- Share my time zone (the 2026-10-22 product decision on time zones): a
+  checkbox, off by default, help text "People see your local time in your
+  details." On sets the `m.tz` profile field to the Mac's time zone
+  identifier and sets it again when the system time zone changes; off
+  removes the field.
+- Email and phone (`administrative_contact.yaml`): a bordered list as wide
+  as the column (rows of 24 pt: the find-me checkbox below where 3.24.1
+  draws it, then `envelope` or `phone`, hierarchical, then the address,
+  truncated in the middle with the whole address as its tooltip), with + and
+  − under it as the accounts list has. The list is
+  `GET /account/3pid` and follows changes made elsewhere when the pane
+  opens. States: loading (two skeleton rows [C21]); empty ("No Email or
+  Phone" centred in secondary text inside the list, + still under it);
+  offline (the last answer, + and − disabled, the footer line [C19]); a
+  failed read (its [S21] line inside the list with Try Again). + is a menu:
+  Add Email Address… and Add Phone Number…, each a sheet [S30] 420 pt wide:
+  - Email: "Add Email Address", one field, Continue, which sends
+    `requestToken` (`/account/3pid/email/requestToken`). Phone: "Add Phone
+    Number", a Country pop-up (default: the Mac's region) and the number,
+    Continue (`/account/3pid/msisdn/requestToken`).
+  - The answer, not the kind of address, picks the next page
+    (`request_token_response.yaml`). With a `submit_url`, the code page:
+    "Enter the code sent to alice@example.org." (or "+44 7700 900123."), one
+    field at `.controlSize(.large)` that passes the code to `submit_url`
+    unchanged, Resend Code (leading), Cancel and Verify (default). Without
+    one, the server confirms the address by itself: for an email "Check Your
+    Email", "Open the link in the email from example.org, then click
+    Continue.", with Resend Email (leading), Cancel and Continue (default);
+    for a phone, "example.org will confirm this number. Click Continue after
+    you get its text message.", with Resend Text, Cancel and Continue.
+    Resend Code, Resend Email and Resend Text send `requestToken` again with
+    the same `client_secret` and a `send_attempt` one higher
+    (`request_email_validation`, `request_msisdn_validation`), so the server
+    keeps the session and sends one new message; the first Continue sends
+    `send_attempt` 1 with a new client secret, and only Cancel ends the
+    session, so adding the address again starts a new one.
+  - Verify or Continue then adds the address (`add3PID`), whose UIA stages
+    follow in the same sheet (MAP §22); the sheet closes and the list shows
+    the address.
+  - Errors under the field: "That code isn't right."; "The link in the email
+    hasn't been opened yet."; "This code has expired. Send a new one to try
+    again."; "This address is already used by another account."
+    (`M_THREEPID_IN_USE`); "example.org doesn't accept this address."
+    (`M_THREEPID_DENIED`).
+  - − asks first: alert "Remove alice@example.org?", "example.org won't use
+    it to reach you or to reset your password.", Remove (destructive) and
+    Cancel (default). Remove sends `delete3pidFromAccount` with `id_server`
+    set to the identity server in use, when one is chosen (3.24.4). When the
+    answer's `id_server_unbind_result` is `no-support` and the address's
+    find-me box was checked or not yet known (below), the line
+    "alice@example.org may still be linked on vector.im." (or "on an
+    identity server." when none is chosen) shows in secondary text under
+    the list until the pane closes, as W14.13's deactivation outcome words
+    the same case; `success`, or an address whose box was unchecked, shows
+    nothing.
+  - VoiceOver: rows read "Email, alice@example.org" or "Phone number, +44 7700
+    900123"; + reads "Add Email or Phone Number" and − "Remove"; Delete
+    removes the selected address through the same alert.
+- Let people find me (`identity-service-api.md` "Establishing
+  associations", `bind3PID`): a checkbox at the start of each row of the
+  email and phone list, as Messages' "You can be reached for messages at:"
+  list puts one on each address, drawn as 3.24.1 says, with the help line
+  "People can find you by checked addresses." under the list. Each box acts
+  on its own row's address, whichever row is selected; the list being
+  offline or still loading disables the boxes (temporary states). VoiceOver
+  reads each box "Let people find me by alice@example.org", with the value
+  checked, unchecked or "not checked yet". A box's state:
+  - Under Ask When Needed: unchecked; no lookup runs.
+  - Under a chosen server: that server's hashed lookup of the address
+    (`/hash_details`, then `/lookup`; the lookup W14.10 uses for
+    invitations). Opening the pane never registers with the identity
+    server, never requests an OpenID token and never shows a sheet: the
+    lookup runs only when this Mac already holds the account's access token
+    for that server (from an earlier bind, the Other… sheet or W14.10's
+    lookups) and, for a server that offers only `none` lookups, the user has
+    already continued past its unhashed warning (3.24.4). While it runs the
+    boxes are disabled. When it cannot run on those terms, or answers
+    `M_TERMS_NOT_SIGNED` or 401, every box shows the mixed state (a dash),
+    and the help line reads "Fabric hasn't asked vector.im about these
+    addresses yet." A failed lookup shows the same mixed boxes with the
+    [S21] line and Try Again under the list.
+  Clicking an unchecked or mixed box binds that address through the identity
+  server, in this order, each step in one sheet on the Settings window:
+  1. Under Ask When Needed, the identity server question of 3.24.4 comes
+     first; Don't Use writes None and the checkboxes go.
+  2. Fabric registers with the server (3.24.4) when it holds no access token
+     for it, shows the unhashed warning of 3.24.4 when it applies, and shows
+     the terms sheet when the server answers `M_TERMS_NOT_SIGNED`. For a
+     mixed box Fabric then runs the lookup: when the address is already
+     findable, the box becomes checked and nothing more is sent.
+  3. Fabric opens a validation session at the identity server itself
+     (`/validate/email/requestToken` or `/validate/msisdn/requestToken`, with
+     a new client secret and `send_attempt` 1). The sheet "Confirm
+     alice@example.org" then reads, for an email, "vector.im sent an email
+     to alice@example.org. Open its link, or type the code it contains, then
+     click Continue.", with an optional code field; for a phone, "Enter the
+     code vector.im sent to +44 7700 900123.", with the field required.
+     Resend (leading), Cancel and Continue (default). Resend asks the
+     identity server again with the same client secret and a `send_attempt`
+     one higher, so the session stays the same. A typed code goes unchanged
+     to the identity server's `submitToken`.
+  4. Fabric sends `bind3PID` with that session's `sid`, the client secret,
+     the server and its access token, and the box stays checked.
+  Errors under the field: "vector.im hasn't confirmed this address yet. Open
+  the link in its email first." (the session is not validated); "That code
+  isn't right." (`M_TOKEN_INCORRECT`); "This code has expired. Send a new one
+  to try again." (`M_SESSION_EXPIRED`). Cancel at any step binds nothing and
+  returns the box to its earlier state. Unchecking a checked box sends
+  `unbind3pidFromAccount` with the address and the server at once, since it
+  only removes the address from lookups.
+- Password (legacy): Change Password… opens a sheet "Change Password", in
+  the order of Apple's own: Current Password (drawn when this account signed
+  in with a password), New Password and Verify Password (secure fields,
+  `.textContentType(.newPassword)` on the last two), under New Password the
+  secondary help line "Use at least 8 characters with upper- and lower-case
+  letters, a number and a symbol." (client-server `_index.md` "Password
+  management": "Clients SHOULD enforce that the password provided is
+  suitably complex. The password SHOULD include a lower-case letter, an
+  upper-case letter, a number and a symbol and be at a minimum 8 characters
+  in length."; the same line and behaviour as W14.11's Create Account page,
+  CR-W14-23), and a checkbox "Sign out of your other devices" (off by
+  default; `logout_devices` is sent false unless checked, EI 3.1). Continue
+  is enabled once the fields are filled and New and Verify match. Continue
+  with a new password that misses a part names the missing parts under New
+  Password, as W14.11's page does ("Add a number and a symbol.", "Use at
+  least 8 characters."), and sends nothing. Otherwise Continue sends
+  `changePassword`; when the server's UIA answer offers
+  `m.login.password`, Current Password answers that stage without a second
+  prompt, and any other stage follows in the same sheet as MAP §22 draws it.
+  A refused current password reads "The password is incorrect." under that
+  field. The sheet ends with "Your password was changed." and Done, or with
+  `M_WEAK_PASSWORD`'s "example.org says this password is too weak." under
+  New Password.
+- Account (OAuth): the row's label is "Account:" in place of "Password:".
+  With an account page it holds Manage Account… with `arrow.up.forward.app`
+  trailing, which opens the page with no action, and one help sentence,
+  "Change your password, email and phone on example.org's website."; when
+  the page does not list `org.matrix.account_deactivate`, a second sentence
+  follows, "Deactivate your account on example.org's website.", which
+  refers the user to the page as `account_deactivation.yaml` requires of an
+  OAuth 2.0 aware client. The email and phone list above it carries no help
+  text of its own. Without an account page the row holds only the sentence
+  "example.org doesn't let apps change your password, email or phone."
+- The form ends, after a separator, with the account-ending group: regular
+  push buttons at their natural width, stacked at the content inset's
+  leading edge, each drawn as 3.24.1 says (System Settings ends an account
+  pane with Sign Out…; the other two are rarer):
+  - Sign Out… (unchanged).
+  - Sign Out of All Devices… and Deactivate Account…: W14.13's departure
+    actions, one design with W14.13 (3.30 "Account departure", CR-W14-25).
+    Regular buttons, not red, as Remove Guest Account… is. Their consents,
+    the erase checkbox, the UIA stages that follow in the sheet, the
+    progress, the outcomes (including the line for an identity server
+    unbind that answered `no-support`) and the locked state are W14.13's;
+    this section and 3.24.1 own where and when the buttons are drawn. On a
+    legacy server each opens W14.13's native consent through the
+    `AccountDepartureSlot` W14.9 declares in `FabricPresentation/Settings/`
+    and W14.13 fills (4.4), since W14.13 builds after W14.9. On OAuth with an
+    account page each is a link with `arrow.up.forward.app` trailing, drawn
+    only when its action is listed (`org.matrix.devices_list`,
+    `org.matrix.account_deactivate`) and opening the page with that action;
+    no consent is shown there and nothing is sent. Deactivate Account… is
+    left out when its action is not listed, since it would open the same
+    page as Manage Account… above it; Manage Account…'s second sentence
+    covers it.
+
+Keyboard: the photo, every field and button are in the key-view loop in the
+order drawn; in the email and phone list, Space toggles the selected row's
+find-me box and Delete removes the selected address through the same alert.
+
+#### 3.24.3 Accounts: Devices
+
+- The tab holds the devices list of [S14] (44 pt rows, glyph, name, "This
+  Mac" or "Last seen 2 days ago", the seal), in a bordered list as wide as
+  the content inset, This Mac first. Under it, for the selected row: Rename…
+  and, for another device, its sign-out (below), side by side at their
+  natural width. Under them, at the content inset's leading edge, the
+  Get Sign-In Code… slot (below). Sign Out of All Devices… is an account
+  action and sits in Account Information's account-ending group (3.24.2).
+- Rename… opens a sheet "Rename Device" with one field and the help text
+  "Device names are visible to people you talk to." (`device_management.md`,
+  security considerations), Cancel and Save; Save sends `updateDevice`. A
+  guest renames this Mac here.
+- Legacy server: Sign Out… asks first with the alert Sign Out "Alice's
+  iPhone"?, with Sign Out (destructive) and Cancel (default), and the UIA
+  sheet follows (MAP §22).
+- OAuth with an account page: the list, Last seen and Rename… stay as above.
+  With another device selected, its button opens `account_management_uri`
+  in the default browser with the first listed of these actions, and carries
+  `arrow.up.forward.app` trailing, which says the button leaves Fabric for
+  the server's website: `org.matrix.device_delete` ("Sign Out…", with
+  `device_id=<id>`); `org.matrix.device_view` ("Show Device…", with
+  `device_id=<id>`); `org.matrix.devices_list` ("Show Devices…"). The
+  titles leave the server's name out so they fit beside Rename… whatever
+  the name's length; VoiceOver reads them "Sign Out on example.org", "Show
+  on example.org" and "Show Devices on example.org". With none listed there
+  is no button, and the line "To sign out this device, use Manage Account…
+  in Account Information." sits in secondary text under the list. Fabric never sends `deleteDevice` or
+  `deleteDevices` to an OAuth server; the list reads `/devices` again when
+  the window becomes active.
+- OAuth without an account page: no sign-out button; with another device
+  selected, the line "example.org doesn't let apps sign out other devices."
+  in secondary text under the list.
+- Get Sign-In Code… slot: W14.9 builds the row and draws it only while
+  3.24.1's gate holds (full account, legacy server, `m.get_login_token`
+  enabled); W14.11 fills it from `Forms/Security/` with the button and its
+  Sign-In Code sheet ([S14], CR-W14-23): the UIA stage, the code with Copy,
+  the countdown from `expires_in_ms` and Get New Code are W14.11's. The
+  other side, where the code is typed, is [S22]'s Use a Sign-In Code… on
+  another device's sign-in page, Fabric's included (W14.11; 4.4).
+- Old session data slot (3.22, ES 1.4.7): when this Mac holds a retired
+  store or an old guest session of the account, the tab ends, after a
+  separator, with the label "Old session data:" and W14.11's row in the
+  control column (PLAN W14.11 owns it: the bordered list, "Old guest
+  session" or the old device's name, Remove… and its alert as 3.22 words
+  it). W14.9 builds the label and the slot; a slot whose view reports
+  nothing takes no space, and the separator goes with it.
+
+#### 3.24.4 Accounts: Server Settings and the identity server
+
+- Server: the server name, read-only. Identity server: an `NSPopUpButton`
+  in the column, with the help text "Used to find people, and to let people
+  find you, by email address or phone number." Its items:
+  - while the account has no `m.identity_server` account data (or one
+    without `base_url`): "Ask When Needed" (checked; choosing it writes
+    nothing);
+  - the server in use, checked (`base_url`);
+  - when discovery declares a server that is not in use, a section header
+    "Suggested by example.org" (`NSMenuItem.sectionHeader`) and under it
+    "vector.im", so the closed pop-up never carries the suggestion's words;
+  - "None", checked when `base_url` is null;
+  - a separator, then Other….
+  A server address longer than the column truncates in the middle, with the
+  whole address as the tooltip; the fixed items fit (4.3).
+  Choosing an item writes `m.identity_server` (None writes `base_url: null`);
+  nothing is ever written as a migration. The row follows changes another
+  client makes. Under None every identity feature is left out: the find-me
+  checkboxes of 3.24.2 and their line, and W14.10's email and phone invitations by W14.10's
+  own rule (CR-W14-19). Under Ask When Needed both are drawn and their first
+  use asks.
+- Other… opens a sheet "Identity Server" with one field ("https://"), Cancel
+  and Use. Use checks the server (https only, then `/_matrix/identity/versions`
+  and the v2 status check), registers with it, reads its lookup algorithms
+  (`/hash_details`; the unhashed warning below when only `none` is
+  offered), and only then writes the choice. Registering is the OpenID exchange: `POST
+  /user/{userId}/openid/request_token` on the homeserver, then the identity
+  server's `/account/register`, which returns the access token later
+  lookups, validations and binds carry. While it checks, "Checking…" with a
+  small spinner sits at the leading end of the sheet's button row, the field
+  and Use are disabled, and Cancel stops the check. Errors under the field:
+  "Identity servers must use https."; "id.example.org isn't an identity
+  server."; "id.example.org isn't responding."
+- First use (the 2026-10-22 product decision on the identity server): the
+  first time an identity feature is used while the row reads Ask When Needed
+  (checking a find-me box, or W14.10's first email or phone token), one
+  question per account. It is the sheet W14.10 words (CR-W14-19): "Find
+  People by Email and Phone Number?", "Fabric asks an identity server to find
+  who uses an address. Addresses are hashed before they're sent.", Use
+  vector.im (default), Choose Another… and Don't Use (writes None); without
+  a suggestion, Choose Another… and Don't Use. Choose Another… shows, in the
+  same sheet as W14.10 draws it, a field for the server's address in place
+  of the three buttons, with Cancel and Use; its checks, "Checking…" state
+  and error lines are the Other… sheet's above, so the field and the Other…
+  sheet are one component. The answer is written to `m.identity_server`, so
+  the user's other clients follow it. One implementation serves both
+  packages (4.4).
+- Unhashed lookups (W14.10's warning, CR-W14-19): before the first lookup
+  through a server whose `/hash_details` offers only `none`, a sheet "Send
+  Addresses Without Hashing?" with W14.10's line "vector.im receives
+  addresses without hashing.", Cancel (default) and Continue. Continue is
+  kept per account and server on this Mac; Cancel ends the feature that
+  asked, so a find-me box returns to its earlier state. Opening Settings
+  never shows it (3.24.2).
+- Terms (`M_TERMS_NOT_SIGNED`): W14.10's sheet "Terms of vector.im": each
+  policy not yet in `m.accepted_terms` as a link that opens its URL in the
+  default browser, with a checkbox; Not Now and Continue (default, enabled
+  once every box is ticked). Continue posts the accepted URLs to the
+  identity server's `/terms` and appends them to `m.accepted_terms`; Not Now
+  ends the feature that asked, so the find-me box returns to its earlier
+  state. Opening Settings never shows it (3.24.2).
+
+#### 3.24.5 Notifications: other apps
+
+The pane follows the Account: pop-up of 3.24 ("Rows that belong to one
+account").
+
+- Other apps (`pusher.yaml`): Fabric registers no pusher, so this row is
+  drawn only when the account's pushers list holds someone else's (3.24.1).
+  A pusher's name depends on its `kind`: an `http` pusher is "<app> on
+  <device>" from `app_display_name` and `device_display_name` ("Element on
+  Pixel 8"); an `email` pusher, whose `pushkey` is the address the server
+  emails, is "Email to alice@example.org". The row "Other apps:" names the
+  first, "Element on Pixel 8", or "Element on Pixel 8 and 1 other", in
+  secondary text, with a Details… push button, and the help text "These
+  apps and addresses also get notifications for @alice:example.org from
+  example.org."
+- Details… opens a sheet "Other Apps" (480 pt): the same help text, a
+  bordered list (rows of 44 pt: for `http` the `app_display_name` with the
+  `device_display_name` in secondary text under it; for `email` "Email" with
+  the address under it), − under the list, and Done (default). − asks
+  first, with a destructive button that repeats the title's verb:
+  - `http`: alert "Stop Notifications to Element on Pixel 8?", "Element on
+    Pixel 8 stops getting notifications for this account until it's set up
+    again.", Stop Notifications (destructive) and Cancel (default);
+  - `email`: alert "Stop Notification Emails to alice@example.org?",
+    "example.org stops emailing alice@example.org about this account's
+    notifications.", Stop Emails (destructive) and Cancel (default).
+  Confirmed, it posts the pusher with `kind: null` and the row goes when the
+  removal intent settles. States in the sheet: offline (the last answer, −
+  disabled, the footer line [C19]); a failed removal (its [S21] line under
+  the list with Try Again); empty after the last removal ("No other apps get
+  notifications." centred in secondary text; the pane's row goes when the
+  sheet closes).
+- The pane reads the list when it opens and draws no row while that first
+  read runs (most accounts have no other app, and a row that appears only to
+  vanish would mislead). A failed first read is a temporary state, so the
+  row is drawn: "Other apps:" with the read's [S21] line in place of the
+  names and Try Again in place of Details…, until a read answers.
+- VoiceOver: the sheet's rows read "Element, Pixel 8" or "Email,
+  alice@example.org"; − reads "Stop Notifications" or "Stop Emails" for the
+  selected row; Delete removes the selected row through the same alert.
+
+#### 3.24.6 Privacy & Security: blocked people and key sharing
+
+- Blocked People (`ignore_users.md`): as Messages' Blocked list, a bordered
+  table in the column, at most 200 pt tall, sorted by name: a 28 pt [C1]
+  avatar, the display name, and the user ID in secondary text (D22). + and −
+  under it. + opens a sheet "Block Someone" with one field ("@name:example.org",
+  checked as a Matrix user ID before Block is enabled), Cancel and Block; −
+  unblocks the selected people at once, as Messages does. Each change is one
+  `m.ignored_user_list` edit through DC's shared-document editor, which keeps
+  the other entries. The table follows changes from other devices. States:
+  loading (two skeleton rows [C21]); empty ("No Blocked People" centred in
+  secondary text). A guest has no table (3.24, "Guests"). VoiceOver: rows
+  read "Name, user ID"; Delete unblocks the selected row.
+- Encryption group, after a separator, top to bottom: "Recovery:" (W14.11's
+  key storage line and its repair button), "Key Backup:" (W14.11's "Back up
+  message keys" checkbox and help line), both in slots W14.9 builds
+  (CR-W14-23; for a guest the slots report nothing and take no space), then
+  "Send message keys to:". Recovery comes first because its repair button
+  is the one the user may need; the policy is a choice made once.
+- Send message keys to: (EI 1.18, `end_to_end_encryption.md`, the
+  2026-10-22 product decision on who receives message keys): a pop-up in
+  the column with W14.8's three names, default first (CR-W14-21 uses the
+  same names and order for a conversation's override, with "Use Default
+  (…)" above them):
+  - "Devices Their Owners Verified" (the default, `crossSignedOnly`);
+  - "Also People Who Don't Verify" (`crossSignedOrIdentityless`: also every
+    device of people who have not set up verification);
+  - "Only People I've Verified" (`verifiedUsersOnly`).
+  Each closed title fits the 238 pt column (`NSPopUpButton` fitting widths
+  about 231, 226 and 195 pt); W14.8's earlier middle name, "Also People
+  Without Verification", needs about 242 pt and would be cut, so 4.4 asks
+  W14.8 to take this one. Help text, which may wrap: "Devices that don't
+  get keys can't read your new messages in encrypted conversations. People
+  who don't verify haven't set up verification at all." The pop-up
+  shows the stored policy; choosing issues `setSharingPolicy(.account, …)`.
+  Placement follows System Settings > Privacy & Security, where a policy is
+  a pop-up row in a group.
+
+#### 3.24.7 General: read receipts
+
+The Send read receipts checkbox [D17] keeps its words. Unchecked, the next
+read position goes out as `m.read.private` on servers that advertise v1.4 or
+later, and nothing is sent on older ones (PN 1.11.3); checked, `m.read` (and
+typing notifications, D17).
+
+#### 3.24.8 Refused by an account restriction
+
+A Settings operation that ends in `.failed(.accountRestricted)`
+(`M_USER_SUSPENDED` 403 or `M_USER_LOCKED` 401, ES 1.4.5) closes its sheet
+or spinner and opens an alert sheet on the Settings window:
+
+- "Account Suspended", "example.org has suspended @alice:example.org, so
+  this can't be changed now. You can still read your conversations."
+- "Account Locked", "example.org has locked @alice:example.org, so this
+  can't be changed now. Your conversations and keys stay on this Mac until
+  the lock is lifted."
+
+OK is the default button. When example.org's support document lists a
+contact or a support page, Contact Server Support… sits before it and opens
+W14.13's support sheet (CR-W14-25); otherwise there is no second button.
+W14.9 builds before W14.13, so the alert asks a support slot W14.9 declares
+in `FabricPresentation/Settings/` (`RestrictionSupportSlot`: the account's
+offer, `offered` or not, and an open action). With nothing registered it
+answers "not offered" and the alert has OK alone; W14.13 registers its
+`supportOffer` and sheet there (4.4), as W14.3's `FabricMenuVisibility`
+lets W14.13 answer for the Help item. Only `offered` draws the button: an
+alert is shown once, so an unread or failed support read draws none. No
+alert offers Try Again or sign-in, since signing in again lifts neither.
+While an account is locked, W14.13's [S20] state hides its conversations in
+the main window as the spec asks; Settings keeps the account's form so the
+user can sign out. Operations: password, deactivation, device sign-out,
+profile name and photo, status, email and phone, find-me, the identity
+server, other apps, blocked people.
+
+Checks for 3.24.1 to 3.24.8 are in the W14.9 row of 4.3 (CR-W14-27).
 
 ### 3.25 Calls
 
@@ -5390,6 +5993,15 @@ References: 43.
   (Suspend); Lock Bob's account? (Lock). Unblock, a role change and turning
   a Server Administration switch off apply at once; lowering one's own role
   asks with [S18]'s alert for it.
+- Settings' account alerts [S24] (3.24.2 to 3.24.8): Remove
+  alice@example.org?; Sign Out "Alice's iPhone"?; Stop Notifications to
+  Element on Pixel 8? (Stop Notifications) and Stop Notification Emails to
+  alice@example.org? (Stop Emails); Send Addresses Without Hashing?; Account
+  Suspended and Account Locked, with OK and, when the server lists support
+  contacts, Contact Server Support…. Settings also presents sheets other
+  packages word: W14.13's departure consents (Sign Out of All Devices? and
+  Deactivate @you:example.org?, CR-W14-25) and W14.10's identity server
+  question and terms sheet (CR-W14-19); 4.4 records the hand-offs.
 
 Checks: `alertButtonsFollowTheHIGOrder` over every alert the code builds;
 renders.
@@ -5494,7 +6106,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.6 | Transcript interactions: the message menu with palette rows (C9), tapback clusters, picker and attribution, reply connectors, quotes and counts (C10), the reply overlay for replies and threads (C27), edit in place and edit history (C26), polls with the editor and Poll Details (C24), photo stacks and the photo grid (C25), popovers (C22) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7; the audit repairs it draws on, which DESIGN 4.4 asks to be planned before it starts: W2.6 (`RoomCapabilities`), W4.2 (pinned events), W10.2 (reply marks on every item kind), W12.1 (redaction rights and reason, `toggleReaction`, the permalink builder), W7.1 (`M_DUPLICATE_ANNOTATION`); and on develop, DESIGN text from two sibling records: CR-W14-26's 3.8.3 row for messages from unverified devices (the quote's words) and CR-W14-22's [C14] rule for encrypted rooms (the composer's level, which the menu shares) | opus | `messageMenuFollowsMessagesOrder`; `paletteRowsHoldClassicsThenRecents`; `recentRowFollowsRecentEmojiAccountData`; `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `pickerDimsAndShowsAttribution`; `richReplyOpensOverlayAndClosesAfterSend`; `threadReplyKeepsTheOverlayOpen`; `overlayUsesTheFullTranscriptWidth`; `connectorAndQuoteFollowAdjacency`; `editFieldReplacesTheBubbleInPlace`; `editHistoryExpandsInline`; `pollWidthsFollowVoteShare`; `pollHasNoAddChoice`; `undisclosedPollHidesVotersUntilEnded`; `pollDetailsListsVotersAndNoVotes`; `photoStackGroupingRule`; `photoGridOpensAndReturns`; `reduceTransparencyMakesOverlaysOpaque`; `threadNotificationOpensTheOverlay`; `recentRowSkipsUnrecognisedEmoji` (shortcode, `mxc://`, empty and multi-emoji entries, a lone skin-tone modifier and characters `emoji-test.txt` does not list on their own ("1", "#") take no slot and are kept by the write path; "❤️" and "1️⃣" show; the unqualified "❤" and "©" show as "❤️" and "©️", and choosing one sends and records the fully-qualified form; "❤" and "❤️" both among the recents take one slot); `paletteWithoutRecentsHoldsAddEmojiAlone` (a new account and a guest: row 1 the classics, row 2 Add Emoji… alone at its leading edge, the picker capsule the classics only); `choosingASelectedReactionRemovesIt` (production window: palette item, picker click, key and Return, and Character Viewer each give one `sync.redact` of the confirmed annotation); `removingASendingReactionCancelsIt` (offline: the queued annotation is cancelled, nothing reaches the server); `choosingTheSameTapbackNeverSendsASecondAnnotation`; `refusedReactionRemovalRestoresTheBadge` (an `M_FORBIDDEN` from the fault proxy on the reaction's redaction: the badge returns, the alert gives the reason, and the next message sends before OK is pressed); `removeReactionIsAVoiceOverAction` (a classic by its label, another emoji by its Unicode short name, "Remove Party Popper Reaction", an image-pack key by its `body`, a text key in quotes); `selectedReactionIsNotAControlWithoutTheRedactionLevel` (`m.room.redaction` at 50 for a member at 0 who may react and gave a heart: the heart is absent from the palette's classics row and the picker capsule, the other five classics keep their order, the section header "You can't remove your reactions in this conversation." sits under the palette rows, key 1 in the picker and the heart from the Character Viewer send nothing, there is no Remove action, and the badge and the VoiceOver reactions summary still show the heart; with `m.room.redaction` at 0 the heart is in the palette, selected, and no header shows); `ownReactionsStayRemovableWithoutTheReactionLevel` (`m.reaction` at 50 and `m.room.redaction` at 0 for a member at 0 who gave a heart before the change: the menu holds one palette row with the heart alone, selected, and choosing it gives one `sync.redact`, as the Remove Heart Reaction action does; without an own reaction, no palette rows); `paletteAbsentBelowTheReactionLevel` (`m.reaction` above the member's level in a room that is not encrypted: no palette rows, no picker and no Tapback action, and the menu bar's Tapback… (⌘T) is disabled while that conversation is selected and enabled once a conversation where the member may react is selected; in an encrypted room, `m.reaction` at 100 hides nothing for a member at 0 and the reaction it sends is accepted, while `m.room.encrypted` above the member's level hides the palette, the picker and the Tapback action; under the `spec-minimum` proxy profile, whose power levels omit `events` and `events_default`, a member at 0 is offered the palette); `mediaStickerLocationAndPollRepliesShowTheirQuote`; `quoteThumbnailComesOnlyFromTheCache` (an image quote shows the cached thumbnail; with the cache emptied it shows "Photo" and the media log holds no request from the quote path; a thumbnail filled in later leaves the row heights unchanged); `replyBreaksAPhotoStack`; `quoteShowsUndecryptedAndRemovedOriginals` (waiting, undecryptable, from an unverified device of its sender in 3.8.3's words with no text or thumbnail until Show Message or until the device is cross-signed, from a sender the user blocked ("Message from someone you blocked", no text, thumbnail, name, connector or Show Original, the ordinary quote once unblocked), removed and not loaded, each updating in place; a reply whose body carries a fallback quote of such an original shows none of it); `replyLabelNamesTheOriginal` (label and the Show Original action; the spoken form of each quote state, "replying to Alice: message from an unverified device, hidden", "replying to a message from someone you blocked" and "replying to a message that isn't loaded" included, never the hidden text); `replyAndEditAbsentBelowTheSendLevel` (an announcement room with `events_default` 50: a member at 0 has no Reply…, Reply in Thread…, Edit or End Poll… on any message, no swipe reply, ⌘R, ⇧⌘R and ⌘E disabled, no matching VoiceOver actions, and the composer shows [C14]'s no-permission caption; at 50 all are offered; in an encrypted room, `m.room.message` and `m.poll.end` at 100 hide nothing from a member at 0, whose reply, edit and poll end are accepted, while `m.room.encrypted` above the member's level hides them all and replaces the field); `sendingItemsAbsentOutsideJoinedRooms` (a room the account left, the same room for a former moderator still listed at 50, and a room a guest was removed from when guest access changed: no palette, Reply…, Reply in Thread…, Edit, Undo Send…, the Delete key, Remove…, Pin, Unpin, End Poll… or Report… and none of their VoiceOver actions, while Copy, Copy Link, Forward…, Share… and Tapback Details… stay); `actionItemsDisabledWhileLevelsAreUnknown` (power levels held back by the fault proxy: the palette, Undo Send…, the Delete key, Remove…, Pin and End Poll… are drawn disabled or do nothing, with no VoiceOver action, and send nothing, Reply… and Edit open the composer; once the levels arrive the next menu offers each item or leaves it out; the room's encryption held back as `unknown` with `m.reaction` at 0 and `m.room.encrypted` at 50 for a member at 0: the palette is disabled, and with both at 0 it is offered at once); `removeOfferedOnlyAtTheRedactLevel` (one room rendered for a 50-level and a 0-level account: the moderator has Remove… on others' messages, a v12 creator's included, never on own; the member has none; with `events["m.room.redaction"]` at 100 and `redact` at 50 the 50-level account has no Remove… and no Remove action on others' messages; with the event level at 0 and `redact` at 100 it has Undo Send… and no Remove…; also under the `spec-minimum` proxy profile, whose power levels omit `redact` and `events`, so the defaults decide); `undoSendWithheldBelowRedactionEventLevel` (Undo Send…, the Delete key and the VoiceOver action absent or inert when `m.room.redaction` is above the account's level, in an encrypted room too, where the `m.room.encrypted` level does not change it); `guestRedactionFollowsTheAdvertisedVersion` (a guest at moderator level with a confirmed reaction: on a server advertising v1.18 it is offered Undo Send…, taking the reaction back by its palette item and the Remove Heart Reaction action, and Remove…; when the proxy advertises v1.17 at most it has none of them: the reaction is absent from the palette and picker under the header "Guest accounts can't remove reactions on example.org.", choosing it in the Character Viewer sends nothing, and there is no Undo Send…, Remove… or Remove action); `removeSendsTheReasonThroughTheProductionComposition` (a scripted moderator's Remove… with a reason sends `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` with that `reason`); `pendingRemovalShowsItsStateAndOffersNoSecondRedaction` (offline, Undo Send… on the newest own message gives `bubblePending` and "Unsending…" in its status line after 2 s, never red; on an older own message and, for a moderator's Remove…, on a received message, `bubblePending` alone, the label carrying "unsending" or "being removed", and every row's height unchanged; meanwhile that message's Undo Send… and Remove… are drawn disabled, the Delete key does nothing and their VoiceOver actions are absent; back online one redaction reaches the server); `refusedRemovalShowsTheReasonAndFreesTheConversation` (an `M_FORBIDDEN` from the fault proxy: the next message sends before OK is pressed, the alert gives the reason, the message keeps its bubble and its items); `reportMessageReachesReportEventThroughTheProductionReporter` (Report… on another's message sends `POST /rooms/{roomId}/report/{eventId}` with the reason through the real `ServerReporter`); `reportAbsentOnOwnMessagesForGuestsAndOutsideJoinedRooms`; `forwardListsOnlyDestinationsThatMaySend` (the chooser leaves out a conversation the account left and one whose level for the type on the wire is above the account's: an encrypted destination with `m.room.message` at 100 and `m.room.encrypted` at 0 is listed and the forward is accepted there, one with `m.room.encrypted` at 100 is left out; an account whose every joined conversation denies the type, and a guest joined to one such room, have no Forward… and no Forward action); `copyLinkCarriesViaServers` (the pasteboard string from the menu item in a scripted multi-server room: percent-encoded IDs, `via` in rank order, no ACL-denied server, no IP literal); `pinAndUnpinWriteThePinnedEvents` (Pin sends the state `PUT` with the event appended and the existing order and unknown entries kept; when nio pins another event after the menu opens and before Pin is chosen, both pins are in the room's list afterwards (DC 13.2's fetch, merge and read-back); Unpin removes it; the item reads Unpin for a pinned event; a guest at the level pins too; Pin is offered in an encrypted room whose `m.room.encrypted` level is above the member's when the `m.room.pinned_events` level allows it); `pinAbsentBelowThePinnedEventsLevel` (no item and no request for a member below the level; also under the `spec-minimum` proxy profile, whose power levels omit `events` and `state_default`, so the default of 50 leaves a member at 0 without Pin and offers it at 50); `copyLinkAndPinWaitForTheEventId` (disabled while `queued`, `sending`, `waiting` and `uploading`, absent for `failed` and `blocked`, offered once the event ID arrives); `replyInThreadAbsentOnRelatedEventsAndInsideThreads` (no Reply in Thread…, ⇧⌘R action or VoiceOver action on a message carrying an `m.reference` `rel_type` or on a thread reply; offered on a rich reply; inside the thread overlay absent on every message, and Reply… there sends an `m.thread` relation to the root with `m.in_reply_to` naming the chosen message and `is_falling_back` false); `threadsEditsAndReactionsNeedNoAdvertisedVersion` (the fault proxy advertising only v1.3 with `unstable_features` stripped: Reply…, Reply in Thread…, Edit and the palette are offered, and the reply, thread reply, edit and reaction are accepted and shown, the thread in the overlay and the reaction as a badge); ES-B20 within budget; renders of [S8.4], [S8.5], [S9], polls, stacks and editing, an image reply and a sticker reply, the palette with and without recents and with a reaction left out under its section header, an image quote with its thumbnail, a reply to a stacked photo, a quote from an unverified device, a quote of a blocked sender's message, a pending unsend, the Remove alert |
 | W14.7 | Composer: the glass capsule, Add menu, sticker picker, placeholders, draft previews inside the field, notice line, autocomplete look, replacement bars, the overlay composer mode; CR-W14-22 adds media captions, the sticker send path, pack references and the pack encryption footer, `:` emote results and emotes kept in edits, the one-off location, the join conditions and the knock and invite bar actions with Block, Go to New Room, and send-permission gating over `RoomCapabilities` | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3; W2.6, W4.2, W12.1 and W12.2 for the repairs CR-W14-22 builds on | opus | `composerIsOneGlassGroupOfThree`; `composerGeometryMatchesReference` (M52); `composerGrowsToEightLinesThenScrolls`; `draftPreviewsGrowTheFieldTo300`; `addMenuHasExactlyFabricItems`; `stickerPickerHasOneTabPerPack`; `placeholderFollowsRoomEncryption`; `composerHasNoRecordButton`; `replacementBarPerSituation` (C14 table); CR-W14-22, each through the production window over tuwunel unless it says otherwise: `textWithOneAttachmentIsSentAsItsCaption` (one image with formatted text gives one `m.image` with `filename`, `body`, `format`, `formatted_body` and `m.mentions`, and in the reply overlay and in a thread the event carries the overlay's `m.relates_to`); `textWithSeveralAttachmentsIsSentSeparately` (the attachments in order, then the text as its own message, each with the overlay's relation; one image whose typed text is exactly its file name is sent the same way, the image and then the text); `captionOfferedWhenServerAdvertisesV110` (the "Add a Caption" placeholder with one attachment); `captionAbsentWhenServerAdvertisesOnlyV19` (fault proxy advertising v1.9: the placeholder stays the conversation's and the text is sent as its own message); `stickerPickerSendsAnMStickerThroughTheProductionWindow` (corpus row 11's Team Stickers pack, which reaches Weekend Climbing only through its `m.image_pack.rooms` reference: a sticker local echo, the server receives `m.sticker` with the image's body or shortcode, `info` and `url`, never an `m.room.message`, and Recents gains it); `stickerRecentsShowOnlyPacksAvailableHere`; `useInAllConversationsWritesImagePackRooms` (in Design Review, Use in All Conversations on corpus row 4's room pack writes `rooms[room][state key]` in `m.image_pack.rooms`, keeping row 11's reference, and the pack appears in Weekend Climbing's picker; choosing it again removes that entry, and the pack leaves Weekend Climbing's picker and stays in Design Review's; in Weekend Climbing the tab of row 11's Team Stickers pack shows Use in All Conversations checked, and the pack header reads "From Design Review · 8 stickers"; every pack tab's menu holds Use in All Conversations, a separator and Manage Packs…, and nothing else; choosing Manage Packs… closes the picker before the sheet shows, and Done returns focus to the field); `manageSheetRemovesUnavailablePackReference` (a reference to a room the user left reads Unavailable Pack, and Remove writes the account data without it, keeping the other references); `packReferenceItemsAbsentForGuests` (a guest's pack tabs and Recents tab have no menu, and the pack header still shows); `packMediaWarningShowsOnlyInEncryptedRooms` (the sticker picker and the `:` panel, in an encrypted and an unencrypted room; the picker's footer is reached by Tab, and Space and VoiceOver's press action each show its explanation inside the same popover, its value going from collapsed to expanded, with no second popover opened; the `:` panel's line is static text); `emoteAutocompleteListsBothPacksOnSharedShortcode`; `typedShortcodeIsNeverAutoResolved`; `malformedShortcodeIsListedAndChosen` (a shortcode holding a space is listed in the text colour with its space shown and no marker, and can be chosen); `chosenEmoteIsSentAsDataMxEmoticonImg` (the sent `formatted_body` holds `<img data-mx-emoticon src alt title height="32">`); `customEmoteSurvivesEditRoundTrip` (a received message whose `formatted_body` holds an emote is edited through the production edit path, and `m.new_content` keeps the same `img`); `locationSendsMLocationWithGeoUri` (a fixed `LocationSource`: the server event has msgtype `m.location`, the exact `geo_uri` and the body); `locationDeniedShowsNoticeLine`; `locationTimeoutShowsNoticeLine`; `knockBarSendsKnockWithReasonAndCanRetract` (corpus row 14, Knock Club: writing a request shows Cancel, the field without the plus and emoji circles, and Send Request beside the field; Cancel and Escape return to Ask to Join and send nothing; the server log holds `POST /knock` with the typed reason, then `/leave` on Cancel Request; an invite that answers a knock turns the bar into the invite bar); `askToJoinOfferedOnlyWhereKnockingWorks` (Ask to Join offered in a `knock` room of version 7, and alone in a `knock_restricted` room of version 10 for a user in none of its allowed rooms; Join alone, with no Ask to Join, in that room for a member of the allowed space; absent, with the needs-an-invitation caption, in an invite-only room, behind a fault proxy advertising only v1.0 for both rooms, and behind one advertising only v1.2 for the version 10 room while the version 7 room still offers it; behind a fault proxy whose `/capabilities` lists `m.room_versions` without 10, and behind one whose `/capabilities` has no `m.room_versions` at all (only version "1" available), the version 10 room shows the room-version caption naming the user's server and no button; a `knock` rule in a version 6 room and a `knock_restricted` rule in a version 9 room, each set by nio, show the needs-an-invitation caption and no Ask to Join, for a member of the allowed space too; a guest gets the guest caption); `refusedKnockShowsNotAcceptedAndAskAgain` (the caption and Ask Again; after nio changes the join rule to `invite`, the needs-an-invitation caption replaces Ask Again, and a guest sees the guest caption); `joinOfferedOnlyWhereRestrictedJoinWorks` (a `restricted` room of version 8 offers Join to a member of the allowed space and shows "Only members of Fabric Team can join this conversation" with no Join to a user in none of its allowed rooms; behind a fault proxy advertising only v1.1 it shows the needs-an-invitation caption; a `restricted` rule in a version 7 room shows the needs-an-invitation caption to a member of the allowed space; a version 8 `restricted` room whose `allow` nio sets to `[]` shows the needs-an-invitation caption and no Join, from its summary and, for a user who left it, from its own state; the same room found in the directory while the fault proxy holds back `/summary` offers Join, the allow list being unknown; the Join of a member succeeds and the other user's bar never sends a join); `guestJoinFollowsGuestAccess` (a guest previewing a public, world-readable room whose guest access is `can_join` sees Join and joins; after nio sets `m.room.guest_access` to `forbidden`, a second guest's preview shows "This conversation doesn't allow guests" with Create Account… and no Join, and the server log holds no join from that guest; the same caption for a public room with no `m.room.guest_access` event; a full account sees Join in both rooms; while the fault proxy holds back the room's state, so guest access is unknown, the guest sees Join); `inviteBarAcceptsAndDeclinesInTheProductionWindow` (Join produces a join and the transcript opens with its field; Decline produces a leave and the row goes); `blockOnInviteIgnoresTheInviterAndDeclines` (the alert's Block button has `hasDestructiveAction` and Cancel is the default; one account-data PUT that adds the inviter and keeps the other entries, then the leave; with the fault proxy rejecting the invite for the user before Fabric's leave and refusing that leave, the row goes and no failure line shows; Cancel sends nothing; a guest's bar has no Block, nor does an invite whose stripped member event the fault proxy sends without a sender); `goToNewRoomJoinsViaTombstoneSender` (corpus row 12, Old Project: the join request names the tombstone sender's server, the room's tags carry over, and the new room is shown); `goToNewRoomSelectsAJoinedSuccessor` (no join request is made); `goToNewRoomFollowsTheNewRoomsVersion` (corpus row 12 behind a fault proxy whose `/capabilities` lists `m.room_versions` without the successor's version: the bar reads "This conversation continues in a new room example.org can't join" with no button and no join is sent; with the successor's version listed, Go to New Room shows; behind a fault proxy advertising only v1.14, or failing `/summary`, Go to New Room shows); `composerReadOnlyWhenMessagesDenied` (corpus row 13, `users_default` 0: a member of level 0 sees "Only admins can send messages" and no field at `events_default` 100; at 75, a member and a moderator of level 50 both see "Only admins can send messages" and never the moderators caption; at 50 and at 20, a member sees "Only admins and moderators can send messages"; at 150, a member and an admin of level 100 see "You can't send messages in this conversation"; at 0 with the member's own level set to -10, "You can't send messages in this conversation"); `composerEditableWhenCapabilitiesUnknown`; `composerFollowsPowerChangesBySync` (a promotion and a demotion sent by nio switch field and caption live, and the draft returns); `pollHiddenWhenPollStartDenied`; `stickersHiddenWhenStickerDenied`; `encryptedRoomAddMenuFollowsTheEncryptedLevel` (an `m.poll.start` level of 100 hides Poll in an unencrypted room and not in an encrypted one; in an encrypted room with `events_default` 0, `events: {m.room.encrypted: 100}` gives a member of level 0 "Only admins can send messages" and no field, and `events: {m.room.message: 100}` alone leaves the field and every Add menu item); `guestAddMenuExplainsPhotosAndFiles` (a guest's Add menu keeps Photos… and Files…, which open the "Needs a full account" sheet, and sends a sticker from a room pack); `slashCommandRefusalsShowNoticeAndKeepText` (`/invite`, `/kick`, `/ban` and `/topic` typed without the power, and `/kick` and `/ban` of a target at the user's level or higher, each show their own sentence of [S11]'s table, keep the text and send nothing); `slashModerationSuggestionsFollowPower`; renders of every [C14] row and [S11] state CR-W14-22 adds; kept unchanged: `imeCompositionIsNeverSentOrTransformed` (C103), `returnDuringMarkedTextCommitsAndDoesNotSend`, `composerKeepsTextWhenInboxReportsDiskFull` (C54); ES-B5 and ES-B6 within budget; renders of [S11] |
 | W14.8 | Details panel: the inspector column, group, person and space content, member grid and full list, threads and pinned lists, Photos and Documents tabs, Change Name and Photo; and, under CR-W14-21, each gated as DESIGN [S13] states (principle 15): the full list's Invited group with pending third-party invitations by display name, role text and the member menu's Remove, Cancel Invitation, Ban and Role from `RoomCapabilities` (banned people are [S18]'s), Add, Invite People…, Room Settings… and Space Settings… by power, Browse Conversations and the two reports by access and version, Block and Unblock, the Pinned Messages page (server notices left out in the notices room), Shared Conversations over `MutualRoomsModel` and its production source with server paging, the presence line with status message and last active time from the runtime's ephemeral state (derived in `Sources/FabricPresentation/Members/`), Local Time from `m.tz`, Hide Alerts and Notify for Every Message for any conversation, the encryption pane with the shared-history line and the per-conversation key sharing override, and the Server Administration page over `AdminModerationOperation` and `AccountReads` | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3; the audit repairs it renders: W2.6 (`RoomCapabilities`), W3.4 (active server notices), W4.2 (ignore list and pinned events reads), W5.3 (admin moderation gated by `m.account_moderation`, the profile's `m.tz`), W6.1 (presence keeps `last_active_ago`, its arrival and `status_msg`; the on-demand presence read), W6.2 (`setSharingPolicy`), W7.2 (one room's notification setting), W8.3 (`HistorySharingDisplay`), W9.1 (presence exposed to the window), W12.2 (`MutualRoomsModel`'s production source) | opus | `detailsContentPerKind`; `detailsGeometryMatchesReference` (M53 to M59); `memberGridComesBeforeTheSwitches`; `memberGridShowsEightThenShowAll`; `detailsTabsAreInfoPhotosDocuments`; `photosTabIsThreeColumnsWithBottomBar`; `hideAlertsMapsToPushRules`; `groupsShowNoCallCircles`; `fiveThousandMembersScrollWithinFrameBudget`; kept unchanged: `partialMemberListIsLabelledPartial`; panel key-view loop and accessibility audit; renders of [S13] per kind and tab; CR-W14-21, each through the production window or composition unless marked unit: `sharedConversationsListsLocalThenServerRooms` (scripted `mutual_rooms` answer); `sharedConversationsPageThroughTheServer` (the recording transport sees the first page without `from`, then Show More sends the `next_batch` as `from`, and Show More goes once `next_batch` is absent); `sharedConversationsKeepTheLocalListWhenTheServerFails` (and Try Again starts from the first page); `sharedConversationsAskNothingBeforeV119` (a server advertising v1.18: no `/mutual_rooms` request; the caption "Showing conversations on this Mac." while one joined conversation's member list is partial, and none once every member list is complete); `sharedConversationsCountMatchesTheList` (a complete server page of three rooms and one room only the store knows: the row reads 4 and the page shows four rows; a two-page answer with `count` 3, page one holding A with a `next_batch` and page two B and C, while the store knows A, B and C: the row reads 3 before the first page, after it and after the second; a two-page answer with `count` 10, page one holding four rooms and page two the six others the store already knows: the row reads 10 after each page; in both the count is never above the final number and never goes down); `sharedConversationsNameServerOnlyRooms` (a room only the server lists shows its summary's name, never its room ID, and opens the conversation); `sharedConversationsAbsentForGuests`; `memberListShowsPendingThirdPartyInviteByDisplayName` (never the address; an accepted token is not listed; the VoiceOver labels of an invited member and a pending invitation); `memberMenuOffersRemoveAndBanOnlyBelowOwnLevel`; `creatorNeverOfferedRemoveOrBan` (room version 12); `roleLabelsFollowPowerLevels` (Creator for a v12 creator); `changeNameHiddenWhenNameStateDenied`; `addCellNeedsTheInviteLevel`; `spaceInvitePeopleNeedsTheInviteLevel` (a space member below the space's `invite` level has no Invite People…; at it the item is offered); `settingsRowsNeedPowerToChangeSomething` (with the default power levels an ordinary member sees neither Room Settings… nor Space Settings… and a moderator sees both; a member whose power allows only `m.room.topic` sees Room Settings…); `browseConversationsAbsentForGuests`; `reportConversationNeedsV113` (a server advertising v1.12 shows no Report Conversation…; on v1.13 it is offered and sends `POST /rooms/{roomId}/report`; absent for a guest); `reportPersonNeedsV114` (the same with v1.13 and v1.14 and `POST /users/{userId}/report`); `memberRoleSubmenuFollowsPowerLevelChange` (a moderator is offered Moderator and Member and no Admin; no Role on an equal or higher member or on a room version 12 creator; choosing writes `m.room.power_levels` through the shared-document edit; lowering one's own role asks first); `moderationItemsWaitForPowerLevels` (with the room's state, and so its `m.room.power_levels`, held back after a join, the member menu has no Remove, Ban or Role, and they appear when it arrives); `invitedMemberOffersCancelInvitation` (the alert's wording; confirming sends the kick with the reason; Keep Invitation sends nothing); `removeAndBanAskWithAReason` (the kick and the ban carry the reason; Cancel sends nothing); `blockAsksThenAddsToTheIgnoreList` (Block writes `m.ignored_user_list` with the person added and the other entries kept; Cancel writes nothing); `blockedPersonShowsUnblockAndUnblockRemovesThem` (and a synced change from another device flips the row); `blockIsAbsentForYourselfAndForGuests`; `pinnedListFollowsTheEventOrderAndOmitsUndisplayablePins` (403, 404, redacted and state-event pins left out of list and count; with the event fetches held, the Details row is there without a count from the panel's first frame and gains the count with the first displayable pin, so it never appears late; in a room whose every pin answers 404 it leaves only after the last answer); `noticesRoomPinnedListLeavesOutServerNotices` (the tagged room pins one `m.server_notice` and one `m.text`: only the `m.text` is listed, count 1; with only the notice pinned the row is absent); `pinnedRowJumpsToTheEvent`; `unpinInThePinnedListNeedsThePowerToPin`; `currentlyActiveShowsOnlineWhateverTheLastActiveTime` (unit, fixed clock: online, `currently_active` true, `last_active_ago` 2 hours reads "Online"); `presenceLineFollowsEachState` (unit); `memberRowsUseTheShortPresence` (unit: "Online" for every online state, "Away", "Last active 2h ago", "Offline"); `noPresenceShowsNoLine`; `presenceLineReachesTheWindow` (a scripted `/sync` `m.presence` for Bob changes the Details subtitle and his member row, and `unavailable` then reads "Away" within one sync); `presenceChangeDoesNotRelayoutOtherMemberRows`; `personDetailsShowsStatusMessageAndLastActive`; `openingPersonDetailsFetchesPresenceOnce` (one `GET /presence/{userId}/status` per opening, none for a guest); `localTimeShowsWhenTheProfileSharesATimeZone` (a v1.16 server, a profile with `m.tz`) and `localTimeAbsentBeforeV116` (a server advertising v1.15 whose profile still carries `m.tz`, and a profile without `m.tz`); `localTimeDoesNotDependOnProfileFieldsCapability` (a v1.16 server whose `m.profile_fields` is `enabled: false` still shows the box); `hideAlertsMapsToPushRules`, now starting from a room with no rule: with "Notify me when my name is mentioned" off it sends exactly `PUT /pushrules/global/override/{roomId}` with actions `[]` and an `event_match` condition on `room_id`, with it on the room rule `PUT /pushrules/global/room/{roomId}` with actions `[]`, off deletes the rule, and the switch shows the state after the echo; `notifyForEveryMessageAppearsOnlyInMentionsOnlyRooms` (including a one-to-one conversation, absent under the default one-to-one underrides and present only when scripted rules make its default mentions-only); `notificationSwitchesAbsentForGuests` (Hide Alerts, Notify for Every Message and Send Read Receipts); `encryptionRowShowsHistorySharingLine` (renders of shared, world_readable, joined and unencrypted rooms: the line exactly in the first two; VoiceOver label "Encrypted, new members can read earlier messages"); `historySharingLineUpdatesWhenVisibilityChanges` (a synced change updates the open panel); `roomSharingOverrideWritesSetSharingPolicyForRoom` (the items carry [S24]'s three labels; each issues `setSharingPolicy(.room(id), policy)`, Use Default clears it, and the pop-up shows the stored value on reopening); `unencryptedEncryptionRowHasNoDisclosure` (an unencrypted room's row has no chevron and opens no pane, and gains the disclosure when encryption is turned on while the panel is open); `serverAdministrationAppearsOnlyWithTheCapability` (scripted capabilities: `lock` true and `suspend` false shows only Lock Account; the capability absent or false, the `spec-minimum` proxy profile, a server advertising v1.17 whose capabilities still report `lock` and `suspend` true, a user of another server and the account's own user show no box and no menu item); `lockSwitchAsksThenSendsAdminLock` (Lock sends `PUT /_matrix/client/v1/admin/lock/{userId}` with `{"locked": true}` through `edge.adminModeration`; Cancel sends nothing; off sends `{"locked": false}` at once); `suspendSwitchAsksThenSendsAdminSuspend`; `serverAdministrationShowsCurrentStateAndSessions` (the GETs' state, and whois devices and connections, with the empty device key as "Not linked to a device"; at the 300 pt column a full IPv6 address and a long user agent are truncated in the middle, each with its full text as tooltip, and "Last seen" is on its own line); `sharedConversationsRowsKeepTheirPlace` (a second page that confirms a room the store listed leaves every shown row in place and adds server-only rooms after them; reopening the page shows `MutualRoomsModel`'s order); `personPageFromTheMemberListHoldsOnlyPersonRows` (clicking Bob in "Design Review"'s member list pushes his page with a back button holding the header with presence and status, Local Time, Verify, Shared Conversations, Block, Report… and Server Administration where each gate holds, and no notification or receipt switch, Encryption, Pinned Messages, Leave, action circle or tab; the user's own page holds the header and Local Time only; ⌘[ returns to the member list); `roomSettingsRowMarksRecommendedUpgrade` (W14.10's rule, CR-W14-19: the mark for a room version `m.room_versions` does not label stable, for a user with power for `m.room.tombstone` only); `groupedBoxRowFormsFollowTheGeometry` (static value rows 47 pt; subtitle rows 52 pt with one subtitle line and 66 pt with two; hairlines inset 16 pt); `notAnAdministratorHidesTheRows` (`M_FORBIDDEN`); `lockingFromThePersonPanelLocksTheUser` (integration against tuwunel, whose first user is an administrator); `alertButtonsFollowTheHIGOrder` for its alerts; renders of [S13] Pinned Messages, Shared Conversations, the encryption pane, Server Administration, the member list with the Invited group, the member menu with Role, the person header with presence, status message and Local Time, and the person page pushed from a group's member list |
-| W14.9 | Settings window: toolbar panes, every pane in Messages' classic form (D13, owner decision 4), Accounts in Mail's layout, devices list, text size, read receipts, invitations | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` | W14.3 | sonnet | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheClassicFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; lint ES4; renders of [S24] every pane; ES-S7's SwiftUI audit recorded when run |
+| W14.9 | Settings window: toolbar panes, every pane in Messages' classic form (D13, owner decision 4), Accounts in Mail's layout, devices list, text size, read receipts, invitations; Accounts' three tabs (own name, photo, status, presence and time zone; email and phone with Let people find me; password or the OAuth account page; the account-ending group with the buttons of W14.13's Sign Out of All Devices… and Deactivate Account…; devices with OAuth deep links; the slots W14.11 fills (Recovery, Key Backup, Get Sign-In Code…, old session data); identity server, its Other… sheet, the unhashed-lookup sheet and the identity server question and terms sheet shared with W14.10), one guest rule for every pane (absent rows under one line), other apps that get notifications, blocked people, the key sharing policy and the restriction alerts, each drawn only where the server allows it (DESIGN 3.24.1 to 3.24.8 and 4.4's hand-offs, owner decision 15, CR-W14-27), over the headless parts the 2026-10-22 audit repairs of W0.4, W2.1, W4.2, W5.3, W6.1, W6.2, W11.4, W12.1 and W12.2 provide | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` | W14.3 | opus | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheClassicFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; `settingsPanesHostTheSecuritySlots` (CR-W14-23's check with this placement: renders of Privacy & Security and of a member account's form with stand-in views in the slots, "Recovery:" then "Key Backup:" then "Send message keys to:" in the encryption group, Get Sign-In Code… at the leading edge under the device list and Old session data at the end of Devices; a stand-in that reports nothing takes no space; red when a slot is missing or out of order); `guestSettingsRowsFollowTheCapabilities` (one rule for every pane, owner decision 15: a guest's Accounts form has the three tabs with the rows 3.24.1 gives a guest, every row it marks "full account" is absent and its explanation line is present once; with a guest chosen in Notifications and Privacy & Security, and in General when every signed-in account is a guest, the rows 3.24 lists are absent, never disabled, with the pane's one line where the first would be, while Send message keys to: stays; with a guest and a full account signed in, General draws Send read receipts and Link previews; the rows a guest is offered work; Remove Guest Account… is disabled with its help text while W12.4's upgrade attempt runs and enabled once it ends; red when any row is drawn disabled because the account is a guest); `accountFormEditsNameAndPhoto` (production composition over tuwunel: committing Name changes the `displayname` tuwunel returns; a fixture image whose subject sits off-centre, moved and zoomed in the Photo sheet, uploads the square behind the circle and `avatar_url` becomes a downloadable `mxc`; Remove Photo and an emptied Name send `deleteProfileField`); `photoOverTheUploadLimitShowsTooLarge` (`/media/config` rewritten by the proxy to an `m.upload.size` below the cropped fixture: the too-large line shows and no upload request is sent; the real limit uploads); `profileRowsFollowTheProfileFieldsCapability` (proxy-rewritten `/capabilities`: `enabled: false`, `disallowed: [displayname]` and `allowed: [avatar_url]` each draw the managed field as read-only text with its help text and send no request; with `/versions` rewritten to v1.15, `m.set_displayname: false` does the same, Remove Photo is absent and an emptied Name returns to the current name; offered under the spec-minimum profile); `shareMyTimeZoneSetsAndRemovesTz` (on sets `m.tz` to the Mac's zone and again after a zone change; off deletes it; absent with `/versions` at v1.15 and when `m.profile_fields` disallows `m.tz`); `showWhenOnlineSetsPresence` (unchecked, the next app `/sync` carries `set_presence=offline`, a nio peer reads offline, the choice survives a relaunch; the same for a guest); `statusFieldSendsStatusMessage` (one `setPresence` with `status_msg` after Return, emptying clears it, disabled while Show when I'm online is off); `contactsRowFollowsThreePidChanges` (`m.3pid_changes: false`: the list without + and −, its help text, no add or delete request; absent capability and the spec-minimum profile: offered; OAuth with and without an account page: the list read-only, no help text under it, the Account row's sentence); `emailAndPhoneAddByLinkAndCodeThroughTheWindow` (proxy-scripted `requestToken` answers for an email and for a phone, each with and without `submit_url`: with it both reach the code page and the typed code reaches `submit_url` unchanged; without it the email reaches the link page and the phone the text-message page; Resend Code, Resend Email and Resend Text send the first request's `client_secret` with `send_attempt` 2, then 3, and Cancel then a new Continue sends a new client secret with `send_attempt` 1; the UIA stage follows; the list shows the address); `emailAndPhoneListStates` (renders and assertions: two skeleton rows while `GET /account/3pid` is held by the fault proxy; "No Email or Phone" with + present for an empty answer; offline, the last answer with + and − disabled and the footer line; a failed read, the [S21] line and Try Again, which reads again); `emailAndPhoneRemoveAsksFirst` (also through the Delete key; `delete3pidFromAccount` carries the identity server in use as `id_server`; a proxy-scripted `id_server_unbind_result: no-support` shows "alice@example.org may still be linked on vector.im." for an address whose box was checked or mixed, and nothing for an unchecked one or for `success`); `findMeCheckboxesBindThroughTheIdentityServer` (scripted identity server peer behind a FixtureHTTP server: each row of the list has its own box, whose VoiceOver label names its address, and checking one acts on that row whichever row is selected; checking registers through `POST /openid/request_token` and the peer's `/account/register`, opens a session at the peer's `/validate/email/requestToken` with `send_attempt` 1, Resend sends the same client secret with `send_attempt` 2, the typed code reaches the peer's `submitToken` unchanged, and `bind3PID` then carries that `sid`, the same client secret and the access token; a phone does the same through `msisdn`; an untyped email code with an unvalidated session shows its line and binds nothing; Cancel at each step sends no `bind3PID` and returns the box to its earlier state; unchecking sends `unbind3pidFromAccount`; the boxes and their line are drawn under Ask When Needed with no lookup sent and under a chosen server, and are absent under None and for a guest; opening the pane with no stored access token for the peer, and with the peer answering the lookup `M_TERMS_NOT_SIGNED`, sends no `/openid/request_token` and no `/account/register`, opens no sheet and draws every box mixed with "Fabric hasn't asked vector.im about these addresses yet."; clicking a mixed box whose address the peer already binds ends checked with no `/validate` request); `changePasswordRowFollowsTheCapability` (absent capability and spec-minimum: Change Password…; `enabled: false`: the row's sentence, no button, no request; OAuth: the Account row with Manage Account…, or its sentence without an account page); `changePasswordSendsLogoutDevicesOnlyWhenChecked` (Continue is enabled once the fields are filled and New and Verify match; a new password that misses a part of the spec's SHOULD names the missing parts under New Password in W14.11's words and sends nothing; Current Password answers tuwunel's `m.login.password` stage with no second prompt and a wrong one shows "The password is incorrect."; `logout_devices` false unless checked; `M_WEAK_PASSWORD` shows its sentence); `departureButtonsFollowTheServer` (production Settings window with a recording departure presenter standing in for W14.13's consents, which build after W14.9: on a legacy tuwunel, Sign Out…, Sign Out of All Devices… and Deactivate Account… are regular push buttons in that order at the leading edge of Account Information's last group, none is on Devices, and each departure button reaches the presenter with its action; on an OAuth server whose metadata has an account page listing `org.matrix.devices_list` and `org.matrix.account_deactivate`, both are links with `arrow.up.forward.app` that a recording opener sees open the page with their actions, with no presenter call and no `/logout/all` or `/account/deactivate` request; with neither action listed neither button is drawn and Manage Account… carries "Deactivate your account on example.org's website."; without an account page neither is drawn; with the facts delayed by the fault proxy both are disabled; the consents, the outcomes and the account whose server starts answering `/auth_metadata` after a legacy sign-in are W14.13's `departureConsentNeverOpensOnAnOAuthServer` and `departureConsentsNameWhatIsLost`); `oauthAccountActionsOpenTheAccountPage` (a recording opener: Manage Account… opens the page with no action; no `/account/password` or `/account/3pid` write is sent; without an account page Manage Account… is absent and the Account row shows its sentence); `oauthDevicesKeepRenameAndReferSignOutToTheAccountPage` (OAuth account with a recording transport and opener: rows render, Rename sends `updateDevice`; with `device_delete` listed, Sign Out… with `arrow.up.forward.app` opens `action=org.matrix.device_delete&device_id=<id>` and VoiceOver reads it "Sign Out on example.org"; with metadata answers that omit it, Show Device… opens `action=org.matrix.device_view&device_id=<id>` when `device_view` is listed, Show Devices… opens `action=org.matrix.devices_list` when only that is listed, and with none of the three listed there is no button and the Manage Account… line shows; the no-account-page variant shows its line and no button; with a 60-character server name the titles are unchanged and fit beside Rename…); `oauthAccountsNeverOfferDeviceDeletion` (with the facts delayed by the fault proxy, Sign Out… is disabled and nothing is sent; with and without an account page no `deleteDevice` or `deleteDevices` request is ever sent; a legacy server keeps Sign Out… with the UIA sheet); `getSignInCodeFollowsTheCapability` (W14.9's slot on Devices with a stand-in view, since W14.11 builds after W14.9: absent under the spec-minimum profile, which drops the capability, with `enabled: false`, for a guest, and on an OAuth server whose `/auth_metadata` answers while the proxy rewrites the capability to `enabled: true`, where no `/login/get_token` request is sent either; drawn with `enabled: true` on a legacy tuwunel; the button, the sheet and its code are W14.11's `signInCodeSheetFollowsTheCapabilityAndSignsInAnotherDeviceOnce`); `oldSessionDataSlotEndsDevices` (a stand-in view that reports content: a separator, "Old session data:" and the view at the end of Devices; one that reports nothing: neither the label nor the separator; the row, Remove… and its alert are W14.11's); `identityServerRowWritesAccountDataOnlyWhenChosen` (Ask When Needed and the suggestion, which sits under its "Suggested by example.org" section header and closes as "vector.im", write nothing until chosen); `identityServerOtherSheetChecksBeforeWriting` (http refused; a non-identity server and a silent one show their lines; while checking, "Checking…" and the spinner are in the sheet and Use is disabled; a good server is registered with before `m.identity_server` is written; a server offering only `none` shows the unhashed sheet first, and its Cancel writes nothing); `unhashedLookupsAskFirst` (a peer whose `/hash_details` offers only `none`: no lookup leaves before Continue in "Send Addresses Without Hashing?"; opening the pane sends none and draws the boxes mixed; Cancel returns the box to its earlier state; Continue is kept per account and server, so a second bind asks nothing; a peer offering `sha256` never shows the sheet); `turningIdentityServerOffWritesNullBaseUrl` (None writes `base_url: null` and the find-me boxes and their line go; returning to a server draws them again; Ask When Needed draws them); `identityServerRowFollowsOtherClients`; `identityServerIsAskedForOnceAtFirstUse` (row at Ask When Needed with a discovery suggestion: checking a find-me box opens the question with Use vector.im, Choose Another… and Don't Use; Use writes `base_url` and the bind continues; Choose Another… shows the address field in the same sheet with the Other… sheet's checks and lines; Don't Use writes `base_url: null` and the boxes go; without a suggestion the question has Choose Another… and Don't Use; asked once per account and again for a second account); `identityTermsSheetListsOnlyMissingPolicies` (scripted identity server answering `M_TERMS_NOT_SIGNED`: only policies missing from `m.accepted_terms` are listed, Continue posts their URLs and appends them, Not Now returns the find-me box to its earlier state; opening the pane never shows the sheet); `otherAppsRowFollowsThePushers` (no pushers: no row; one: "Element on Pixel 8"; two: "Element on Pixel 8 and 1 other", and Details… lists both with their device names; an `email` pusher reads "Email to alice@example.org" in the row and "Email" over the address in the sheet; no row while the first `getPushers` is held by the fault proxy; a failed first read draws the row with its [S21] line and Try Again, which reads again); `removingAPusherAsksThenSendsNullKind` (production composition over a recording transport; the alert's destructive button is Stop Notifications for an `http` pusher and Stop Emails for an `email` one; also through the Delete key; the row goes once the last is removed and the sheet closes); `perAccountPanesFollowTheAccountPopUp` (two accounts with different pushers and ignore lists: Notifications and Privacy & Security start with the Account: pop-up, and Other apps, Blocked People and the stand-ins in W14.11's slots show the chosen account's entries; a removal or unblock changes only that account's data; General has no pop-up; one account: no pop-up); `blockedPeopleListsTheIgnoreListAndUnblocks` (over a synced `m.ignored_user_list`: rows match, − sends the account-data write without that user and keeps the rest; skeleton rows while the first read is held); `addingABlockedPersonWritesTheIgnoreList`; `blockedPeopleFollowsOtherDevices`; `sharingPolicyPopUpWritesSetSharingPolicy` (the items in 3.24.6's order and words, W14.8's names; the default is Devices Their Owners Verified; choosing issues the command; the pop-up shows the stored value after reopening); `settingsPopUpsNeverTruncate` (in the 600 pt window, for each fixed item of every Settings pop-up, Send message keys to: and the Identity server's Ask When Needed, None, Other… and its suggestion, the `NSPopUpButton`'s fitting width with that item chosen is at most its column; red for the earlier "Also People Without Verification" at about 242 pt in the 238 pt column; server addresses are data and truncate in the middle with a tooltip); `sendReadReceiptsOffSendsPrivateReceipts` (unchecked, the next read position goes out as `m.read.private` and a nio member sees no `m.read`; checked sends `m.read`; with `/versions` at v1.3 unchecked sends no receipt); `restrictedOperationsEndInTheRestrictionAlert` (fault proxy answering 403 `M_USER_SUSPENDED` and 401 `M_USER_LOCKED` to a password change, a device sign-out and a profile edit: the sheet closes, no spinner remains, the alert names the restriction and offers no sign-in; with a stand-in registered in `RestrictionSupportSlot` answering `offered`, Contact Server Support… is present and its press reaches the stand-in; with nothing registered, or a stand-in answering not offered, the alert has OK alone; the support document itself is W14.13's `contactServerSupportFollowsTheDocument`); `accountsTabLabelsFitTheirColumn` (in the 600 pt window every label of the three tabs fits its 112 pt column, every control in the column ends at or before the tab box's trailing inset, the account-ending group's buttons and Get Sign-In Code… keep their natural width inside the content inset, and no button or field title is cut); renders of [S24] Accounts' three tabs for a legacy account, an OAuth account with and without an account page (with and without each departure action listed) and a guest, the email and phone list in each state with its find-me boxes unchecked, checked and mixed, every page of the add-address (email and phone, each with and without `submit_url`), the find-me, change-password, photo, identity-server (with Choose Another…'s field), unhashed-lookup and terms sheets, the rename sheet with its help text, Notifications with the Other apps row (an `http` and an `email` pusher, and a failed first read) and its sheet, two accounts with the Account: pop-up, each shared pane with a guest chosen and its one line, Privacy & Security with and without blocked people and with the encryption group's slots, and both restriction alerts with and without Contact Server Support…; lint ES4; renders of [S24] every pane; ES-S7's SwiftUI audit recorded when run |
 | W14.10 | Conversation forms: the New Message "To:" capsule and suggestions, New Group or Room, Add, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3 | sonnet | `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`; `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts; kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S16], [S17], [S18], [S21] rows it owns |
 | W14.11 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets, [S22], [S23] |
 | W14.12 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, Quick Look for single items, stacks and the gallery tabs | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3 | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `callsOnlyInTwoMemberConversations`; `quickLookOrderFollowsStackAndTab`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; renders of [S25] (still image in place of video) and [S26] |
