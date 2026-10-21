@@ -254,10 +254,12 @@ menu test of W14.3 and rubric item G17 use this table.
 | Search (local and server) | `search.md`, W6.3 | [S6] |
 | Spaces | `spaces.md` | [S5], [S16] |
 | Favourites and low priority | `tags.md` | [C2], [S4] |
+| Move to Low Priority and back (set and clear `m.lowpriority`; the Conversation menu item, CR-W14-24) | `tags.md`, `tags.yaml` setRoomTag and deleteRoomTag | [S4], [S29] |
 | Pinned messages | ES 1.8.5 actions | [S8.5], [S13] |
 | Copy Link, Forward, Report, View Source, Share | ES 1.8.5 actions, `report_content.md` | [S8.5] |
 | Direct messages, New Message | `dm.md` | [S17] |
 | Room creation, invites, knocks, previews, upgrades | `create_room.yaml`, `inviting.yaml`, `knocking.yaml`, `room_previews.md`, `room_upgrades.md` | [S15], [S17], [S18] |
+| Room links that ask to join (`matrix:` URI `action=join`, CR-W14-24) | `appendices.md` Matrix URI scheme (query `action`), `joining.yaml`, `knocking.yaml` | [S15], [S30] |
 | Invitation blocking | `invite_permission.md` | [S24] |
 | Ignore users (Block) | `ignore_users.md` | [S13] |
 | Directory and aliases | `directory.yaml`, `list_public_rooms.yaml` | [S16] |
@@ -267,6 +269,7 @@ menu test of W14.3 and rubric item G17 use this table.
 | Moderation (remove, ban), room settings, ACL display | `banning.yaml`, `kicking.yaml`, `server_acls.md`, MAP §18 | [S13], [S18] |
 | Encryption, verification, recovery, devices | EI, `device_management.md`, `secrets.md` | [S14] |
 | Calls (voice, video, screen share control) | `voip_events.md`, ES 1.6.7, CR-W11-5 | [S25] |
+| Share My Screen: a call that starts by sharing a screen or window (`sdp_stream_metadata` purpose `m.screenshare`; owner product decision 4 of 2026-10-22, CR-W14-24) | `voip_events.md` "Streams", `components/sdp_stream_metadata.yaml` | [S25], [S29] |
 | Notifications and push rules | `push.md`, PN | [S13], [S24], [S27] |
 | Link previews in unencrypted rooms | ES 1.5.8 | [C6] |
 | Gallery (photos and documents) | ES 5.1 gallery query, ES 1.8.1 | [S13], [S26] |
@@ -373,7 +376,7 @@ unless the owner overturns them.
 | D23 | People without a photo get the violet-grey monogram gradient in dark [M 09, 50a] and the system grey monogram in light (owner decision 6). Groups use member composites [M 09, 50a, 50b]. Rooms without a photo and without members to compose (public rooms seen before joining, rooms over 50 members) get a monogram on one of eight system hues picked from the room ID. | Messages' look; a 5,000-member room has no meaningful composite. | Settled by owner decision 6 |
 | D24 | In standard contrast, bubble and poll colours match Messages even where white text is below 4.5:1. Under Increase Contrast every pair meets 4.5:1 (section 2.6). | The basis is Messages; Increase Contrast is the system's answer for people who need more. | Stands: no change asked at checkpoint 1 (2026-10-09) |
 | D25 | Compose sits 8 pt inside the transcript's leading edge [M 09]. | Measured. | |
-| D26 | Call is a menu toolbar item with the `video` glyph [M 09]: Video Call and Voice Call. While a call is live it becomes a green prominent "Join" item. | FaceTime's own Join; one control. | |
+| D26 | Call is a menu toolbar item with the `video` glyph [M 09]: Video Call, Voice Call, a separator and Share My Screen… (CR-W14-24). It is shown under 3.29's call facts (exactly two joined members, power to send `m.call.invite`, `placeCall`). While the account's call in this conversation rings, connects or is live it becomes a green prominent "Join" item, enabled; 3.29 gives every call state. | FaceTime's own Join; one control. | |
 | D27 | Health problems use three tiers: sidebar footer line, footer line with a button, card above the transcript (MAP §20). | Apple apps keep background state out of the content. | |
 | D28 | Link previews are Fabric-drawn cards with Messages' anatomy [M 30b], not `LPLinkView`. | ES needs every row height measured off the main thread. | |
 | D29 | The details panel is AppKit, not SwiftUI. | ES 1.8.1: surfaces audited in process are AppKit. | |
@@ -1881,8 +1884,12 @@ Components and API:
 - Toolbar (`allowsUserCustomization = false`, `displayMode = .iconOnly`),
   items in order: Filter (`NSMenuToolbarItem`, `showsIndicator = false`),
   `sidebarTrackingSeparator`, Compose, flexible space, title chip [C16]
-  (`centeredItemIdentifiers`), flexible space, Video Call [D26] (shown only in
-  conversations with exactly two members), `inspectorTrackingSeparator`.
+  (`centeredItemIdentifiers`), flexible space, Video Call [D26] (its menu
+  holds Video Call, Voice Call, a separator and Share My Screen…; shown only
+  where 3.29's call facts hold: exactly two joined members, the user's power
+  to send `m.call.invite` under the room version's power rules, and
+  `AccountCapabilities` `placeCall`; Join, disabled or enabled by 3.29's call
+  states), `inspectorTrackingSeparator`.
   `toggleSidebar` is inserted at index 0 only while the sidebar is collapsed.
   Compose and Video Call have `visibilityPriority = .high`. The circles are
   the system's 36 pt glass circles, centred 26 pt from the window top [M 09].
@@ -2425,10 +2432,142 @@ No capture (Messages has no invitations) [R].
   screening that its documents do not define.
 - Previews from links or the directory: the same with Join only. Knock rooms:
   "Ask to Join" with an optional message field; pending "Request sent".
+- Room links (W14.3 routes them, CR-W14-24). A link to a room, by alias or
+  room ID, clicked in a message or opened from outside Fabric, opens in the
+  account it was clicked in (an outside link in the account the window
+  shows). It shows the conversation at once when the account has joined it,
+  the invite when it holds one, and otherwise this preview with its bar and
+  no question: a link without `action` only names the room
+  (`appendices.md`, Matrix URI scheme: "Lack of an `action` simply indicates
+  that the URI is identifying a resource"). The preview opens with the
+  link's `via` servers, and the bar's Join and Ask to Join use them. This
+  replaces the join question that alias links ask today and that the A99
+  repair (R020) gives room-ID links. Event links keep that repair's path
+  (the join question, then the transcript at the event), because only a
+  joined room can show the event.
+- A `matrix:` room link with `action=join` asks at once. `appendices.md`:
+  "The client should prompt for confirmation prior to joining the room, if
+  the user isn't already part of the room". The link opens as above, and as
+  soon as the preview has its first answer (or has failed) an `NSAlert` sheet
+  on the window (3.30) asks the question the bar would answer. The sheet
+  follows the same decision as the bar (`RoomPreviewAction`, the A35
+  repair's join-rule rule, which W14.10's bar table draws, CR-W14-19), so a
+  link never offers what the bar under it does not. The facts come from the
+  stored room, the room summary (`GET
+  /_matrix/client/v1/room_summary/{roomIdOrAlias}`, `room_summary.yaml`,
+  requested only from servers that advertise v1.15 or later), the preview's
+  peeked state, or a directory entry for the room that Fabric already holds
+  (it carries `join_rule` but no `room_version`,
+  `public_rooms_chunk.yaml`). The allowed rooms of a restricted rule come
+  from the summary's `allowed_room_ids` or from the `allow` list of the
+  stored or peeked `m.room.join_rules`; the account's own memberships say
+  whether it has joined one. Room versions follow 3.15's version-features
+  rule (W14.10, CR-W14-19): a version has knocking, restricted joins or
+  `knock_restricted` only when v1.19 defines it with that feature (knocking 7
+  to 12, restricted 8 to 12, `knock_restricted` 10 to 12). Versions are
+  opaque strings, never compared by their digits, so "a version with
+  knocking" below means exactly that list. A version that is read but that
+  v1.19 does not define, such as `org.example.foo`, is known and has none of
+  the features. Asking to join also needs a server that advertises v1.1 or
+  later in `GET /versions` (`knocking.yaml`: `POST /knock` was added in
+  v1.1). On a server that advertises nothing from v1.1, the table reads
+  `knock` as `invite` and `knock_restricted` as `restricted`, so no row
+  offers Ask to join, matching W14.10's bar, where such a server reads a
+  knock rule as invitation-only. (Sign-in accepts only a server that
+  advertises some v1.x version, ES 1.4.3 and `unsupportedVersions` of 1.2.4,
+  so this fact fails only when a later read of `/versions` advertises less.)
+  The first row that matches decides:
+
+  | The room, as the account knows it | What the link does | Sheet buttons (default trailing) | Sent on the default button |
+  |-----------------------------------|--------------------|----------------------------------|----------------------------|
+  | Own membership `join` | opens the conversation at the live end; no sheet | none | nothing |
+  | Own membership `invite` | the invite [S15] with 'Join "Climbing Club"?' over it | Cancel, Join | the invite's join |
+  | Own membership `knock` (a request is pending) | the preview with its bar in the pending state ("Request sent"); no sheet | none | nothing; no second knock |
+  | Own membership `ban` | the preview with the bar's banned caption; no sheet | none | nothing |
+  | Own membership `leave` that ended a knock (someone refused the request) | the preview with the bar's refused-request caption; no sheet | none | nothing |
+  | A guest account and a room whose guest access is known and not `can_join` | the preview with ES 1.4.7's line "This room doesn't allow guests." and Create Account… (3.22); no sheet | none | nothing |
+  | A guest account and a room where a member would get the Ask to join sheet (a row below) | ES 1.4.7's "Needs a full account" sheet (3.22; W14.11 draws it): "Guest accounts can't ask to join conversations." | Not Now, Create Account… | nothing |
+  | Join rule `public`, or no join rule known | 'Join "Climbing Club"?' | Cancel, Join | `POST /join/{roomIdOrAlias}` with the link's servers (a guest: `POST /rooms/{roomId}/join`, ES 1.4.7) |
+  | `restricted` in a version with restricted joins, and the account has joined a room its `allow` list names, or the list is not known | 'Join "Climbing Club"?' | Cancel, Join | `POST /join/{roomIdOrAlias}` with the link's servers; when the list was not known, a refusal shows the bar's "Only members of a space you're not in can join." in place of Join |
+  | `restricted` in a version with restricted joins, and the account has joined none of the allowed rooms | the preview with the bar's caption naming them ("Only members of Design Team can join."); no sheet | none | nothing |
+  | `knock` in a version with knocking, on a server that advertises v1.1 or later, and the account may knock (`AccountCapabilities` `knock`) | 'Ask to join "Climbing Club"?' with a "Message (Optional)" field as the accessory | Cancel, Ask to Join | `POST /knock/{roomIdOrAlias}` with the link's servers and the message as `reason`; the bar then shows its pending state |
+  | `knock_restricted` in a version with `knock_restricted`, and the account has joined an allowed room, or the allowed rooms are not known | 'Join "Climbing Club"?' (the bar under it offers Join and Ask to Join) | Cancel, Join | `POST /join/{roomIdOrAlias}` with the link's servers; when the allowed rooms were not known, a refusal shows the bar's "You're not in Design Team yet. Ask to Join instead." under the bar |
+  | `knock_restricted` in a version with `knock_restricted`, on a server that advertises v1.1 or later, the account has joined none of the allowed rooms, and the account may knock | 'Ask to join "Climbing Club"?' with the message field | Cancel, Ask to Join | `POST /knock/{roomIdOrAlias}` as for `knock` |
+  | A `knock`, `restricted` or `knock_restricted` rule whose room version could not be read at all (only a directory entry's `join_rule`: no summary, because the server advertises nothing from v1.15, and no peek, because the room is not world-readable) | the rule's row above, read as if the version has the rule | as that row | as that row. A refused knock (`M_FORBIDDEN`) shows the bar's "You need an invitation to join this conversation." in place of Ask to Join; a refused join shows the refusal caption of the rule's row (for `restricted`, "Only members of a space you're not in can join.") |
+  | Join rule `invite` or `private`, a rule Fabric does not know, or a knock or restricted rule in a known version without that feature (an older version, or one v1.19 does not define), and no invite held | the preview with the bar's invitation caption ("You need an invitation to join this conversation.", W14.10's bar table); no sheet | none | nothing |
+
+  A rule with no known room version is trusted: the room's own server
+  publishes `join_rule` from the room's current state, and a rule the
+  version does not define needs a hand-written state event. Hiding Ask to
+  Join on that guess would hide it from every knock room a server before
+  v1.15 lists, so Fabric offers it and the server's refusal explains the
+  rare case. The bar reads such a rule the same way (its "version unknown"
+  rows). A version Fabric did read is never guessed at: an unrecognised one
+  takes the invitation row, where the bar offers nothing either.
+
+  Wording: the title names the room by its name, else its alias, else
+  reads "Join this conversation?" ("Ask to join this conversation?"). The
+  informative text holds up to three parts, in this order: the room's
+  address and member count when known ("#climbing:example.org · 212
+  people"); with more than one account signed in, the account the request
+  goes from (new wording: "You're joining as @omar:example.org." on the Join
+  sheet, "You're asking as @omar:example.org." on the Ask to join sheet);
+  and on the Ask to join sheet only, "The people who manage it decide
+  whether to let you in." The Join sheet over an invite follows the same
+  order: the address and count, then the account line when more than one
+  account is signed in. Cancel leaves the preview with its bar, so the user
+  can still join from it. While the join runs, the bar reads "Joining…" with
+  Join disabled (the only disabled state). A joined room then replaces the
+  preview at the live end. A refusal that the table names shows the bar's
+  caption for it; any other failure leaves the preview with the [S21]
+  sentence under the bar.
+  When the sheet appears: only while the link's room is still the shown
+  destination when its preview first answers. If the user selects another
+  conversation, or opens another link, before then, the pending sheet is
+  dropped, and the preview's bar stays the way to join if the user comes
+  back. Opening the same link again while its sheet is up brings that sheet
+  forward; opening another link while it is up ends it as Cancel would and
+  follows the new link, so a second sheet never stacks. `action=join` on an
+  event link or a person link is ignored, since the spec gives it meaning
+  only on room links (the A98 repair, R111, still parses it there).
+  `action=chat` is 3.17's.
+  Servers: the link's `via` servers go with the join and the knock.
+  `joining.yaml` and `knocking.yaml` name that query parameter `via` from
+  v1.12 and `server_name` before it, so a server that advertises nothing
+  from v1.12 needs `server_name`. FabricAPI's `JoinRoom` and its knock
+  counterpart send only `via` today. Choosing the name from the advertised
+  versions is an engine change this surface needs and W14.3 does not own
+  (CR-W14-24 records it for the plan); until it lands, such a server ignores
+  the servers and joins only rooms it can reach without them. This surface
+  only passes the servers.
+  Gating facts (principle 15): the account's own membership; the room's join
+  rule read with its room version under the version-features rule above, or
+  alone when the version could not be read; whether the account has joined a
+  room the `allow` list names; the account's access (`AccountCapabilities`
+  `joinRoom` and `knock`, and for a guest's join the room's guest access, ES
+  1.4.7); the server's advertised versions: v1.1 for Ask to join (`POST
+  /knock`), v1.15 for the summary request and v1.12 for the servers'
+  parameter name. Keyboard: on the Ask to join sheet the message field is
+  the initial first responder (`initialFirstResponder`), so typing goes
+  into it at once; Return presses Ask to Join from the field, Escape is
+  Cancel, and Tab moves to the buttons. On the Join sheet Return is Join and
+  Escape is Cancel. VoiceOver reads the sheet as a system alert.
 
 States: loading preview (intro skeleton); preview failed (the [S21] wording
 with Try Again); invite withdrawn ("This invitation was withdrawn." caption,
-Remove). Checks: renders of an invite, a world-readable preview, a knock.
+Remove); a link's join sheet over a loading preview never appears (it waits
+for the preview's first answer or failure), nor over a destination the user
+chose meanwhile. Checks: renders of an invite, a
+world-readable preview, a knock. W14.3 checks the links' routing with the
+checks of 4.3: the destination and its intent, the row of the table chosen
+(the sheet, or none), and the requests sent; it renders the two sheets on
+its window, light and dark. What the preview draws under a link (the bar,
+its captions, the guest line) comes from W14.10, W14.7 and W14.11, which
+follow W14.3. So W14.10's checks open each no-sheet row from a
+`matrix:…?action=join` link and find the bar's caption or pending state
+(`joinLinkPreviewShowsTheBarItsSheetFollowed`) and render the Join and Ask to
+join sheets over a preview, light and dark; W14.11 renders the guest sheet
+opened from a link.
 
 ### 3.16 Public rooms and space browser
 
@@ -2828,7 +2967,7 @@ Menu bar in Messages' order:
 | File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space…, Browse Public Rooms… ⌘J, Close Window ⌘W, Print… ⌘P |
 | Edit | Undo, Redo, Cut, Copy, Paste, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All, Find (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find without a key [D16]), Spelling and Grammar, Substitutions, Speech, Emoji & Symbols ⌃⌘Space |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I, Messages ⌃⌘1, spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, People ⌃⌘8, Use Compact Rows, Show Times, Show Joins and Leaves, Bigger ⌘+, Smaller ⌘−, Actual Size, Enter Full Screen ⌃⌘F |
-| Conversation | Reply… ⌘R, Reply in Thread… ⇧⌘R, Tapback… ⌘T, Edit Last Message ⌘E, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M, Pin, Start Video Call, Start Voice Call, Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Pinned 1 to 9 ⌘1 to ⌘9, First Unpinned ⌥⌘1, Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Back ⌘[, Forward ⌘], Verify Alice…, Leave Conversation… |
+| Conversation | Reply… ⌘R, Reply in Thread… ⇧⌘R, Tapback… ⌘T, Edit Last Message ⌘E, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M, Pin, Move to Low Priority or Remove from Low Priority, Tags › (CR-W14-18), Copy Link to Conversation (CR-W14-18), Start Video Call, Start Voice Call, Share My Screen…, Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Pinned 1 to 9 ⌘1 to ⌘9, First Unpinned ⌥⌘1, Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Back ⌘[, Forward ⌘], Verify Alice…, Leave Conversation… or Forget Conversation… (CR-W14-18) |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X, Add Link… ⌘K, Inline Code ⌥⌘K, Quote, Bulleted List, Numbered List, Code Block |
 | Window | Minimize ⌘M, Zoom, Fabric ⌘0, Call Window, Bring All to Front |
 | Help | Fabric Help, Export Logs…, Report a Problem… |
@@ -2847,9 +2986,93 @@ responders. W14.3's `mainMenuFollowsTheSpecTable` checks titles, keys, order,
 selectors and the trace mapping; W14.15's `everyMenuItemIsReachableAndEnabled`
 checks the responder chain once every package is in.
 
+Items gated by server, room or account facts (principle 15, CR-W14-24). Each
+is hidden (`isHidden = true`) when its fact says the action cannot work for
+the account or for the shown conversation. Hiding is decided in the
+Conversation menu's `menuNeedsUpdate(_:)` and in validation, and the item
+comes back when the facts change. An item is disabled only for the temporary
+states listed: no joined conversation shown (none is selected, or a preview
+or an invite is shown, which the user may still join), offline, and pending
+work. Over a held left conversation [S4] (CR-W14-18), every item of this
+table is hidden, as the row's own menu hides them, and Forget Conversation…
+takes Leave Conversation…'s place; the user has left, so this is not a
+temporary state. The tag items follow one rule: Pin, Move to Low Priority
+and W14.4's Tags › are hidden for a guest and over a held left conversation,
+and shown and disabled with no conversation, a preview or an invite.
+
+Key equivalents of hidden items: a hidden item takes no key, so W14.3 handles
+⌥⌘M in the main window's `performKeyEquivalent(with:)` while Hide Alerts is
+hidden for a guest. With a joined conversation shown, it shows ES 1.4.7's
+explanation sheet (3.22) with the new sentence "Guest accounts can't change
+alerts.", Create Account… and Not Now, as ⌘N does, and sends nothing. In
+every other case, a key whose item is hidden or disabled beeps
+(`NSSound.beep()`), as AppKit does for an unavailable key equivalent.
+
+The two new items have no key equivalent; their selectors are
+`FabricMenuActions.toggleLowPriority(_:)` and `shareMyScreen(_:)`. W14.3
+implements the responders of every row below in `MainWindowController`,
+because it owns `RoomActions` and the call entry point. W14.4's context menu
+calls the same `RoomActions` with the same facts (its row actions of 3.4,
+CR-W14-18), and W14.12 draws the call window that follows. Tags › and Copy
+Link to Conversation are W14.4's (CR-W14-18); this table does not repeat
+them.
+
+| Item | Shown when (gating fact) | Disabled only while | Does |
+|------|--------------------------|---------------------|------|
+| Pin, or Unpin when the conversation is pinned | the account may tag rooms (`AccountCapabilities` `tagRoom`; a guest's tags need a full account, ES 1.4.7). Tags are in every spec version, so no advertised version gates it | no joined conversation is shown | `RoomActions.pin` or `unpin`. Pin first removes `m.lowpriority` from a Low Priority conversation, so Unpin later returns it to the main list, not to Low Priority |
+| Hide Alerts ⌥⌘M, or Show Alerts | the account may set per-room notification levels (`AccountCapabilities` `setRoomNotificationLevel`, the per-room notification row of ES 1.4.7: push rules need a full account). Push rules are in every spec version, so no advertised version gates it | no joined conversation is shown; the room's first `RoomNotificationState` read is still loading | the per-room notification edit of 3.4 and 3.13, through W7.2's backend |
+| Move to Low Priority (after Pin), or Remove from Low Priority | shown: the account may tag rooms (`tagRoom`), as for Pin. Title: Remove from Low Priority when the conversation's stored tags hold `m.lowpriority`, otherwise Move to Low Priority | no joined conversation is shown (the item then reads Move to Low Priority) | `RoomActions.moveToLowPriority`, which first removes `m.favourite` from a pinned conversation because favourites take precedence (DC 10.5), or `removeFromLowPriority`: `PUT` or `DELETE /user/{userId}/rooms/{roomId}/tags/m.lowpriority` (`tags.yaml`). The edit is queued, so it works offline. The title follows the stored tags, so a change made on another device flips it after sync |
+| Start Video Call, Start Voice Call | the shown conversation has exactly two joined members (`voip_events.md`, ES 1.6.1, 3.25), counted from the room's member state, never only from the sync summary's optional counts; the user's power reaches the level needed to send `m.call.invite`, both read by the room version's power rules (`RoomVersionRules`: `RoomPowerLevels.requiredLevel(toSend:as:)` takes the `events` entry, else `events_default`; `effectivePower(of:creators:)` puts a room version 12 creator, the `m.room.create` sender or one of its `additional_creators`, above every level although `users` never lists it; a room without `m.room.power_levels` uses the version's defaults); the account may place calls (`AccountCapabilities` `placeCall`, which guests have, without a relay). Call events are room events, so no advertised version or `/capabilities` entry gates them (3.25) | no joined conversation is shown; offline; the account has a call that rings, connects or is live in any conversation, this one included (`CallSessionRegistry` places one call at a time and refuses a second with `sessionInRoom` or `anotherCallActive`). The call states below say what [D26] shows meanwhile | places the call (3.25) |
+| Share My Screen… (after Start Voice Call) | exactly when Start Video Call is shown, by the same three facts | as for Start Video Call | shows the system `SCContentSharingPicker`, then places a call with the camera off whose one stream, labelled `m.screenshare` in the invite's `sdp_stream_metadata` (`voip_events.md` "Streams"), carries the chosen screen or window and the microphone (3.25's streams rule for a call placed by sharing, CR-W14-17), through `AccountCalls`' screen-share entry point (the A105 repair, R064). The call window opens in its sharing state (3.25). A cancelled picker sends nothing. A denied Screen & System Audio Recording permission shows 3.25's "Fabric can't share your screen" alert with Open System Settings |
+
+The toolbar's Call menu [D26] holds Video Call, Voice Call, a separator and
+Share My Screen… (CR-W14-24). The toolbar's call item is where a call with
+the shown person starts, so it offers every way to start one; the separator
+sets the rarer item apart, and W14.12's 3.25 draws only the window it opens.
+The [D26] item is shown exactly when the call rows above are shown, with two
+differences: with no conversation selected the toolbar holds none (3.3), and
+it reads Join for the account's call in this conversation even where a
+placing fact has since failed, because answering or returning to a call
+places nothing. Over a held left conversation it is hidden. In each call
+state:
+
+| The account's calls | [D26] in the toolbar | Video Call, Voice Call and Share My Screen… in [D26]'s menu and the Conversation menu |
+|---------------------|----------------------|-------------------------------------------------------------------------------------|
+| none ringing, connecting or live | the `video` menu item; disabled only offline or over a preview or an invite. With no conversation selected the toolbar holds no [D26] at all (3.3's states, Messages' empty toolbar) | enabled; disabled only offline or with no joined conversation shown |
+| a call in this conversation rings for the user (the peer called) | the green prominent Join item, enabled, also offline; it answers the call as the ring mirror's Accept does (3.25) | [D26] has no menu while it reads Join; in the Conversation menu, disabled |
+| a call in this conversation rings for the peer (the user called), connects or is live | the green Join item, enabled, also offline; it brings the call window forward, as Window > Call Window does, and sends nothing | as in the row above |
+| a call in another conversation rings, connects or is live | the `video` menu item, disabled | disabled |
+
+The toolbar and the menu bar never disagree: a placing item is enabled in one
+exactly when it is enabled in the other, and Join's two actions are the ring
+mirror's Accept and Window > Call Window, so the menu bar needs no Join item.
+W14.3 builds both. W14.12's 3.25 fact table names the placing facts for
+every way to place a call.
+
+Why this title and place: Messages' Buddies menu once offered "Invite to
+Share My Screen" and "Ask to Share Screen" (recall [R], CP2). Matrix has no
+counterpart to asking for someone else's screen. Fabric's item places a call
+whose video is the screen, and the peer answers it as it answers Start Video
+Call, so the item sits with the call items and is worded like them. Sharing
+during a call follows FaceTime's in-call control (owner decision 1). The
+receiving side belongs to 3.25: W14.12 decides there what the ring mirror's
+second line and the [C11] call event say for an invite whose one video
+stream is `m.screenshare`.
+
+These rows use states that CR-W14-17 (W14.12's 3.25) and CR-W14-18
+(W14.4's 3.4) add, and 3.15's link rows use CR-W14-19's bar table and
+version-features rule (W14.10). They hold when those records merge with this
+one or before it. The menu table above holds the merged Conversation menu:
+W14.4's Tags › and Copy Link to Conversation follow Move to Low Priority,
+and Leave Conversation… gives way to Forget Conversation… over a held left
+conversation (CR-W14-18), so the merged document keeps one Conversation row
+holding every item of both records.
+
 Checks: the ES menu test, updated by CR-W14-6: unique key equivalents, none
 reserved, the standard text-system equivalents bound to their standard actions
-except ⌘F (Search) and ⌘E (Edit Last Message).
+except ⌘F (Search) and ⌘E (Edit Last Message); W14.3's gated-item checks of
+4.3 (offered where the fact holds, absent where it does not, disabled only in
+the listed temporary states).
 
 ### 3.30 Alerts, sheets and confirmations
 
@@ -2868,6 +3091,12 @@ References: 43.
   as a save panel with an accessory sentence; destructive consents name the
   consequence and only their button constructs the consent (ES
   DestructiveConsent).
+- From a room link that asks to join (3.15, CR-W14-24): Join "Climbing
+  Club"? (Cancel, Join) and Ask to join "Climbing Club"? with a "Message
+  (Optional)" field as the accessory view and the window's initial first
+  responder (Cancel, Ask to Join). Neither is destructive; the informative
+  text holds the room's address and count, then at most two short sentences
+  in 3.15's order; and the request is sent only by the default button.
 
 Checks: `alertButtonsFollowTheHIGOrder` over every alert the code builds;
 renders.
@@ -2966,7 +3195,7 @@ Rules for every W14 package, in addition to PLAN §0:
 |----|----------------|------|-----------|------|-------------------|
 | W14.1 | Design system: the tokens of sections 2.2 to 2.10, `DisplayOptions`, `TranscriptScale`, `BubblePalette`, `TapbackGlyphRenderer`, components C1, C3, C5, C15, C18 (wrappers), C20 and C21, the relative-time styles of C4 and C7, the reference measurement data of 2.12, and a component gallery renderer that draws every component in every state | `Sources/FabricUI/Design/` (new), `Sources/FabricUI/Forms/FormHosting.swift`, `Sources/FabricPresentation/Formatting/`, `Tests/FabricDesignTests/Fixtures/ReferenceMeasurements.json` | W14.0 | opus | `designTokensMatchTheSpecTables`; `tokensMatchReferenceMeasurements`; `referenceMeasurementsReproduceFromOwnerCaptures` (opt-in); `colourRolesResolveInFourAppearances`; `lightValuesAreSystemDefinitions` (every role's light value is an AppKit colour or a listed ChatKit value); `textPairsMeetContrast` (exemptions exactly D24's list); `sentFillFollowsTheSpanModel`; `oneLineBubbleIsThirtyTwoPointsAtDefaultScale`; `onlyTheLastBubbleOfARunHasATail`; `tailStaysInsideTheBodyWidth`; `bubbleWidthNeverExceedsTheMaximum`; `rightToLeftMirrorsSides`; `tailPathMatchesFrozenPoints`; `monogramInitialsFollowTheRules`; `monogramGradientMatchesReference`; `roomMonogramColourIsStableAcrossRuns`; `timeLinesFollowTheRules` and `relativeTimesFollowMessagesRules` (en_US, de_DE, ja_JP, ar_EG, fixed clock and zone); `transcriptScaleHasSevenStepsWithThirteenInTheMiddle`; `displayOptionsReachFabricDrawing`; `componentGalleryRendersEveryStateInFourAppearances`; ES-B8 `layout.measure` within budget; the requested lint rule (no literal colour, font size or symbol name for a role of section 2 outside `Design/`) passes on the whole tree |
 | W14.2 | Verification harness: `DesignScene` (the production `AppComposition` over a real transport to tuwunel), the design corpus, the render matrix runner with sidecars and sRGB output, the audits of 5.5, the critic packet builder with the reference mapping of 5.6 | `Tests/FabricDesignTests/` (new target, except the W14.1 fixture), `Sources/FabricTestHarness/Design/` (new), `Tests/Peers/design/` (new), `scripts/design-renders.sh` (new) | W13.1 | opus | `designCorpusSeedsEveryListedState`; `rendersAreSRGBAndWindowsNeverShow`; `renderOfTodaysWindowIsNotBlank`; `contrastSamplerFlagsTheDarkModeTextBug`; `glassAuditFlagsGlassInContent`; `customViewAuditFlagsUnlistedViews`; `featureAuditFlagsExcludedItems` (a fixture with a Send Later menu item fails); `sidecarRecordsFramesColoursAndLabels`; `motionRecorderSeesOnlyOpacityUnderReduceMotion`; `criticPacketNeverIncludesOwnerCapturesInTheRepository` (packets reference capture paths outside the repository only); `renderRunStopsEveryProcessItStarted` |
-| W14.3 | Window shell: window chrome, split items with the resizing inspector, toolbar and title chip (P1's outcome), content-pane slots, narrow sidebar snap, the whole menu bar of [S29] with `FabricMenuActions` and stub validation, focus owners of CR-W14-5 | `Sources/FabricAppRole/Window/` (except the two files W14.13 takes), `Sources/FabricUI/Shell/` (new), `Sources/FabricUI/Menus/`, `Sources/FabricUI/Focus/` | W14.1, W14.2 | opus | `mainWindowChromeMatchesMessages`; `toolbarGeometryMatchesReference`; `splitItemsAreSidebarContentInspector`; `detailsPanelResizesTheTranscript`; `sidebarSnapsToNarrowBelow220`; `titleChipGeometryMatchesReference`; `titleChipTakesClicksInItsOverhang`; `titleChipHasOneGlassLayer`; `contentPaneSlotsHostComposerCardAndOverlay`; `mainMenuFollowsTheSpecTable` (titles, keys, order, selectors and trace rows; items without a registered responder are disabled, not missing); `commandFFocusesSidebarSearchInsideTheShortcut`; `overlayComposerFocusIsRestoredOnClose`; `windowTitleIsTheConversationName`; ES-B1 `app.coldLaunch`, `firstFrameMakesZeroRequestsAndZeroDecryptCalls` (C83, C74) and ES-B2 within budget; renders of [S3] at three sizes, light and dark |
+| W14.3 | Window shell: window chrome, split items with the resizing inspector, toolbar and title chip (P1's outcome), content-pane slots, narrow sidebar snap, the whole menu bar of [S29] with `FabricMenuActions` and stub validation, focus owners of CR-W14-5; the gated items of 3.29 (Pin, Hide Alerts, Move to Low Priority or Remove from Low Priority, Start Video Call, Start Voice Call and Share My Screen… in the Conversation menu, and the toolbar Call menu [D26] with its Share My Screen… item and its Join states) with their hiding rules and responders, over `RoomActions.pin`, `unpin`, `moveToLowPriority` and `removeFromLowPriority`, which the A72 repair (R066) adds to `RoomActions` over the existing `.roomTags` edit (`TagPatch`, `SharedDocumentEditor`; if that repair has not landed, W14.3 adds them the same way), and over the A105 repair's (R064) `AccountCalls` screen-share entry point; and the routing of room links over the A99 repair's link path (R020) and the A98 repair's `MatrixURIAction` (R111): without `action` to the preview, with `action=join` to the row of 3.15's link table that the preview's `RoomPreviewAction` chooses, a Join or Ask to join sheet or none (3.15, 3.29, CR-W14-24) | `Sources/FabricAppRole/Window/` (except the two files W14.13 takes), `Sources/FabricUI/Shell/` (new), `Sources/FabricUI/Menus/`, `Sources/FabricUI/Focus/`; in `Sources/FabricPresentation/Navigation/Destination.swift` only the room link's intent (a `RoomLinkIntent` of `.view` or `.join` on the `.room` destination, set by `DestinationParser` from `MatrixURIAction`), and W14.9, which follows W14.3, owns the rest of that file; in `Sources/FabricPresentation/Directory/RoomPreviewModel.swift` only the facts `RoomPreviewAction` reads for 3.15's link table (the room version, whether the account has joined an allowed room, a pending or refused knock) where the A35 repair has not added them, and W14.10, which follows W14.3, owns the rest of that directory | W14.1, W14.2, W12.4, and the A35, A72, A98, A99 and A105 repairs (the join-rule decision, the room actions, URI actions, link routing and screen-share calls) | opus | `mainWindowChromeMatchesMessages`; `toolbarGeometryMatchesReference`; `splitItemsAreSidebarContentInspector`; `detailsPanelResizesTheTranscript`; `sidebarSnapsToNarrowBelow220`; `titleChipGeometryMatchesReference`; `titleChipTakesClicksInItsOverhang`; `titleChipHasOneGlassLayer`; `contentPaneSlotsHostComposerCardAndOverlay`; `mainMenuFollowsTheSpecTable` (titles, keys, order, selectors and trace rows; items without a registered responder are disabled, not missing); `commandFFocusesSidebarSearchInsideTheShortcut`; `overlayComposerFocusIsRestoredOnClose`; `windowTitleIsTheConversationName`; `lowPriorityItemFollowsTheTagAndTheAccount` (production window over tuwunel: for a member account the Conversation menu holds the item right after Pin, with no key, reading Move to Low Priority; choosing it on a pinned conversation sends `DELETE …/tags/m.favourite` then `PUT …/tags/m.lowpriority`, and after the echo the item reads Remove from Low Priority; choosing that sends one `DELETE …/tags/m.lowpriority` and the title returns; a tag nio sets for the same user from another device flips the title after sync; the same holds under `FABRIC_PROXY_PROFILE=spec-minimum` and with `/versions` rewritten to advertise only v1.1; for a guest account (tuwunel `guests: .allowed`, `guest_strict`) the item is hidden and `guest_forbidden` stays zero; for a member it stays visible and is disabled, reading Move to Low Priority, with no conversation shown, with a room's preview shown and with an invite selected, and it is hidden over a held left conversation; an item that stays visible for the guest, hides for a member over a preview or an invite, or keeps its title after the echo turns it red); `pinAndAlertItemsFollowTheAccount` (production window over tuwunel: for a member, Pin on a Low Priority conversation sends `DELETE …/tags/m.lowpriority` then `PUT …/tags/m.favourite`, and Unpin then leaves the conversation in the main list; Hide Alerts is disabled until the room's first notification state read ends, then enabled; for a guest with a joined conversation shown, Pin, Hide Alerts and Move to Low Priority are hidden, and ⌥⌘M shows ES 1.4.7's explanation sheet "Guest accounts can't change alerts." with Not Now and Create Account…, sends nothing, and `guest_forbidden` stays zero; for a guest with no conversation shown ⌥⌘M beeps and shows no sheet; for a member all three are visible and disabled with no conversation, a preview or an invite shown, and hidden over a held left conversation, where ⌥⌘M beeps; a silent ⌥⌘M for the guest, or a request it sends, turns it red); `callItemsAreOfferedOnlyWhereACallCanBePlaced` (production window: in a two-member conversation the Conversation menu holds Start Video Call, Start Voice Call and Share My Screen… in that order and the toolbar Call menu [D26] holds Video Call, Voice Call, a separator and Share My Screen…, also under `spec-minimum`, which strips the sync summary's member counts, and with `/versions` advertising only v1.1; every one of them, and [D26] itself, is hidden in a three-member conversation, in a two-member room whose power levels set `m.call.invite` above the user's level in `events`, in one whose `events` has no `m.call.invite` entry and whose `events_default` is above the user's level, and over a held left conversation; they are shown in a room version 12 two-member room to its creator, whom `users` does not list while `events_default` is 100; they are shown for a guest account in a two-member room; with no call anywhere they are disabled only with no joined conversation shown and offline, and with no conversation selected the toolbar holds no [D26]; while a call in that conversation rings for the user, [D26] reads Join, is enabled (also offline) and answering through it sends one `m.call.answer`, and the Conversation menu's three items are disabled; while that conversation's call rings for the peer, connects or is live, [D26] reads Join, is enabled, and pressing it brings the call window forward and sends nothing, and the three items are disabled; while a call in another conversation rings, connects or is live, [D26] is the `video` item, disabled, and every one of the six items is disabled; a disabled Join, a Join for another conversation's call, a placing item enabled while any call of the account rings, connects or is live, or a menu item and its toolbar item that disagree turn it red); `shareMyScreenPlacesACallWhoseVideoIsTheChosenScreen` (production composition with a recording `CallMediaEngine` and the A105 repair's injected picker result and filter resolver, so no picker or permission prompt appears: the Conversation menu item and the [D26] item with a chosen screen each send one `m.call.invite` whose `sdp_stream_metadata` holds exactly one stream, purpose `m.screenshare`, read back by nio (W14.12 checks the tracks it carries); a cancelled picker sends no invite); W14.3 checks the routing of room links (the destination and its intent, the row of 3.15's link table chosen, the sheet or none, the proxy log); what the preview draws under a link is checked by W14.10 and W14.11 (3.15): `joinLinkToAnUnjoinedRoomAsksBeforeJoining` (capability test through the production `AppComposition` against tuwunel: a `matrix:r/…?action=join` link and a `matrix:roomid/…?via=…&action=join` link to a public room, each clicked in a message and opened through `application(_:open:)`, route to `Destination.room` with intent `.join`, ask the content pane for that room's preview with the link's `via`, and show the 'Join "…"?' sheet once the preview has answered; the proxy log holds no join request until Join is pressed and exactly one after, carrying the link's `via`; Cancel sends nothing and leaves the preview in the content pane; with the preview's answer held back by the fault proxy, selecting another conversation, and in a second run opening a link to another room, before the answer arrives shows no sheet over the new destination when it arrives, and the log holds no join; returning to the first room shows its preview and bar with no sheet; opening another link while a sheet is up closes it as Cancel and follows the new link with one sheet at most); `joinLinkToAJoinedRoomOpensIt` (the conversation opens at the live end, no sheet, no join request); `roomLinkWithoutActionShowsThePreviewWithoutAsking` (alias and room-ID links without `action` route with intent `.view` to the room's preview with the link's `via`; no sheet, and no join or knock request); `joinLinkFollowsTheJoinRuleAndRoomVersion` (one tuwunel room per row of 3.15's link table, each opened from an `action=join` link: an invited account gets the Join sheet over the invite, Join sends exactly one join and Cancel none; a banned account, an account whose knock is pending and an account whose knock was refused get no sheet, and the log holds no join and no further knock; a `knock` room of version 7 shows the Ask to join sheet with its message field as first responder, so text typed at once lands in the field, and Return there sends one `POST /knock` with the typed message as `reason`; a `knock` room of version 6 and a `knock_restricted` room of version 9 get no sheet and no request; a `restricted` room of version 8 shows the Join sheet when the account is in the space its `allow` list names and no sheet and no request when it is in none; a `knock_restricted` room of version 10 shows the Join sheet when the account is in its allowed space and the Ask to join sheet when it is in none; an invite-only room gets no sheet; with `/versions` rewritten to advertise only v1.14, no `/room_summary` request is sent, a world-readable room's sheet names the room from the preview's state, a knock room that the directory listed and that is not world-readable shows the Ask to join sheet and Ask to Join sends one `POST /knock`, a `knock_restricted` room listed the same way shows the Join sheet, and a `restricted` room listed the same way, whose allowed space the account is not in, shows the Join sheet, and Join sends exactly one join, refused, and no knock; with `/versions` rewritten after sign-in to advertise only r0.6.1 and the server's facts refreshed, a `knock` room of version 7 gets no sheet and the log holds no `POST /knock`, and a `knock_restricted` room of version 10 whose allowed space the account is not in gets no sheet and no request; with the fault proxy rewriting the summary's `room_version` of a version 7 `knock` room to `org.example.foo`, the link gets no sheet and no knock; with two accounts signed in, the Join sheet's informative text reads the address and count, then "You're joining as …", and the Ask to join sheet's reads the address and count, "You're asking as …", then "The people who manage it decide whether to let you in."; a row that chooses another sheet, any join or knock before the default button, or a knock on a server that advertises nothing from v1.1 turns it red); `joinLinkFollowsTheGuestAccess` (guest account, `guest_strict`: a `can_join` room shows the Join sheet and Join sends one `POST /rooms/{roomId}/join`; a knock room asks for ES 1.4.7's full-account explanation for knocking and sends no knock; a room whose guest access is `forbidden` gets no sheet and no request; `guest_forbidden` stays zero); `joinActionIsIgnoredOnEventAndPersonLinks` (an event link with `action=join` takes the event link's path; a person link with `action=join` shows the profile); ES-B1 `app.coldLaunch`, `firstFrameMakesZeroRequestsAndZeroDecryptCalls` (C83, C74) and ES-B2 within budget; renders of [S3] at three sizes, light and dark; renders of the Join and Ask to join sheets on the window, light and dark |
 | W14.4 | Sidebar: conversation rows, the height cache, pinned grid, Filter menu and spaces, sidebar search with suggestions and results, Low Priority, narrow and compact rows, the accounts section | `Sources/FabricUI/RoomList/` (except `MemberListViewController.swift`), `Sources/FabricUI/Focus/QuickSwitcher.swift` (removed), `Sources/FabricPresentation/RoomList/`, `Sources/FabricPresentation/Search/` | W14.3 | opus | `conversationRowGeometryMatchesReference`; `heightOfRowIsACacheLookup`; `rowLabelsCarryCountsAndState`; `everySwipeActionHasAMenuItemAndAKey`; `pinnedGridCentresPartialLines`; `pinnedGridHoldsNineInTagOrder`; `dragToGridPinsAndDragOutUnpins`; `filterMenuFollowsMessagesShape`; `filterButtonNeverShowsTheScope`; `twoHundredSpacesKeepTheMenuShort`; `outOfScopeMentionMarksTheFilterItem`; `searchHasNoFilterChips`; `searchSuggestionsShowRecentsAndPhotos`; `messageResultsAreMiniBubbles`; `twentyFastKeysAfterCommandFAllReachSidebarSearch`; kept unchanged: `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `mouseSelectedRoomKeepsListUnfrozenAndReorders` (R2-PERFORMANCE-14), `roomListRendersEachCommittedSkeletonSegment` (R2-PERFORMANCE-09), filter under one frame for 5,000 rooms (SEARCH-06/07); ES-B11 within budget; renders of [S4], [S5], [S6], [S15] rows, [S19] menu |
 | W14.5 | Transcript core: bubbles and runs, content kinds of C6 (text, code, media, stickers, files, audio, location, link cards), date lines, the conversation header and room intro, status lines and receipts, typing, sending states, decryption and authenticity states, identity cards, system events and removal lines, the read marker, floating buttons | `Sources/FabricUI/Timeline/` (except `Timeline/Interactions/`), `Sources/FabricUI/Accessibility/`, `Sources/FabricPresentation/Timeline/`, `Sources/FabricPresentation/Layout/` | W14.3 | opus | `bubbleRowsMatchTheReferenceGeometry`; `runsBreakWhereTheSpecSays`; `lullInsertsATimeLine`; `everyEventHasATimeLine`; `sentBubbleFillFollowsScrollPosition`; `plainBubblesInRoomsWithoutEncryption`; `sentFileAndLinkCardsAreNeutral`; `conversationHeaderShowsAddressAndLock`; `removalIsAnEventLine`; `receiptChangesDoNotRelayoutRows` (PERF-15); `everyOutgoingPhaseRendersItsRow` ([S12] table); `identityChangeCardSitsAtThePointOfChange`; `reduceMotionLeavesOnlyOpacityAnimations`; kept unchanged: `accessibilityAuditFindsLabelsAndActionsOnEveryRow`, `messageFloodStaysWithinAnnouncementLimit`, `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (C53), `fuzzCorpusOf10000EventsRendersEveryRow` (C97), `idleUserIsNotFocusedThroughRealPublisher` (C5); ES-B2, ES-B3, ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; renders of [S7] header, [S8], [S10], [S12], [S14] transcript parts, [S15] intro |
 | W14.6 | Transcript interactions: the message menu with palette rows (C9), tapback clusters, picker and attribution, reply connectors, quotes and counts (C10), the reply overlay for replies and threads (C27), edit in place and edit history (C26), polls with the editor and Poll Details (C24), photo stacks and the photo grid (C25), popovers (C22) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7 | opus | `messageMenuFollowsMessagesOrder`; `paletteRowsHoldClassicsThenRecents`; `recentRowFollowsRecentEmojiAccountData`; `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `pickerDimsAndShowsAttribution`; `richReplyOpensOverlayAndClosesAfterSend`; `threadReplyKeepsTheOverlayOpen`; `overlayUsesTheFullTranscriptWidth`; `connectorAndQuoteFollowAdjacency`; `editFieldReplacesTheBubbleInPlace`; `editHistoryExpandsInline`; `pollWidthsFollowVoteShare`; `pollHasNoAddChoice`; `undisclosedPollHidesVotersUntilEnded`; `pollDetailsListsVotersAndNoVotes`; `photoStackGroupingRule`; `photoGridOpensAndReturns`; `reduceTransparencyMakesOverlaysOpaque`; `threadNotificationOpensTheOverlay`; ES-B20 within budget; renders of [S8.4], [S8.5], [S9], polls, stacks and editing |
@@ -3395,7 +3624,7 @@ is recorded in `docs/design/approvals.md`; wave 15 and then W13.2 follow.
 | [S12] sending states | W14.5 | A, C | the phase table |
 | [S13] details | W14.8 | A, B, C, D, R | content per kind, geometry, member scale |
 | [S14] encryption | W14.5, W14.11 | A, C | identity card, every verification step |
-| [S15] invites | W14.4, W14.5, W14.7 | A, C | intro and invite bar |
+| [S15] invites | W14.4, W14.5, W14.7, W14.3 | A, C | intro and invite bar; W14.3: room-link routing, the 3.15 link table row chosen and no request before the sheet's default button |
 | [S16] directory | W14.10 | A, C | federation wording |
 | [S17], [S18] forms | W14.10 | A, C, R | To capsule, lint ES4, alert order |
 | [S19] accounts | W14.4 | A | menu section, title |
@@ -3407,8 +3636,8 @@ is recorded in `docs/design/approvals.md`; wave 15 and then W13.2 follow.
 | [S26] media | W14.12 | A, C, R | Quick Look order, gallery tests |
 | [S27] notifications | W14.14 | none (system UI) | content and action tables, the Q2 platform check |
 | [S28] Dock | W14.14 | none | Dock menu test |
-| [S29] menus | W14.3, W14.15 | none | menu test; reachability in W14.15 |
-| [S30] alerts | W14.10, W14.13 | A, C, R | HIG button order |
+| [S29] menus | W14.3, W14.15 | none | menu test; gated items offered, absent and disabled per 3.29's table; reachability in W14.15 |
+| [S30] alerts | W14.3, W14.10, W14.13 | A, C, R | HIG button order; W14.3: the Join and Ask to join sheets of 3.15 |
 | [S31] empty states | each owner | A, C, R | present for every empty case, right kind per pane |
 | [S32] accessibility | W14.5, W14.6, W14.15 | all | `AccessibilityAudit`, key-view loop |
 
