@@ -337,6 +337,33 @@ unread, 1 mention") and the Dock badge. The comfortable row keeps 52 pt but
 gains the time column and the leading unread gutter. Favourites render as the
 pinned grid.
 
+**Additions (CR-W14-18).** DESIGN.md 3.4 is binding for these; each action is
+offered only where its fact holds and is otherwise left out.
+
+- Context menu: Pin or Unpin, Mark as Unread or Mark as Read, Hide Alerts or
+  Show Alerts; separator; Move to Low Priority (Remove from Low Priority in
+  that group), Tags ›; separator; Copy Link to Conversation; separator; Leave
+  Conversation…. Messages' items keep Messages' order and words; the Matrix
+  items follow, as Mail puts Move To and Finder puts Tags after the common
+  items.
+- Mark as Unread writes `m.marked_unread` only, on servers that advertise
+  v1.12 or later. Pin writes `m.favourite` with an `order` (appended, or
+  between the drop's neighbours) and takes the room out of Low Priority.
+  Move to Low Priority and dragging onto the Low Priority group row set
+  `m.lowpriority`, unpinning first. Favourites past nine and Low Priority rows
+  follow the tags' `order`.
+- Tags ›: the account's user tags (`u.*` shown without the prefix, names with
+  no namespace as they are) with checkmarks, then New Tag…, a small sheet with
+  one Name field (`u.<name>`, at most 255 bytes).
+- Copy Link to Conversation: the alias link, or the room ID link with up to
+  three `via` servers (appendices, Routing).
+- Hide Alerts works for any room, including one with no push rule.
+- The open conversation's row stays while selected after the account leaves
+  or is removed or banned, with "You left this conversation"; its menu holds
+  Copy Link to Conversation and Forget Conversation…, whose alert is in
+  section 30.
+- A guest is offered none of the tag, push-rule or forget items (ES 1.4.7).
+
 ## 5. Spaces and list filters (decision)
 
 **Fabric today.** A spaces rail (`SpacesRailViewController`,
@@ -428,6 +455,17 @@ live query `SpacesRailDefinition` stays and feeds the menu). ⌘1 to ⌘9 move
 from spaces to pinned conversations, and spaces take ⌃⌘number after the fixed
 lists, matching Messages (guide).
 
+**Additions (CR-W14-18).** Under Filter By, after Unread and People (DESIGN.md
+3.5):
+
+- Mentions (`at`, ⌃⌘9): the messages that mentioned you, from Fabric's own
+  notification records, encrypted conversations included, newest first, as
+  search's message results. Every account has it, because nothing about it
+  depends on the server. The Dock menu's Mentions header opens it.
+- Tags (`tag`) ›: one item per user tag; one tag at a time narrows the list,
+  combined with the scope and with Unread or People. Present only when the
+  account holds a user tag. Empty: "No Conversations Tagged Work".
+
 ## 6. Search, quick switcher and search results
 
 **Fabric today.** A filter field over the room list (local index, under one
@@ -499,6 +537,20 @@ To field.
 Conversations group. ⌘K is freed for Format > Add Link, its meaning in Mail,
 Notes and Pages (recall; open question Q3). Search results move from the
 inspector to the sidebar. ⇧⌘F becomes redundant.
+
+**Additions (CR-W14-18).** Server search, as DESIGN.md 3.6 states it:
+
+- The Messages group ends with "Search Older Messages on the Server" (Mail's
+  search-on-server row, in the group's Show More style), then "Searching the
+  Server…", "Couldn't search the server." with Try Again, or nothing once
+  done. It appears only for a full account and only when the searched
+  conversations include an unencrypted one whose history on this Mac does not
+  reach its start; a server that does not search hides it and the coverage
+  note says so.
+- A result only the server found says "On Server" in its meta line. Server
+  results bold the words the server matched, and a name or topic change the
+  server found is listed as an event line. This replaces "merge into the same
+  groups with no badge" above.
 
 ## 7. Conversation header, name and topic
 
