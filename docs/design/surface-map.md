@@ -1220,6 +1220,19 @@ sender (recall).
   same screen with Join only.
 - Knocking (join rule `knock`) shows "Ask to Join" with an optional message.
   The pending state reads "Request sent".
+- Room links (wave 14 addition, CR-W14-24; DESIGN 3.15 is binding). A room
+  link without `action` opens the joined conversation, the held invite or
+  the preview with its Join bar, and asks nothing. A `matrix:` link with
+  `action=join` (`appendices.md`: "The client should prompt for confirmation
+  prior to joining the room, if the user isn't already part of the room")
+  opens the same way and then shows a sheet over the preview: 'Join "Climbing
+  Club"?' (Cancel, Join), or 'Ask to Join "Climbing Club"?' with an optional
+  message for a knock room (room version 7 or later; `knock_restricted` 10 or
+  later). A joined room opens with no sheet. An invite-only room shows "You
+  need an invitation to join this conversation." in place of Join. A guest
+  gets ES 1.4.7's lines and sheets. Nothing is sent until the sheet's
+  default button is pressed. On event and person links the action is
+  ignored.
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with
@@ -1794,6 +1807,13 @@ Conflicts with ES, for the implementation plan:
 - Menu item images: on macOS 27 AppKit "will typically hide" menu item images
   (`NSMenuItem.preferredImageVisibility`, SDK). Fabric sets symbols on items
   and leaves visibility automatic.
+
+Wave 14 additions (CR-W14-24; DESIGN 3.29 is binding):
+
+| Menu | Item | Shown when | Disabled only while |
+|------|------|------------|---------------------|
+| Conversation | Move to Low Priority / Remove from Low Priority, after Pin, no key | a joined conversation is shown and the account may tag rooms (not a guest, ES 1.4.7) | no conversation is shown |
+| Conversation | Share My Screen…, after Start Voice Call, no key: the system screen picker, then a video call whose one video stream is the chosen screen (`m.screenshare`) | exactly two joined members, power to send `m.call.invite`, the account may place calls | no conversation, offline, a call in that conversation ringing, connecting or live |
 
 ## 30. Alerts, sheets and confirmations
 
