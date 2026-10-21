@@ -27,6 +27,8 @@ final class ManualClock: Clock, Sendable {
     private let state = Mutex(ManualClockState())
     /// Woken whenever a sleeper parks.
     private let parked = WakeSignal()
+    /// Woken whenever a sleep is asked for.
+    private let asked = WakeSignal()
 
     /// A clock at its start.
     init() {}
@@ -44,9 +46,16 @@ final class ManualClock: Clock, Sendable {
         state.withLock { $0.sleepers.count }
     }
 
+    /// How far ahead of the clock every sleep asked for so far was, parked or not, in order: the timers components
+    /// armed, also after they ended (a 6-hour timer asks for a sleep 6 hours ahead).
+    var sleepLeads: [Duration] {
+        state.withLock { $0.leads }
+    }
+
     /// Parks until the clock reaches `deadline`.
     func sleep(until deadline: Instant, tolerance: Duration?) async throws {
-        let ticket = state.withLock { $0.issue() }
+        let ticket = state.withLock { $0.issue(until: deadline.offset) }
+        asked.notify()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 let parkedNow = state.withLock { state -> ManualArrival in
@@ -79,6 +88,17 @@ final class ManualClock: Clock, Sendable {
             return due.values.sorted { $0.deadline < $1.deadline }.map(\.continuation)
         }
         due.forEach { $0.resume() }
+    }
+
+    /// Returns once a sleep `lead` ahead of the clock was asked for, or the calling task is cancelled.
+    func waitForSleep(ahead lead: Duration) async {
+        while !Task.isCancelled {
+            let generation = asked.generation
+            if sleepLeads.contains(lead) {
+                return
+            }
+            await asked.wait(since: generation)
+        }
     }
 
     /// Returns once at least `count` sleepers are parked.
@@ -127,11 +147,14 @@ private struct ManualClockState {
     var now: Duration = .zero
     /// Parked sleepers by ticket.
     var sleepers: [Int: ManualSleeper] = [:]
+    /// How far ahead of `now` every sleep asked for was, in order.
+    private(set) var leads: [Duration] = []
     /// The next ticket.
     private var next = 0
 
-    /// A fresh ticket.
-    mutating func issue() -> Int {
+    /// A fresh ticket for a sleep until `deadline`, whose lead is recorded.
+    mutating func issue(until deadline: Duration) -> Int {
+        leads.append(deadline - now)
         defer { next += 1 }
         return next
     }

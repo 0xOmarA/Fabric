@@ -18,9 +18,14 @@ struct RoomCountPlan {
     let pending: Int64
     /// The account's user, when interned.
     let own: UserNid?
+    /// The account, whose own member state key names the join term's chain start.
+    let account: UserId
 
     /// The plan.
     func decide(in txn: borrowing WriteTransaction) throws(StoreFailure) -> ScopePlan {
+        if marks.levels.contains(.membership), try ownMemberStateWritten(in: txn) {
+            return .rebuild
+        }
         var scopes = Set<TimelineScope>()
         let rowedScopes = Set(rows.keys)
         if marks.levels.contains(.receipts) {
@@ -67,6 +72,14 @@ struct RoomCountPlan {
             }
         }
         return .incremental(rescan: scopes, appends: appends)
+    }
+
+    /// Whether this transaction wrote the room's own member state key. The join term starts at that key's event
+    /// (`JoinTerm`), so a write that names an own join a page placed earlier (a lazy server's member list, read after
+    /// the join's page) moves every scope's position although no event is placed; a write naming a join that is not
+    /// placed can move it back, past events of threads that have no row, so the room is rebuilt (DC 11.4).
+    private func ownMemberStateWritten(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        try txn.query(StateRowQuery.byKey, Parameters(room, StateTypes.member, account.rawValue)).first?.writtenCommit.value == pending
     }
 
     /// The marked events this transaction placed in the room's main sequence, with that sequence.

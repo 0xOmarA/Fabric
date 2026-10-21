@@ -262,4 +262,17 @@ extension Array where Element == CenterAdd {
     var identifiers: Set<NotificationIdentifier> {
         Set(map(\.request.identifier))
     }
+
+    /// Whether the adds, oldest first, are one message's single presentation (PN 1.7.8, 1.8.3; PN-S4): one
+    /// identifier, no add after the first alerts, and every later add carries text the add before it did not. A
+    /// later add is then a silent update of a new revision (the sender's name resolved after the presentation, as a
+    /// lazy server sends it, or an edit), which the ledger issues only where the text changed (PN 1.7.10); the same
+    /// revision added again, loudly or quietly, repeats the text and is a second post.
+    var presentOnceWithSilentUpdates: Bool {
+        guard identifiers.count == 1 else {
+            return false
+        }
+        let later = dropFirst()
+        return later.allSatisfy { !$0.alerts } && zip(self, later).allSatisfy { earlier, update in earlier.text != update.text }
+    }
 }

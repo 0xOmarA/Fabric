@@ -5,8 +5,8 @@ package import FabricCore
 /// (authenticated, v1.11) and `/auth_metadata` (ES 1.2.5; `capabilities.yaml`, `versions.yaml`,
 /// `authed-content-repo.yaml` config).
 ///
-/// The runtime registers it as a deferred job kind (`DrainPolicy.anyOwner`) and records the update in one
-/// fenced transaction of the `edge` module; this type does the four idempotent reads and the merge, so it
+/// The runtime's owner runs it from its supervised `ServerFactsLoop` (ES 1.2.5 as built, CR-W4-9) and records the
+/// update in one fenced transaction of the `edge` module; this type does the four idempotent reads and the merge, so it
 /// needs nothing above FabricAPI. The merge never overwrites a known value with a negative one: a failed or
 /// refused fetch keeps what was known (STARTUP-10), and only a fact that was never known becomes
 /// `confirmedAbsent` when the server says it does not serve the endpoint. Readers in any process read the

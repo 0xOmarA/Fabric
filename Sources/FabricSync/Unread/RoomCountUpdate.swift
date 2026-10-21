@@ -12,7 +12,9 @@ internal import FabricStore
 /// - a row with a gap or an unloaded own receipt sees a timeline change: that scope is counted again;
 /// - other events placed at the live end in this transaction are classified and added to their scope;
 /// - an event placed elsewhere (a page, a fold), a coarse mark, a write of the room's `m.tag` (which decides
-///   whether its server notices count, DC 9.9) or a room without rows rebuilds the room.
+///   whether its server notices count, DC 9.9), a write of the room's own member state key (where the join term
+///   starts: a member list naming a join a page placed earlier moves every position with no event placed) or a
+///   room without rows rebuilds the room.
 struct RoomCountUpdate {
     /// The projection, for its account, plaintext source and facts.
     let projection: UnreadCounts
@@ -53,7 +55,8 @@ struct RoomCountUpdate {
             case .interned(let user): user
             case .notInterned: nil
             }
-        let plan = try RoomCountPlan(marks: marks, room: nid, rows: timelines, pending: pending.value, own: own).decide(in: txn)
+        let plan = try RoomCountPlan(marks: marks, room: nid, rows: timelines, pending: pending.value, own: own, account: projection.account)
+            .decide(in: txn)
         guard case .incremental(let scopes, let appends) = plan else {
             try projection.rebuildRoom(room, in: &txn)
             return
