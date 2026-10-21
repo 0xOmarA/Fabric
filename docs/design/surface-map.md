@@ -721,13 +721,17 @@ decision 15):
 - Captions are a text bubble under the media or file card, formatted when
   sent formatted; custom emotes and inline `mxc` images draw in the text at
   line height, with the shortcode or `alt` text as tooltip and fallback;
-  animated images and stickers play under `AnimationPolicy`; a sticker's
+  animated images and stickers play under `AnimationPolicy`, pausing with no
+  control when the window or app is inactive and showing a play circle only
+  when Auto-play animated images is off or Reduce Motion is on; a captioned
+  image stands outside photo stacks; a sticker's
   `body` is its tooltip and label; the location card shows coordinates and
   Open in Maps (DESIGN C6).
 - Mentions of you: an accent pill or an "@" mark, as 8.2 states (DESIGN
   C6).
-- System lines follow the `m.room.member` table (reasons, knock outcomes, no
-  line for no change) and add silenced calls, server ACL changes, third-party
+- System lines follow the `m.room.member` table, one line per cell (reasons,
+  knock outcomes, no line for no change), and add silenced calls, calls meant
+  for someone else, server ACL changes, third-party
   invites, policy server removal, the tombstone with Go to New Room, the
   predecessor with Go to Earlier Room, and history shared on invite (DESIGN
   C11).
@@ -735,11 +739,11 @@ decision 15):
   Message, and each authenticity case has its popover sentence (DESIGN
   3.8.3).
 - A link, search result or date opens a focused window; when the event cannot
-  be shown the transcript says why (Message Not Found, Message Not Available,
-  Couldn't Load Message) with Try Again and Jump to Latest. Conversation >
-  Jump to Date… ⇧⌘T, Calendar's Go to Date key, opens a date sheet; it exists
-  only on servers that advertise v1.6 (or `org.matrix.msc3030`) and never for
-  guests (DESIGN 3.8.6).
+  be shown the rows stay and an alert says why (Message Not Found, Message
+  Not Available, Couldn't Load Message, the last with Try Again), as Mail
+  does for a message it cannot find. Conversation > Jump to Date… ⇧⌘T,
+  Calendar's Go to Date key, opens a date sheet; it exists only on servers
+  that advertise v1.6 and never for guests (DESIGN 3.8.6).
 
 ## 9. Replies and threads
 
@@ -1028,8 +1032,9 @@ secondary, never-red "Waiting · Account Suspended" for a send refused with
 `M_USER_SUSPENDED`, which sends by itself when the suspension lifts. A
 locked account has no row: section 20's locked state hides the transcript.
 An unsent message's context menu carries the same fixes and Delete Message
-in place of Undo Send, keeps Copy and Share…, and shows Copy Link, Forward…
-and Pin disabled until the message has an event ID (DESIGN 3.12, 3.8.5).
+in place of Undo Send and keeps Copy and Share…. Copy Link, Forward… and Pin
+are disabled while the message will still send by itself and absent once it
+failed or was blocked (DESIGN 3.12, 3.8.5).
 
 ## 13. Details panel (inspector)
 
@@ -1268,17 +1273,9 @@ sender (recall).
   is replaced by a glass action bar: Decline, Block [Person]… (ignores the
   user and declines), and the prominent Join.
 - Room previews from links and directory results (`RoomPreviewModel`) use the
-  same screen, with the buttons or caption of the additions below.
+  same screen with Join only.
 - Knocking (join rule `knock`) shows "Ask to Join" with an optional message.
   The pending state reads "Request sent".
-
-**Additions (CR-W14-26).** A preview of a room not joined is built from `GET
-/room_summary` when the server advertises v1.15 (or `im.nheko.summary`), and
-from the directory entry, a peek or the address alone on older servers. Its
-buttons follow the summary's join rule, the room's version and the account's
-access: Join (for a `restricted` or `knock_restricted` room only when the
-account is in one of its allowed rooms), Ask to Join for knock rooms (never
-for a guest), or a caption where neither can work (DESIGN C23, C14).
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with
