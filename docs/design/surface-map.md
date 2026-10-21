@@ -1222,14 +1222,17 @@ sender (recall).
   The pending state reads "Request sent".
 - Room links (wave 14 addition, CR-W14-24; DESIGN 3.15 is binding). A room
   link without `action` opens the joined conversation, the held invite or
-  the preview with its Join bar, and asks nothing. A `matrix:` link with
+  the preview with its bar, and asks nothing. A `matrix:` link with
   `action=join` (`appendices.md`: "The client should prompt for confirmation
   prior to joining the room, if the user isn't already part of the room")
-  opens the same way and then shows a sheet over the preview: 'Join "Climbing
-  Club"?' (Cancel, Join), or 'Ask to Join "Climbing Club"?' with an optional
-  message for a knock room (room version 7 or later; `knock_restricted` 10 or
-  later). A joined room opens with no sheet. An invite-only room shows "You
-  need an invitation to join this conversation." in place of Join. A guest
+  opens the same way and then shows a sheet over the preview that follows
+  the bar's decision: 'Join "Climbing Club"?' (Cancel, Join), or 'Ask to
+  join "Climbing Club"?' with an optional message where the bar would ask to
+  join (`knock` from room version 7, `knock_restricted` from 10 when the
+  account is in none of the allowed rooms). No sheet appears for a joined
+  room (it opens), a pending request, a ban, a refused request, a
+  `restricted` room whose allowed rooms the account is not in, or a room
+  that needs an invitation; the bar's caption or state says why. A guest
   gets ES 1.4.7's lines and sheets. Nothing is sent until the sheet's
   default button is pressed. On event and person links the action is
   ignored.
@@ -1808,12 +1811,18 @@ Conflicts with ES, for the implementation plan:
   (`NSMenuItem.preferredImageVisibility`, SDK). Fabric sets symbols on items
   and leaves visibility automatic.
 
-Wave 14 additions (CR-W14-24; DESIGN 3.29 is binding):
+Wave 14 additions (CR-W14-24; DESIGN 3.29 is binding). Every item is hidden
+where its fact fails and disabled only with no joined conversation shown,
+offline or pending work:
 
 | Menu | Item | Shown when | Disabled only while |
 |------|------|------------|---------------------|
-| Conversation | Move to Low Priority / Remove from Low Priority, after Pin, no key | a joined conversation is shown and the account may tag rooms (not a guest, ES 1.4.7) | no conversation is shown |
-| Conversation | Share My Screen…, after Start Voice Call, no key: the system screen picker, then a video call whose one video stream is the chosen screen (`m.screenshare`) | exactly two joined members, power to send `m.call.invite`, the account may place calls | no conversation, offline, a call in that conversation ringing, connecting or live |
+| Conversation | Pin / Unpin | the account may tag rooms (not a guest, ES 1.4.7) | no joined conversation is shown |
+| Conversation | Hide Alerts / Show Alerts ⌥⌘M | the account may set per-room notification levels (not a guest) | no joined conversation is shown; the room's notification state is still loading |
+| Conversation | Move to Low Priority / Remove from Low Priority, after Pin, no key | the account may tag rooms (not a guest) | no joined conversation is shown |
+| Conversation | Start Video Call, Start Voice Call | exactly two joined members, power to send `m.call.invite`, the account may place calls | no joined conversation is shown, offline, a call of the account ringing, connecting or live |
+| Conversation | Share My Screen…, after Start Voice Call, no key: the system screen picker, then a video call whose one video stream is the chosen screen (`m.screenshare`) | exactly when Start Video Call is shown | as Start Video Call |
+| Toolbar Call menu [D26] | Video Call, Voice Call, separator, Share My Screen… (CR-W14-17) | as the Conversation menu's call items | as the Conversation menu's call items |
 
 ## 30. Alerts, sheets and confirmations
 
