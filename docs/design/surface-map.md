@@ -348,10 +348,12 @@ offered only where its fact holds and is otherwise left out.
   items.
 - Mark as Unread writes `m.marked_unread` only, on every server: it is plain
   room account data and the module asks nothing of servers. The leading swipe
-  flips between Mark as Unread and Mark as Read as the menu item does. Pin
-  writes `m.favourite` with an `order` (after the last ordered pin, or between
-  the drop's ordered neighbours, renumbering only when no number fits) and
-  takes the room out of Low Priority.
+  flips between Mark as Unread and Mark as Read as the menu item does, its
+  glyph with it, as the trailing swipe's bell does for Hide and Show Alerts.
+  Pin writes `m.favourite` with an `order` inside [0, 1] (after the last
+  ordered pin, or between the drop's ordered neighbours, renumbering only
+  when no number fits) and takes the room out of Low Priority; orders other
+  clients wrote are shown as they sort.
   Move to Low Priority and dragging onto the Low Priority group row set
   `m.lowpriority`, unpinning first. Favourites past nine and Low Priority rows
   follow the tags' `order`.
@@ -362,13 +364,20 @@ offered only where its fact holds and is otherwise left out.
 - Copy Link to Conversation: the alias link, or the room ID link with up to
   three `via` servers (appendices, Routing).
 - Hide Alerts works for any room, including one with no push rule.
-- A row the account leaves from this Mac (its own menu or swipe, whether or
-  not it was selected), or the open conversation's row after a removal or ban,
-  stays with "You left this conversation" until another conversation is
-  selected; its menu holds Copy Link to Conversation and Forget Conversation…,
-  whose alert is in section 30. Where the server's `m.forget_forced_upon_leave`
-  capability is enabled the server has already forgotten the room, so the menu
-  holds Copy Link to Conversation only.
+- A row the account leaves from this Mac (its own menu, swipe or VoiceOver
+  action, or the Conversation menu, whether or not it was selected), or the
+  open conversation's row after a leave from another device, a removal or a
+  ban, stays until another conversation is selected, saying "You left this
+  conversation" (a leave from this Mac or another device), "You were removed
+  from this conversation" or "You were banned from this conversation". Its
+  menu holds Copy Link to Conversation and Forget Conversation…, whose alert
+  is in section 30; with it selected, the Conversation menu offers Forget
+  Conversation… in place of Leave Conversation… and hides the joined-room
+  items. Where the server's `m.forget_forced_upon_leave` capability is
+  enabled the server has already forgotten the room, so the menu holds Copy
+  Link to Conversation only. A room left in another way while another
+  conversation is open drops from the list; whether to list such rooms so
+  they can be forgotten is an open owner decision.
 - A guest is offered none of the tag, push-rule or forget items (ES 1.4.7).
 
 ## 5. Spaces and list filters (decision)
@@ -468,7 +477,9 @@ lists, matching Messages (guide).
 - Mentions (`at`, ⌃⌘9): the messages that mentioned you, from Fabric's own
   notification records, encrypted conversations included, newest first, as
   search's message results with no matched words. Only highlights are
-  listed (pills, keywords, highlight rules), not messages that only notify.
+  listed (pills, keywords, highlight rules), not messages that only notify:
+  Fabric's interpretation of owner answer 17, which names records of both
+  kinds (CR-W14-18), put to the owner.
   Every account has it, because nothing about it depends on the server. The
   Dock menu's Mentions header opens it, and Escape from a search started over
   it returns to it.
