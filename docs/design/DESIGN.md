@@ -178,7 +178,9 @@ exclusions of section 1.4, is a defect for the rubric.
 |----------------------|--------|----------------------------|
 | Spaces (`spaces.md`, W3.4; ES 1.8.4 space filter) | Spaces are scopes in the Filter menu, with their avatars; subspaces become collapsible list sections; a scoped list starts with a centred scope caption [S5] | Messages has no groups of conversations. The Filter menu is Messages' own place for "which conversations am I looking at". |
 | People and Unread filters (ES 1.8.4 indexed queries) | Under "Filter By", as Messages' Unread [S5] | Messages has Unread only; ES defines both. |
-| Low priority (`tags.md`; ES 3.2 "Favourites and low-priority sections") | A collapsed "Low Priority" group row at the end of the list [S4] | Messages has no tags. |
+| Low priority (`tags.md`; ES 3.2 "Favourites and low-priority sections") | A collapsed "Low Priority" group row at the end of the list, set and cleared from the row's context menu (Move to Low Priority) and by dragging onto or out of the group row [S4] | Messages has no tags. |
+| User tags (`tags.md`: `u.*` and names with no namespace) | Under Filter By, a Tags submenu; the conversation context menu's Tags submenu and the New Tag sheet [S4], [S5] | Messages has no tags. Finder's tags are the model: several per item, chosen from a list with checkmarks. Mail's Move To is the model for placing them after the common items. |
+| Mentions list (owner answer 17 of 2026-10-22; PN's notification records, W7.2) | Under Filter By, "Mentions" replaces the list with the messages that mentioned you, newest first, as search's message results [S5] | Messages has no list of mentions; a 5,000-member room needs one. The list holds the highlight records only (a pill or `m.mentions` naming you, a keyword, a highlight rule), not records that only notify. That is Fabric's interpretation of answer 17, which builds the list from records of both kinds; CR-W14-18 records it as an interpretation, and it goes back to the owner if the list should hold every notification [S5]. |
 | Favourites (`tags.md`) | The pinned grid; drag to pin writes `m.favourite` [C2] | Messages' pins are local; Matrix favourites are tags. |
 | Compact rows (ES 1.8.4 density setting) | View > Use Compact Rows: 52 pt rows, 32 pt avatar, one preview line [C4] | ES keeps a density setting for accounts with hundreds of rooms. |
 | Large and public rooms (DC 9.3, ES 1.8.5) | Sender names above every run; membership churn collapsed or hidden; mentions-only notifications by default; a read-marker caption and Go Up and "@" jump buttons [S8.2] | Messages groups are small. A 5,000-member room needs a way back to unread and to mentions. |
@@ -255,6 +257,12 @@ menu test of W14.3 and rubric item G17 use this table.
 | Spaces | `spaces.md` | [S5], [S16] |
 | Favourites and low priority | `tags.md` | [C2], [S4] |
 | Move to Low Priority and back (set and clear `m.lowpriority`; the Conversation menu item, CR-W14-24) | `tags.md`, `tags.yaml` setRoomTag and deleteRoomTag | [S4], [S29] |
+| User tags (show, filter, add, remove) | `tags.md` (`u.*`, names with no namespace), `tags.yaml` | [S4], [S5] |
+| Mark as Unread | `read_markers.md` "Unread markers" (added in v1.12; no server requirement), `m.marked_unread` | [S4], [S29] |
+| Forget a conversation the account left | `leaving.yaml` `forgetRoom`, `capabilities.yaml` `m.forget_forced_upon_leave`, DC 16 | [S4], [C14], [S30] |
+| Copy Link to Conversation (room link with `via`) | `appendices.md` "Routing" and matrix.to | [S4] |
+| Hide Alerts for any conversation | `push.md` room and override rules, `pushrules.yaml` | [S4], [S13] |
+| Mentions list | owner answer 17 (2026-10-22), PN notification records (W7.2) | [S5], [S28] |
 | Pinned messages | ES 1.8.5 actions | [S8.5], [S13] |
 | Copy Link, Forward, Report, View Source, Share | ES 1.8.5 actions, `report_content.md` | [S8.5] |
 | Direct messages, New Message | `dm.md` | [S17] |
@@ -765,9 +773,10 @@ too.
 | Composer add, emoji | `plus` (14 pt medium); `face.smiling` at 18 pt with `paletteColors: [the circle's glass colour, labelColor]`, which on this SDK draws a solid face disc with the features cut in the glass colour and fills most of the 30 pt circle, as Messages' filled face does (`face.smiling.inverse` draws an outline circle here; checked by rendering both) | composer | [M 09, 50a] |
 | Add menu items | in menu order: `photo.on.rectangle` (Photos…) on `systemBlue`, `seal` (Stickers) on `systemPurple`, `doc` (Files…) on `systemGray`, `location.fill` (Location) on `systemGreen`, `list.bullet` (Poll) on `systemOrange`; each glyph white in a 24 pt circle | Add menu | look [M 22] |
 | Filter menu scopes | `bubble.left.and.bubble.right` (Messages), space avatars; under Filter By: `message.badge` (Unread), `person.2` (People) | Filter menu | [M 41a] |
+| Filter menu, Matrix filters (CR-W14-18) | under Filter By: `at` (Mentions), `tag` (Tags); `at` also on the empty Mentions list | Filter menu, sidebar | look [M 41a] |
 | Go Up, jump to latest | `chevron.up`, `arrow.down` | floating buttons | [R] |
 | Mention jump, mention mark | `at` | floating button, sidebar gutter | [R] |
-| Mark as Unread, Hide Alerts | `message.badge.filled.fill`, `bell.slash.fill`; `bell.slash` in a muted row | swipe actions, rows | [M 09] |
+| Mark as Unread or Read, Hide or Show Alerts | `message.badge.filled.fill` (Mark as Unread), `message.fill` (Mark as Read), `bell.slash.fill` (Hide Alerts), `bell.fill` (Show Alerts); `bell.slash` in a muted row | swipe actions, rows | [M 09]; the glyph changes with the title, as Mail's Unread and Read swipes and Messages' bell do [R] (CR-W14-18) |
 | Pin | `pin`, `pin.slash`, `pin.fill` | menus, rows beyond nine pins | [R] |
 | Context menu images (first group) | `magnifyingglass` (Tapback Details…), `arrowshape.turn.up.left` (Reply…), `bubble.left.and.text.bubble.right` (Reply in Thread…), `square.and.arrow.up` (Share…) | message menu | [M 12] |
 | Copy, delete | `document.on.document`, `trash` | menus (images hidden by default) | |
@@ -960,12 +969,71 @@ unchanged.
 - Drag to the grid pins (adds `m.favourite` with the drop position as
   `order`), drag out unpins, drag inside reorders. ⌘1 to ⌘9 open pins in grid
   order.
+- Order (CR-W14-18, `tags.md`): tiles follow `m.favourite`'s `order`, 0
+  first; favourites without an `order` come after those with one, then by
+  recent activity. The order comes from W3.4's sort key and the grid never
+  re-sorts it. Favourites past nine continue as conversation rows in the same
+  order, each with `pin.fill` [C4].
 - In a space scope the grid shows that space's favourites only. With the
-  Unread or People filter on, the grid is hidden [M 41b].
+  Unread or People filter on, the grid is hidden [M 41b]; so it is with
+  Mentions or a tag filter [S5].
+- Writing the order: every pin goes through `RoomActions.pin` with an order
+  inside [0, 1] (`tag.yaml`). Unpin and drag out send `RoomActions.unpin`,
+  which removes `m.favourite`. The tile moves on the echo, as every list change
+  does. Only favourites with an `order` are counted as neighbours, because
+  `tags.md` puts every favourite without one after them and Fabric writes no
+  order for a room it was not asked to move:
+  - Context-menu Pin places the room after the last ordered pin
+    (`PinOrder.appending`: 0.5 when no favourite has an order, otherwise
+    midway between the highest order and 1). When no number lies strictly
+    between the highest order and 1 (another client wrote 1, or an order above
+    1), Pin renumbers with `PinOrder.spread` as a drop does (below), the pinned
+    room last. With favourites without an order on the account (written by
+    other clients), it lands before them, so "last" means last of the ordered
+    pins. With nine or more favourites before it, the room becomes the next
+    `pin.fill` row [C4] instead of a tile.
+  - A drop, whether a new pin or a move inside the grid, writes
+    `PinOrder.between` the nearest ordered tile before the drop point and the
+    nearest after it (0 when there is none before, 1 when there is none
+    after), so the tiles on either side keep their orders. A drop point at or
+    among favourites without an order snaps to just after the last ordered
+    pin: the insertion indicator never shows between two of them, because a
+    room cannot be ordered among rooms that have no order.
+  - When no number lies strictly inside the gap and inside [0, 1] (a drop
+    before a first tile whose order is 0 or below, two neighbours with equal
+    orders, or a gap too narrow for a `Double` midpoint), the drop renumbers:
+    `PinOrder.spread` gives the ordered pins, the dropped room in its new
+    place, the orders i / (n + 1) for i = 1 to n, and `RoomActions.pin` writes
+    each room whose order changes. A pin changes other rooms' orders only
+    here and in the context-menu Pin with no number above the last ordered
+    pin. `PinOrder.spread` is W14.4's addition to `PinOrder.swift`
+    (`Sources/FabricPresentation/RoomList/`).
+  - Orders as received: the grid shows every favourite where its `order`
+    sorts, as W3.4's key gives it, including an order below 0 or above 1 that
+    another client wrote (Fabric shows what it receives); an `order` that is
+    not a number reads as none (`TagContent`). Fabric never writes an order
+    outside [0, 1]: a computed order that would fall outside it renumbers
+    through `PinOrder.spread`, which brings the out-of-range orders back inside
+    with the other rooms whose order changes.
+- Pinning a Low Priority conversation takes it out of Low Priority:
+  `RoomActions.pin` removes `m.lowpriority` before it adds `m.favourite`.
+- Gating fact: the account (`AccountCapabilities.tagRoom`). Room tags are in
+  every version Fabric speaks, so no server version hides them. A guest has no
+  tags (ES 1.4.7): Pin and Unpin are absent from its menus, and its grid and
+  rows accept no drop. A favourite synced from another client is always shown.
 - Checks: geometry at sidebar widths 220, 320 and 420, with 1, 2, 3, 5 and 9
   pins (partial lines centred); drag pin and unpin through
   `NSDraggingDestination` in process; the grid is one accessibility list whose
-  items read "Pinned, Alice, unread".
+  items read "Pinned, Alice, unread"; the written `order` of a context-menu pin
+  (no ordered pins; three ordered pins; three ordered pins and two favourites
+  without an order, where the new tile is fourth and the two follow it; nine
+  favourites, where the new room is a `pin.fill` row), a drop between two
+  tiles, a drop before the first tile, a drop among favourites without an
+  order (it lands after the last ordered pin), and the renumbering cases (a
+  first tile at 0, equal neighbours, a context-menu Pin with the last ordered
+  pin at 1, a drop beside a received order of 1.5), where only the rooms
+  whose order changes are written and every written order is inside [0, 1];
+  renders of the grid with nine tiles and two `pin.fill` rows.
 
 #### C3 Unread marks (owner W14.1)
 
@@ -1021,7 +1089,16 @@ unchanged.
   top-level space shows that space's avatar as a [C1] badge, when the room's
   avatar is a single circle (a photo or a room monogram). A room shown as a
   member composite carries no badge (C1).
-- Pinned beyond nine: `pin.fill` at 10 pt after the name.
+- Pinned beyond nine: `pin.fill` at 10 pt after the name, in `m.favourite`
+  order after the ninth tile [C2].
+- Left (CR-W14-18): a held left row [S4], the row of a conversation the
+  account left from this Mac (from the row's own menu, swipe or VoiceOver
+  action, or from the Conversation menu, whether or not the row was
+  selected), or left from another device, or was removed or banned from,
+  while it was open: no unread mark, the time unchanged, and the preview "You
+  left this conversation" (a leave from this Mac or from another device),
+  "You were removed from this conversation" or "You were banned from this
+  conversation" in `rowPreview`.
 - Compact variant [D5]: 52 pt, 32 pt avatar, one preview line, same columns.
 - Narrow variant [R, checkpoint 2 request]: 96 pt sidebar, the avatar centred
   over a one-line name in 11 pt, the unread mark at the avatar's top leading
@@ -1947,11 +2024,124 @@ default, state kept in `ui.sqlite`, `tags.md`), then the footer accessory
 - ES's frozen reorders under keyboard and VoiceOver focus stay exactly as
   specified (ES 1.8.4, R1-P16, R2-PERFORMANCE-14).
 - Context menu, Messages order then Matrix: Pin or Unpin, Mark as Unread or
-  Mark as Read, Hide Alerts or Show Alerts; separator; Copy Link to
-  Conversation; separator; Leave Conversation….
+  Mark as Read, Hide Alerts or Show Alerts; separator; Move to Low Priority
+  (or Remove from Low Priority on a row in that group), Tags ›; separator;
+  Copy Link to Conversation; separator; Leave Conversation…. On a held left
+  row (below) the menu is Copy Link to Conversation; separator; Forget
+  Conversation…, and Copy Link to Conversation alone where the server forgets
+  on leave. An item whose gating fact does not hold is left out, and a
+  separator with nothing after it goes too (ES 1.4.7: Apple's apps leave out
+  what does not apply).
 - Swipe actions (`tableView(_:rowActionsForRow:edge:)`): leading edge Mark as
-  Unread (`message.badge.filled.fill`, `systemBlue`); trailing edge Hide
-  Alerts (`bell.slash.fill`, `systemIndigo`) and Leave (destructive style).
+  Unread on a read row and Mark as Read on an unread or marked row, as the
+  menu item flips, the glyph changing with the title
+  (`message.badge.filled.fill` for Mark as Unread, `message.fill` for Mark as
+  Read, both `systemBlue`); trailing edge Hide Alerts (`bell.slash.fill`) or
+  Show Alerts (`bell.fill`), both `systemIndigo`, and Leave (destructive
+  style). A swipe follows its menu item's gating fact: a held left row offers
+  no swipe, and a guest's trailing edge holds Leave only.
+
+Row actions (CR-W14-18). Each action states the fact that offers it. "Absent"
+means not in the context menu, the swipe, the Conversation menu [S29] or the
+row's VoiceOver actions; "disabled" is used only for the temporary states
+named.
+
+| Action | What it does | Offered when | Absent when | Disabled while |
+|--------|--------------|--------------|-------------|----------------|
+| Pin, Unpin | [C2]: `RoomActions.pin` with `PinOrder.appending` (or `PinOrder.spread` when no number fits above the last ordered pin), `RoomActions.unpin` | a joined room on a full account (`AccountCapabilities.tagRoom`) | a guest; a held left row | never (offline edits queue, 3.0) |
+| Mark as Unread | `RoomActions.markUnread`: room account data `m.marked_unread` `{"unread": true}`, and nothing else: no receipt, no `m.fully_read` (`read_markers.md`) | every joined room that is read, on every server and account. Gating fact: none from the server. The flag is plain room account data (`PUT /user/{userId}/rooms/{roomId}/account_data/{type}`), which every version Fabric speaks has, and the module, though added in v1.12, places no requirement on servers (`read_markers.md` "Server behaviour"), so no advertised version hides it. A guest, which cannot write account data, keeps its flag on the Mac until it becomes a full account (DC 9.10); one rule for every account: the item is offered, and only where the flag is stored differs | a held left row; an invite | never |
+| Mark as Read | the existing receipt path (PN `ReceiptGate`), which also clears a set flag | a joined room that is unread or marked unread | a held left row | never |
+| Hide Alerts, Show Alerts | the same edit as W14.8's Hide Alerts switch (MAP §13's mapping), through W7.2's per-room notification backend; Show Alerts removes it, returning the room to the account default | a joined room on a full account (`AccountCapabilities.setRoomNotificationLevel`) | a guest (push rules need a full account, ES 1.4.7); a held left row | the room's first `RoomNotificationState` read is still loading |
+| Move to Low Priority, Remove from Low Priority | `RoomActions.moveToLowPriority` (removes `m.favourite` first when the room is pinned, then adds `m.lowpriority`), `RoomActions.removeFromLowPriority` | a joined room on a full account (`tagRoom`) | a guest; a held left row | never |
+| Tags › | adds or removes a user tag (below) | a joined room on a full account (`tagRoom`) | a guest; a held left row | never |
+| Copy Link to Conversation | puts the room's matrix.to link on the general pasteboard (below); sends nothing | every joined row and the held left row, on any account, guests included | invite rows (the room's members and power are not known yet) | never |
+| Leave Conversation… | the leave alert [S30] | a joined room | a held left row, where Forget Conversation… takes its place | never |
+| Forget Conversation… | the forget alert [S30], then `RoomActions.forget` | the held left row of a full account (`AccountCapabilities.forget`) on a server that does not forget on leave: `ServerFacts.capabilities` has no `m.forget_forced_upon_leave`, has it with `enabled` false, or is not known (never read, or every read so far failed) (`client-server-api` "`m.forget_forced_upon_leave` capability", added in v1.18: with `enabled` false a client may tell leaving and forgetting apart, and when the capability is not present clients should assume the server does not forget; Fabric applies that default to facts it does not know rather than wait on a read that may keep failing, and a refresh that learns `enabled` true hides the item) | the server's `m.forget_forced_upon_leave` has `enabled` true: the server forgot the room with the leave, kick or ban, exactly as if `/forget` had been called, so there is nothing left to forget; a guest (forgetting needs a full account, ES 1.4.7); every joined or invited row | the leave that made the row is still being sent |
+
+- Mark as Unread's effect: the row shows the unread dot [C3] (hollow when
+  alerts are hidden, as for any unread room), its label says "marked unread",
+  the item's title flips to Mark as Read, the room is listed under Filter By >
+  Unread and Next Unread stops on it. Opening the conversation clears the flag
+  (`read_markers.md`, DC 11.3); Mark as Read on a row that is only marked
+  clears the flag and sends no receipt.
+- Hide Alerts' state: the title, the row's `bell.slash` [C4] and the hollow
+  dot [C3] read `RoomNotificationState.alertsHidden` from W7.2's per-room read,
+  so a room that has no push rule reads "Hide Alerts" and can be muted from
+  the row. The menu item, the trailing swipe and ⌥⌘M send the same edit.
+- Low Priority: dragging a row onto the Low Priority group row moves it there,
+  and dragging a row out of the group onto the list removes the tag, as
+  dragging to the grid pins. Moving a pinned row takes it out of the grid,
+  because favourites take precedence in the section rule (W3.4). Rows inside
+  the group follow `m.lowpriority`'s `order`, rooms without one last, then by
+  recent activity; the group never re-sorts what W3.4's key gives it. There is
+  no swipe and no key, as Messages has neither for its own list placement; the
+  item is in the Conversation menu [S29] and is a VoiceOver action of the row.
+- Tags ›: a submenu listing the account's user tags (W3.4's distinct-tags
+  read) by display name in display-name order, each with a checkmark when the
+  room carries it (a room may carry several), then a separator and "New
+  Tag…". Choosing a tag adds it to the room or removes it (`PUT` or `DELETE
+  /user/{userId}/rooms/{roomId}/tags/{tag}`, with the tag's own name, so a tag
+  that has no namespace stays bare). A `u.` tag shows the text after `u.`; a
+  tag with no namespace shows its name as it is; unknown `m.*` tags and
+  `tld.name.*` tags of other clients are never shown (`tags.md`). With no
+  user tags the submenu holds only New Tag…. The same submenu is in the
+  Conversation menu [S29] for the shown conversation, under the same fact, as
+  Finder's File menu holds its Tags; it has no key.
+- New Tag… opens a sheet [C18] titled "New Tag" with one field, "Name:", and
+  Cancel and Add (default). Add writes `u.<name>` to the room. It is disabled
+  while the trimmed name is empty, and while `u.<name>` is longer than 255
+  bytes in UTF-8 (`tags.md`'s limit), when the line "This name is too long."
+  shows under the field in `secondaryLabelColor`. A name equal to an existing
+  tag's display name adds that tag. Return adds, Escape cancels.
+- Copy Link to Conversation copies the link as a URL and as plain text: the
+  canonical alias's link (`https://matrix.to/#/%23climbing%3Aexample.org`)
+  when the room has one, otherwise the room ID's link with up to three `via`
+  servers from the shared permalink builder (W12.1; `appendices.md`
+  "Routing": the highest-power server at level 50 or more, creators first in
+  room version 12, then by joined population, never an ACL-denied server or
+  an IP literal), every component percent-encoded. The link is never put
+  together in the UI.
+- Held left row: DC 10.5's query no longer lists a room the account left, so
+  the sidebar holds the row, in its place and with the left variant of [C4],
+  as it holds rows under focus (ES 1.8.4), in two cases. (1) Every leave
+  started on this Mac: Leave Conversation… from the row's context menu, its
+  trailing swipe, its VoiceOver action or the Conversation menu holds the row
+  it acted on, whether or not that row was selected (a right-click or a swipe
+  does not select it). (2) A removal or ban, or a leave from another device,
+  of the conversation that is open. The row is let go when another
+  conversation is selected, when the scope or a filter changes, or when
+  another row is held, so at most one row is held at a time; selecting the
+  held row itself keeps it and shows its transcript with the "You left" bar
+  [C14]. Forget Conversation… on it opens the forget alert [S30] (W14.13):
+  Forget "Climbing Club"? / "Its messages are removed from this Mac and from
+  your account. You can't undo this." / Cancel, Forget (destructive). Cancel
+  sends nothing. Only Forget constructs the `DestructiveConsent` (DC 16) and
+  submits `MembershipCommand(.forget)` through `RoomActions.forget` (W14.3),
+  which sends `POST /rooms/{roomId}/forget` and schedules the forgotten-room
+  compaction; the row leaves at once, and if it was open the transcript shows
+  No Conversation Selected. The "You left" bar's Forget button [C14] (W14.7)
+  does the same and follows the same fact.
+- Conversation menu over the held left row: selecting the held row shows its
+  conversation, and the Conversation menu [S29] follows the row's menu. Forget
+  Conversation… takes the place of Leave Conversation…, under the same facts
+  and with the same alert; Pin, Mark as Read or Unread, Hide Alerts, Move to
+  Low Priority and Tags › are hidden; Copy Link to Conversation stays. W14.4
+  registers the `forgetConversation(_:)` responder, which acts on the shown
+  held conversation.
+- A server whose `m.forget_forced_upon_leave` has `enabled` true forgets the
+  room with the leave, kick or ban itself. The row is still held, so leaving
+  looks the same on every server, but its menu holds Copy Link to Conversation
+  only: no Forget item, no alert, no `POST /forget`, and the "You left" bar
+  has no Forget button.
+- Rooms that leave in other ways (a leave from another device, or a removal
+  or ban, while another conversation is open) are not held: the row drops on
+  the sync that records it, as today. Listing such left but unforgotten rooms
+  needs a sync filter with `include_leave` (`client-server-api`
+  "`m.forget_forced_upon_leave` capability"). Until they are listed, such a
+  room cannot be forgotten from Fabric, though the spec lets a user forget
+  any room they left. Whether to list them is an open product decision that
+  no answer of 2026-10-22 covers; it is sent to the owner and not designed
+  here.
 - Server notices are ordinary rows named after the server, with a
   `checkmark.seal.fill` badge on the avatar, pinned while unread.
 - Large public rooms arrive with Hide Alerts on when they have more than
@@ -1972,18 +2162,44 @@ States:
 | Degraded room | last good summary plus the triangle (ES C88) |
 | Not delivered | the failed preview variant [C4], in every scope |
 | Unencrypted, unverified | nothing in the list (principle 4) |
+| Left from this Mac, or left from another device, removed or banned while open | the held left row [C4] with its own menu (above) until another conversation is selected, the scope or a filter changes, or another row is held |
+| Server forgets on leave (`m.forget_forced_upon_leave` `enabled` true) | the held left row with Copy Link to Conversation only |
+| Guest account | no Pin, Unpin, Hide Alerts, Low Priority, Tags or Forget anywhere; the grid and the Low Priority group row accept no drop; favourites and tags already on the account are shown as received |
 
 Keyboard: ↑ ↓ move, Return opens and keeps focus in the list (ES 1.8.7),
 type-select by name, ⌘1 to ⌘9 pins, ⌥⌘1 first unpinned, ⌃Tab and ⌃⇧Tab next
 and previous conversation, ⇧⌘U Mark as Read or Unread, ⌥⌘M Hide Alerts.
 VoiceOver: [C4] labels; the pinned grid is a list named "Pinned"; swipe
-actions are custom actions. Motion: inserts and moves animate with `standard`
+actions are custom actions, and so is every context-menu item the row offers
+(Pin, Mark as Unread, Hide Alerts, Move to Low Priority, Copy Link to
+Conversation, Leave, Forget), named as the menu names them and offered under
+the same facts; Tags stay in the context menu (VO-Shift-M) and the
+Conversation menu, as submenus are not custom actions. The New Tag sheet's
+field is labelled "Name", its visible label without the colon; the sheet's
+title gives the context. Motion: inserts and moves animate with `standard`
 (fade under Reduce Motion), and never while frozen.
 
 Checks: `conversationRowGeometryMatchesReference` (M10 to M19, all variants);
 `heightOfRowIsACacheLookup` (a counting delegate shows no layout work in
 `heightOfRow`); label format; menu and swipe equivalence; reorder freeze tests
-of ES pass unchanged; skeleton render; empty-filter render.
+of ES pass unchanged; skeleton render; empty-filter render. Row actions
+(CR-W14-18), each run in the production window over tuwunel and read back
+from the server's request log: `markAsUnreadWritesTheFlagNotTheReadMarker`;
+`markAsUnreadWorksWhenTheServerAdvertisesOnlyV1_11`;
+`leadingSwipeFlipsWithTheMenuItem`;
+`contextMenuPinAppendsAndUnpinRemovesTheTag`;
+`lowPriorityActionMovesTheRowAndBack`; `lowPriorityRowsFollowTagOrder`;
+`tagsSubmenuTogglesTags`; `newTagWritesUPrefixedNameWithin255Bytes`;
+`bareTagNameShowsAsIs`; `copyLinkToConversationUsesAliasOrViaServers`;
+`hideAlertsFromTheRowWorksForARoomWithoutARule`;
+`forgetLeftConversationRemovesItAfterConsent`;
+`leaveFromAnUnselectedRowHoldsItAndOffersForget`;
+`forgetAbsentWhereTheServerForgetsOnLeave`;
+`conversationMenuOverHeldLeftRowOffersForgetNotLeave`;
+`guestRowMenuOffersNoTagPushRuleOrForgetItems`; the menu-parity render of
+every row menu (joined, Low Priority, held left, held left on a server that
+forgets on leave, guest), and of the Conversation menu over a held left
+conversation.
 
 ### 3.5 Filter menu and spaces
 
@@ -2005,6 +2221,8 @@ References: 41a, 41b.
  │ Filter By                               │  NSMenuItem.sectionHeader(title:)
  │   ◌ Unread                              │  message.badge
  │   ◌ People                              │  person.2
+ │   ◌ Mentions                            │  at (CR-W14-18)
+ │   ◌ Tags                             ›  │  tag; only with user tags
  └─────────────────────────────────────────┘
 ```
 
@@ -2018,7 +2236,52 @@ References: 41a, 41b.
   conversations), the two indexed queries of ES 1.8.4 that Messages' shape
   holds.
 - Keys, in the View menu [S29]: Messages ⌃⌘1, the first five spaces ⌃⌘2 to
-  ⌃⌘6, Unread ⌃⌘7, People ⌃⌘8.
+  ⌃⌘6, Unread ⌃⌘7, People ⌃⌘8, Mentions ⌃⌘9.
+- Mentions (CR-W14-18, owner answer 17 of 2026-10-22): the third item under
+  Filter By. Choosing it replaces the conversation rows with the Mentions
+  list: the messages that mentioned you or matched a keyword or highlight
+  rule, from Fabric's own notification records (W7.2's bounded history of
+  highlight and notify decisions), encrypted conversations included, newest
+  first. Only the highlight records are listed (a pill or `m.mentions` naming
+  you, a keyword, a highlight rule); records that only notify are left out,
+  even in a conversation set to alert for every message. Those are the
+  conversation itself, already in the transcript and under Unread, and in a
+  busy room they would bury the messages addressed to you, which is what a
+  list named Mentions promises. W7.2 keeps both kinds for the notification
+  summary it serves; the list reads the highlight kind only. This narrows
+  answer 17, which names records of both kinds: it is Fabric's
+  interpretation, recorded as such in CR-W14-18 and put to the owner. It
+  narrows to the current scope (a space shows mentions in its conversations)
+  and turns Unread, People and Tags off, as they choose conversations and it
+  lists messages; choosing one of them turns Mentions off. Each row is a
+  message result of [S6]: the conversation's name and the time in
+  `searchMeta`, the message as a mini bubble with the sender's 28 pt avatar
+  in groups, and `chevron.right`. There is no query, so the bubble's text is
+  at full opacity with no semibold words (search's 80 percent and semibold
+  matches do not apply); only your pill is drawn in the accent colour (owner
+  answer 6). Return or a click opens the transcript at the message with
+  `searchFlash`; Mentions stays chosen. A message removed since leaves the
+  list. Searching (⌘F) while Mentions is chosen searches the current scope as
+  [S6] always does, not only the mentions; the results replace the list, and
+  Escape, or clearing the field, returns to the Mentions list with Mentions
+  still chosen. The Dock menu's Mentions header [S28] (W14.14) opens the main
+  window with Mentions chosen. Gating fact: none from the server or the room;
+  the records are made on this Mac, so every account has the item, guests and
+  servers of every version included.
+- Tags (CR-W14-18, `tags.md`): the last item under Filter By, with a submenu
+  of the account's user tags by display name (W3.4's distinct-tags read) and a
+  checkmark on the one chosen. Choosing a tag lists the conversations that
+  carry it (`RoomListFilter.userTag`), combined with the scope and with Unread
+  or People like the other filters; choosing it again turns it off; one tag at
+  a time. The rows follow that tag's `order` (`tags.md`: 0 first, rooms whose
+  tag has no `order` after those with one, then recent activity), as W3.4's
+  per-tag query gives it from the `order` its user-tag index stores; the list
+  never re-sorts it, and Unread or People only narrow it. The same order holds
+  for the grid's `m.favourite` [C2] and the Low Priority group, so every list
+  under a tag follows the order other clients write. It has no key, because
+  the tags are the user's own. Gating fact: the
+  account holds at least one user tag; the item is absent otherwise, so a
+  guest, which holds no tags, never sees it.
 - The toolbar circle shows no scope name and no change of shape [M 41b]; the
   list shows the scope instead: the pinned grid hides and a space scope starts
   with its caption row [S4].
@@ -2032,14 +2295,36 @@ References: 41a, 41b.
 States: loading (the spaces part shows "Loading Spaces…" disabled until the
 hierarchy query returns); no spaces (no space items at all); 200 spaces (nine
 in the menu, the rest in More Spaces, which opens a sheet with a searchable
-list). Keyboard: the shortcuts above from anywhere; the menu opens with Space
-on the focused toolbar item. VoiceOver: "Filter, menu button"; space items
-read "Climbing Club, unread"; the current scope is announced when it changes.
+list); no user tags (no Tags item); Mentions with none recorded (the [C21]
+symbol state with `at`, "No Mentions" and "Messages that mention you appear
+here."); Mentions loading: no placeholder, because the records are on this
+Mac and the first page is a local read within ES-B11's budget; the list area
+stays empty until it arrives, so no skeleton of another shape jumps when it
+fills; a tag filter with no
+match ("No Conversations Tagged Work", the [S4] empty-filter state).
+Keyboard: the shortcuts above from anywhere; the menu opens with Space on the
+focused toolbar item. VoiceOver: "Filter, menu button"; space items
+read "Climbing Club, unread"; the current scope is announced when it changes,
+and so are Mentions and a tag filter ("Mentions", "Tagged Work"). The Mentions
+list is a list named "Mentions" whose rows read like search results: "Climbing
+Club, Sam, @Omar can you sign off on the plan, 9:12 AM".
 
 Checks: `filterMenuFollowsMessagesShape` (scopes with images, a "Filter By"
 section header, no key equivalents displayed); shortcuts unique;
 `twoHundredSpacesKeepTheMenuShort`; `filterButtonNeverShowsTheScope`; the
-mention indicator appears for an out-of-scope mention.
+mention indicator appears for an out-of-scope mention;
+`mentionsListShowsRecordedMentionsNewestFirst` (production window: a keyword
+match and a pill mention in an encrypted room appear; a plain message does
+not, even in a room whose push rule notifies for every message; a row opens
+the transcript at its event); `mentionsListOfferedToAGuest`;
+`searchFromMentionsReturnsToMentionsOnEscape`;
+`filterByTagsListsUserTagsOnly`; `tagFilterCombinesWithScope`;
+`tagFilterRowsFollowTheTagsOrder` (rooms tagged `u.work` with orders 0.7, 0
+and 0.2, one without an order and an older one without an order, written by
+nio: the list reads 0, 0.2, 0.7, then the two unordered rooms newest first,
+and a new message in the 0.7 room does not move it);
+`tagsFilterAbsentWithoutUserTags`; render of the Mentions list with a pill
+at full opacity.
 
 ### 3.6 Search
 
@@ -2080,19 +2365,75 @@ References: 38, 39, 40.
   conversations still indexing…".
 - Opening a message result opens the transcript at the event and flashes the
   bubble with `searchFlash` for 1 s.
+- Server search (CR-W14-18; DC 14.9, `search.md`). Messages has no server
+  search, so the row follows the group's own trailing-link style, the "Show
+  More" row that already ends a group of results. It is the last row of the
+  Messages group, in `searchSection`'s "Show More" style (13 pt,
+  `controlAccentColor`, no glass), and follows `SearchModel`'s server
+  progress:
+
+  | Progress | Row |
+  |----------|-----|
+  | `.offered`, `.more` | "Search Older Messages on the Server"; a click or Return asks for the next page |
+  | `.searching` | a small `NSProgressIndicator` (spinning, `.small`) and "Searching the Server…" in `secondaryLabelColor` |
+  | `.failed` | "Couldn't search the server." with Try Again, the error-row style above, shown once per query |
+  | `.finished` | no row; when the server added no result, the `scopeCaption` line "No older messages found on the server." |
+  | `.unsupported` | no row; the coverage note adds "example.org doesn't search older messages." |
+
+  Gating facts: the account is a full account (`AccountCapabilities`
+  `.serverSearch`; a guest has no server search, DC 9.10, so it never sees
+  the row); the searched scope holds at least one unencrypted room whose
+  coverage is `gapsRemain` (the server does not search
+  encrypted rooms, `search.md`; the W6.3 repair gives the model this rule), so
+  a scope of encrypted rooms only shows just the coverage note "Encrypted
+  conversations are searched on this Mac only."; and the server searches:
+  `search.yaml` is in every version Fabric speaks, but a server that answers
+  the request with `M_UNRECOGNIZED` (404 or 405) is taken as not searching, and
+  the row is gone for that account until Fabric relaunches (`.unsupported`).
+  `.unsupported` is W14.4's addition to `ServerSearchProgress`
+  (`Sources/FabricPresentation/Search/SearchModel.swift`). It is set from
+  `ServerSearchFailure.unrecognized`, a case the W6.3 repair adds in
+  `Sources/FabricSearch/Server/ServerSearch.swift` for FabricNet's existing
+  classification `NetworkFailure.rejected(.unrecognized, status:)`
+  (`M_UNRECOGNIZED`, a 404 or 405 with no Matrix error body, or a 501), which
+  today's `ServerSearchFailure.failed(FailureClass)` cannot tell from other
+  rejections. Every other failure stays `.failed`.
+  Offline is temporary: the row stays, disabled, and the note's line "Server
+  results appear when you're back online." says why.
+- Server results (W6.3 repair): every result of a server page is listed,
+  merged with the local hits by event ID, newest first. A hit only the server
+  found adds "On Server" to its `searchMeta` line ("Design Review · On Server ·
+  3/14/25") and to its VoiceOver label; a hit found both ways, or only on this
+  Mac, shows nothing more. Server hits put the server's `highlights` words in
+  semibold instead of the query terms, so a stemmed match ("planning" for
+  "plans") shows the word that matched. A name or topic change the server
+  found is a result row with the conversation's name and time in `searchMeta`
+  and the change as a [C11] event line ("Alice named the conversation “Budget
+  2027”", "Alice changed the topic to “Q3 planning”") in place of a mini
+  bubble; opening it opens the transcript at that event with `searchFlash`.
 
 States: no results (`ContentUnavailableView.search(text:)`: "No Results",
-"Check the spelling or try a new search." [M 40], then the coverage note);
-offline (local results only, the note adds "Server results appear when you're
-back online."); indexing (the note's second line); error (a row "Search isn't
-available right now." with Try Again). VoiceOver: results are a list with
-group headings; the result count is announced after typing stops for 1 s.
-Escape clears the field and restores the list.
+"Check the spelling or try a new search." [M 40], then the coverage note and,
+where it is offered, the server search row); offline (local results only, the
+note adds "Server results appear when you're back online."); indexing (the
+note's second line); error (a row "Search isn't available right now." with
+Try Again). VoiceOver: results are a list with group headings; the result
+count is announced after typing stops for 1 s; the server search row is a
+button with its title, and "Searching the server" and the new count are
+announced. The row is in the results' key-view loop; arrows reach it like any
+result. Escape clears the field and restores the list, which is the Mentions
+list when Mentions is chosen [S5].
 
 Checks: `twentyFastKeysAfterCommandFAllReachSidebarSearch` (replaces ES's
 quick-switcher test); filter under one frame for 5,000 rooms (SEARCH-06/07);
 `searchHasNoFilterChips`; render of suggestions, results, no results and
-scoped search.
+scoped search; `serverSearchRowFollowsOfferedSearchingFailedFinished`;
+`encryptedOnlyScopeShowsNoServerSearchRow`;
+`serverSearchRowAbsentForAGuest`;
+`serverThatDoesNotSearchHidesTheRowAndSaysSo`;
+`serverOnlyHitShowsOnServerInMetaAndVoiceOver`; `serverHitBoldsItsHighlights`;
+`roomNameChangeResultRendersAsSystemLine`; a render of results with a server
+page.
 
 ### 3.7 Title chip and conversation header
 
@@ -2966,11 +3307,38 @@ Menu bar in Messages' order:
 | Fabric | About Fabric, Settings… ⌘,, Services, Hide Fabric ⌘H, Hide Others ⌥⌘H, Show All, Quit Fabric ⌘Q |
 | File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space…, Browse Public Rooms… ⌘J, Close Window ⌘W, Print… ⌘P |
 | Edit | Undo, Redo, Cut, Copy, Paste, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All, Find (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find without a key [D16]), Spelling and Grammar, Substitutions, Speech, Emoji & Symbols ⌃⌘Space |
-| View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I, Messages ⌃⌘1, spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, People ⌃⌘8, Use Compact Rows, Show Times, Show Joins and Leaves, Bigger ⌘+, Smaller ⌘−, Actual Size, Enter Full Screen ⌃⌘F |
+| View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I, Messages ⌃⌘1, spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, People ⌃⌘8, Mentions ⌃⌘9, Use Compact Rows, Show Times, Show Joins and Leaves, Bigger ⌘+, Smaller ⌘−, Actual Size, Enter Full Screen ⌃⌘F |
 | Conversation | Reply… ⌘R, Reply in Thread… ⇧⌘R, Tapback… ⌘T, Edit Last Message ⌘E, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M, Pin, Move to Low Priority or Remove from Low Priority, Tags › (CR-W14-18), Copy Link to Conversation (CR-W14-18), Start Video Call, Start Voice Call, Share My Screen…, Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Pinned 1 to 9 ⌘1 to ⌘9, First Unpinned ⌥⌘1, Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Back ⌘[, Forward ⌘], Verify Alice…, Leave Conversation… or Forget Conversation… (CR-W14-18) |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X, Add Link… ⌘K, Inline Code ⌥⌘K, Quote, Bulleted List, Numbered List, Code Block |
 | Window | Minimize ⌘M, Zoom, Fabric ⌘0, Call Window, Bring All to Front |
 | Help | Fabric Help, Export Logs…, Report a Problem… |
+
+Sidebar items (CR-W14-18, W14.4). View's Mentions ⌃⌘9 chooses the Filter
+menu's Mentions [S5] and is on every account. In the Conversation menu, Tags ›
+(the account's user tags with checkmarks, a separator, New Tag…) and Copy
+Link to Conversation follow W14.3's Move to Low Priority, without keys, and
+act on the shown conversation under the gating facts of their [S4] row
+actions. Tags ›, Pin and Hide Alerts are hidden (`isHidden`) for a guest
+(tags need `AccountCapabilities.tagRoom`, push rules
+`AccountCapabilities.setRoomNotificationLevel`, ES 1.4.7), and Tags › over a
+preview or an invite; Copy Link to Conversation is hidden over an invite.
+Mark as Read or Unread ⇧⌘U is shown for a joined conversation on every
+server and account, reading Mark as Unread for a read conversation and Mark
+as Read otherwise; it is hidden over an invite and over a held left
+conversation, and disabled only while no conversation is shown.
+
+Over a held left conversation [S4] (the selected row the sidebar holds after
+a leave, removal or ban), Leave Conversation… is replaced by Forget
+Conversation…: shown on a full account (`AccountCapabilities.forget`) unless
+the server's `m.forget_forced_upon_leave` has `enabled` true, when neither
+item shows; disabled only while the leave is still being sent; it opens the
+forget alert [S30]. Pin, Mark as Read or Unread, Hide Alerts, Move to Low
+Priority and Tags › are hidden there; Copy Link to Conversation stays. W14.3
+declares the selectors `copyConversationLink(_:)`, `toggleUserTag(_:)`,
+`newTag(_:)` and `forgetConversation(_:)` in `FabricMenuActions` with the rest
+of the bar, and hides the joined-room items in its `menuNeedsUpdate(_:)` when
+the shown conversation's membership is no longer joined; W14.4 registers the
+four responders and fills the Tags submenu in its `menuNeedsUpdate(_:)`.
 
 The Go and Room menus of ES go; their items move as listed. ⌥⌘R, ⇧⌘M and ⇧⌘T
 are freed. There is no New Window item and no Open in New Window (untraced,
@@ -3196,7 +3564,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.1 | Design system: the tokens of sections 2.2 to 2.10, `DisplayOptions`, `TranscriptScale`, `BubblePalette`, `TapbackGlyphRenderer`, components C1, C3, C5, C15, C18 (wrappers), C20 and C21, the relative-time styles of C4 and C7, the reference measurement data of 2.12, and a component gallery renderer that draws every component in every state | `Sources/FabricUI/Design/` (new), `Sources/FabricUI/Forms/FormHosting.swift`, `Sources/FabricPresentation/Formatting/`, `Tests/FabricDesignTests/Fixtures/ReferenceMeasurements.json` | W14.0 | opus | `designTokensMatchTheSpecTables`; `tokensMatchReferenceMeasurements`; `referenceMeasurementsReproduceFromOwnerCaptures` (opt-in); `colourRolesResolveInFourAppearances`; `lightValuesAreSystemDefinitions` (every role's light value is an AppKit colour or a listed ChatKit value); `textPairsMeetContrast` (exemptions exactly D24's list); `sentFillFollowsTheSpanModel`; `oneLineBubbleIsThirtyTwoPointsAtDefaultScale`; `onlyTheLastBubbleOfARunHasATail`; `tailStaysInsideTheBodyWidth`; `bubbleWidthNeverExceedsTheMaximum`; `rightToLeftMirrorsSides`; `tailPathMatchesFrozenPoints`; `monogramInitialsFollowTheRules`; `monogramGradientMatchesReference`; `roomMonogramColourIsStableAcrossRuns`; `timeLinesFollowTheRules` and `relativeTimesFollowMessagesRules` (en_US, de_DE, ja_JP, ar_EG, fixed clock and zone); `transcriptScaleHasSevenStepsWithThirteenInTheMiddle`; `displayOptionsReachFabricDrawing`; `componentGalleryRendersEveryStateInFourAppearances`; ES-B8 `layout.measure` within budget; the requested lint rule (no literal colour, font size or symbol name for a role of section 2 outside `Design/`) passes on the whole tree |
 | W14.2 | Verification harness: `DesignScene` (the production `AppComposition` over a real transport to tuwunel), the design corpus, the render matrix runner with sidecars and sRGB output, the audits of 5.5, the critic packet builder with the reference mapping of 5.6 | `Tests/FabricDesignTests/` (new target, except the W14.1 fixture), `Sources/FabricTestHarness/Design/` (new), `Tests/Peers/design/` (new), `scripts/design-renders.sh` (new) | W13.1 | opus | `designCorpusSeedsEveryListedState`; `rendersAreSRGBAndWindowsNeverShow`; `renderOfTodaysWindowIsNotBlank`; `contrastSamplerFlagsTheDarkModeTextBug`; `glassAuditFlagsGlassInContent`; `customViewAuditFlagsUnlistedViews`; `featureAuditFlagsExcludedItems` (a fixture with a Send Later menu item fails); `sidecarRecordsFramesColoursAndLabels`; `motionRecorderSeesOnlyOpacityUnderReduceMotion`; `criticPacketNeverIncludesOwnerCapturesInTheRepository` (packets reference capture paths outside the repository only); `renderRunStopsEveryProcessItStarted` |
 | W14.3 | Window shell: window chrome, split items with the resizing inspector, toolbar and title chip (P1's outcome), content-pane slots, narrow sidebar snap, the whole menu bar of [S29] with `FabricMenuActions` and stub validation, focus owners of CR-W14-5; the gated items of 3.29 (Pin, Hide Alerts, Move to Low Priority or Remove from Low Priority, Start Video Call, Start Voice Call and Share My Screen… in the Conversation menu, and the toolbar Call menu [D26] with its Share My Screen… item and its Join states) with their hiding rules and responders, over `RoomActions.pin`, `unpin`, `moveToLowPriority` and `removeFromLowPriority`, which the A72 repair (R066) adds to `RoomActions` over the existing `.roomTags` edit (`TagPatch`, `SharedDocumentEditor`; if that repair has not landed, W14.3 adds them the same way), and over the A105 repair's (R064) `AccountCalls` screen-share entry point; and the routing of room links over the A99 repair's link path (R020) and the A98 repair's `MatrixURIAction` (R111): without `action` to the preview, with `action=join` to the row of 3.15's link table that the preview's `RoomPreviewAction` chooses, a Join or Ask to join sheet or none (3.15, 3.29, CR-W14-24) | `Sources/FabricAppRole/Window/` (except the two files W14.13 takes), `Sources/FabricUI/Shell/` (new), `Sources/FabricUI/Menus/`, `Sources/FabricUI/Focus/`; in `Sources/FabricPresentation/Navigation/Destination.swift` only the room link's intent (a `RoomLinkIntent` of `.view` or `.join` on the `.room` destination, set by `DestinationParser` from `MatrixURIAction`), and W14.9, which follows W14.3, owns the rest of that file; in `Sources/FabricPresentation/Directory/RoomPreviewModel.swift` only the facts `RoomPreviewAction` reads for 3.15's link table (the room version, whether the account has joined an allowed room, a pending or refused knock) where the A35 repair has not added them, and W14.10, which follows W14.3, owns the rest of that directory | W14.1, W14.2, W12.4, and the A35, A72, A98, A99 and A105 repairs (the join-rule decision, the room actions, URI actions, link routing and screen-share calls) | opus | `mainWindowChromeMatchesMessages`; `toolbarGeometryMatchesReference`; `splitItemsAreSidebarContentInspector`; `detailsPanelResizesTheTranscript`; `sidebarSnapsToNarrowBelow220`; `titleChipGeometryMatchesReference`; `titleChipTakesClicksInItsOverhang`; `titleChipHasOneGlassLayer`; `contentPaneSlotsHostComposerCardAndOverlay`; `mainMenuFollowsTheSpecTable` (titles, keys, order, selectors and trace rows; items without a registered responder are disabled, not missing); `commandFFocusesSidebarSearchInsideTheShortcut`; `overlayComposerFocusIsRestoredOnClose`; `windowTitleIsTheConversationName`; `lowPriorityItemFollowsTheTagAndTheAccount` (production window over tuwunel: for a member account the Conversation menu holds the item right after Pin, with no key, reading Move to Low Priority; choosing it on a pinned conversation sends `DELETE …/tags/m.favourite` then `PUT …/tags/m.lowpriority`, and after the echo the item reads Remove from Low Priority; choosing that sends one `DELETE …/tags/m.lowpriority` and the title returns; a tag nio sets for the same user from another device flips the title after sync; the same holds under `FABRIC_PROXY_PROFILE=spec-minimum` and with `/versions` rewritten to advertise only v1.1; for a guest account (tuwunel `guests: .allowed`, `guest_strict`) the item is hidden and `guest_forbidden` stays zero; for a member it stays visible and is disabled, reading Move to Low Priority, with no conversation shown, with a room's preview shown and with an invite selected, and it is hidden over a held left conversation; an item that stays visible for the guest, hides for a member over a preview or an invite, or keeps its title after the echo turns it red); `pinAndAlertItemsFollowTheAccount` (production window over tuwunel: for a member, Pin on a Low Priority conversation sends `DELETE …/tags/m.lowpriority` then `PUT …/tags/m.favourite`, and Unpin then leaves the conversation in the main list; Hide Alerts is disabled until the room's first notification state read ends, then enabled; for a guest with a joined conversation shown, Pin, Hide Alerts and Move to Low Priority are hidden, and ⌥⌘M shows ES 1.4.7's explanation sheet "Guest accounts can't change alerts." with Not Now and Create Account…, sends nothing, and `guest_forbidden` stays zero; for a guest with no conversation shown ⌥⌘M beeps and shows no sheet; for a member all three are visible and disabled with no conversation, a preview or an invite shown, and hidden over a held left conversation, where ⌥⌘M beeps; a silent ⌥⌘M for the guest, or a request it sends, turns it red); `callItemsAreOfferedOnlyWhereACallCanBePlaced` (production window: in a two-member conversation the Conversation menu holds Start Video Call, Start Voice Call and Share My Screen… in that order and the toolbar Call menu [D26] holds Video Call, Voice Call, a separator and Share My Screen…, also under `spec-minimum`, which strips the sync summary's member counts, and with `/versions` advertising only v1.1; every one of them, and [D26] itself, is hidden in a three-member conversation, in a two-member room whose power levels set `m.call.invite` above the user's level in `events`, in one whose `events` has no `m.call.invite` entry and whose `events_default` is above the user's level, and over a held left conversation; they are shown in a room version 12 two-member room to its creator, whom `users` does not list while `events_default` is 100; they are shown for a guest account in a two-member room; with no call anywhere they are disabled only with no joined conversation shown and offline, and with no conversation selected the toolbar holds no [D26]; while a call in that conversation rings for the user, [D26] reads Join, is enabled (also offline) and answering through it sends one `m.call.answer`, and the Conversation menu's three items are disabled; while that conversation's call rings for the peer, connects or is live, [D26] reads Join, is enabled, and pressing it brings the call window forward and sends nothing, and the three items are disabled; while a call in another conversation rings, connects or is live, [D26] is the `video` item, disabled, and every one of the six items is disabled; a disabled Join, a Join for another conversation's call, a placing item enabled while any call of the account rings, connects or is live, or a menu item and its toolbar item that disagree turn it red); `shareMyScreenPlacesACallWhoseVideoIsTheChosenScreen` (production composition with a recording `CallMediaEngine` and the A105 repair's injected picker result and filter resolver, so no picker or permission prompt appears: the Conversation menu item and the [D26] item with a chosen screen each send one `m.call.invite` whose `sdp_stream_metadata` holds exactly one stream, purpose `m.screenshare`, read back by nio (W14.12 checks the tracks it carries); a cancelled picker sends no invite); W14.3 checks the routing of room links (the destination and its intent, the row of 3.15's link table chosen, the sheet or none, the proxy log); what the preview draws under a link is checked by W14.10 and W14.11 (3.15): `joinLinkToAnUnjoinedRoomAsksBeforeJoining` (capability test through the production `AppComposition` against tuwunel: a `matrix:r/…?action=join` link and a `matrix:roomid/…?via=…&action=join` link to a public room, each clicked in a message and opened through `application(_:open:)`, route to `Destination.room` with intent `.join`, ask the content pane for that room's preview with the link's `via`, and show the 'Join "…"?' sheet once the preview has answered; the proxy log holds no join request until Join is pressed and exactly one after, carrying the link's `via`; Cancel sends nothing and leaves the preview in the content pane; with the preview's answer held back by the fault proxy, selecting another conversation, and in a second run opening a link to another room, before the answer arrives shows no sheet over the new destination when it arrives, and the log holds no join; returning to the first room shows its preview and bar with no sheet; opening another link while a sheet is up closes it as Cancel and follows the new link with one sheet at most); `joinLinkToAJoinedRoomOpensIt` (the conversation opens at the live end, no sheet, no join request); `roomLinkWithoutActionShowsThePreviewWithoutAsking` (alias and room-ID links without `action` route with intent `.view` to the room's preview with the link's `via`; no sheet, and no join or knock request); `joinLinkFollowsTheJoinRuleAndRoomVersion` (one tuwunel room per row of 3.15's link table, each opened from an `action=join` link: an invited account gets the Join sheet over the invite, Join sends exactly one join and Cancel none; a banned account, an account whose knock is pending and an account whose knock was refused get no sheet, and the log holds no join and no further knock; a `knock` room of version 7 shows the Ask to join sheet with its message field as first responder, so text typed at once lands in the field, and Return there sends one `POST /knock` with the typed message as `reason`; a `knock` room of version 6 and a `knock_restricted` room of version 9 get no sheet and no request; a `restricted` room of version 8 shows the Join sheet when the account is in the space its `allow` list names and no sheet and no request when it is in none; a `knock_restricted` room of version 10 shows the Join sheet when the account is in its allowed space and the Ask to join sheet when it is in none; an invite-only room gets no sheet; with `/versions` rewritten to advertise only v1.14, no `/room_summary` request is sent, a world-readable room's sheet names the room from the preview's state, a knock room that the directory listed and that is not world-readable shows the Ask to join sheet and Ask to Join sends one `POST /knock`, a `knock_restricted` room listed the same way shows the Join sheet, and a `restricted` room listed the same way, whose allowed space the account is not in, shows the Join sheet, and Join sends exactly one join, refused, and no knock; with `/versions` rewritten after sign-in to advertise only r0.6.1 and the server's facts refreshed, a `knock` room of version 7 gets no sheet and the log holds no `POST /knock`, and a `knock_restricted` room of version 10 whose allowed space the account is not in gets no sheet and no request; with the fault proxy rewriting the summary's `room_version` of a version 7 `knock` room to `org.example.foo`, the link gets no sheet and no knock; with two accounts signed in, the Join sheet's informative text reads the address and count, then "You're joining as …", and the Ask to join sheet's reads the address and count, "You're asking as …", then "The people who manage it decide whether to let you in."; a row that chooses another sheet, any join or knock before the default button, or a knock on a server that advertises nothing from v1.1 turns it red); `joinLinkFollowsTheGuestAccess` (guest account, `guest_strict`: a `can_join` room shows the Join sheet and Join sends one `POST /rooms/{roomId}/join`; a knock room asks for ES 1.4.7's full-account explanation for knocking and sends no knock; a room whose guest access is `forbidden` gets no sheet and no request; `guest_forbidden` stays zero); `joinActionIsIgnoredOnEventAndPersonLinks` (an event link with `action=join` takes the event link's path; a person link with `action=join` shows the profile); ES-B1 `app.coldLaunch`, `firstFrameMakesZeroRequestsAndZeroDecryptCalls` (C83, C74) and ES-B2 within budget; renders of [S3] at three sizes, light and dark; renders of the Join and Ask to join sheets on the window, light and dark |
-| W14.4 | Sidebar: conversation rows, the height cache, pinned grid, Filter menu and spaces, sidebar search with suggestions and results, Low Priority, narrow and compact rows, the accounts section | `Sources/FabricUI/RoomList/` (except `MemberListViewController.swift`), `Sources/FabricUI/Focus/QuickSwitcher.swift` (removed), `Sources/FabricPresentation/RoomList/`, `Sources/FabricPresentation/Search/` | W14.3 | opus | `conversationRowGeometryMatchesReference`; `heightOfRowIsACacheLookup`; `rowLabelsCarryCountsAndState`; `everySwipeActionHasAMenuItemAndAKey`; `pinnedGridCentresPartialLines`; `pinnedGridHoldsNineInTagOrder`; `dragToGridPinsAndDragOutUnpins`; `filterMenuFollowsMessagesShape`; `filterButtonNeverShowsTheScope`; `twoHundredSpacesKeepTheMenuShort`; `outOfScopeMentionMarksTheFilterItem`; `searchHasNoFilterChips`; `searchSuggestionsShowRecentsAndPhotos`; `messageResultsAreMiniBubbles`; `twentyFastKeysAfterCommandFAllReachSidebarSearch`; kept unchanged: `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `mouseSelectedRoomKeepsListUnfrozenAndReorders` (R2-PERFORMANCE-14), `roomListRendersEachCommittedSkeletonSegment` (R2-PERFORMANCE-09), filter under one frame for 5,000 rooms (SEARCH-06/07); ES-B11 within budget; renders of [S4], [S5], [S6], [S15] rows, [S19] menu |
+| W14.4 | Sidebar: conversation rows, the height cache, pinned grid, Filter menu and spaces, sidebar search with suggestions and results, Low Priority, narrow and compact rows, the accounts section; the row actions of DESIGN.md [S4] with their gating facts (pin order, Low Priority, Mark as Unread, Hide Alerts for any room, user tags and the New Tag sheet, Copy Link to Conversation, Forget on the held left row, and the Conversation menu's Tags, Copy Link and Forget responders), the Mentions list and Tags filter of [S5], and server search in sidebar results [S6] (CR-W14-18) | `Sources/FabricUI/RoomList/` (except `MemberListViewController.swift`), `Sources/FabricUI/Focus/QuickSwitcher.swift` (removed), `Sources/FabricPresentation/RoomList/`, `Sources/FabricPresentation/Search/` | W14.3, W12.4; the audit repairs it builds on: the room-actions repair (`RoomActions.markUnread`, `pin`, `unpin`, `moveToLowPriority`, `removeFromLowPriority`, `PinOrder`), W3.4's tag order and user tags (its per-tag query ordered by the tag's `order`), W6.3's server search results and eligibility, W7.2's per-room notification read and mention history, W12.1's permalink builder | opus | `conversationRowGeometryMatchesReference`; `heightOfRowIsACacheLookup`; `rowLabelsCarryCountsAndState`; `everySwipeActionHasAMenuItemAndAKey`; `pinnedGridCentresPartialLines`; `pinnedGridHoldsNineInTagOrder` (with a tenth and an eleventh favourite continuing as rows in tag order, and a favourite without `order` after them); `dragToGridPinsAndDragOutUnpins` (the written `order` lies between the drop's nearest ordered neighbours; a drop before the first tile writes one below it; a drop among favourites without an `order` lands after the last ordered pin; a drop before a first tile at 0, or between equal neighbours, renumbers with `PinOrder.spread` and writes only the rooms whose order changes); `filterMenuFollowsMessagesShape`; `filterButtonNeverShowsTheScope`; `twoHundredSpacesKeepTheMenuShort`; `outOfScopeMentionMarksTheFilterItem`; `searchHasNoFilterChips`; `searchSuggestionsShowRecentsAndPhotos`; `messageResultsAreMiniBubbles`; `twentyFastKeysAfterCommandFAllReachSidebarSearch`; row actions and filters (CR-W14-18), each in the production window over tuwunel and read back from the server's request log: `markAsUnreadWritesTheFlagNotTheReadMarker` (on a read conversation the context-menu item, the leading swipe and ⇧⌘U each call `RoomActions.markUnread`; the server receives `PUT .../account_data/m.marked_unread` with `{"unread": true}`; the row shows the unread dot, the item flips to Mark as Read, the room is under Filter By > Unread, no receipt or `m.fully_read` write is queued, and opening the conversation clears the dot; a guest's flag stays on the Mac); `markAsUnreadWorksWhenTheServerAdvertisesOnlyV1_11` (the fault proxy rewrites `/versions` to advertise v1.11 only: the item, the leading swipe and ⇧⌘U are each offered on a read row and each still sends `PUT .../account_data/m.marked_unread` with `{"unread": true}`; an item hidden or a write missing turns it red); `leadingSwipeFlipsWithTheMenuItem` (the leading swipe reads Mark as Unread with `message.badge.filled.fill` on a read row and Mark as Read with `message.fill` on an unread or marked row, as the menu item and ⇧⌘U do; a title or a glyph of the other state turns it red); `contextMenuPinAppendsAndUnpinRemovesTheTag` (Pin on an untagged row puts it after the last ordered pin and the server receives `PUT .../tags/m.favourite` with an `order` in [0, 1] above every other pin's; with two favourites without an `order` written by nio, the new tile comes before them; with the last ordered pin at 1, written by nio, Pin renumbers with `PinOrder.spread`, the new room last and above every other pin, and writes only the rooms whose order changes; a received order of 1.5 is shown where it sorts and is written back inside [0, 1] only when a renumbering moves it; with nine favourites the room becomes a `pin.fill` row; Pin on a Low Priority row sends `DELETE .../tags/m.lowpriority` first; Unpin sends `DELETE` and returns the row to the list); `lowPriorityActionMovesTheRowAndBack` (an untagged row moves into the collapsed group with `PUT .../tags/m.lowpriority`; on a pinned row `DELETE .../tags/m.favourite` comes first and the grid loses it; the item's title flips; Remove from Low Priority sends `DELETE` and returns the row; dragging onto and out of the group row does the same; the item is in the [S4] menu-parity render); `lowPriorityRowsFollowTagOrder`; `tagsSubmenuTogglesTags` (checkmarks follow the room's tags; choosing one sends `PUT` or `DELETE .../tags/u.work`); `newTagWritesUPrefixedNameWithin255Bytes` (Add is disabled for an empty name and for a 254-byte name with the too-long line; a 253-byte name writes `u.` and the name, 255 bytes); `bareTagNameShowsAsIs` (a synced `work` shows as "work"; `m.unknown` and `com.example.x` never show); `filterByTagsListsUserTagsOnly`; `tagFilterCombinesWithScope`; `tagFilterRowsFollowTheTagsOrder` (rooms tagged `u.work` by nio with orders 0.7, 0 and 0.2 and two without an order list as 0, 0.2, 0.7, then the unordered two newest first; a new message in the 0.7 room does not move it); `tagsFilterAbsentWithoutUserTags`; `copyLinkToConversationUsesAliasOrViaServers` (the pasteboard holds the alias link for a room with a canonical alias, and for a multi-server room without one the percent-encoded room ID link with the builder's `via` servers in rank order); `hideAlertsFromTheRowWorksForARoomWithoutARule` (for a room with no push rule the swipe, the menu item and ⌥⌘M each send the edit W14.8's switch sends; the row then shows `bell.slash` and the hollow unread dot, and the trailing swipe, which read Hide Alerts with `bell.slash.fill`, reads Show Alerts with `bell.fill`; Show Alerts deletes the rule; a title or a glyph of the other state turns it red); `forgetLeftConversationRemovesItAfterConsent` (after Leave the held row offers Forget Conversation… in place of Leave; the alert's Cancel sends nothing; Forget sends one `POST /rooms/{roomId}/forget`, schedules the forgotten-room compaction and the row leaves; with the held row selected, the Conversation menu holds Forget Conversation… in place of Leave Conversation…, hides Pin, Mark as Read or Unread, Hide Alerts, Move to Low Priority and Tags ›, keeps Copy Link to Conversation, and its Forget opens the same alert and sends one `POST /forget`; joined rows never show the item); `leaveFromAnUnselectedRowHoldsItAndOffersForget` (Leave Conversation… from the context menu of a row that is not selected, and from its trailing swipe, holds that row in place with the left variant while another conversation stays open; its menu offers Forget Conversation…, which sends one `POST /forget`; selecting another conversation lets the row go); `forgetAbsentWhereTheServerForgetsOnLeave` (the fault proxy's `/capabilities` advertises `m.forget_forced_upon_leave` `{"enabled": true}`: after Leave the held row's menu holds Copy Link to Conversation only, no Forget item, no alert and no `POST /forget` appear, and the "You left" bar has no Forget button; the Conversation menu over the selected held row holds neither Leave nor Forget; with the entry absent, `enabled` false, or the facts not known because `/capabilities` answers 500 on a fresh store, the item is offered and enabled in the row menu and the Conversation menu); `conversationMenuOverHeldLeftRowOffersForgetNotLeave` (a held row from a leave on this Mac, one from a leave by nio's session of the same user on another device while the conversation is open, and one from a removal while open: each, selected, shows the left variant's preview and a Conversation menu whose last item is Forget Conversation…, with no Leave Conversation…, Pin, Mark as Read or Unread, Hide Alerts, Move to Low Priority or Tags ›; an item left visible turns it red); `guestRowMenuOffersNoTagPushRuleOrForgetItems` (with a guest account no Pin, Unpin, Hide Alerts, Low Priority, Tags or Forget appears in a menu, swipe or VoiceOver action, and the grid accepts no drop; Mark as Unread and Copy Link stay); `rowActionsOfferedUnderTheSpecMinimumProfile` (a full account behind the spec-minimum proxy profile is offered every row action above and each reaches the server); `mentionsListShowsRecordedMentionsNewestFirst` (a keyword match and a pill mention in an encrypted room are listed; a plain message is not, even in a room whose rule notifies for every message; a row opens the transcript at its event; the Dock menu's Mentions header opens the list); `mentionsListOfferedToAGuest` (also under the spec-minimum profile); `searchFromMentionsReturnsToMentionsOnEscape`; `serverSearchRowFollowsOfferedSearchingFailedFinished`; `encryptedOnlyScopeShowsNoServerSearchRow`; `serverSearchRowAbsentForAGuest`; `serverThatDoesNotSearchHidesTheRowAndSaysSo` (the fault proxy answers `/search` with 404 `M_UNRECOGNIZED`, and in a second run with 405 and no body: the row goes, the note says so; a 500 shows the `.failed` row instead); `serverOnlyHitShowsOnServerInMetaAndVoiceOver`; `serverHitBoldsItsHighlights`; `roomNameChangeResultRendersAsSystemLine`; kept unchanged: `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `mouseSelectedRoomKeepsListUnfrozenAndReorders` (R2-PERFORMANCE-14), `roomListRendersEachCommittedSkeletonSegment` (R2-PERFORMANCE-09), filter under one frame for 5,000 rooms (SEARCH-06/07); ES-B11 within budget; renders of [S4], [S5], [S6], [S15] rows, [S19] menu, the [S4] row menus (joined, Low Priority, held left, held left on a server that forgets on leave, guest), the Conversation menu over a held left conversation, the swipe actions in both states, the grid with nine tiles and two `pin.fill` rows, the New Tag sheet, the Mentions list and its empty state, and search results with a server page |
 | W14.5 | Transcript core: bubbles and runs, content kinds of C6 (text, code, media, stickers, files, audio, location, link cards), date lines, the conversation header and room intro, status lines and receipts, typing, sending states, decryption and authenticity states, identity cards, system events and removal lines, the read marker, floating buttons | `Sources/FabricUI/Timeline/` (except `Timeline/Interactions/`), `Sources/FabricUI/Accessibility/`, `Sources/FabricPresentation/Timeline/`, `Sources/FabricPresentation/Layout/` | W14.3 | opus | `bubbleRowsMatchTheReferenceGeometry`; `runsBreakWhereTheSpecSays`; `lullInsertsATimeLine`; `everyEventHasATimeLine`; `sentBubbleFillFollowsScrollPosition`; `plainBubblesInRoomsWithoutEncryption`; `sentFileAndLinkCardsAreNeutral`; `conversationHeaderShowsAddressAndLock`; `removalIsAnEventLine`; `receiptChangesDoNotRelayoutRows` (PERF-15); `everyOutgoingPhaseRendersItsRow` ([S12] table); `identityChangeCardSitsAtThePointOfChange`; `reduceMotionLeavesOnlyOpacityAnimations`; kept unchanged: `accessibilityAuditFindsLabelsAndActionsOnEveryRow`, `messageFloodStaysWithinAnnouncementLimit`, `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (C53), `fuzzCorpusOf10000EventsRendersEveryRow` (C97), `idleUserIsNotFocusedThroughRealPublisher` (C5); ES-B2, ES-B3, ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; renders of [S7] header, [S8], [S10], [S12], [S14] transcript parts, [S15] intro |
 | W14.6 | Transcript interactions: the message menu with palette rows (C9), tapback clusters, picker and attribution, reply connectors, quotes and counts (C10), the reply overlay for replies and threads (C27), edit in place and edit history (C26), polls with the editor and Poll Details (C24), photo stacks and the photo grid (C25), popovers (C22) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7 | opus | `messageMenuFollowsMessagesOrder`; `paletteRowsHoldClassicsThenRecents`; `recentRowFollowsRecentEmojiAccountData`; `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `pickerDimsAndShowsAttribution`; `richReplyOpensOverlayAndClosesAfterSend`; `threadReplyKeepsTheOverlayOpen`; `overlayUsesTheFullTranscriptWidth`; `connectorAndQuoteFollowAdjacency`; `editFieldReplacesTheBubbleInPlace`; `editHistoryExpandsInline`; `pollWidthsFollowVoteShare`; `pollHasNoAddChoice`; `undisclosedPollHidesVotersUntilEnded`; `pollDetailsListsVotersAndNoVotes`; `photoStackGroupingRule`; `photoGridOpensAndReturns`; `reduceTransparencyMakesOverlaysOpaque`; `threadNotificationOpensTheOverlay`; ES-B20 within budget; renders of [S8.4], [S8.5], [S9], polls, stacks and editing |
 | W14.7 | Composer: the glass capsule, Add menu, sticker picker, placeholders, draft previews inside the field, notice line, autocomplete look, replacement bars, the overlay composer mode | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3 | opus | `composerIsOneGlassGroupOfThree`; `composerGeometryMatchesReference` (M52); `composerGrowsToEightLinesThenScrolls`; `draftPreviewsGrowTheFieldTo300`; `addMenuHasExactlyFabricItems`; `stickerPickerHasOneTabPerPack`; `placeholderFollowsRoomEncryption`; `composerHasNoRecordButton`; `replacementBarPerSituation` (C14 table); kept unchanged: `imeCompositionIsNeverSentOrTransformed` (C103), `returnDuringMarkedTextCommitsAndDoesNotSend`, `composerKeepsTextWhenInboxReportsDiskFull` (C54); ES-B5 and ES-B6 within budget; renders of [S11] |
