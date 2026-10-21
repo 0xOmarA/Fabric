@@ -346,22 +346,29 @@ offered only where its fact holds and is otherwise left out.
   Conversation…. Messages' items keep Messages' order and words; the Matrix
   items follow, as Mail puts Move To and Finder puts Tags after the common
   items.
-- Mark as Unread writes `m.marked_unread` only, on servers that advertise
-  v1.12 or later. Pin writes `m.favourite` with an `order` (appended, or
-  between the drop's neighbours) and takes the room out of Low Priority.
+- Mark as Unread writes `m.marked_unread` only, on every server: it is plain
+  room account data and the module asks nothing of servers. The leading swipe
+  flips between Mark as Unread and Mark as Read as the menu item does. Pin
+  writes `m.favourite` with an `order` (after the last ordered pin, or between
+  the drop's ordered neighbours, renumbering only when no number fits) and
+  takes the room out of Low Priority.
   Move to Low Priority and dragging onto the Low Priority group row set
   `m.lowpriority`, unpinning first. Favourites past nine and Low Priority rows
   follow the tags' `order`.
 - Tags ›: the account's user tags (`u.*` shown without the prefix, names with
   no namespace as they are) with checkmarks, then New Tag…, a small sheet with
-  one Name field (`u.<name>`, at most 255 bytes).
+  one Name field (`u.<name>`, at most 255 bytes). The Conversation menu holds
+  the same submenu and Copy Link to Conversation.
 - Copy Link to Conversation: the alias link, or the room ID link with up to
   three `via` servers (appendices, Routing).
 - Hide Alerts works for any room, including one with no push rule.
-- The open conversation's row stays while selected after the account leaves
-  or is removed or banned, with "You left this conversation"; its menu holds
-  Copy Link to Conversation and Forget Conversation…, whose alert is in
-  section 30.
+- A row the account leaves from this Mac (its own menu or swipe, whether or
+  not it was selected), or the open conversation's row after a removal or ban,
+  stays with "You left this conversation" until another conversation is
+  selected; its menu holds Copy Link to Conversation and Forget Conversation…,
+  whose alert is in section 30. Where the server's `m.forget_forced_upon_leave`
+  capability is enabled the server has already forgotten the room, so the menu
+  holds Copy Link to Conversation only.
 - A guest is offered none of the tag, push-rule or forget items (ES 1.4.7).
 
 ## 5. Spaces and list filters (decision)
@@ -460,11 +467,16 @@ lists, matching Messages (guide).
 
 - Mentions (`at`, ⌃⌘9): the messages that mentioned you, from Fabric's own
   notification records, encrypted conversations included, newest first, as
-  search's message results. Every account has it, because nothing about it
-  depends on the server. The Dock menu's Mentions header opens it.
+  search's message results with no matched words. Only highlights are
+  listed (pills, keywords, highlight rules), not messages that only notify.
+  Every account has it, because nothing about it depends on the server. The
+  Dock menu's Mentions header opens it, and Escape from a search started over
+  it returns to it.
 - Tags (`tag`) ›: one item per user tag; one tag at a time narrows the list,
-  combined with the scope and with Unread or People. Present only when the
-  account holds a user tag. Empty: "No Conversations Tagged Work".
+  combined with the scope and with Unread or People, its rows in the tag's
+  `order` (0 first, rooms without one after, then recent activity). Present
+  only when the account holds a user tag. Empty: "No Conversations Tagged
+  Work".
 
 ## 6. Search, quick switcher and search results
 
@@ -540,8 +552,8 @@ inspector to the sidebar. ⇧⌘F becomes redundant.
 
 **Additions (CR-W14-18).** Server search, as DESIGN.md 3.6 states it:
 
-- The Messages group ends with "Search Older Messages on the Server" (Mail's
-  search-on-server row, in the group's Show More style), then "Searching the
+- The Messages group ends with "Search Older Messages on the Server" (in the
+  group's own Show More style), then "Searching the
   Server…", "Couldn't search the server." with Try Again, or nothing once
   done. It appears only for a full account and only when the searched
   conversations include an unencrypted one whose history on this Mac does not
