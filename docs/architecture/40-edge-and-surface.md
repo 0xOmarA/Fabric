@@ -4021,7 +4021,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `list_joined_rooms.yaml` | 1 | read (maintenance) | Repair (DC) |
 | `list_public_rooms.yaml` | 4 | read (fetch), idempotentWrite (send) | Directory browser with per-server negative cache (ES); visibility in room settings (DC intent, ES UI) |
 | `login.yaml` | 2 | `getLoginFlows` read, `login` nonIdempotent (authentication) | Sign-in flows (ES design, EI executor) |
-| `login_token.yaml` | 1 | nonIdempotent + UIA (send) | "Sign in another device" sheet showing the token (ES). Not built yet: `SignInFlows.generateLoginToken` is built and integration-tested against tuwunel (UIA with the password, the token signs one device in once), but no sheet calls it; the sheet, gated by `m.get_login_token`, comes with the interface phase |
+| `login_token.yaml` | 1 | nonIdempotent + UIA (send) | "Sign in another device" sheet showing the token (ES). Not built yet: `SignInFlows.generateLoginToken` is built and integration-tested against tuwunel (UIA with the password, the token signs one device in once), but no sheet calls it; the sheet, gated by `m.get_login_token`, is W14.11's Sign-In Code sheet (DESIGN.md [S14]), and the page that uses a code, gated by `get_login_token` on the `m.login.token` flow, is [S22]'s Use a Sign-In Code… (CR-W14-23) |
 | `logout.yaml` | 2 | idempotentWrite (authentication) | Logout journal (EI) |
 | `message_pagination.yaml` | 1 | read (pagination) | Pagination and back-fill (DC) |
 | `mutual_rooms.yaml` | 1 | read (fetch) | User profile "rooms in common" (ES) |
