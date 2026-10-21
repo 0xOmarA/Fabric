@@ -726,9 +726,12 @@ Fabric does not use them (section 8.4).
 - Display names are never coloured per user. Messages does not do it, and
   colour cannot carry identity for colour-blind users. Disambiguation is the
   server part of the user ID in secondary text (section 7).
-- Mentions of you are shown in bold inside the bubble, with a subtle
-  highlighted bubble background (the visual specification sets the tint).
-  `@room` is a highlighted mention too.
+- Mentions of you (decision of 2026-10-22, q6): a pill that names you is
+  bold in the accent colour on a received bubble; a message that mentions you
+  without such a pill (`m.mentions`, a keyword, or an `@room` from a sender
+  with the room's `notifications.room` power) gets a small "@" mark outside
+  the bubble on the side away from the sender. The bubble's fill never
+  changes, and your own messages never carry either (DESIGN C6).
 
 ### 8.3 Edits, redactions, decryption states
 
@@ -788,6 +791,37 @@ runs. This is a new layout pass in `TimelineRowMetrics` and
 `TimelineTextLayout`, still precomputed off-main. The hover bar shrinks.
 `daySeparator` becomes timestamp headers that also fire on long pauses. A
 "room intro" boundary is added.
+
+**Additions from the spec audit (CR-W14-26).** DESIGN.md is binding for each;
+received content always shows, and only actions name a gating fact (owner
+decision 15):
+
+- Captions are a text bubble under the media or file card, formatted when
+  sent formatted; custom emotes and inline `mxc` images draw in the text at
+  line height, with the shortcode or `alt` text as tooltip and fallback;
+  animated images and stickers play under `AnimationPolicy`, pausing with no
+  control when the window or app is inactive and showing a play circle only
+  when Auto-play animated images is off or Reduce Motion is on; a captioned
+  image stands outside photo stacks; a sticker's
+  `body` is its tooltip and label; the location card shows coordinates and
+  Open in Maps (DESIGN C6).
+- Mentions of you: an accent pill or an "@" mark, as 8.2 states (DESIGN
+  C6).
+- System lines follow the `m.room.member` table, one line per cell (reasons,
+  knock outcomes, no line for no change), and add silenced calls, calls meant
+  for someone else, server ACL changes, third-party
+  invites, policy server removal, the tombstone with Go to New Room, the
+  predecessor with Go to Earlier Room, and history shared on invite (DESIGN
+  C11).
+- Messages from devices their owner has not verified are collapsed with Show
+  Message, and each authenticity case has its popover sentence (DESIGN
+  3.8.3).
+- A link, search result or date opens a focused window; when the event cannot
+  be shown the rows stay and an alert says why (Message Not Found, Message
+  Not Available, Couldn't Load Message, the last with Try Again), as Mail
+  does for a message it cannot find. Conversation > Jump to Date… ⇧⌘T,
+  Calendar's Go to Date key, opens a date sheet; it exists only on servers
+  that advertise v1.6 and never for guests (DESIGN 3.8.6).
 
 ## 9. Replies and threads
 
@@ -920,6 +954,11 @@ three animated dots at the bottom of the transcript (recall).
 caption under the newest own message is added. The receipt-visibility setting
 gets Messages' name and placement.
 
+**Additions (CR-W14-26).** The caption's readers come from other people's
+receipts; in the thread overlay, from receipts threaded for that thread or
+unthreaded. The typing bubble is fed by the room's `m.typing` list and never
+shows the user (DESIGN C8, C12).
+
 ## 11. Composer
 
 **Fabric today.** `ComposerTextView` (TextKit 2, IME-safe, Markdown
@@ -983,7 +1022,8 @@ replying:
   sheet's wording follows the HIG alert rules (section 30).
 
 **Matrix tuning.** Pills for people and rooms render as rounded tokens in the
-text, as Messages renders a mention (bold with tint, recall). Formatting
+text, as Messages renders a mention in the field (recall); in the
+transcript a pill naming you follows section 8.2. Formatting
 (Format menu, ⌘B, ⌘I, ⌘U) stays, since Messages macOS 27 formats text too
 (guide: "Select text in the field to format or animate it").
 
@@ -1059,6 +1099,20 @@ homeserver accepted the event, and per-server delivery is not observable
 (section 21). "Delivered" means "accepted by your server".
 
 **Changes to ES/code.** None in the data. The echo row presentation is new.
+
+**Additions (CR-W14-26).** Rows for a send whose retries gave up (Not
+Delivered, Try Again), for `M_USER_LIMIT_EXCEEDED` ("Not Delivered · Limit
+Reached", Learn More… only with an `http(s)` `info_uri`), for
+`M_RESOURCE_LIMIT_EXCEEDED` (Contact Administrator… only with a `mailto:` or
+`https:` `admin_contact`, else Contact Server Support… when the support
+document lists a contact, the labels of section 20's cards), and a
+secondary, never-red "Waiting · Account Suspended" for a send refused with
+`M_USER_SUSPENDED`, which sends by itself when the suspension lifts. A
+locked account has no row: section 20's locked state hides the transcript.
+An unsent message's context menu carries the same fixes and Delete Message
+in place of Undo Send and keeps Copy and Share…. Copy Link, Forward… and Pin
+are disabled while the message will still send by itself and absent once it
+failed or was blocked (DESIGN 3.12, 3.8.5).
 
 ## 13. Details panel (inspector)
 
@@ -1177,9 +1231,10 @@ enter a code (recall).
 | Verified person (`UserIdentityState.verified`) | after their name in header, Details and member list; never in bubbles | `checkmark.seal.fill` in the accent colour |
 | Pinned or unverified person | nothing | Apple shows nothing for unverified contacts |
 | Identity changed (`changedUnacknowledged`, `verifiedThenChanged`) | inline notice in the transcript at the point of change, and on the composer while it blocks sending | notice card (14.2) |
-| Message from an unverified device (`notCrossSigned`) | that bubble, collapsed; the conversation row's preview; the notification | owner decision 16, answer 5 (the spec: such messages "SHOULD NOT be displayed"; EI 1.23): the bubble reads "Message from an unverified device of Alice" with Show Message, which shows it in place, and keeps the authenticity glyph of the next row; the preview and the notification read "Alice sent a message from an unverified device" and never carry the text |
-| Message authenticity warning (`notCrossSigned`, `unauthenticatedSource`, `otherUsersDevice`, `deletedDevice`, `senderIdentityChanged`, `identitylessDevice`) | a small glyph beside that bubble, collapsed or not | `exclamationmark.shield` in secondary colour (red only for `otherUsersDevice`), with a popover explaining it in one sentence and offering the fix |
-| `verified`, `crossSignedUnverifiedUser`, `sharedByInviter` | nothing, or `sharedByInviter` as a caption "Keys shared by Alice" on the room intro | |
+| Message authenticity warning (`unauthenticatedSource`, `otherUsersDevice`, `deletedDevice`, `senderIdentityChanged`, `identitylessDevice`) | a small glyph beside that bubble; the message shows normally | `exclamationmark.shield` in secondary colour (red only for `otherUsersDevice`), with a popover holding the case's one sentence from DESIGN 3.8.3's table; only `senderIdentityChanged` has a fix (Verify Alice…), the others have none |
+| Message from a device its owner has not cross-signed (`notCrossSigned`, decision of 2026-10-22) | the bubble, collapsed, with the shield beside it; the conversation row's preview; the notification | "Sent from a device Alice hasn't verified" and Show Message; the shield's popover has 3.8.3's sentence and no fix (DESIGN 3.8.3); the preview and the notification read "Alice sent a message from an unverified device" and never carry the text |
+| `verified`, `crossSignedUnverifiedUser` | nothing | |
+| History shared on invite (`sharedByInviter`, CR-W14-26) | a system line above the first such message, and each message's tooltip and label | "Alice shared earlier messages with you"; "Shared with you by Alice" (DESIGN C11) |
 | This Mac unverified (`thisDeviceUnverified`) | first-run step, then Settings badge and one dismissible sidebar footer line | section 23 |
 
 ### 14.2 Identity change notice (Contact Key Verification pattern)

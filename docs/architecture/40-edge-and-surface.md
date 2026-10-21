@@ -1782,7 +1782,12 @@ display (MEM-11).
   frames on demand at display size, three frames buffered. A cell advances
   frames from its window's display link only while `AnimationPolicy` allows:
   autoplay setting on, Reduce Motion off, cell visible, window key, app active.
-  Otherwise the first frame shows with a play affordance.
+  The autoplay setting (`AutoplaySetting`) is the system's Auto-play animated
+  images setting (`AccessibilitySettings.animatedImagesEnabled`), not an app
+  setting (CR-W14-26). When the cell is hidden, the window is not key or the
+  app is inactive, the cell stops on its current frame with no affordance and
+  resumes from it; when the autoplay setting is off or Reduce Motion is on,
+  the first frame shows with a play affordance (DESIGN C6).
 - Formats: whatever ImageIO and AVFoundation decode is displayed (JPEG, PNG,
   GIF, HEIC, AVIF, WebP, APNG; H.264, HEVC, AAC, Opus in MP4/MOV/WebM where the
   OS supports it); anything else is a file row with Quick Look (MEDIA-07).
