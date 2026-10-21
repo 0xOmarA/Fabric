@@ -1,0 +1,75 @@
+/// DESIGN.md 5.5 `CustomViewAudit` over one render's sidecar: every view class in the window is the system's (AppKit,
+/// SwiftUI or another framework under `/System`), or one of the design system's components that DESIGN.md 2.1 lists,
+/// or listed by a package's registered list with a reason. An unlisted subclass is how a surface package would draw
+/// its own version of something the system or the design system already draws.
+package enum CustomViewAudit {
+    /// The findings of `sidecar` against `catalog`, one per view whose class is not allowed, in view order.
+    package static func findings(in sidecar: RenderSidecar, catalog: CustomViewCatalog) -> [AuditFinding] {
+        sidecar.views.compactMap { view in
+            switch view.origin {
+            case .system:
+                return nil
+            case .app:
+                guard !catalog.lists(view.className) else {
+                    return nil
+                }
+                return AuditFinding(audit: .customView, render: sidecar.render, view: view.id, problem: .unlistedView(className: view.className))
+            }
+        }
+    }
+}
+
+/// The custom view classes a render may hold: DESIGN.md 2.1's components and each package's registered list.
+package struct CustomViewCatalog: Sendable, Equatable {
+    /// Every listed class.
+    package let entries: [ListedView]
+
+    /// A catalog of `entries`.
+    package init(entries: [ListedView]) {
+        self.entries = entries
+    }
+
+    /// Whether `className` (module-qualified) is listed.
+    package func lists(_ className: String) -> Bool {
+        entries.contains { $0.className == className }
+    }
+
+    /// This catalog with `more` entries, a package's registered list.
+    package func adding(_ more: [ListedView]) -> CustomViewCatalog {
+        CustomViewCatalog(entries: entries + more)
+    }
+
+    /// The components of DESIGN.md 2.1, which W14.1 builds in `Sources/FabricUI/Design/`: the views among them and the
+    /// SwiftUI wrapper's hosting view. Renderers and shapes (`MonogramRenderer`, `BubbleShape`, `TapbackGlyphRenderer`)
+    /// and the layer `BubbleLayer` are no views and need no entry.
+    package static let designSystem = CustomViewCatalog(
+        entries: [
+            "AvatarView", "CompositeAvatarView", "UnreadMarkView", "TapbackClusterView", "GlassCircleButton", "GlassCapsuleField", "GroupedBoxView",
+            "ContentCardView", "StatusFooterView", "SkeletonView", "TextOnlyEmptyStateView",
+        ].map { ListedView(className: "FabricUI." + $0, listedBy: .designSystem, reason: "a shared component of DESIGN.md 2.1") })
+}
+
+/// One listed custom view class.
+package struct ListedView: Sendable, Equatable {
+    /// The module-qualified class name (`FabricUI.AvatarView`).
+    package let className: String
+    /// Who listed it.
+    package let listedBy: ViewLister
+    /// Why the system's views do not serve.
+    package let reason: String
+
+    /// An entry from its parts.
+    package init(className: String, listedBy: ViewLister, reason: String) {
+        self.className = className
+        self.listedBy = listedBy
+        self.reason = reason
+    }
+}
+
+/// Who listed a custom view class.
+package enum ViewLister: Sendable, Equatable {
+    /// DESIGN.md 2.1, the design system.
+    case designSystem
+    /// A wave 14 package's registered list, by its PLAN identifier (`W14.5`).
+    case package(String)
+}
