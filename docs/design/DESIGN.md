@@ -242,26 +242,20 @@ menu test of W14.3 and rubric item G17 use this table.
 | Stickers (show, send from image packs) | `stickers.md`, `image_packs.md` | [C6], [C13] |
 | Location (show, send one-off) | DC 12.x, `m.location` | [C6], [C13] |
 | Polls (show, vote, create, end) | DC 8.10, DC 12.x | [C24] |
-| Reactions | `event_annotations.md` | [C9] |
+| Reactions, and taking one back (redacted or cancelled, never a duplicate annotation) | `event_annotations.md` | [C9], [S8.4] |
 | Recent emoji | `recent_emoji.md` | [C9] |
-| Rich replies | `rich_replies.md` | [C10], [C27] |
+| Rich replies of every content kind, with quote states and the spoken reply context | `rich_replies.md` (any event since v1.3) | [C10], [C25], [C27], [S8.5] |
 | Threads and the thread list | `threading.md`, `threads_list.yaml` | [C10], [C27], [S13] |
 | Edits and edit history | `event_replacements.md` | [C26] |
-| Redaction (own: Undo Send; others: Remove) | `redaction.yaml` | [C11], [S8.5] |
-| Removal with a reason, offered by redaction rights (`m.room.redaction` event level, `redact` level) | `redaction.yaml`, `m.room.power_levels.yaml`, DC 9.7 | [S8.5], [S30] |
-| Taking back a reaction (redact or cancel; never a duplicate annotation) | `event_annotations.md` | [C9], [S8.4] |
-| Reply quotes for every content kind, quote states, spoken reply context | `rich_replies.md` (v1.3) | [C10], [C25], [S8.5] |
-| Permalinks with `via` servers (Copy Link) | `appendices.md` "Routing" | [S8.5] |
-| Pin and Unpin a message | `m.room.pinned_events`, DC 13.3 | [S8.5] |
-| Report a message (`reportEvent`) | `report_content.md` | [S8.5], [S30] |
+| Redaction (own: Undo Send; others: Remove, with an optional reason), offered by the `m.room.redaction` event level and the `redact` level | `redaction.yaml`, `m.room.power_levels.yaml`, DC 9.7 | [C11], [S8.5], [S30] |
 | Read receipts, typing | `receipts.md`, `typing_notifications.md` | [C8], [C12] |
 | Read marker | `read_markers.md` | [S8.1] |
 | Mentions and pills | `mentions.md` | [C6], [S11] |
 | Search (local and server) | `search.md`, W6.3 | [S6] |
 | Spaces | `spaces.md` | [S5], [S16] |
 | Favourites and low priority | `tags.md` | [C2], [S4] |
-| Pinned messages | ES 1.8.5 actions | [S8.5], [S13] |
-| Copy Link, Forward, Report, View Source, Share | ES 1.8.5 actions, `report_content.md` | [S8.5] |
+| Pinned messages (Pin and Unpin at the `m.room.pinned_events` state level) | ES 1.8.5 actions, `m.room.pinned_events`, DC 13.3 | [S8.5], [S13] |
+| Copy Link (a permalink with `via` servers), Forward, Report (`reportEvent`), View Source, Share | ES 1.8.5 actions, `appendices.md` "Routing", `report_content.md` | [S8.5], [S30] |
 | Direct messages, New Message | `dm.md` | [S17] |
 | Room creation, invites, knocks, previews, upgrades | `create_room.yaml`, `inviting.yaml`, `knocking.yaml`, `room_previews.md`, `room_upgrades.md` | [S15], [S17], [S18] |
 | Invitation blocking | `invite_permission.md` | [S24] |
@@ -542,7 +536,7 @@ Bubble edges at s = 1:
 | `pollCapsule` | height / 2 | poll option capsules | [M 24a] |
 | `attributionRadius` | 24 | the tapback attribution panel | [M 13] |
 | `selfViewRadius` | 12 | the call window's self view | [R] |
-| `codeRadius` | 6 | code blocks and inline code backgrounds | [R] |
+| `codeRadius` | 6 | code blocks and inline code backgrounds; the reply quote's thumbnail [C10] | [R] |
 | Window, menus, popovers, sheets, alerts, the row selection, toolbar glass | system | never set by Fabric | [Sys] |
 
 `NSView.cornerConfiguration` is read-only in MacOSX27.0.sdk (NSView.h:614).
@@ -1183,25 +1177,55 @@ unchanged.
   selected. Then "Tapback Details…" (when the message has reactions).
 - Which recents show: the palette's second row and the picker capsule take
   the most recent `m.recent_emoji` entries Fabric can draw as one emoji: a
-  value that is a single extended grapheme cluster with the Unicode emoji
-  property. Any other value (shortcode text, an `mxc://` URI, an empty or
-  multi-character string) is skipped without using a slot, as
+  value that is exactly one fully-qualified emoji of Unicode's
+  `emoji-test.txt`, for the Unicode version the system's Apple Color Emoji
+  draws (a character with Emoji_Presentation such as 😀, a base followed by
+  U+FE0F such as ❤️, a keycap such as 1️⃣, a flag, or a modifier or ZWJ
+  sequence). Any other value is skipped without using a slot, as
   `recent_emoji.md` asks ("ignoring entries with unrecognised values of
-  `emoji` when deciding what to display"), and the write path still keeps it
-  (DC 13.3). With no entry to draw, the row holds the classics and Add Emoji…
-  only. No server fact gates the row: it shows the account's own account data
-  (owner decision 15: what Fabric receives is always shown). A guest records
-  no recents (DC 9.10), so its row holds the classics only.
-- Gating: the palette rows, ⌘T and the picker are offered where the account may
-  send `m.reaction` in the room (`RoomCapabilities.send`, allowed or unknown,
-  with the room version's power rules); where it may not, the message menu
-  leaves the palette rows out, and the menu bar's Tapback… (⌘T) is disabled
-  while that conversation is selected, as the menu bar treats every item that
-  does not apply to the current selection. Taking a reaction back needs the
-  right to redact one's own events (`RoomCapabilities.redact(own)`: the
-  account's power is at least the `m.room.redaction` event level, allowed or
-  unknown) and, for a guest, a server that advertises v1.18 or later
-  (`AccountCapabilities`, EI S13).
+  `emoji` when deciding what to display"): shortcode text, an `mxc://` URI,
+  an empty or multi-emoji string, a component alone (a skin-tone modifier, a
+  regional indicator), and a character with text presentation and no U+FE0F
+  ("1", "#", "*", "©", "®", "❤"), which would draw as plain text. The write
+  path still keeps every entry (DC 13.3). Row 2 always ends with Add Emoji…;
+  with no entry to draw it holds Add Emoji… alone at its leading edge, and
+  the picker capsule holds the six classics only. A guest records no recents
+  (DC 9.10), so it always has that layout. No server fact gates the recents:
+  they are the account's own account data (owner decision 15: what Fabric
+  receives is always shown).
+- Gating. Two facts decide the palette, both read from the room's
+  `RoomCapabilities` (DC 9.7, with the room version's power rules, so a
+  room-version-12 creator counts above every level) and from the account's
+  membership (`RoomFacts.ownMembership`):
+  - adding a reaction needs the account joined and its power at least the
+    `m.reaction` event level (from `events`, or else `events_default`, 0 when
+    absent; `RoomCapabilities.send`);
+  - taking back a confirmed reaction needs the account joined and allowed to
+    redact its own events (`RoomCapabilities.redact(own)`: its power at least
+    the `m.room.redaction` event level, `redaction.yaml`) and, for a guest, a
+    server that advertises v1.18 or later (`AccountCapabilities`, EI S13;
+    guests gained redaction in v1.18).
+  The palette shows what the account may do. With adding allowed: both rows
+  as above, and the picker and ⌘T. With adding denied and taking back
+  allowed: one row holding only the user's own reactions on this message,
+  selected, so a pointer user can take back what a VoiceOver user can. With
+  adding denied otherwise: no palette rows. A conversation the account left
+  keeps its transcript ([C14] "You left"), and its messages have no palette.
+  While the room's power levels are not yet known (`RoomCapabilities`
+  unknown, a temporary state), the palette's items are drawn disabled; the
+  menu reads the levels each time it opens, so the next menu after they
+  arrive shows the live rows or none.
+- Tapback… (⌘T) in the menu bar acts on the selected message, or the last
+  one when none is selected (surface map 8.4). Like every menu-bar item whose
+  target is the selection, it stays in place and is disabled while nothing it
+  applies to is selected (W14.3's "disabled, not missing"; Apple's HIG keeps
+  menu-bar items in place and dims those that do not apply). A conversation
+  where adding is denied, or not yet known, is that "nothing applicable
+  selected" case, so the item is disabled while it is selected and enabled
+  as soon as a conversation where adding is allowed is selected. This is the
+  selection rule of decision 15's "no selection", not a power gate shown as a
+  disabled control: the message menu, which belongs to one message, leaves
+  the palette out instead.
 - Taking a reaction back: in Messages, choosing your current tapback again
   takes it away; Fabric does the same through `RoomActions.toggleReaction`.
   Choosing a reaction that shows selected (its palette item, its picker circle
@@ -1212,14 +1236,30 @@ unchanged.
   Matrix lets one person give several. Fabric never sends a second
   annotation with a key the user already gave (`event_annotations.md`,
   "Avoiding duplicate annotations"). The badge leaves with `tapbackSpring`
-  reversed (a fade under Reduce Motion), and the cluster closes up.
-- Where the right to redact is denied (a confirmed reaction in a room whose
-  `m.room.redaction` level is above the account's power, or a guest on a
-  server below v1.18), the user's confirmed reaction still shows selected,
-  because it is a fact Fabric received. It is not a control: the palette
-  item has no action, the picker's ← → skip it, its key 1 to 6 beeps
-  (`NSSound.beep()`), and there is no Remove action. A reaction still sending
-  can always be cancelled, since cancelling never reaches the server.
+  reversed (a fade under Reduce Motion), and the cluster closes up; while the
+  redaction is on its way the key shows unselected, and choosing it again
+  goes through `toggleReaction`, which never leaves two annotations with one
+  key.
+- When the server refuses the redaction of a reaction (for example
+  `M_FORBIDDEN` after the levels changed), the redaction is cancelled as the
+  refusal arrives, so it never holds the conversation's later sends; the
+  badge returns with `tapbackSpring` (a fade under Reduce Motion), and the
+  alert "This reaction couldn't be removed." gives the reason sentence of the
+  [S12] rejection table and one OK button [S30], which only dismisses it.
+- Where adding is allowed and taking back is denied (a confirmed reaction in
+  a room whose `m.room.redaction` level is above the account's power, or a
+  guest on a server below v1.18), the user's confirmed reaction still shows
+  selected, because it is a fact Fabric received. Its palette item has
+  `state = .on` and `isEnabled = false` (AppKit draws it dimmed with its
+  checked look), its picker circle keeps the accent fill with the glyph white
+  and is not a stop (← → skip it, its key 1 to 6 beeps with
+  `NSSound.beep()`), and there is no Remove action. This is a named display
+  exception to decision 15's rule (DESIGN 3.0 "Server and room support"): it
+  shows received content, which that rule always shows, and is not a control
+  withheld for a temporary state, so W14.15's gating sweep counts it as
+  display; the cluster badge shows the same fact. Appendix B item 7 asks the
+  owner to keep it or leave such a key out of the palette. A reaction still
+  sending can always be cancelled, since cancelling never reaches the server.
 - Picker (⌘T or Add Emoji…) [M 13]: the window dims with `overlayTint`, the
   target bubble stays bright, and three glass pieces appear in a borderless
   non-activating child `NSPanel`:
@@ -1246,16 +1286,27 @@ unchanged.
   separate stop. A selected palette item or picker circle reads "Heart,
   selected" with the help "Removes your reaction" (no help where it is not a
   control). The message gains one custom action per reaction the user may take
-  back, "Remove Heart Reaction", under the same gating as the click.
+  back, "Remove Heart Reaction", under the same gating as the click. A
+  reaction is named by its key: a classic by its palette item's label
+  ("Heart"); another emoji by its Unicode short name as VoiceOver speaks it,
+  in title case ("Party Popper, selected", "Remove Party Popper Reaction");
+  an image-pack key by the pack image's `body`, or else its shortcode without
+  colons ("Remove Party Parrot Reaction"); any other text key by the text in
+  quotes ("Remove "+1" Reaction").
 - Checks: placement on both sides and in RTL against section 2.12; ordering;
   count capsule threshold; palette rows read from the `NSMenu` (P7);
   `recentRowFollowsRecentEmojiAccountData`; `recentRowSkipsUnrecognisedEmoji`;
+  `paletteWithoutRecentsHoldsAddEmojiAlone`;
   `choosingASelectedReactionRemovesIt`; `removingASendingReactionCancelsIt`;
   `choosingTheSameTapbackNeverSendsASecondAnnotation`;
+  `refusedReactionRemovalRestoresTheBadge`;
   `removeReactionIsAVoiceOverAction`;
   `selectedReactionIsNotAControlWithoutTheRedactionLevel`;
-  `paletteAbsentBelowTheReactionLevel`; picker keys; dim and attribution
-  render; Reduce Transparency makes the dim opaque.
+  `ownReactionsStayRemovableWithoutTheReactionLevel`;
+  `paletteAbsentBelowTheReactionLevel`; `actionItemsDisabledWhileLevelsAreUnknown`;
+  `guestRedactionFollowsTheAdvertisedVersion` (section 4.3's W14.6
+  row); picker keys; dim and attribution render; renders of the palette with
+  and without recents; Reduce Transparency makes the dim opaque.
 
 #### C10 Reply connector, quote and reply count (owner W14.6)
 
@@ -1280,29 +1331,56 @@ unchanged.
   "Photo", "Video", "Audio", the file's name, "Sticker", "Location", or
   "Poll: " and the question. The quote is display, so no server or room fact
   gates it.
+- A photo, video or sticker original also shows its thumbnail, as surface
+  map 9's "reduced, faded copy" asks: a square as tall as the quote's two
+  lines (times s), with `codeRadius` corners, at the quote's leading edge
+  inside its padding, and the word beside it. The thumbnail is the one the
+  media cache already holds for that event (ES 1.5.3); the quote path never
+  starts a download. With none held, the quote shows the word alone, and a
+  thumbnail that arrives later fills in without changing the quote's height.
+  The stroke and text colours carry the fade; the image is drawn as is.
 - The quote follows the original's state and updates in place when the store
   changes, without moving the rows around it (the quote's two lines are
-  reserved): an original still waiting for its keys shows `lock.circle.dotted`
-  and "Waiting for this message…" in italic, as [S8.3] does; an undecryptable
-  one shows `lock.slash` and the short reason from `UndecryptableReason` ("Sent
-  before you joined"); a removed one and one not loaded follow the next item.
+  reserved):
+  - still waiting for its keys: `lock.circle.dotted` and "Waiting for this
+    message…" in italic, as [S8.3] does;
+  - undecryptable: `lock.slash` and the short reason from
+    `UndecryptableReason` ("Sent before you joined");
+  - collapsed because it came from a device its owner has not cross-signed
+    (3.8.3's row for it; owner decision 16, answer 5;
+    `end_to_end_encryption.md`: such messages "SHOULD NOT be displayed"):
+    "Message from an unverified device of Alice" in italic, with no text and
+    no thumbnail of the original. It becomes the ordinary quote in place once
+    the user chooses Show Message on the original or the device is
+    cross-signed;
+  - not loaded: "Original message not loaded" until it is fetched;
+  - removed: "Message removed".
+  In each of these states the quote shows nothing of the original's content.
+  Nor does the reply itself: ES's `ReplyFallback.strip` removes a reply's
+  fallback (the `mx-reply` block and leading "> " lines, `rich_replies.md`),
+  so the original's text never reaches the screen by that path.
 - Thread root (`m.thread`): under the root's bubble, "5 Replies" in
   `replyCount` aligned to the bubble text, then " · Bob, Priya" in
   `statusText`, then a 6 pt unread dot when the thread has unread replies
   [R]. It is a button that opens the thread [C27]. Thread replies do not
   appear in the main transcript.
-- An original that is not loaded shows "Original message not loaded" in the
-  quote until it is fetched; a redacted one shows "Message removed".
 - VoiceOver: a reply's label adds "replying to Alice: " and the first line of
   the original right after the sender ("Bob, replying to Alice: Should we ship
-  Friday?, 9:41 AM, Yes, after review"), with the quote's state words in
-  place of the line ("replying to Alice: waiting for this message", "replying
-  to a removed message", "replying to a message not loaded"). The custom
-  action Show Original opens the reply overlay on the original [C27], so the
-  connector and quote are never the only way there.
+  Friday?, 9:41 AM, Yes, after review"), or the kind for an original that is
+  not text ("replying to Alice: Photo"). In the states above the quote's words
+  replace the line, never the original's text: "replying to Alice: waiting
+  for this message", "replying to Alice: sent before you joined", "replying
+  to a message from an unverified device of Alice", "replying to a message
+  not loaded", "replying to a removed message". The label changes with the
+  quote. The custom action Show Original opens the reply overlay on the
+  original [C27], where a collapsed original stays collapsed behind Show
+  Message, so the connector and quote are never the only way there.
 - Checks: render of the hook, the long connector, own and other quotes, a reply
   to a removed message, a thread root with and without unread, an image reply
-  and a sticker reply; `mediaStickerLocationAndPollRepliesShowTheirQuote`;
+  and a sticker reply, an image quote with its thumbnail and without one, a
+  quote of an original from an unverified device;
+  `mediaStickerLocationAndPollRepliesShowTheirQuote`;
+  `quoteThumbnailComesOnlyFromTheCache`;
   `quoteShowsUndecryptedAndRemovedOriginals`; `replyLabelNamesTheOriginal`.
 
 #### C11 System event line (owner W14.5)
@@ -1683,6 +1761,13 @@ When sending is not possible, the field is replaced, keeping the container:
   video that is a rich reply never joins a stack: it stands alone with its
   connector and quote [C10], and the images before and after it form separate
   stacks.
+- A reply to a photo inside a stack: the connector starts at the stack's one
+  tail (the top item's in a fanned stack, the front item's in a pile), since
+  only that item has a tail, and runs as [C10] says. The quote, which shows
+  whenever the original is a stacked photo other than the item the tail
+  belongs to (even when the stack is just above), names that photo by its
+  thumbnail and "Photo", so the reader sees which one was answered; clicking
+  the quote or the connector opens the reply overlay on that photo [C27].
 - Two to four items: a fanned stack [M 27b]: each item a `media` bubble 230 pt
   wide (times s), rotated by −3°, +2°, −1.5°, +3° in turn, offset by 24 pt
   vertically, the last on top and the only one with a tail.
@@ -1700,6 +1785,8 @@ When sending is not possible, the field is replaced, keeping the container:
 - Checks: grouping rule with the injected window (an image after 61 s starts a
   new stack; a text between breaks it; `replyBreaksAPhotoStack`: an image
   reply between two images gives three items); render of 2, 3, 4, 5 and 10 items;
+  render of a reply to the second photo of a fanned stack (connector from the
+  stack's tail, quote with that photo's thumbnail);
   grid open and back; Quick Look order.
 
 #### C26 Edit in place and edit history (owner W14.6)
@@ -2211,8 +2298,9 @@ References: 09, 10a, 10b, 14, 19a, 20, 23c, 24d, 26a, 27b, 29b, 30b, 50a.
 [C9]. ⌘T and the context-menu palette add; choosing a reaction that shows
 selected takes it back (redacted once confirmed, cancelled while sending);
 Tapback Details… and a click on a cluster show who reacted. Gating as C9
-states: sending `m.reaction` for the palette, the `m.room.redaction` event
-level for taking a confirmed reaction back.
+states: a joined account, sending `m.reaction` for adding, the
+`m.room.redaction` event level (and v1.18 for a guest) for taking a confirmed
+reaction back; disabled while the power levels are not yet known.
 
 #### 3.8.5 Actions on a message
 
@@ -2230,13 +2318,55 @@ level for taking a confirmed reaction back.
   6. View Source (developer setting), last.
   The first group and Share… show their images [M 12]. Matrix has no
   delete-on-this-Mac-only, so there is no Delete item. Labels in title case.
-- When each item of groups 3 and 5 is offered, and what it does. "Allowed or
-  unknown" reads the room's `RoomCapabilities` (DC 9.7, with the room
-  version's power rules, so a room-version-12 creator counts above every
-  level): an item is absent when the answer is denied, and offered while
-  power levels are not yet known, because the server decides and a refusal is
-  shown (below). Guest accounts follow `AccountCapabilities` (ES 1.4.7): the
-  menu leaves out what needs a full account.
+- When each item is offered, and what it does. Every item names the fact that
+  gates it (owner decision 15). Four rules apply to every item, and each
+  item's own gate follows them:
+  - Membership. Every item that sends something to the room (the palette,
+    taking back a reaction, Reply…, Reply in Thread…, Edit, Undo Send… and
+    Delete, Remove…, Pin or Unpin, End Poll…, Report…) is offered only while
+    the account's membership in the room is `join` (`RoomFacts.ownMembership`;
+    `RoomCapabilities` has no membership input). A conversation the account
+    left, or a guest was removed from when guest access changed, keeps its
+    transcript ([C14] "You left"); its messages offer only the items that send
+    nothing to it (Tapback Details…, Copy, Copy Link, Forward…, Share…, Poll
+    Details, View Source). A level the account still holds in the room's
+    power levels after it left does not count.
+  - Power. "Allowed" reads the room's `RoomCapabilities` (DC 9.7, with the
+    room version's power rules, so a room-version-12 creator counts above
+    every level). An item whose answer is denied is absent.
+  - Power levels not yet known. While `RoomCapabilities` is unknown (the
+    room's power levels have not arrived), a temporary state, the items that
+    act on the room at once (the palette, taking back a reaction, Undo Send…
+    and Delete, Remove…, Pin or Unpin, End Poll…) are drawn disabled; the menu
+    reads the levels each time it opens, so the next menu after they arrive
+    offers each item or leaves it out. The items that open the composer
+    (Reply…, Reply in Thread…, Edit) follow the composer instead, which DC 9.7
+    keeps live while the levels are unknown ([C14] replaces the field only
+    once sending is denied): what is typed queues, the server decides, and a
+    refusal shows as Not Delivered with the text kept [S12]. An action taken
+    at once has no text to keep, and offering it would only end in a refusal
+    alert, so the two differ.
+  - Access. Guest accounts follow `AccountCapabilities` (ES 1.4.7): the menu
+    leaves out what needs a full account or a newer server.
+  - Reply… and Reply in Thread… are offered when the account may send
+    `m.room.message` (`RoomCapabilities.send`, from `events` or else
+    `events_default`). Edit (own messages) follows the same level, because an
+    edit is an `m.room.message` that replaces the original
+    (`event_replacements.md`). The two-finger swipe, ⌘R, ⇧⌘R, ⌘E, Up in an
+    empty composer and the VoiceOver actions follow the same rule. Where
+    sending is denied (an announcement room with `events_default` 50 for a
+    member at 0), the composer shows "Only admins can send messages" [C14]
+    and none of these items appear, as the palette does not, so the menu
+    never leads into a composer that cannot send. All three need the
+    message's event ID: while it has none they are disabled, as Copy Link is.
+  - Tapback Details… and Poll Details show what Fabric received; Copy puts
+    the message's text or file on the pasteboard; Share… opens the system
+    share sheet; View Source follows the developer setting. None of them
+    sends anything, and no server or room fact gates them.
+  - Forward… sends nothing to this room. It opens the conversation chooser,
+    which lists only conversations where the account is joined and may send
+    the message's event type (each destination's `RoomCapabilities.send`),
+    so its gate is per destination.
   - Copy Link copies the event's permalink from the shared permalink builder
     (FabricPresentation, W12.1's repair), never a string assembled in the
     view: `https://matrix.to/#/` and the percent-encoded room ID and event ID,
@@ -2244,30 +2374,38 @@ level for taking a confirmed reaction back.
     server of the highest user at power 50 or more, then by joined
     population; never a server the room's ACL denies, never an IP literal)
     from `PermalinkServers`. The room ID is used even when the room has an
-    address, because addresses move. No server fact gates it; it is disabled
-    while the message has no event ID yet (sending, or Not Delivered).
+    address, because addresses move. No server fact gates it. While the
+    message is on its way and has no event ID yet (`OutgoingPhase` `queued`,
+    `sending`, `waiting` or `uploading`), it is disabled. A message that
+    failed or was blocked (`failed`, `blocked`) has no event ID until Try
+    Again succeeds; its menu is the Not Delivered menu of [S12] (Try Again,
+    Delete Message, Copy), so the items that need an event ID are absent.
   - Pin or Unpin reads "Unpin" when the event is in the room's
     `m.room.pinned_events` list and "Pin" otherwise. It is offered when the
     account may send that state event (`RoomCapabilities.sendState` for
-    `m.room.pinned_events`, by default the `state_default` level, allowed or
-    unknown); guests too, as power levels allow. It is absent where the event
-    cannot be pinned: state events, system lines [C11] and removed messages
-    have no message menu. It is disabled while the message has no event ID
-    yet. It applies at once with no alert, through the pinned-events edit of
-    DC 13.3, which keeps the list's order and entries Fabric does not know and
-    merges a concurrent change by another member instead of overwriting it.
-    Details > Pinned Messages [S13] shows the result.
+    `m.room.pinned_events`: the `events` entry, or else `state_default`, 50
+    when the key is absent), guests too, since guests may send state events from v1.2
+    and Fabric offers guest accounts only on v1.2 or later (ES 1.4.7). It is
+    absent where the event cannot be pinned: state events, system lines [C11]
+    and removed messages have no message menu. It is disabled and absent as
+    Copy Link is. It applies at once with no alert, through the pinned-events
+    edit of DC 13.3, which keeps the list's order and entries Fabric does not
+    know and merges a concurrent change by another member instead of
+    overwriting it. Details > Pinned Messages [S13] shows the result.
   - Undo Send… (own messages) is offered when the account may redact its own
     events: its power is at least the `m.room.redaction` event level, from
     `events` or else `events_default` (`redaction.yaml`;
-    `RoomCapabilities.redact(own)`, allowed or unknown). A guest is offered it
-    only on a server that advertises v1.18 or later (EI S13). Delete on a
-    selected own message follows the same rule.
+    `RoomCapabilities.redact(own)`). A guest is offered it only on a server
+    that advertises v1.18 or later (EI S13). Delete on a selected own message
+    follows the same rule.
   - Remove… (other people's messages) is offered when the account may redact
-    other users' events: its power is at least the `m.room.redaction` event
-    level and the room's `redact` level (50 when the key is absent;
-    `RoomCapabilities.redact(others)`, allowed or unknown). The target's power
-    does not matter: a moderator may remove a creator's message. It is never
+    other users' events: its power is at least both the `m.room.redaction`
+    event level and the room's `redact` level (50 when the key is absent;
+    `redaction.yaml` asks for both; `RoomCapabilities.redact(others)`). So
+    with `events["m.room.redaction"]` at 100 and `redact` at 50, an account
+    at 50 has no Remove…, while with the event level at 0 and `redact` at 100
+    the same account has Undo Send… and no Remove…. The target's power does
+    not matter: a moderator may remove a creator's message. It is never
     offered on the account's own messages, which use Undo Send…. Guests as
     Undo Send…. It opens the alert "Remove this message for everyone?" with
     the informative text "Everyone in this conversation will see that you
@@ -2275,12 +2413,20 @@ level for taking a confirmed reaction back.
     (Optional)" (its text, trimmed, is sent as the redaction's `reason`; empty
     sends none), and Cancel and a destructive "Remove" [S30]. The result is
     the [C11] removal line ("Bob removed a message").
-  - While a removal or an unsend is on its way the message stays as it was.
-    When the server refuses it (for example `M_FORBIDDEN` after the power
-    levels changed), the alert "This message couldn't be removed." (or
-    "couldn't be unsent") gives the reason sentence of the [S12] rejection
-    table and one OK button, which cancels the refused redaction so it never
-    holds the conversation's later sends; the message keeps its bubble.
+  - While an unsend or a removal is on its way (queued offline, or behind a
+    slow server), the message shows it as [S12] shows a send: after 2 s the
+    bubble takes `bubblePending` and a status line under it, on any message,
+    reads "Unsending…" or "Removing…" in `statusLine` type and `statusText`,
+    never red. Undo Send…, Delete, Remove… and their VoiceOver actions leave
+    that message's menu while its redaction is queued, so no second
+    redaction can be queued. The confirmed redaction gives the [C11] line.
+  - When the server refuses it (for example `M_FORBIDDEN` after the power
+    levels changed), the refused redaction is cancelled as the refusal
+    arrives, so it never holds the conversation's later sends. The pending
+    look ends, the message keeps its bubble and its items, and the alert
+    "This message couldn't be removed." (or "couldn't be unsent") gives the
+    reason sentence of the [S12] rejection table and one OK button, which
+    only dismisses it.
   - Report… (other people's messages) opens the Report Message sheet [S30],
     whose contents W14.10 owns, with the event as its target
     (`ReportTarget.event`), and submits `POST
@@ -2290,12 +2436,17 @@ level for taking a confirmed reaction back.
     `report_content.md`), never on the account's own messages or on a message
     without an event ID, and never to a guest (reports need a full account,
     ES 1.4.7). No power level gates it.
+  - End Poll… is offered on a poll the account started, while it is open
+    (the poll's creator ends it, [C24], DC 8.10), when the account may send
+    `m.poll.end` (`RoomCapabilities.send`).
 - Two-finger swipe right on a bubble starts Reply….
 - Selection: click selects a message (`bubbleSelected`); Space opens selected
   media in Quick Look; Delete on a selected own message is Undo Send….
 - Keyboard: ⌘R Reply…, ⇧⌘R Reply in Thread…, ⌘T Tapback, ⌘E Edit Last Message
   [D16], Up in an empty composer edits too (ES), ⌘↓ latest, ⇧PageUp first
-  unread.
+  unread. ⌘R, ⇧⌘R, ⌘T and ⌘E follow the gating above; in the menu bar they
+  stay in place and are disabled while the selected conversation offers
+  nothing they apply to, as [C9] says for Tapback….
 
 States of the whole transcript:
 
@@ -2315,14 +2466,16 @@ States of the whole transcript:
 
 VoiceOver: one element per message, role group, label in ES order: sender
 ("You" for own), the reply context of a rich reply ("replying to Alice: " and
-the original's first line, [C10]), time, body, "edited", reactions summary,
+the original's first line, or the quote's state words, never hidden text,
+[C10]), time, body, "edited", reactions summary,
 thread summary, state ("Not Delivered", "Read by 3 people"); links are child
 elements; custom actions Reply, Tapback, Remove Heart Reaction (one per
 reaction the user may take back, [C9]), Reply in Thread, Show Original
 (replies), Edit and Undo Send (own), Remove (moderators, on other people's
 messages), Copy, Copy Link, Forward, Pin or Unpin, Share, Report (other
 people's messages), View Source; every action is present exactly when its
-menu item is offered, under the same gating; rotors Messages, Unread
+menu item is offered, under the same gating (an item drawn disabled has no
+action until it is enabled); rotors Messages, Unread
 Messages, Mentions, Links, Days. New incoming messages announced per ES 1.8.9
 (at most once per 5 s).
 
@@ -2334,14 +2487,18 @@ reaction pop (`tapbackSpring`), and nothing at all for history loading
 Checks: bubble geometry in the corpus renders against section 2.12 (M24 to
 M35); `sentBubbleFillFollowsScrollPosition`; `messageMenuFollowsMessagesOrder`
 (groups and order of the list above, no Messages-only items); the gating of
-groups 3 and 5 (`removeOfferedOnlyAtTheRedactLevel`,
+every group (`replyAndEditAbsentBelowTheSendLevel`,
+`sendingItemsAbsentOutsideJoinedRooms`,
+`actionItemsDisabledWhileLevelsAreUnknown`,
+`removeOfferedOnlyAtTheRedactLevel`,
 `undoSendWithheldBelowRedactionEventLevel`,
-`redactionItemsOfferedWhileRightsAreUnknown`,
 `guestRedactionFollowsTheAdvertisedVersion`,
 `removeSendsTheReasonThroughTheProductionComposition`,
+`pendingRemovalShowsItsStateAndOffersNoSecondRedaction`,
 `refusedRemovalShowsTheReasonAndFreesTheConversation`,
 `reportMessageReachesReportEventThroughTheProductionReporter`,
 `reportAbsentOnOwnMessagesForGuestsAndOutsideJoinedRooms`,
+`forwardListsOnlyDestinationsThatMaySend`,
 `copyLinkCarriesViaServers`, `pinAndUnpinWriteThePinnedEvents`,
 `pinAbsentBelowThePinnedEventsLevel`, `copyLinkAndPinWaitForTheEventId`,
 in section 4.3's W14.6 row); ES-B2, ES-B3,
@@ -2361,8 +2518,9 @@ References: 09, 16, 17, 19b.
 - In the transcript: rich replies of every content kind (text, photos,
   video, audio, files, stickers, locations, polls) show the connector and,
   when the original is not just above, the quote [C10], which follows the
-  original's decryption and removal states; VoiceOver reads the reply context
-  and offers Show Original. Thread roots show "N Replies"; thread
+  original's decryption, removal and unverified-device states and never shows
+  text the original's bubble hides; VoiceOver reads the reply context and
+  offers Show Original. Thread roots show "N Replies"; thread
   replies stay out of the main transcript.
 - Details > Threads lists the room's threads, most recently active first,
   each row: the root sender's 28 pt avatar, the first line of the root, "5
@@ -3004,8 +3162,9 @@ References: 43.
   everyone?; Remove this message for everyone? (informative text "Everyone in
   this conversation will see that you removed it.", a "Reason (Optional)"
   field as the accessory, Cancel and a destructive Remove, [S8.5]); This
-  message couldn't be removed. (or unsent; the rejection's reason sentence and
-  OK); End this poll?; the quit sheet "Fabric can't notify you while
+  message couldn't be removed. (or unsent) and This reaction couldn't be
+  removed. (the rejection's reason sentence and OK, which only dismisses: the
+  refused redaction was already cancelled, [S8.5], [C9]); End this poll?; the quit sheet "Fabric can't notify you while
   it's closed" with one row per reason and its fix button; Report Message
   (reason pop-up, text, Cancel, Report, then a thank-you sentence); Export Logs
   as a save panel with an accessory sentence; destructive consents name the
@@ -3112,7 +3271,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.3 | Window shell: window chrome, split items with the resizing inspector, toolbar and title chip (P1's outcome), content-pane slots, narrow sidebar snap, the whole menu bar of [S29] with `FabricMenuActions` and stub validation, focus owners of CR-W14-5 | `Sources/FabricAppRole/Window/` (except the two files W14.13 takes), `Sources/FabricUI/Shell/` (new), `Sources/FabricUI/Menus/`, `Sources/FabricUI/Focus/` | W14.1, W14.2 | opus | `mainWindowChromeMatchesMessages`; `toolbarGeometryMatchesReference`; `splitItemsAreSidebarContentInspector`; `detailsPanelResizesTheTranscript`; `sidebarSnapsToNarrowBelow220`; `titleChipGeometryMatchesReference`; `titleChipTakesClicksInItsOverhang`; `titleChipHasOneGlassLayer`; `contentPaneSlotsHostComposerCardAndOverlay`; `mainMenuFollowsTheSpecTable` (titles, keys, order, selectors and trace rows; items without a registered responder are disabled, not missing); `commandFFocusesSidebarSearchInsideTheShortcut`; `overlayComposerFocusIsRestoredOnClose`; `windowTitleIsTheConversationName`; ES-B1 `app.coldLaunch`, `firstFrameMakesZeroRequestsAndZeroDecryptCalls` (C83, C74) and ES-B2 within budget; renders of [S3] at three sizes, light and dark |
 | W14.4 | Sidebar: conversation rows, the height cache, pinned grid, Filter menu and spaces, sidebar search with suggestions and results, Low Priority, narrow and compact rows, the accounts section | `Sources/FabricUI/RoomList/` (except `MemberListViewController.swift`), `Sources/FabricUI/Focus/QuickSwitcher.swift` (removed), `Sources/FabricPresentation/RoomList/`, `Sources/FabricPresentation/Search/` | W14.3 | opus | `conversationRowGeometryMatchesReference`; `heightOfRowIsACacheLookup`; `rowLabelsCarryCountsAndState`; `everySwipeActionHasAMenuItemAndAKey`; `pinnedGridCentresPartialLines`; `pinnedGridHoldsNineInTagOrder`; `dragToGridPinsAndDragOutUnpins`; `filterMenuFollowsMessagesShape`; `filterButtonNeverShowsTheScope`; `twoHundredSpacesKeepTheMenuShort`; `outOfScopeMentionMarksTheFilterItem`; `searchHasNoFilterChips`; `searchSuggestionsShowRecentsAndPhotos`; `messageResultsAreMiniBubbles`; `twentyFastKeysAfterCommandFAllReachSidebarSearch`; kept unchanged: `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `mouseSelectedRoomKeepsListUnfrozenAndReorders` (R2-PERFORMANCE-14), `roomListRendersEachCommittedSkeletonSegment` (R2-PERFORMANCE-09), filter under one frame for 5,000 rooms (SEARCH-06/07); ES-B11 within budget; renders of [S4], [S5], [S6], [S15] rows, [S19] menu |
 | W14.5 | Transcript core: bubbles and runs, content kinds of C6 (text, code, media, stickers, files, audio, location, link cards), date lines, the conversation header and room intro, status lines and receipts, typing, sending states, decryption and authenticity states, identity cards, system events and removal lines, the read marker, floating buttons | `Sources/FabricUI/Timeline/` (except `Timeline/Interactions/`), `Sources/FabricUI/Accessibility/`, `Sources/FabricPresentation/Timeline/`, `Sources/FabricPresentation/Layout/` | W14.3 | opus | `bubbleRowsMatchTheReferenceGeometry`; `runsBreakWhereTheSpecSays`; `lullInsertsATimeLine`; `everyEventHasATimeLine`; `sentBubbleFillFollowsScrollPosition`; `plainBubblesInRoomsWithoutEncryption`; `sentFileAndLinkCardsAreNeutral`; `conversationHeaderShowsAddressAndLock`; `removalIsAnEventLine`; `receiptChangesDoNotRelayoutRows` (PERF-15); `everyOutgoingPhaseRendersItsRow` ([S12] table); `identityChangeCardSitsAtThePointOfChange`; `reduceMotionLeavesOnlyOpacityAnimations`; kept unchanged: `accessibilityAuditFindsLabelsAndActionsOnEveryRow`, `messageFloodStaysWithinAnnouncementLimit`, `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (C53), `fuzzCorpusOf10000EventsRendersEveryRow` (C97), `idleUserIsNotFocusedThroughRealPublisher` (C5); ES-B2, ES-B3, ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; renders of [S7] header, [S8], [S10], [S12], [S14] transcript parts, [S15] intro |
-| W14.6 | Transcript interactions: the message menu with palette rows (C9), tapback clusters, picker and attribution, reply connectors, quotes and counts (C10), the reply overlay for replies and threads (C27), edit in place and edit history (C26), polls with the editor and Poll Details (C24), photo stacks and the photo grid (C25), popovers (C22) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7; the audit repairs it draws on: W2.6 (`RoomCapabilities`), W4.2 (pinned events), W10.2 (reply marks on every item kind), W12.1 (redaction rights and reason, `toggleReaction`, the permalink builder), W7.1 (`M_DUPLICATE_ANNOTATION`) | opus | `messageMenuFollowsMessagesOrder`; `paletteRowsHoldClassicsThenRecents`; `recentRowFollowsRecentEmojiAccountData`; `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `pickerDimsAndShowsAttribution`; `richReplyOpensOverlayAndClosesAfterSend`; `threadReplyKeepsTheOverlayOpen`; `overlayUsesTheFullTranscriptWidth`; `connectorAndQuoteFollowAdjacency`; `editFieldReplacesTheBubbleInPlace`; `editHistoryExpandsInline`; `pollWidthsFollowVoteShare`; `pollHasNoAddChoice`; `undisclosedPollHidesVotersUntilEnded`; `pollDetailsListsVotersAndNoVotes`; `photoStackGroupingRule`; `photoGridOpensAndReturns`; `reduceTransparencyMakesOverlaysOpaque`; `threadNotificationOpensTheOverlay`; `recentRowSkipsUnrecognisedEmoji` (shortcode, `mxc://`, empty and multi-character entries take no slot and are kept by the write path); `choosingASelectedReactionRemovesIt` (production window: palette item, picker click, key and Return, and Character Viewer each give one `sync.redact` of the confirmed annotation); `removingASendingReactionCancelsIt` (offline: the queued annotation is cancelled, nothing reaches the server); `choosingTheSameTapbackNeverSendsASecondAnnotation`; `removeReactionIsAVoiceOverAction`; `selectedReactionIsNotAControlWithoutTheRedactionLevel` (`m.room.redaction` at 50 for a member at 0: the reaction shows selected, choosing it sends nothing, no Remove action); `paletteAbsentBelowTheReactionLevel`; `mediaStickerLocationAndPollRepliesShowTheirQuote`; `replyBreaksAPhotoStack`; `quoteShowsUndecryptedAndRemovedOriginals` (waiting, undecryptable, removed and not loaded, each updating in place); `replyLabelNamesTheOriginal` (label and the Show Original action); `removeOfferedOnlyAtTheRedactLevel` (one room rendered for a 50-level and a 0-level account: the moderator has Remove… on others' messages, a v12 creator's included, never on own; the member has none; also under the `spec-minimum` proxy profile, whose power levels omit `redact` and `events`, so the defaults decide); `undoSendWithheldBelowRedactionEventLevel` (Undo Send…, Delete and the VoiceOver action absent when `m.room.redaction` is above the account's level); `redactionItemsOfferedWhileRightsAreUnknown`; `guestRedactionFollowsTheAdvertisedVersion` (a guest is offered Undo Send… on a server advertising v1.18 and not when the proxy advertises v1.17 at most); `removeSendsTheReasonThroughTheProductionComposition` (a scripted moderator's Remove… with a reason sends `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` with that `reason`); `refusedRemovalShowsTheReasonAndFreesTheConversation` (an `M_FORBIDDEN` from the fault proxy gives the alert, OK cancels the redaction, the next message sends); `reportMessageReachesReportEventThroughTheProductionReporter` (Report… on another's message sends `POST /rooms/{roomId}/report/{eventId}` with the reason through the real `ServerReporter`); `reportAbsentOnOwnMessagesForGuestsAndOutsideJoinedRooms`; `copyLinkCarriesViaServers` (the pasteboard string from the menu item in a scripted multi-server room: percent-encoded IDs, `via` in rank order, no ACL-denied server, no IP literal); `pinAndUnpinWriteThePinnedEvents` (Pin sends the state `PUT` with the event appended and the existing order and unknown entries kept; Unpin removes it; the item reads Unpin for a pinned event); `pinAbsentBelowThePinnedEventsLevel` (no item and no request for a member below the level); `copyLinkAndPinWaitForTheEventId`; ES-B20 within budget; renders of [S8.4], [S8.5], [S9], polls, stacks and editing, an image reply and a sticker reply, the Remove alert |
+| W14.6 | Transcript interactions: the message menu with palette rows (C9), tapback clusters, picker and attribution, reply connectors, quotes and counts (C10), the reply overlay for replies and threads (C27), edit in place and edit history (C26), polls with the editor and Poll Details (C24), photo stacks and the photo grid (C25), popovers (C22) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7; the audit repairs it draws on, which DESIGN 4.4 asks to be planned before it starts: W2.6 (`RoomCapabilities`), W4.2 (pinned events), W10.2 (reply marks on every item kind), W12.1 (redaction rights and reason, `toggleReaction`, the permalink builder), W7.1 (`M_DUPLICATE_ANNOTATION`) | opus | `messageMenuFollowsMessagesOrder`; `paletteRowsHoldClassicsThenRecents`; `recentRowFollowsRecentEmojiAccountData`; `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `pickerDimsAndShowsAttribution`; `richReplyOpensOverlayAndClosesAfterSend`; `threadReplyKeepsTheOverlayOpen`; `overlayUsesTheFullTranscriptWidth`; `connectorAndQuoteFollowAdjacency`; `editFieldReplacesTheBubbleInPlace`; `editHistoryExpandsInline`; `pollWidthsFollowVoteShare`; `pollHasNoAddChoice`; `undisclosedPollHidesVotersUntilEnded`; `pollDetailsListsVotersAndNoVotes`; `photoStackGroupingRule`; `photoGridOpensAndReturns`; `reduceTransparencyMakesOverlaysOpaque`; `threadNotificationOpensTheOverlay`; `recentRowSkipsUnrecognisedEmoji` (shortcode, `mxc://`, empty and multi-emoji entries, a lone skin-tone modifier and text-presentation characters without U+FE0F ("1", "#", "©", "❤") take no slot and are kept by the write path; "❤️" and "1️⃣" show); `paletteWithoutRecentsHoldsAddEmojiAlone` (a new account and a guest: row 1 the classics, row 2 Add Emoji… alone at its leading edge, the picker capsule the classics only); `choosingASelectedReactionRemovesIt` (production window: palette item, picker click, key and Return, and Character Viewer each give one `sync.redact` of the confirmed annotation); `removingASendingReactionCancelsIt` (offline: the queued annotation is cancelled, nothing reaches the server); `choosingTheSameTapbackNeverSendsASecondAnnotation`; `refusedReactionRemovalRestoresTheBadge` (an `M_FORBIDDEN` from the fault proxy on the reaction's redaction: the badge returns, the alert gives the reason, and the next message sends before OK is pressed); `removeReactionIsAVoiceOverAction` (a classic by its label, another emoji by its Unicode short name, "Remove Party Popper Reaction", an image-pack key by its `body`, a text key in quotes); `selectedReactionIsNotAControlWithoutTheRedactionLevel` (`m.room.redaction` at 50 for a member at 0 who may react: the palette item is `.on` and disabled, choosing it sends nothing, no Remove action); `ownReactionsStayRemovableWithoutTheReactionLevel` (`m.reaction` at 50 and `m.room.redaction` at 0 for a member at 0 who gave a heart before the change: the menu holds one palette row with the heart alone, selected, and choosing it gives one `sync.redact`, as the Remove Heart Reaction action does; without an own reaction, no palette rows); `paletteAbsentBelowTheReactionLevel` (`m.reaction` above the member's level: no palette rows, no picker and no Tapback action, and the menu bar's Tapback… (⌘T) is disabled while that conversation is selected and enabled once a conversation where the member may react is selected; under the `spec-minimum` proxy profile, whose power levels omit `events` and `events_default`, a member at 0 is offered the palette); `mediaStickerLocationAndPollRepliesShowTheirQuote`; `quoteThumbnailComesOnlyFromTheCache` (an image quote shows the cached thumbnail; with the cache emptied it shows "Photo" and the media log holds no request from the quote path; a thumbnail filled in later leaves the row heights unchanged); `replyBreaksAPhotoStack`; `quoteShowsUndecryptedAndRemovedOriginals` (waiting, undecryptable, from an unverified device of its sender with no text or thumbnail until Show Message or until the device is cross-signed, removed and not loaded, each updating in place; a reply whose body carries a fallback quote of such an original shows none of it); `replyLabelNamesTheOriginal` (label and the Show Original action; the spoken form of each quote state, "replying to a message from an unverified device of Alice" included, never the hidden text); `replyAndEditAbsentBelowTheSendLevel` (an announcement room with `events_default` 50: a member at 0 has no Reply…, Reply in Thread…, Edit or End Poll… on any message, no swipe reply, ⌘R, ⇧⌘R and ⌘E disabled, no matching VoiceOver actions, and the composer reads "Only admins can send messages"; at 50 all are offered); `sendingItemsAbsentOutsideJoinedRooms` (a room the account left, the same room for a former moderator still listed at 50, and a room a guest was removed from when guest access changed: no palette, Reply…, Reply in Thread…, Edit, Undo Send…, Delete, Remove…, Pin, Unpin, End Poll… or Report… and none of their VoiceOver actions, while Copy, Copy Link, Forward…, Share… and Tapback Details… stay); `actionItemsDisabledWhileLevelsAreUnknown` (power levels held back by the fault proxy: the palette, Undo Send…, Delete, Remove…, Pin and End Poll… are drawn disabled with no VoiceOver action and send nothing, Reply… and Edit open the composer; once the levels arrive the next menu offers each item or leaves it out); `removeOfferedOnlyAtTheRedactLevel` (one room rendered for a 50-level and a 0-level account: the moderator has Remove… on others' messages, a v12 creator's included, never on own; the member has none; with `events["m.room.redaction"]` at 100 and `redact` at 50 the 50-level account has no Remove… and no Remove action on others' messages; with the event level at 0 and `redact` at 100 it has Undo Send… and no Remove…; also under the `spec-minimum` proxy profile, whose power levels omit `redact` and `events`, so the defaults decide); `undoSendWithheldBelowRedactionEventLevel` (Undo Send…, Delete and the VoiceOver action absent when `m.room.redaction` is above the account's level); `guestRedactionFollowsTheAdvertisedVersion` (a guest at moderator level with a confirmed reaction: on a server advertising v1.18 it is offered Undo Send…, taking the reaction back by its palette item and the Remove Heart Reaction action, and Remove…; when the proxy advertises v1.17 at most it has none of them: the reaction is `.on` and disabled, choosing it sends nothing, and there is no Remove… or Remove action); `removeSendsTheReasonThroughTheProductionComposition` (a scripted moderator's Remove… with a reason sends `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` with that `reason`); `pendingRemovalShowsItsStateAndOffersNoSecondRedaction` (offline, Undo Send… gives `bubblePending` and "Unsending…" after 2 s, never red, and the message's menu and VoiceOver actions offer no Undo Send…, Delete or Remove…; a moderator's Remove… the same with "Removing…"; back online one redaction reaches the server); `refusedRemovalShowsTheReasonAndFreesTheConversation` (an `M_FORBIDDEN` from the fault proxy: the next message sends before OK is pressed, the alert gives the reason, the message keeps its bubble and its items); `reportMessageReachesReportEventThroughTheProductionReporter` (Report… on another's message sends `POST /rooms/{roomId}/report/{eventId}` with the reason through the real `ServerReporter`); `reportAbsentOnOwnMessagesForGuestsAndOutsideJoinedRooms`; `forwardListsOnlyDestinationsThatMaySend` (the chooser leaves out a conversation the account left and one whose level for the message's event type is above the account's); `copyLinkCarriesViaServers` (the pasteboard string from the menu item in a scripted multi-server room: percent-encoded IDs, `via` in rank order, no ACL-denied server, no IP literal); `pinAndUnpinWriteThePinnedEvents` (Pin sends the state `PUT` with the event appended and the existing order and unknown entries kept; Unpin removes it; the item reads Unpin for a pinned event; a guest at the level pins too); `pinAbsentBelowThePinnedEventsLevel` (no item and no request for a member below the level; also under the `spec-minimum` proxy profile, whose power levels omit `events` and `state_default`, so the default of 50 leaves a member at 0 without Pin and offers it at 50); `copyLinkAndPinWaitForTheEventId` (disabled while `queued`, `sending`, `waiting` and `uploading`, absent for `failed` and `blocked`, offered once the event ID arrives); ES-B20 within budget; renders of [S8.4], [S8.5], [S9], polls, stacks and editing, an image reply and a sticker reply, the palette with and without recents, an image quote with its thumbnail, a reply to a stacked photo, a quote from an unverified device, a pending unsend, the Remove alert |
 | W14.7 | Composer: the glass capsule, Add menu, sticker picker, placeholders, draft previews inside the field, notice line, autocomplete look, replacement bars, the overlay composer mode | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3 | opus | `composerIsOneGlassGroupOfThree`; `composerGeometryMatchesReference` (M52); `composerGrowsToEightLinesThenScrolls`; `draftPreviewsGrowTheFieldTo300`; `addMenuHasExactlyFabricItems`; `stickerPickerHasOneTabPerPack`; `placeholderFollowsRoomEncryption`; `composerHasNoRecordButton`; `replacementBarPerSituation` (C14 table); kept unchanged: `imeCompositionIsNeverSentOrTransformed` (C103), `returnDuringMarkedTextCommitsAndDoesNotSend`, `composerKeepsTextWhenInboxReportsDiskFull` (C54); ES-B5 and ES-B6 within budget; renders of [S11] |
 | W14.8 | Details panel: the inspector column, group, person and space content, member grid and full list, threads and pinned lists, Photos and Documents tabs, Change Name and Photo | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3 | opus | `detailsContentPerKind`; `detailsGeometryMatchesReference` (M53 to M59); `memberGridComesBeforeTheSwitches`; `memberGridShowsEightThenShowAll`; `detailsTabsAreInfoPhotosDocuments`; `photosTabIsThreeColumnsWithBottomBar`; `hideAlertsMapsToPushRules`; `groupsShowNoCallCircles`; `fiveThousandMembersScrollWithinFrameBudget`; kept unchanged: `partialMemberListIsLabelledPartial`; panel key-view loop and accessibility audit; renders of [S13] per kind and tab |
 | W14.9 | Settings window: toolbar panes, every pane in Messages' classic form (D13, owner decision 4), Accounts in Mail's layout, devices list, text size, read receipts, invitations | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` | W14.3 | sonnet | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheClassicFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; lint ES4; renders of [S24] every pane; ES-S7's SwiftUI audit recorded when run |
@@ -3676,7 +3835,7 @@ Answered at checkpoint 1 on 2026-10-09 (`docs/design/approvals.md`): item 1
 item 2, item 4 (the owner delegated the schedule, owner decision 7) and item 6
 (the light gradient stands as owner decision 5 states it; the owner saw
 main-light with the full span and asked for no change; checkpoint 2 shows it
-again). Items 3 and 5 stay open.
+again). Items 3 and 5 stay open. Item 7 was added with CR-W14-20.
 
 1. Approve or change each [CP1] decision of section 1.7: D3 green bubbles in
    rooms without encryption, D4 placeholders, D8 spaces in the Filter menu, D13
@@ -3701,3 +3860,13 @@ again). Items 3 and 5 stay open.
    light gradient lower (for example the dark span 0.6, which ends at #24A2FD
    and never reaches system blue), or use flat system blue in light? See
    main-light.png.
+7. A reaction you gave but may no longer take back ([C9], CR-W14-20): in a
+   room whose `m.room.redaction` level is above your power while you may
+   still react, or for a guest on a server below v1.18, Fabric keeps your
+   reaction drawn selected in the palette and the picker, dimmed and with no
+   action, because it is a fact Fabric received (decision 15: received
+   content is always shown); the badge on the bubble shows it too. This is
+   the one permanently dimmed item in the message menu, recorded as a display
+   exception to decision 15. Keep it, or leave such a reaction out of the
+   palette and picker so that only the badge shows it? The design keeps it
+   until you answer.

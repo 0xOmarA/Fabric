@@ -690,11 +690,16 @@ Fabric does not use them (section 8.4).
 - Taking a reaction back (CR-W14-20, DESIGN C9): as in Messages, choosing
   your current reaction again removes it: Fabric redacts a confirmed
   annotation and cancels one still sending, and never sends a key the user
-  already gave (`event_annotations.md`). Offered where the account may redact
-  its own events (the `m.room.redaction` event level; a guest from v1.18);
-  otherwise the reaction shows selected but is not a control. The palette
-  appears only where the account may send `m.reaction`. Recents skip
-  `m.recent_emoji` values that are not one emoji (`recent_emoji.md`).
+  already gave (`event_annotations.md`); a refused removal brings the badge
+  back with an alert. Offered to a joined account that may redact its own
+  events (the `m.room.redaction` event level; a guest from v1.18); otherwise
+  the reaction shows selected and dimmed, a display exception DESIGN's
+  Appendix B puts to the owner. Adding appears only where a joined account
+  may send `m.reaction`; where it may not but may take back, the palette
+  holds the user's own reactions alone. While the power levels are unknown
+  the palette is disabled. Recents skip `m.recent_emoji` values that are not
+  one fully-qualified emoji (`recent_emoji.md`); with none, the second row
+  holds Add Emoji… alone.
 
 ### 8.5 Actions on a message
 
@@ -704,14 +709,22 @@ Fabric does not use them (section 8.4).
   (own: "Delete for Everyone…", the Matrix redaction), separator, Copy Link,
   Forward…, Pin, separator, Report…, View Source (developer setting).
 - Two-finger swipe right on a bubble starts a reply (guide).
-- Gating (CR-W14-20, DESIGN 3.8.5, owner decision 15): Undo Send at the
+- Gating (CR-W14-20, DESIGN 3.8.5, owner decision 15): every item that
+  sends is offered only while the account is joined; Reply…, Reply in
+  Thread… and Edit at the `m.room.message` level; Undo Send… at the
   `m.room.redaction` event level; Remove… (moderators, other people's
-  messages, an alert with an optional reason sent as `reason`) also at the
-  `redact` level; Pin or Unpin at the `m.room.pinned_events` state level;
+  messages, an alert with an optional reason sent as `reason`) at both that
+  level and the `redact` level; Pin or Unpin at the `m.room.pinned_events`
+  state level; End Poll… for the poll's creator at the `m.poll.end` level;
   Report… in joined rooms, full accounts only, sent as `reportEvent`; Copy
   Link as a `matrix.to` permalink with up to three `via` servers chosen by
-  the appendix's routing rule. Each is absent where the room's power levels or
-  the account's access rule it out, and VoiceOver's actions match the menu.
+  the appendix's routing rule; Forward… by destination. Each is absent where
+  the room's power levels, the membership or the account's access rule it
+  out, disabled only while the power levels are unknown or the message has
+  no event ID yet, and VoiceOver's actions match the menu. An unsend or
+  removal on its way shows "Unsending…" or "Removing…". DESIGN 3.8.5's
+  names supersede this guide's: "Undo Send…" for own messages (not "Delete
+  for Everyone…") and "Remove…" for other people's.
 - The hover bar from ES stays, but reduced to a small glass capsule with React
   and Reply only, revealed on hover at the bubble's trailing side (the leading
   side for own messages). Everything else is in the context menu, the keyboard
@@ -771,9 +784,13 @@ Main transcript                                   Thread overlay (⇧⌘R / clic
   to the original and highlights it.
 - **Replies of every kind** (CR-W14-20, DESIGN C10): since v1.3 any event can
   be a reply or be quoted, so photos, video, audio, files, stickers,
-  locations and polls carry the connector and quote too; the quote follows
-  the original's decryption and removal states; VoiceOver reads "replying to
-  Alice" and offers Show Original. A reply never joins a photo stack.
+  locations and polls carry the connector and quote too, a photo, video or
+  sticker quote with its cached thumbnail as the reduced copy; the quote
+  follows the original's decryption, removal and unverified-device states and
+  never shows text the original's bubble hides; VoiceOver reads "replying to
+  Alice" with the same state words and offers Show Original. A reply never
+  joins a photo stack; a reply to a stacked photo starts at the stack's
+  tail.
 - **Thread → the Messages reply overlay.** A thread root carries "N Replies"
   under its bubble, with the first names of up to two participants and an
   unread dot when the thread has unread messages. Clicking it, or ⇧⌘R on the
@@ -1842,7 +1859,9 @@ what they do, and "Don't ask again" as a suppression checkbox.
 - Remove (CR-W14-20): "Remove this message for everyone?" / "Everyone in
   this conversation will see that you removed it." / a "Reason (Optional)"
   field / Cancel, Remove (destructive). A refused removal or unsend: "This
-  message couldn't be removed." with the reason and OK.
+  message couldn't be removed." with the reason and OK; a refused reaction
+  removal: "This reaction couldn't be removed." The refused redaction is
+  already cancelled when the alert shows, so OK only dismisses it.
 - Export Logs: a save panel with an accessory sentence, not a separate sheet
   first.
 - Destructive consents (reset identity, remove account data): an alert that
