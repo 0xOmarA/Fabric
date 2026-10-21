@@ -1463,7 +1463,22 @@ When sending is not possible, the field is replaced, keeping the container:
   between boxes [M 50b];
   rows are switches (`NSSwitch`), disclosure rows (`chevron.right` trailing),
   value rows (a pop-up trailing) or action rows (accent text; destructive rows
-  in `failure`).
+  in `failure`). Two forms join them (CR-W14-21):
+  - Static value row: 47 pt, the title in `boxRow` type (after a leading
+    symbol where the row's rule names one) and, where the row has one, the
+    value trailing in `boxRow` type and `secondaryLabelColor`,
+    tail-truncated; no control, no chevron and no hover or pressed state. It is not in
+    the key-view loop; VoiceOver reads title and value as one static text
+    element ("Local time, 4:12 PM, 9 hours ahead").
+  - Subtitle row: any of the kinds above with one or two lines of
+    `detailsSubtitle` type (11 regular, `secondaryLabelColor`) under the
+    title, 2 pt from the title's line box, the pair centred vertically with
+    10 pt above and below it: 52 pt with one subtitle line, 66 pt with two,
+    never less than `boxRowHeight`. The trailing control or chevron centres
+    on the whole row. Hairlines keep their 16 pt insets. A subtitle that
+    does not fit is tail-truncated with the full text as tooltip, unless the
+    row's own rule says otherwise. VoiceOver appends the subtitle to the
+    row's label.
 - Member grid [M 50b]: three 70 pt avatars per line, `memberGap` apart and
   centred, up to eight members, the name under each in `memberName` (regular); the last cell is Add, a `plus`
   on a 70 pt `boxFill` circle. It comes before the switch boxes; in Messages
@@ -2314,10 +2329,31 @@ References: 33, 34a, 34b, 50b.
 
 | Kind | Info tab |
 |------|----------|
-| Group | member grid (up to eight members, recent speakers and admins first, then Add, which shows only when the user's power reaches the room's `invite` level; a 12-member room shows eight and Show All) [M 50b]; box: Show All 24 People (disclosure, only when the grid cannot show everyone: past eight members, or when the room holds invited people or pending third-party invitations, which the count includes); box: Hide Alerts (switch), Notify for Every Message (switch, only where the room's default is mentions-only, `push.md`), Send Read Receipts (switch, the per-room override), the three switches absent for a guest (ES 1.4.7); box: Encryption (`lock.fill` "Encrypted" with a disclosure to the encryption pane and, where history is shared, the second line "New members can read earlier messages"; or `lock.open` "Not Encrypted" as a plain value row with no disclosure), Threads (count, unread dot, disclosure), Pinned Messages (count of displayable pins, disclosure; when it shows is below); box: Show Joins and Leaves (switch); box: Change Name and Photo… (only when the user may send `m.room.name` or `m.room.avatar`), Room Settings… (only when the user's power lets them change something there, below); box: Report Conversation… (from v1.13, absent for a guest, below); box: Leave this Conversation (red) |
-| Person | header with the user ID, presence, status message and seal; box: Local Time (value, only when the person shares a time zone, below); box: Hide Alerts, Notify for Every Message (only where the room's default is mentions-only), Send Read Receipts, the three switches absent for a guest; box: Verify Alice… (or "Verified" with the seal), Shared Conversations (`mutual_rooms.md`, count, disclosure; absent for a guest); box: Encryption (as in Group), Pinned Messages (as in Group); box: Block Alice… or Unblock Alice (`ignore_users.md`; absent for the account's own user and for a guest), Report… (from v1.14, absent for a guest, below); box: Server Administration (disclosure, only for an administrator of the person's own server, below); box: Leave this Conversation (red) |
+| Group | member grid (up to eight members, recent speakers and admins first, then Add, which shows only when the user's power reaches the room's `invite` level; a 12-member room shows eight and Show All) [M 50b]; box: Show All 24 People (disclosure, only when the grid cannot show everyone: past eight members, or when the room holds invited people or pending third-party invitations, which the count includes); box: Hide Alerts (switch), Notify for Every Message (switch, only where the room's default is mentions-only, `push.md`), Send Read Receipts (switch, the per-room override), the three switches absent for a guest (ES 1.4.7); box: Encryption (`lock.fill` "Encrypted" with a disclosure to the encryption pane and, where history is shared, the subtitle "New members can read earlier messages"; or `lock.open` "Not Encrypted" as a static value row with no disclosure and no value), Threads (count, unread dot, disclosure), Pinned Messages (count of displayable pins, disclosure; when it shows is below); box: Show Joins and Leaves (switch); box: Change Name and Photo… (only when the user may send `m.room.name` or `m.room.avatar`), Room Settings… (only when the user's power lets them change something there, below); box: Report Conversation… (from v1.13, absent for a guest, below); box: Leave this Conversation (red) |
+| Person (a one-to-one conversation's own Details) | header with the user ID, presence, status message and seal; box: Local Time (static value, only when the person shares a time zone, below); box: Hide Alerts, Notify for Every Message (only where the room's default is mentions-only, which the default one-to-one rules never make it, below), Send Read Receipts, the three switches absent for a guest; box: Verify Alice… (or "Verified" with the seal), Shared Conversations (`mutual_rooms.md`, count, disclosure; absent for a guest); box: Encryption (as in Group), Pinned Messages (as in Group); box: Block Alice… or Unblock Alice (`ignore_users.md`; absent for the account's own user and for a guest), Report… (from v1.14, absent for a guest, below); box: Server Administration (disclosure, only when the account's server advertises v1.18 or later and its `m.account_moderation` allows lock or suspend, for a person of that server other than the user, below); box: Leave this Conversation (red) |
 | Space | header with address and member count; box: Browse Conversations (disclosure to [S16]; absent for a guest, who cannot browse spaces, ES 1.4.7), Invite People… (only when the user's power reaches the space's `invite` level); box: Space Settings… (only when the user's power lets them change something there, as Room Settings…); box: Leave Space… (red) |
 
+- Conversation rows and person rows. In the Person kind, Hide Alerts, Notify
+  for Every Message, Send Read Receipts, Encryption, Pinned Messages and
+  Leave this Conversation act on the one-to-one conversation whose Details
+  are open, together with the action circles and the Photos and Documents
+  tabs. They appear only there. Local Time, Verify, Shared Conversations,
+  Block or Unblock, Report… and Server Administration act on the person,
+  whatever conversation they were reached from.
+- Person page. Clicking a member in the grid or the full member list, or
+  Return on a focused member, pushes that person's page inside the panel
+  with a back button, as the other pages are pushed. It holds the header with the
+  user ID, presence, status message and seal; box: Local Time; box: Verify
+  Alice… (or "Verified"), Shared Conversations; box: Block Alice… or
+  Unblock Alice, Report…; box: Server Administration; each row with the
+  gate the Person kind gives it. It has no action circles, no tabs and none
+  of the conversation rows, since no conversation with that person is open
+  (Message in the member menu opens one). The user's own page holds the
+  header and Local Time only: Shared Conversations is absent for oneself
+  (`mutual_rooms.yaml` refuses the user's own ID with `M_INVALID_PARAM`),
+  as are Block, Report… and Server Administration, and the user's own
+  verification is [S14]'s. Presence is asked once when the page opens, as
+  for the Person kind.
 - Show All opens the full member list inside the panel with a back button:
   the groups Joined and Invited under `searchSection` headers, rows of
   `memberRow` (28 pt avatar, name, verification seal, short presence and
@@ -2358,10 +2394,10 @@ References: 33, 34a, 34b, 50b.
     on an equal or higher member or on a room creator); Ban… on
     `ban(target)` (the same with the `ban` level). A guest moves people
     through the state write as power levels allow (ES 1.4.7), so the same
-    rules apply to a guest. Until the room's `m.room.power_levels` is known
-    (it is room state, so this happens only while the member list is
-    partial) the moderation items and Role are left out, and they appear
-    when it arrives. A refusal shows `RoomAdminCopy`'s sentence.
+    rules apply to a guest. Until the room's state has arrived with its
+    `m.room.power_levels` (a room just joined or opened from an invitation)
+    the moderation items and Role are left out, and they appear when it
+    arrives. A refusal shows `RoomAdminCopy`'s sentence.
   - Role offers the roles [S18]'s Roles list offers, Admin (100), Moderator
     (50) and Member (the room's `users_default`), with a checkmark on the
     member's current one; a member at another level shows a checked "Custom
@@ -2373,8 +2409,8 @@ References: 33, 34a, 34b, 50b.
     member, so no one is offered a role above their own (rooms v12). Choosing
     one writes through `SharedDocumentEdit.powerLevels`, the backend [S18]
     uses, and the trailing role text moves on the echo; lowering the user's
-    own role first asks [S18]'s "Lower Your Own Role?" ("You can't raise it
-    again yourself.", Cancel, Lower Role).
+    own role first asks with [S18]'s alert for that case, its wording and
+    buttons unchanged, so the two surfaces never differ.
   - Remove From Conversation… asks with an alert [S30]: "Remove Alice from
     “Design Review”?", "Alice can join again if the conversation allows it.",
     an optional Reason field (sent as the `reason`), Cancel and Remove.
@@ -2405,7 +2441,12 @@ References: 33, 34a, 34b, 50b.
   - Notify for Every Message on writes the room rule with `notify` and the
     default sound; off removes it. It is present only when the room's default
     level, worked out from the one-to-one, encrypted and message underrides,
-    is mentions-only.
+    is mentions-only. In a one-to-one conversation the default
+    `.m.rule.room_one_to_one` and `.m.rule.encrypted_room_one_to_one`
+    underrides notify for every message, so the Person kind shows the switch
+    only after the account has changed those rules elsewhere; the Person
+    renders do not include it, and `notifyForEveryMessageAppearsOnlyInMentionsOnlyRooms`
+    covers that case with scripted rules.
   - The two switches are one setting, so turning one on turns the other off.
     Each shows the state read from the room's rules (the W7.2 read,
     `NotificationSettingsEditor.roomSetting`), moves on the echo, and follows
@@ -2421,13 +2462,24 @@ References: 33, 34a, 34b, 50b.
   the `kick` and the `ban` level, which Banned People needs. With the
   default power levels that means admins and moderators, as [S18] and MAP
   §18 say. Inside, what the user cannot change is read-only ([S18]'s
-  no-permission state). For anyone else the row is absent, since the sheet
-  would hold nothing they can do.
+  no-permission state). For anyone else the row is absent: every control of
+  the sheet changes the room's state, which they may not change, and the
+  personal choices about a room (its notifications here, using its sticker
+  packs elsewhere) are not in the sheet.
+  - When [S18] recommends an upgrade, Room Settings… carries the mark W14.10
+    defines for it (CR-W14-19): `exclamationmark.circle` before the trailing
+    edge, with the help text "Upgrade recommended", which VoiceOver reads
+    after the row's name. Its gate is [S18]'s: the server lists
+    `m.room_versions`, that capability does not label the room's version
+    stable, and the user's power allows `m.room.tombstone`; otherwise there
+    is no mark. W14.10 places it on Room Settings… only. Check:
+    `roomSettingsRowMarksRecommendedUpgrade`.
 - Reports (`report_content.yaml`): Report Conversation… sends `POST
   /rooms/{roomId}/report` and shows only when the server advertises v1.13
   or later, the version that added it; Report… on a person sends `POST
-  /users/{userId}/report` and shows only from v1.14. Both are absent for a
-  guest, who cannot report (ES 1.4.7). Their sheets are [S30]'s.
+  /users/{userId}/report` and shows only from v1.14, never on the user's
+  own page. Both are absent for a guest, who cannot report (ES 1.4.7).
+  Their sheets are [S30]'s.
 - Pinned Messages opens a list inside the panel with a back button, as Show
   All does, titled "Pinned Messages":
   - Rows are mini bubbles as in [S6]'s message results (the sender's 28 pt
@@ -2462,12 +2514,20 @@ References: 33, 34a, 34b, 50b.
 - Shared Conversations (Person kind, `mutual_rooms.md`):
   - On a server that advertises v1.19, opening the person's Details asks for
     the first page once, so the count is current when the row appears.
-  - The trailing count always matches the page. Once the merged list is
-    complete (no `next_batch`), it is the number of distinct conversations
-    in it, exactly the rows the page shows. While the server still reports a
-    `next_batch`, it is the server's `count` plus the conversations only the
-    store knows, or the rows already merged if that is more. Before any page
-    arrives, and on an older server, it is the number the store knows.
+  - The trailing count is the number of conversations the list will hold,
+    as far as Fabric knows, and it never goes up past the final number or
+    back down while pages merge. Before any page arrives, and on an older
+    server, it is the number of conversations the store knows. While the
+    server still reports a `next_batch`, it is the larger of the server's
+    `count` and the number of distinct rows already merged (the store's and
+    the server's together). The server's `count` is already the total
+    across all pages ("the total count even if the response is batched",
+    `mutual_rooms.yaml`), and a conversation the store knows is usually on a
+    later page, so the store-only rows are not added to it. Once the list is
+    complete (no `next_batch`), or the server has stopped answering, it is
+    the number of distinct rows the page shows. It falls only when a
+    conversation is left, or when the server's pages end short of its own
+    `count`.
   - The disclosure opens a list inside the panel with a back button: compact
     conversation rows ([C4] compact: 32 pt avatar and name), conversations
     both sources know first, then those only the store knows, then those only
@@ -2480,6 +2540,13 @@ References: 33, 34a, 34b, 50b.
     arrive, with one skeleton row at the end while a page loads. "Show More"
     ends the list while the server reports a `next_batch`, and asks for the
     next page with it as `from`.
+  - Rows already shown keep their place while pages merge: a page that
+    confirms a conversation the store listed changes nothing on screen, and
+    conversations only the server lists are added after the rows shown, in
+    the model's order, with the `standard` row insert (a fade under Reduce
+    Motion). `MutualRoomsModel`'s grouped order applies in full the next
+    time the page opens. Keyboard focus and selection stay on their
+    row.
   - Gating: Fabric asks the server only when it advertises v1.19, the
     module's version. On an older server the list is the store's alone, with
     no Show More. The caption "Showing conversations on this Mac." in
@@ -2523,8 +2590,9 @@ References: 33, 34a, 34b, 50b.
   - VoiceOver reads the long form and the status in the header's and the
     row's labels: "Alice Chen, verified, @alice:example.org, Online, In a
     meeting".
-- Local Time (Person kind, decision 7 of 2026-10-22): a box of its own under
-  the header, holding one value row "Local Time" with the person's current
+- Local Time (Person kind and person page, decision 7 of 2026-10-22): a box
+  of its own under the header, holding one static value row of [C17],
+  "Local Time", with the person's current
   time trailing, "4:12 PM", followed by ", 9 hours ahead" (or "behind") when
   their offset differs from the Mac's. It sits apart from the actions below,
   as Contacts sets a card's information apart from its actions. It comes
@@ -2563,16 +2631,16 @@ References: 33, 34a, 34b, 50b.
     people needs a full account, ES 1.4.7); account data exists in every spec
     version, so nothing else gates it.
 - Encryption (both kinds):
-  - In an unencrypted conversation the row is a plain value row, `lock.open`
-    "Not Encrypted", with no disclosure and no pane: there is nothing more
+  - In an unencrypted conversation the row is a static value row of [C17],
+    `lock.open` "Not Encrypted", with no disclosure and no pane: there is nothing more
     to say, and turning encryption on is Room Settings' job [S18]. When the
     room turns encryption on while the panel is open, the row becomes
     "Encrypted" with its disclosure.
   - In an encrypted conversation whose history is shared with new members
     (`HistorySharingDisplay.sharedWithNewMembers`, W8.3's read: history
     visibility `shared` or `world_readable`, so its sessions carry
-    `shared_history`), the Encryption row has the second line "New members
-    can read earlier messages" in `secondaryLabelColor`, the subtitle form
+    `shared_history`), the Encryption row becomes a subtitle row of [C17]
+    with the subtitle "New members can read earlier messages", the form
     Apple's Settings uses for a row's explanation. It is absent for
     `notShared` and unknown, and it follows a synced history-visibility
     change while the panel is open. VoiceOver: "Encrypted, new members can
@@ -2607,24 +2675,26 @@ References: 33, 34a, 34b, 50b.
     true (both default to false, so an absent capability or the
     spec-minimum profile shows nothing); the person is a user of the
     account's own server (the endpoints take only server-local users); and
-    the person is not the account's own user. A server advertising an older
-    version shows nothing even if it reports the capability, as tuwunel
-    does for any administrator. A guest's server never grants it. Then the
-    Person kind has the box "Server Administration" (disclosure) after Block
-    and Report, and the member context menu has "Server Administration"
-    after a separator; both open a page inside the panel with a back button,
+    the person is not the account's own user. The capability alone is not
+    enough: a server that reports it while advertising a version before
+    v1.18 shows nothing. (tuwunel, which advertises v1.18 and v1.19, reports
+    the capability to any of its administrators, which is what
+    `lockingFromThePersonPanelLocksTheUser` relies on.) A guest's server
+    never grants it. Then the Person kind and the person page have the box
+    "Server Administration" (disclosure) after Block and Report, and the
+    member context menu has "Server Administration" after a separator; both open a page inside the panel with a back button,
     so neither carries an ellipsis. No Messages counterpart exists; the page
     sits with the other person actions as Messages places Block, in the
     grouped-box form of [C17].
-  - First box: Suspend Account (switch, only when `suspend` is true), with the
-    subtitle "A suspended account can read but not send.", and Lock Account
-    (switch, only when `lock` is true), with "A locked account can't be used
-    until it's unlocked." Each shows the state read when the page opens (`GET
+  - First box: Suspend Account (a switch subtitle row of [C17], only when
+    `suspend` is true), with the subtitle "A suspended account can read but
+    not send.", and Lock Account (the same, only when `lock` is true), with
+    "A locked account can't be used until it's unlocked." Each shows the state read when the page opens (`GET
     /_matrix/client/v1/admin/suspend/{userId}` and `…/lock/{userId}`); until
     the answers arrive the rows are disabled skeletons.
-  - Turning a switch on asks first [S30]: "Suspend Bob's Account?", "Bob will
+  - Turning a switch on asks first [S30]: "Suspend Bob's account?", "Bob will
     be able to read but not send messages until you lift the suspension.", Cancel
-    and Suspend; "Lock Bob's Account?", "Bob won't be able to use Matrix until
+    and Suspend; "Lock Bob's account?", "Bob won't be able to use Matrix until
     you unlock the account.", Cancel and Lock. Confirming sends `PUT
     …/suspend/{userId}` with `{"suspended": true}` or `PUT …/lock/{userId}`
     with `{"locked": true}` through `edge.adminModeration` (the W5.3 repair);
@@ -2633,10 +2703,16 @@ References: 33, 34a, 34b, 50b.
   - Sessions: a `searchSection` header "Sessions", then one box per device
     from `GET /_matrix/client/v3/admin/whois/{userId}`, captioned with the
     device ID ("Not linked to a device" for the empty key some servers use).
-    Each connection is a two-line row: the IP address with "Last seen 2 hours
-    ago" ([C7]) trailing, and the user agent in secondary, truncated in the
-    middle with the full text as tooltip. Read-only. Absent when the server
-    refuses the lookup.
+    Each connection is a subtitle row of [C17] with nothing trailing, so
+    every line has the full width of the box: the IP address as the title,
+    truncated in the middle with the full text as tooltip when it does not
+    fit (a full IPv6 address can run to 39 characters); "Last seen 2 hours
+    ago" ([C7]) on the first subtitle line; the user agent on the second,
+    truncated in the middle with the full text as tooltip. A connection
+    without a user agent has one subtitle line. Read-only, and not in the
+    key-view loop; VoiceOver reads each row as one element, "2001:db8::1,
+    last seen 2 hours ago, Fabric/1.0". Absent when the server refuses the
+    lookup.
   - Footer in secondary: "Only administrators of example.org can see this."
   - States: not an administrator (`M_FORBIDDEN`): the rows give way to the
     secondary line "You're not an administrator of example.org."; another
@@ -2648,11 +2724,12 @@ members; offline (actions that need the server show disabled with the footer
 line explaining); error (a box row "Couldn't load members." with Try Again);
 a person whose server does not answer (a secondary line "Their server isn't
 responding" under the user ID; Verify disabled with the reason); the pages
-inside the panel (member list, Pinned Messages, Shared Conversations,
-Encryption, Server Administration) keep their own loading, failure and empty
+inside the panel (member list, person page, Pinned Messages, Shared
+Conversations, Encryption, Server Administration) keep their own loading, failure and empty
 states above. Keyboard: Tab through the panel; Escape closes it; ⌥⌘I toggles;
-in a page, ⌘[ or the back button returns to the Info tab, and arrows and
-Return move through and open list rows. VoiceOver: the panel is a group named
+in a page, ⌘[ or the back button returns to what pushed it (the Info tab, or
+the member list for a person page opened from it), and arrows and Return
+move through and open list rows. VoiceOver: the panel is a group named
 "Details"; the grid is a list; each page is a group named by its title, and
 its lists are lists. Motion: the system inspector animation; tab switch
 crossfades; pages push and pop with the navigation slide (a fade under Reduce
@@ -2683,8 +2760,9 @@ not; renders of the member list with the Invited group and the member menu
 with Role, Pinned Messages (resolving, complete), Shared Conversations
 (complete, Show More, local-only caption, server failure), the Encryption
 row unencrypted, the encryption pane (encrypted with shared history),
-Server Administration (both switches, one switch, not an administrator) and
-the person header with presence, status message and Local Time.
+Server Administration (both switches, one switch, not an administrator),
+the person header with presence, status message and Local Time, and Bob's
+person page pushed from "Design Review"'s member list.
 
 ### 3.14 Encryption, verification and devices
 
@@ -3209,10 +3287,10 @@ References: 43.
   `hasDestructiveAction`: Block Alice? (Block); Remove Alice from “Design
   Review”?, Cancel Alice's invitation to “Design Review”? and Ban Alice from
   “Design Review”? (an optional Reason field as the accessory view; Remove,
-  Keep Invitation and Cancel Invitation, Ban); Suspend Bob's Account?
-  (Suspend); Lock Bob's Account? (Lock). Unblock, a role change and turning
+  Keep Invitation and Cancel Invitation, Ban); Suspend Bob's account?
+  (Suspend); Lock Bob's account? (Lock). Unblock, a role change and turning
   a Server Administration switch off apply at once; lowering one's own role
-  asks [S18]'s Lower Your Own Role?.
+  asks with [S18]'s alert for it.
 
 Checks: `alertButtonsFollowTheHIGOrder` over every alert the code builds;
 renders.
@@ -3316,7 +3394,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.5 | Transcript core: bubbles and runs, content kinds of C6 (text, code, media, stickers, files, audio, location, link cards), date lines, the conversation header and room intro, status lines and receipts, typing, sending states, decryption and authenticity states, identity cards, system events and removal lines, the read marker, floating buttons | `Sources/FabricUI/Timeline/` (except `Timeline/Interactions/`), `Sources/FabricUI/Accessibility/`, `Sources/FabricPresentation/Timeline/`, `Sources/FabricPresentation/Layout/` | W14.3 | opus | `bubbleRowsMatchTheReferenceGeometry`; `runsBreakWhereTheSpecSays`; `lullInsertsATimeLine`; `everyEventHasATimeLine`; `sentBubbleFillFollowsScrollPosition`; `plainBubblesInRoomsWithoutEncryption`; `sentFileAndLinkCardsAreNeutral`; `conversationHeaderShowsAddressAndLock`; `removalIsAnEventLine`; `receiptChangesDoNotRelayoutRows` (PERF-15); `everyOutgoingPhaseRendersItsRow` ([S12] table); `identityChangeCardSitsAtThePointOfChange`; `reduceMotionLeavesOnlyOpacityAnimations`; kept unchanged: `accessibilityAuditFindsLabelsAndActionsOnEveryRow`, `messageFloodStaysWithinAnnouncementLimit`, `focusedRowSurvivesReorderAndWindowShift` (C102, R1-P16), `catchUpOf500MessagesShowsLatestWithGapThenFillsInOrder` (C53), `fuzzCorpusOf10000EventsRendersEveryRow` (C97), `idleUserIsNotFocusedThroughRealPublisher` (C5); ES-B2, ES-B3, ES-B4, ES-B6, ES-B8, ES-B11, ES-B13, ES-B14 within budget; renders of [S7] header, [S8], [S10], [S12], [S14] transcript parts, [S15] intro |
 | W14.6 | Transcript interactions: the message menu with palette rows (C9), tapback clusters, picker and attribution, reply connectors, quotes and counts (C10), the reply overlay for replies and threads (C27), edit in place and edit history (C26), polls with the editor and Poll Details (C24), photo stacks and the photo grid (C25), popovers (C22) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7 | opus | `messageMenuFollowsMessagesOrder`; `paletteRowsHoldClassicsThenRecents`; `recentRowFollowsRecentEmojiAccountData`; `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `pickerDimsAndShowsAttribution`; `richReplyOpensOverlayAndClosesAfterSend`; `threadReplyKeepsTheOverlayOpen`; `overlayUsesTheFullTranscriptWidth`; `connectorAndQuoteFollowAdjacency`; `editFieldReplacesTheBubbleInPlace`; `editHistoryExpandsInline`; `pollWidthsFollowVoteShare`; `pollHasNoAddChoice`; `undisclosedPollHidesVotersUntilEnded`; `pollDetailsListsVotersAndNoVotes`; `photoStackGroupingRule`; `photoGridOpensAndReturns`; `reduceTransparencyMakesOverlaysOpaque`; `threadNotificationOpensTheOverlay`; ES-B20 within budget; renders of [S8.4], [S8.5], [S9], polls, stacks and editing |
 | W14.7 | Composer: the glass capsule, Add menu, sticker picker, placeholders, draft previews inside the field, notice line, autocomplete look, replacement bars, the overlay composer mode | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3 | opus | `composerIsOneGlassGroupOfThree`; `composerGeometryMatchesReference` (M52); `composerGrowsToEightLinesThenScrolls`; `draftPreviewsGrowTheFieldTo300`; `addMenuHasExactlyFabricItems`; `stickerPickerHasOneTabPerPack`; `placeholderFollowsRoomEncryption`; `composerHasNoRecordButton`; `replacementBarPerSituation` (C14 table); kept unchanged: `imeCompositionIsNeverSentOrTransformed` (C103), `returnDuringMarkedTextCommitsAndDoesNotSend`, `composerKeepsTextWhenInboxReportsDiskFull` (C54); ES-B5 and ES-B6 within budget; renders of [S11] |
-| W14.8 | Details panel: the inspector column, group, person and space content, member grid and full list, threads and pinned lists, Photos and Documents tabs, Change Name and Photo; and, under CR-W14-21, each gated as DESIGN [S13] states (principle 15): the full list's Invited group with pending third-party invitations by display name, role text and the member menu's Remove, Cancel Invitation, Ban and Role from `RoomCapabilities` (banned people are [S18]'s), Add, Invite People…, Room Settings… and Space Settings… by power, Browse Conversations and the two reports by access and version, Block and Unblock, the Pinned Messages page (server notices left out in the notices room), Shared Conversations over `MutualRoomsModel` and its production source with server paging, the presence line with status message and last active time from the runtime's ephemeral state (derived in `Sources/FabricPresentation/Members/`), Local Time from `m.tz`, Hide Alerts and Notify for Every Message for any conversation, the encryption pane with the shared-history line and the per-conversation key sharing override, and the Server Administration page over `AdminModerationOperation` and `AccountReads` | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3; the audit repairs it renders: W2.6 (`RoomCapabilities`), W3.4 (active server notices), W4.2 (ignore list and pinned events reads), W5.3 (admin moderation gated by `m.account_moderation`, the profile's `m.tz`), W6.1 (presence keeps `last_active_ago`, its arrival and `status_msg`; the on-demand presence read), W6.2 (`setSharingPolicy`), W7.2 (one room's notification setting), W8.3 (`HistorySharingDisplay`), W9.1 (presence exposed to the window), W12.2 (`MutualRoomsModel`'s production source) | opus | `detailsContentPerKind`; `detailsGeometryMatchesReference` (M53 to M59); `memberGridComesBeforeTheSwitches`; `memberGridShowsEightThenShowAll`; `detailsTabsAreInfoPhotosDocuments`; `photosTabIsThreeColumnsWithBottomBar`; `hideAlertsMapsToPushRules`; `groupsShowNoCallCircles`; `fiveThousandMembersScrollWithinFrameBudget`; kept unchanged: `partialMemberListIsLabelledPartial`; panel key-view loop and accessibility audit; renders of [S13] per kind and tab; CR-W14-21, each through the production window or composition unless marked unit: `sharedConversationsListsLocalThenServerRooms` (scripted `mutual_rooms` answer); `sharedConversationsPageThroughTheServer` (the recording transport sees the first page without `from`, then Show More sends the `next_batch` as `from`, and Show More goes once `next_batch` is absent); `sharedConversationsKeepTheLocalListWhenTheServerFails` (and Try Again starts from the first page); `sharedConversationsAskNothingBeforeV119` (a server advertising v1.18: no `/mutual_rooms` request; the caption "Showing conversations on this Mac." while one joined conversation's member list is partial, and none once every member list is complete); `sharedConversationsCountMatchesTheList` (a complete server page of three rooms and one room only the store knows: the row reads 4 and the page shows four rows); `sharedConversationsNameServerOnlyRooms` (a room only the server lists shows its summary's name, never its room ID, and opens the conversation); `sharedConversationsAbsentForGuests`; `memberListShowsPendingThirdPartyInviteByDisplayName` (never the address; an accepted token is not listed; the VoiceOver labels of an invited member and a pending invitation); `memberMenuOffersRemoveAndBanOnlyBelowOwnLevel`; `creatorNeverOfferedRemoveOrBan` (room version 12); `roleLabelsFollowPowerLevels` (Creator for a v12 creator); `changeNameHiddenWhenNameStateDenied`; `addCellNeedsTheInviteLevel`; `spaceInvitePeopleNeedsTheInviteLevel` (a space member below the space's `invite` level has no Invite People…; at it the item is offered); `settingsRowsNeedPowerToChangeSomething` (with the default power levels an ordinary member sees neither Room Settings… nor Space Settings… and a moderator sees both; a member whose power allows only `m.room.topic` sees Room Settings…); `browseConversationsAbsentForGuests`; `reportConversationNeedsV113` (a server advertising v1.12 shows no Report Conversation…; on v1.13 it is offered and sends `POST /rooms/{roomId}/report`; absent for a guest); `reportPersonNeedsV114` (the same with v1.13 and v1.14 and `POST /users/{userId}/report`); `memberRoleSubmenuFollowsPowerLevelChange` (a moderator is offered Moderator and Member and no Admin; no Role on an equal or higher member or on a room version 12 creator; choosing writes `m.room.power_levels` through the shared-document edit; lowering one's own role asks first); `moderationItemsWaitForPowerLevels` (with `m.room.power_levels` held back in a partial room, the member menu has no Remove, Ban or Role, and they appear when it arrives); `invitedMemberOffersCancelInvitation` (the alert's wording; confirming sends the kick with the reason; Keep Invitation sends nothing); `removeAndBanAskWithAReason` (the kick and the ban carry the reason; Cancel sends nothing); `blockAsksThenAddsToTheIgnoreList` (Block writes `m.ignored_user_list` with the person added and the other entries kept; Cancel writes nothing); `blockedPersonShowsUnblockAndUnblockRemovesThem` (and a synced change from another device flips the row); `blockIsAbsentForYourselfAndForGuests`; `pinnedListFollowsTheEventOrderAndOmitsUndisplayablePins` (403, 404, redacted and state-event pins left out of list and count; with the event fetches held, the Details row is there without a count from the panel's first frame and gains the count with the first displayable pin, so it never appears late; in a room whose every pin answers 404 it leaves only after the last answer); `noticesRoomPinnedListLeavesOutServerNotices` (the tagged room pins one `m.server_notice` and one `m.text`: only the `m.text` is listed, count 1; with only the notice pinned the row is absent); `pinnedRowJumpsToTheEvent`; `unpinInThePinnedListNeedsThePowerToPin`; `currentlyActiveShowsOnlineWhateverTheLastActiveTime` (unit, fixed clock: online, `currently_active` true, `last_active_ago` 2 hours reads "Online"); `presenceLineFollowsEachState` (unit); `memberRowsUseTheShortPresence` (unit: "Online" for every online state, "Away", "Last active 2h ago", "Offline"); `noPresenceShowsNoLine`; `presenceLineReachesTheWindow` (a scripted `/sync` `m.presence` for Bob changes the Details subtitle and his member row, and `unavailable` then reads "Away" within one sync); `presenceChangeDoesNotRelayoutOtherMemberRows`; `personDetailsShowsStatusMessageAndLastActive`; `openingPersonDetailsFetchesPresenceOnce` (one `GET /presence/{userId}/status` per opening, none for a guest); `localTimeShowsWhenTheProfileSharesATimeZone` (a v1.16 server, a profile with `m.tz`) and `localTimeAbsentBeforeV116` (a server advertising v1.15 whose profile still carries `m.tz`, and a profile without `m.tz`); `localTimeDoesNotDependOnProfileFieldsCapability` (a v1.16 server whose `m.profile_fields` is `enabled: false` still shows the box); `hideAlertsMapsToPushRules`, now starting from a room with no rule: with "Notify me when my name is mentioned" off it sends exactly `PUT /pushrules/global/override/{roomId}` with actions `[]` and an `event_match` condition on `room_id`, with it on the room rule `PUT /pushrules/global/room/{roomId}` with actions `[]`, off deletes the rule, and the switch shows the state after the echo; `notifyForEveryMessageAppearsOnlyInMentionsOnlyRooms`; `notificationSwitchesAbsentForGuests` (Hide Alerts, Notify for Every Message and Send Read Receipts); `encryptionRowShowsHistorySharingLine` (renders of shared, world_readable, joined and unencrypted rooms: the line exactly in the first two; VoiceOver label "Encrypted, new members can read earlier messages"); `historySharingLineUpdatesWhenVisibilityChanges` (a synced change updates the open panel); `roomSharingOverrideWritesSetSharingPolicyForRoom` (the items carry [S24]'s three labels; each issues `setSharingPolicy(.room(id), policy)`, Use Default clears it, and the pop-up shows the stored value on reopening); `unencryptedEncryptionRowHasNoDisclosure` (an unencrypted room's row has no chevron and opens no pane, and gains the disclosure when encryption is turned on while the panel is open); `serverAdministrationAppearsOnlyWithTheCapability` (scripted capabilities: `lock` true and `suspend` false shows only Lock Account; the capability absent or false, the `spec-minimum` proxy profile, a server advertising v1.17 whose capabilities still report `lock` and `suspend` true, a user of another server and the account's own user show no box and no menu item); `lockSwitchAsksThenSendsAdminLock` (Lock sends `PUT /_matrix/client/v1/admin/lock/{userId}` with `{"locked": true}` through `edge.adminModeration`; Cancel sends nothing; off sends `{"locked": false}` at once); `suspendSwitchAsksThenSendsAdminSuspend`; `serverAdministrationShowsCurrentStateAndSessions` (the GETs' state, and whois devices and connections, with the empty device key as "Not linked to a device"); `notAnAdministratorHidesTheRows` (`M_FORBIDDEN`); `lockingFromThePersonPanelLocksTheUser` (integration against tuwunel, whose first user is an administrator); `alertButtonsFollowTheHIGOrder` for its alerts; renders of [S13] Pinned Messages, Shared Conversations, the encryption pane, Server Administration, the member list with the Invited group, the member menu with Role, and the person header with presence, status message and Local Time |
+| W14.8 | Details panel: the inspector column, group, person and space content, member grid and full list, threads and pinned lists, Photos and Documents tabs, Change Name and Photo; and, under CR-W14-21, each gated as DESIGN [S13] states (principle 15): the full list's Invited group with pending third-party invitations by display name, role text and the member menu's Remove, Cancel Invitation, Ban and Role from `RoomCapabilities` (banned people are [S18]'s), Add, Invite People…, Room Settings… and Space Settings… by power, Browse Conversations and the two reports by access and version, Block and Unblock, the Pinned Messages page (server notices left out in the notices room), Shared Conversations over `MutualRoomsModel` and its production source with server paging, the presence line with status message and last active time from the runtime's ephemeral state (derived in `Sources/FabricPresentation/Members/`), Local Time from `m.tz`, Hide Alerts and Notify for Every Message for any conversation, the encryption pane with the shared-history line and the per-conversation key sharing override, and the Server Administration page over `AdminModerationOperation` and `AccountReads` | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3; the audit repairs it renders: W2.6 (`RoomCapabilities`), W3.4 (active server notices), W4.2 (ignore list and pinned events reads), W5.3 (admin moderation gated by `m.account_moderation`, the profile's `m.tz`), W6.1 (presence keeps `last_active_ago`, its arrival and `status_msg`; the on-demand presence read), W6.2 (`setSharingPolicy`), W7.2 (one room's notification setting), W8.3 (`HistorySharingDisplay`), W9.1 (presence exposed to the window), W12.2 (`MutualRoomsModel`'s production source) | opus | `detailsContentPerKind`; `detailsGeometryMatchesReference` (M53 to M59); `memberGridComesBeforeTheSwitches`; `memberGridShowsEightThenShowAll`; `detailsTabsAreInfoPhotosDocuments`; `photosTabIsThreeColumnsWithBottomBar`; `hideAlertsMapsToPushRules`; `groupsShowNoCallCircles`; `fiveThousandMembersScrollWithinFrameBudget`; kept unchanged: `partialMemberListIsLabelledPartial`; panel key-view loop and accessibility audit; renders of [S13] per kind and tab; CR-W14-21, each through the production window or composition unless marked unit: `sharedConversationsListsLocalThenServerRooms` (scripted `mutual_rooms` answer); `sharedConversationsPageThroughTheServer` (the recording transport sees the first page without `from`, then Show More sends the `next_batch` as `from`, and Show More goes once `next_batch` is absent); `sharedConversationsKeepTheLocalListWhenTheServerFails` (and Try Again starts from the first page); `sharedConversationsAskNothingBeforeV119` (a server advertising v1.18: no `/mutual_rooms` request; the caption "Showing conversations on this Mac." while one joined conversation's member list is partial, and none once every member list is complete); `sharedConversationsCountMatchesTheList` (a complete server page of three rooms and one room only the store knows: the row reads 4 and the page shows four rows; a two-page answer with `count` 3, page one holding A with a `next_batch` and page two B and C, while the store knows A, B and C: the row reads 3 before the first page, after it and after the second; a two-page answer with `count` 10, page one holding four rooms and page two the six others the store already knows: the row reads 10 after each page; in both the count is never above the final number and never goes down); `sharedConversationsNameServerOnlyRooms` (a room only the server lists shows its summary's name, never its room ID, and opens the conversation); `sharedConversationsAbsentForGuests`; `memberListShowsPendingThirdPartyInviteByDisplayName` (never the address; an accepted token is not listed; the VoiceOver labels of an invited member and a pending invitation); `memberMenuOffersRemoveAndBanOnlyBelowOwnLevel`; `creatorNeverOfferedRemoveOrBan` (room version 12); `roleLabelsFollowPowerLevels` (Creator for a v12 creator); `changeNameHiddenWhenNameStateDenied`; `addCellNeedsTheInviteLevel`; `spaceInvitePeopleNeedsTheInviteLevel` (a space member below the space's `invite` level has no Invite People…; at it the item is offered); `settingsRowsNeedPowerToChangeSomething` (with the default power levels an ordinary member sees neither Room Settings… nor Space Settings… and a moderator sees both; a member whose power allows only `m.room.topic` sees Room Settings…); `browseConversationsAbsentForGuests`; `reportConversationNeedsV113` (a server advertising v1.12 shows no Report Conversation…; on v1.13 it is offered and sends `POST /rooms/{roomId}/report`; absent for a guest); `reportPersonNeedsV114` (the same with v1.13 and v1.14 and `POST /users/{userId}/report`); `memberRoleSubmenuFollowsPowerLevelChange` (a moderator is offered Moderator and Member and no Admin; no Role on an equal or higher member or on a room version 12 creator; choosing writes `m.room.power_levels` through the shared-document edit; lowering one's own role asks first); `moderationItemsWaitForPowerLevels` (with the room's state, and so its `m.room.power_levels`, held back after a join, the member menu has no Remove, Ban or Role, and they appear when it arrives); `invitedMemberOffersCancelInvitation` (the alert's wording; confirming sends the kick with the reason; Keep Invitation sends nothing); `removeAndBanAskWithAReason` (the kick and the ban carry the reason; Cancel sends nothing); `blockAsksThenAddsToTheIgnoreList` (Block writes `m.ignored_user_list` with the person added and the other entries kept; Cancel writes nothing); `blockedPersonShowsUnblockAndUnblockRemovesThem` (and a synced change from another device flips the row); `blockIsAbsentForYourselfAndForGuests`; `pinnedListFollowsTheEventOrderAndOmitsUndisplayablePins` (403, 404, redacted and state-event pins left out of list and count; with the event fetches held, the Details row is there without a count from the panel's first frame and gains the count with the first displayable pin, so it never appears late; in a room whose every pin answers 404 it leaves only after the last answer); `noticesRoomPinnedListLeavesOutServerNotices` (the tagged room pins one `m.server_notice` and one `m.text`: only the `m.text` is listed, count 1; with only the notice pinned the row is absent); `pinnedRowJumpsToTheEvent`; `unpinInThePinnedListNeedsThePowerToPin`; `currentlyActiveShowsOnlineWhateverTheLastActiveTime` (unit, fixed clock: online, `currently_active` true, `last_active_ago` 2 hours reads "Online"); `presenceLineFollowsEachState` (unit); `memberRowsUseTheShortPresence` (unit: "Online" for every online state, "Away", "Last active 2h ago", "Offline"); `noPresenceShowsNoLine`; `presenceLineReachesTheWindow` (a scripted `/sync` `m.presence` for Bob changes the Details subtitle and his member row, and `unavailable` then reads "Away" within one sync); `presenceChangeDoesNotRelayoutOtherMemberRows`; `personDetailsShowsStatusMessageAndLastActive`; `openingPersonDetailsFetchesPresenceOnce` (one `GET /presence/{userId}/status` per opening, none for a guest); `localTimeShowsWhenTheProfileSharesATimeZone` (a v1.16 server, a profile with `m.tz`) and `localTimeAbsentBeforeV116` (a server advertising v1.15 whose profile still carries `m.tz`, and a profile without `m.tz`); `localTimeDoesNotDependOnProfileFieldsCapability` (a v1.16 server whose `m.profile_fields` is `enabled: false` still shows the box); `hideAlertsMapsToPushRules`, now starting from a room with no rule: with "Notify me when my name is mentioned" off it sends exactly `PUT /pushrules/global/override/{roomId}` with actions `[]` and an `event_match` condition on `room_id`, with it on the room rule `PUT /pushrules/global/room/{roomId}` with actions `[]`, off deletes the rule, and the switch shows the state after the echo; `notifyForEveryMessageAppearsOnlyInMentionsOnlyRooms` (including a one-to-one conversation, absent under the default one-to-one underrides and present only when scripted rules make its default mentions-only); `notificationSwitchesAbsentForGuests` (Hide Alerts, Notify for Every Message and Send Read Receipts); `encryptionRowShowsHistorySharingLine` (renders of shared, world_readable, joined and unencrypted rooms: the line exactly in the first two; VoiceOver label "Encrypted, new members can read earlier messages"); `historySharingLineUpdatesWhenVisibilityChanges` (a synced change updates the open panel); `roomSharingOverrideWritesSetSharingPolicyForRoom` (the items carry [S24]'s three labels; each issues `setSharingPolicy(.room(id), policy)`, Use Default clears it, and the pop-up shows the stored value on reopening); `unencryptedEncryptionRowHasNoDisclosure` (an unencrypted room's row has no chevron and opens no pane, and gains the disclosure when encryption is turned on while the panel is open); `serverAdministrationAppearsOnlyWithTheCapability` (scripted capabilities: `lock` true and `suspend` false shows only Lock Account; the capability absent or false, the `spec-minimum` proxy profile, a server advertising v1.17 whose capabilities still report `lock` and `suspend` true, a user of another server and the account's own user show no box and no menu item); `lockSwitchAsksThenSendsAdminLock` (Lock sends `PUT /_matrix/client/v1/admin/lock/{userId}` with `{"locked": true}` through `edge.adminModeration`; Cancel sends nothing; off sends `{"locked": false}` at once); `suspendSwitchAsksThenSendsAdminSuspend`; `serverAdministrationShowsCurrentStateAndSessions` (the GETs' state, and whois devices and connections, with the empty device key as "Not linked to a device"; at the 300 pt column a full IPv6 address and a long user agent are truncated in the middle, each with its full text as tooltip, and "Last seen" is on its own line); `sharedConversationsRowsKeepTheirPlace` (a second page that confirms a room the store listed leaves every shown row in place and adds server-only rooms after them; reopening the page shows `MutualRoomsModel`'s order); `personPageFromTheMemberListHoldsOnlyPersonRows` (clicking Bob in "Design Review"'s member list pushes his page with a back button holding the header with presence and status, Local Time, Verify, Shared Conversations, Block, Report… and Server Administration where each gate holds, and no notification or receipt switch, Encryption, Pinned Messages, Leave, action circle or tab; the user's own page holds the header and Local Time only; ⌘[ returns to the member list); `roomSettingsRowMarksRecommendedUpgrade` (W14.10's rule, CR-W14-19: the mark for a room version `m.room_versions` does not label stable, for a user with power for `m.room.tombstone` only); `groupedBoxRowFormsFollowTheGeometry` (static value rows 47 pt; subtitle rows 52 pt with one subtitle line and 66 pt with two; hairlines inset 16 pt); `notAnAdministratorHidesTheRows` (`M_FORBIDDEN`); `lockingFromThePersonPanelLocksTheUser` (integration against tuwunel, whose first user is an administrator); `alertButtonsFollowTheHIGOrder` for its alerts; renders of [S13] Pinned Messages, Shared Conversations, the encryption pane, Server Administration, the member list with the Invited group, the member menu with Role, the person header with presence, status message and Local Time, and the person page pushed from a group's member list |
 | W14.9 | Settings window: toolbar panes, every pane in Messages' classic form (D13, owner decision 4), Accounts in Mail's layout, devices list, text size, read receipts, invitations | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` | W14.3 | sonnet | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheClassicFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; lint ES4; renders of [S24] every pane; ES-S7's SwiftUI audit recorded when run |
 | W14.10 | Conversation forms: the New Message "To:" capsule and suggestions, New Group or Room, Add, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3 | sonnet | `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`; `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts; kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S16], [S17], [S18], [S21] rows it owns |
 | W14.11 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets, [S22], [S23] |

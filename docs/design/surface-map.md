@@ -1053,7 +1053,8 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
   partial (STARTUP-09). A member's context menu holds Message, Verify…,
   Mention, Copy User ID, and for moderators Remove From Conversation… (guide
   wording) and Ban…. Clicking a member opens their person panel inside the
-  inspector with a back button.
+  inspector with a back button; it holds only the rows about the person
+  (DESIGN 3.13's person page).
 - Hide Alerts maps to Matrix push rules. Off means the account default. On
   means mentions and keywords only when the global setting "Notify me when my
   name is mentioned" is on (Messages' own setting, bundle), otherwise none.
@@ -1084,9 +1085,11 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
     pins resolve and leaves only if none is displayable; in the server notices room, pinned server notices
     are left out (they get the server-notice card, section 20). Unpin needs
     the power to pin; Copy Link always.
-  - Shared Conversations: the count, equal to the merged list, then a page
-    of compact rows, the store's conversations at once and the server's
-    pages merged in with Show More. Asked of the server only when it
+  - Shared Conversations: the count (while server pages remain, the larger
+    of the server's total `count` and the rows merged so far; once the list
+    is complete, its rows), then a page of compact rows, the store's
+    conversations at once and the server's pages merged in with Show More,
+    rows already shown keeping their place. Asked of the server only when it
     advertises v1.19; otherwise the store's list, captioned only while a
     member list is partial; when the server fails, the store's list with
     section 21's caption. Absent for a guest.
@@ -1095,7 +1098,7 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
     line without presence. The status message follows on its own line.
     Member rows use the short form ("Online", "Away", "Last active 2h
     ago", "Offline"). Opening a person asks once for their presence.
-  - Local Time: a value row in its own box under the header, from the
+  - Local Time: a static value row in its own box under the header, from the
     profile's `m.tz` on servers advertising v1.16 (decision 7, the decided
     exception to showing received content whatever the server supports).
   - Hide Alerts and Notify for Every Message work for a conversation with no
@@ -1104,12 +1107,20 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
     messages" where history is shared; in encrypted conversations the row
     opens the encryption pane, which repeats it and holds "Send message keys
     to:" with Use Default and the three Settings policies under the same
-    labels. In an unencrypted conversation "Not Encrypted" is a plain row
+    labels. In an unencrypted conversation "Not Encrypted" is a static row
     with no disclosure.
-  - Server Administration: for an administrator whose server advertises
-    v1.18 or later and whose `m.account_moderation` allows lock or suspend,
-    on a person of the same server, a page with Suspend Account and Lock Account switches (asking
-    before turning on) and the person's sessions and connections (whois).
+  - Server Administration: when the account's server advertises v1.18 or
+    later and its `m.account_moderation` allows lock or suspend, on a person
+    of that server other than the user, a page with Suspend Account and Lock
+    Account switches (asking "Suspend Bob's account?" or "Lock Bob's
+    account?" before turning on) and the person's sessions and connections
+    (whois).
+  - Conversation rows and person rows: a person's switches, Encryption,
+    Pinned Messages and Leave act on the one-to-one conversation, so they
+    appear only in that conversation's own Details. The person panel a member click pushes holds the header with
+    presence and status, Local Time, Verify, Shared Conversations, Block or
+    Unblock, Report… and Server Administration, with a back button to the
+    member list, and no action circles or tabs.
 
 **Matrix tuning.** Topic, address, encryption, threads and pinned events are
 Matrix rows added between Messages' own rows, in an order that keeps
