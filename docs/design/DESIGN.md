@@ -276,6 +276,23 @@ menu test of W14.3 and rubric item G17 use this table.
 | Display density | ES 1.8.4 | [C4] |
 | Transcript text size | ES 1.8 (Bigger, Smaller, Actual Size) | [S24], [S29] |
 | Message times | ES 1.8.9 | [D19] |
+| Room previews and peeking (summary, live peek of world-readable rooms) | `room_previews.md`, `room_summary.yaml`, `peeking_events.yaml`, `history_visibility.md` | [S15], [S16] |
+| Join rules incl. restricted and knock_restricted, by room version | `_index.md` Restricted rooms, `rooms/_index.md` feature matrix | [S15], [S16], [S17], [S18] |
+| Power levels and roles (incl. version 12 creators) | `_index.md` Permissions, `rooms/v12.md` | [S13], [S18] |
+| Unban and the banned people list | `banning.yaml` unban | [S18] |
+| Room name and photo | `m.room.name`, `m.room.avatar`, `content_repo.md` | [S13], [S18] |
+| Room addresses and directory visibility | `m.room.canonical_alias`, `directory.yaml`, `list_public_rooms.yaml` | [S18] |
+| Room versions, upgrade advice and upgrades with co-creators | `m.room_versions`, `room_upgrades.md`, `rooms/v12.md` | [S17], [S18] |
+| Server ACL (edit for admins, display for others) | `server_acls.md` | [S18] |
+| Policy server | `policy_servers.md`, `policy_server.yaml` | [S18] |
+| Image packs: create and edit, use in all conversations | `image_packs.md` | [S18] |
+| Invite and find people by email or phone number | `third_party_invites.md`, identity-service-api.md | [S17] |
+| Third-party networks (bridged rooms, channels, people) | `third_party_networks.md`, `third_party_lookup.yaml` | [S16], [S17] |
+| Managing a space's conversations | `spaces.md` (`m.space.child`, `m.space.parent`) | [S13], [S16], [S17] |
+| Shared history notice | `end_to_end_encryption.md` shared history, `history_visibility.md` | [S18] |
+| Refused leave of the server notices room | `server_notices.md`, `leaving.yaml` | [S30] |
+| Account limits | `M_USER_LIMIT_EXCEEDED` | [S21] |
+| `matrix:` links with `action=chat` | `appendices.md` Matrix URI scheme | [S17] |
 
 ### 1.6 What revision 2 changed
 
@@ -2405,6 +2422,83 @@ States: loading preview (intro skeleton); preview failed (the [S21] wording
 with Try Again); invite withdrawn ("This invitation was withdrawn." caption,
 Remove). Checks: renders of an invite, a world-readable preview, a knock.
 
+Room preview pane (W14.10 builds it over `RoomPreviewModel` in W14.3's
+content-pane slot, with W14.5's room intro [C23] and transcript rows and
+W14.7's bar [C14]; CR-W14-19):
+
+- It opens from Browse Public Rooms' View [S16], from a matrix.to or
+  `matrix:` room link and an alias link (`RoomLinks`), and from the
+  directory's "Have an address?" field. A room the account has joined opens as
+  the conversation instead. While the preview shows, no sidebar row is
+  selected and the title chip names the room; Escape, Back or choosing a
+  conversation closes it.
+- The intro shows the avatar, name, topic, canonical address, member count
+  and lock line from `GET /room_summary` on a server that advertises v1.15 or
+  later; on older servers, from the directory row that opened it or from the
+  `initialSync` state.
+- Peek (`room_previews.md`): in a room whose history visibility is
+  `world_readable`, the transcript under the intro shows the recent messages
+  of `initialSync`, dimmed to 60 percent and read-only (no message menu, no
+  tapbacks, no hover). While the preview is open it keeps following the room
+  through `GET /events` with the previous response's `end`: new messages
+  appear at the bottom with no unread marks, no receipts and no
+  notifications. Closing the preview stops following; no peek request leaves
+  after the close. A room that is not world-readable, or a server that answers
+  `initialSync` with `M_UNRECOGNIZED`, 404, 405 or `M_FORBIDDEN`, shows the
+  intro alone with "Join to see messages." in 11 pt secondary under it. MAP
+  §21's "Messages from this room aren't available right now" with Try Again
+  stays for a server that does not answer.
+- The bar follows `RoomPreviewAction`. The allowed rooms come from the
+  summary's `allowed_room_ids`; each is named by its name when the account
+  knows it, otherwise "a space you're not in".
+
+| Situation | Bar |
+|-----------|-----|
+| Join rule `public`, or `restricted` with the account joined to an allowed room | Join (prominent) |
+| An invitation held | Decline, Block Sam…, Join, as for an invite |
+| Join rule `knock` | Ask to Join (prominent). Clicking it opens a one-line field "Add a message (optional)" in the bar with Send Request; after sending, the caption "Request Sent" and Cancel Request (`/leave` rescinds the knock) |
+| `knock_restricted`, account joined to an allowed room | Join (prominent) and Ask to Join beside it, caption "Members of Design Team can join directly." |
+| `knock_restricted`, account in none of the allowed rooms | Ask to Join (prominent) only, with the same caption |
+| `knock_restricted`, allowed rooms unknown (no summary) | Join and Ask to Join; a refused Join shows "You're not in Design Team yet. Ask to Join instead." under the bar |
+| `restricted`, account in none of the allowed rooms | caption "Only members of Design Team can join." and no button |
+| Join rule `invite`, `private` or one Fabric does not know, no invitation | caption "You need an invitation to join this conversation." and no button |
+| A knock refused (the knock became `leave` by someone else) | caption "Your request to join wasn't accepted." and no button |
+| Banned | caption "You're banned from this conversation." and no button |
+
+Gates (owner decision 15): Join reads the join rule and the account's
+memberships, and for a guest also guest access `can_join` (ES 1.4.7). Ask to
+Join and Cancel Request appear only for `knock` in a room of version 7 or
+later and `knock_restricted` in version 10 or later; a rule the room's
+version does not define is treated as invitation-only, as the server's auth
+rules treat it. A guest who clicks Ask to Join gets ES 1.4.7's sheet "Guest
+accounts can't ask to join conversations." with Create Account… and Not Now.
+The peek appears only for `world_readable` history on a server that answers
+`initialSync`; the summary request is made only on a server that advertises
+v1.15 or later.
+
+Keyboard: the bar's buttons are in the key-view loop and Return presses the
+prominent one; in the message field Return sends the request and Escape
+closes the field. VoiceOver: the dimmed transcript is a group named "Preview
+of Climbing Club"; its messages read as usual and offer no actions; "Request
+Sent" is announced once.
+
+Checks (W14.10): `viewWorldReadableRoomPeeksWithoutJoining` (production
+composition: View builds `RoomPreviewModel` from `DirectoryReaderPreviews`,
+the recent events show and the account's membership stays absent);
+`worldReadablePreviewShowsDimmedLivePeek` (nio posts while the preview is
+open and the message appears with no unread mark); `closingPreviewStopsFollowing`;
+`previewOfARoomThatIsNotWorldReadableShowsNoPeek`;
+`previewFromLinkOffersJoinOnly`; `knockPreviewAsksToJoinAndCancels`
+(production window over tuwunel: `POST /knock` with the message, never
+`/join`, and Cancel Request sends `/leave`);
+`knockRestrictedPreviewOffersJoinAndAskToJoin`;
+`askToJoinFollowsTheRoomVersion` (a version 6 room whose rule reads `knock`
+shows the invitation caption, a version 7 knock room offers Ask to Join);
+`previewSummaryIsNotRequestedBeforeV1_15` (the proxy advertises v1.14: no
+`/room_summary` request, the intro from the directory row);
+`guestAskToJoinShowsTheFullAccountSheet`; renders of a preview, a peek, a
+knock room, a knock_restricted room and each caption row.
+
 ### 3.16 Public rooms and space browser
 
 No Messages counterpart; App Store's search list (MAP §16) [R].
@@ -2425,6 +2519,69 @@ States: loading (skeleton rows); empty ("No Public Rooms on example.org");
 remote server unreachable ("matrix.org isn't responding." with Try Again);
 offline ("Browsing public rooms needs a connection." with the list disabled).
 Checks: renders; federation wording.
+
+Additions (W14.10, CR-W14-19):
+
+- Join rule per row (the headless `DirectoryJoinAction` over the chunk's
+  `join_rule`): `public` keeps Join (View for world-readable rooms). `knock`
+  and `knock_restricted` show "Ask to Join", which opens a popover anchored to
+  the button with the field "Add a message (optional)" and Send Request (the
+  wording of [S15]); the row then shows "Request Sent" in 11 pt secondary in
+  place of the button. `invite`, and a rule Fabric does not know, show
+  "Invitation Only" in 11 pt secondary and no Join (View stays for
+  world-readable rooms). When the chunk has no `join_rule` (a server before
+  v1.4, or the field omitted), the row offers Join or View as before, and the
+  preview decides once it has the summary. Space browser rows read the
+  hierarchy's `join_rule` the same way. The per-row states gain Request Sent.
+- Networks (`third_party_networks.md`): when browsing the account's own
+  server, the server pop-up gains a second section, Networks: "Matrix" (the
+  default), each protocol instance by its `desc` with its icon (for example
+  "IRC – Libera.Chat"), and "All Networks" (`include_all_networks`). Choosing
+  an instance lists that network's rooms (`third_party_instance_id`), and the
+  pop-up reads "on example.org · IRC – Libera.Chat". With a network chosen, a
+  "Find a Channel…" push button under the search field opens a small sheet
+  with the protocol's `location_fields` as labelled text fields (labels and
+  placeholders from `field_types`, each checked against its `regexp`, a field
+  that fails turns its border red with the help text "Doesn't match the
+  network's format."), Cancel and Find. Results are rows of the bridged
+  location (its alias, the protocol's icon, the field values in secondary)
+  with Join, which joins the portal alias. No match reads "No channels found
+  on IRC."; a bridge that does not answer reads "IRC isn't responding." with
+  Try Again ([S21] wording).
+- Space management (`spaces.md`, `m.space.child`): the space browser's footer
+  gains "Add Conversations…" beside Join All, and each row's context menu
+  gains "Remove from Space", for people whose power allows `m.space.child` in
+  the space. Add Conversations… opens the sheet of [S17]'s Add with the token
+  field filtered to the account's joined rooms and spaces, and per-row results
+  after Add (Added `checkmark`, failed with the reason); each added room gets
+  `m.space.child` with `via` set to the account's server, and `m.space.parent`
+  too where the account may send it there. Remove from Space clears the
+  child's content at once, with no confirmation, because it can be added back.
+
+Gates (owner decision 15): Ask to Join appears only for `knock` and
+`knock_restricted` rows; a guest's click opens ES 1.4.7's sheet. The Networks
+section appears only when `GET /thirdparty/protocols` lists at least one
+protocol, never for a guest (`AccountAction.thirdPartyLookup`), and only for
+the account's own server. Find a Channel… appears only with a network chosen.
+Add Conversations… and Remove from Space appear only where `RoomCapabilities`
+allows `m.space.child` in the space.
+
+Keyboard: the network items are in the pop-up's keyboard menu; Find a
+Channel…'s fields are in the loop and Return finds. VoiceOver: a row's label
+ends with "Invitation only" or "Request sent".
+
+Checks (W14.10): `directoryKnockRoomAsksToJoin` (production sheet over tuwunel
+with fixture 14, Knock Club: the button reads Ask to Join and sending produces
+`POST /knock`, never `/join`); `inviteOnlyDirectoryRowShowsNoJoin`;
+`directoryRowWithoutJoinRuleOffersJoin` (spec-minimum proxy profile);
+`networkPopUpScopesTheDirectory` (FixtureHTTP appservice: choosing the
+instance sends `third_party_instance_id`); `networksSectionAbsentWithoutBridges`
+(an instance with no appservice: no Networks section, no third-party request
+beyond the protocols read); `findAChannelUsesProtocolFields`;
+`addConversationsToSpaceAppearsInTheBrowser` and `removeFromSpaceDropsTheRow`
+(production window over tuwunel); `spaceManagementAbsentWithoutPower`;
+renders of a knock row, an invitation-only row, the network pop-up, Find a
+Channel and Add Conversations.
 
 ### 3.17 New message, new group or room, invite people
 
@@ -2464,6 +2621,133 @@ Checks: `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesRefe
 (M60); `newMessageCreatesOrReusesTheDirectChat`; render of empty, typing and
 selected states.
 
+Additions (W14.10, CR-W14-19). Each names its gate (owner decision 15).
+
+- Who can join (New Group or Room): a pop-up button in the System Settings
+  style with Only Invited People (`invite`), Anyone in [Space]… (`restricted`),
+  People Can Ask to Join (`knock`), Anyone in [Space] or Ask to Join
+  (`knock_restricted`) and Anyone (`public`). It lists only the rules of the
+  room version Fabric will create: the default of the server's
+  `m.room_versions`, or "1" when the capability is absent (knock from version
+  7, restricted from 8, knock_restricted from 10, `rooms/_index.md`). The
+  "Anyone in" choices also need at least one joined space. When the version
+  leaves some out, the footer reads "example.org creates conversations that
+  can't use the newer join options." Choosing an "Anyone in" rule shows a row
+  of space tokens under the pop-up (the `allow` list, `m.room_membership`),
+  with a `plus` button that lists the account's joined spaces. Opened while a
+  space is the Filter scope, the sheet preselects Anyone in that space.
+- Add to the space in scope: opened while a space is the Filter scope, the
+  form ends with a switch "Add to Design Team", on by default, with the footer
+  "Will be added to Design Team." Creating the room then sends
+  `m.space.child` into the space and `m.space.parent` into the room. The
+  switch appears only where `RoomCapabilities` allows `m.space.child` in that
+  space.
+- Co-creators (owner decision 3): when the version Fabric will create supports
+  additional creators (version 12 or later, offered by `m.room_versions`), the
+  People section lists each chosen person under the token field with a
+  "Co-creator" checkbox, and the footer "Co-creators have full control of the
+  conversation, like you, and can't be demoted." Ticked people go into
+  `creation_content.additional_creators`. On an older version the checkboxes
+  and footer do not appear.
+- Email addresses and phone numbers (`third_party_invites.md`,
+  identity-service-api.md, owner decision 8). The "To:" capsule, New Group or
+  Room's People field and the Add sheet take an email address, or a phone
+  number in international form (a national number is read with the Mac's
+  region), as a token. Typing one shows one suggestion row from the hashed
+  lookup (`/hash_details`, then `/lookup` with `sha256` and the pepper): the
+  bound Matrix person (avatar, name, user ID, "Found by email" or "Found by
+  phone number" in secondary), or "Invite alice@example.org by Email" with an
+  `envelope` glyph (`phone` and "by Text Message" for a number). New Message
+  to an unbound address creates the conversation with `invite_3pid` when the
+  user sends. Add's per-person results gain "Invitation sent by email" and
+  the reasons "Finding people by email is turned off in Settings." and "Your
+  identity server needs you to accept its terms."
+  - The first email or phone token of an account that has no
+    `m.identity_server` answer opens a sheet: title "Find People by Email
+    and Phone Number?", text "Fabric asks an identity server to find who uses
+    an address. Addresses are hashed before they're sent.", the server the
+    homeserver's discovery recommends named in the default button "Use
+    vector.im", then Choose Another… (a field for the server's address,
+    checked with `GET /_matrix/identity/versions`) and Don't Use. The answer
+    is stored in `m.identity_server` account data, so the account's other
+    clients follow it; Settings > Accounts changes it later (W14.9). With no
+    recommendation, the sheet offers Choose Another… and Don't Use.
+  - When the identity server asks for terms (`GET /terms` lists a policy
+    that `m.accepted_terms` does not hold), a sheet "Terms of vector.im"
+    lists each policy as a link with a checkbox, and Continue (enabled once
+    all are ticked; it accepts and records `m.accepted_terms`) and Not Now.
+    It is asked once per policy version.
+  - A server that offers only `none` lookups gets a warning line in that
+    sheet, "vector.im receives addresses without hashing.", and lookups run
+    only after an explicit Continue.
+  - Lookups never run while the identity server is unknown or turned off:
+    the token then stays grey with the help text "Finding people by email is
+    turned off. You can turn it on in Settings > Accounts.", and the field
+    accepts only Matrix IDs.
+- Find on Another Network… (`third_party_lookup.yaml`): the last item of the
+  "To:" capsule's `plus` people picker. It opens a small sheet with a Network
+  pop-up (protocols by `desc`), the protocol's `user_fields` as labelled text
+  fields (placeholders from `field_types`, checked against their `regexp`),
+  Cancel and Find; the results list matching people by Matrix ID with the
+  field values in secondary, and choosing one adds the token. No match reads
+  "No one found on IRC."
+- Add: offered only where `RoomCapabilities` allows inviting (W14.8's member
+  grid leaves its Add tile out otherwise). If the account's power changes
+  while the sheet is open, the field is disabled with "You can no longer
+  invite people to this conversation."
+- `matrix:` links to a person with `action=chat` (`appendices.md` Matrix URI
+  scheme), clicked in a message or opened from outside Fabric: when the
+  account already has a direct conversation with that person (DC 9.5's
+  `DirectRooms.existing`, joined or invited), that conversation is selected
+  and nothing is created. Otherwise the window enters New Message with the
+  person in the "To:" capsule and the composer focused; the conversation is
+  created only when the user sends (the confirmation the spec asks for), and
+  Escape cancels as in New Message. A person link without an action keeps
+  opening the person's details. Messages does the same with an `imessage:`
+  link: the compose view is filled in and nothing is sent until the user
+  sends. W14.9 adds the `Destination` case and W14.3 routes it; this surface
+  reads the existing-conversation lookup through `RoomLinks`, as the
+  transcript of New Message already does.
+- Account limits: creating a room, joining or inviting that fails with
+  `M_USER_LIMIT_EXCEEDED` shows [S21]'s limit line next to the control that
+  failed.
+
+Gates: the join rule pop-up reads the server's `m.room_versions` default and
+the account's joined spaces; the co-creator checkboxes read the same default;
+email and phone tokens need a full account (the identity server's token comes
+from `POST /openid/request_token`, which a guest may not call; a guest's
+email token gets the W12.4 sentence "Guest accounts can't invite people by
+email.", through `guestAccountOffersNoActionThatNeedsAFullAccount`), an
+identity server the account chose, and its terms accepted; Find on Another
+Network… appears only when `GET /thirdparty/protocols` lists a protocol with
+`user_fields`, never for a guest; a guest opening a `chat` link gets ES
+1.4.7's sheet for starting a direct chat.
+
+Keyboard: the join rule pop-up and space tokens are in the loop; in the
+consent and terms sheets Return is the default button and Escape is Not Now
+or Don't Use. VoiceOver: an email suggestion reads "Invite alice@example.org
+by email"; a co-creator checkbox reads "Co-creator, Alice Chen".
+
+Checks (W14.10): `joinRulePopUpOffersOnlyTheRoomVersionsRules` (server
+defaults 6, 8 and 10 through the proxy's capability rewrite, and the
+capability removed, which leaves version 1's two rules);
+`newRoomInASpaceDefaultsToAnyoneInThatSpace` and `newRoomInScopeJoinsTheSpace`
+(production window over tuwunel); `coCreatorOptionOfferedOnlyForVersion12`
+(offered with default 12, absent with default 11 and under the spec-minimum
+profile, and the created room's `m.room.create` names the ticked people);
+`emailTokenFindsTheBoundPerson`; `unboundEmailInvitesByEmail` (production
+composition with a FixtureHTTP identity server); `identityServerIsAskedOnceAndStored`
+(the answer lands in `m.identity_server` and a second account asks again);
+`identityTermsAreAskedOnce`; `noneOnlyLookupWarnsAndWaits`;
+`lookupNeverRunsWhenIdentityServerIsOff`; `findOnAnotherNetworkReturnsMatrixIds`
+(FixtureHTTP appservice) and `findOnAnotherNetworkAbsentWithoutBridges`;
+`addAbsentWhenInviteDenied`; `chatLinkOpensTheExistingDirectConversation` and
+`chatLinkWithNoDirectConversationPrefillsNewMessageAndCreatesNothingUntilSend`
+(production `AppComposition` over tuwunel: no `createRoom` before the send,
+exactly one after it); renders of the join rule pop-up with space tokens,
+co-creator rows, the email suggestion rows, the identity server and terms
+sheets, and Find on Another Network.
+
 ### 3.18 Room settings
 
 References: 33 and 50b for the Edit button only.
@@ -2479,7 +2763,238 @@ References: 33 and 50b for the Edit button only.
 
 States: no permission (rows read-only with the footer "Only admins can change
 this."); save failed (the sentence from `RoomAdminCopy` under the section with
-Try Again); server ACL (read-only list).
+Try Again); server ACL (editable for people whose power allows
+`m.room.server_acl`, read-only for others, below).
+
+Additions (W14.10, CR-W14-19). Every row below states its gate (owner
+decision 15); the gates table after the sections collects them.
+
+Change Name and Photo (the sheet W14.8 opens; the contents are W14.10's), in
+the manner of Messages' and Contacts' name and photo editor:
+
+- Choose Photo… opens an `NSOpenPanel` limited to images; an image dropped on
+  the avatar does the same. The image shows in the 96 pt circle with a zoom
+  slider under it and can be dragged to position, as in Contacts; Done
+  uploads the crop and writes `m.room.avatar` with the returned `url`
+  (`RoomSettingChange.photo`). While it is queued, the avatar shows the new
+  image with an uploading ring. An image larger than the server's
+  `m.upload.size` is refused before upload with "This photo is larger than
+  example.org accepts (50 MB)." A failed upload or write shows the `RoomCopy`
+  result sentence in the sheet's footer with Try Again.
+- Use Monogram and Remove both write `m.room.avatar` without `url`
+  (`.removePhoto`), and the room's monogram or composite avatar returns.
+- Without power for `m.room.avatar` the Edit button is absent; without power
+  for `m.room.name` the name is read-only text. W14.8's Details row
+  "Change Name and Photo…" appears only when either is allowed.
+- A guest sees Use Monogram and Remove; Choose Photo… opens ES 1.4.7's sheet
+  "Guest accounts can't set photos." with Create Account… and Not Now, since
+  setting a photo is an upload.
+
+Room Settings sections:
+
+- Editability: each row is editable exactly when
+  `RoomCapabilities.sendState` (DC 9.7, the W2.6 repair) allows its state
+  event type: name, topic, avatar, join rules, guest access, history
+  visibility, encryption, canonical alias, power levels, server ACL, policy,
+  image packs and tombstone. Otherwise its value shows read-only and its
+  add, remove and edit buttons are absent, with the section footer "Only
+  admins can change this."
+- General: Name, Topic, then "Address:", a pop-up of None, the published
+  addresses and this server's local addresses, which sets
+  `m.room.canonical_alias` `alias`. Below it, "Published Addresses"
+  (`alt_aliases`) and "Local Addresses" (this server's aliases,
+  `GET /rooms/{roomId}/aliases`), each a bordered list with `plus` and
+  `minus` buttons under it, in the style of System Settings' lists. In
+  Published Addresses, + offers the local addresses not yet published and
+  "Other Address…" (a field taking `#name:server`); − removes the address
+  from `alt_aliases`. In Local Addresses, + opens a field with
+  ":example.org" as fixed trailing text and publishes the alias
+  (`PUT /directory/room/{roomAlias}`); − asks "Delete the address
+  #climbing:example.org?" ("People using this address can no longer find this
+  conversation, and someone else can take it.", Cancel, Delete) and then
+  deletes it and drops it from `alt_aliases` and `alias`. Errors sit under
+  the field: "That address is already taken." (`M_ROOM_IN_USE`), the
+  server's `M_BAD_ALIAS` reason or "That address is not valid." Footer:
+  "People can find and join this conversation with these addresses."
+- Access: "Who can join:" is the pop-up of [S17] with the same five choices,
+  listing only the rules of the room's own version (`m.room.create`
+  `room_version`, "1" when absent). A current rule is always shown, even one
+  Fabric does not know, as its own text, read-only, and is never rewritten:
+  saving other rows never turns `knock_restricted` or `restricted` into
+  `knock` or `invite`, and never drops the `allow` list (today
+  `RoomFormBackends.swift:105-110` collapses them). An "Anyone in" rule shows
+  the space tokens of its `allow` list under the pop-up, with + for the
+  account's joined spaces. In a room whose version lacks the newer rules,
+  the footer reads "Newer join options need a room upgrade." with a link to
+  Advanced > Upgrade Room…, for people who may upgrade. Then guest access (as
+  PLAN W14.10 says) and "Visible in the Room Directory", a switch over
+  `GET`/`PUT /directory/list/room/{roomId}`.
+- History: "New members can read:" (Since They Were Invited, Since They
+  Joined, Everything, Anyone, Even Without Joining). Its footer follows the
+  pending choice before saving, and shows in the read-only state too. In an
+  encrypted room: shared or world_readable reads "New members also receive
+  the keys to read earlier encrypted messages."; joined reads "New members
+  can't read messages sent before they joined."; invited reads "New members
+  can't read messages sent before they were invited." In an unencrypted
+  room only world_readable has a footer: "Anyone can read this conversation
+  without joining." This complements W14.8's Details line and does not
+  replace it.
+- Permissions: grouped rows, each a pop-up of Everyone, Moderators, Admins
+  and Custom… (Custom… opens a popover with a number field and stepper; the
+  pop-up then reads "Custom (75)"): Default Role (`users_default`, Member,
+  Moderator or Admin); Send Messages (`events_default`); Change Settings
+  (`state_default`); Invite People, Remove People, Ban People, Remove
+  Messages (`invite`, `kick`, `ban`, `redact`); Notify Everyone
+  (`notifications.room`); Change Name and Photo, Change Permissions
+  (`events` for `m.room.name`, `m.room.avatar`, `m.room.power_levels`). Below
+  them, "Roles" lists the people above `users_default` (28 pt avatar, name,
+  a pop-up Admin, Moderator, Member, Custom…), with + (a member picker, then
+  the role) and − (back to the default role) under the list. The rules of
+  `rooms/v12.md` 10.6 to 10.10 apply: a pop-up lists only levels up to the
+  user's own, with the footer "You can give people up to your own role."; a
+  person at or above the user's level is read-only, except the user's own
+  row, which may be lowered after the alert "Lower Your Own Role?" ("You
+  can't raise it again yourself.", Cancel, Lower Role); an action whose level
+  is above the user's is read-only. In a room of version 12 or later the
+  creators (the `m.room.create` sender and `additional_creators`) show
+  "Creator" as fixed trailing text with no pop-up and are never written into
+  `m.room.power_levels`. Before saving, the sheet runs
+  `RoomCapabilities.powerLevelChange`; a violation shows as one sentence from
+  `RoomAdminCopy` under the section, as System Settings shows a validation
+  message, and nothing is sent. Changes go through `SharedDocumentEdit.powerLevels`.
+  W14.8's member context menu offers the same roles as a Role submenu (Admin,
+  Moderator, Member) through the same backend and caps.
+- Moderation:
+  - "Banned People" lists the members whose membership is `ban`: 28 pt
+    avatar, name, the reason in 11 pt secondary and "Banned by Sam, 3 Oct",
+    with a trailing Unban button for people whose power reaches the ban
+    level. Unban asks no confirmation (it can be undone) and queues
+    `sync.membership` unban. With no bans the group reads "No one is
+    banned."
+  - "Blocked Servers" lists the `deny` patterns of `m.room.server_acl`, with
+    + and − under the list. + takes a server name or pattern
+    (`*.example.org`) and confirms with the alert "Block example.org?"
+    ("People on example.org can no longer take part in this conversation.",
+    Cancel, Block). An "Allowed Servers" disclosure shows the `allow` list
+    ("All servers" for `*`) with the same buttons, and a switch "Allow
+    Servers Named by IP Address" (`allow_ip_literals`). An edit that would
+    shut out the user's own server is refused with the footer "This would
+    remove your own server from the conversation." With no ACL the group
+    reads "No servers are blocked." Edits go through
+    `SharedDocumentEdit.serverACL`.
+  - "Policy Server:" (owner decision 2, `policy_servers.md`) shows the
+    server named by `m.room.policy` `via`, or None, with Set… and Remove.
+    Set… opens a small sheet with a "Server name" field; Fabric reads
+    `https://<name>/.well-known/matrix/policy_server` and shows the
+    `ed25519` key in monospaced secondary under the field, with the footer
+    "Every message in this conversation will be checked by policy.example.org
+    before others receive it." A server with no joined member in the room
+    shows "No one from policy.example.org has joined this conversation." and
+    Use Server stays disabled until one has; a failed read shows
+    "policy.example.org doesn't offer a policy server." Cancel and Use
+    Server. Remove asks "Stop Using policy.example.org?" ("Messages will no
+    longer be checked before others receive them.", Cancel, Remove) and then
+    clears the content at once, without contacting the policy server.
+- Stickers and Emoji (`image_packs.md`), also in Space Settings…: the room's
+  packs (each `m.room.image_pack` state key): 28 pt pack photo, name, "12
+  images" in secondary, and a trailing "Use in All Conversations" switch (the
+  `m.image_pack.rooms` account data entry). + and − under the list, and
+  Edit… for the selected pack; − asks "Delete the pack "Cats"?" ("People can
+  no longer use its emoji and stickers here.", Cancel, Delete). Edit… and +
+  open a sheet 600 pt wide laid out like System Settings > Keyboard > Text
+  Replacements:
+  - Name, the pack photo (Choose Photo…, Remove) and "Use as:" checkboxes
+    Emoji and Stickers (`usage`);
+  - a table with the columns Image (32 pt thumbnail), Shortcode and
+    Description, with + (a file panel for images, or drag images in; the
+    shortcode starts as the file name with the invalid characters removed)
+    and − under it;
+  - a shortcode that breaks the grammar turns its cell's border red with the
+    help text "Use 1 to 100 letters, digits, - or _."; a duplicate shows
+    "Already used in this pack.";
+  - an emoji smaller than 128 × 128 or a sticker smaller than 512 × 512 shows
+    `exclamationmark.triangle` in secondary with "Small images may look
+    blurry.", which blocks nothing;
+  - Cancel and Save; Save is disabled while a shortcode is invalid, uploads
+    new images, then writes the pack's state event.
+- Advanced:
+  - "Room version:" shows the version, with "Unstable" in secondary when the
+    server's `m.room_versions` does not mark it stable (any version the
+    capability does not label stable is unstable). For people who may send
+    `m.room.tombstone` in an unstable room, the footer reads "This
+    conversation uses a room version example.org considers unstable.
+    Upgrading to version 11 is recommended." (the capability's default).
+  - Upgrade Room… opens a sheet, not an alert, that explains first: title
+    Upgrade "Climbing Club"?, text "Upgrading replaces this conversation with
+    a new one. Members are asked to move to it, and earlier messages stay
+    here."; a "Version:" pop-up of the capability's available versions,
+    stable ones first and unstable ones marked "(Unstable)", preselecting the
+    default; for a version with additional creators (12 or later), a
+    "Co-creators" token field filled with the room's current
+    `additional_creators`, with the footer "Co-creators aren't copied to the
+    new conversation automatically. Remove anyone who shouldn't carry over.";
+    Cancel and Upgrade (`upgradeRoom` with `new_version` and
+    `additional_creators`). W12.2's single-entry rules then apply unchanged.
+  - Internal ID with a Copy button.
+  - W14.8's Details row Room Settings… shows a small
+    `exclamationmark.circle` with the help text "Upgrade recommended" for
+    the same people, reading the same advice.
+
+Gates:
+
+| Control | Shown when | Otherwise |
+|---------|-----------|-----------|
+| Choose Photo… | power for `m.room.avatar`; a full account | absent; a guest gets the ES 1.4.7 sheet |
+| Address pop-up, Published Addresses +/− | power for `m.room.canonical_alias`; a full account | read-only rows; absent for a guest (the directory routes are not on `guest_access.md`'s list) |
+| Local Addresses | the server answers `GET /rooms/{roomId}/aliases`; + and − with power for `m.room.canonical_alias` | the list is absent |
+| Visible in the Room Directory | the server answers the visibility read; editable with power for `m.room.canonical_alias` | absent; absent for a guest |
+| Who can join choices | the room's version (knock 7, restricted 8, knock_restricted 10) and the account's joined spaces for "Anyone in" | the choice is absent; the upgrade footer explains |
+| Permissions and Roles pop-ups | power for `m.room.power_levels`, capped at the user's level; version 12 creators fixed | read-only |
+| Unban | power at or above `ban` | the button is absent |
+| Blocked Servers +/−, Allowed Servers, IP switch | power for `m.room.server_acl` | read-only |
+| Policy Server Set… and Remove | the server advertises v1.18 or later (`policy_servers.md`, `getWellknownPolicy`) and power for `m.room.policy` | the row is read-only without power and absent on an older server; no room version restricts it |
+| Stickers and Emoji +, −, Edit… | power for `m.room.image_pack`; a plain state write that every server accepts (`room_state.yaml`), so no server version gates it | read-only list; a guest's image + opens the ES 1.4.7 sheet |
+| Use in All Conversations | a full account (account data) | absent for a guest |
+| Unstable label and footer | `m.room_versions` known; the footer only with power for `m.room.tombstone` | no label when the capability is absent and the room is version 1 |
+| Upgrade Room… | power for `m.room.tombstone`; a full account; versions from `m.room_versions` ("1" alone when the capability is absent) | absent |
+| Co-creators (upgrade) | the chosen version is 12 or later and the server advertises v1.16 or later (`additional_creators`) | absent |
+
+Keyboard: the lists take ↑ and ↓, Delete is − and the + and − buttons are in
+the loop; Return in a list field commits the row, Escape cancels it.
+VoiceOver: a Banned People row reads "Alice Chen, banned by Sam on 3
+October, reason: spam" with an Unban action; a creator row reads "Creator,
+can't be changed"; the pack table is a table with column headers.
+
+Checks (W14.10): `roomSettingsRowsReadOnlyWithoutStateLevel`;
+`roomAddressesSetMainAndAlternatives` and `addressRowsPublishAndRemoveAliases`
+(production composition over tuwunel, asserting `m.room.canonical_alias` and
+the directory `PUT` and `DELETE`); `takenAddressShowsReason`;
+`directorySwitchSetsVisibility`; `addressesAndDirectoryAbsentForAGuest`;
+`roomSettingsKeepKnockRestrictedAndAllowList`;
+`restrictedRoomShowsAnyoneInItsSpace`; `historySectionFooterNamesSharedEncryptedHistory`
+(the footer per option in encrypted and unencrypted rooms, following the
+pending choice); `permissionsPopUpsWritePowerLevels`;
+`permissionsPopUpCapsAtOwnLevel`; `peerAtEqualLevelReadOnly`;
+`selfDemotionAsksFirst`; `version12CreatorsShowAsFixedCreator`;
+`powerLevelViolationBlocksSave`; `bannedPeopleListsReasonsAndUnbans`
+(production window: unbanning queues `sync.membership` unban and the person
+can rejoin); `blockedServersAddAndRemoveWriteTheACL` (production window over
+tuwunel); `ownServerCannotBeBlocked`; `policyServerSetShowsTheKeyAndWrites`
+and `policyServerRowAbsentBeforeV1_18` (the proxy advertises v1.17);
+`imagePackEditorRejectsInvalidShortcodes`; `savingAPackWritesImagePackState`
+(production composition); `useInAllConversationsWritesImagePackRooms`;
+`unstableRoomVersionShowsUpgradeAdviceToAdminsOnly` (the proxy marks the
+room's version unstable; a member without tombstone power sees the label and
+no footer); `upgradeSheetCarriesCoCreatorsAndUpgrades` (production window over
+tuwunel); `coCreatorsAbsentForVersionsBefore12`;
+`changePhotoSheetUploadsAndSetsTheRoomAvatar`;
+`removePhotoWritesAvatarWithoutUrl`; `photoEditHiddenWithoutPower`;
+`guestChoosePhotoShowsTheFullAccountSheet` (with W14.11); renders of General
+with addresses, Access for a restricted and a knock_restricted room,
+History's footers, Permissions with a creator, Moderation with bans, blocked
+servers and a policy server, Stickers and Emoji with its editor, Advanced
+with the upgrade advice and the Upgrade sheet, and the photo sheet with a
+chosen photo and with the monogram.
 
 ### 3.19 Multiple accounts
 
@@ -2529,6 +3044,19 @@ where a retry makes sense; red only for a send that definitively failed;
 
 Checks: render of each row of MAP §21 from the corpus (a second tuwunel
 instance stopped for "isn't responding"; an ACL for "can't join").
+
+Account limits (W14.10's forms, CR-W14-19; `M_USER_LIMIT_EXCEEDED`,
+client-server `_index.md` "Standard error response", v1.18): when creating a
+room, joining or inviting fails with it, the inline line sits next to the
+control that failed: `exclamationmark.triangle.fill` and "You've reached a
+limit on example.org." When `can_upgrade` is true it adds "This limit can be
+raised." A "Learn More…" small push button opens `info_uri` in the default
+browser, shown only for an `http` or `https` URI. There is no Try Again,
+because the same request would fail again. No red. The line appears only
+when the server sends the error, so no version gates it. Checks:
+`userLimitErrorsShowLearnMore` (create room and join, fault-proxy rejections
+with and without `can_upgrade`, and with an `info_uri` that is not http(s),
+which shows no button); renders of the line.
 
 ### 3.22 Sign-in, registration, re-authentication
 
@@ -2847,6 +3375,30 @@ References: 43.
 Checks: `alertButtonsFollowTheHIGOrder` over every alert the code builds;
 renders.
 
+Alerts W14.10 adds (CR-W14-19):
+
+- A refused leave or decline (`server_notices.md`): when the server refuses
+  `/leave`, an alert sheet on the main window titled Can't Leave "Server
+  Notices" (the conversation's name) with one OK button. For
+  `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM` the informative text reads "Your
+  server uses this conversation for notices about your account."; for any
+  other refusal it is the `RoomAdminCopy` sentence for the error. Declining
+  an invitation that is refused reads Can't Decline "Server Notices" with
+  the same text. The conversation stays in the list and stays selected:
+  queueing the leave no longer clears the shown room or the inspector (W14.3's
+  window commands), which clear only once the leave is confirmed. Leave this
+  Conversation and Decline stay
+  offered in the server notices room (tag `m.server_notice`), because the
+  spec lets servers allow leaving it; the alert explains a refusal.
+- Delete the address #climbing:example.org?, Block example.org?, Stop Using
+  policy.example.org?, Delete the pack "Cats"? and Lower Your Own Role?, with
+  the wording of [S18], each with its destructive button trailing.
+
+Checks: `refusedLeaveKeepsTheConversationAndExplains` (production window,
+scripted 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM` on `/leave` and on declining
+an invitation, and a 403 `M_FORBIDDEN`); these alerts in
+`alertButtonsFollowTheHIGOrder`.
+
 ### 3.31 Empty, loading and error states
 
 References: 40, 44.
@@ -2948,7 +3500,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.7 | Composer: the glass capsule, Add menu, sticker picker, placeholders, draft previews inside the field, notice line, autocomplete look, replacement bars, the overlay composer mode | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3 | opus | `composerIsOneGlassGroupOfThree`; `composerGeometryMatchesReference` (M52); `composerGrowsToEightLinesThenScrolls`; `draftPreviewsGrowTheFieldTo300`; `addMenuHasExactlyFabricItems`; `stickerPickerHasOneTabPerPack`; `placeholderFollowsRoomEncryption`; `composerHasNoRecordButton`; `replacementBarPerSituation` (C14 table); kept unchanged: `imeCompositionIsNeverSentOrTransformed` (C103), `returnDuringMarkedTextCommitsAndDoesNotSend`, `composerKeepsTextWhenInboxReportsDiskFull` (C54); ES-B5 and ES-B6 within budget; renders of [S11] |
 | W14.8 | Details panel: the inspector column, group, person and space content, member grid and full list, threads and pinned lists, Photos and Documents tabs, Change Name and Photo | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3 | opus | `detailsContentPerKind`; `detailsGeometryMatchesReference` (M53 to M59); `memberGridComesBeforeTheSwitches`; `memberGridShowsEightThenShowAll`; `detailsTabsAreInfoPhotosDocuments`; `photosTabIsThreeColumnsWithBottomBar`; `hideAlertsMapsToPushRules`; `groupsShowNoCallCircles`; `fiveThousandMembersScrollWithinFrameBudget`; kept unchanged: `partialMemberListIsLabelledPartial`; panel key-view loop and accessibility audit; renders of [S13] per kind and tab |
 | W14.9 | Settings window: toolbar panes, every pane in Messages' classic form (D13, owner decision 4), Accounts in Mail's layout, devices list, text size, read receipts, invitations | `Sources/FabricUI/Forms/Settings/`, `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`), `Sources/FabricPresentation/Navigation/Destination.swift` | W14.3 | sonnet | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheClassicFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; lint ES4; renders of [S24] every pane; ES-S7's SwiftUI audit recorded when run |
-| W14.10 | Conversation forms: the New Message "To:" capsule and suggestions, New Group or Room, Add, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3 | sonnet | `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`; `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts; kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S16], [S17], [S18], [S21] rows it owns |
+| W14.10 | Conversation forms: the New Message "To:" capsule and suggestions, New Group or Room, Add, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts; the room preview content pane [S15] over `RoomPreviewModel` in W14.3's content-pane slot, with W14.5's room intro [C23] and transcript rows dimmed to 60 percent and read-only and W14.7's [C14] bar; and the additions of DESIGN 3.15 to 3.18, 3.21 and 3.30 (CR-W14-19: preview and peek, directory join rules and networks, space management, join rules by room version, co-creators, email and phone invites with the identity server choice and terms, `action=chat` links, addresses and directory visibility, history footers, permissions and roles, banned people, server ACL, policy server, image packs, room version advice and upgrades, room photo, account limits, refused leaves), each offered only where its server or room fact allows it (owner decision 15) | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3, and the W2.1, W2.3, W2.6, W5.3, W7.1, W12.1 and W12.2 repairs whose headless paths its surfaces call (`RoomCapabilities`, the room photo write, addresses, upgrades, image packs, the identity service, third-party networks, previews, user limits, `action=chat`, refused leaves, the policy-server write of owner decision 2) | sonnet | `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`; `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts (the refused leave and decline, Delete the address, Block the server, Stop Using the policy server, Delete the pack, Lower Your Own Role included); `viewWorldReadableRoomPeeksWithoutJoining`; `worldReadablePreviewShowsDimmedLivePeek`; `closingPreviewStopsFollowing`; `previewOfARoomThatIsNotWorldReadableShowsNoPeek`; `previewFromLinkOffersJoinOnly`; `knockPreviewAsksToJoinAndCancels`; `knockRestrictedPreviewOffersJoinAndAskToJoin`; `askToJoinFollowsTheRoomVersion`; `previewSummaryIsNotRequestedBeforeV1_15`; `guestAskToJoinShowsTheFullAccountSheet`; public rooms rows choose Join, Ask to Join or Invitation Only from the room's join rule (the headless `DirectoryJoinAction`): `directoryKnockRoomAsksToJoin` (production sheet over tuwunel with fixture 14, Knock Club: the button reads Ask to Join and sending produces `POST /knock`, never `/join`), `inviteOnlyDirectoryRowShowsNoJoin`, `directoryRowWithoutJoinRuleOffersJoin` (spec-minimum proxy profile); `networkPopUpScopesTheDirectory`; `networksSectionAbsentWithoutBridges`; `findAChannelUsesProtocolFields`; `findOnAnotherNetworkReturnsMatrixIds` and `findOnAnotherNetworkAbsentWithoutBridges` (FixtureHTTP appservice); `addConversationsToSpaceAppearsInTheBrowser`, `removeFromSpaceDropsTheRow` and `newRoomInScopeJoinsTheSpace` (production window over tuwunel); `spaceManagementAbsentWithoutPower`; `joinRulePopUpOffersOnlyTheRoomVersionsRules` (v6, v8 and v10 rooms and server defaults, and the `m.room_versions` capability removed); `restrictedRoomShowsAnyoneInItsSpace`; `newRoomInASpaceDefaultsToAnyoneInThatSpace`; `roomSettingsKeepKnockRestrictedAndAllowList`; `coCreatorOptionOfferedOnlyForVersion12` (offered with default 12, absent with default 11 and under the spec-minimum profile); `emailTokenFindsTheBoundPerson`; `unboundEmailInvitesByEmail` (production composition with a FixtureHTTP identity server); `identityServerIsAskedOnceAndStored`; `identityTermsAreAskedOnce`; `noneOnlyLookupWarnsAndWaits`; `lookupNeverRunsWhenIdentityServerIsOff`; `addAbsentWhenInviteDenied`; `chatLinkOpensTheExistingDirectConversation` and `chatLinkWithNoDirectConversationPrefillsNewMessageAndCreatesNothingUntilSend` (production `AppComposition` over tuwunel: no `createRoom` before the send, exactly one after it); `roomSettingsRowsReadOnlyWithoutStateLevel`; `roomAddressesSetMainAndAlternatives` and `addressRowsPublishAndRemoveAliases` (production composition over tuwunel, asserting `m.room.canonical_alias` and the directory `PUT` and `DELETE`); `takenAddressShowsReason`; `directorySwitchSetsVisibility`; `addressesAndDirectoryAbsentForAGuest`; `historySectionFooterNamesSharedEncryptedHistory`; `permissionsPopUpsWritePowerLevels`; `permissionsPopUpCapsAtOwnLevel`; `peerAtEqualLevelReadOnly`; `selfDemotionAsksFirst`; `version12CreatorsShowAsFixedCreator`; `powerLevelViolationBlocksSave`; `bannedPeopleListsReasonsAndUnbans` (production window: unbanning queues `sync.membership` unban and the person can rejoin); `blockedServersAddAndRemoveWriteTheACL` (production window over tuwunel); `ownServerCannotBeBlocked`; `policyServerSetShowsTheKeyAndWrites`; `policyServerRowAbsentBeforeV1_18` (the proxy advertises v1.17); `imagePackEditorRejectsInvalidShortcodes`; `savingAPackWritesImagePackState` (production composition); `useInAllConversationsWritesImagePackRooms`; `unstableRoomVersionShowsUpgradeAdviceToAdminsOnly`; `upgradeSheetCarriesCoCreatorsAndUpgrades` (production window over tuwunel); `coCreatorsAbsentForVersionsBefore12`; `changePhotoSheetUploadsAndSetsTheRoomAvatar` (production window: Choose Photo… then Done, and nio reads `m.room.avatar` with the uploaded url); `removePhotoWritesAvatarWithoutUrl`; `photoEditHiddenWithoutPower`; `guestChoosePhotoShowsTheFullAccountSheet` (with W14.11); `userLimitErrorsShowLearnMore` (create room and join, fault-proxy rejections); `refusedLeaveKeepsTheConversationAndExplains` (production window, scripted 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM` on `/leave` and on declining an invitation); kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S15] preview, peek, knock and knock_restricted rooms, [S16] (knock and invitation-only rows, the network pop-up, Find a Channel, Add Conversations), [S17] (join rule pop-up with space tokens, co-creators, email suggestion rows, identity server and terms sheets, Find on Another Network), [S18] (General with addresses, Access for restricted and knock_restricted rooms, History footers, Permissions with a creator, Moderation with bans, blocked servers and a policy server, Stickers and Emoji and its editor, Advanced with the upgrade advice and sheet, the photo sheet), [S21] rows it owns and the account-limit line, and [S30] alerts it adds |
 | W14.11 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets, [S22], [S23] |
 | W14.12 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, Quick Look for single items, stacks and the gallery tabs | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3 | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `callsOnlyInTwoMemberConversations`; `quickLookOrderFollowsStackAndTab`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; renders of [S25] (still image in place of video) and [S26] |
 | W14.13 | Status and alerts: the three health tiers, footer lines, tier-3 cards, migration line, quit sheet, export logs, destructive consents, store-unavailable state | `Sources/FabricUI/Forms/Banners/`, `Sources/FabricUI/Forms/Support/`, `Sources/FabricPresentation/Settings/HealthBanner.swift`, `Sources/FabricAppRole/Window/MigrationProgress.swift`, `Sources/FabricAppRole/Window/ExportLogsSheet.swift` | W14.3 | sonnet | `everyBannerFactMapsToItsTier` (MAP §20 table); `atMostOneTierThreeCardPerAccount`; `footerShowsTwoLinesThenMore`; the W11.4 banner tests per `DeliveryProblem`, updated to tiers; kept unchanged: `damagedUiDatabaseKeepsBackgroundDeliveryOffAndDrafts` (R1-IC-15); `alertButtonsFollowTheHIGOrder` for the quit sheet and consents; renders of [S20], [S30], [S31] store state |
