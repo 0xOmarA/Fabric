@@ -1059,6 +1059,42 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
   This keeps Messages' single checkbox instead of a three-level popup. An
   "All Messages" override for big rooms sits under Hide Alerts as "Notify for
   every message" and appears only in rooms whose default is mentions-only.
+- Additions of CR-W14-21 (DESIGN 3.13 holds the full wording and states).
+  Each names the fact that gates it; an unsupported item is absent, never
+  disabled:
+  - Member list groups: Joined, Invited (invited members, then pending
+    third-party invitations by their `display_name` only, "Invited by Alice")
+    and Banned ("Banned by Bob", the reason). Role text from the power levels,
+    "Owner" for a room version 12 creator. Remove From Conversation…, Ban…
+    and Unban show exactly when the room's power rules let the user act on
+    that member; Remove and Ban ask with a Reason field.
+  - Block Alice… asks ("Block Alice?", "You won't see messages or invitations
+    from Alice. Alice isn't told.", Cancel, Block); Unblock Alice applies at
+    once. Absent for yourself and a guest. Also in the member menu.
+  - Pinned Messages: a page of mini bubbles in the pinned list's order,
+    displayable pins only; in the server notices room, pinned server notices
+    are left out (they get the server-notice card, section 20). Unpin needs
+    the power to pin; Copy Link always.
+  - Shared Conversations: the count, then a page of compact rows, the
+    store's conversations at once and the server's pages merged in with Show
+    More. Asked of the server only when it advertises v1.19; otherwise, or
+    when it fails, the store's list with a caption (section 21). Absent for a
+    guest.
+  - Presence: "Online" (always, while `currently_active`), "Online, last
+    active 12 minutes ago", "Away", "Last active 2 hours ago", "Offline"; no
+    line without presence. The status message follows on its own line.
+    Opening a person asks once for their presence.
+  - Local Time: a value row from the profile's `m.tz` on v1.16 servers.
+  - Hide Alerts and Notify for Every Message work for a conversation with no
+    rule yet; absent for a guest.
+  - Encryption: the row's second line "New members can read earlier
+    messages" where history is shared; the encryption pane repeats it and, in
+    encrypted conversations, holds "Send message keys to:" with Use Default
+    and the three Settings policies.
+  - Server Administration: for an administrator whose server's
+    `m.account_moderation` allows lock or suspend, on a person of the same
+    server, a page with Suspend Account and Lock Account switches (asking
+    before turning on) and the person's sessions and connections (whois).
 
 **Matrix tuning.** Topic, address, encryption, threads and pinned events are
 Matrix rows added between Messages' own rows, in an order that keeps
@@ -1451,6 +1487,7 @@ reached), written the way Apple's alerts are written (HIG alerts).
 | Preview of a room on an unreachable server | preview pane | the room intro with what is known, and "Messages from this room aren't available right now" with Try Again |
 | Directory of a remote server unreachable | directory list | inline empty state: "matrix.org isn't responding." with Try Again |
 | A person's server unreachable (profile or keys query fails) | person panel, member row | secondary line "Their server isn't responding". Verification is disabled with the reason. No red |
+| Your server can't list shared conversations (no v1.19, or `/mutual_rooms` fails) | the person panel's Shared Conversations page | the conversations on this Mac stay listed, with the caption "Showing conversations on this Mac." (no v1.19) or "Your server didn't list shared conversations; showing the ones on this Mac." and Try Again (failure). No red |
 | Your own homeserver unreachable | sidebar footer (tier 1) | "Can't reach example.org · Fabric will keep trying" (rather than a generic "Offline" when the network is up) |
 | Your server rejects a send | message caption (section 12) | "Not Delivered", the reason in the menu |
 | Events arriving late from slow servers | transcript | inserted in order with no marker. If an event lands above the read marker, the anchored update keeps the reading position (ES C93) |
