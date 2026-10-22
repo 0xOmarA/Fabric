@@ -854,10 +854,12 @@ decision 15):
   C6).
 - System lines follow the `m.room.member` table, one line per cell (reasons,
   knock outcomes, no line for no change), and add silenced calls, calls meant
-  for someone else, server ACL changes, third-party
-  invites, policy server removal, the tombstone with Go to New Room, the
-  predecessor with Go to Earlier Room, and history shared on invite (DESIGN
-  C11).
+  for someone else, server ACL changes, third-party invites (a bound invite
+  reads "Bob's invitation to <display_name> went to Sam" instead of "Bob
+  invited Sam"), policy server removal, the tombstone as a line with no
+  button (Go to New Room is only on the composer bar, section 15), the
+  predecessor with Go to Earlier Room (its join fails inline under the line,
+  its focus as below), and history shared on invite (DESIGN C11).
 - Messages from devices their owner has not verified are collapsed with Show
   Message, and each authenticity case has its popover sentence (DESIGN
   3.8.3).
@@ -1631,8 +1633,9 @@ Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
   the join queue retries. On a v1.15 server Fabric reads the successor's
   summary first, and a version the user's server doesn't offer gives "This
   conversation continues in a new room example.org can't join" with no
-  button. The room-upgraded card in the transcript has no button of its own
-  while the bar shows Go to New Room (DESIGN 1.5).
+  button. The tombstone's line in the transcript (DESIGN C11) states the
+  upgrade with no button, so the bar is the one place Go to New Room shows
+  (DESIGN 1.5).
 
 ## 16. Room directory, space browser and joining
 
@@ -1924,7 +1927,7 @@ reached), written the way Apple's alerts are written (HIG alerts).
 | Your own homeserver unreachable | sidebar footer (tier 1) | "Can't reach example.org · Fabric will keep trying" (rather than a generic "Offline" when the network is up) |
 | Your server rejects a send | message caption (section 12) | "Not Delivered", the reason in the menu |
 | Events arriving late from slow servers | transcript | inserted in order with no marker. If an event lands above the read marker, the anchored update keeps the reading position (ES C93) |
-| Room upgraded (tombstone) | transcript end, composer | centred card "This conversation continues in a new room" with Go to New Room, and the composer disabled |
+| Room upgraded (tombstone) | transcript end, composer | the system line "Bob upgraded this conversation to a new room" with no button (DESIGN C11), and in the composer's place the bar "This conversation continues in a new room" with Go to New Room (DESIGN C14) |
 | Server ACL in effect | Room Settings > Moderation | "Blocked Servers", editable for people whose power allows `m.room.server_acl` and read-only for others (W12.2, CR-W14-19) |
 | Account limit reached (`M_USER_LIMIT_EXCEEDED`, CR-W14-19) | next to the create, join or invite control that failed | "You've reached a limit on example.org.", plus "This limit can be raised." when `can_upgrade`, and "Learn More" for an http(s) `info_uri`; no Try Again, no red |
 
