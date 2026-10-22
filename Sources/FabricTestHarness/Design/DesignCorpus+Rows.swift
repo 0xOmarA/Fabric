@@ -194,8 +194,9 @@ extension DesignCorpus {
             expect(.decrypted(try await sendMedia(.sam, Self.moodboardPhoto(number), in: room), in: room), for: row)
         }
         expect(.decrypted(try await sendMedia(.priya, CorpusMedia(kind: "file", name: "Review notes.pdf", encryption: .encrypted), in: room), in: room), for: row)
-        let waveform: JSONValue = ["org.matrix.msc1767.audio": ["duration": 3000, "waveform": .array((0..<40).map { .number(JSONNumber(Int(abs(sin(Double($0) / 3)) * 1000))) })]]
-        expect(.decrypted(try await sendMedia(.bob, CorpusMedia(kind: "audio", name: "Voice note.wav", encryption: .encrypted, extra: waveform), in: room), in: room), for: row)
+        expect(
+            .decrypted(try await sendMedia(.bob, CorpusMedia(kind: "audio", name: "Voice note.wav", encryption: .encrypted, extra: Self.audioWaveform), in: room), in: room),
+            for: row)
         let sticker = try await uploadPNG(.alice, colour: [250, 190, 60])
         try await state(
             .alice, in: room, type: "m.room.image_pack", key: "review",
@@ -203,6 +204,14 @@ extension DesignCorpus {
         let stickerEvent = try await send(.alice, type: "m.sticker", content: ["body": "Thumbs up", "url": .string(sticker), "info": ["w": 128, "h": 128, "mimetype": "image/png"]], in: room)
         expect(.decrypted(stickerEvent, in: room), for: row)
     }
+
+    /// Row 4's audio file's waveform (`org.matrix.msc1767.audio`): 40 samples of a rising and falling tone.
+    static let audioWaveform: JSONValue = [
+        "org.matrix.msc1767.audio": ["duration": 3000, "waveform": .array(DesignCorpus.waveformSamples.map { .number(JSONNumber($0)) })]
+    ]
+
+    /// The waveform's samples, 0 to 1000.
+    static let waveformSamples: [Int] = (0..<40).map { sample in Int((abs(sin(Double(sample) / 3)) * 1000).rounded()) }
 
     /// Row 4's photo `number` of the three sent within 10 s.
     static func toolbarPhoto(_ number: Int) -> CorpusMedia {
