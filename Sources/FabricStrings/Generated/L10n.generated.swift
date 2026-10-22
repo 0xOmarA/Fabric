@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "643acc12e48cc172d9308a3e3b215477ee7e6809d4aca9140bfac9de37f89200"
+    package static let baseDigest = "0e10f80a8a865f26c5880f8f68d8c39f3daf7d2ccadc6814ca9f72b6ec6825f3"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -886,6 +886,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Line shown when a page of the server search failed; the button under the results tries again.
     case searchServerFailed
+
+    /// Label and tooltip of the transcript's floating glass button that scrolls up to the first unread message.
+    case designGoUp
+
+    /// Label and tooltip of the transcript's floating glass button that scrolls up to an unseen mention of the user.
+    case designJumpToMention
+
+    /// The transcript's glass capsule above the composer when one new message is below the visible part.
+    case designNewMessageOne
+
+    /// The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages").
+    case designNewMessagesCount
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -2131,6 +2143,23 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchServerFailed:
             L10nTemplate(segments: [
                 .literal("Server search failed"),
+            ])
+        case .designGoUp:
+            L10nTemplate(segments: [
+                .literal("Go Up"),
+            ])
+        case .designJumpToMention:
+            L10nTemplate(segments: [
+                .literal("Jump to Mention"),
+            ])
+        case .designNewMessageOne:
+            L10nTemplate(segments: [
+                .literal("1 New Message"),
+            ])
+        case .designNewMessagesCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" New Messages"),
             ])
         }
     }
@@ -4538,5 +4567,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchServerFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchServerFailed, arguments: [])
+    }
+
+    /// Label and tooltip of the transcript's floating glass button that scrolls up to the first unread message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designGoUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designGoUp, arguments: [])
+    }
+
+    /// Label and tooltip of the transcript's floating glass button that scrolls up to an unseen mention of the user.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designJumpToMention(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designJumpToMention, arguments: [])
+    }
+
+    /// The transcript's glass capsule above the composer when one new message is below the visible part.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designNewMessageOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designNewMessageOne, arguments: [])
+    }
+
+    /// The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages").
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designNewMessagesCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.designNewMessagesCount, arguments: [.integer(count)])
     }
 }
