@@ -135,14 +135,16 @@ struct AccountOperationIntegrationTests {
     /// (on after the lock or suspension, off after it is lifted); the whois read answers for bob with his
     /// session's connection (tuwunel 1.9.3 keys every session of the answer by the empty text instead of the
     /// device ID, so the session is unattributed). Bob, who is no administrator, gets the typed `M_FORBIDDEN` from the reads and from
-    /// the operation's request.
+    /// the operation's request, which his facts claim `m.account_moderation` grants so that it reaches tuwunel (alice's
+    /// operations read tuwunel's own capabilities, which grant her both actions).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func adminBehavesAgainstTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
             let bob = try await harness.instance.registerUser(prefix: "bob")
             let reads = AccountReads(context: harness.context)
-            let bobContext = try harness.context(of: bob, key: try AccountKey("11bb22cc33dd44ee55ff667788990011"))
+            let bobContext = try harness.context(
+                of: bob, key: try AccountKey("11bb22cc33dd44ee55ff667788990011"), facts: FixedPolicyFacts(.moderating))
             let trace = TraceID.random()
 
             // Act

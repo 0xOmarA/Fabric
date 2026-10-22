@@ -343,6 +343,7 @@ nonisolated package struct IntentFollower: Sendable {
         switch reason {
         case .known(.rejected(let code)): .connection(.refused(MatrixErrorKind.payloadFree(code: code.rawValue) ?? .unrecognizedCode(code)))
         case .known(.gaveUp): .connection(.noAnswer)
+        case .known(.notPermittedByServer): .connection(.refused(.forbidden))
         case .known(.cancelled): .connection(.cancelled)
         case .known(.localFault), .known(.concurrentEditing), .known(.preconditionFailed), .absent, .unreadable: .connection(.internalFault)
         }

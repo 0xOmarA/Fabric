@@ -23,7 +23,7 @@ struct EngineOperationRunner: AccountOperationRunner {
     /// A runner over a fresh store for `account`, sending through `sender` as `user` of `homeserver`.
     static func make(account: AccountKey, user: UserId, homeserver: HomeserverURL, sender: any RequestSender) async throws -> EngineOperationRunner {
         let store = try await E2EEStore.create(account: account)
-        let context = OperationContext(sender: sender, account: account, user: user, homeserver: homeserver)
+        let context = OperationContext(sender: sender, account: account, user: user, homeserver: homeserver, facts: UnrecordedServerFacts())
         var kinds = IntentKindRegistry()
         try AccountManagement.register(into: &kinds, context: context)
         return EngineOperationRunner(store: store, kinds: kinds, context: context)

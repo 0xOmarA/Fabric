@@ -175,8 +175,9 @@ struct OperationKindFixture {
             identityServerToken: "abc123_OpaqueString")
     }
 
-    /// A fresh store, acquired, and an empty script.
-    static func make() async throws -> OperationKindFixture {
+    /// A fresh store, acquired, and an empty script, for an account whose stored server facts are `facts` (by default a
+    /// legacy server that withholds nothing).
+    static func make(facts: any StoredServerFactsSource = FixedServerFacts.legacyServer) async throws -> OperationKindFixture {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "operations"))
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = StoreLocation(root: paths, account: account)
@@ -186,7 +187,8 @@ struct OperationKindFixture {
         let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: FixedKey(), feed: ChangeFeed())
         let sender = ScriptedSender()
         let context = OperationContext(
-            sender: sender, account: account, user: try UserId("@alice:example.org"), homeserver: try HomeserverURL(validating: "https://example.org"))
+            sender: sender, account: account, user: try UserId("@alice:example.org"), homeserver: try HomeserverURL(validating: "https://example.org"),
+            facts: facts)
         return OperationKindFixture(sender: sender, context: context, writer: writer)
     }
 

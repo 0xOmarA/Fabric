@@ -120,7 +120,7 @@ struct BootstrapFixture {
             AccountOperationKind<RenameDeviceOperation>(
                 context: OperationContext(
                     sender: ScriptedSender(), account: account, user: try UserId("@alice:example.org"),
-                    homeserver: try HomeserverURL(validating: "https://example.org"))))
+                    homeserver: try HomeserverURL(validating: "https://example.org"), facts: FixedServerFacts.legacyServer)))
         return BootstrapFixture(writer: writer, kinds: kinds)
     }
 

@@ -74,6 +74,13 @@ package final class AccountSettings {
             context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
     }
 
+    /// What the account's server allows its account actions to do (owner decision 15, EI 1.34 "Account management
+    /// policy"), over the account's stored server facts as the owner's operations read them: the panes read its policy so
+    /// they offer only what the server supports, and send OAuth accounts to the account-management page.
+    package var serverPermissions: ServerAccountPermissions {
+        ServerAccountPermissions(stored: StoredPolicyFacts(readers: surface.readers), sender: context.environment.network.sender, account: surface.key)
+    }
+
     /// Settings › Accounts' sessions, loading the list the first time.
     package var sessions: SessionsModel {
         if let sessionsModel {

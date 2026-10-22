@@ -207,6 +207,30 @@ struct AccountDepartureRaceTests {
         #expect(watch.wasCancelled)
     }
 
+    /// The account's server withholds the operation (an OAuth server deactivates on its account page) and the device
+    /// was removed elsewhere meanwhile: the withheld request was never sent, so the departure enters nothing and reports
+    /// the session ended elsewhere instead of a deactivation that may have happened.
+    @Test func withheldOperationAfterTheDeviceWasRemovedEntersNothing() async throws {
+        // Arrange
+        let scene = try await DepartureScene.make()
+        let registry = scene.registry
+        let account = scene.fixture.account
+        let runner = ActingRunner(end: .ended(.failed(.notPermittedByServer))) {
+            _ = try? await AccountRetirement(registry: registry).retire(account, reason: .deviceRevoked(.hardLogout))
+        }
+        let watch = HeldBackSessionWatch(registry: registry, signals: scene.signals)
+        let departure = scene.departure(runner: runner, session: watch)
+
+        // Act
+        let outcome = await departure.depart(
+            DeactivateAccountOperation(erasure: .keepContent), consent: scene.fixture.consent, responder: CancellingResponder())
+        let stage = try await scene.stage()
+
+        // Assert
+        #expect(outcome == .sessionEndedElsewhere(.retired(.deviceRevoked(.hardLogout))))
+        #expect(stage == .retired(.deviceRevoked(.hardLogout)))
+    }
+
     /// A soft logout while the operation runs keeps the device on the server: the intent's `signedOut` park is not a
     /// departure, and the journal is not entered.
     @Test func softLogoutWhileTheOperationRunsLeavesTheAccount() async throws {

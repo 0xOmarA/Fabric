@@ -89,6 +89,25 @@ struct SettingsCompositionTests {
         #expect(links?.supports(.devicesList) == true)
     }
 
+    /// The settings' account-management policy reads the shown account's server (owner decision 15, EI 1.34): an OAuth
+    /// server's account actions go to its page, signing out everywhere on the device list it lists and deactivation on
+    /// the page itself, which does not list that action; a legacy server's answer would have made them native.
+    @Test func settingsPolicyOfAnOAuthAccountRoutesAccountActionsToItsPage() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.scene.transport.answer(.get, Self.authMetadataPath, status: 200, body: Self.managedMetadata)
+        let permissions = open.session.settings.serverPermissions
+
+        // Act
+        let policy = await permissions.policy(trace: TraceID.random())
+        await open.close()
+
+        // Assert
+        #expect(policy.signOutEverywhere == .accountManagement(try #require(URL(string: "https://offline.invalid/manage?action=org.matrix.devices_list"))))
+        #expect(policy.deactivation == .accountManagement(try #require(URL(string: "https://offline.invalid/manage"))))
+        #expect(policy.passwordChange == .accountManagement(try #require(URL(string: "https://offline.invalid/manage"))))
+    }
+
     /// Signing another session out runs `account.deleteDevices` in the owner: the server's password challenge opens the
     /// window's authentication sheet, and the password the user enters is sent, after which the session is gone.
     @Test func signingASessionOutAsksForThePasswordInTheAuthenticationSheet() async throws {
@@ -97,6 +116,7 @@ struct SettingsCompositionTests {
         let transport = open.scene.transport
         transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["OLDLAPTOP", "APPROLEDEV"]))
         transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 401, body: Self.passwordChallenge)
+        transport.answer(.get, Self.authMetadataPath, status: 404, body: Self.noOAuth)
         open.window.openSettings(.accounts)
         let sessions = open.session.settings.sessions
         await open.scene.settle { if case .listed = sessions.state.listing { true } else { false } }
@@ -415,6 +435,14 @@ struct SettingsCompositionTests {
 
     /// The server's interactive-authentication challenge for the password stage.
     static let passwordChallenge = #"{"flows":[{"stages":["m.login.password"]}],"params":{},"session":"uia-session"}"#
+
+    /// `GET /auth_metadata`, which the account-management policy reads before a device deletion, deactivation or sign
+    /// out everywhere when the store holds no facts (EI 1.34).
+    static let authMetadataPath = "/_matrix/client/v1/auth_metadata"
+
+    /// A legacy server's answer to `GET /auth_metadata`: it does not serve the OAuth 2.0 API, so account actions are
+    /// native.
+    static let noOAuth = #"{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}"#
 }
 
 /// Capture permissions that are all granted.

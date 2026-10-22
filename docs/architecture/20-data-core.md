@@ -3708,7 +3708,7 @@ FabricAPI (ES) consumed through `RequestSender`.
 | `appservice_room_directory.yaml` | appservice directory visibility | none | Application-service API. |
 | `authed-content-repo.yaml` | media download, thumbnail, preview, config | ES | DC reads `m.upload.size` through ES's cache (12.5). |
 | `banning.yaml` | ban, unban | DC | `sync.membership` (12.1). |
-| `capabilities.yaml` | capabilities | ES | DC consumes `m.room_versions`, `m.set_displayname`, `m.set_avatar_url`, `m.profile_fields`, `m.forget_forced_upon_leave`. |
+| `capabilities.yaml` | capabilities | ES | As built DC reads no capability: `m.room_versions` and `m.forget_forced_upon_leave` are decoded into ES's stored facts but no DC code reads them. EI's `AccountManagementPolicy` (EI 1.34, CR-W5-12) consumes `m.set_displayname`, `m.set_avatar_url` and `m.profile_fields` (gating `edge.profileEdit` per field), `m.change_password` (`account.changePassword`), `m.3pid_changes` (adding and removing contacts in `account.administrativeContact`) and `m.account_moderation` (`edge.adminModeration`). |
 | `content-repo.yaml` | upload, create, upload to mxc; deprecated v3 downloads | ES (DC calls create and upload) | Media steps (12.5) use `createContent` and `uploadContentToMXC`; deprecated downloads unused. |
 | `create_room.yaml` | createRoom | DC | `sync.createRoom`, `sync.openDM` (9.5). |
 | `cross_signing.yaml` | device signing, signatures | EI | |
