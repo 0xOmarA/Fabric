@@ -2731,11 +2731,17 @@ References: 45a (structure and form style only; its options are iMessage's).
       Desktop, Other App) and a push button "Copy Setup", which copies the
       command or JSON of AA 3.9 with this bundle's helper path; a secondary
       line names the path, and for Live Events a second line says to use that
-      entry instead of the plain one.
+      entry instead of the plain one, that pushes need Claude Code started with
+      the channel flag, and that turning pushes on below takes effect at once in
+      such a session.
     - Separator, then the apps list on the left (200 pt, rows of 44 pt as in
       Accounts: the measured app's icon, its name, and a second line "Can
       read", "Can read and send", "Waiting for you" with the tier-2 glyph,
-      "Not allowed" or "Approval damaged"), pending requests first; − under
+      "Needs you" with the tier-2 glyph when an agent-origin intent waits for
+      the user (AA 4.7), "New abilities to review" (AA 4.2), "Not allowed" or
+      "Approval damaged"), pending requests first (signed before unsigned);
+      unsigned apps show the generic executable icon and "Unsigned program"
+      as their name, never their bundle's; − under
       it (Remove…, one alert: "Remove “Claude Code”? It will need your
       permission again to use Fabric."); no + (apps add themselves by
       connecting). The selected app's form on the right: for a pending app,
@@ -2749,8 +2755,18 @@ References: 45a (structure and form style only; its options are iMessage's).
       and "Notify me when it sends" (on), shown only with Read and Send,
       "Live events:" checkboxes "Push events into Claude Code sessions" (off)
       and "Include names and message text" (off, needs the first), shown only
-      for Claude Code's measured identity, "Last used:" relative time or
-      "Connected now", and "Activity:" push button "Show Activity…".
+      for Claude Code's measured identity, "Needs you:" one row per waiting
+      intent ("Sign-in confirmation for Claude Code's request", from the
+      reason's template) with Open…, which opens that intent's existing sheet,
+      "Last used:" relative time or "Connected now", and "Activity:" push
+      button "Show Activity…". When the catalog offers an action class the
+      grant has not seen, a line above the form, "Fabric now lets apps do
+      more. Review what “Claude Code” may do.", with Review…, which reopens
+      the approval sheet with the new sentence.
+    - When the approvals do not match their Keychain anchor (AA 4.3), a line
+      above the list, with the tier-2 glyph: "Fabric's approvals were changed
+      outside Fabric. Review them before apps can connect again." and Review…,
+      which steps through each app's approval sheet.
     - Separator, then "Forget:" push button "Forget All Apps…" (an alert
       naming what is removed).
     - Owner decision 15: the pane offers only what can work. The sending rows
@@ -2763,23 +2779,41 @@ References: 45a (structure and form style only; its options are iMessage's).
       request; widening needs no new approval because the user makes it here.
   - Approval sheet (AA 4.5), on Settings or as a standalone window when the
     request notification opens Fabric: an alert with an accessory view. The
-    measured app's icon; title "Allow “Claude Code” to use Fabric?"; the
-    signer line in secondary text ("Signed by Anthropic PBC (Q6L2SF6YDW)" or
-    "Unsigned program at /opt/homebrew/bin/node. Fabric asks again whenever it
+    measured app's icon for signed and macOS code, the generic executable icon
+    for unsigned code; title "Allow “Claude Code” to use Fabric?", or for
+    unsigned code Fabric's own "Allow an unsigned program to use Fabric?" with
+    the path as the first secondary line; the signer line in secondary text
+    ("Signed by Anthropic PBC (Q6L2SF6YDW)", "Part of macOS ·
+    com.apple.python3", or "Unsigned program. Fabric asks again whenever it
     changes." with the caution glyph) and, when it differs, "Calls itself
     “my-agent”."; "Request K7Q-42F", matching the code the app showed; for a
-    terminal, an editor that hosts extensions or a script interpreter, the
-    warning "Allowing Terminal lets every program you run in Terminal use
-    Fabric with this access." and an "I understand" checkbox that enables
-    Allow; the Access pop-up (Read Only selected) with its one-sentence
-    description; one checkbox per account; "Include encrypted conversations";
+    terminal, an editor that hosts extensions, a script interpreter, a
+    command-line agent or unsigned code, a warning for that kind ("Allowing
+    Terminal lets every program you run in Terminal use Fabric with this
+    access."; "Any program on this Mac that can run Claude Code gets this
+    access, including scripts and other apps that start it without you.";
+    "Fabric can't tell who made this program.") and an "I understand"
+    checkbox that enables Allow; the Access pop-up (Read Only selected) with
+    its description, generated from the action classes the catalog offers
+    (AA 4.2); one checkbox per account; "Include encrypted conversations";
     a footnote that is always shown: "Messages this app reads, including
     encrypted ones, are sent to the app and the AI service it uses, and may be
     stored there. Anything people write in your conversations can try to
     steer it." Buttons in HIG order: Don't Allow (default button, also
     Escape) and Allow, so Return never grants.
+  - Step sheet (AA 4.7), on Settings or as a standalone window when a step
+    notice opens Fabric: one generic alert for every `FabricStep`. The
+    client's icon (as in the approval sheet); the step's template as the
+    title, filled with names resolved at display time; when the step shows
+    its prepared command, the preview below in a quoted box labelled
+    "Prepared by Claude Code" (the message as it would be sent, the change
+    from and to, the person a membership targets); buttons Don't Allow
+    (default, Escape) and the step's confirm title (Allow, Send, Leave,
+    Delete, Verify), destructive in red when the step says so. Return never
+    confirms.
   - Activity sheet: a table (Time, App, Account, Action, Conversation or
-    Person, Result), newest first, a pop-up filtering by app, a search field
+    Person, Result), newest first, starting with "Activity before <time> was
+    lost when Fabric's agent data was reset." after a reset (AA 11), a pop-up filtering by app, a search field
     over the rendered names, Show in Conversation for a row with a
     conversation, and Clear History… (an alert: "Clear agent activity?",
     Cancel and Clear). Names and sent messages are rendered from the account
@@ -2798,7 +2832,9 @@ item, as Accounts shows a guest's). VoiceOver: panes are toolbar buttons with
 their names; each app row reads its name and access. Checks: tab style, title,
 restoration, width 600 (M68), seven slider steps; lint ES4; renders of every
 pane in both D13 styles for checkpoint 1, and of the approval sheet with a
-signed, an unsigned and a terminal client; optional XCUI audit (ES-S7).
+signed, an unsigned look-alike, a macOS interpreter, a command-line agent and
+a terminal client, and of the step sheet with and without a prepared message;
+optional XCUI audit (ES-S7).
 
 ### 3.25 Calls
 
@@ -3032,7 +3068,7 @@ Rules for every W14 package, in addition to PLAN §0:
 | W14.6 | Transcript interactions: the message menu with palette rows (C9), tapback clusters, picker and attribution, reply connectors, quotes and counts (C10), the reply overlay for replies and threads (C27), edit in place and edit history (C26), polls with the editor and Poll Details (C24), photo stacks and the photo grid (C25), popovers (C22) | `Sources/FabricUI/Timeline/Interactions/` (new), `Sources/FabricUI/Threads/` (new), `Sources/FabricPresentation/Threads/`, `Sources/FabricPresentation/Polls/` (new) | W14.5, W14.7 | opus | `messageMenuFollowsMessagesOrder`; `paletteRowsHoldClassicsThenRecents`; `recentRowFollowsRecentEmojiAccountData`; `tapbackClusterPlacementAndOrder`; `tapbackPickerKeysOneToSix`; `pickerDimsAndShowsAttribution`; `richReplyOpensOverlayAndClosesAfterSend`; `threadReplyKeepsTheOverlayOpen`; `overlayUsesTheFullTranscriptWidth`; `connectorAndQuoteFollowAdjacency`; `editFieldReplacesTheBubbleInPlace`; `editHistoryExpandsInline`; `pollWidthsFollowVoteShare`; `pollHasNoAddChoice`; `undisclosedPollHidesVotersUntilEnded`; `pollDetailsListsVotersAndNoVotes`; `photoStackGroupingRule`; `photoGridOpensAndReturns`; `reduceTransparencyMakesOverlaysOpaque`; `threadNotificationOpensTheOverlay`; ES-B20 within budget; renders of [S8.4], [S8.5], [S9], polls, stacks and editing |
 | W14.7 | Composer: the glass capsule, Add menu, sticker picker, placeholders, draft previews inside the field, notice line, autocomplete look, replacement bars, the overlay composer mode | `Sources/FabricUI/Composer/`, `Sources/FabricPresentation/Composer/` | W14.3 | opus | `composerIsOneGlassGroupOfThree`; `composerGeometryMatchesReference` (M52); `composerGrowsToEightLinesThenScrolls`; `draftPreviewsGrowTheFieldTo300`; `addMenuHasExactlyFabricItems`; `stickerPickerHasOneTabPerPack`; `placeholderFollowsRoomEncryption`; `composerHasNoRecordButton`; `replacementBarPerSituation` (C14 table); kept unchanged: `imeCompositionIsNeverSentOrTransformed` (C103), `returnDuringMarkedTextCommitsAndDoesNotSend`, `composerKeepsTextWhenInboxReportsDiskFull` (C54); ES-B5 and ES-B6 within budget; renders of [S11] |
 | W14.8 | Details panel: the inspector column, group, person and space content, member grid and full list, threads and pinned lists, Photos and Documents tabs, Change Name and Photo | `Sources/FabricUI/Details/` (new), `Sources/FabricUI/RoomList/MemberListViewController.swift`, `Sources/FabricPresentation/Members/` | W14.3 | opus | `detailsContentPerKind`; `detailsGeometryMatchesReference` (M53 to M59); `memberGridComesBeforeTheSwitches`; `memberGridShowsEightThenShowAll`; `detailsTabsAreInfoPhotosDocuments`; `photosTabIsThreeColumnsWithBottomBar`; `hideAlertsMapsToPushRules`; `groupsShowNoCallCircles`; `fiveThousandMembersScrollWithinFrameBudget`; kept unchanged: `partialMemberListIsLabelledPartial`; panel key-view loop and accessibility audit; renders of [S13] per kind and tab |
-| W14.9 | Settings window: toolbar panes, every pane in Messages' classic form (D13, owner decision 4), Accounts in Mail's layout, devices list, text size, read receipts, invitations; the Agents pane with the approval and activity sheets (3.24, AA 16, owner decision 17, CR-W14-28) | `Sources/FabricUI/Forms/Settings/` (the Agents pane in `Forms/Settings/Agents/`), `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`; its `Agents/` folder holds `AgentsPaneModel`, `ApprovalSheetModel`, `ActivityTableModel`), `Sources/FabricPresentation/Navigation/Destination.swift` (`settings(.agents(request:))`) | W14.3, W12.7 | sonnet | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheClassicFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; `agentsPaneUsesTheClassicFormAndTheAccountsLayout`; `approvalSheetDefaultsToReadOnlyAndReturnNeverGrants`; `approvalSheetNamesTheMeasuredSignerNotClientInfo`; `hostWarningNeedsAcknowledgementBeforeAllow`; `scopeAndAccountsWriteTheGrant` (system: the agent's next call honours them); `revokeEndsAccessOnTheNextCall`; `activityRowsRenderNamesFromTheStore` (no text in `agent.sqlite`); `clearActivityIsAppliedByTheAgent`; `copySetupUsesThisBundlesHelperPath`; `agentsPaneOffersOnlyWhatCanWork` (decision 15 rows); lint ES4; renders of [S24] every pane, the approval sheet (signed, unsigned, terminal client) and the activity sheet; ES-S7's SwiftUI audit recorded when run |
+| W14.9 | Settings window: toolbar panes, every pane in Messages' classic form (D13, owner decision 4), Accounts in Mail's layout, devices list, text size, read receipts, invitations; the Agents pane with the approval, step and activity sheets (3.24, AA 16, owner decision 17, CR-W14-28) | `Sources/FabricUI/Forms/Settings/` (the Agents pane in `Forms/Settings/Agents/`), `Sources/FabricUI/Forms/Notifications/`, `Sources/FabricUI/Forms/Storage/`, `Sources/FabricUI/Forms/Sessions/`, `Sources/FabricUI/Forms/Advanced/`, `Sources/FabricPresentation/Settings/` (except `HealthBanner.swift`; its `Agents/` folder holds `AgentsPaneModel`, `ApprovalSheetModel`, `StepSheetModel`, `ActivityTableModel`), `Sources/FabricPresentation/Navigation/Destination.swift` (`settings(.agents(request:))`) | W14.3, W12.7 | sonnet | `settingsWindowUsesToolbarPanes` (tab style, title per pane, zoom disabled, last pane restored, width 600); `everyPaneUsesTheClassicFormStyle`; `textSizeSliderHasSevenSteps`; `sendReadReceiptsAlsoControlsTyping` (D17); `allowInvitationsWritesInvitePermission`; `agentsPaneUsesTheClassicFormAndTheAccountsLayout`; `approvalSheetDefaultsToReadOnlyAndReturnNeverGrants`; `approvalSheetNamesTheMeasuredSignerNotClientInfo`; `unsignedClientIsTitledByFabricWithTheGenericIcon`; `hostWarningNeedsAcknowledgementBeforeAllow` (terminal, interpreter, extension host, command-line agent, unsigned); `scopeSentenceIsGeneratedFromTheCatalog`; `stepSheetRendersAnyTemplateAndThePreparedMessage`; `needsYouRowsOpenTheParkedIntentsSheet`; `newAbilitiesAskForReview`; `damagedApprovalsAskForReview`; `scopeAndAccountsWriteTheGrant` (system: the agent's next call honours them); `revokeEndsAccessOnTheNextCall`; `activityRowsRenderNamesFromTheStore` (no text in `agent.sqlite`); `clearActivityIsAppliedByTheAgent`; `copySetupUsesThisBundlesHelperPath`; `agentsPaneOffersOnlyWhatCanWork` (decision 15 rows); lint ES4; renders of [S24] every pane, the approval sheet (signed, unsigned, terminal client) and the activity sheet; ES-S7's SwiftUI audit recorded when run |
 | W14.10 | Conversation forms: the New Message "To:" capsule and suggestions, New Group or Room, Add, Room Settings, Change Name and Photo sheet contents, public rooms and space browser, report, leave and encryption alerts | `Sources/FabricUI/Forms/Rooms/`, `Sources/FabricUI/Compose/` (new), `Sources/FabricPresentation/Directory/` | W14.3 | sonnet | `newMessageReplacesToolbarItemsWithToField`; `toFieldGeometryMatchesReference`; `newMessageCreatesOrReusesTheDirectChat`; `newGroupSheetFieldsAndFooters`; `invitePerPersonResults`; `roomSettingsSectionsAndReadOnlyRows`; `directoryStatesUseTheFederationWording`; `alertButtonsFollowTheHIGOrder` for its alerts; kept unchanged: W12.2's `upgradeShowsOneEntryCarriesTagsAndRules`, `aliasJoinNoDuplicateAndJoin504StillJoins`; lint ES4; renders of [S16], [S17], [S18], [S21] rows it owns |
 | W14.11 | Sign-in, registration, re-authentication, first run, verification sheets, Verify This Mac, recovery key, own devices | `Sources/FabricUI/Auth/`, `Sources/FabricUI/Forms/Security/`, `Sources/FabricUI/Onboarding/` (new), `Sources/FabricPresentation/Security/`, `Sources/FabricPresentation/Session/` | W14.3 | sonnet | `everySignInStateRenders`; `firstRunStepsAreSkippableAndLeaveFooterLines`; `everyVerificationStepRenders`; kept unchanged: `everySecurityActionReachesTypedTerminalUnderInjectedFailures` (UI part), `dismissingDeviceRevokedSheetDeletesNothing` (C59), `keychainUnavailableShowsWaitingStateWithoutSignIn` (C56); lint L14 and ES4; renders of [S14] sheets, [S22], [S23] |
 | W14.12 | Calls and media: FaceTime-style call windows, ring mirror, controls hiding, Quick Look for single items, stacks and the gallery tabs | `Sources/FabricUI/Calls/`, `Sources/FabricUI/Media/` | W14.3 | sonnet | `callControlsHideAfterThreeSecondsExceptUnderVoiceOver`; `ringMirrorLayout`; `callsOnlyInTwoMemberConversations`; `quickLookOrderFollowsStackAndTab`; kept unchanged: `callWindowControlsAreLabelledAndActionable`, `galleryShowsExactlyUnredactedFilesAndEvictsRedacted`; renders of [S25] (still image in place of video) and [S26] |

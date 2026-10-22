@@ -338,10 +338,11 @@ system and nothing else.
   `.tools/venv`. Used to check Fabric's Olm, Megolm, SAS and backup crypto
   against an independent, audited implementation.
 - MCP client: the official MCP Python SDK (`mcp` 2.3.0) in `.tools/venv`, the
-  third-party client that drives Fabric's MCP server in tests, in both
-  protocol revisions (2026-07-28 and 2025-11-25). The two revisions'
-  `schema.json` files are pinned in `.tools/mcp-spec` (specification commit
-  `80041ab`) as the oracle every message is validated against.
+  third-party client that drives Fabric's MCP server in tests, in every
+  protocol revision Fabric serves (2026-07-28, 2025-11-25 and 2025-06-18).
+  Those three revisions' `schema.json` files are pinned in `.tools/mcp-spec`
+  (specification commit `80041ab`) as the oracle every message is validated
+  against, each session against its own revision.
 - Spec reference: Matrix spec v1.19 source in `.tools/matrix-spec`
   (`data/api/**` holds OpenAPI definitions for every endpoint,
   `data/event-schemas/**` holds every event schema, `content/**` holds prose).

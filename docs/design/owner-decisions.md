@@ -86,9 +86,6 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     1. **Always on, in the agent.** The server runs in the headless agent role, which launchd starts at login and keeps
        alive, so quitting the app never stops it. It works whichever process owns an account: reads come from the
        account store, writes go in as the durable commands the interface already uses, and the owner carries them out.
-       Agent access is on by default, because it costs nothing while no client is connected and nothing is reachable
-       before the user approves a client. With background delivery off and the app closed, the agent owns an account
-       only while agent work needs it, and then syncs and executes without posting any notification.
     2. **Only the initial tools are built.** Later operations are not implemented and switched off. The architecture
        makes each one trivial to add: one definition in one Swift file (name, description, typed input and output
        whose JSON Schemas come from the Swift types, scope, the effect from which the MCP annotations follow, the server
@@ -114,19 +111,39 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
        service that checks code signatures both ways; no network listener exists. The user approves each client app
        once, in Fabric's own sheet, identified by its measured code signature (never by the name it claims), with a
        scope (Read Only, the default, or Read and Send) and a choice of accounts; notifications only point to the
-       sheet, and Return never grants. Approving a terminal, an editor that hosts extensions or a script interpreter
-       needs an explicit acknowledgement, because it approves everything that host runs. Grants are sealed under the
+       sheet, and Return never grants. Approving a terminal, an editor that hosts extensions, a script interpreter or
+       a command-line agent such as Claude Code needs an explicit acknowledgement, because any program that can run
+       that host gets the access. Grants are sealed under the
        account's key and written only by the app. Every write, refusal and approval is recorded in an activity log
        the user sees in Settings > Agents, holding references, never text. Text written by other people is marked as
        data in every result and never appears in tool descriptions, errors or pushes. Rate limits and daily quotas
        apply per client. Encrypted conversations are read decrypted from the store and sent through the owner's
        encryption, and the approval sheet says that what an app reads goes to its AI service.
-    6. **Defaults the owner can change.** Encrypted conversations are included in a grant; "Ask before messaging
-       someone new" is off, because messaging new people is one of the named basic operations, while "Notify me when
-       it sends" is on; pushes into Claude Code sessions are off and carry identifiers only unless the user opts in.
-    7. **Same rules as all of Fabric.** Swift with structured concurrency, the performance budgets with Budget tests
+    6. **Same rules as all of Fabric.** Swift with structured concurrency, the performance budgets with Budget tests
        (zero cost while no client is connected), typed inputs, outputs and errors, `os.Logger` with Fabric's privacy
        rules, the MCP protocol implemented in house with no Swift package added, and tests that drive the server with
-       the official MCP Python SDK against tuwunel and nio through the production composition. The main `Fabric`
-       executable adopts the hardened runtime, and the client measurement adds one unsafe island file
-       (`ProcessCodeCalls.swift`, BB 1.6), both recorded as change records.
+       the official MCP Python SDK against tuwunel and nio through the production composition. The client measurement
+       adds one unsafe island file (`ProcessCodeCalls.swift`, BB 1.6), recorded as a change record.
+
+    Designer decisions awaiting the owner's review (AA builds them as written until the owner says otherwise):
+
+    - **On by default, with on-demand syncing.** Agent access is on by default. With background delivery off and the
+      app closed, the agent owns an account only while agent work needs it, and then syncs and executes without
+      posting any notification. Its cost is honest: for a user with background delivery off, it keeps an agent process
+      resident where there was none (AA-B13), within W13.1's agent budgets.
+    - **Grant defaults.** Encrypted conversations are included in a grant; "Ask before messaging someone new" is off,
+      because messaging new people is one of the named basic operations, while "Notify me when it sends" is on; pushes
+      into Claude Code sessions are off and carry identifiers only unless the user opts in.
+    - **An XPC transport.** PN 1.5's "No XPC service is used" gains one scoped exception for the client transport,
+      which carries no decision that is not already a store row (AA 3.1).
+    - **Action classes.** Read and Send admits sending, membership, own profile and room settings; security and
+      account operations only with a Fabric-side step the user answers in Fabric for each one (AA 4.2).
+    - **The hardened main executable** is no longer part of agent access; it is proposed separately (CR-W12-58, PLAN
+      W12.9).
+
+    Open question for the owner:
+
+    - **A. Moderation by agents.** Inviting and removing people, changing power levels and deleting other people's
+      messages change what others can do. The owner settled two scopes, so AA admits none of these to either: the
+      catalog refuses a tool of class `moderation`. Should agents be able to moderate behind a third scope ("Manage")
+      the user grants separately, or never? Nothing built now depends on the answer (AA 4.2, R17).
