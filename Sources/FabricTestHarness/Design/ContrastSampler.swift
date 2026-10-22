@@ -152,22 +152,27 @@ package struct ContrastExemption: Sendable, Equatable {
     }
 
     /// D24's list, with the stop values of DESIGN.md 2.6 (standard contrast only: Increase Contrast exempts nothing).
-    package static let d24: [ContrastExemption] = {
-        let white = SRGBColour(red: 1, green: 1, blue: 1)
-        let light = AppearanceVariant(appearance: .light, contrast: .standard)
-        let dark = AppearanceVariant(appearance: .dark, contrast: .standard)
-        func colour(_ hex: String) -> SRGBColour {
-            SRGBColour(hex: hex) ?? white
-        }
-        return [
-            ContrastExemption(
-                name: "white on bubbleSentTop and bubbleSentBottom", foreground: white,
-                backgrounds: [light: [colour("#5AC8FA"), colour("#0088FF")], dark: [colour("#409CFF"), colour("#0091FF")]]),
-            ContrastExemption(
-                name: "white on bubblePlainTop and bubblePlainBottom", foreground: white,
-                backgrounds: [light: [colour("#53E678"), colour("#34C759")], dark: [colour("#30DB5B"), colour("#34C759")]]),
-            ContrastExemption(
-                name: "white on pollTint", foreground: white, backgrounds: [light: [colour("#FF9500")], dark: [colour("#FF9F0A"), colour("#F8AF4A")]]),
-        ]
-    }()
+    package static let d24: [ContrastExemption] = [
+        ContrastExemption(
+            name: "white on bubbleSentTop and bubbleSentBottom", foreground: white,
+            backgrounds: [standardLight: [stop(0x5A, 0xC8, 0xFA), stop(0x00, 0x88, 0xFF)], standardDark: [stop(0x40, 0x9C, 0xFF), stop(0x00, 0x91, 0xFF)]]),
+        ContrastExemption(
+            name: "white on bubblePlainTop and bubblePlainBottom", foreground: white,
+            backgrounds: [standardLight: [stop(0x53, 0xE6, 0x78), stop(0x34, 0xC7, 0x59)], standardDark: [stop(0x30, 0xDB, 0x5B), stop(0x34, 0xC7, 0x59)]]),
+        ContrastExemption(
+            name: "white on pollTint", foreground: white,
+            backgrounds: [standardLight: [stop(0xFF, 0x95, 0x00)], standardDark: [stop(0xFF, 0x9F, 0x0A), stop(0xF8, 0xAF, 0x4A)]]),
+    ]
+
+    /// White, the exempt pairs' text.
+    static let white = SRGBColour(red: 1, green: 1, blue: 1)
+    /// Light appearance in standard contrast.
+    static let standardLight = AppearanceVariant(appearance: .light, contrast: .standard)
+    /// Dark appearance in standard contrast.
+    static let standardDark = AppearanceVariant(appearance: .dark, contrast: .standard)
+
+    /// An opaque stop from 8-bit channels.
+    static func stop(_ red: UInt8, _ green: UInt8, _ blue: UInt8) -> SRGBColour {
+        SRGBColour(red8: red, green8: green, blue8: blue)
+    }
 }
