@@ -146,6 +146,9 @@ package enum MediaPolicy: Sendable, Equatable {
     case uploadLimit(bytes: Int)
     /// One media creation per second with no burst, so a second creation gets a real 429.
     case createRateLimited
+    /// The legacy unauthenticated media reads (`/_matrix/media/v3/download`) answer too (`allow_legacy_media`), as a
+    /// server before v1.11 serves them: the reads a guest uses on a server advertising less than v1.12 (ES 1.2.7).
+    case legacyReadsAllowed
 }
 
 /// URL previews.

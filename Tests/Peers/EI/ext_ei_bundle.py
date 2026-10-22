@@ -1,4 +1,4 @@
-"""EI history-bundle receiver for the nio base peer (EI 4.4 ``bundle_driver``): receives ``m.room_key_bundle`` over
+"""EI history-bundle driver for the nio base peer (EI 4.4 ``bundle_driver``): receives ``m.room_key_bundle`` over
 nio's own Olm, downloads the bundle with an authenticated media request, opens it with nio's
 ``decrypt_attachment`` (which checks the SHA-256 before returning a byte) and reports what it holds.
 
@@ -10,13 +10,20 @@ ext_ei_bundle_await  {"timeout_s"?}   sync until an ``m.room_key_bundle`` arrive
                                        "room_keys": [{"session_id", "room_id", "shared_history"?}],
                                        "withheld": [{"session_id", "code"}]}.
 ext_ei_bundle_count  {}                sync once and return {"count": bundles received so far}.
+ext_ei_bundle_share  {"room", "user_id", "device_id"}
+                                       the sharing side, for a recipient that is not cross-signed (a guest, EI 1.36):
+                                       every inbound session nio holds for ``room``, exported at its first known
+                                       index, as a bundle file encrypted with nio's ``encrypt_attachment``, uploaded
+                                       (``POST /_matrix/media/v3/upload``) and announced by an ``m.room_key_bundle``
+                                       sent over nio's Olm session with that device; returns {"session_ids", "mxc"}.
 """
 
 import asyncio
 import json
 
 import nio
-from nio.crypto.attachments import decrypt_attachment
+from nio.crypto.attachments import decrypt_attachment, encrypt_attachment
+from nio.event_builders import ToDeviceMessage
 
 
 def state(peer):
@@ -76,6 +83,47 @@ async def ext_ei_bundle_count(peer, args):
     return {"count": len(bundles["bundles"])}
 
 
+async def recipient(peer, user_id, device_id):
+    client = peer.client
+    device = next((d for d in client.device_store.active_user_devices(user_id) if d.id == device_id), None)
+    if device is None:
+        client.olm.users_for_key_query.add(user_id)
+        peer.require(await client.keys_query())
+        device = next((d for d in client.device_store.active_user_devices(user_id) if d.id == device_id), None)
+    if device is None:
+        raise RuntimeError(f"nio does not know device {device_id} of {user_id}")
+    session = client.olm.session_store.get(device.curve25519)
+    if session is None:
+        peer.require(await client.keys_claim({user_id: [device_id]}))
+        session = client.olm.session_store.get(device.curve25519)
+    if session is None:
+        raise RuntimeError(f"no Olm session with {user_id} {device_id}")
+    return device, session
+
+
+async def ext_ei_bundle_share(peer, args):
+    client = peer.client
+    room = args["room"]
+    await peer._sync_and_keys(0, None)
+    sessions = [session for session in client.olm.inbound_group_store if session.room_id == room]
+    keys = [{"algorithm": "m.megolm.v1.aes-sha2", "room_id": room, "sender_key": session.sender_key, "session_id": session.id,
+             "session_key": session.export_session(session.first_known_index), "sender_claimed_keys": {"ed25519": session.ed25519}}
+            for session in sessions]
+    ciphertext, info = encrypt_attachment(json.dumps({"room_keys": keys}).encode("utf-8"))
+    headers = {"Authorization": f"Bearer {client.access_token}", "Content-Type": "application/octet-stream"}
+    response = await client.send("POST", "/_matrix/media/v3/upload", data=ciphertext, headers=headers)
+    answer = await response.json()
+    if response.status != 200:
+        raise RuntimeError(f"bundle upload answered {response.status}: {answer}")
+    mxc = answer["content_uri"]
+    file = {"url": mxc, "key": info["key"], "iv": info["iv"], "hashes": info["hashes"], "v": info["v"]}
+    device, session = await recipient(peer, args["user_id"], args["device_id"])
+    content = client.olm._olm_encrypt(session, device, "m.room_key_bundle", {"room_id": room, "file": file})
+    peer.require(await client.to_device(ToDeviceMessage("m.room.encrypted", device.user_id, device.id, content)))
+    return {"session_ids": [session.id for session in sessions], "mxc": mxc}
+
+
 def register(peer):
+    peer.commands["ext_ei_bundle_share"] = ext_ei_bundle_share
     peer.commands["ext_ei_bundle_await"] = ext_ei_bundle_await
     peer.commands["ext_ei_bundle_count"] = ext_ei_bundle_count
