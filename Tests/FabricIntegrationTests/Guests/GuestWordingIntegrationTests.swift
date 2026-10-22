@@ -307,7 +307,9 @@ struct GuestWordingSteps: Sendable {
         OwnDevice(user: run.row.userId, device: run.row.deviceId, account: run.account)
     }
 
-    /// A room the member creates with `guests` and `joinRule`, named `name`, with history visibility `history`.
+    /// A room the member creates with `guests` and `joinRule`, named `name`, with history visibility `history`. The
+    /// preset is `public_chat`, the one that writes no `m.room.guest_access` of its own (`private_chat` writes
+    /// `can_join`), and the initial state sets the join rule.
     func createRoom(guests: CreatedGuestAccess, joinRule: String, name: String = "Room", history: String = "shared") async throws -> RoomId {
         try await createRoom(guests: guests, joinRule: joinRule, name: name, history: history, alias: nil).room
     }
@@ -327,7 +329,8 @@ struct GuestWordingSteps: Sendable {
             initial.append(["type": "m.room.guest_access", "state_key": "", "content": ["guest_access": "can_join"]])
         }
         var members: [JSONObject.Member] = [
-            JSONObject.Member(key: "name", value: .string(name)), JSONObject.Member(key: "initial_state", value: .array(initial)),
+            JSONObject.Member(key: "preset", value: "public_chat"), JSONObject.Member(key: "name", value: .string(name)),
+            JSONObject.Member(key: "initial_state", value: .array(initial)),
         ]
         if let alias {
             members.append(JSONObject.Member(key: "room_alias_name", value: .string(alias)))
@@ -380,25 +383,35 @@ struct GuestWordingSteps: Sendable {
         return ProxyMatch(method: .post, path: "/rooms/[^/]*\(NSRegularExpression.escapedPattern(for: local))[^/]*/join$")
     }
 
-    /// Submits `payload` on its room's lane through the guest owner's production submitter with `origin`.
-    func submit(_ payload: MembershipCommand, origin: CommandOrigin) async throws {
+    /// Submits `payload` on its room's lane through the guest owner's production submitter with `origin`; returns the
+    /// intent the command becomes.
+    @discardableResult
+    func submit(_ payload: MembershipCommand, origin: CommandOrigin) async throws -> IntentID {
         let owner = try await scenario.owner(of: run.account, in: run.runtime)
-        _ = try await owner.submitter.submit(try Command(payload, lane: .serial(.room(payload.room)), origin: origin))
+        return IntentID(try await owner.submitter.submit(try Command(payload, lane: .serial(.room(payload.room)), origin: origin)).id)
     }
 
     /// Joins `room` with `origin` and returns the refusal the store holds once the join failed, worded for a guest
-    /// with `known` as what a preview said of guests.
+    /// with `known` as what a preview said of guests; a join that does not fail in time is reported with where its
+    /// intent stands and what the proxy saw of it.
     func refusalOfJoin(_ room: RoomId, origin: CommandOrigin, known: KnownGuestAccess) async throws -> JoinRefusal {
-        try await submit(MembershipCommand(room: room, action: .join(via: [])), origin: origin)
+        let mark = try await scenario.proxy.logMark()
+        let intent = try await submit(MembershipCommand(room: room, action: .join(via: [])), origin: origin)
         let readers = try scenario.readers(of: run.account)
         let own = run.row.userId
-        return try await eventuallyFinds("the join of \(room.rawValue) failed", timeout: .seconds(60)) {
-            try await readers.read { snapshot throws(StoreFailure) -> JoinRefusal? in
-                guard case .failed(let failed) = try FailedJoins.newest(in: room, in: snapshot) else {
-                    return nil
-                }
-                return try JoinRefusals.refusal(of: failed, in: room, own: own, access: .guest, known: known, snapshot: snapshot)
-            }.value
+        do {
+            return try await eventuallyFinds("the join of \(room.rawValue) failed", timeout: .seconds(60)) {
+                try await readers.read { snapshot throws(StoreFailure) -> JoinRefusal? in
+                    guard case .failed(let failed) = try FailedJoins.newest(in: room, in: snapshot) else {
+                        return nil
+                    }
+                    return try JoinRefusals.refusal(of: failed, in: room, own: own, access: .guest, known: known, snapshot: snapshot)
+                }.value
+            }
+        } catch {
+            let header = try await readers.read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }.value
+            let seen = try await scenario.proxy.log(since: mark).map { "\($0.method) \($0.path) \($0.status.map(String.init) ?? "-")" }
+            throw GuestWordingFailure.joinDidNotFail("\(header)", seen)
         }
     }
 
@@ -539,4 +552,10 @@ extension RoomStanding {
         }
         return refusal
     }
+}
+
+/// Why a wording scenario could not go on.
+enum GuestWordingFailure: Error {
+    /// The join never failed: where its intent stood and the proxy's log of the wait.
+    case joinDidNotFail(String, [String])
 }
