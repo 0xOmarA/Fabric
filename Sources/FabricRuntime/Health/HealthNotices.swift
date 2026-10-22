@@ -69,14 +69,14 @@ package actor HealthNotices {
             delivered = try await presenter.delivered()
         } catch {
             Log.notifications.error("health notices: the delivered list could not be read: \(String(describing: error), privacy: .public)")
-            return HealthNoticePass(added: [], removed: [], recorded: 0, shortfalls: [.deliveredListUnreadable(error)])
+            return HealthNoticePass(added: [], removed: [], recorded: 0, withheld: [], shortfalls: [.deliveredListUnreadable(error)])
         }
         let known: [HealthNoticeRecord]
         do {
             known = try await records.healthNoticeRecords()
         } catch {
             Log.notifications.error("health notices: the records could not be read: \(String(describing: error), privacy: .public)")
-            return HealthNoticePass(added: [], removed: [], recorded: 0, shortfalls: [.recordsUnreadable(error)])
+            return HealthNoticePass(added: [], removed: [], recorded: 0, withheld: [], shortfalls: [.recordsUnreadable(error)])
         }
         let plan = planning(delivered, known)
         if !plan.removals.isEmpty {
@@ -86,12 +86,14 @@ package actor HealthNotices {
         var added: [NotificationIdentifier] = []
         var shortfalls: [HealthNoticeShortfall] = []
         var unshown: Set<HealthScope> = []
+        var withheld: Set<HealthScope> = []
         for add in plan.adds {
             switch await self.add(add, posting: posting) {
             case .added(let identifier):
                 added.append(identifier)
             case .notAllowed:
                 unshown.insert(add.notice.scope)
+                withheld.insert(add.notice.scope)
             case .failed(let failure):
                 unshown.insert(add.notice.scope)
                 shortfalls.append(.addFailed(add.notice.scope, failure))
@@ -109,7 +111,7 @@ package actor HealthNotices {
         if !added.isEmpty || !plan.removals.isEmpty {
             Log.notifications.notice("health notices: \(added.count, privacy: .public) added, \(plan.removals.count, privacy: .public) removed")
         }
-        return HealthNoticePass(added: added, removed: plan.removals, recorded: recorded, shortfalls: shortfalls)
+        return HealthNoticePass(added: added, removed: plan.removals, recorded: recorded, withheld: withheld, shortfalls: shortfalls)
     }
 
     /// Whether adds may be made now: the permission read before adds (reused when read less than a second ago).
@@ -158,12 +160,26 @@ package struct HealthNoticePass: Sendable, Equatable {
     package let removed: [NotificationIdentifier]
     /// How many `health_notice` rows were written (only rows whose content changed).
     package let recorded: Int
+    /// The scopes whose planned add was not made because the permission does not allow posting: not a failure (the
+    /// pass is complete), but a pass after the permission changes must still add them, so the noticer does not take
+    /// such a pass as settled.
+    package let withheld: Set<HealthScope>
     /// What failed; a pass with any is retried.
     package let shortfalls: [HealthNoticeShortfall]
+
+    /// A pass that did nothing: it read neither the delivered list nor the records (`HealthNoticer` found the wanted
+    /// notices settled, or the app's notices already set aside).
+    package static let untouched = HealthNoticePass(added: [], removed: [], recorded: 0, withheld: [], shortfalls: [])
 
     /// Whether the pass did everything it planned.
     package var isComplete: Bool {
         shortfalls.isEmpty
+    }
+
+    /// Whether the delivered notices match the wanted ones after this pass: it finished, and no add waits for the
+    /// permission. Until the wanted notices change, another pass would plan nothing (PN 1.10.3).
+    package var settles: Bool {
+        isComplete && withheld.isEmpty
     }
 }
 

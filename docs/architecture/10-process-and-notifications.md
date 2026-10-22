@@ -1124,7 +1124,9 @@ CREATE INDEX notify_candidate_episode
 
 -- Four more indexes (CR-W7-6): notify_candidate_terminal (arrival_commit WHERE state IN (7, 8)),
 -- notify_presented_terminal (decision_seq WHERE state IN (3, 4, 5)), notify_gap_work_episode (episode WHERE episode
--- IS NOT NULL) and notify_ring_open (state WHERE state IN (1, 2)).
+-- IS NOT NULL) and notify_ring_open (state WHERE state IN (1, 2)). A fifth (CR-W11-24): notify_candidate_waiting
+-- (source WHERE state IN (1, 2)), the candidates `LedgerDeadlines` reads after every commit, so that read costs the
+-- waiting candidates, not every candidate the account kept.
 
 CREATE TABLE notify_alert (              -- notifications that are not room events (1.7.3)
   alert_key   BLOB    PRIMARY KEY,       -- AlertKey encoding: verification flow ID, intent ID, or room nid
@@ -2493,7 +2495,15 @@ FabricNotify's pure `HealthNoticePlanner`):
   notice then returns silently and is withdrawn by the next pass, so the user
   is never alerted twice for one problem. Passes never overlap: one that starts while another runs
   waits for it, so no pass adds on the strength of a delivered list or an
-  `app.lock` state another pass has changed.
+  `app.lock` state another pass has changed. While the app does not run, a
+  pass whose wanted notices and held scopes equal those of the last pass that
+  settled them (it finished, and no add waited for the permission) reads
+  neither the delivered list nor `health_notice` (CR-W11-24): only this
+  noticer adds `fab1.h.` notices and writes the rows, and a notice the user
+  removed stays removed, so such a pass would plan nothing. The agent's own
+  `storeCommitted` signal follows every committed `/sync` response, and the
+  delivered list grows with every notification the account has shown, so
+  without this an idle agent's CPU grew with its history (1.15).
 
 #### 1.10.4 Quitting while background delivery is unavailable
 
@@ -2718,7 +2728,7 @@ No phase needs the network, a keychain prompt or another server to advance
 | Catch-up ranking at a final segment, 2,000 pending candidates in 300 rooms | p95 10 ms | FabricBench |
 | App launch → `owning`, agent responsive | backbone 9.1: p95 300 ms when the agent has no response receiving bytes; otherwise that response's completion plus 300 ms (1.3.3) | system tests, BB-A22 |
 | App quit or crash → agent's first committed batch | p95 1 s (tests set `client_sync_timeout_min = 0`, F-PN9) | system tests |
-| Agent idle CPU | < 0.1% over 10 minutes | system soak test |
+| Agent idle CPU | < 0.1% over 10 minutes; a `/sync` response that changes nothing costs work bounded by the owned accounts and the pending candidates, rings and alerts, never by the stored history or the notifications shown (CR-W11-24) | system soak test |
 | Agent physical footprint | backbone 9.1: under 40 MB at every hourly sample of the 1,000,000-event soak with 200 handovers and a 50 MB catch-up; slope bound per event | soak test PN-S28 |
 | Agent footprint over time without events | backbone 9.1: under 40 MB at every per-minute sample, and least-squares growth over the last hour under 1 MB per hour of accelerated soak (about 12,000 safety passes; far above the 16 KB page quantum and allocator noise, far below the leak class of about 10 KB per pass, which grows about 120 MB per hour) | PN-S28b for the shipped code path (the bundled executable in the agent role under launchd, real `UserNotificationPresenter` calls in its run loop with its autorelease pools); PN-S28c for the runtime under `FabricHost` (round 2: R2-PERFORMANCE-08; round 3: R3-PERFORMANCE-02) |
 | Headless role of the bundled executable | dirty memory attributed to WebRTC and the UI frameworks under 3 MB; footprint at idle under 25 MB | platform test PN-P7 (1.2.5) |
