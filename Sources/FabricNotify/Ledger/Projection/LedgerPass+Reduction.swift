@@ -94,7 +94,7 @@ extension LedgerPass {
     }
 
     /// A late decision (PN 1.7.6): a live candidate is presented individually, sounding only while its owner
-    /// remembers an arrival less than 30 minutes ago (read before `decide`, whose present forgets it); a catch-up candidate joins the pending ranking while its
+    /// remembers an arrival less than 30 minutes ago (read before `settle` forgets it); a catch-up candidate joins the pending ranking while its
     /// response is still applying, else a highlight takes an individual slot while its episode is open and has
     /// budget, and everything else joins its room's summary.
     private mutating func decideLate(
