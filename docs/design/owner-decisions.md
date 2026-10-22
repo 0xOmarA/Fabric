@@ -82,3 +82,51 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     highlights and appearance variants: a periwinkle blue tile in the default (light) appearance and a graphite tile in dark, and
     the app shows whichever the system uses. `Packaging/AppIcon-1024.png` and `Packaging/AppIcon-Dark-1024.png` are its flat
     1024-pixel exports. The art is final; DESIGN.md's app-icon paragraph says how the bundle carries it.
+17. **Agent access: an MCP server that is always running.** The MCP interface runs independently of the GUI. Its initial tools and extension rules follow.
+    1. **Always on, in the agent.** The server runs in the headless agent role, which launchd starts at login and keeps
+       alive, so quitting the app never stops it. It works whichever process owns an account: reads come from the
+       account store, writes go in as the durable commands the interface already uses, and the owner carries them out.
+       Agent access is on by default, because it costs nothing while no client is connected and nothing is reachable
+       before the user approves a client. With background delivery off and the app closed, the agent owns an account
+       only while agent work needs it, and then syncs and executes without posting any notification.
+    2. **Only the initial tools are built.** Later operations are not implemented and switched off. The architecture
+       makes each one trivial to add: one definition in one Swift file (name, description, typed input and output
+       whose JSON Schemas come from the Swift types, scope, the effect from which the MCP annotations follow, the server
+       or room fact that gates it under decision 15, and a body that calls an existing engine API), one catalog line,
+       and one scenario test written with the shared test kit. Transport, client approval, schema generation, paging,
+       errors, audit, gating, rate limits and logging are the framework's, and twenty generic tests run for every tool
+       with no test edit. Every mechanism a later tool needs (paged queries, durable commands with an operation handle
+       and status, progress and cancellation, interactive steps, live updates, media, several accounts) is built now
+       and proven by a test-only fixture tool.
+    3. **The initial tools.** `list_accounts`, `list_conversations` (joined and invited, with filters),
+       `get_conversation`, `read_messages` (paged both ways, around a message, optional `mark_as_read` defaulting to
+       false), `wait_for_events`, `send_message` (Markdown, optional reply and thread), `search_people`,
+       `message_person` (reuse a direct chat or start one, with an optional first message), `search_public_rooms`,
+       `join_conversation`, `respond_to_invite`, `get_my_profile`, `set_display_name` and `rename_conversation`, plus
+       `get_operation` and `cancel_operation`, which every command tool needs.
+    4. **Events in the first version.** New messages, mentions of the user, invitations, direct chats from someone new,
+       conversation renames, display name changes and membership changes reach connected clients through resource
+       updates, list-change notifications and, for Claude Code users who opt in, Claude Code channels. Because today
+       only a tool result reaches the model in every client (AA 0.2), `wait_for_events` is the primary route: it blocks
+       until events match the caller's filter or a bounded timeout passes, and returns a cursor so nothing is missed
+       between calls. Back-filled history never counts as a new event.
+    5. **Safety.** Local only: clients start the bundled `fabric-mcp` helper, which reaches the agent over an XPC
+       service that checks code signatures both ways; no network listener exists. The user approves each client app
+       once, in Fabric's own sheet, identified by its measured code signature (never by the name it claims), with a
+       scope (Read Only, the default, or Read and Send) and a choice of accounts; notifications only point to the
+       sheet, and Return never grants. Approving a terminal, an editor that hosts extensions or a script interpreter
+       needs an explicit acknowledgement, because it approves everything that host runs. Grants are sealed under the
+       account's key and written only by the app. Every write, refusal and approval is recorded in an activity log
+       the user sees in Settings > Agents, holding references, never text. Text written by other people is marked as
+       data in every result and never appears in tool descriptions, errors or pushes. Rate limits and daily quotas
+       apply per client. Encrypted conversations are read decrypted from the store and sent through the owner's
+       encryption, and the approval sheet says that what an app reads goes to its AI service.
+    6. **Defaults the owner can change.** Encrypted conversations are included in a grant; "Ask before messaging
+       someone new" is off, because messaging new people is one of the named basic operations, while "Notify me when
+       it sends" is on; pushes into Claude Code sessions are off and carry identifiers only unless the user opts in.
+    7. **Same rules as all of Fabric.** Swift with structured concurrency, the performance budgets with Budget tests
+       (zero cost while no client is connected), typed inputs, outputs and errors, `os.Logger` with Fabric's privacy
+       rules, the MCP protocol implemented in house with no Swift package added, and tests that drive the server with
+       the official MCP Python SDK against tuwunel and nio through the production composition. The main `Fabric`
+       executable adopts the hardened runtime, and the client measurement adds one unsafe island file
+       (`ProcessCodeCalls.swift`, BB 1.6), both recorded as change records.
