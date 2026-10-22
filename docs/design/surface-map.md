@@ -1396,6 +1396,7 @@ enter a code (recall).
 | `verified`, `crossSignedUnverifiedUser` | nothing | |
 | History shared on invite (`sharedByInviter`, CR-W14-26) | a system line above the first such message, and each message's tooltip and label | "Alice shared earlier messages with you"; "Shared with you by Alice" (DESIGN C11) |
 | This Mac unverified (`thisDeviceUnverified`) | first-run step, then Settings badge and one dismissible sidebar footer line | section 23 |
+| An open verification request from another of the user's own devices | a tier-2 sidebar footer line of that account (section 20), drawn by W14.11, and the notification (section 27) | the device's glyph, "“Work iPhone” wants to verify." and Verify…, or the no-method line and Ignore; fades out when the request ends (14.3) |
 | A notified bridged message (`otherUsersDevice`) | the system notification's body (section 27) | the warning "Unconfirmed sender, via Telegram Bridge" as its own line above the preview (alone at privacy `senderOnly`), with its own string key; the bot's name gives way to its user ID when it is long, ambiguous or copies the claimed sender's (DESIGN 3.27); the claimed sender stays the title or subtitle. The bubble glyph's popover keeps its own text (row above) |
 
 ### 14.2 Identity change notice (Contact Key Verification pattern)
@@ -1461,8 +1462,10 @@ a tier-2 sidebar footer line of that account (section 20): the device's
 glyph, "“Work iPhone” wants to verify." and Verify…, or, when the device
 offers no method Fabric supports, "“Work iPhone” wants to verify, but
 Fabric doesn't support its methods." and Ignore. The line follows the same
-deadlines and fades out when the request ends (DESIGN 3.14; W14.11 supplies
-its content, W14.13's footer draws it).
+deadlines and fades out when the request ends (DESIGN 3.14). W14.11 draws
+it in the footer with W14.13's [C19] view, as it draws the lines of skipped
+first-run steps, and its check fails if the request reaches the window only
+as a notification.
 
 ### 14.4 Own devices and recovery
 
@@ -1483,8 +1486,9 @@ its content, W14.13's footer draws it).
 - Key backup is a checkbox, "Back up message keys", under the recovery row,
   following `m.key_backup` (unset follows whether Fabric actually backs up);
   unchecking asks "Turn Off Key Backup?" first.
-- Get Sign-In Code… (only on a legacy server with `m.get_login_token`
-  enabled, on the account's Devices tab) follows Apple's
+- Get Sign-In Code… (only for an account signed in through the legacy API,
+  with `m.get_login_token` enabled, on the account's Devices tab; on a
+  server with both APIs an account signed in through OAuth has none) follows Apple's
   Get Verification Code: after the UIA sheet, a sheet with the code, Copy, a
   countdown to the code's expiry, Done, and a "Try again in 30 seconds."
   countdown, from the server's `retry_after_ms`, when it rate-limits Get New
@@ -2005,8 +2009,9 @@ step 2 (legacy server listing m.login.password and m.login.sso):
 ```
 
 Step 2 keeps one order (DESIGN.md 3.22, CR-W14-23): the methods (password
-fields, then an "or" divider and the provider buttons when the server lists
-both, then Sign In with Another Device…); Forgot Password? right-aligned
+fields, then an "or" divider and the browser buttons, OAuth's "Continue
+with example.org" or the SSO provider buttons, when the page has both, then
+Sign In with Another Device…); Forgot Password? right-aligned
 under the password field; Create Account… as a link; then the uncommon ways
 in, Use a Sign-In Code… and Continue as Guest…, in an "Other Sign-In
 Options" pull-down when both apply and as a single link when only one does.
@@ -2017,8 +2022,13 @@ unauthenticated `POST /register` with `{}`, or `POST /account/password`
 whose body carries the `new_password` its schema requires as a random
 placeholder, answered 401 with flows). A probe is sent only after `GET
 /login` and `GET /auth_metadata` have answered, and only when its link can
-still be drawn, so an OAuth or `oauth_aware_preferred` server never gets
-one; step 1's spinner waits for the probes, so step 2 is drawn once. While
+still be drawn, so an `oauth_aware_preferred` server, and one that does not
+list `m.login.password`, never gets one; step 1's spinner waits for the
+probes, so step 2 is drawn once. The password fields follow one rule:
+`/login` lists `m.login.password` and no flow carries
+`oauth_aware_preferred`. `/auth_metadata` neither adds nor removes them, so
+a server that runs both APIs shows the password fields, Forgot Password?
+by its probe, the "or" divider, then "Continue with example.org". While
 a probe meets a temporary failure the link is shown disabled with
 "Checking with example.org…" under it, one line when both links wait. Where
 the probe found no reset, a refused password adds "To reset your password,
