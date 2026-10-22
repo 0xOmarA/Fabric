@@ -3,22 +3,22 @@
 /// one draws nothing where the spec puts a glyph.
 package enum SymbolAudit {
     /// The findings of `sidecar`, in view order, menu items last.
-    package static func findings(in sidecar: RenderSidecar, table: Set<String> = sectionTwoEight) -> [AuditFinding] {
-        var findings: [AuditFinding] = []
+    package static func findings(in sidecar: RenderSidecar, table: Set<String> = sectionTwoEight) -> [DesignFinding] {
+        var findings: [DesignFinding] = []
         for view in sidecar.views where view.visibility == .shown {
             for symbol in view.symbols {
                 if !table.contains(symbol.name) {
-                    findings.append(AuditFinding(audit: .symbol, render: sidecar.render, view: view.id, problem: .symbolNotInTable(name: symbol.name)))
+                    findings.append(DesignFinding(audit: .symbol, render: sidecar.render, view: view.id, problem: .symbolNotInTable(name: symbol.name)))
                 }
                 if symbol.exists == .missing {
-                    findings.append(AuditFinding(audit: .symbol, render: sidecar.render, view: view.id, problem: .symbolMissing(name: symbol.name)))
+                    findings.append(DesignFinding(audit: .symbol, render: sidecar.render, view: view.id, problem: .symbolMissing(name: symbol.name)))
                 }
             }
         }
         for menu in sidecar.menus {
             for item in menu.allItems {
                 if let symbol = item.symbol, !table.contains(symbol) {
-                    findings.append(AuditFinding(audit: .symbol, render: sidecar.render, view: nil, problem: .symbolNotInTable(name: symbol)))
+                    findings.append(DesignFinding(audit: .symbol, render: sidecar.render, view: nil, problem: .symbolNotInTable(name: symbol)))
                 }
             }
         }

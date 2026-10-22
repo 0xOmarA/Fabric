@@ -2,6 +2,7 @@ import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricE2EE
 import FabricNet
 import FabricNotify
 import FabricPresentation
@@ -247,6 +248,19 @@ final class DesignScene {
         } catch {
             throw .fabric("second account: \(error)")
         }
+    }
+
+    /// The sheet the window shows for `flow` once the flow is in a phase `ready` accepts.
+    func waitForSheet(of flow: FlowID, in verifications: AccountVerifications, ready: @escaping (VerificationPhase) -> Bool) async throws
+        -> VerificationSheetModel
+    {
+        try await settle("the sheet of verification \(flow.rawValue)", timeout: .seconds(120)) {
+            verifications.shown?.flowID == flow && (verifications.flows[flow].map { ready($0.phase) } ?? false)
+        }
+        guard let sheet = verifications.shown else {
+            throw DesignSceneFailure.noWindow
+        }
+        return sheet
     }
 
     /// Records a process the scene's body started (a peer), so the run checks it ended.

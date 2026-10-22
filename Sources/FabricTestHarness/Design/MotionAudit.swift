@@ -7,20 +7,20 @@
 /// the window (`animationKeys()` with each animation's key path), and this audit judges the log.
 package enum MotionAudit {
     /// The findings of `log` with Reduce Motion `reduceMotion`.
-    package static func findings(in log: MotionLog, reduceMotion: DisplayFlag) -> [AuditFinding] {
-        var findings: [AuditFinding] = []
+    package static func findings(in log: MotionLog, reduceMotion: DisplayFlag) -> [DesignFinding] {
+        var findings: [DesignFinding] = []
         for step in log.steps {
             switch reduceMotion {
             case .on:
                 for animation in step.animations where step.kind == .typing || animation.keyPath != "opacity" {
                     findings.append(
-                        AuditFinding(
+                        DesignFinding(
                             audit: .motion, render: log.render, view: nil,
                             problem: .motionUnderReduceMotion(step: step.name, layer: animation.layer, keyPath: animation.keyPath)))
                 }
             case .off:
                 for expected in step.expected where !step.animations.contains(where: { $0.keyPath == expected }) {
-                    findings.append(AuditFinding(audit: .motion, render: log.render, view: nil, problem: .motionMissing(step: step.name, keyPath: expected)))
+                    findings.append(DesignFinding(audit: .motion, render: log.render, view: nil, problem: .motionMissing(step: step.name, keyPath: expected)))
                 }
             }
         }

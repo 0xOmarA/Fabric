@@ -425,6 +425,14 @@ package protocol CorpusFabric: Sendable {
     func useEmoji(_ emoji: String) async throws(CorpusFailure)
     /// Enables the image pack under `stateKey` of `room` for every room (`m.image_pack.rooms`).
     func enableImagePack(in room: RoomId, stateKey: String) async throws(CorpusFailure)
+    /// Waits until Fabric's store holds a published identity (a master key) of `user`.
+    func waitForIdentity(of user: UserId) async throws(CorpusFailure)
+    /// Accepts the verification request of `transaction` from the sheet the window shows for it.
+    func acceptVerification(_ transaction: String) async throws(CorpusFailure)
+    /// Confirms the codes of the verification `transaction` once its sheet compares them.
+    func confirmVerificationCodes(_ transaction: String) async throws(CorpusFailure)
+    /// Waits until the verification `transaction` ended verified.
+    func confirmVerification(_ transaction: String) async throws(CorpusFailure)
     /// Signs in `account` as a second account of this Mac, through the sign-in form's model with its password.
     func signInSecondAccount(_ account: TestAccount, on server: String) async throws(CorpusFailure)
 }

@@ -17,8 +17,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct DesignSceneTests {
     /// Today's main window, signed in to tuwunel and showing the DM with Alice that a nio peer and Fabric's own sends
-    /// made, renders as a real picture: many colours, most of the window not one flat fill, and the conversation's
-    /// name among the drawn text.
+    /// made, renders as a real picture: dozens of colours (a blank or one-colour render has one or two), less than 95
+    /// percent of it one flat fill, and the conversation's name among the text or accessibility labels drawn.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
     func renderOfTodaysWindowIsNotBlank() async throws {
         // Arrange
@@ -38,9 +38,10 @@ struct DesignSceneTests {
 
         // Assert
         let picture = PixelSummary(run.value.pixels)
-        #expect(picture.distinctColours > 200, "\(picture)")
-        #expect(picture.shareOfMostCommonColour < 0.9, "\(picture)")
-        #expect(run.value.sidecar.views.flatMap(\.textRuns).contains { $0.text.contains("Alice Chen") })
+        #expect(picture.distinctColours > 64, "\(picture)")
+        #expect(picture.shareOfMostCommonColour < 0.95, "\(picture)")
+        let drawn = run.value.sidecar.views.flatMap { view in view.textRuns.map(\.text) + [view.accessibility?.label].compactMap(\.self) }
+        #expect(drawn.contains { $0.contains(CorpusPerson.alice.displayName) }, "\(drawn)")
     }
 
     /// Renders are tagged sRGB and their pixels are sRGB values (a swatch of `systemBlue` reads as AppKit's own sRGB

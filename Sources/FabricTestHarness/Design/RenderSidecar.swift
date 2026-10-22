@@ -22,11 +22,14 @@ package struct RenderSidecar: Sendable, Equatable {
     package let views: [SidecarView]
     /// The menus the surface offers, read from `NSMenu` (open menus cannot be rendered offscreen, DESIGN.md 5.4).
     package let menus: [SidecarMenu]
+    /// The view the window makes first responder when it opens (`initialFirstResponder`), where the key-view loop
+    /// starts, or `nil` when the window names none.
+    package let initialKeyView: Int?
 
     /// A sidecar from its parts.
     package init(
         render: RenderKey, set: RenderSet, scale: Int, displayOptions: DesignDisplayOptions, transcriptTextSize: Double, media: MediaReadiness,
-        views: [SidecarView], menus: [SidecarMenu]
+        views: [SidecarView], menus: [SidecarMenu], initialKeyView: Int? = nil
     ) {
         self.render = render
         self.set = set
@@ -36,6 +39,7 @@ package struct RenderSidecar: Sendable, Equatable {
         self.media = media
         self.views = views
         self.menus = menus
+        self.initialKeyView = initialKeyView
     }
 
     /// The view with `id`, or `nil` when no view has it.
@@ -96,6 +100,8 @@ package struct SidecarView: Sendable, Equatable {
     package let accessibility: SidecarAccessibility?
     /// The index of the view's `nextKeyView`, or `nil`.
     package let nextKeyView: Int?
+    /// Whether the view is a control and can take input.
+    package let control: ControlState
     /// Bubble facts, for views that draw a message bubble.
     package let bubble: SidecarBubble?
 
@@ -103,7 +109,7 @@ package struct SidecarView: Sendable, Equatable {
     package init(
         id: Int, parent: Int?, className: String, origin: ViewOrigin, identifier: String?, region: DesignRegion?, frame: DesignRect,
         visibility: ViewVisibility, alpha: Double, glass: GlassKind, colours: [SidecarColour], textRuns: [SidecarTextRun],
-        symbols: [SidecarSymbol], accessibility: SidecarAccessibility?, nextKeyView: Int?, bubble: SidecarBubble?
+        symbols: [SidecarSymbol], accessibility: SidecarAccessibility?, nextKeyView: Int?, control: ControlState = .notAControl, bubble: SidecarBubble?
     ) {
         self.id = id
         self.parent = parent
@@ -120,8 +126,19 @@ package struct SidecarView: Sendable, Equatable {
         self.symbols = symbols
         self.accessibility = accessibility
         self.nextKeyView = nextKeyView
+        self.control = control
         self.bubble = bubble
     }
+}
+
+/// Whether a view is a control a key-view loop must reach.
+package enum ControlState: String, Sendable, Equatable {
+    /// Not a control (a label, a container, an image).
+    case notAControl = "none"
+    /// An enabled control that accepts first responder.
+    case enabled
+    /// A disabled control, which the loop skips.
+    case disabled
 }
 
 /// Where a view's class comes from: one of the system's frameworks, or the app's own code.

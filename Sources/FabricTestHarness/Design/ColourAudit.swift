@@ -7,9 +7,9 @@
 /// never holds a second copy of a token.
 package enum ColourAudit {
     /// The findings of `sidecar` against `palette`, in view order.
-    package static func findings(in sidecar: RenderSidecar, palette: ColourRolePalette) -> [AuditFinding] {
+    package static func findings(in sidecar: RenderSidecar, palette: ColourRolePalette) -> [DesignFinding] {
         let variant = AppearanceVariant(appearance: sidecar.render.appearance, contrast: sidecar.render.contrast)
-        var findings: [AuditFinding] = []
+        var findings: [DesignFinding] = []
         var reportedLight: Set<String> = []
         for view in sidecar.views where view.visibility == .shown {
             let colours = view.colours.filter { $0.source == .colour && $0.colour.alpha > 0 }.map(\.colour) + view.textRuns.map(\.colour)
@@ -17,23 +17,23 @@ package enum ColourAudit {
             for colour in colours {
                 guard let nearest = palette.nearest(to: colour, in: variant) else {
                     findings.append(
-                        AuditFinding(
+                        DesignFinding(
                             audit: .colour, render: sidecar.render, view: view.id,
                             problem: .colourWithoutRole(colour: colour, nearestRole: nil, deltaE: .infinity)))
                     continue
                 }
                 if nearest.deltaE > 1 {
                     findings.append(
-                        AuditFinding(
+                        DesignFinding(
                             audit: .colour, render: sidecar.render, view: view.id,
                             problem: .colourWithoutRole(colour: colour, nearestRole: nearest.role.name, deltaE: nearest.deltaE)))
                     continue
                 }
                 if nearest.role.usage == .red, !roles.contains(where: palette.mayBeRed) {
-                    findings.append(AuditFinding(audit: .colour, render: sidecar.render, view: view.id, problem: .redOutsideFailure(className: view.className)))
+                    findings.append(DesignFinding(audit: .colour, render: sidecar.render, view: view.id, problem: .redOutsideFailure(className: view.className)))
                 }
                 if sidecar.render.appearance == .light, nearest.role.light == .fabricOwn, reportedLight.insert(nearest.role.name).inserted {
-                    findings.append(AuditFinding(audit: .colour, render: sidecar.render, view: view.id, problem: .lightRoleNotSystem(role: nearest.role.name)))
+                    findings.append(DesignFinding(audit: .colour, render: sidecar.render, view: view.id, problem: .lightRoleNotSystem(role: nearest.role.name)))
                 }
             }
         }

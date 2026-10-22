@@ -9,41 +9,41 @@ internal import Foundation
 /// "spam" is no Spam folder.
 package enum FeatureAudit {
     /// The findings of `sidecar` in `context`, checking menu traces as `traces` says.
-    package static func findings(in sidecar: RenderSidecar, context: FeatureContext, traces: MenuTraceCheck) -> [AuditFinding] {
-        var findings: [AuditFinding] = []
+    package static func findings(in sidecar: RenderSidecar, context: FeatureContext, traces: MenuTraceCheck) -> [DesignFinding] {
+        var findings: [DesignFinding] = []
         for view in sidecar.views {
             let isControl = view.accessibility.map { Self.controlRoles.contains($0.role) } ?? false
             if isControl {
                 for run in view.textRuns {
                     findings += matches(of: run.text, place: .text, context: context).map {
-                        AuditFinding(audit: .feature, render: sidecar.render, view: view.id, problem: $0)
+                        DesignFinding(audit: .feature, render: sidecar.render, view: view.id, problem: $0)
                     }
                 }
                 if let label = view.accessibility?.label {
                     findings += matches(of: label, place: .accessibilityLabel, context: context).map {
-                        AuditFinding(audit: .feature, render: sidecar.render, view: view.id, problem: $0)
+                        DesignFinding(audit: .feature, render: sidecar.render, view: view.id, problem: $0)
                     }
                 }
             }
             for symbol in view.symbols {
                 findings += symbolMatches(of: symbol.name, context: context).map {
-                    AuditFinding(audit: .feature, render: sidecar.render, view: view.id, problem: $0)
+                    DesignFinding(audit: .feature, render: sidecar.render, view: view.id, problem: $0)
                 }
             }
         }
         for menu in sidecar.menus {
             for item in menu.allItems where !item.title.isEmpty {
                 findings += matches(of: item.title, place: .menuItem, context: context).map {
-                    AuditFinding(audit: .feature, render: sidecar.render, view: nil, problem: $0)
+                    DesignFinding(audit: .feature, render: sidecar.render, view: nil, problem: $0)
                 }
                 if let symbol = item.symbol {
                     findings += symbolMatches(of: symbol, context: context).map {
-                        AuditFinding(audit: .feature, render: sidecar.render, view: nil, problem: $0)
+                        DesignFinding(audit: .feature, render: sidecar.render, view: nil, problem: $0)
                     }
                 }
                 if case .against(let table) = traces, table.trace(of: item.title) == nil {
                     findings.append(
-                        AuditFinding(audit: .feature, render: sidecar.render, view: nil, problem: .menuItemWithoutTrace(menu: menu.title, title: item.title)))
+                        DesignFinding(audit: .feature, render: sidecar.render, view: nil, problem: .menuItemWithoutTrace(menu: menu.title, title: item.title)))
                 }
             }
         }

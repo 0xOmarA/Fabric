@@ -12,9 +12,9 @@ package enum ContrastSampler {
     package static let largeTextRatio = 3.0
 
     /// The findings of `sidecar` over `pixels`, the render's sRGB pixels, with D24's exemptions in standard contrast.
-    package static func findings(in sidecar: RenderSidecar, pixels: RenderPixels, exemptions: [ContrastExemption] = ContrastExemption.d24) -> [AuditFinding]
+    package static func findings(in sidecar: RenderSidecar, pixels: RenderPixels, exemptions: [ContrastExemption] = ContrastExemption.d24) -> [DesignFinding]
     {
-        var findings: [AuditFinding] = []
+        var findings: [DesignFinding] = []
         let variant = AppearanceVariant(appearance: sidecar.render.appearance, contrast: sidecar.render.contrast)
         for view in sidecar.views where view.visibility == .shown && view.alpha > 0 {
             for run in view.textRuns where !run.text.allSatisfy(\.isWhitespace) {
@@ -28,7 +28,7 @@ package enum ContrastSampler {
                     continue
                 }
                 findings.append(
-                    AuditFinding(
+                    DesignFinding(
                         audit: .contrast, render: sidecar.render, view: view.id,
                         problem: .lowContrast(text: run.text, ratio: ratio, required: required, foreground: foreground, background: background)))
             }
@@ -42,7 +42,7 @@ package enum ContrastSampler {
                     continue
                 }
                 findings.append(
-                    AuditFinding(
+                    DesignFinding(
                         audit: .contrast, render: sidecar.render, view: view.id,
                         problem: .lowContrast(text: symbol.name, ratio: ratio, required: largeTextRatio, foreground: foreground, background: background)))
             }

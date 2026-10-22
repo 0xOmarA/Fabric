@@ -216,6 +216,8 @@ package enum CorpusExpectation: Sendable, Equatable {
     case secondAccount(UserId)
     /// Fabric trusts `user`'s identity (verified).
     case verified(UserId)
+    /// `user`'s identity changed after Fabric verified it (the stronger warning).
+    case verifiedThenChanged(UserId)
     /// The scene can produce the state at render time (a fault the proxy injects, a health fact, a sign-in variant),
     /// checked by producing and withdrawing it once.
     case producible(CorpusScenario)

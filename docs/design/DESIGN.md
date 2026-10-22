@@ -3029,6 +3029,43 @@ one, three and ten days.
 `designCorpusSeedsEveryListedState` fails if any row is missing from Fabric's
 store after sync, so a render can never pass on absent data.
 
+As built (W14.2, CR-W14-14):
+
+- `DesignScene` lives in `Tests/FabricDesignTests/Support/`, beside the AppKit
+  parts of the harness (the view snapshot, the renderer, the motion recorder),
+  because it composes FabricAppRole and FabricTestHarness may import nothing
+  above FabricCore or any framework but Foundation and Network (BB 1.1, lint
+  L1). `Sources/FabricTestHarness/Design/` holds what needs neither: the sidecar
+  model, render keys and sets, the audits that read sidecars and pixels, the
+  critic packet builder and the corpus (`DesignCorpus`), whose Fabric actions
+  the test side performs through `CorpusFabric`.
+- Fabric's own messages, reactions, removals, edits, votes and settings go
+  through the shown account's command and send paths (`AccountSurface`'s
+  commands and `SendSubmitter`, the window's `RoomActions`): the paths the
+  composer and the menus submit through, without typing into the composer.
+  Verification goes through the window's verification sheet: the person's nio
+  peer, as EI's verification driver, requests by to-device and runs SAS with
+  the v2 MAC over its device and master keys; the sheet accepts and confirms.
+- Row 1's second account signs in through a production `SignInSurface` over
+  the scene's process with its password (the window has no Add Account
+  command before W14.4 and W14.9).
+- Row 11's "user image pack" is a room's `m.room.image_pack` of eight stickers
+  enabled for every room through Fabric's `m.image_pack.rooms` write, the only
+  account-level pack Fabric reads (`ImagePacks`); a user-scoped `m.image_pack`
+  account-data pack has no reader in Fabric.
+- Rows 17 to 19 and 21 are states a render makes, not data the store holds:
+  their rows record what the scene can produce, and the check installs each
+  fault on the proxy in front of the live server and withdraws it, starts each
+  sign-in variant's server and reads the methods a production sign-in form is
+  offered (a weaker oracle for the faults: the surface package that renders a
+  state checks what it shows). Row 14's directory listing is read from the
+  server, since the directory is browsed at render time and never synced.
+  Row 20 signs in to the large account on its own server.
+- Until W14.4 and W14.5 add `TranscriptRules` and `RoomListRules`, the corpus
+  makes the lull with a real 3 s pause and the constants are not injected; the
+  presentation clock offsets of the date-label renders wait for the same
+  packages.
+
 ### 5.3 The render matrix
 
 | Set | Surfaces and states | Appearances | Sizes | Other |

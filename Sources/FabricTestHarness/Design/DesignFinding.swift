@@ -2,7 +2,7 @@ package import FabricJSON
 
 /// One thing an audit of DESIGN.md 5.5 found wrong in a render: which audit, which render and view, and what is wrong
 /// in data, so a test asserts the exact finding and the critic packet lists it.
-package struct AuditFinding: Sendable, Equatable, CustomStringConvertible {
+package struct DesignFinding: Sendable, Equatable, CustomStringConvertible {
     /// The audit that found it.
     package let audit: DesignAuditName
     /// The render it was found in.
@@ -42,6 +42,10 @@ package enum DesignAuditName: String, Sendable, Equatable, CaseIterable {
     case contrast = "ContrastSampler"
     /// `MotionRecorder`.
     case motion = "MotionRecorder"
+    /// `KeyViewLoopAudit`.
+    case keyViewLoop = "KeyViewLoopAudit"
+    /// ES's `AccessibilityAudit`, run over the rendered window.
+    case accessibility = "AccessibilityAudit"
 }
 
 /// What an audit found wrong.
@@ -73,6 +77,12 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
     case motionUnderReduceMotion(step: String, layer: String, keyPath: String)
     /// A step expected an animation it never got (the recorder saw nothing where motion must appear).
     case motionMissing(step: String, keyPath: String)
+    /// An enabled control the key-view loop never reaches.
+    case unreachableByKeyboard(className: String)
+    /// The key-view loop ends at this view instead of returning to where it started.
+    case keyViewLoopOpen(lastClassName: String)
+    /// ES's accessibility audit reported this.
+    case accessibility(String)
 
     /// The problem as text.
     package var description: String {
@@ -92,6 +102,9 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
             "\"\(text.prefix(40))\" \(foreground.hex) on \(background.hex) is \(Self.rounded(ratio)):1, needs \(Self.rounded(required)):1"
         case .motionUnderReduceMotion(let step, let layer, let keyPath): "\(step): \(layer) animates \(keyPath) under Reduce Motion"
         case .motionMissing(let step, let keyPath): "\(step): no \(keyPath) animation"
+        case .unreachableByKeyboard(let className): "\(className) is never reached by the key-view loop"
+        case .keyViewLoopOpen(let className): "the key-view loop ends at \(className) instead of returning"
+        case .accessibility(let text): text
         }
     }
 
@@ -114,7 +127,7 @@ package enum FeaturePlace: String, Sendable, Equatable {
 }
 
 /// Findings in JSON, as the critic packet and the run's audit report list them.
-extension AuditFinding: JSONEncodable {
+extension DesignFinding: JSONEncodable {
     /// Writes the finding.
     package func jsonValue() -> JSONValue {
         DesignJSON.object([

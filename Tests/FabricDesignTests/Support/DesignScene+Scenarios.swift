@@ -32,7 +32,8 @@ extension DesignScene {
     /// Whether the scene can produce `scenario` at render time: the fault is installed on the proxy in front of the
     /// live server and withdrawn again, the sign-in variant's server offers its method to a production sign-in form.
     /// For the faults this is a weaker oracle: it proves the injection works on this scene, while the state it makes is
-    /// checked by the surface package that renders it (W14.5, W14.10, W14.13).
+    /// checked by the surface package that renders it (W14.5, W14.10, W14.13). The probe rules match a token no client
+    /// holds, so the live account never meets them (a soft logout caught by the probe would end the scene's session).
     func canProduce(_ scenario: CorpusScenario) async throws -> Bool {
         let rule: ProxyMatch?
         let fault: ProxyFault?
@@ -90,9 +91,10 @@ extension DesignScene {
         case .largeAccountList:
             return try await LargeAccountScene.listsEveryRoom()
         }
-        guard let rule, let fault else {
+        guard var rule, let fault else {
             return false
         }
+        rule.token = "design-probe-\(scenario.rawValue)"
         let id = try await proxy.addRule(rule, fault)
         try await proxy.removeRule(id)
         return true

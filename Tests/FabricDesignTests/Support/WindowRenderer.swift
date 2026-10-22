@@ -43,10 +43,10 @@ enum WindowRenderer {
         guard let srgb = final.converting(to: .sRGB, renderingIntent: .default) else {
             throw .conversion
         }
-        let views = ViewSnapshotter.views(of: window)
+        let snapshot = ViewSnapshotter.snapshot(of: window)
         let sidecar = RenderSidecar(
             render: key, set: request.set, scale: scale, displayOptions: request.displayOptions, transcriptTextSize: request.transcriptTextSize,
-            media: request.media, views: views, menus: ViewSnapshotter.menus(request.menus))
+            media: request.media, views: snapshot.views, menus: ViewSnapshotter.menus(request.menus), initialKeyView: snapshot.initialKeyView)
         let png = key.pngURL(in: run.url)
         let sidecarURL = key.sidecarURL(in: run.url)
         guard let data = srgb.representation(using: .png, properties: [:]) else {
@@ -288,7 +288,7 @@ enum PNGPixels {
                 for (channel, index) in layout.rgb.enumerated() {
                     let value = raw[source + index]
                     bytes[target + channel] =
-                        layout.premultiplied && alpha > 0 && alpha < 255 ? UInt8(min(255, (Double(value) * 255 / Double(alpha)).rounded())) : value
+                        layout.alphaForm == .premultiplied && alpha > 0 && alpha < 255 ? UInt8(min(255, (Double(value) * 255 / Double(alpha)).rounded())) : value
                 }
                 bytes[target + 3] = alpha
             }
@@ -324,8 +324,8 @@ private struct PixelLayout {
     let rgb: [Int]
     /// The byte offset of alpha, or `nil` when the image has none.
     let alpha: Int?
-    /// Whether the colour channels are premultiplied by alpha.
-    let premultiplied: Bool
+    /// How the colour channels hold alpha.
+    let alphaForm: AlphaForm
 
     /// The layout of `image`, or `nil` for a format renders never produce (16-bit channels, packed formats).
     init?(_ image: CGImage) {
@@ -334,17 +334,25 @@ private struct PixelLayout {
         case (24, .none):
             rgb = [0, 1, 2]
             alpha = nil
-            premultiplied = false
+            alphaForm = .straight
         case (32, .last), (32, .premultipliedLast), (32, .noneSkipLast):
             rgb = little ? [3, 2, 1] : [0, 1, 2]
             alpha = image.alphaInfo == .noneSkipLast ? nil : (little ? 0 : 3)
-            premultiplied = image.alphaInfo == .premultipliedLast
+            alphaForm = image.alphaInfo == .premultipliedLast ? .premultiplied : .straight
         case (32, .first), (32, .premultipliedFirst), (32, .noneSkipFirst):
             rgb = little ? [2, 1, 0] : [1, 2, 3]
             alpha = image.alphaInfo == .noneSkipFirst ? nil : (little ? 3 : 0)
-            premultiplied = image.alphaInfo == .premultipliedFirst
+            alphaForm = image.alphaInfo == .premultipliedFirst ? .premultiplied : .straight
         default:
             return nil
         }
     }
+}
+
+/// Whether a pixel's colour channels are multiplied by its alpha.
+private enum AlphaForm {
+    /// Straight: the channels are the colour.
+    case straight
+    /// Premultiplied: the channels are the colour times alpha.
+    case premultiplied
 }

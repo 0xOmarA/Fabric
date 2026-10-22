@@ -87,12 +87,12 @@ package struct CriticPacketRequest: Sendable {
     /// The repository root, whose tracked tree no capture may enter.
     package let repository: URL
     /// The audits' findings for the surface's renders.
-    package let findings: [AuditFinding]
+    package let findings: [DesignFinding]
 
     /// A request from its parts.
     package init(
         surface: String, subjects: [String], specSections: [String], run: RenderRunFolder, references: ReferenceLibrary, repository: URL,
-        findings: [AuditFinding]
+        findings: [DesignFinding]
     ) {
         self.surface = surface
         self.subjects = subjects
@@ -170,7 +170,7 @@ package struct CriticPacket: Sendable, Equatable {
     /// The spec sections to read.
     package let specSections: [String]
     /// The audits' findings.
-    package let findings: [AuditFinding]
+    package let findings: [DesignFinding]
     /// What the surface is judged against.
     package let basis: JudgementBasis
 

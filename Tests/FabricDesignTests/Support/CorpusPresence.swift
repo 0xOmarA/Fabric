@@ -142,6 +142,8 @@ enum CorpusPresence {
             return try snapshot.query(DesignReceiptQuery.ofUser, Parameters(roomNid, userNid)).contains { $0.event == reference.nid }
         case .verified(let user):
             return try TrustReader(device: own).userIdentity(of: user, in: snapshot) == .verified
+        case .verifiedThenChanged(let user):
+            return try TrustReader(device: own).userIdentity(of: user, in: snapshot) == .verifiedThenChanged
         case .failedSend, .secondAccount, .listedInDirectory, .producible:
             return false
         }

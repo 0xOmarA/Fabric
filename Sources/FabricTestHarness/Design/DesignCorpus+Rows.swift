@@ -44,6 +44,7 @@ extension DesignCorpus {
             _ = try await raw(.alice, .post, "/_matrix/client/v3/rooms/\(CorpusRegistration.escaped(room.rawValue))/receipt/m.read/\(CorpusRegistration.escaped(last.rawValue))", [:])
             expect(.readBy(alice.userID, event: last, in: room), for: .aliceDirect)
         }
+        _ = try await verify(.alice)
         expect(.verified(alice.userID), for: .aliceDirect)
     }
 
@@ -59,7 +60,8 @@ extension DesignCorpus {
         _ = try await play(
             [.them("Did you see the new filter menu?"), .mine("Not yet, sending me a link?"), .them("It's in the build from this morning"), .them("One sec")],
             in: room, them: .bob, row: .bobDirect)
-        let path = "/_matrix/client/v3/rooms/\(NSRegularExpression.escapedPattern(for: room.rawValue))/send/"
+        let local = room.rawValue.dropFirst().prefix { $0 != ":" }
+        let path = "/rooms/[^/]*\(NSRegularExpression.escapedPattern(for: String(local)))[^/]*/send/"
         let rule = try await harness { () async throws(HarnessFailure) -> ProxyRuleID in
             try await proxy.addRule(
                 ProxyMatch(method: .put, path: path),
@@ -429,7 +431,11 @@ extension DesignCorpus {
         try await sync(.priya)
         expect(.room(room, named: CorpusPerson.priya.displayName), for: .priyaDirect)
         _ = try await play([.them("Hi! Quick question about the details panel"), .mine("Sure, go ahead")], in: room, them: .priya, row: .priyaDirect)
-        expect(.verified(priya.userID), for: .priyaDirect)
+        _ = try await verify(.priya)
+        try await resetIdentity(of: .priya)
+        expect(.verifiedThenChanged(priya.userID), for: .priyaDirect)
+        try await fabric.send(type: "m.room.message", content: JSONObject(members: [.init(key: "msgtype", value: "m.text"), .init(key: "body", value: "Did you get a new phone?")]), in: room)
+        expect(.failedSend(room), for: .priyaDirect)
     }
 
     /// Row 20: the large account of 3,000 rooms (W13.1's template), which the scene opens as its own server and

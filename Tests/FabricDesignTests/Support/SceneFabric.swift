@@ -2,6 +2,8 @@ import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricE2EE
+import FabricUI
 import FabricJSON
 import FabricProtocol
 import FabricStore
@@ -127,6 +129,51 @@ final class SceneFabric: CorpusFabric {
             throw failure
         } catch {
             throw .fabric("\(what): \(error)")
+        }
+    }
+}
+
+/// Verification through the window's verification sheet (EI 1.24, ES 1.8.11).
+extension SceneFabric {
+    /// Waits until the account's store holds a published identity of `user`.
+    func waitForIdentity(of user: UserId) async throws(CorpusFailure) {
+        try await perform("the identity of \(user.rawValue)") { session in
+            let reader = TrustReader(device: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.account.key))
+            try await self.scene.waitForStore("the identity of \(user.rawValue)") { snapshot throws(StoreFailure) in
+                try reader.userIdentity(of: user, in: snapshot) != .noIdentity
+            }
+        }
+    }
+
+    /// Accepts the request from the sheet the window shows for its flow.
+    func acceptVerification(_ transaction: String) async throws(CorpusFailure) {
+        try await perform("accept verification \(transaction)") { session in
+            let flow = try FlowID(transaction)
+            let sheet = try await self.scene.waitForSheet(of: flow, in: session.verifications) { phase in
+                if case .requested = phase { true } else { false }
+            }
+            sheet.perform(.accept)
+        }
+    }
+
+    /// Confirms the codes from the sheet once it compares them.
+    func confirmVerificationCodes(_ transaction: String) async throws(CorpusFailure) {
+        try await perform("confirm the codes of \(transaction)") { session in
+            let flow = try FlowID(transaction)
+            let sheet = try await self.scene.waitForSheet(of: flow, in: session.verifications) { phase in
+                if case .sasComparing = phase { true } else { false }
+            }
+            sheet.perform(.confirmSas)
+        }
+    }
+
+    /// Waits until the flow ended verified.
+    func confirmVerification(_ transaction: String) async throws(CorpusFailure) {
+        try await perform("the end of verification \(transaction)") { session in
+            let flow = try FlowID(transaction)
+            try await self.scene.settle("verification \(transaction) to end verified", timeout: .seconds(120)) {
+                if case .done(.verified) = session.verifications.flows[flow]?.phase { true } else { false }
+            }
         }
     }
 }

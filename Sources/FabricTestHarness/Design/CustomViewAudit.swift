@@ -4,7 +4,7 @@
 /// its own version of something the system or the design system already draws.
 package enum CustomViewAudit {
     /// The findings of `sidecar` against `catalog`, one per view whose class is not allowed, in view order.
-    package static func findings(in sidecar: RenderSidecar, catalog: CustomViewCatalog) -> [AuditFinding] {
+    package static func findings(in sidecar: RenderSidecar, catalog: CustomViewCatalog) -> [DesignFinding] {
         sidecar.views.compactMap { view in
             switch view.origin {
             case .system:
@@ -13,7 +13,7 @@ package enum CustomViewAudit {
                 guard !catalog.lists(view.className) else {
                     return nil
                 }
-                return AuditFinding(audit: .customView, render: sidecar.render, view: view.id, problem: .unlistedView(className: view.className))
+                return DesignFinding(audit: .customView, render: sidecar.render, view: view.id, problem: .unlistedView(className: view.className))
             }
         }
     }

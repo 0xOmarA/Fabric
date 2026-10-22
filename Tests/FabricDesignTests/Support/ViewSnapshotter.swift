@@ -13,12 +13,17 @@ import Foundation
 enum ViewSnapshotter {
     /// The records of every view of `window`, the frame view first.
     static func views(of window: NSWindow) -> [SidecarView] {
+        snapshot(of: window).views
+    }
+
+    /// The records of every view of `window` and the index of its initial first responder.
+    static func snapshot(of window: NSWindow) -> WindowSnapshot {
         guard let root = FrameView.of(window) else {
-            return []
+            return WindowSnapshot(views: [], initialKeyView: nil)
         }
         var walk = TreeWalk(windowHeight: root.bounds.height)
         walk.visit(root, parent: nil)
-        return walk.records(resolvingKeyViews: true)
+        return WindowSnapshot(views: walk.records(resolvingKeyViews: true), initialKeyView: window.initialFirstResponder.flatMap(walk.index(of:)))
     }
 
     /// The records of `view` and its subviews, `view` first, with frames measured in `window`.
@@ -58,6 +63,14 @@ enum ViewSnapshotter {
     }
 }
 
+/// A window's view records and where its key-view loop starts.
+struct WindowSnapshot {
+    /// The records, the frame view first.
+    let views: [SidecarView]
+    /// The index of the window's initial first responder, when it names one in the tree.
+    let initialKeyView: Int?
+}
+
 /// One depth-first walk over a view tree.
 @MainActor
 private struct TreeWalk {
@@ -83,6 +96,11 @@ private struct TreeWalk {
         }
     }
 
+    /// The index of `view` in the walk, when it was visited.
+    func index(of view: NSView) -> Int? {
+        indices[ObjectIdentifier(view)]
+    }
+
     /// The records with each next key view resolved to its index when it lies in the walked tree.
     func records(resolvingKeyViews: Bool) -> [SidecarView] {
         collected.map { partial in
@@ -92,7 +110,7 @@ private struct TreeWalk {
                 id: record.id, parent: record.parent, className: record.className, origin: record.origin, identifier: record.identifier,
                 region: record.region, frame: record.frame, visibility: record.visibility, alpha: record.alpha, glass: record.glass,
                 colours: record.colours, textRuns: record.textRuns, symbols: record.symbols, accessibility: record.accessibility,
-                nextKeyView: next, bubble: record.bubble)
+                nextKeyView: next, control: record.control, bubble: record.bubble)
         }
     }
 
@@ -105,7 +123,8 @@ private struct TreeWalk {
             region: identifier.flatMap(DesignRegion.init(identifier:)) ?? Self.systemRegion(of: view, className: className),
             frame: windowRect(of: view.bounds, in: view), visibility: view.isHidden ? .hidden : view.isHiddenOrHasHiddenAncestor ? .hiddenByAncestor : .shown,
             alpha: Double(view.alphaValue), glass: Self.glass(of: view), colours: colours(of: view), textRuns: textRuns(of: view),
-            symbols: symbols(of: view), accessibility: Self.accessibility(of: view), nextKeyView: nil, bubble: nil)
+            symbols: symbols(of: view), accessibility: Self.accessibility(of: view), nextKeyView: nil,
+            control: Self.control(of: view), bubble: nil)
     }
 
     /// `rect` of `view` in window points from the top-left corner.
@@ -113,6 +132,18 @@ private struct TreeWalk {
         let inWindow = view.convert(rect, to: nil)
         return DesignRect(
             x: Double(inWindow.minX), y: Double(windowHeight - inWindow.maxY), width: Double(inWindow.width), height: Double(inWindow.height))
+    }
+
+    /// Whether `view` is a control a key-view loop must reach: any control but a label (a text field that is neither
+    /// editable nor selectable), enabled or not.
+    private static func control(of view: NSView) -> ControlState {
+        guard let control = view as? NSControl else {
+            return .notAControl
+        }
+        if let field = control as? NSTextField, !field.isEditable, !field.isSelectable {
+            return .notAControl
+        }
+        return control.isEnabled ? .enabled : .disabled
     }
 
     /// The design region the system's own views stand for: the titlebar and toolbar, and table rows.

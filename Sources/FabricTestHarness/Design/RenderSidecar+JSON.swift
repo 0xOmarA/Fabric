@@ -12,15 +12,18 @@ extension RenderSidecar: JSONCodable {
         media = try DesignJSON.enumeration(MediaReadiness.self, at: "media", of: json)
         views = try DesignJSON.array(SidecarView.self, at: "views", of: json)
         menus = try DesignJSON.array(SidecarMenu.self, at: "menus", of: json)
+        initialKeyView = try json.decodeIfPresent(Int.self, at: "initialKeyView")
     }
 
     /// Writes the sidecar.
     package func jsonValue() -> JSONValue {
-        [
-            "render": render.jsonValue(), "set": .string(set.rawValue), "scale": .number(JSONNumber(scale)),
-            "displayOptions": displayOptions.jsonValue(), "transcriptTextSize": DesignJSON.decimal(transcriptTextSize),
-            "media": .string(media.rawValue), "views": DesignJSON.array(views), "menus": DesignJSON.array(menus),
-        ]
+        DesignJSON.object([
+            DesignJSON.member("render", render.jsonValue()), DesignJSON.member("set", .string(set.rawValue)),
+            DesignJSON.member("scale", .number(JSONNumber(scale))), DesignJSON.member("displayOptions", displayOptions.jsonValue()),
+            DesignJSON.member("transcriptTextSize", DesignJSON.decimal(transcriptTextSize)), DesignJSON.member("media", .string(media.rawValue)),
+            DesignJSON.member("views", DesignJSON.array(views)), DesignJSON.member("menus", DesignJSON.array(menus)),
+            DesignJSON.member("initialKeyView", ifPresent: initialKeyView.map { .number(JSONNumber($0)) }),
+        ])
     }
 }
 
@@ -43,6 +46,7 @@ extension SidecarView: JSONCodable {
         symbols = try DesignJSON.array(SidecarSymbol.self, at: "symbols", of: json)
         accessibility = try json.decodeIfPresent(SidecarAccessibility.self, at: "accessibility")
         nextKeyView = try json.decodeIfPresent(Int.self, at: "nextKeyView")
+        control = try DesignJSON.enumeration(ControlState.self, at: "control", of: json)
         bubble = try json.decodeIfPresent(SidecarBubble.self, at: "bubble")
     }
 
@@ -58,7 +62,7 @@ extension SidecarView: JSONCodable {
             DesignJSON.member("textRuns", DesignJSON.array(textRuns)), DesignJSON.member("symbols", DesignJSON.array(symbols)),
             DesignJSON.member("accessibility", ifPresent: accessibility?.jsonValue()),
             DesignJSON.member("nextKeyView", ifPresent: nextKeyView.map { .number(JSONNumber($0)) }),
-            DesignJSON.member("bubble", ifPresent: bubble?.jsonValue()),
+            DesignJSON.member("control", .string(control.rawValue)), DesignJSON.member("bubble", ifPresent: bubble?.jsonValue()),
         ])
     }
 }

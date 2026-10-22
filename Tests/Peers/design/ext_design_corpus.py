@@ -18,6 +18,7 @@ ext_design_find         {"marker": m, "room": id, "timeout_ms": t}
                         and return ``{"event_id": e, "type": t}``.
 ext_design_write_png    {"path": p, "width": w, "height": h, "colour": [r, g, b]}
                         write a PNG file (the link preview fixture page's image).
+ext_design_now_ms       {}  this machine's wall clock in milliseconds since 1970 (a verification request's timestamp).
 """
 
 import asyncio
@@ -36,6 +37,7 @@ def register(peer):
     peer.commands["ext_design_upload_png"] = upload_png
     peer.commands["ext_design_find"] = find
     peer.commands["ext_design_write_png"] = write_png
+    peer.commands["ext_design_now_ms"] = now_ms
 
 
 def png(width, height, colour):
@@ -165,9 +167,13 @@ async def find(peer, args):
                         return {"event_id": event.event_id, "type": decrypted.source.get("type")}
                     continue
                 if content.get("app.fabric.corpus") == marker:
-                    return {"event_id": source.get("event_id"), "type": source.get("type")}
+                    return {"event_id": getattr(event, "event_id", None) or source.get("event_id"), "type": source.get("type")}
         await peer._sync_and_keys(1000, None)
     raise RuntimeError(f"no event with marker {marker} in {room}")
+
+
+async def now_ms(peer, args):
+    return {"now_ms": int(time.time() * 1000)}
 
 
 async def write_png(peer, args):
