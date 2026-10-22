@@ -17,6 +17,7 @@ nothing is inherited from Element, matrix-rust-sdk or matrix-js-sdk.
 | `architecture/20-data-core.md` (DC) | Storage engine and schema, intent engine, sync engine, timeline and gaps, relations, rooms, room list, counts, send pipeline, shared documents, search, growth. |
 | `architecture/30-e2ee-and-identity.md` (EI) | Olm, Megolm, keys, device lists, decryption, verification, cross-signing, secret storage, backup, Keychain custody, credentials, login, logout. |
 | `architecture/40-edge-and-surface.md` (ES) | Endpoints, request coordinator, auth edge, media, calls and WebRTC, rich text, all UI, launch, budgets harness, bundle assembly, test infrastructure. |
+| `architecture/50-agent-access.md` (AA) | Agent access: the always-on MCP server in the agent role, its `fabric-mcp` bridge and XPC transport, client approval and scopes, the tool framework and registry, every mechanism with its fixture tool, events, resources, errors, the activity log, budgets, the initial tools, the test kit and generic tests, adding a tool. |
 | `architecture/attacks/*.md`, `RESOLUTION.md` | Adversarial reviews and the decision on each of their 48 breaks; round two in `attacks/round2/` and round three in `attacks/round3/`, each with `RESOLUTION-*.md`; the round-three integration pass in `attacks/round3/INTEGRATION.md`. |
 | `PLAN.md` | Waves of work packages with tests, spec coverage and failure-mode ownership. |
 
@@ -79,6 +80,12 @@ only in the UI role.
   (BB 4).
 - **The main thread only draws.** Store, crypto, network, parsing, layout and
   decoding are actor-isolated or `@concurrent` (BB 6).
+- **Agents use Fabric through the agent.** An MCP server runs in the headless
+  role whatever the app does: clients start the bundled `fabric-mcp` helper,
+  which pumps lines to the agent over an XPC Mach service; reads come from
+  the account store and writes are inbox commands like the interface's. Each
+  client app is approved once in Fabric, and every action is in an activity
+  log (AA).
 
 ## 2. Target graph
 
@@ -89,20 +96,22 @@ separate executable: `FabricAgentRole` is a library, and the one `Fabric`
 executable only dispatches to `FabricAppRole` or `FabricAgentRole` through
 `LaunchRole` (FabricCore; G8, L15, BB 1.4.1). `FabricHost`, `FabricBench`,
 `FabricPlatformProbe` and `FabricTestDriver` are test executables, never bundled
-in production (G4).
+in production (G4). The bundle's one other executable is the `fabric-mcp`
+helper (`FabricMCPBridge`, AA 3.2), which links no engine code and runs only
+while an MCP client runs it.
 
 | L | Targets |
 |---|---------|
 | 0 | `FabricJSON`, `FabricSQLite` (unsafe island), `WebRTC` (binary), `FabricTestScratch` (test) |
 | 1 | `FabricCore` (identifiers, `Knowledge`, failures, retry policy, wrappers, clocks, `AttentionFacts`, `SyncBatchKind`, `ReadEvidence`, `DestructiveConsent`, `LaunchRole`), `FabricTestScratchTesting` (test) |
-| 2 | `FabricProtocol`, `FabricCrypto`, `FabricStore`, `FabricTestHarness` (test) |
-| 3 | `FabricAPI`, `FabricWork`, `FabricPush`, `FabricRichText`, `FabricStrings` |
+| 2 | `FabricProtocol`, `FabricCrypto`, `FabricStore`, `FabricMCP` (the MCP protocol, AA), `FabricMCPRelay` (AA), `FabricTestHarness` (test) |
+| 3 | `FabricAPI`, `FabricWork`, `FabricPush`, `FabricRichText`, `FabricStrings`, `FabricMCPBridge` (the bundled `fabric-mcp` helper, AA) |
 | 4 | `FabricNet`, `FabricE2EE`, `FabricAccount`, `FabricVoIP`, `FabricMedia`, `FabricTextLayout` |
 | 5 | `FabricSync`, `FabricSearch`, `FabricCallMedia` |
 | 6 | `FabricNotify` |
 | 7 | `FabricRuntime` |
-| 8 | `FabricPlatform`, `FabricPresentation`, `FabricTestDoubles` (test) |
-| 9 | `FabricUI`, `FabricAgentRole` |
+| 8 | `FabricPlatform`, `FabricPresentation`, `FabricAgentAccess` (AA), `FabricTestDoubles` (test) |
+| 9 | `FabricUI`, `FabricAgentRole`, `FabricAgentAccessFixtures` (test) |
 | 10 | `FabricAppRole`, `FabricHost` (test), `FabricBench` (test), `FabricPlatformProbe` (test), `FabricTestDriver` (test) |
 | 11 | `Fabric` (the one executable: role dispatch only; both roles) |
 
@@ -110,7 +119,7 @@ in production (G4).
 
 | Decision | Reason |
 |----------|--------|
-| The app (UI role) and an always-running headless agent role of the same executable (`SMAppService` agent) share one store and one sync position, ownership by `flock` plus a fencing generation; no wall-clock leases, no XPC (BB 3, PN 1.2, 1.5) | Notifications must arrive while the app is closed; two writers corrupt Olm/Megolm (Laws 1, 2); a suspended process keeps a kernel lock, so no timeout can steal ownership (C11). |
+| The app (UI role) and an always-running headless agent role of the same executable (`SMAppService` agent) share one store and one sync position, ownership by `flock` plus a fencing generation; no wall-clock leases, no XPC between the roles (BB 3, PN 1.2, 1.5; agent access's client transport is the one scoped exception, AA 3.1) | Notifications must arrive while the app is closed; two writers corrupt Olm/Megolm (Laws 1, 2); a suspended process keeps a kernel lock, so no timeout can steal ownership (C11). |
 | Classic `/v3/sync` only, acknowledged by the committed `since`; sliding sync never used (DC 6.1) | One acknowledging path (C19, C55); MSC4186 is not v1.19. |
 | Sync responses streamed and applied in idempotent segments; position in the final segment (BB 2.2) | Bounded memory in the agent and bounded transactions for any catch-up size (C53, C76, C82, attack R1-P3). |
 | Every derived value is a projection in the same transaction, `apply` incremental, `rebuild` for audit and repair (BB 2.3) | Law 4; no lost triggers (C87); self-healing without "clear cache" (C23); cost O(change) (Law 11). |
@@ -126,7 +135,8 @@ in production (G4).
 | Search as a blind-token FTS5 projection in the account store (DC 14) | One store, one key, same transactions; encrypted rooms searchable (C95, C96). |
 | AppKit for custom and high-volume surfaces, SwiftUI only for standard-control forms; `NSTextView` composer (ES 1.8) | Law 18: native input methods and accessibility (C102, C103). |
 | WebRTC M154 binary framework is the only third-party code, constructed only in the UI role (BB 1.4, ES 1.6) | Owner decision; the agent role stays small (C80). |
-| Tests only against tuwunel, matrix-nio, vodozemac and aiortc; weaker oracles labelled (BB 11, each document's section 4) | Requirement 5 and the owner's test-peer decision. |
+| An always-on MCP server in the agent role, with a stdio helper over an XPC Mach service, approval in Fabric's own sheet of the client app the agent measures from the kernel's parent record, typed tool definitions whose schemas come from Swift types, durable commands for every write, a long-poll event tool beside every push route, and an activity log (AA) | Requirement 10: agents use Fabric while the app is closed, later tools are trivial to add and test, and nothing reaches Fabric's data without the user's approval. |
+| Tests only against tuwunel, matrix-nio, vodozemac and aiortc (and the official MCP Python SDK for agent access); weaker oracles labelled (BB 11, each document's section 4) | Requirement 5 and the owner's test-peer decision. |
 
 ## 4. Traceability matrix
 

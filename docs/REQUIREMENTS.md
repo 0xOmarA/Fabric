@@ -23,7 +23,17 @@ implementation decision must trace back to something here.
 9. Notifications must arrive both while the app is open and while it is not
    running. This is a hard requirement: the owner misses messages with other
    clients and finds that unacceptable (see "Notifications" below).
-10. Definition of done: all of the above are met.
+10. An MCP server that is always running, so agents can use Fabric even when
+    the Fabric app is closed. It is one of Fabric's core requirements. It is
+    built to grow into a full replacement for the interface: every action a
+    person can take in Fabric can later be offered to agents. It starts with
+    only the simple operations of a chat app (reading messages, writing
+    messages, messaging people the user never messaged before, discovering
+    conversations, changing names), and every later operation must be trivial
+    to implement, test and add. The server is a normal part of Fabric under
+    every rule in this file: Swift, efficient, performant, Apple's native
+    logging, the same tests (see "Agent access" below).
+11. Definition of done: all of the above are met.
 
 ## Notifications
 
@@ -74,7 +84,8 @@ Missing a message is a product failure, not a cosmetic bug.
 - Test peers: no Element-made software is used in tests in any capacity. That
   excludes matrix-rust-sdk, every Element app, Synapse and every other
   element-hq project. Allowed third-party counterparts: tuwunel (homeserver),
-  matrix-nio (peer client), vodozemac (crypto reference) and aiortc (calls).
+  matrix-nio (peer client), vodozemac (crypto reference), aiortc (calls) and,
+  for the MCP server, the official MCP Python SDK (owner, 2026-10-22).
   Where none of them can check a feature (nio lacks cross-signing, key backup,
   secret storage and request/ready verification), the check is built from
   vodozemac primitives plus spec test vectors and is labelled as a weaker
@@ -195,6 +206,50 @@ primary in 0.3:
 - Not yet verified: Do Not Disturb itself, because the owner's own Focus was
   active in every run and the driver never switches it.
 
+## Agent access
+
+Agents (AI apps such as Claude Code and Claude Desktop) use Fabric through an
+MCP server. Missing it while the app is closed is as much a failure as a
+missed notification.
+
+- The server lives in the background agent, which launchd starts at login and
+  keeps alive, so quitting the app never stops it. It works whichever process
+  owns an account: reads come from the account store, writes go in as the
+  durable commands the interface already uses, and the owner carries them out.
+  Encrypted messages are read decrypted from the store and sent through the
+  owner's encryption.
+- Only the first, simple tools are built. Adding a later tool is one
+  declarative definition (name, description, typed input and output whose JSON
+  Schemas come from the Swift types, scope, annotations, the server or room
+  fact that gates it, a body that calls an existing engine API) and one
+  scenario test; the first tool over a new command kind or read model also
+  adds that kind's or model's one registration, which is part of this
+  contract, not framework work (owner decision 17 item 2). The tool catalog is
+  generated from the definitions. Everything else belongs to the framework,
+  and every mechanism later tools need (paging, durable commands with status,
+  progress and cancellation, interactive steps, live updates, media, several
+  accounts) is built and tested now.
+- Events are part of the first version: new messages, mentions, invitations,
+  direct messages from someone new, name changes and membership changes reach
+  connected clients by every route the protocol offers, and a long-poll tool
+  covers clients that pass none of them to the model.
+- Safety: the transport is local only; each client app is approved once by the
+  user, in Fabric, with a scope (read only, or read and send); every action an
+  agent takes is recorded in an activity log the user can see; message text
+  and secrets never reach logs; tools follow the server and room facts of
+  owner decision 15.
+- With no client connected the server costs no more than the measured
+  figures owner decision 17 records: with no app approved, nothing; once an
+  app is approved for an account, one journal row per new event of that
+  account (at most 2% of a sync commit); and, with background delivery off, a
+  resident agent process where there was none before (the same process before
+  the first sign-in and after the last logout is recorded beside it). The
+  agent's idle and footprint budgets hold in every case.
+- The MCP protocol (JSON-RPC 2.0) is implemented in Fabric; no third-party
+  Swift package is added. Tests drive the server with the official MCP Python
+  SDK against tuwunel through the production composition.
+- Design: `docs/architecture/50-agent-access.md`; owner decision 17.
+
 ## How research on other clients is used
 
 The research into Element's issue and PR history (`docs/research/`) exists
@@ -290,6 +345,12 @@ system and nothing else.
   GroupSession, InboundGroupSession, Sas, PkEncryption, PkDecryption) in
   `.tools/venv`. Used to check Fabric's Olm, Megolm, SAS and backup crypto
   against an independent, audited implementation.
+- MCP client: the official MCP Python SDK (`mcp` 2.3.0) in `.tools/venv`, the
+  third-party client that drives Fabric's MCP server in tests, in every
+  protocol revision Fabric serves (2026-07-28, 2025-11-25 and 2025-06-18).
+  Those three revisions' `schema.json` files are pinned in `.tools/mcp-spec`
+  (specification commit `80041ab`) as the oracle every message is validated
+  against, each session against its own revision.
 - Spec reference: Matrix spec v1.19 source in `.tools/matrix-spec`
   (`data/api/**` holds OpenAPI definitions for every endpoint,
   `data/event-schemas/**` holds every event schema, `content/**` holds prose).
