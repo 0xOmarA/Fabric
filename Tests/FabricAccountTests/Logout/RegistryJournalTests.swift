@@ -157,6 +157,47 @@ struct RegistryJournalTests {
         #expect(fixture.keychain.value(of: fixture.pendingItem) == nil)
     }
 
+    /// An OAuth session's server logout is its tokens' revocation, retried by the journal: the access token's
+    /// revocation meets a 503, which counts one attempt; after the `mustSucceed` delay the access token and then
+    /// the refresh token are revoked with the stored client ID, the step completes once, and no `POST /logout`
+    /// is ever sent.
+    @Test(.timeLimit(.minutes(1)))
+    func oauthRevokeTransientFailureIsRetriedByTheJournal() async throws {
+        // Arrange
+        let fixture = try await JournalFixture.make(credentials: .oauth)
+        let sender = ScriptedSender()
+        sender.script(.oauthRevoke, .failure(.serverUnavailable(status: 503)))
+        sender.script(.oauthRevoke, .value(EmptyResponse()), times: 2)
+        let journal = fixture.journal(sender: sender)
+        _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
+        async let progress = journal.resume(fixture.account)
+        while fixture.clock.sleeperCount < 1 {
+            await Task.yield()
+        }
+        let owedWhileWaiting = try await fixture.logouts.lookup(fixture.account)
+
+        // Act
+        fixture.clock.advance(by: .seconds(2))
+
+        // Assert
+        #expect(await progress == .completed(.sessionEnded))
+        guard case .owed(let owed) = owedWhileWaiting else {
+            Issue.record("no server logout was owed while the retry waited")
+            return
+        }
+        #expect(owed.attempts == 1)
+        #expect(owed.lastFailure == .failed(.serverTransient))
+        let homeserver = try HomeserverURL(validating: "https://example.org")
+        let endpoint = try #require(JournalFixture.oauthSession.revocationEndpoint)
+        let access = RequestShape.revocation(
+            of: JournalFixture.token, hint: "access_token", clientId: "client-1", at: endpoint, for: homeserver)
+        let refresh = RequestShape.revocation(
+            of: JournalFixture.oauthRefresh, hint: "refresh_token", clientId: "client-1", at: endpoint, for: homeserver)
+        #expect(sender.sessionEndings == [access, access, refresh])
+        #expect(try await fixture.logouts.lookup(fixture.account) == .noneOwed)
+        #expect(fixture.keychain.value(of: fixture.pendingItem) == nil)
+    }
+
     /// A store whose sealing-key item is gone cannot give its tokens: the journal records that no server logout
     /// is possible, wipes locally, sends nothing and removes the account (EI 1.11 `keyMissing`).
     @Test func missingSealingKeyWipesLocallyWithoutServerLogout() async throws {

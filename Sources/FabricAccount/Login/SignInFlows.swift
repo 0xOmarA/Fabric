@@ -1,5 +1,6 @@
 package import FabricAPI
 package import FabricCore
+internal import os
 
 /// The sign-in executor of the app (EI 1.9, ES 1.4.3, ES 5.2): discovery, password and login-token sign-in,
 /// legacy SSO, OAuth 2.0 with the authorisation-code and device grants, legacy registration and login-token
@@ -51,6 +52,24 @@ package actor SignInFlows {
     /// Options of a sign-in read.
     func readOptions() -> ReadOptions {
         ReadOptions(base: options())
+    }
+
+    /// Ends a session this executor obtained but does not keep, the tokens `api` issued, with that same API: the
+    /// request of the journal's server logout (`ServerLogoutRequest`: `POST /logout` for legacy, RFC 7009
+    /// revocation of the access and then the refresh token for OAuth; EI 1.9, 1.11). Best effort: a failure is
+    /// logged and leaves a server device that the sessions list offers for removal.
+    func discard(_ tokens: IssuedTokens, issuedBy api: CredentialAPI, on homeserver: HomeserverURL) async {
+        let answer = await ServerLogoutRequest(sender: sender).end(
+            EndableSession(api: api, tokens: tokens), at: homeserver, options: options())
+        switch answer {
+        case .ended:
+            return
+        case .refused(let status):
+            Log.identity.notice("the server refused to end a discarded sign-in session: status \(status, privacy: .public)")
+        case .failed(let failure):
+            Log.identity.notice(
+                "could not end a discarded sign-in session: \(String(describing: failure.failureClass), privacy: .public)")
+        }
     }
 
     /// The issue instant of tokens in `received`: its `Date` header, which also feeds the estimate, or the
