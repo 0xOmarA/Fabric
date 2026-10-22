@@ -43,6 +43,39 @@ struct RingLedgerTests {
         await fixture.release()
     }
 
+    /// PN 1.9 "Encrypted DM": an encrypted invite (60 s lifetime, 1 s old) whose key comes 20 s after its receipt,
+    /// after the 8 s grace presented its placeholder, withdraws the placeholder and rings for the lifetime left since
+    /// the invite's receipt: its end is the key response's homeserver time plus 39 s, not plus the 59 s a ring
+    /// counted from the key's response would get.
+    @Test func lateKeyRingAfterItsPlaceholderEndsFromTheInvitesReceipt() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        let received = ContinuousClock.now - .seconds(20)
+        let keyArrives = Self.start.advanced(by: .seconds(20))
+        fixture.homeserver.set(Self.start)
+        try await fixture.createRoom(Self.room, members: [Self.caller])
+        try await fixture.sync(Self.room, [.encrypted("$invite", from: Self.caller, age: 1_000)], origin: LedgerOrigins.live(), receivedAt: received)
+        let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
+        try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
+            try fixture.ledger.deadlinesDue(graces, in: &txn)
+        }
+        let placeholder = try await fixture.presented()
+        fixture.homeserver.set(keyArrives)
+
+        // Act
+        try await fixture.decrypt(Self.room, try EventId("$invite"), type: "m.call.invite", content: CallEvents.inviteContent("c1", lifetime: 60_000))
+        let ring = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.ring(room: Self.room, callId: "c1", in: snapshot) }
+        let presented = try await fixture.presented()
+
+        // Assert
+        #expect(placeholder.map { $0.request?.category } == [.placeholder])
+        #expect(ring?.state == .ringing)
+        #expect(ring?.endsAt.map { (Self.start.advanced(by: .seconds(58))...Self.start.advanced(by: .seconds(59))).contains($0) } == true)
+        #expect(presented.map(\.row.state) == [.withdrawn, .pending])
+        #expect(presented.last?.request?.category == .ring)
+        await fixture.release()
+    }
+
     /// A new owner that first learns the homeserver's time after less than 10 s of ring are left ends the ring as
     /// expired, withdraws it and adds a missed call.
     @Test func newOwnerAfterTheEndExpiresTheRingWithAMissedCall() async throws {

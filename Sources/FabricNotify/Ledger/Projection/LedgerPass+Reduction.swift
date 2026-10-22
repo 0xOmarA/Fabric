@@ -186,12 +186,14 @@ extension LedgerPass {
         }
     }
 
-    /// Writes a candidate's new state and forgets its arrival once it left the waiting states.
+    /// Writes a candidate's new state and forgets its arrival once it left the waiting states and its placeholder: a
+    /// shown placeholder keeps the arrival, since its key may still turn it into a ring whose remaining lifetime
+    /// counts from the invite's receipt, not from the key's response (PN 1.9 "Start" and "Encrypted DM").
     mutating func settle(_ row: CandidateRow, roomId: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         try CandidateStore.update(row, roomId: roomId, in: &txn)
         switch row.state {
-        case .awaitingDecryption, .awaitingContext: break
-        case .pendingCatchUp, .placeholderShown, .shown, .summarised, .withdrawn, .suppressed: memory.forget(CandidateKey(room: row.room, subject: row.subject))
+        case .awaitingDecryption, .awaitingContext, .placeholderShown: break
+        case .pendingCatchUp, .shown, .summarised, .withdrawn, .suppressed: memory.forget(CandidateKey(room: row.room, subject: row.subject))
         }
     }
 
