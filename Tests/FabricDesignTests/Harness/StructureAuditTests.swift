@@ -1,5 +1,6 @@
 import AppKit
 import FabricTestHarness
+import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
 import Testing
@@ -108,9 +109,8 @@ struct StructureAuditTests {
 
         // Assert
         #expect(inCall.isEmpty)
-        #expect(
-            elsewhere.map(\.problem) == [.excludedFeature(entry: "Recording voice messages", found: "mic.fill", place: .symbol)],
-            "\(sidecar.views.flatMap(\.symbols).map(\.name))")
+        #expect(elsewhere.count == 1, "\(sidecar.views.flatMap(\.symbols).map(\.name))")
+        #expect(elsewhere.allSatisfy { if case .excludedFeature("Recording voice messages", _, .symbol) = $0.problem { true } else { false } })
     }
 
     /// With a menu trace table, a menu item that maps to no feature row of DESIGN.md 1.5 is flagged and a traced one
@@ -161,7 +161,9 @@ struct StructureAuditTests {
         let openFindings = KeyViewLoopAudit.findings(in: Self.sidecar(of: window, key: key))
 
         // Assert
-        #expect(closedFindings.map(\.problem) == [.unreachableByKeyboard(className: "NSButton")], "\(closedFindings)")
+        #expect(
+            closedFindings.map(\.problem) == [.unreachableByKeyboard(className: "NSButton")],
+            "\(closedFindings.compactMap { $0.view.flatMap(closed.view) }.map { view in ([view] + closed.ancestors(of: view)).map { "\($0.className) \($0.identifier ?? "")" } })")
         #expect(openFindings.map(\.problem).contains(.keyViewLoopOpen(lastClassName: "NSView")), "\(openFindings)")
     }
 
@@ -191,7 +193,8 @@ struct StructureAuditTests {
                 ColourRole(name: "systemBlue", values: [light: [blue]], light: .system, usage: .general),
                 ColourRole(name: "madeUp", values: [light: [invented]], light: .fabricOwn, usage: .general),
             ], redAllowedRoles: ["failure", "destructive"])
-        let sidecar = Self.sidecar(of: window, key: try RenderKey(surface: "fixture", state: "colours", appearance: .light))
+        let run = RenderRunFolder(url: try TestScratch.newFolder(named: "renders"))
+        let sidecar = try WindowRenderer.render(window, RenderRequest(key: try RenderKey(surface: "fixture", state: "colours", appearance: .light)), into: run).sidecar
         let views = sidecar.views.filter { $0.className == "FabricDesignTests.SwatchView" || $0.className == "NSButton" }
 
         // Act

@@ -56,15 +56,15 @@ package enum ContrastSampler {
         let scale = Double(pixels.scale)
         let left = pixelIndex(frame.x * scale, rounding: .down)
         let top = pixelIndex(frame.y * scale, rounding: .down)
-        let right = pixelIndex(frame.maxX * scale, rounding: .up) - 1
-        let bottom = pixelIndex(frame.maxY * scale, rounding: .up) - 1
+        let right = pixelIndex(frame.maxX * scale, rounding: .up) &- 1
+        let bottom = pixelIndex(frame.maxY * scale, rounding: .up) &- 1
         var samples: [SRGBColour] = []
         if right >= left, bottom >= top {
             for x in left...right {
                 samples += [pixels.colour(x: x, y: top), pixels.colour(x: x, y: bottom)].compactMap(\.self)
             }
-            if bottom - top > 1 {
-                for y in (top + 1)...(bottom - 1) {
+            if bottom &- top > 1 {
+                for y in (top &+ 1)...(bottom &- 1) {
                     samples += [pixels.colour(x: left, y: y), pixels.colour(x: right, y: y)].compactMap(\.self)
                 }
             }
@@ -113,8 +113,8 @@ package struct RenderPixels: Sendable, Equatable {
         guard x >= 0, y >= 0, x < width, y < height else {
             return nil
         }
-        let offset = (y * width + x) * 4
-        return SRGBColour(red8: bytes[offset], green8: bytes[offset + 1], blue8: bytes[offset + 2], alpha8: bytes[offset + 3])
+        let offset = (y &* width &+ x) &* 4
+        return SRGBColour(red8: bytes[offset], green8: bytes[offset &+ 1], blue8: bytes[offset &+ 2], alpha8: bytes[offset &+ 3])
     }
 }
 

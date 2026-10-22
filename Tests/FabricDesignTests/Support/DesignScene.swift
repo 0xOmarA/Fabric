@@ -8,6 +8,7 @@ import FabricNotify
 import FabricPresentation
 import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestHarness
 import FabricTestScratch
 import FabricUI
@@ -285,19 +286,47 @@ final class DesignScene {
         await Task.yield()
     }
 
-    /// Waits until the window's scheduler asks for no further frame, so the views are what the models last said.
+    /// Waits until the window's scheduler has asked for no frame for 30 polls in a row, so the views are what the
+    /// models last said and no model is about to say more.
     func settleFrames() async throws {
-        try await settle("the window's frames to settle", timeout: .seconds(30)) { [frames] in
-            !(frames.sources.last?.running ?? false)
+        var quiet = 0
+        try await settle("the window's frames to settle", timeout: .seconds(60)) { [frames] in
+            quiet = (frames.sources.last?.running ?? false) ? 0 : quiet + 1
+            return quiet >= 30
         }
     }
 
-    /// Renders the main window as `request` says into `run`.
+    /// Waits for the real signals a render needs (DESIGN.md 5.4 step 3): the shown account's list reports its stream
+    /// live, the shown room's timeline holds its rows, and the frames settled.
+    ///
+    /// Today's composition never forwards the sync engine's freshness to the window's `FreshnessBoard` (the runtime's
+    /// observer drops it), so a list that has reported nothing for 10 s (`neverLoaded`) is taken as no reporter rather
+    /// than as a stream that is not live; a list that reports `catchingUp` or `offline` is waited for.
+    func waitForRenderable() async throws {
+        if let session = shownSession() {
+            let grace = ContinuousClock.now.advanced(by: .seconds(10))
+            try await settle("the shown account's stream to be live", timeout: .seconds(120)) {
+                switch session.listModel.freshness {
+                case .live: true
+                case .neverLoaded: ContinuousClock.now >= grace
+                case .catchingUp, .offline: false
+                }
+            }
+            if session.shownRoom != nil, let timeline = composition.window?.timeline {
+                try await settle("the shown room's rows", timeout: .seconds(120)) {
+                    timeline.table.numberOfRows > 0
+                }
+            }
+        }
+        try await settleFrames()
+    }
+
+    /// Renders the main window as `request` says into `run`, once it shows what its models hold.
     func render(_ request: RenderRequest, into run: RenderRunFolder) async throws -> RenderOutput {
         guard let window else {
             throw DesignSceneFailure.noWindow
         }
-        try await settleFrames()
+        try await waitForRenderable()
         return try WindowRenderer.render(window, request, into: run)
     }
 

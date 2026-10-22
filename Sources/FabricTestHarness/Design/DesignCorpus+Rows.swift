@@ -179,7 +179,7 @@ extension DesignCorpus {
         let unsent = try await fabricSay("Ignore that, wrong room", in: room, witness: .alice)
         try await fabric.redact(unsent, in: room)
         expect(.redacted(unsent, in: room), for: row)
-        let offTopic = try await said(.bob, "Off-topic: anyone want lunch?", in: room, row: row)
+        let offTopic = try await say(.bob, "Off-topic: anyone want lunch?", in: room)
         _ = try await raw(.alice, .put, "/_matrix/client/v3/rooms/\(CorpusRegistration.escaped(room.rawValue))/redact/\(CorpusRegistration.escaped(offTopic.rawValue))/\(UUID().uuidString)", ["reason": "Off-topic"])
         expect(.redacted(offTopic, in: room), for: row)
     }
@@ -187,13 +187,11 @@ extension DesignCorpus {
     /// Row 4's media: three photos within 10 s, ten photos within 30 s, a PDF, an audio file with a waveform and a
     /// sticker from the room's image pack.
     private func seedDesignReviewMedia(in room: RoomId, row: CorpusRow) async throws(CorpusFailure) {
-        for index in 1...3 {
-            let photo = CorpusMedia(kind: "image", name: "Toolbar \(index).png", encryption: .encrypted, colour: [70 + index * 30, 110, 180])
-            expect(.decrypted(try await sendMedia(.alice, photo, in: room), in: room), for: row)
+        for number in 1...3 {
+            expect(.decrypted(try await sendMedia(.alice, Self.toolbarPhoto(number), in: room), in: room), for: row)
         }
-        for index in 1...10 {
-            let photo = CorpusMedia(kind: "image", name: "Moodboard \(index).png", encryption: .encrypted, width: 480, height: 640, colour: [200, 80 + index * 12, 90])
-            expect(.decrypted(try await sendMedia(.sam, photo, in: room), in: room), for: row)
+        for number in 1...10 {
+            expect(.decrypted(try await sendMedia(.sam, Self.moodboardPhoto(number), in: room), in: room), for: row)
         }
         expect(.decrypted(try await sendMedia(.priya, CorpusMedia(kind: "file", name: "Review notes.pdf", encryption: .encrypted), in: room), in: room), for: row)
         let waveform: JSONValue = ["org.matrix.msc1767.audio": ["duration": 3000, "waveform": .array((0..<40).map { .number(JSONNumber(Int(abs(sin(Double($0) / 3)) * 1000))) })]]
@@ -204,6 +202,16 @@ extension DesignCorpus {
             content: ["pack": ["display_name": "Review Stickers"], "images": ["thumbsup": ["url": .string(sticker), "body": "Thumbs up", "info": ["w": 128, "h": 128, "mimetype": "image/png"]]]])
         let stickerEvent = try await send(.alice, type: "m.sticker", content: ["body": "Thumbs up", "url": .string(sticker), "info": ["w": 128, "h": 128, "mimetype": "image/png"]], in: room)
         expect(.decrypted(stickerEvent, in: room), for: row)
+    }
+
+    /// Row 4's photo `number` of the three sent within 10 s.
+    static func toolbarPhoto(_ number: Int) -> CorpusMedia {
+        CorpusMedia(kind: "image", name: "Toolbar \(number).png", encryption: .encrypted, colour: [70 &+ number &* 30, 110, 180])
+    }
+
+    /// Row 4's photo `number` of the ten sent within 30 s.
+    static func moodboardPhoto(_ number: Int) -> CorpusMedia {
+        CorpusMedia(kind: "image", name: "Moodboard \(number).png", encryption: .encrypted, width: 480, height: 640, colour: [200, 80 &+ number &* 12, 90])
     }
 
     /// Row 4's text kinds: a location, a code block, a mention of Fabric's user, `@room`, an emoji-only message and a
@@ -364,7 +372,7 @@ extension DesignCorpus {
         let packRoom = try await createRoom(.favourite(9), by: .alice, RoomOptions(name: "Sticker Shelf"), invite: [.me])
         var images: [JSONObject.Member] = []
         for index in 1...8 {
-            let url = try await uploadPNG(.alice, colour: [40 + index * 25, 160, 220 - index * 15])
+            let url = try await uploadPNG(.alice, colour: [40 &+ index &* 25, 160, 220 &- index &* 15])
             images.append(.init(key: JSONKey("sticker\(index)"), value: ["url": .string(url), "body": .string("Sticker \(index)"), "info": ["w": 128, "h": 128, "mimetype": "image/png"]]))
         }
         try await state(.alice, in: packRoom, type: "m.room.image_pack", key: "shelf", content: ["pack": ["display_name": "Sticker Shelf", "usage": ["sticker"]], "images": .object(JSONObject(members: images))])

@@ -188,6 +188,7 @@ package struct ExcludedFeature: Sendable, Equatable {
         phrase("Recording voice messages", "Voice Message"), phrase("Data detectors on times and dates", "Create Event"),
         ExcludedFeature(feature: "Recording voice messages", form: .symbol(prefix: "waveform", allowedIn: nil)),
         ExcludedFeature(feature: "Recording voice messages", form: .symbol(prefix: "mic", allowedIn: .calls)),
+        ExcludedFeature(feature: "Recording voice messages", form: .symbol(prefix: "microphone", allowedIn: .calls)),
         ExcludedFeature(feature: "Image Playground", form: .symbol(prefix: "apple.image.playground", allowedIn: nil)),
     ]
 

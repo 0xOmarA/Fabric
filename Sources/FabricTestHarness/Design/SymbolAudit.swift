@@ -25,7 +25,8 @@ package enum SymbolAudit {
         return findings
     }
 
-    /// Every symbol name of DESIGN.md 2.8's table.
+    /// Every symbol name of DESIGN.md 2.8's table, with the names this SDK reports for renamed ones (`mic.fill` is
+    /// `microphone.fill` on macOS 27).
     package static let sectionTwoEight: Set<String> = [
         "square.and.pencil", "line.3.horizontal.decrease", "magnifyingglass", "sidebar.left", "video", "phone", "video.fill", "phone.fill",
         "chevron.right", "plus", "face.smiling", "photo.on.rectangle", "seal", "doc", "location.fill", "list.bullet",
@@ -36,7 +37,7 @@ package enum SymbolAudit {
         "exclamationmark.shield", "heart.fill", "hand.thumbsup.fill", "hand.thumbsdown.fill", "exclamationmark.2", "questionmark",
         "square.grid.2x2.fill", "chevron.left", "square.and.arrow.down", "circle", "externaldrive.badge.exclamationmark", "wifi.slash",
         "laptopcomputer", "desktopcomputer", "iphone", "gearshape", "bell.badge", "lock.shield", "internaldrive", "ellipsis.circle",
-        "mic.fill", "mic.slash.fill", "video.slash.fill", "rectangle.on.rectangle", "ellipsis", "phone.down.fill", "qrcode",
+        "mic.fill", "mic.slash.fill", "microphone.fill", "microphone.slash.fill", "video.slash.fill", "rectangle.on.rectangle", "ellipsis", "phone.down.fill", "qrcode",
         "qrcode.viewfinder", "key.fill", "arrow.clockwise",
     ]
 }

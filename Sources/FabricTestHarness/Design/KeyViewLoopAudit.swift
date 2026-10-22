@@ -4,12 +4,15 @@
 ///
 /// The walk follows `nextKeyView` as AppKit's `nextValidKeyView` does: hidden views and disabled controls are passed
 /// over, not stopped at. The titlebar's and toolbar's controls (window buttons, toolbar items) are outside the loop,
-/// as in every Mac app without Full Keyboard Access.
+/// as in every Mac app without Full Keyboard Access, and a control inside another control (a search field's cancel
+/// button) belongs to that control's stop.
 package enum KeyViewLoopAudit {
     /// The findings of `sidecar`: one per enabled control the loop never reaches, and one when the loop does not close.
     package static func findings(in sidecar: RenderSidecar) -> [DesignFinding] {
         let controls = sidecar.views.filter { view in
-            view.control == .enabled && view.visibility == .shown && !([view] + sidecar.ancestors(of: view)).contains { $0.region == .toolbar }
+            let ancestors = sidecar.ancestors(of: view)
+            return view.control == .enabled && view.visibility == .shown && !([view] + ancestors).contains { $0.region == .toolbar }
+                && !ancestors.contains { $0.control != .notAControl }
         }
         guard let start = sidecar.initialKeyView.flatMap(sidecar.view) ?? controls.first else {
             return []
@@ -17,7 +20,7 @@ package enum KeyViewLoopAudit {
         var visited: Set<Int> = [start.id]
         var current = start
         var closed = false
-        for _ in 0..<(sidecar.views.count + 1) {
+        for _ in 0...sidecar.views.count {
             guard let next = current.nextKeyView.flatMap(sidecar.view) else {
                 break
             }

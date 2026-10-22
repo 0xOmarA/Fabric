@@ -167,12 +167,16 @@ extension SceneFabric {
         }
     }
 
-    /// Waits until the flow ended verified.
+    /// Waits until the flow ended verified, then closes its sheet as the user's Done does, so the next flow's sheet
+    /// can open.
     func confirmVerification(_ transaction: String) async throws(CorpusFailure) {
         try await perform("the end of verification \(transaction)") { session in
             let flow = try FlowID(transaction)
             try await self.scene.settle("verification \(transaction) to end verified", timeout: .seconds(120)) {
                 if case .done(.verified) = session.verifications.flows[flow]?.phase { true } else { false }
+            }
+            if let sheet = session.verifications.shown, sheet.flowID == flow {
+                session.verifications.closed(sheet)
             }
         }
     }

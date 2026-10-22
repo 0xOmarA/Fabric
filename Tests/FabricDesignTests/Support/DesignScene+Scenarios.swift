@@ -67,13 +67,14 @@ extension DesignScene {
         case .passwordSignIn:
             return composition.window?.session != nil
         case .oauthSignIn:
-            return try await variantOffersSignIn(InstanceVariant(suite: "design", listening: .reserved, oauth: .native)) { surface, options in
+            return try await variantOffersSignIn(InstanceVariant(suite: "design", listening: .reserved, oauth: .native)) { _, options in
                 options.oauth != nil
             }
         case .registration:
             return try await variantOffersSignIn(DesignScene.variant) { surface, _ in
                 surface.model.requestRegistration()
-                return surface.registration != nil
+                try await self.settle("the registration form", timeout: .seconds(60)) { surface.registration != nil }
+                return true
             }
         case .singleSignOn:
             let upstream = try await TuwunelInstance.start(InstanceVariant(suite: "design-sso-upstream", listening: .reserved, oauth: .native))
@@ -102,7 +103,7 @@ extension DesignScene {
 
     /// Starts `variant`, looks it up in a production sign-in surface over the scene's process and returns whether the
     /// methods it offers satisfy `offered`; the server stops afterwards.
-    private func variantOffersSignIn(_ variant: InstanceVariant, _ offered: @escaping (SignInSurface, SignInOptions) -> Bool) async throws -> Bool {
+    private func variantOffersSignIn(_ variant: InstanceVariant, _ offered: @escaping (SignInSurface, SignInOptions) async throws -> Bool) async throws -> Bool {
         guard let process = composition.process, let window = composition.window else {
             throw DesignSceneFailure.notSignedIn
         }
@@ -116,7 +117,7 @@ extension DesignScene {
                 if case .choosing = surface.model.state { true } else { false }
             }
             if case .choosing(let options, _) = surface.model.state {
-                result = offered(surface, options)
+                result = try await offered(surface, options)
             }
         } catch {
             await other.stop(retaining: .keep)
