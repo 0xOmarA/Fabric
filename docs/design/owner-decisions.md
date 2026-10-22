@@ -124,10 +124,10 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
        protection rests on Fabric's own signatures (AA 0.5). The user approves each client app once, in Fabric's own
        sheet, with a
        scope (Read Only, the default, or Read and Send) and a choice of accounts; notifications only point to the
-       sheet, and Return never grants. Approving a terminal, an editor that hosts extensions, a script interpreter or
-       a command-line agent such as Claude Code needs an explicit acknowledgement, because any program that can run
-       that host gets the access. Grants are sealed under the
-       account's key and written only by the app. Every write, refusal and approval is recorded in an activity log
+       sheet, and Return never grants. Approving a terminal, an editor that hosts extensions, a script interpreter,
+       a command-line agent such as Claude Code, a remote session or any other program that is not an application
+       macOS started needs an explicit acknowledgement, because any program that can run that host gets the access.
+       Grants are sealed under the account's key and written only by the app. Every write, refusal and approval is recorded in an activity log
        the user sees in Settings > Agents, holding references, never text. Text written by other people is marked as
        data in every result and never appears in tool descriptions, errors or pushes. Rate limits and daily quotas
        apply per client. Encrypted conversations are read decrypted from the store and sent through the owner's

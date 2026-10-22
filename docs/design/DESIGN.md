@@ -2740,8 +2740,8 @@ References: 45a (structure and form style only; its options are iMessage's).
     - Separator, then the apps list on the left (200 pt, rows of 44 pt as in
       Accounts: the measured app's icon, its name, and a second line "Can
       read", "Can read and send", "Waiting for you" with the tier-2 glyph,
-      "Needs you" with the tier-2 glyph when an agent-origin intent waits for
-      the user (AA 4.7), "New abilities to review" (AA 4.2), "Not allowed" or
+      "Needs you" with the tier-2 glyph when an agent-origin operation waits
+      for the user (AA 4.7), "New abilities to review" (AA 4.2), "Not allowed" or
       "Approval damaged"), pending requests first (signed before unsigned,
       then "Damaged request" rows, which show the generic icon and no name
       and offer Don't Allow and Remove only, AA 4.3);
@@ -2764,8 +2764,10 @@ References: 45a (structure and form style only; its options are iMessage's).
       "Live events:" checkboxes "Push events into Claude Code sessions" (off)
       and "Include names and message text" (off, needs the first), shown only
       for Claude Code's measured identity, "Needs you:" one row per waiting
-      intent ("Sign-in confirmation for Claude Code's request", from the
-      reason's template) with Open…, which opens that intent's existing sheet,
+      operation ("Sign-in confirmation for Claude Code's request", from the
+      reason's template) with Open…, which opens the sheet its destination
+      names (a parked intent's existing sheet, or a record's, such as the
+      verification sheet),
       "Last used:" relative time or "Connected now", and "Activity:" push
       button "Show Activity…". When the catalog offers an action class the
       grant has not seen, a line above the form, "Fabric now lets apps do
@@ -2849,8 +2851,8 @@ References: 45a (structure and form style only; its options are iMessage's).
     `SheetText` rules: bidirectional controls removed, other control
     characters and newlines shown as visible escapes, names cut at 64
     characters and paths at 256 in the middle with "…".
-  - Agent-started parks (AA 4.7, CR-W14-30): when an intent of agent-access
-    origin waits for the user, every sheet the interface shows for it (the
+  - Agent-started parks (AA 4.7, CR-W14-30): when an operation of
+    agent-access origin waits for the user, every sheet the interface shows for it (the
     re-authentication sheet of 3.22, the identity-gate and unverified-devices
     sheets reached from the transcript's "Not Sent" states, the verification
     sheets of [S14]) adds one block at its top, above its own controls: the

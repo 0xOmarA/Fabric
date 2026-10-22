@@ -225,10 +225,10 @@ missed notification.
   scenario test; the first tool over a new command kind or read model also
   adds that kind's or model's one registration, which is part of this
   contract, not framework work (owner decision 17 item 2). The tool catalog is
-  generated from the definitions. Everything else belongs to the framework, and every mechanism
-  later tools need (paging, durable commands with status, progress and
-  cancellation, interactive steps, live updates, media, several accounts) is
-  built and tested now.
+  generated from the definitions. Everything else belongs to the framework,
+  and every mechanism later tools need (paging, durable commands with status,
+  progress and cancellation, interactive steps, live updates, media, several
+  accounts) is built and tested now.
 - Events are part of the first version: new messages, mentions, invitations,
   direct messages from someone new, name changes and membership changes reach
   connected clients by every route the protocol offers, and a long-poll tool
