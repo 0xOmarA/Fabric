@@ -54,7 +54,7 @@ Contents
 | # | Decision | Section |
 |---|----------|---------|
 | AA-D1 | The server runs in the agent role as one process-long child task of `AgentMain.run`, outside every episode. One function, `AgentAccess.compose`, builds it, and one FabricRuntime component, `ServingStanding`, decides standing and which accounts an episode owns; `AgentMain` and `FabricHost --host-role agent` both run both, so the tests drive what ships, the on-demand side included. | 2.1, 2.3, 2.6 |
-| AA-D2 | Agent access is on by default (a designer decision awaiting the owner's review, owner decision 17). A new device preference keeps the launch agent registered whatever background delivery says. With delivery off and the app closed, the agent owns an account only while agent work demands it, and then syncs and executes without posting anything. | 2.3, 2.4 |
+| AA-D2 | Agent access is on by default (settled by the product owner, owner decision 17). A new device preference keeps the launch agent registered whatever background delivery says. With delivery off and the app closed, the agent owns an account only while agent work demands it, and then syncs and executes without posting anything. | 2.3, 2.4 |
 | AA-D3 | Clients start `Fabric.app/Contents/Helpers/fabric-mcp` as a stdio server. The helper reads no environment, parses no JSON and only pumps lines to an XPC Mach service the agent's launchd plist declares. Both ends check the other's code signature, which keeps out code not signed as Fabric but authenticates nothing against a same-user process that can sign with Fabric's identity (0.5). No TCP or HTTP listener exists. | 3 |
 | AA-D4 | The approved principal is the client app: the agent reads the connecting process's parent from the kernel (audit token, then `proc_pidinfo`) and measures that parent's code, so nothing the connecting process says or is decides who the client is. `clientInfo` is shown, never trusted. Approving a terminal, an IDE host, a script interpreter or a command-line agent such as Claude Code needs an explicit acknowledgement, because any program that can run that host gets the access; an `.application` is accepted as such only when launchd started it. Measurement names a cooperating launcher, not whoever holds the pipes (3.5). | 3.5, 4.1 |
 | AA-D5 | Consent is given only in Fabric's own sheets. Notifications point to them and carry no grant or step button. The approval sheet defaults to Read Only, lists each account, and Return never grants; an unsigned client is titled by Fabric, never by its own bundle. Grants are stored per client and account in `registry.sqlite`, written only by the app, with the body sealed under the account's sealing key and bound to its generation, and the set of current grants is anchored in a Keychain item whose values are MACs under a key derived from each account's sealing key; a missing or unauthenticated anchor while grant rows exist refuses every grant (4.3). | 4 |
@@ -196,7 +196,7 @@ Assets: decrypted messages and room state; the ability to act as the user; metad
 | A process posing as Fabric to a client | yes, against code that cannot sign with Fabric's identity | launchd reserves the Mach name for Fabric's job; the helper requires Fabric's designated requirement (3.2); in the socket fallback the helper checks the listener's audit token the same way (3.1). Against a same-user process that can sign with Fabric's identity this holds nothing (below). |
 | A web page or browser extension | yes | No network listener exists (3.11). |
 | A sandboxed app | yes | The sandbox blocks the Mach lookup, and a helper it starts inherits the sandbox (AA-P3). |
-| People who write Matrix content a model reads (prompt injection) | yes, partly | Read Only by default, send as a separate grant, untrusted-text typing, other people's identifiers kept out of Fabric's sentences, identifier-only pushes, a Fabric-side Allow before any file on this Mac is read and refused locations for secrets (7.7), rate limits and daily quotas, post-hoc send notices, the optional first-contact step, the activity log. Within what the user granted, a model can still be steered; the approval sheet says so (4.5). |
+| People who write Matrix content a model reads (prompt injection) | yes, partly | Read Only by default, send as a separate grant, untrusted-text typing, other people's identifiers kept out of Fabric's sentences, identifier-only pushes, a Fabric-side Allow before any file on this Mac is read and refused locations for secrets (7.7), rate limits and daily quotas, post-hoc send notices, the optional first-contact and joining steps, the activity log. Within what the user granted, a model can still be steered; the approval sheet says so (4.5). Both steps are off by default (owner decision 17: messaging new people is a basic operation), and that is a trade-off: with them off, a model steered by someone's message can send what it read to a stranger, or join an attacker's room, with no click from the user, who learns of it from the send notice and the activity log afterwards; with them on, each new person or room waits for one click in Fabric, which launches the app when it is closed. The approval sheet shows both as visible options, so the user chooses when approving (4.5). |
 | An approved client that misbehaves (a bug, a compromised update) | within its grant | Scope, per-account grants, an encrypted-conversations switch, rate limits, revocation and narrowing that reach live waits and pushes (4.6), audit; unsigned clients are approved again after any change of their code. |
 | A file-level change to Fabric's data root by something that does not run code signed as Fabric (a backup or migration restore, a sync or cleanup tool, a script editing `registry.sqlite`): a forged grant, an older valid grant row that undoes a revocation, a deleted or re-created anchor item, forged control rows | yes | Grant bodies are sealed under the account key with the generation bound; the set of current grants is anchored in a Keychain item whose values are MACs under a key derived from the account's sealing key; a missing, unauthenticated or mismatching anchor while grant rows exist refuses every grant until the user reviews them; the app's control rows carry MACs too (4.3, 11). Restoring the login Keychain and the registry together from one backup rolls both back, which is accepted. |
 | Same-user malware with code execution | no | It can already read unencrypted rooms from `store.sqlite`, drive an approved client or the interface, sign its own code with Fabric's identity on a Mac where that key is usable (below), or inject into an unhardened `Fabric` executable. Fabric's promise is narrower: no new path to Fabric's data or actions exists without the user approving a named app in Fabric, and everything an app did is visible afterwards. |
@@ -257,9 +257,10 @@ A later tool over an existing engine API and an action class its scope already a
 own messages, create a room, upload a file or image, set an avatar) is one definition plus one scenario file
 (section 19), plus, when its command kind or account-wide read model has not been used by a tool before, that
 kind's or model's registration beside its engine code. Section 19.1 lists, honestly, what costs more: an engine API
-Fabric does not have yet (engine work the interface needs as well, done in the engine's package), an action class no
-scope admits yet (moderation, which includes inviting people, waits for the owner's answer, 4.2), a needs-the-user
-destination the test host cannot answer yet, and the few kit additions each guarded by a failing unit test. Sections
+Fabric does not have yet (engine work the interface needs as well, done in the engine's package), a needs-the-user
+destination the test host cannot answer yet, and the few kit additions each guarded by a failing unit test. Every
+action class is already admitted by a scope (moderation under Read and Send with the user's Allow per operation, owner
+decision 17's answer A, 4.2), so no later tool waits for a decision about what a scope allows. Sections
 19.3 to 19.5 walk through three harder later tools (power levels, device verification, image upload) against this
 design.
 
@@ -359,8 +360,8 @@ Today the agent unregisters itself when background delivery is off or no ownable
 server needs a third input.
 
 `AgentAccessPreference` (`on`, `off`; default `on`) joins `BackgroundDeliveryPreference` in `registry.sqlite`'s
-`device_preference` module. Only the app writes it, and each write posts `agentStatusChanged`. Default on is a
-designer decision awaiting the owner's review (owner decision 17). Nothing is reachable before the user approves a
+`device_preference` module. Only the app writes it, and each write posts `agentStatusChanged`. Default on was
+settled by the product owner (owner decision 17). Nothing is reachable before the user approves a
 client (4.4), and the listener adds nothing to a running agent (AA-B1). It is not free for everyone: a user with
 background delivery off had no agent process at all before, and with agent access on by default now has a resident
 `serving(.onDemand)` agent. That cost is measured against "no process" (AA-B13) and must stay within the W13.1 agent
@@ -528,10 +529,9 @@ answer (`fab1.a.step`), an agent's operation that waits for the user (`fab1.a.at
 delivery: the agent posts them in every `serving` and `running` standing, with delivery on or off, under macOS's
 notification permission, Focus and the notification privacy level (PN 1.7.10), and never posts them while agent
 access is off. "Notifications on this Mac" (`DeviceDelivery.off`) silences the ledger's notices only, likewise. This
-carve-out from PN 1.2.4 is a designer decision awaiting the owner's review (owner decision 17); were the owner to
-refuse it, the delivery-off path of each notice would be the pane alone (the Agents badge and its "Needs you" and
-request rows, 4.4 step 7), and "Notify me when it sends" would be shown disabled with delivery off, so it never
-silently does nothing. AA-S28 runs all four with delivery off.
+carve-out from PN 1.2.4 was settled by the product owner (owner decision 17): without it, approval and steps would
+depend on the user opening Settings by chance, and "Notify me when it sends" would silently do nothing with delivery
+off. AA-S28 runs all four with delivery off.
 
 ---
 
@@ -1040,18 +1040,17 @@ and the sheet's sentence all read it:
 | `membership` | refused | admitted | no | `leave_conversation` (19.2), knock |
 | `profile` | refused | admitted | yes | set avatar |
 | `roomSettings` | refused | admitted | yes | set topic, set room avatar |
-| `moderation` | refused | refused until the owner answers question A | no | invite, kick, ban, power levels (19.3), redact others' messages |
+| `moderation` | refused | admittedWithFabricStep (4.7) | no | invite, kick, ban, power levels (19.3), redact others' messages |
 | `security` | refused | admittedWithFabricStep (4.7) | no | verify a device (19.4) |
 | `account` | refused | admittedWithFabricStep | no | change password, add an email |
 
-`moderation` is held back because it changes what other people can do (inviting someone lets them read the room's
-future messages, so invite is moderation, not membership), and the owner settled two scopes. Owner decision 17's open
-question A asks which of three answers holds: never; Read and Send behind a Fabric-side step per operation, as for
-`security` (changing that row's Read and Send value to `admittedWithFabricStep`, no framework change); or a third
-scope ("Manage") the user grants separately (a new `AccessScope` case, a sheet row and a column in this table: framework
-work, by design, because widening what a person can consent to deserves its own review). Until answered, the catalog
-refuses a tool of class `moderation` (AA-T8). `security` and `account` fit Read and Send only because the user decides
-each operation in Fabric's own sheet, so a grant never acts on them alone; the dispatcher enforces every
+`moderation` changes what other people can do (inviting someone lets them read the room's future messages, so
+invite is moderation, not membership). The product owner settled it under Read and Send with a Fabric-side step per
+operation, as for `security` (owner decision 17's answer A): each moderation operation waits for the user's Allow in
+Fabric's step sheet, which shows the person and the change. That is this one row, so a later moderation tool is one
+definition, whose body returns `afterFabricStep` with its template, plus one scenario test, and needs no framework
+change (19.3). `security`, `account` and `moderation` fit Read and Send only because the user decides each operation
+in Fabric's own sheet, so a grant never acts on them alone; the dispatcher enforces every
 `admittedWithFabricStep` row, refusing (as `internal_fault`, logged as a `fault`) any plan of such a tool that is not
 `afterFabricStep`, and AA-T10 checks the refusal. `Takes files` says which classes may declare a `FileInput` field
 (7.7); the sheet's clause for such a class says so ("send messages and files", "change your name and picture").
@@ -1070,8 +1069,9 @@ each operation in Fabric's own sheet, so a grant never acts on them alone; the d
 |--------|---------|--------|
 | Access | Read Only | `read` or `readAndSend`. |
 | Accounts | each account its own checkbox, all on; "Include accounts I add later" off | one grant per account; a new account is never granted silently. |
-| Include encrypted conversations | on (a designer decision awaiting the owner's review) | Off: encrypted rooms are absent from every listing, event, resource and read, and refusals read exactly like an unknown room (`conversation_not_found`). One structural filter enforces it (4.10), and each write tool's outcome is defined there. |
-| Ask before messaging someone new | off (Read and Send only; a designer decision awaiting the owner's review) | On: `message_person` that would create a conversation waits for the user's answer in Fabric's step sheet, which shows the first message (4.7). Off by default because the owner named messaging new people as a basic operation; the `newConversation` quota (12.1), send notices and the activity log apply either way. The security proposal recommended on, because first contact is the main way a steered model exfiltrates or spams; owner decision 17 puts that trade-off to the owner. |
+| Include encrypted conversations | on (settled by the product owner, owner decision 17) | Off: encrypted rooms are absent from every listing, event, resource and read, and refusals read exactly like an unknown room (`conversation_not_found`). One structural filter enforces it (4.10), and each write tool's outcome is defined there. |
+| Ask before messaging someone new | off (Read and Send only; shown in the approval sheet and in Settings, settled by the product owner, owner decision 17) | On: `message_person` that would create a conversation waits for the user's answer in Fabric's step sheet, which shows the first message (4.7). Off by default because the owner named messaging new people a basic operation; the `newConversation` quota (12.1), send notices and the activity log apply either way. The trade-off is stated in 4.1 and R7. |
+| Ask before joining conversations | off (Read and Send only; shown in the approval sheet and in Settings, settled by the product owner, owner decision 17) | On: `join_conversation` of a conversation the user has not joined, and `respond_to_invite` with `accept`, wait for the user's answer in Fabric's step sheet (the `joining` step, 4.7), which names the conversation; nothing reaches the server before Allow. A conversation already joined is `alreadyDone` with no step, and declining an invitation never asks. The `membership` rate class (12.1), the activity log and `membership_changed` apply either way. The trade-off is stated in 4.1 and R7. |
 | Ask before sending files from this Mac | on (shown for Read and Send while the catalog offers a tool with a `FileInput`) | On: every file a tool reads from a path waits for the user's Allow in Fabric's step sheet, which names the file, its folder, its size and where it goes, before a byte is read (7.7). Off: files outside the refused locations are read without asking. Refused locations (hidden folders, `~/Library`, Fabric's data root, anything outside the home folder and `/Volumes`) are refused either way. Base64 content never asks: the client read it under its own file policy. |
 | Notify me when it sends | on (Read and Send only) | Fabric posts "Claude Code sent a message in Design", coalesced to one per client and conversation per 10 minutes, following the notification privacy level (PN 1.7.10) and Focus; no actions; a click opens the conversation. |
 | Push events into Claude Code sessions | off (shown only for a Claude Code identity) | Enables the channel route on a `--claude-channel` connection (8.7). |
@@ -1128,6 +1128,9 @@ each operation in Fabric's own sheet, so a grant never acts on them alone; the d
    account's gates say, with `account` as a plain identifier field (no enum). The listing depends on no account, so it
    reveals nothing about which accounts exist or what their servers allow; the gates apply from approval on. Claude
    Desktop keeps the list it saw first, so approving a client mid-conversation then works without a new conversation.
+   This pre-approval list is the one recorded exception to decision 15's "what is not supported is not shown"
+   (owner decision 17); it ends at approval (step 6), and every call is checked against the grant and the facts
+   whatever list the client holds (5.6, 5.9).
 2. Its first `tools/call` or `resources/read` records an `access_request` row with a request code of the form
    `K7Q-42F` and answers the tool error `client_not_approved` (10.2): "client_not_approved: Fabric hasn't approved
    this app yet. Ask the user to review request K7Q-42F in Fabric > Settings > Agents, then call this tool again." A
@@ -1149,7 +1152,10 @@ each operation in Fabric's own sheet, so a grant never acts on them alone; the d
 5. Allow writes the grants (and re-anchors, 4.3); Don't Allow writes `denied`, which silences notifications for that
    client until the user removes the row in Settings. Either posts `agentAccessChanged`.
 6. The agent re-reads grants and sends `notifications/tools/list_changed` to the client's connections that listen
-   (legacy unsolicited, modern listen streams with `toolsListChanged`), because the listing now follows the grant. The
+   (legacy unsolicited, modern listen streams with `toolsListChanged`), because the listing now follows the grant: a
+   client that refreshes gets the list gated by its grant and its accounts' facts (5.6), and a client that keeps its
+   first list (Claude Desktop) is still refused at call time for whatever that list shows and the grant or the facts do
+   not allow. The
    client's resource subscriptions were acknowledged when it made them (12.2) and start receiving updates for the URIs
    its grant now covers; no stream's honoured set changes, so no client has to listen again (AA-S2).
 7. Without notification permission, step 3 is skipped; the Agents toolbar item shows a badge and the pane lists
@@ -1186,6 +1192,10 @@ An alert-style sheet with an accessory view (DESIGN.md 3.24 owns the layout):
   today's catalog, "Can also send messages and start conversations, join conversations and answer invitations,
   change your name and rename conversations."
 - Accounts: one checkbox per account, all on; "Include encrypted conversations" checkbox, on.
+- Confirmations, shown while the Access pop-up is Read and Send (decision 15: they mean nothing under Read Only): the
+  checkboxes "Ask before messaging someone new" and "Ask before joining conversations", both off (4.2, owner decision
+  17), so a user who wants either can turn it on while approving rather than finding it later in Settings. They write
+  the grant's options with the scope when the user allows.
 - Footnote, always shown: "Messages this app reads, including encrypted ones, are sent to the app and the AI service
   it uses, and may be stored there. Anything people write in your conversations can try to steer it."
 - Buttons, HIG order: Don't Allow (the default button, also Escape) and Allow. Return never grants.
@@ -1222,10 +1232,11 @@ that need the user after submission (user-interactive auth among them), and clie
 **Fabric-side steps** are security decisions the user answers in Fabric's own step sheet, never through the client
 and never from a notification action:
 
-- Used for first contact when the grant asks for it, for every file read from this Mac while the grant asks for it
-  (the framework's own `file_from_this_mac` step, below and 7.7), and later for every operation of a class the
-  admission table marks `admittedWithFabricStep` (4.2) and for anything irreversible a tool's body decides needs one
-  (self-demotion, 19.3).
+- Used for first contact and for joining a conversation the user has not joined when the grant asks for them (the
+  `first_contact` and `joining` steps of 15.8, 15.10 and 15.11), for every file read from this Mac while the grant asks
+  for it (the framework's own `file_from_this_mac` step, below and 7.7), and later for every operation of a class the
+  admission table marks `admittedWithFabricStep` (4.2: `security`, `account` and `moderation`) and for anything
+  irreversible a tool's body decides needs one (self-demotion, 19.3).
 - A step is a declarative value, so a new kind of step needs no app or framework code:
 
 ```swift
@@ -1743,8 +1754,8 @@ package struct ScopeRule<Input: ToolInput>: Sendable {
   no member per argument.
 - Registration: a `CommandTool`'s base scope is `.readAndSend` and its action class one that scope admits; a
   `QueryTool` or `PagedTool`'s base is `.read`. The catalog refuses a tool whose class the admission table (4.2)
-  refuses at its scope, so a `moderation` tool cannot be registered until the owner decides, and a `FileInput` field
-  in a tool whose class does not take files.
+  refuses at its scope (a `QueryTool` of class `moderation`, which Read Only refuses), and a `FileInput` field in a
+  tool whose class does not take files.
 
 ### 5.6 Gates (owner decision 15)
 
@@ -1808,8 +1819,10 @@ package enum RoomGate: Sendable, Hashable {
   "what is not supported is not shown": Claude Desktop keeps the first list it sees, so after approval it shows, for
   the rest of that conversation, tools the grant or the server does not allow (send tools under Read Only,
   `set_display_name` on a server that forbids it), and only the call-time check below refuses them. The alternative,
-  an empty list before approval, would make Desktop users start a new conversation after every approval. This is a
-  designer decision awaiting the owner's review (owner decision 17). A tool is listed for an
+  an empty list before approval, would make Desktop users start a new conversation after every approval. The product
+  owner accepted this as a recorded exception to decision 15 for the pre-approval list only (owner decision 17): from
+  approval on, the listing is gated as below, the approval sends `tools/list_changed` (4.4 step 6) so a client that
+  refreshes gets the gated list, and the call-time check refuses whatever is not allowed. A tool is listed for an
   approved client when its scope and action class are held and its account-level gate
   holds for at least one granted account (`.room` and `.when` count as holding; `.choice` when any case holds). The
   `account` argument's schema is an `enum` of exactly those accounts' user IDs, optional when there is one, so the
@@ -2626,7 +2639,7 @@ CREATE TABLE access_arrival_epoch (epoch BLOB NOT NULL, oldest_seq INTEGER NOT N
   grant row appears the journal starts a new epoch; when its last one goes, the journal stops and its rows are deleted
   in that transaction. While a grant exists the journal is written whether or not a client is connected, because that is
   what lets a client that reconnects resume from its cursor with nothing missed; this per-sync cost while no client is
-  connected is stated in 14 and is a designer decision awaiting the owner's review (owner decision 17).
+  connected is stated in 14 and was settled by the product owner (owner decision 17).
 - **Bounds.** At most 20,000 rows or 14 days per account, pruned in the writing transaction every 512 inserts; no timer.
   Recording every type roughly doubles the rows of a busy account against messages alone (reactions and edits), which
   20,000 rows still covers for days. Compaction (W12.3) deletes the rows of events it evicts in its own transaction.
@@ -3218,7 +3231,7 @@ What "no cost while no client is connected" means here, stated per case:
   every arrival of a granted account, one insert per arrival in the placing transaction (at most 2% of a sync commit,
   AA-B10), so a client that reconnects resumes from its cursor with nothing missed. That is a cost while no client is
   connected, accepted for the owner's "nothing is missed between calls"; journaling only while a client is connected
-  would lose events between sessions. Owner decision 17 lists it for the owner's review, and BB 9.1 states AA-B10
+  would lose events between sessions. The product owner accepted it (owner decision 17), and BB 9.1 states AA-B10
   beside AA-B1.
 - **Background delivery off**: default-on keeps a `serving(.onDemand)` agent resident where there was no process
   before. AA-B13 measures that honestly, and W13.1's agent budgets bound it.
@@ -3490,12 +3503,19 @@ are `converse`; `join_conversation` and `respond_to_invite` are `membership`; `s
   `MembershipCommand(room:action: .join(via:))` on the room's serial lane; completion when `RoomFacts.ownMembership` is
   `joined`.
 - Gate: `.account(.action(.joinRoom))`.
+- Joining step: with the grant's "Ask before joining conversations" on (4.2), a join of a conversation the user has not
+  joined is `afterFabricStep` with the `joining` step: template "{client} wants to join a conversation for you.", the
+  labelled row Conversation (the room ID or the alias as given, with the name the app resolves at display time) and,
+  for a pending invitation, Invited by; `showsPreparedCommand`, confirm title Allow. Nothing reaches the server before
+  Allow, and Don't Allow ends the operation `cancelled` (4.7). An already joined conversation answers `alreadyDone`
+  before any step.
 - Edges: already joined is `alreadyDone`; a pending invitation is accepted by the join; a knock-only room is
   `not_permitted_in_conversation` with `join_rule:knock` (knocking is a later tool); an unknown alias is
   `conversation_not_found`; a ban ends `failed` with `M_FORBIDDEN`; an unreachable room server ends `failed` with
   `server_unreachable`.
 - Tests: `joinByAliasJoinsOnce` (both owners), `joinOfAJoinedRoomIsAlreadyDone`, `joinOfAKnockOnlyRoomNamesTheJoinRule`,
-  `joinWhileBannedFailsWithForbidden`.
+  `joinWhileBannedFailsWithForbidden`, `joinWaitsForTheUserWhenAskIsOn` (the step sheet names the conversation; tuwunel
+  shows no join until Allow), `joinOfAJoinedRoomAsksNothingWhenAskIsOn`.
 
 ### 15.11 `respond_to_invite`
 
@@ -3509,9 +3529,12 @@ are `converse`; `join_conversation` and `respond_to_invite` are `membership`; `s
   invitation locally with `sync.dismissInvite` (DC 9.2).
 - Gate: `.choice(ChoiceGate(\.response, [.accept: .account(.action(.acceptInvite)), .decline:
   .account(.action(.declineInvite))]))` and `.room(.membership([.invited]), at: \.conversation)`.
+- Joining step: with the grant's "Ask before joining conversations" on (4.2), `accept` is `afterFabricStep` with the
+  `joining` step of 15.10 (rows Conversation and Invited by); `decline` never asks.
 - Edges: no pending invitation is `no_pending_invite`; an invitation withdrawn meanwhile ends `failed` and is
   dismissed; accepting a direct invitation marks the chat direct, as the interface does.
-- Tests: `acceptJoinsAndNioSeesTheJoin`, `declineThenDismissOn404`, `respondingToAMissingInvitationSaysSo`.
+- Tests: `acceptJoinsAndNioSeesTheJoin`, `declineThenDismissOn404`, `respondingToAMissingInvitationSaysSo`,
+  `acceptWaitsForTheUserWhenAskIsOnAndDeclineDoesNot`.
 
 ### 15.12 `get_my_profile`
 
@@ -3852,9 +3875,9 @@ Unit (`FabricMCPTests`, `FabricMCPRelayTests`, `FabricAgentAccessTests`; no netw
 | AA-T5 | `tokensAreSealedBoundAndSurviveRestart` | Cursors, handles and tokens decode only for their client, account, kind and store identity; a flipped bit fails; a token sealed before a simulated restart opens after it; a new journal epoch expires event cursors. |
 | AA-T6 | `interactionIsBoundSingleUseAndEraNeutral` | `requestState` and confirmation tokens bind client, tool, argument digest, expiry and the agent start epoch; a replay is refused, also across a simulated agent restart; with 1,024 unexpired used entries a new confirmation answers `busy` and nothing is evicted; a step's `requestState` re-reads the stored answer; legacy `elicitation/create` and MRTR drive the same handler call; no form request asks for a secret. |
 | AA-T7 | `listenStreamsAcknowledgeFirstAndSendOnlyWhatWasAsked` | `acknowledged` precedes every notification with the honoured subset, which is the same for an unapproved and an approved client and never grows; a stream never carries a kind it did not ask for; the acknowledgement, every `resources/updated`, `resources/list_changed` and `tools/list_changed`, the teardown result and the teardown `notifications/cancelled` each carry the right `io.modelcontextprotocol/subscriptionId` in `_meta`, with four streams open on one connection. |
-| AA-T8 | `catalogRefusesBrokenDefinitions` | Duplicate or malformed names, a description over 1,200 characters, an undocumented field, a combinator anywhere, nesting past three levels, a partial choice gate, two account fields, a command tool with read scope, a tool of a class the admission table refuses at its scope (a `moderation` tool), a `FileInput` in a class that does not take files (a `membership` tool; `converse`, `profile` and `roomSettings` tools with one build), a domain failure code equal to a `ToolError` code or declared by two failure types, two event kinds with overlapping arrival filters and no refinement: each throws `CatalogFailure`; `.production()` builds. |
+| AA-T8 | `catalogRefusesBrokenDefinitions` | Duplicate or malformed names, a description over 1,200 characters, an undocumented field, a combinator anywhere, nesting past three levels, a partial choice gate, two account fields, a command tool with read scope, a tool of a class the admission table refuses at its scope (a `QueryTool` of class `moderation`), a `FileInput` in a class that does not take files (a `membership` tool; `converse`, `profile` and `roomSettings` tools with one build), a domain failure code equal to a `ToolError` code or declared by two failure types, two event kinds with overlapping arrival filters and no refinement: each throws `CatalogFailure`; `.production()` builds. |
 | AA-T9 | `errorMappingIsTotalAndEveryCaseHasAWireForm` | Every case of every mapped engine type maps (compile-time); every `ToolError` case, every registered domain failure of every catalog tool and fixture, and every registered `KindFailureReason` of every registered kind renders a text starting with its code and a `_meta` object, with no placeholder filled from user text or another person's identifier. |
-| AA-T10 | `dispatcherRunsItsStepsInOrder` | With recording fakes, the 16 steps of 5.9 run in order; a refusal at each step leaves every later step unrun and records one activity row; a tool of a class marked `admittedWithFabricStep` whose plan is not `afterFabricStep` is refused before anything is submitted; a file path reaches `readFile` only after the location check and an allowed step. |
+| AA-T10 | `dispatcherRunsItsStepsInOrder` | With recording fakes, the 16 steps of 5.9 run in order; a refusal at each step leaves every later step unrun and records one activity row; a tool of each class marked `admittedWithFabricStep` (`security`, `account`, `moderation`) whose plan is not `afterFabricStep` is refused before anything is submitted; a file path reaches `readFile` only after the location check and an allowed step. |
 | AA-T11 | `rateBucketsRefillWithoutTimersAndQuotasPersist` | Buckets refill from the clock on take, with no timer; daily quotas are read back after reopening `agent.sqlite`; the table never holds more than 64 clients. |
 | AA-T12 | `everyBoundRefusesAtItsEdge` | Each `AccessLimits` constant: the last allowed value passes and the next is refused with its documented answer. |
 | AA-T13 | `servingStandingPlansHold` | `ServingStanding` gives every row of 2.3 with the launchd stamp and with `HostRegistration.always`; `stop` only when both preferences say not wanted; with delivery off, demand changes give `own(.only(demanded), .silent)` whether or not an app holds `app.lock`, and an account leaves the set 120 s after its demand ends; with the app holding `app.lock` that episode acquires nothing yet vends the demanded accounts' request senders; `ProcessRuntime` with `.only` acquires nothing else. |
@@ -3900,7 +3923,7 @@ System (`FabricSystemTests/AgentAccess/Framework/`: `FabricHost` processes, tuwu
 | AA-S2 | `approvalGrantsReadThenWidensToSend` | Approval through the app host's line; `list_changed` to listening connections; the Desktop profile, which keeps its first list, works after approval without reconnecting; widening adds send tools; a `.generic` client that listened on `fabric://fixtures/counter` while unapproved, then is approved, receives no update for a bump (by another, approved client's `fixture_bump`) before its approval and `resources/updated` on that same stream for one after it (the SDK keeps its first acknowledgement, which already listed the URI). |
 | AA-S3 | `revocationEndsAccessAndCancelsUnsentWork` | Revoked while a wait is pending and a send is queued behind a black hole: the wait ends `client_not_approved`; the send is cancelled before it leaves (nio never sees it); the connection closes. |
 | AA-S4 | `forgedCopiedOrReplayedGrantIsIgnored` | A grant row sealed under a wrong key, one copied from another account, a saved Read and Send row written back after narrowing to Read Only, a revoked row written back, a whole older `registry.sqlite` restored, the anchor deleted, and the anchor deleted and re-created with a value MAC'd under a wrong key (`deleteGrantAnchor`, `writeGrantAnchor`): each gives no access (the replays and anchor changes refuse every grant until review), logs a fault and shows as damaged or "Approvals need review"; forged `clear_activity_before` and `forget_all` rows erase nothing and reset no quota. |
-| AA-S5 | `firstContactWaitsForTheUserWhenAsked` | With the option on, `message_person` to carol answers `waiting(for_you_in_fabric)` (or the URL route for the `.claudeCode` profile) and nothing reaches the server; the step's preview probe shows the first message; the notice has no actions; Don't Allow ends it `cancelled`; Allow sends exactly once, also with an agent kill between the answer and the submit. |
+| AA-S5 | `firstContactAndJoiningWaitForTheUserWhenAsked` | With "Ask before messaging someone new" on, `message_person` to carol answers `waiting(for_you_in_fabric)` (or the URL route for the `.claudeCode` profile) and nothing reaches the server; the step's preview probe shows the first message; the notice has no actions; Don't Allow ends it `cancelled`; Allow sends exactly once, also with an agent kill between the answer and the submit. With "Ask before joining conversations" on, `join_conversation` of a public room and `respond_to_invite` `accept` each wait the same way and tuwunel sees no join until Allow, which joins exactly once; a joined room and a decline never ask. With both options off (the defaults), each of these runs with no step. |
 | AA-S6 | `serverKeepsAnsweringAcrossOwnershipChanges` | App owns, quits, the agent takes over, the app returns: one connection keeps working and a pending wait returns the next event. |
 | AA-S7 | `serverAnswersWithDeliveryOffAndWithNoAccount` | Through the agent host running `ServingStanding`: `serving(.noAccounts)` answers `[]`; in `serving(.onDemand)` with the app closed a call demands the account and only that account is acquired, a directory read waits for the demanded episode's sender, a read after hours offline waits for the first catch-up (at most 3 s), ownership ends 120 s after the last demand (accelerated clock), and an idle connection demands nothing; with the app host running and delivery off, every directory read of the catalog under test (`fixture_whoami` with `from_server` in W12.7's run; `search_people`, `search_public_rooms`, `get_my_profile` and an alias in `get_conversation` in W12.8's) answers through the demanded episode's sender while the app keeps ownership, and quitting the app hands the account to that episode. |
 | AA-S8 | `silentOwnerPostsNothingAndAdvancesTheHorizon` | Delivery off, the agent owns for a client, nio messages arrive: the recording presenter sees none; turning delivery on later posts none of them. |
@@ -4000,7 +4023,7 @@ What costs more than that, listed honestly; each extra step is caught by a faili
 | A new rate class | one case with its numbers | AA-T8 |
 | A new needs-user or wait reason | registered with its command kind in the engine (6.3), with its app destination | FabricWork's enumeration test |
 | An engine API Fabric does not have (a read repository, a command kind) | engine work in the engine's package, which the interface needs too; its registration and `AgentReadable` conformance come with it | the enumeration tests |
-| An action class no scope admits (`moderation`: invite, kick, ban, power levels, others' redactions) | the owner's answer to question A: one row of the admission table if the answer is "Read and Send behind a step"; a new scope, framework work, if it is "a third scope" (4.2) | AA-T8 |
+| A `moderation` tool (invite, kick, ban, power levels, others' redactions) | none beyond the definition: Read and Send admits the class behind a Fabric-side step (4.2, owner decision 17's answer A), so its body returns `afterFabricStep` with a step template, a value in its own file; its scenario answers the step through the kit's step driver | AA-T10 |
 | Ephemeral data (receipts, typing, presence) as events | a journal source for it: engine and framework work, not needed by any planned tool | none until needed |
 | Media poster frames and durations for agent uploads | AVFoundation work below G3 or delegated to the app: engine work (7.7) | none until needed |
 
@@ -4110,12 +4133,13 @@ a class Read and Send already admits, so no grant needs review.
 
 ### 19.3 Walkthrough: change a conversation's power levels
 
-Closest to trivial of the harder tools, and blocked today by one decision only.
+Closest to trivial of the harder tools.
 
-- **Scope.** Power levels change what other people can do: class `moderation`, which no scope admits (4.2). The
-  catalog refuses the tool until the owner answers open question A. If the answer is "Read and Send behind a step",
-  the admission table's `moderation` row changes and nothing else; if it is "a third scope", that scope is framework
-  work (4.2). Everything below is ready for either.
+- **Scope.** Power levels change what other people can do: class `moderation`, which Read and Send admits with a
+  Fabric-side step per operation (4.2, owner decision 17's answer A). So every plan is `afterFabricStep` (the
+  dispatcher refuses any other, AA-T10): template "{client} wants to change who can do what in a conversation.", one
+  labelled row per change (Person, From, To) and the row Conversation, `showsPreparedCommand`, confirm title Allow. No
+  app, framework or admission-table change is needed.
 - **Input.** `conversation` and `changes: [{person, level}]` (up to 20), a nested array of objects, which 5.2 allows;
   `level` is an integer from -1,000,000 to 1,000,000.
 - **Engine.** `account.room(RoomPowerLevelsRead.self, in: room.visible)` reads the current `m.room.power_levels`; the
@@ -4133,13 +4157,14 @@ Closest to trivial of the harder tools, and blocked today by one decision only.
   `available_actions` lists the tool wherever `sendState(m.room.power_levels)` holds, and the description says it may
   still refuse particular changes.
 - **Irreversible changes.** Lowering your own level, or raising someone to your own, cannot be undone by you: the body
-  returns `afterFabricStep` with a template ("{client} wants to lower your power level in {conversation} from {from}
-  to {to}. You may not be able to undo this.") and `showsPreparedCommand`. No app or framework code is added.
+  uses another template for that step ("{client} wants to lower your power level in {conversation} from {from}
+  to {to}. You may not be able to undo this."), drawn as destructive. No app or framework code is added.
 - **Outcome.** `outcome(of:)` maps the kind's `.stateApplied` result to `{conversation, event_id}`.
 - **Events.** A `power_levels_changed` kind derives from `m.room.power_levels` room-event rows, which the journal
   already records: one type and one catalog line.
 - **Test.** The scenario file registers `changes: [{person: .person(.bob), level: 50}]` over `.room(.scratch)` and the
-  effect `.stateEvent("m.room.power_levels")`; edges: above own level, at own level, self-demotion step.
+  effect `.stateEvent("m.room.power_levels")`, with the step allowed through the kit's step driver; edges: above own
+  level, at own level, Don't Allow changes nothing, self-demotion step.
 
 ### 19.4 Walkthrough: verify one of the user's devices with emoji
 
@@ -4267,7 +4292,7 @@ BB 1.7 gains these rows (CR-W12-55); `scripts/lint.sh` runs them with the others
 | R4 | Parameter packs with typed throws hit compiler limits (long field lists, build time) | slow builds or crashes | the `[AnyField]` initialiser and `shapeCoversEveryStoredProperty` (5.1) | none |
 | R5 | Claude Desktop keeps its first tool list and does not render elicitation | stale tools, hanging confirmations | full listing before approval; call-time scope and gates; `InteractionQuirks` and the token route | none |
 | R6 | Channels are a research preview needing a development flag and the legacy era | few users get pushes | opt-in; `wait_for_events` works everywhere; publishing a Fabric channel plugin is a later step | maintenance |
-| R7 | Prompt injection through Matrix content | an approved send-capable client is steered to forward, spam, join, or send a local file | Read Only default, send as its own grant, untrusted-text typing, other people's identifiers kept out of Fabric's sentences, identifier-only pushes, refused locations and the user's Allow before any local file is read (7.7), rate limits and daily quotas, send notices (posted with delivery off too, 2.7), the optional first-contact step, the activity log | real; said in the approval sheet; the first-contact step's default is the owner's to review (owner decision 17) |
+| R7 | Prompt injection through Matrix content | an approved send-capable client is steered to forward, spam, join, or send a local file | Read Only default, send as its own grant, untrusted-text typing, other people's identifiers kept out of Fabric's sentences, identifier-only pushes, refused locations and the user's Allow before any local file is read (7.7), rate limits and daily quotas, send notices (posted with delivery off too, 2.7), the optional first-contact and joining steps (off by default, shown in the approval sheet so the user can turn them on, 4.5), the activity log | real; said in the approval sheet. With the two steps off (owner decision 17), a steered model can send what it read to a stranger, or join an attacker's room, with no click from the user, who learns of it from the send notice and the activity log afterwards (4.1) |
 | R8 | Decrypted content leaves Fabric through the client | E2EE confidentiality falls to the client's and its AI service's; Claude Code also writes every tool result to its session transcripts (`~/.claude/projects/*.jsonl`) on this Mac, whatever its size | the sheet says so ("may be stored there"); the encrypted-conversations switch; media only on request. The 48,000-character result budget is for readability and protects nothing on disk (5.10); no later decision may rely on decrypted content staying off the client's disk | as stated |
 | R9 | On-demand ownership with delivery off changes PN's promise | background network use with delivery off | ownership only while agent work demands it; silent posting; the pane says agents work while Fabric is closed; AA-S7, AA-S8 | as stated |
 | R10 | MCP and its clients keep changing (2026-07-28 is three months old) | wire changes | era code only in `FabricMCP/Eras`; the SDK and the schemas pinned; a new revision is a third era folder and no tool change | maintenance |
@@ -4277,8 +4302,8 @@ BB 1.7 gains these rows (CR-W12-55); `scripts/lint.sh` runs them with the others
 | R14 | Approval fatigue (Desktop starts three copies) | repeated prompts | one request per client, prompts capped per client and in total, the badge, Don't Allow silences | none |
 | R15 | `agent.sqlite` is crash-safe with recovery `recreate` | a power cut can lose the last second of rows; a torn file loses the whole activity history, quotas, pending requests and pending steps (11) | writes stay visible from their power-safe origins for 7 days; operations are bound by origin, not by `agent.sqlite`; a `history_reset` row tells the user; AA-S27 | older history, read counts and refusals lost on a recreate; quotas reset once |
 | R16 | Frozen-surface additions (`CommandOrigin`, `UserReadAction`) during an update | an older build meets a newer command | the new inbox payload version keeps it in the inbox until a newer owner runs it (AA-P8, BB-A30) | none |
-| R17 | The owner answers open question A (moderation) with "no" | moderation tools are never offered | the catalog refuses the class until then; nothing else depends on it | none |
+| R17 | Moderation by agents (owner decision 17's answer A: admitted under Read and Send, each operation behind the user's Allow in Fabric) | a steered model asks to invite, remove or ban someone, change power levels or delete other people's messages | `ScopeAdmission`'s `moderation` row is `admittedWithFabricStep`: Read Only refuses the class, and under Read and Send each operation waits in Fabric's step sheet, which shows the person and the change, and the dispatcher refuses any moderation plan that is not `afterFabricStep` (AA-T10); rate limits and the activity log apply | a user who allows a steered request without reading it; no moderation tool is in the initial catalog |
 | R18 | A client refuses or warns on `x-fabric-open:` URLs (AA-P17) | the URL route does not open the step | the step notice, the operation's `waiting` text and Settings > Agents "Needs you" still reach the user; `InteractionQuirks` drops the URL route for that client | one more click for the user |
 | R19 | `ImageIO` decodes a non-subsampling format larger than expected | footprint spike during an upload | thumbnails skipped for such formats over 4 megapixels; one transfer at a time; AA-B4 with 12-megapixel images | none expected |
 | R20 | Fabric's signing key is usable by any same-user process (Personal Team key in the login Keychain, `codesign` unattended; AA-P18) | code-signature checks between Fabric's parts and Keychain access lists authenticate nothing against same-user code | measurement from the kernel's parent record, not from the helper (3.5); grants and the anchor authenticated by keys derived from the sealing key (4.3); 0.5 says what holds | same-user code execution reaches everything, as 0.5 states; signing with a key the Mac does not hold (a distribution identity) would restore the signature checks, and nothing here would need to change |
-| R21 | The arrival journal costs every sync commit of a granted account, also while no client is connected | up to 2% of a sync commit (AA-B10) | written only for accounts with a grant; zero with none (AA-B1, AA-B10) | the owner may prefer journaling only while a client is connected, which would lose events between sessions (owner decision 17) |
+| R21 | The arrival journal costs every sync commit of a granted account, also while no client is connected | up to 2% of a sync commit (AA-B10) | written only for accounts with a grant; zero with none (AA-B1, AA-B10) | accepted by the product owner (owner decision 17); journaling only while a client is connected would lose events between sessions |

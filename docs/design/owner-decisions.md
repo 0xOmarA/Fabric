@@ -128,55 +128,60 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
        the official MCP Python SDK against tuwunel and nio through the production composition. The client measurement
        adds one unsafe island file (`ProcessCodeCalls.swift`, BB 1.6), recorded as a change record.
 
-    Designer decisions awaiting the owner's review (AA builds them as written until the owner says otherwise):
+    Settled by the product owner on 2026-10-22 (under the owner's delegation; AA builds each as written here):
 
-    - **On by default, with on-demand syncing.** Agent access is on by default. With background delivery off and the
-      app closed, the agent owns an account only while agent work needs it, and then syncs and executes without
-      posting any notification. Its cost is honest: for a user with background delivery off, it keeps an agent process
-      resident where there was none (AA-B13), within W13.1's agent budgets.
-    - **Grant defaults, and what the security proposal recommended instead.** Encrypted conversations are included in a
-      grant; "Ask before messaging someone new" is off, because messaging new people is one of the named basic
-      operations; joining a conversation the user has not joined needs no confirmation; "Notify me when it sends" is
-      on; pushes into Claude Code sessions are off and carry identifiers only unless the user opts in. The design's own
-      security proposal recommended "Ask before messaging someone new" on (its D5: first contact is the main way a
-      steered model exfiltrates or spams, and it is rare enough that one click in Fabric costs little) and a
-      confirmation preview before joining a room the user has not joined (its threat T7, mitigation 5). The trade-off:
-      with these off, a model steered by someone's message can send what it read to a stranger, or join an attacker's
-      room, with no click from the user, and the user learns of it from the send notice and the activity log
-      afterwards; with them on, both stay available but each new person or room waits for one click in Fabric, which
-      launches the app when it is closed. Either default is one value in the grant options; the owner decides.
-    - **Files from this Mac ask first.** No initial tool takes files, but the mechanism is built now: before any file
-      is read from a path, Fabric shows the file, its size and where it goes, and waits for Allow ("Ask before sending
-      files from this Mac", on); hidden folders, `~/Library`, Fabric's own data and anything outside the home folder
-      and external volumes are refused outright. The client's own file permissions do not apply to a path an MCP
-      tool receives, so without this a steered model could send `~/.ssh` or the Messages database (AA 7.7).
-    - **Agent notices ignore background delivery.** The approval request, step, "needs you" and "sent" notices are
-      posted while agent access is on even when background delivery or "Notifications on this Mac" is off, because
-      they are about what an approved app is doing, not about messages; otherwise approval and steps would depend on
-      the user opening Settings by chance, and "Notify me when it sends" would silently do nothing (AA 2.7).
-    - **Unapproved apps see every tool.** Before approval an app is listed every Read and Send tool, whatever the
-      server allows, because Claude Desktop keeps the first list it sees; after approval Desktop therefore keeps
-      showing tools the grant or server does not allow for the rest of that conversation, and only Fabric's check at
-      call time refuses them. This departs from decision 15's "what is not supported is not shown" (AA 5.6).
-    - **The event journal costs a little while no app is connected.** Once any app is approved for an account, the
-      account's sync writes one small row per new event (at most 2% of a sync's commit time, AA-B10), also while no
-      app is connected, so an app that reconnects misses nothing. With no app approved it costs nothing. Writing it
-      only while an app is connected would lose events between sessions (AA 8.2, 14).
-    - **An XPC transport.** PN 1.5's "No XPC service is used" gains one scoped exception for the client transport,
-      which carries no decision that is not already a store row (AA 3.1).
-    - **Action classes.** Read and Send admits sending, membership, own profile and room settings; security and
-      account operations only with a Fabric-side step the user answers in Fabric for each one. Files may be taken by
-      tools that send, change the user's picture or change a room's picture. One data table holds these rules
-      (AA 4.2).
-    - **The hardened main executable** is no longer part of agent access; it is proposed separately (CR-W12-58, PLAN
-      W12.9).
-
-    Open question for the owner:
-
-    - **A. Moderation by agents.** Inviting and removing people, changing power levels and deleting other people's
-      messages change what others can do (inviting someone lets them read the room from then on). The owner settled
-      two scopes, so AA admits none of these to either: the catalog refuses a tool of class `moderation`. Three
-      answers are possible: never; under Read and Send, but each operation waits for the user's Allow in Fabric, as
-      security operations do (one row of a data table changes); or a third scope ("Manage") the user grants
-      separately (a new scope in the framework and the approval sheet). Nothing built now depends on the answer (AA
-      4.2, R17).
+    - **On by default, with on-demand syncing: accepted as designed.** Agent access is on by default. With background
+      delivery off and the app closed, the agent owns an account only while agent work needs it, and then syncs and
+      executes without posting any notification. Its cost is honest: for a user with background delivery off, it
+      keeps an agent process resident where there was none (AA-B13), within W13.1's agent budgets. Reason: the owner
+      requires the server to be always running, and quitting the app must never stop it.
+    - **Grant defaults: accepted as designed.** Encrypted conversations are included in a grant; "Ask before messaging
+      someone new" is off; "Ask before joining conversations" is off, so joining a conversation the user has not
+      joined needs no confirmation; "Notify me when it sends" is on; pushes into Claude Code sessions are off and carry
+      identifiers only unless the user opts in. Reason: the owner named messaging new people a basic operation. The
+      approval sheet shows both confirmations as visible options under Read and Send, so a user who wants them can
+      turn them on when approving an app (AA 4.2, 4.5; DESIGN.md
+      3.24). The design's security proposal had recommended both on (its D5: first contact is the main way a steered
+      model exfiltrates or spams; its threat T7, mitigation 5: a confirmation before joining a room the user has not
+      joined). That trade-off stays stated in AA's threat model (4.1, R7): with both off, a model steered by
+      someone's message can send what it read to a stranger, or join an attacker's room, with no click from the user,
+      and the user learns of it from the send notice and the activity log afterwards.
+    - **Files from this Mac ask first: accepted.** No initial tool takes files, but the mechanism is built now: before
+      any file is read from a path, Fabric shows the file, its size and where it goes, and waits for Allow ("Ask
+      before sending files from this Mac", on); hidden folders, `~/Library`, Fabric's own data and anything outside
+      the home folder and external volumes are refused outright. Reason: the client's own file permissions do not
+      apply to a path an MCP tool receives, so without this a steered model could send `~/.ssh` or the Messages
+      database (AA 7.7).
+    - **Agent notices follow the agent access setting, not background delivery: accepted.** The approval request,
+      step, "needs you" and "sent" notices are posted while agent access is on even when background delivery or
+      "Notifications on this Mac" is off. Reason: they are about what an approved app is doing, not about messages;
+      otherwise approval and steps would depend on the user opening Settings by chance, and "Notify me when it sends"
+      would silently do nothing (AA 2.7).
+    - **Unapproved apps see every tool: accepted, as a recorded exception to decision 15 for the pre-approval list
+      only.** Before approval an app is listed every Read and Send tool, whatever the grant or server allows. Reason:
+      Claude Desktop keeps the first list it sees, and an empty list before approval would make its users start a new
+      conversation after every approval. The exception ends at approval: the server then sends
+      `notifications/tools/list_changed`, so a client that refreshes gets the list gated by the grant and the server's
+      facts, and Fabric's check at call time always refuses what is not allowed, for a client that keeps its first
+      list too (AA 4.4, 5.6).
+    - **The event journal's small cost once an app is approved: accepted.** Once any app is approved for an account,
+      the account's sync writes one small row per new event (at most 2% of a sync's commit time, AA-B10), also while
+      no app is connected. With no app approved it costs nothing. Reason: an app that reconnects must miss nothing,
+      and writing the journal only while an app is connected would lose events between sessions (AA 8.2, 14).
+    - **The XPC exception to PN 1.5: accepted.** PN 1.5's "No XPC service is used" gains one scoped exception for the
+      client transport. Reason: the transport carries no decision that is not already a store row (AA 3.1).
+    - **Action classes: accepted.** Read and Send admits sending, membership, own profile and room settings; security
+      and account operations only with a Fabric-side step the user answers in Fabric for each one. Files may be taken
+      by tools that send, change the user's picture or change a room's picture. One data table holds these rules
+      (AA 4.2). Reason: what a scope allows is decided once, so a later tool never has to ask.
+    - **The hardened main executable as its own package, W12.9: accepted.** It is no longer part of agent access
+      (CR-W12-58). Reason: agent access does not depend on it, and it changes how the whole app is
+      signed, so it is built on its own after probe AA-P5.
+    - **A. Moderation by agents: under Read and Send, each operation behind the user's Allow in Fabric.** Inviting and
+      removing people, changing power levels and deleting other people's messages change what others can do
+      (inviting someone lets them read the room from then on). Moderation tools are admitted under Read and Send, and
+      each moderation operation waits for the user's Allow in Fabric's step sheet, as security operations do. Reason: it
+      keeps the two scopes the owner settled, and every operation that changes what other people can do is decided
+      by the user in Fabric, never by a grant alone. It is the one-row change in AA 4.2's `ScopeAdmission` table
+      (`moderation`: Read and Send `admittedWithFabricStep`), so adding a moderation tool later is one definition plus
+      one scenario test and needs no framework change (AA 4.2, 19.3, R17).
