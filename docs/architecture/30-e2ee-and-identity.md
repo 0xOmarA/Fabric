@@ -2918,7 +2918,9 @@ future members when the room's outbound session has `shared_history` set.
 Receive side: an `m.room_key_bundle` from user U for room R creates
 `pending_bundle(R, U)`. When DC reports our membership in R changing from
 invite (sent by U) to join within 24 hours of server time after
-`received_at`, or when the bundle arrives within 24 hours after such a join,
+`received_at` (DC's `InviteJoins`, from the join intent's recording and from
+the sync applier, each dated by the server's `Date`; CR-W12-61), or when the
+bundle arrives within 24 hours after such a join,
 the deferred job `e2ee.importBundle` (`appOnly`) downloads, verifies the
 hash, decrypts, and imports only R's sessions with provenance
 `historyBundle(inviter: U)`, merged through 1.21; messages decrypted with

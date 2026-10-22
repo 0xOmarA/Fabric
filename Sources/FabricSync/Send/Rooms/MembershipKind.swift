@@ -85,64 +85,66 @@ package struct MembershipKind: IntentKind {
     }
 
     /// The membership request; a definitive rejection is answered by `afterRejection`, which tells an effect that
-    /// already holds from a real refusal.
+    /// already holds from a real refusal, except a refusal of a guest's token (`M_GUEST_ACCESS_FORBIDDEN`), after which no
+    /// effect can hold and nothing is read back (ES 1.3.7).
     package func runRemote(_ step: MembershipStep, _ payload: MembershipCommand, trace: TraceID) async throws(RemoteFailure) -> MembershipAnswer {
         do {
-            try await request(payload, trace: trace)
-        } catch .rejected(let kind, let status) {
+            return MembershipAnswer(answeredAt: try await request(payload, trace: trace))
+        } catch .rejected(let kind, let status) where kind != .guestAccessForbidden {
             return try await afterRejection(.rejected(kind, status: status), payload, trace: trace)
         } catch {
             throw RemoteFailure(error)
         }
-        return MembershipAnswer()
     }
 
-    /// Sends the request of `payload.action`.
-    private func request(_ payload: MembershipCommand, trace: TraceID) async throws(NetworkFailure) {
-        let scope = device.scope
-        let options = SendOptions(trace: trace)
+    /// Sends the request of `payload.action`; the server's `Date` of its answer.
+    private func request(_ payload: MembershipCommand, trace: TraceID) async throws(NetworkFailure) -> Knowledge<ServerInstant> {
         let room = payload.room
         let reason = payload.reason.text
         if case .guest = route {
             switch payload.action {
             case .join:
-                _ = try await sender.send(JoinRoomById(roomId: room, request: JoinRoomByIdRequest(reason: reason)), scope: scope, options: options)
-                return
+                return try await answered(JoinRoomById(roomId: room, request: JoinRoomByIdRequest(reason: reason)), trace: trace)
             case .invite(let user):
-                try await writeMember(user, membership: "invite", reason: reason, room: room, trace: trace)
-                return
+                return try await writeMember(user, membership: "invite", reason: reason, room: room, trace: trace)
             case .kick(let user), .unban(let user):
-                try await writeMember(user, membership: "leave", reason: reason, room: room, trace: trace)
-                return
+                return try await writeMember(user, membership: "leave", reason: reason, room: room, trace: trace)
             case .ban(let user):
-                try await writeMember(user, membership: "ban", reason: reason, room: room, trace: trace)
-                return
+                return try await writeMember(user, membership: "ban", reason: reason, room: room, trace: trace)
             case .leave, .knock, .forget:
                 break
             }
         }
         switch payload.action {
         case .join(let via):
-            _ = try await sender.send(JoinRoom(roomIdOrAlias: .room(room), via: via, request: JoinRoomRequest(reason: reason)), scope: scope, options: options)
+            return try await answered(JoinRoom(roomIdOrAlias: .room(room), via: via, request: JoinRoomRequest(reason: reason)), trace: trace)
         case .leave:
-            _ = try await sender.send(LeaveRoom(roomId: room, request: LeaveRoomRequest(reason: reason)), scope: scope, options: options)
+            return try await answered(LeaveRoom(roomId: room, request: LeaveRoomRequest(reason: reason)), trace: trace)
         case .invite(let user):
-            _ = try await sender.send(InviteUser(roomId: room, request: InviteUserRequest(userId: user, reason: reason)), scope: scope, options: options)
+            return try await answered(InviteUser(roomId: room, request: InviteUserRequest(userId: user, reason: reason)), trace: trace)
         case .kick(let user):
-            _ = try await sender.send(Kick(roomId: room, request: KickRequest(userId: user, reason: reason)), scope: scope, options: options)
+            return try await answered(Kick(roomId: room, request: KickRequest(userId: user, reason: reason)), trace: trace)
         case .ban(let user):
-            _ = try await sender.send(Ban(roomId: room, request: BanRequest(userId: user, reason: reason)), scope: scope, options: options)
+            return try await answered(Ban(roomId: room, request: BanRequest(userId: user, reason: reason)), trace: trace)
         case .unban(let user):
-            _ = try await sender.send(Unban(roomId: room, request: UnbanRequest(userId: user, reason: reason)), scope: scope, options: options)
+            return try await answered(Unban(roomId: room, request: UnbanRequest(userId: user, reason: reason)), trace: trace)
         case .knock(let via):
-            _ = try await sender.send(KnockRoom(roomIdOrAlias: .room(room), via: via, request: KnockRoomRequest(reason: reason)), scope: scope, options: options)
+            return try await answered(KnockRoom(roomIdOrAlias: .room(room), via: via, request: KnockRoomRequest(reason: reason)), trace: trace)
         case .forget:
-            _ = try await sender.send(ForgetRoom(roomId: room), scope: scope, options: options)
+            return try await answered(ForgetRoom(roomId: room), trace: trace)
         }
     }
 
-    /// A guest's change of another member's membership: the member event through the listed state write (DC 9.10).
-    private func writeMember(_ user: UserId, membership: String, reason: String?, room: RoomId, trace: TraceID) async throws(NetworkFailure) {
+    /// Sends `request` for the account; the server's `Date` of its answer.
+    private func answered<Request: Endpoint>(_ request: Request, trace: TraceID) async throws(NetworkFailure) -> Knowledge<ServerInstant> {
+        try await sender.send(request, scope: device.scope, options: SendOptions(trace: trace)).serverDate
+    }
+
+    /// A guest's change of another member's membership: the member event through the listed state write (DC 9.10); the
+    /// server's `Date` of its answer.
+    private func writeMember(_ user: UserId, membership: String, reason: String?, room: RoomId, trace: TraceID) async throws(NetworkFailure)
+        -> Knowledge<ServerInstant>
+    {
         guard let type = try? EventType("m.room.member") else {
             throw .localFault(.unclassifiedTransportOutcome)
         }
@@ -150,9 +152,10 @@ package struct MembershipKind: IntentKind {
         if let reason {
             content["reason"] = .string(reason)
         }
-        _ = try await sender.send(
+        return try await sender.send(
             SetRoomStateWithKey(roomId: room, eventType: type, stateKey: StateKey(user.rawValue), content: content), scope: device.scope,
-            options: SendOptions(trace: trace))
+            options: SendOptions(trace: trace)
+        ).serverDate
     }
 
     /// Settles a definitive rejection (backbone 4.5): the member event already stating the requested membership
@@ -186,8 +189,10 @@ package struct MembershipKind: IntentKind {
         switch payload.action {
         case .join:
             let listing = try AcceptedDirectInvites.pendingListing(of: payload.room, account: device.user, in: txn)
+            let invite = try InviteJoins.pendingInvite(of: payload.room, in: txn)
             let decision = try ingest.applyOwnMembership(.joined, room: payload.room, in: &txn)
             try AcceptedDirectInvites.list(listing, after: decision, acceptance: route.acceptance, documents: documents, trace: TraceID.random(), in: &txn)
+            try InviteJoins.report(invite, room: payload.room, after: decision, at: response.answeredAt, in: &txn)
         case .leave: _ = try ingest.applyOwnMembership(.left, room: payload.room, in: &txn)
         case .knock: _ = try ingest.applyOwnMembership(.knocked, room: payload.room, in: &txn)
         case .forget:
@@ -208,7 +213,7 @@ package struct MembershipKind: IntentKind {
     /// Reads the member event back: present when it states the expected membership.
     package func verify(_ step: MembershipStep, _ payload: MembershipCommand, trace: TraceID) async -> VerificationOutcome<MembershipAnswer> {
         guard let expected = MembershipExpectation(payload.action, own: device.user) else {
-            return .present(MembershipAnswer())
+            return .present(MembershipAnswer(answeredAt: .unknown(.notReportedByServer)))
         }
         guard let type = try? EventType("m.room.member") else {
             return .indeterminate(.localFault)
@@ -219,14 +224,14 @@ package struct MembershipKind: IntentKind {
                 GetRoomStateWithKey(roomId: payload.room, eventType: type, stateKey: StateKey(expected.user.rawValue), format: nil),
                 scope: device.scope, options: ReadOptions(base: SendOptions(trace: trace)))
         } catch .rejected(_, status: 404) {
-            return expected.membership == .leave ? .present(MembershipAnswer()) : .absent
+            return expected.membership == .leave ? .present(MembershipAnswer(answeredAt: .unknown(.notReportedByServer))) : .absent
         } catch {
             return .indeterminate(error.failureClass ?? .outcomeUnknown)
         }
         guard case .object(let content) = received.value, case .string(let membership) = content["membership"] else {
             return .absent
         }
-        return membership == expected.membership.wire ? .present(MembershipAnswer()) : .absent
+        return membership == expected.membership.wire ? .present(MembershipAnswer(answeredAt: received.serverDate)) : .absent
     }
 
     /// Observed once the store shows the membership. The user's own membership is read from the room's row, which
@@ -284,10 +289,16 @@ package enum MembershipStep: String, IntentStep {
     case request
 }
 
-/// A membership request's response: its effect is what the store shows.
+/// A membership request's response: its effect is what the store shows, and the server's `Date` of the answer dates an
+/// own join for EI's history bundles (EI 1.30).
 package struct MembershipAnswer: Sendable, Equatable {
-    /// An answered request.
-    package init() {}
+    /// The server's `Date` of the answer (or of the member event read back); unknown when the answer had none.
+    package let answeredAt: Knowledge<ServerInstant>
+
+    /// An answer received at `answeredAt`.
+    package init(answeredAt: Knowledge<ServerInstant>) {
+        self.answeredAt = answeredAt
+    }
 }
 
 /// One member's indexed membership.

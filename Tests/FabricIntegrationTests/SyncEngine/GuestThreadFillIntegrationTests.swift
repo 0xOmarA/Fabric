@@ -13,7 +13,8 @@ import Testing
 /// composes, against tuwunel with a nio peer writing the threads. The route sends no `/relations`: it closes a gap from
 /// `main`'s stored rows when `main` holds the span and otherwise fills it through `/messages` pages of 100. Weaker
 /// oracle for the guest token: the account here is a member, so tuwunel answers as it does for any `/messages`; the
-/// guest token's own refusal of `/relations` is `guestTokenRequestsFollowTheModuleForEveryOperation`'s.
+/// guest token's own refusal of `/relations` is `guestTokenRequestsFollowTheModuleForEveryOperation`'s, and the route with
+/// a guest token, through a guest owner's own controller, is `GuestThreadGapIntegrationTests`'.
 @Suite(.scratchDirectory)
 struct GuestThreadFillIntegrationTests {
     /// Bob posts 30 thread replies among 250 main messages while Alice's sync is limited; the thread-gap demand fills the
@@ -21,7 +22,7 @@ struct GuestThreadFillIntegrationTests {
     /// of the pages in the thread, and sends no `/relations`. In a second room `main`'s own back-pagination covers the
     /// span first, and the demand then closes the thread gap from stored rows with no request.
     @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(8)))
-    func guestThreadGapsCloseFromStoredRowsOrFillThroughMessages() async throws {
+    func roomMessagesRouteClosesThreadGapsFromStoredRowsOrFillsThroughMessages() async throws {
         try await EngineFixture.with(suite: "guest-thread-fill") { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")

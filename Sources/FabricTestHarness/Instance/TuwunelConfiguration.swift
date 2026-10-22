@@ -64,7 +64,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
             "registration_token = \(Self.string(registrationToken))",
             "allow_federation = false",
             "allow_encryption = true",
-            "allow_legacy_media = false",
+            "allow_legacy_media = \(variant.media == .legacyReadsAllowed)",
             "create_admin_room = \(variant.adminRoom == .created)",
             "grant_admin_to_first_user = true",
             "admin_room_notices = false",
@@ -179,6 +179,8 @@ struct TuwunelConfiguration: Sendable, Equatable {
             return ["max_request_size = \(bytes)"]
         case .createRateLimited:
             return ["media_rc_create_per_second = 1", "media_rc_create_burst_count = 1"]
+        case .legacyReadsAllowed:
+            return []
         }
     }
 
