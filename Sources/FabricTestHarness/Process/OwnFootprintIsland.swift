@@ -1,8 +1,9 @@
 internal import Foundation
+internal import Synchronization
 
 /// The test process's own physical footprint, read in-process with `proc_pid_rusage(getpid(), RUSAGE_INFO_V4)`: the
 /// measure backbone 9.1's footprint budgets name (`phys_footprint`) and its lifetime maximum, the kernel's
-/// high-water mark that no sampling can miss.
+/// high-water mark that no sampling can miss, folded with every footprint a reading saw (`ProcessFootprintHighWater`).
 ///
 /// This is the unsafe island of backbone 1.6 for the test harness: the call fills a `rusage_info_v4` through a
 /// pointer rebound to `rusage_info_t`. Footprint budgets of in-process workloads (an exit-test child, a test body)
@@ -13,7 +14,11 @@ internal import Foundation
 /// let reading = try ProcessFootprint.read()      // reading.current, reading.lifetimeMaximum
 /// ```
 package enum ProcessFootprint {
-    /// The footprint now and its maximum over the process's life.
+    /// The high-water mark of every reading this process takes, so the maximum it answers never falls below a
+    /// footprint an earlier reading saw.
+    package static let highWater = ProcessFootprintHighWater()
+
+    /// The footprint now and its maximum over the process's life, folded into `highWater`.
     package static func read() throws(ProcessFootprintFailure) -> ProcessFootprintReading {
         var info = rusage_info_v4()
         let status = withUnsafeMutablePointer(to: &info) { pointer in
@@ -24,19 +29,48 @@ package enum ProcessFootprint {
         guard status == 0 else {
             throw .unreadable(errno: errno)
         }
-        guard info.ri_phys_footprint > 0, info.ri_lifetime_max_phys_footprint >= info.ri_phys_footprint else {
+        guard info.ri_phys_footprint > 0 else {
             throw .implausible(current: info.ri_phys_footprint, lifetimeMaximum: info.ri_lifetime_max_phys_footprint)
         }
-        return ProcessFootprintReading(current: info.ri_phys_footprint, lifetimeMaximum: info.ri_lifetime_max_phys_footprint)
+        return highWater.fold(current: info.ri_phys_footprint, kernelLifetimeMaximum: info.ri_lifetime_max_phys_footprint)
     }
 }
 
-/// One reading of the test process's physical footprint, in bytes.
+/// The largest physical footprint the readings of one test process have seen: the kernel's lifetime maximum and
+/// every current figure read so far, whichever is larger (PN 4.4).
+///
+/// The kernel moves `ri_lifetime_max_phys_footprint` after the balance it tracks, so one `rusage_info_v4` can answer a
+/// current footprint above the lifetime maximum (by a page under light load, by a few hundred KB with several threads
+/// mapping memory), and a peak the kernel never caught up with stays below a footprint a reading saw. The true
+/// high-water mark is at least every footprint seen, so the fold answers that, and the answered maximum is never below
+/// the current figure of the same reading nor below any maximum answered before.
+package final class ProcessFootprintHighWater: Sendable {
+    /// The largest footprint folded in so far, in bytes.
+    private let largest = Atomic<UInt64>(0)
+
+    /// A mark that has seen nothing yet.
+    package init() {}
+
+    /// Folds one kernel reading into the mark and returns it with the folded maximum.
+    package func fold(current: UInt64, kernelLifetimeMaximum: UInt64) -> ProcessFootprintReading {
+        let mark = largest.max(Swift.max(current, kernelLifetimeMaximum), ordering: .relaxed).newValue
+        return ProcessFootprintReading(current: current, lifetimeMaximum: mark)
+    }
+}
+
+/// One reading of the test process's physical footprint, in bytes; only `ProcessFootprintHighWater` makes one, so the
+/// maximum is never below the current figure.
 package struct ProcessFootprintReading: Sendable, Equatable {
     /// The footprint now.
     package let current: UInt64
-    /// The largest footprint since the process started.
+    /// The largest footprint since the process started: the kernel's mark or a footprint a reading saw.
     package let lifetimeMaximum: UInt64
+
+    /// A reading of figures `ProcessFootprintHighWater.fold` has already folded.
+    fileprivate init(current: UInt64, lifetimeMaximum: UInt64) {
+        self.current = current
+        self.lifetimeMaximum = lifetimeMaximum
+    }
 }
 
 /// Why the footprint could not be read; every failure throws, so a broken reading never passes for a small
@@ -44,8 +78,8 @@ package struct ProcessFootprintReading: Sendable, Equatable {
 package enum ProcessFootprintFailure: Error, Sendable, Equatable {
     /// `proc_pid_rusage` failed with this `errno`.
     case unreadable(errno: Int32)
-    /// The kernel answered a zero footprint, which no running process has, or a lifetime maximum below the
-    /// current footprint.
+    /// The kernel answered a zero footprint, which no running process has. A lifetime maximum below the current
+    /// footprint is not implausible: the kernel moves the maximum late, and the fold answers the current figure then.
     case implausible(current: UInt64, lifetimeMaximum: UInt64)
 }
 

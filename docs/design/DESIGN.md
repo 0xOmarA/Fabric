@@ -2625,16 +2625,24 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   `.keyboardShortcut(.cancelAction)`) and Continue (trailing,
   `.buttonStyle(.glassProminent)`, `.keyboardShortcut(.defaultAction)`), as
   Setup Assistant places them.
-- The app icon is "Fold" (owner decision 14), the Icon Composer document
+- The app icon is "Lace" (owner decision 14), the Icon Composer document
   `Packaging/AppIcon.icon`, compiled by `actool` into the bundle's asset
   catalog with `CFBundleIconName` `AppIcon`. Its background fill and
   foreground layer stay separate, so macOS 27 draws it with the system's glass
-  rim, highlights and appearance variants, and its default (light) and dark
-  appearances follow the system. `Packaging/AppIcon-1024.png` (light) and
-  `Packaging/AppIcon-Dark-1024.png` are its flat exports: renders use them
-  (5.4), and the static `AppIcon.icns` actool writes beside the catalog is the
-  fallback for anything that reads only `CFBundleIconFile`. (Owner: W14.1 wires
-  the `.icon` into the bundle and ES 1.12; the art is final.)
+  rim, highlights and appearance variants, and its default (light, periwinkle
+  tile) and dark (graphite tile) appearances follow the system.
+  `Packaging/AppIcon-1024.png` (light) and `Packaging/AppIcon-Dark-1024.png`
+  are its flat exports: renders use them (5.4), and the static `AppIcon.icns`
+  actool writes beside the catalog is the fallback for anything that reads
+  only `CFBundleIconFile`. Tests render both appearances unattended with Icon
+  Composer's `ictool` (`/Applications/Xcode.app/Contents/Applications/Icon
+  Composer.app/Contents/Executables/ictool Packaging/AppIcon.icon
+  --export-image --output-file <png> --platform macOS --rendition
+  Default|Dark --width 1024 --height 1024 --scale 1 --design-generation
+  26`), which reproduces the two exports byte for byte, and read the compiled
+  catalog's light and dark stacks with `assetutil --info`; Xcode's own
+  `xcrun ictool` does not take these options. (Owner: W14.1 wires the `.icon`
+  into the bundle and ES 1.12; the art is final.)
 - Step 1: "Use your Matrix ID, or the address of your server.", one field.
   Continue shows "Looking up example.org…" with a small spinner in place of
   the label. `confirmingServer` is an inline notice under the field with Use

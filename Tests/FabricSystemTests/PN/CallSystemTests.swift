@@ -1,6 +1,7 @@
 import FabricCore
 import FabricJSON
 import FabricNotify
+import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -14,66 +15,86 @@ import Testing
 struct CallSystemTests {
     /// PN-S16, under the plain proxy and under the `skewed-age` profile (C106: ages shifted +70 s and −300 s): in an
     /// encrypted DM, 50 messages and then a call invite arrive in one batch with a malformed event, every room key held
-    /// back for 5 s (the batch's timeline holds the invite and the last messages, within the 20-event limit): when the
-    /// keys arrive the invite rings (category `ring`, the ring sound) and its add comes before every notification of the
-    /// batch's messages; the ring lasts until its 60 s lifetime less its age bounded at 10 s, and a missed call follows.
-    /// The batch is let through once the invite is 12 s old, so the invite's real age and its response's window (which
-    /// clamps the age from above) are both over the 10 s plausibility bound: unskewed and +70 s the ring ends 50 s after
-    /// the batch was let through, −300 s (an age clamped at zero) 60 s after it. The keys arrive together, in one
-    /// response (a `SyncGate` holds the owner's next request while nio releases them): a long poll woken by the first
-    /// of the 51 to-device messages would otherwise bring the messages' keys in an earlier response than the invite's,
-    /// at a moment no test controls.
+    /// back (the batch's timeline holds the invite and the last messages, within the 20-event limit) and let through
+    /// 2 s after the batch is placed, inside the 8 s decryption grace: the invite rings (category `ring`, the ring
+    /// sound) and its add comes before every notification of the batch's messages; the ring lasts until its 60 s
+    /// lifetime less its age bounded at 10 s, and a missed call follows. The batch is let through once the invite is
+    /// 12 s old, so the invite's real age and its response's window (which clamps the age from above) are both over the
+    /// 10 s plausibility bound: unskewed and +70 s the ring ends 50 s after the batch was let through, −300 s (an age
+    /// clamped at zero) 60 s after it.
+    ///
+    /// The keys reach the server while the batch's answer is held at the proxy (`AnswerGate`), so they are not in it,
+    /// and the next answer, which carries them all at once, is let through 2 s after the batch is placed: how late they
+    /// come is the test's choice, not the time nio takes to send 51 to-device messages under load. A run whose keys
+    /// cannot be shown to have arrived within the grace (the batch let through to the keys decrypted took 8 s or more,
+    /// as on a machine too loaded to apply one response in 6 s) is cancelled with a warning, not judged: its order
+    /// would be the after-grace order PN-S16a checks.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: CallSkew.allCases)
     func incomingCallRingsBeforeQueuedMessagesDespiteDelayedKey(skew: CallSkew) async throws {
         try await SystemScenario.with(proxyClock: .virtual) { scenario in
             // Arrange
-            try PeerExtension.enable(in: scenario)
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("ringfirst", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            let center = CenterRecords(file: scenario.center)
-            try await skew.apply(to: scenario)
-            let gate = try await SyncGate.close(scenario, account: account, through: agent) { try await bob.sendText("marker-s16", to: room) }
-            let texts = (0..<50).map { BurstText.text("queued-s16", $0) }
-            var withheld = try await KeyWithholding.send(texts, to: room, from: bob, withholdingFrom: account)
-            withheld.append(
-                try await PeerExtension.sendWithheld(
-                    "m.call.invite", CallEvents.invite(callID: "s16", lifetime: CallSkew.agedInviteLifetime), to: room, from: bob,
-                    withholdingFrom: account))
-            let inviteSent = ContinuousClock.now
-            let malformed: JSONValue = [
-                "type": "m.room.message", "event_id": "$malformed-s16", "sender": .string(bob.account.userID.rawValue), "origin_server_ts": 1,
-                "content": "not an object",
-            ]
-            try await scenario.proxy.addRule(SystemSync.continuation, .rewrite([.append(path: "rooms/join/\(room.rawValue)/timeline/events", values: [malformed])]))
-            try await Task.sleep(until: inviteSent + CallSkew.agedInviteAge)
+            let call = try await DelayedKeyCall.batchHeld(in: scenario, skew: skew, label: "s16")
 
             // Act
-            let opened = ContinuousClock.now
-            try await gate.open()
-            try await scenario.waitForPlaced(withheld.map(\.event), account: account, through: agent)
-            try await Task.sleep(for: .seconds(5))
-            let keys = try await SyncGate.close(scenario, account: account, through: agent) { try await bob.sendText("keys-marker-s16", to: room) }
-            try await KeyWithholding.release(withheld, from: bob, to: account)
-            try await keys.open()
-            let ring = try await center.waitForAdd("the ring") { $0.kind == .ring }
-            let batch = Array(texts.suffix(19))
-            let posted = try await center.waitForEvents(batch)
-            let batchIdentifiers = posted.values.flatMap { $0 }.identifiers
-            let order = try center.adds().map(\.request.identifier)
-            let firstMessage = order.firstIndex { batchIdentifiers.contains($0) }
-            try await eventually("the ring ends", timeout: .seconds(120), interval: .milliseconds(100)) {
-                try !center.state().isDelivered(ring.request.identifier)
+            let opened = try await call.letBatchThrough()
+            let placed = ContinuousClock.now
+            try await call.gate.waitForAnswer()
+            try await Task.sleep(until: placed + DelayedKeyCall.keyHold)
+            try await call.gate.open()
+            let decrypted = try await call.waitForDecryption()
+            if opened.duration(to: decrypted) >= DelayedKeyCall.decryptionGrace {
+                let refusal: Comment = "PN-S16 not judged: the keys were decrypted \(opened.duration(to: decrypted)) after the batch was let through, not provably within the 8 s grace"
+                Issue.record(refusal, severity: .warning)
+                try Test.cancel(refusal)
             }
-            let ended = opened.duration(to: ContinuousClock.now)
-            let missed = try await center.waitForAdd("the missed call", timeout: .seconds(90)) { $0.kind == .missedCall }
+            let ring = try await call.center.waitForAdd("the ring") { $0.kind == .ring }
+            let posted = try await call.center.waitForEvents(call.batchTexts)
+            let batchIdentifiers = posted.values.flatMap { $0 }.identifiers
+            let order = try call.center.adds().map(\.request.identifier)
+            let firstMessage = order.firstIndex { batchIdentifiers.contains($0) }
+            let ended = try await call.ringEnd(ring, from: opened)
+            let missed = try await call.center.waitForAdd("the missed call", timeout: .seconds(90)) { $0.kind == .missedCall }
 
             // Assert
             #expect(ring.request.category == .ring)
             #expect(ring.request.sound == .ring)
             #expect(try #require(order.firstIndex(of: ring.request.identifier)) < (firstMessage ?? Int.max))
-            #expect(try center.removals().contains(ring.request.identifier))
+            #expect(try call.center.removals().contains(ring.request.identifier))
+            #expect(skew.acceptsAgedInviteEnd(ended), "the ring ended \(ended) after the batch was let through")
+            #expect(missed.request.category == .missedCall)
+        }
+    }
+
+    /// PN-S16a, PN-S16's call whose keys come after the 8 s decryption grace (PN 1.9 "Encrypted DM"), under the same
+    /// profiles: the grace presents the invite's DM placeholder first; the keys are let through only once that
+    /// placeholder was added, so the order is the product's, not the machine's. The key then turns the invite into a
+    /// ring that replaces its placeholder (the placeholder withdrawn, the ring added after it) and still ends its
+    /// lifetime less its bounded age after the invite's receipt, not after the key's response: 50 s after the batch
+    /// was let through unskewed and at +70 s, 60 s at −300 s; a missed call follows.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: CallSkew.allCases)
+    func lateKeyRingReplacesTheInvitePlaceholderAndEndsFromReceipt(skew: CallSkew) async throws {
+        try await SystemScenario.with(proxyClock: .virtual) { scenario in
+            // Arrange
+            let call = try await DelayedKeyCall.batchHeld(in: scenario, skew: skew, label: "s16a")
+
+            // Act
+            let opened = try await call.letBatchThrough()
+            try await call.gate.waitForAnswer()
+            let invite = try call.inviteSubject()
+            let placeholder = try await call.center.waitForAdd("the invite's placeholder", timeout: .seconds(60)) { $0.names(event: invite) }
+            try await call.gate.open()
+            let ring = try await call.center.waitForAdd("the ring") { $0.kind == .ring }
+            let order = try call.center.adds().map(\.request.identifier)
+            let ended = try await call.ringEnd(ring, from: opened)
+            let missed = try await call.center.waitForAdd("the missed call", timeout: .seconds(90)) { $0.kind == .missedCall }
+
+            // Assert
+            #expect(placeholder.request.category == .placeholder)
+            #expect(ring.names(invite: invite))
+            #expect(try #require(order.firstIndex(of: placeholder.request.identifier)) < (try #require(order.firstIndex(of: ring.request.identifier))))
+            #expect(try call.center.removals().contains(placeholder.request.identifier))
+            #expect(ring.request.category == .ring)
+            #expect(ring.request.sound == .ring)
             #expect(skew.acceptsAgedInviteEnd(ended), "the ring ended \(ended) after the batch was let through")
             #expect(missed.request.category == .missedCall)
         }
@@ -524,6 +545,134 @@ enum RingEnd: String, Sendable, CaseIterable, CustomTestStringConvertible {
                 ringWithdrawn: true, missedCalls: try center.adds(of: .missedCall).count, ringAddsAfterWithdrawal: dismissedAdds,
                 extraExpectation: state == .dismissed, ringSeconds: call.ringSpan(of: ring.request.identifier)?.seconds)
         }
+    }
+}
+
+/// PN-S16's encrypted call as it stands before its batch is let through: 50 messages and an invite sent with every
+/// room key withheld from Fabric, the owner's next continuation held by an `AnswerGate` whose held request carries the
+/// malformed event, and the invite 12 s old.
+struct DelayedKeyCall: Sendable {
+    /// How long after the batch is placed PN-S16 lets the keys through: well inside the grace, with 6 s left for
+    /// one response to be applied on a loaded machine.
+    static let keyHold = Duration.seconds(2)
+    /// PN 1.7.6's decryption grace (`LedgerDeadlines.decryptionGrace`, which the system tests cannot import).
+    static let decryptionGrace = Duration.seconds(8)
+
+    /// The scenario.
+    let scenario: SystemScenario
+    /// The account.
+    let account: SystemAccount
+    /// The owner.
+    let agent: SystemHost
+    /// The encrypted DM.
+    let room: RoomId
+    /// The caller.
+    let bob: NioPeer
+    /// The held messages, then the held invite.
+    let withheld: [WithheldMessage]
+    /// The texts of the messages the batch's timeline holds (the last 19; the invite is the 20th event).
+    let batchTexts: [String]
+    /// The gate.
+    let gate: AnswerGate
+
+    /// The center.
+    var center: CenterRecords {
+        CenterRecords(file: scenario.center)
+    }
+
+    /// Sets the call up in `scenario` under `skew`; `label` makes the scenario's texts unique. The flush marker goes
+    /// to a plain room of its own, so the malformed event, appended to the DM's timeline, rides on the batch alone.
+    static func batchHeld(in scenario: SystemScenario, skew: CallSkew, label: String) async throws -> DelayedKeyCall {
+        try PeerExtension.enable(in: scenario)
+        let agent = try await scenario.launch(.agent)
+        let account = try await scenario.signedIn("ringfirst", through: agent)
+        let bob = try await scenario.peer("bob")
+        let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
+        let markers = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
+        try await skew.apply(to: scenario)
+        let malformed: JSONValue = [
+            "type": "m.room.message", "event_id": .string("$malformed-\(label)"), "sender": .string(bob.account.userID.rawValue),
+            "origin_server_ts": 1, "content": "not an object",
+        ]
+        let gate = try await AnswerGate.close(
+            scenario, account: account, through: agent, name: label,
+            batch: [.rewrite([.append(path: "rooms/join/\(room.rawValue)/timeline/events", values: [malformed])])]
+        ) { try await bob.sendText("marker-\(label)", to: markers) }
+        let texts = (0..<50).map { BurstText.text("queued-\(label)", $0) }
+        var withheld = try await KeyWithholding.send(texts, to: room, from: bob, withholdingFrom: account)
+        withheld.append(
+            try await PeerExtension.sendWithheld(
+                "m.call.invite", CallEvents.invite(callID: label, lifetime: CallSkew.agedInviteLifetime), to: room, from: bob,
+                withholdingFrom: account))
+        let inviteSent = ContinuousClock.now
+        try await Task.sleep(until: inviteSent + CallSkew.agedInviteAge)
+        return DelayedKeyCall(
+            scenario: scenario, account: account, agent: agent, room: room, bob: bob, withheld: withheld, batchTexts: Array(texts.suffix(19)), gate: gate)
+    }
+
+    /// Forwards the held request, sends every withheld key to the server while the batch's answer waits at the
+    /// proxy, lets the batch through and waits until the events its timeline carries (the invite and the last 19
+    /// messages) are placed; returns the instant just before the batch was let through.
+    func letBatchThrough() async throws -> ContinuousClock.Instant {
+        try await gate.forward()
+        try await KeyWithholding.release(withheld, from: bob, to: account)
+        let opened = try await gate.release()
+        try await scenario.waitForPlaced(withheld.suffix(batchTexts.count + 1).map(\.event), account: account, through: agent)
+        return opened
+    }
+
+    /// Returns the first instant at which the owner holds the clear text of every held message the batch carries.
+    func waitForDecryption() async throws -> ContinuousClock.Instant {
+        let events = Array(withheld.dropLast().suffix(batchTexts.count).map(\.event))
+        try await eventually("the batch's messages are decrypted", timeout: .seconds(60), interval: .milliseconds(50)) {
+            let states = try await agent.eventStates(events, account: account.key)
+            return states.count == events.count && states.allSatisfy { $0.body != nil }
+        }
+        return ContinuousClock.now
+    }
+
+    /// The room and event integers of the invite in the owner's store, which its notifications' identifiers name.
+    func inviteSubject() throws -> StoredSubject {
+        let store = StoreRows(account, in: scenario)
+        guard let invite = withheld.last else {
+            throw HarnessFailure.timedOut(what: "the invite, which was never sent")
+        }
+        return StoredSubject(
+            room: try store.roomNid(room), event: try store.integer("SELECT event_nid FROM event_ref WHERE event_id = '\(invite.event.rawValue)'"))
+    }
+
+    /// Waits until `ring` is no longer delivered; returns how long after `opened` that was seen.
+    func ringEnd(_ ring: CenterAdd, from opened: ContinuousClock.Instant) async throws -> Duration {
+        try await eventually("the ring ends", timeout: .seconds(120), interval: .milliseconds(100)) {
+            try !center.state().isDelivered(ring.request.identifier)
+        }
+        return opened.duration(to: ContinuousClock.now)
+    }
+}
+
+/// An event as the owner's store numbers it: its room's and its own integer.
+struct StoredSubject: Sendable, Equatable {
+    /// The room integer.
+    let room: Int64
+    /// The event integer.
+    let event: Int64
+}
+
+extension CenterAdd {
+    /// Whether the add is the notification of the event `subject` (an individual notification or its placeholder).
+    func names(event subject: StoredSubject) -> Bool {
+        guard case .event(let room, let event) = try? request.identifier.parts.subject else {
+            return false
+        }
+        return room.value == subject.room && event.value == subject.event
+    }
+
+    /// Whether the add is the ring of the invite `subject`.
+    func names(invite subject: StoredSubject) -> Bool {
+        guard case .ring(let room, let invite) = try? request.identifier.parts.subject else {
+            return false
+        }
+        return room.value == subject.room && invite.value == subject.event
     }
 }
 
