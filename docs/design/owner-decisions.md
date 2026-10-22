@@ -87,15 +87,20 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
        alive, so quitting the app never stops it. It works whichever process owns an account: reads come from the
        account store, writes go in as the durable commands the interface already uses, and the owner carries them out.
     2. **Only the initial tools are built.** Later operations are not implemented and switched off. The architecture
-       makes each one trivial to add: one definition in one Swift file (name, description, typed input and output
-       whose JSON Schemas come from the Swift types, scope, the effect from which the MCP annotations follow, the server
-       or room fact that gates it under decision 15, and a body that calls an existing engine API), one catalog line,
-       and one scenario test written with the shared test kit. The first tool over a command kind or an account-wide
-       read model no tool has used yet also adds that kind's or model's registration beside its engine code (AA 19.1):
-       kinds and models are registered when first used, never ahead of use, because the owner's correction rules out
-       building later abilities in advance, and a registration nobody drives would be behaviour without a test. The
-       design states this added edit here so the record and AA agree; the product owner's confirmation of it as
-       recorded is pending. Transport, client approval, schema generation, paging,
+       makes each one trivial to add. The extension contract, settled by the product owner on 2026-10-22: one
+       definition and one scenario test per tool, and the first tool over a new command kind or read model also adds
+       that kind's or model's one registration (its class, status and preview, or its read model's registration); that
+       registration is part of the contract, not framework work. The definition is one Swift file (name, description,
+       typed input and output whose JSON Schemas come from the Swift types, scope, the effect from which the MCP
+       annotations follow, the server or room fact that gates it under decision 15, and a body that calls an existing
+       engine API); the production catalog is generated from those files, so there is no catalog line to add. The
+       scenario test is one file written with the shared test kit, holding any setup the kit's world roles do not give
+       and, for a read model the tool is the first to read, that model's leak probe, so no tool edits the kit. A
+       kind's registration sits beside its engine code (the class of each of its values, its status, success and
+       preview); a read model's is its `AgentReadable` conformance beside the model plus its leak probe in that
+       scenario file (AA 19.1). Kinds and models are registered when first used, never ahead of use, because the
+       owner's correction rules out building later abilities in advance, and a registration nobody drives would be
+       behaviour without a test. Transport, client approval, schema generation, paging,
        errors, audit, gating, rate limits and logging are the framework's, and twenty-three generic tests run for every tool
        with no test edit. Every mechanism a later tool needs (paged queries, durable commands with an operation handle
        and status, progress and cancellation, interactive steps, live updates, media, several accounts) is built now
