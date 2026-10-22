@@ -2578,7 +2578,10 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
 - "Setting up your account…" then the window continues into first run
   [S23].
 - Re-authentication: a sheet on the main window, avatar, "Sign in again as
-  @you:example.org", the method, AuthCopy's reassurance sentence.
+  @you:example.org", the method, AuthCopy's reassurance sentence. When an
+  app's request started it (an intent of agent-access origin), the sheet
+  shows the line of 3.24 "Agent-started parks" above the method, so the user
+  knows an app asked before typing a password (CR-W14-30).
 - Guests (`guest_access.md`, owner decision 13, ES 1.4.7). The method page
   shows Continue as Guest as a secondary button under the methods when the
   server's legacy registration may be used and the server speaks Matrix v1.2
@@ -2751,7 +2754,9 @@ References: 45a (structure and form style only; its options are iMessage's).
       glyph), "Access:" pop-up (Read Only, Read and Send), "Accounts:" one
       checkbox per account plus "Include accounts I add later" (off),
       "Encrypted conversations:" checkbox "Include encrypted conversations"
-      (on), "Sending:" checkboxes "Ask before messaging someone new" (off)
+      (on), "Sending:" checkboxes "Ask before messaging someone new" (off),
+      "Ask before sending files from this Mac" (on; shown only while the
+      catalog offers a tool that takes files, so not in the first release)
       and "Notify me when it sends" (on), shown only with Read and Send,
       "Live events:" checkboxes "Push events into Claude Code sessions" (off)
       and "Include names and message text" (off, needs the first), shown only
@@ -2793,7 +2798,12 @@ References: 45a (structure and form style only; its options are iMessage's).
     access."; "Any program on this Mac that can run Claude Code gets this
     access, including scripts and other apps that start it without you.";
     "Fabric can't tell who made this program.") and an "I understand"
-    checkbox that enables Allow; the Access pop-up (Read Only selected) with
+    checkbox that enables Allow; for an app that runs as an interpreter
+    under another name, also "This app runs as node, so Fabric can only
+    approve node itself. If the app has its own installer, use that
+    instead."; for an application (Claude Desktop), no checkbox, and the
+    secondary line "Other programs on this Mac that start “Claude” in the
+    background get this access too."; the Access pop-up (Read Only selected) with
     its description, generated from the action classes the catalog offers
     (AA 4.2); one checkbox per account; "Include encrypted conversations";
     a footnote that is always shown: "Messages this app reads, including
@@ -2804,13 +2814,27 @@ References: 45a (structure and form style only; its options are iMessage's).
   - Step sheet (AA 4.7), on Settings or as a standalone window when a step
     notice opens Fabric: one generic alert for every `FabricStep`. The
     client's icon (as in the approval sheet); the step's template as the
-    title, filled with names resolved at display time; when the step shows
+    title, which names no one but the user's own account; below it the
+    step's labelled rows in a two-column grid (Person, Conversation, Device,
+    File, Folder, To: label in secondary text, then the name resolved at
+    display time with the identifier under it in monospaced caption text),
+    so another person's identifier is shown as data, never inside Fabric's
+    sentence; when the step shows
     its prepared command, the preview below in a quoted box labelled
     "Prepared by Claude Code" (the message as it would be sent, the change
     from and to, the person a membership targets); buttons Don't Allow
     (default, Escape) and the step's confirm title (Allow, Send, Leave,
     Delete, Verify), destructive in red when the step says so. Return never
-    confirms.
+    confirms. The file step reads "Claude Code wants to send a file from this
+    Mac (2.1 MB)." with the rows File, Folder and To.
+  - Agent-started parks (AA 4.7, CR-W14-30): when an intent of agent-access
+    origin waits for the user, every sheet the interface shows for it (the
+    re-authentication sheet of 3.22, the identity-gate and unverified-devices
+    sheets reached from the transcript's "Not Sent" states, the verification
+    sheets of [S14]) adds one block at its top, above its own controls: the
+    client's icon at 16 pt, "Requested by Claude Code" in secondary text,
+    and the command's preview in the same quoted box the step sheet uses.
+    The same park started by the user shows no block.
   - Activity sheet: a table (Time, App, Account, Action, Conversation or
     Person, Result), newest first, starting with "Activity before <time> was
     lost when Fabric's agent data was reset." after a reset (AA 11), a pop-up filtering by app, a search field
@@ -2833,7 +2857,9 @@ their names; each app row reads its name and access. Checks: tab style, title,
 restoration, width 600 (M68), seven slider steps; lint ES4; renders of every
 pane in both D13 styles for checkpoint 1, and of the approval sheet with a
 signed, an unsigned look-alike, a macOS interpreter, a command-line agent and
-a terminal client, and of the step sheet with and without a prepared message;
+a terminal client, of the step sheet with and without a prepared message
+and with the file step's rows, and of the re-authentication sheet with the
+"Requested by" block;
 optional XCUI audit (ES-S7).
 
 ### 3.25 Calls

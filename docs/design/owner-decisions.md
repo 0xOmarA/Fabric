@@ -91,7 +91,7 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
        whose JSON Schemas come from the Swift types, scope, the effect from which the MCP annotations follow, the server
        or room fact that gates it under decision 15, and a body that calls an existing engine API), one catalog line,
        and one scenario test written with the shared test kit. Transport, client approval, schema generation, paging,
-       errors, audit, gating, rate limits and logging are the framework's, and twenty generic tests run for every tool
+       errors, audit, gating, rate limits and logging are the framework's, and twenty-three generic tests run for every tool
        with no test edit. Every mechanism a later tool needs (paged queries, durable commands with an operation handle
        and status, progress and cancellation, interactive steps, live updates, media, several accounts) is built now
        and proven by a test-only fixture tool.
@@ -108,8 +108,11 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
        until events match the caller's filter or a bounded timeout passes, and returns a cursor so nothing is missed
        between calls. Back-filled history never counts as a new event.
     5. **Safety.** Local only: clients start the bundled `fabric-mcp` helper, which reaches the agent over an XPC
-       service that checks code signatures both ways; no network listener exists. The user approves each client app
-       once, in Fabric's own sheet, identified by its measured code signature (never by the name it claims), with a
+       service; no network listener exists. The agent identifies the client app from the kernel's record of which
+       program started the helper, and reads that program's code signature (never the name it claims). Because
+       Fabric's signing key is in the login Keychain, any program of the same user could sign itself as Fabric, so no
+       protection rests on Fabric's own signatures (AA 0.5). The user approves each client app once, in Fabric's own
+       sheet, with a
        scope (Read Only, the default, or Read and Send) and a choice of accounts; notifications only point to the
        sheet, and Return never grants. Approving a terminal, an editor that hosts extensions, a script interpreter or
        a command-line agent such as Claude Code needs an explicit acknowledgement, because any program that can run
@@ -131,19 +134,49 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
       app closed, the agent owns an account only while agent work needs it, and then syncs and executes without
       posting any notification. Its cost is honest: for a user with background delivery off, it keeps an agent process
       resident where there was none (AA-B13), within W13.1's agent budgets.
-    - **Grant defaults.** Encrypted conversations are included in a grant; "Ask before messaging someone new" is off,
-      because messaging new people is one of the named basic operations, while "Notify me when it sends" is on; pushes
-      into Claude Code sessions are off and carry identifiers only unless the user opts in.
+    - **Grant defaults, and what the security proposal recommended instead.** Encrypted conversations are included in a
+      grant; "Ask before messaging someone new" is off, because messaging new people is one of the named basic
+      operations; joining a conversation the user has not joined needs no confirmation; "Notify me when it sends" is
+      on; pushes into Claude Code sessions are off and carry identifiers only unless the user opts in. The design's own
+      security proposal recommended "Ask before messaging someone new" on (its D5: first contact is the main way a
+      steered model exfiltrates or spams, and it is rare enough that one click in Fabric costs little) and a
+      confirmation preview before joining a room the user has not joined (its threat T7, mitigation 5). The trade-off:
+      with these off, a model steered by someone's message can send what it read to a stranger, or join an attacker's
+      room, with no click from the user, and the user learns of it from the send notice and the activity log
+      afterwards; with them on, both stay available but each new person or room waits for one click in Fabric, which
+      launches the app when it is closed. Either default is one value in the grant options; the owner decides.
+    - **Files from this Mac ask first.** No initial tool takes files, but the mechanism is built now: before any file
+      is read from a path, Fabric shows the file, its size and where it goes, and waits for Allow ("Ask before sending
+      files from this Mac", on); hidden folders, `~/Library`, Fabric's own data and anything outside the home folder
+      and external volumes are refused outright. The client's own file permissions do not apply to a path an MCP
+      tool receives, so without this a steered model could send `~/.ssh` or the Messages database (AA 7.7).
+    - **Agent notices ignore background delivery.** The approval request, step, "needs you" and "sent" notices are
+      posted while agent access is on even when background delivery or "Notifications on this Mac" is off, because
+      they are about what an approved app is doing, not about messages; otherwise approval and steps would depend on
+      the user opening Settings by chance, and "Notify me when it sends" would silently do nothing (AA 2.7).
+    - **Unapproved apps see every tool.** Before approval an app is listed every Read and Send tool, whatever the
+      server allows, because Claude Desktop keeps the first list it sees; after approval Desktop therefore keeps
+      showing tools the grant or server does not allow for the rest of that conversation, and only Fabric's check at
+      call time refuses them. This departs from decision 15's "what is not supported is not shown" (AA 5.6).
+    - **The event journal costs a little while no app is connected.** Once any app is approved for an account, the
+      account's sync writes one small row per new event (at most 2% of a sync's commit time, AA-B10), also while no
+      app is connected, so an app that reconnects misses nothing. With no app approved it costs nothing. Writing it
+      only while an app is connected would lose events between sessions (AA 8.2, 14).
     - **An XPC transport.** PN 1.5's "No XPC service is used" gains one scoped exception for the client transport,
       which carries no decision that is not already a store row (AA 3.1).
     - **Action classes.** Read and Send admits sending, membership, own profile and room settings; security and
-      account operations only with a Fabric-side step the user answers in Fabric for each one (AA 4.2).
+      account operations only with a Fabric-side step the user answers in Fabric for each one. Files may be taken by
+      tools that send, change the user's picture or change a room's picture. One data table holds these rules
+      (AA 4.2).
     - **The hardened main executable** is no longer part of agent access; it is proposed separately (CR-W12-58, PLAN
       W12.9).
 
     Open question for the owner:
 
     - **A. Moderation by agents.** Inviting and removing people, changing power levels and deleting other people's
-      messages change what others can do. The owner settled two scopes, so AA admits none of these to either: the
-      catalog refuses a tool of class `moderation`. Should agents be able to moderate behind a third scope ("Manage")
-      the user grants separately, or never? Nothing built now depends on the answer (AA 4.2, R17).
+      messages change what others can do (inviting someone lets them read the room from then on). The owner settled
+      two scopes, so AA admits none of these to either: the catalog refuses a tool of class `moderation`. Three
+      answers are possible: never; under Read and Send, but each operation waits for the user's Allow in Fabric, as
+      security operations do (one row of a data table changes); or a third scope ("Manage") the user grants
+      separately (a new scope in the framework and the approval sheet). Nothing built now depends on the answer (AA
+      4.2, R17).
