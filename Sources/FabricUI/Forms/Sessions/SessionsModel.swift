@@ -1,3 +1,4 @@
+package import FabricPresentation
 package import FabricAccount
 internal import FabricAPI
 package import FabricCore
@@ -106,6 +107,8 @@ nonisolated package enum SessionsNotice: Sendable, Equatable {
     case cancelled
     /// No answer in time; the action may still complete.
     case timedOut
+    /// The account is not offered this (a guest signing out its other sessions, ES 1.4.7); nothing was asked.
+    case needsFullAccount(AccountAction)
 }
 
 /// What the sessions pane shows.
@@ -150,10 +153,17 @@ package final class SessionsModel: StateModel<SessionsState> {
     private let actions: AttemptRunner<DeviceManagementOutcome>
     /// Whether this pane answered the old-sessions offer.
     private var offer = OldSessionsOfferStanding.open
+    /// What the account may do: a guest renames this Mac but signs out no other session (ES 1.4.7).
+    private let capabilities: LiveCapabilities
 
-    /// A pane over `manager`, with `stages` for authentication prompts.
-    package init(manager: any DeviceManaging, stages: UIAStageModel, clock: any Clock<Duration> = ContinuousClock()) {
+    /// A pane over `manager`, with `stages` for authentication prompts, for an account of `capabilities` (a full
+    /// account's unless said otherwise).
+    package init(
+        manager: any DeviceManaging, stages: UIAStageModel, capabilities: LiveCapabilities = LiveCapabilities(.member),
+        clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.manager = manager
+        self.capabilities = capabilities
         self.stages = stages
         loads = AttemptRunner(clock: clock)
         actions = AttemptRunner(clock: clock)
@@ -183,9 +193,18 @@ package final class SessionsModel: StateModel<SessionsState> {
         }
     }
 
+    /// Whether the account is offered `action` (signing out other sessions, renaming this Mac).
+    package func availability(of action: AccountAction) -> ActionAvailability {
+        capabilities.availability(of: action)
+    }
+
     /// Saves a new name for `device`.
     package func rename(_ device: DeviceId, to name: String) {
         guard case .idle = state.activity else {
+            return
+        }
+        guard case .offered = availability(of: .renameDevice) else {
+            move(to: SessionsState(listing: state.listing, activity: .idle, notice: .needsFullAccount(.renameDevice)))
             return
         }
         move(to: SessionsState(listing: state.listing, activity: .renaming(device), notice: nil))
@@ -202,6 +221,10 @@ package final class SessionsModel: StateModel<SessionsState> {
         }
         let others = devices.filter { id in sessions.contains { $0.id == id && !$0.isCurrent } }
         guard !others.isEmpty else {
+            return
+        }
+        guard case .offered = availability(of: .removeOtherDevices) else {
+            move(to: SessionsState(listing: state.listing, activity: .idle, notice: .needsFullAccount(.removeOtherDevices)))
             return
         }
         move(to: SessionsState(listing: state.listing, activity: .confirmingSignOut(others), notice: nil))

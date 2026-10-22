@@ -426,7 +426,10 @@ package final class AppComposition {
                     switch signal {
                     case .activationRequested:
                         await queue.checkRequests()
-                    case .accountsChanged, .agentStatusChanged:
+                    case .accountsChanged:
+                        await registrar?.reconcileLogging()
+                        await self.accountsChanged(process)
+                    case .agentStatusChanged:
                         await registrar?.reconcileLogging()
                     case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested:
                         break
@@ -454,6 +457,14 @@ package final class AppComposition {
             }
             helperStarts.finish()
             group.cancelAll()
+        }
+    }
+
+    /// The registry changed: every open session takes its row again, so a guest's upgrade (its access becoming
+    /// `member`) changes what the window offers at once (ES 1.4.7, ES 1.8.11's "Capabilities" row).
+    private func accountsChanged(_ process: AppProcess) async {
+        for row in await process.ownableAccounts() {
+            sessions[row.key]?.accountChanged(row)
         }
     }
 

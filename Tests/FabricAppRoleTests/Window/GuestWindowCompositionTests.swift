@@ -1,0 +1,383 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricNet
+import FabricPresentation
+import FabricRuntime
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// A guest account in the production window (ES 1.4.7, owner decision 13): every model that offers an action reads the
+/// account's capabilities, so the window leaves out or explains what a guest is not offered, words the reasons a guest
+/// meets (a refused Accept, a room that stopped allowing guests), and follows the registry when the guest upgrades.
+/// Each test composes the app from its production composition root over a scratch store (`AppScene`); the account is
+/// a guest exactly as `AccountCreation` stores one (a registry row and credentials of access `guest`), and a member
+/// account through the same steps is the control.
+@MainActor
+@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(3)))
+struct GuestWindowCompositionTests {
+    /// A guest's message menu has no Delete on a server whose versions are not known to reach v1.18; File › New Message
+    /// and New Room explain that they need a full account instead of asking for a person or opening the form; Room Info
+    /// has no Report Room and a profile neither Send Message nor Report User. A member gets all of them.
+    @Test(arguments: [WindowAccess.member, .guest])
+    func theWindowOffersAnAccountOnlyWhatItsAccessAllows(_ access: WindowAccess) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "mine")], access: access.token)
+        try await open.showRoomWithRows(open.rooms[0])
+
+        // Act
+        let ownActions = open.rowActions { Self.isOwnMessage($0) }
+        open.window.perform(.newMessage)
+        open.window.perform(.newRoom)
+        let forms = open.window.statistics.formsPresented
+        open.window.perform(.roomInfo)
+        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        let roomInfo = (open.window.inspector.shown as? RoomInfoController)?.buttons
+        open.window.navigate(to: .user(open.account.key, AppScene.alice))
+        await open.scene.settle { open.window.inspector.shown is UserProfileController }
+        let profile = (open.window.inspector.shown as? UserProfileController)?.buttons
+        let personPrompts = open.scene.prompts.personPrompts
+        let told = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
+        #expect(ownActions.contains(TimelineRowAction.delete.title) == access.expectations.deletes)
+        #expect(ownActions.contains(TimelineRowAction.edit.title))
+        #expect(personPrompts == access.expectations.personPrompts)
+        #expect(forms == access.expectations.forms)
+        #expect(told == access.expectations.told)
+        #expect(roomInfo == access.expectations.roomInfo)
+        #expect(profile == access.expectations.profile)
+    }
+
+    /// The versions the store's server facts advertise decide a guest's Delete (redaction through `PUT /send` from
+    /// v1.18, EI S13): an own message offers it on v1.18 and leaves it out on v1.17, while Reply, React and Edit stay.
+    @Test(arguments: [(["v1.17"], false), (["v1.18"], true)])
+    func aGuestsOwnMessageOffersDeleteFromVersionOnePointEighteen(_ versions: [String], deletes: Bool) async throws {
+        // Arrange
+        let facts = try MediaEndpointCompositionTests.facts(versions: versions)
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "mine")], access: .guest) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
+        try await open.showRoomWithRows(open.rooms[0])
+
+        // Act
+        let actions = open.rowActions { Self.isOwnMessage($0) }
+        await open.close()
+
+        // Assert
+        #expect(actions.contains(TimelineRowAction.delete.title) == deletes)
+        #expect(actions.contains(TimelineRowAction.reply.title))
+        #expect(actions.contains(TimelineRowAction.edit.title))
+    }
+
+    /// A file pasted or dropped into a guest's composer becomes no attachment: the window explains that guest accounts
+    /// can't send photos or files. A member's composer takes it as an attachment chip.
+    @Test(arguments: [WindowAccess.member, .guest])
+    func aPastedFileIsAttachedOnlyForAnAccountThatMayUpload(_ access: WindowAccess) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: access.token)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        let composer = try #require(open.window.pane.composer)
+
+        // Act
+        composer.composer(composer.textView, didPasteAttachments: [.image(Data([1, 2, 3]), typeIdentifier: "public.png")], changeCount: 41)
+        let attachments = composer.attachments.count
+        let told = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
+        #expect(attachments == access.expectations.attachments)
+        #expect(told == access.expectations.toldForPaste)
+    }
+
+    /// In a room whose guest access is no longer `can_join`, a leave in the guest's own name that this device did not
+    /// request shows "This room no longer allows guests." in the composer's place; a leave another user sent there is a
+    /// removal with its reason, even for a guest. A member's own leave in the same room is the member's line.
+    @Test(arguments: [WindowAccess.member, .guest])
+    func aLeftRoomShowsWhyTheAccountLeftInPlaceOfTheComposer(_ access: WindowAccess) async throws {
+        // Arrange
+        let forbidden = SceneState(type: "m.room.guest_access", content: #"{"guest_access":"forbidden"}"#)
+        let open = try await OpenWindow.launch(rooms: 2, access: access.token) { scene, account in
+            try await scene.leave(try RoomId("!room0:fabric.test"), sender: AppScene.me, reason: nil, state: [forbidden], in: account.key)
+            try await scene.leave(try RoomId("!room1:fabric.test"), sender: AppScene.alice, reason: "spam", state: [forbidden], in: account.key)
+        }
+
+        // Act
+        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.scene.settle { open.window.pane.standingBar?.shown.line.isEmpty == false }
+        let ownLeave = open.window.pane.standingBar?.shown
+        let ownComposerHidden = open.window.pane.standing != .composer
+        open.session.open(open.rooms[1], origin: .keyboard)
+        await open.scene.settle { open.window.pane.standingBar?.shown.line.isEmpty == false }
+        let removal = open.window.pane.standingBar?.shown.line
+        await open.close()
+
+        // Assert
+        #expect(ownLeave == StandingBarContent(line: access.expectations.ownLeaveLine, buttons: []))
+        #expect(ownComposerHidden)
+        #expect(removal == "@alice:fabric.test removed you: spam")
+    }
+
+    /// A guest accepts an invite to a room whose stripped state says nothing of guests; the server refuses the join with
+    /// 403 `M_FORBIDDEN` (the member event read back is absent), and the bar shows "This room doesn't allow guests." with
+    /// the invite still there and Decline only. Decline then leaves: its request reaches the server although the refused
+    /// join stood first in the room's lane, and the refused join is gone from the store.
+    @Test func aGuestsRefusedAcceptIsWordedAndDeclineStillWorks() async throws {
+        // Arrange
+        let invited = try RoomId("!inv:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest) { scene, account in
+            try await scene.invite(to: invited, name: "Members only", in: account.key)
+        }
+        let transport = open.scene.transport
+        transport.answer(.post, "/_matrix/client/v3/rooms/!inv:fabric.test/join", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"Guests are not allowed"}"#)
+        transport.answer(.get, "/_matrix/client/v3/rooms/!inv:fabric.test/state/m.room.member/@me:fabric.test", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
+        transport.answer(.post, "/_matrix/client/v3/rooms/!inv:fabric.test/leave", status: 200, body: "{}")
+        await open.waitUntilOwned()
+        open.session.show(invited, anchor: .liveEnd, thread: .main)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.accept, .decline] }
+        let offered = open.window.pane.standingBar?.shown
+
+        // Act
+        open.window.pane.standingBar?.accept(nil)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.decline] }
+        let refused = open.window.pane.standingBar?.shown
+        open.window.pane.standingBar?.decline(nil)
+        await open.scene.settle { transport.count(.post, "/_matrix/client/v3/rooms/!inv:fabric.test/leave") > 0 }
+        let failedJoin = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in try FailedJoins.newest(in: invited, in: snapshot) }
+        await open.close()
+
+        // Assert
+        #expect(offered == StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline]))
+        #expect(refused == StandingBarContent(line: "This room doesn't allow guests.", buttons: [.decline]))
+        #expect(transport.count(.post, "/_matrix/client/v3/rooms/!inv:fabric.test/leave") == 1)
+        #expect(failedJoin == .none)
+    }
+
+    /// A guest's directory: search terms ask nothing and say they need a full account; the list itself goes without a
+    /// token, and the server's 401 `M_MISSING_TOKEN` shows "fabric.test doesn't show its room directory to guests." while
+    /// the account stays active. A member's search terms reach the server.
+    @Test func aGuestsDirectoryListsWithoutTermsAndWordsARefusedList() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/publicRooms", status: 401, body: #"{"errcode":"M_MISSING_TOKEN","error":"Missing access token"}"#)
+        await open.waitUntilOwned()
+        open.window.perform(.joinRoom)
+        guard case .directory(let model) = open.window.form?.kind else {
+            Issue.record("the directory is not shown")
+            return
+        }
+
+        // Act
+        model.search(text: "swift", server: nil)
+        let terms = model.state.notice
+        let asked = open.scene.transport.count(.post, "/_matrix/client/v3/publicRooms") + open.scene.transport.count(.get, "/_matrix/client/v3/publicRooms")
+        model.search(text: "", server: nil)
+        await open.scene.settle { model.state.activity == .idle && model.state.notice != nil }
+        let listed = model.state.notice
+        let credentials = open.scene.transport.requests(.get, "/_matrix/client/v3/publicRooms").map(\.authorization)
+        let stage = try await open.composition.process?.registry.account(open.account.key)
+        await open.close()
+
+        // Assert
+        #expect(terms == .needsFullAccount(.searchDirectory))
+        #expect(asked == 0)
+        #expect(listed == .hiddenFromGuests(try ServerName("fabric.test")))
+        #expect(RoomCopy.notice(try #require(listed)) == "fabric.test doesn't show its room directory to guests.")
+        #expect(credentials.allSatisfy { $0 == .none })
+        #expect(credentials.count >= 1)
+        if case .found(let row) = stage {
+            #expect(row.stage == .active)
+        } else {
+            Issue.record("the guest's row is gone")
+        }
+    }
+
+    /// A guest's Settings refuse what needs a full account before anything is asked: a push-rule choice, signing out
+    /// another session and turning key backup on each end with their explanation, and nothing reaches the server or the
+    /// account's inbox; this Mac's own preferences still apply.
+    @Test func aGuestsSettingsRefuseWhatNeedsAFullAccountWithoutAsking() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
+        let settings = open.session.settings
+        settings.startNotifications()
+        await open.scene.settle {
+            if case .ready = settings.notifications { true } else { false }
+        }
+        guard case .ready(let notifications) = settings.notifications else {
+            Issue.record("the notification pane did not load")
+            return
+        }
+        let security = settings.securityActions
+        let requestsBefore = open.scene.transport.count
+
+        // Act
+        notifications.apply(.rule(.directChats(.off)))
+        let rule = notifications.state.notice
+        security.begin(.enableBackup)
+        let backup = security.state
+        let exportAvailability = security.availability(of: .exportKeys(destination: URL(filePath: "/dev/null"), passphrase: Passphrase("p")))
+        let localAvailability = notifications.availability(of: .deviceDelivery(.off))
+        let requestsAfter = open.scene.transport.count
+        await open.close()
+
+        // Assert
+        #expect(rule == .needsFullAccount(.pushRules))
+        #expect(backup == .finished(.enableBackup, .refused(.needsFullAccount(.recoveryAndBackup))))
+        #expect(exportAvailability == .offered)
+        #expect(localAvailability == .offered)
+        #expect(requestsAfter == requestsBefore)
+    }
+
+    /// Room Info's Invite People for a guest hints, under a person of another server, that a guest's invitation may not
+    /// reach them, and nothing under a person of its own server; the guest's people suggestions never ask the server's
+    /// user directory, which a guest may not use.
+    @Test func aGuestsInviteFormHintsAcrossServersAndAsksNoUserDirectory() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        open.window.perform(.roomInfo)
+        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
+        (open.window.inspector.shown as? RoomInfoController)?.invite(nil)
+        guard case .invite(let model) = open.window.form?.kind else {
+            Issue.record("the invite form is not shown")
+            return
+        }
+
+        // Act
+        model.suggestions.search("@someone:remote.test")
+        await open.scene.settle { model.suggestions.state != .searching && model.suggestions.state != .none }
+        let remote = model.hints.hint(for: try UserId("@someone:remote.test"))
+        let local = model.hints.hint(for: try UserId("@neighbour:fabric.test"))
+        let directory = open.scene.transport.count(.post, "/_matrix/client/v3/user_directory/search")
+        await open.close()
+
+        // Assert
+        #expect(remote == .mayNotReach)
+        #expect(local == .none)
+        #expect(directory == 0)
+    }
+
+    /// When the guest's registry row becomes a member's (the upgrade's access transition, EI 1.36 step 5), the open
+    /// window offers a member's actions without being rebuilt: New Message asks for a person instead of explaining.
+    @Test func anUpgradeMakesTheOpenWindowOfferAMembersActions() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
+        let registry = try #require(open.composition.process?.registry)
+        guard case .found(let row) = try await registry.account(open.account.key) else {
+            Issue.record("the guest has no row")
+            return
+        }
+        let before = open.session.capabilities.current.tokenAccess
+
+        // Act
+        _ = try await registry.transitionAccess(open.account.key, from: row.sequence, to: .member)
+        await open.scene.settle { open.session.capabilities.current.tokenAccess == .member }
+        open.window.perform(.newMessage)
+        let personPrompts = open.scene.prompts.personPrompts
+        let told = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
+        #expect(before == .guest)
+        #expect(personPrompts == 1)
+        #expect(told.isEmpty)
+    }
+
+    /// An own text message of the scene's first room.
+    static func own(_ id: String, body: String) -> SceneMessage {
+        SceneMessage.ownText(id, in: try! RoomId("!room0:fabric.test"), body: body, at: 1_700_000_100_000)
+    }
+
+    /// Whether `item` is an own message.
+    static func isOwnMessage(_ item: TimelineItem) -> Bool {
+        guard case .message(let message) = item.content else {
+            return false
+        }
+        return message.header.authorship == .own
+    }
+}
+
+/// The account a window test signs in, with what the window offers it.
+struct WindowAccess: Sendable, CustomTestStringConvertible {
+    /// A full account.
+    static let member = WindowAccess(token: .member)
+    /// A guest.
+    static let guest = WindowAccess(token: .guest)
+
+    /// The token's access.
+    let token: TokenAccess
+
+    /// The access, for the test's name.
+    var testDescription: String {
+        switch token {
+        case .member: "member"
+        case .guest: "guest"
+        }
+    }
+
+    /// What the window offers the account (ES 1.4.7's table, copied here as the oracle).
+    @MainActor
+    var expectations: WindowExpectations {
+        switch token {
+        case .member:
+            WindowExpectations(
+                deletes: true, personPrompts: 1, forms: 1, told: [], roomInfo: [.invite, .gallery, .report], profile: [.message, .verify, .report],
+                attachments: 1, toldForPaste: [], ownLeaveLine: "You left this conversation.")
+        case .guest:
+            WindowExpectations(
+                deletes: false, personPrompts: 0, forms: 0,
+                told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [.invite, .gallery],
+                profile: [.verify], attachments: 0, toldForPaste: ["Guest accounts can't send photos or files."],
+                ownLeaveLine: "This room no longer allows guests.")
+        }
+    }
+}
+
+/// What a window test expects of one access.
+struct WindowExpectations {
+    /// Whether an own message offers Delete.
+    let deletes: Bool
+    /// How often New Message asks for a person.
+    let personPrompts: Int
+    /// How many forms New Room presents.
+    let forms: Int
+    /// What the window told the user, in order.
+    let told: [String]
+    /// Room Info's buttons.
+    let roomInfo: Set<RoomInfoButton>
+    /// A profile's buttons.
+    let profile: Set<UserProfileButton>
+    /// The attachment chips a pasted file makes.
+    let attachments: Int
+    /// What the window told the user about the pasted file.
+    let toldForPaste: [String]
+    /// The line of the account's own leave in a room that stopped allowing guests.
+    let ownLeaveLine: String
+}
+
+extension OpenWindow {
+    /// The accessibility actions of the first loaded timeline row whose item `matches`, as VoiceOver and the context
+    /// menu offer them.
+    func rowActions(where matches: (TimelineItem) -> Bool) -> [String] {
+        window.timeline.view.layoutSubtreeIfNeeded()
+        var actions: [String] = []
+        window.timeline.table.enumerateAvailableRowViews { view, _ in
+            guard actions.isEmpty, let row = view as? TimelineRowView, let item = row.item, matches(item) else {
+                return
+            }
+            actions = row.accessibilityCustomActions()?.map(\.name) ?? []
+        }
+        return actions
+    }
+}

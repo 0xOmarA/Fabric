@@ -100,11 +100,13 @@ package struct LedgerConfiguration: Sendable {
     package let vocabulary: ProjectionVocabulary
     /// The catch-up limits.
     package let policy: CatchUpPolicy
+    /// The account's variant of DC's work, which words a guest's refused Accept (PN 1.3.7).
+    package let profile: DataCoreProfile
 
-    /// A configuration from its parts.
+    /// A configuration from its parts; a full account's unless `profile` says otherwise.
     package init(
         account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, homeserverClock: any HomeserverClock,
-        vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard
+        vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: DataCoreProfile = .member
     ) {
         self.account = account
         self.accountKey = accountKey
@@ -112,6 +114,7 @@ package struct LedgerConfiguration: Sendable {
         self.homeserverClock = homeserverClock
         self.vocabulary = vocabulary
         self.policy = policy
+        self.profile = profile
     }
 }
 

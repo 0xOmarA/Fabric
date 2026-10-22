@@ -1,3 +1,4 @@
+internal import FabricPresentation
 internal import FabricCore
 package import FabricSearch
 internal import Foundation
@@ -216,6 +217,9 @@ nonisolated package enum RoomCopy {
         switch notice {
         case .failed(let failure): RoomAdminCopy.failure(failure)
         case .timedOut: timedOut
+        case .hiddenFromGuests(let server): GuestCopy.directoryHidden(server)
+        case .joinRefused(let refusal): GuestCopy.joinRefusal(refusal)
+        case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         }
     }
 

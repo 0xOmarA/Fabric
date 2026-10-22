@@ -1,3 +1,4 @@
+internal import FabricPresentation
 internal import FabricAPI
 internal import FabricCore
 internal import Foundation
@@ -52,6 +53,7 @@ nonisolated package enum SessionsCopy {
         case .failed(let failure): AuthCopy.connection(failure)
         case .cancelled: "Cancelled. Nothing was changed."
         case .timedOut: "That is taking longer than expected. It may still go through; look again in a moment."
+        case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         }
     }
 }
@@ -152,6 +154,7 @@ struct SessionsView: View {
                 }
                 if !session.isCurrent {
                     TextButton(title: SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }
+                        .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
                 }
                 if case .oldSessionOfThisMac = session.origin {
                     TextButton(title: SessionsCopy.notNow) { model.declineOldSessions() }

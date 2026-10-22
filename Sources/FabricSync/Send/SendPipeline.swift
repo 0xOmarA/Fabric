@@ -57,7 +57,7 @@ package struct SendPipeline: Sendable {
         try handlers.register(RetryOutgoingHandler(queue: queue))
         try handlers.register(RedactHandler(queue: queue))
         try handlers.register(SetStateHandler(creator: creator))
-        try handlers.register(MembershipHandler(creator: creator))
+        try handlers.register(MembershipHandler(creator: creator, control: IntentControl(kinds: kinds)))
         try handlers.register(CreateRoomHandler(creator: creator))
         try handlers.register(OpenDMHandler(creator: creator))
     }

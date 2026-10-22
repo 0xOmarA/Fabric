@@ -1,6 +1,8 @@
 package import FabricAPI
 package import FabricCore
 internal import FabricE2EE
+internal import FabricJSON
+internal import FabricProtocol
 
 /// Peeking into a world-readable room without joining it (`peeking_events.yaml`, `room_initial_sync.yaml`,
 /// `room_previews.md`, DC 9.9).
@@ -43,5 +45,70 @@ extension DirectoryReader {
         let history = try await sender.read(GetRoomEvents(roomId: room, dir: .b, limit: limit), scope: device.scope, options: options).value
         let state = try await sender.read(GetRoomState(roomId: room), scope: device.scope, options: options).value
         return RoomPeek(events: history.chunk.reversed(), state: state, end: nil)
+    }
+}
+
+/// A summary a guest's server refused to read without a token (DC 9.10, ES 1.4.7): `room_summary` goes without a token
+/// for a guest, and a server may refuse it (`M_MISSING_TOKEN`, 401); the preview then builds the summary from the
+/// room's state, which `guest_access.md` lists and a world-readable room answers.
+extension DirectoryReader {
+    /// What `target` looks like to someone who has not joined it: the server's summary, or, when the server refused to
+    /// read it without a token, the summary the room's state gives (a room ID only; an alias has no state to read).
+    package func previewSummary(of target: RoomOrAlias, via: [ServerName], trace: TraceID = .random()) async throws(NetworkFailure)
+        -> RoomPreviewSummary
+    {
+        do {
+            return try await summary(of: target, via: via, trace: trace)
+        } catch {
+            guard case .room(let room) = target, Self.refusesTokenlessRead(error) else {
+                throw error
+            }
+            let options = Self.options(trace: trace, remote: nil, caching: .off)
+            let state = try await sender.read(GetRoomState(roomId: room), scope: device.scope, options: options).value
+            return RoomPreviewSummary(room: room, state: state)
+        }
+    }
+
+    /// Whether a server refused a read because it went without a token: `M_MISSING_TOKEN`, or a 401 that names no
+    /// rejected token (a token the server rejects is an authentication failure, never this).
+    static func refusesTokenlessRead(_ failure: NetworkFailure) -> Bool {
+        switch failure {
+        case .rejected(.missingToken, _), .rejected(_, status: 401): true
+        case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired, .rejected,
+            .protocolViolation, .cancelled, .localFault:
+            false
+        }
+    }
+}
+
+extension RoomPreviewSummary {
+    /// The summary the state events `state` of `room` give: its name, topic, canonical alias, join rule, guest access,
+    /// whether its history is world-readable, its joined members, avatar, type and version. The own membership is not
+    /// told (the state read is not about the reader).
+    init(room: RoomId, state: [ReceivedEvent]) {
+        var contents: [String: JSONView] = [:]
+        var joined: Int64 = 0
+        for received in state {
+            guard let document = try? JSONDocument.parse(received.event.raw.bytes), let type = try? document.root.decode(String.self, at: "type"),
+                let key = try? document.root.decode(String.self, at: "state_key"), let content = try? document.root.member("content")
+            else {
+                continue
+            }
+            if type == "m.room.member" {
+                if (try? content.decode(String.self, at: "membership")) == "join" {
+                    joined += 1
+                }
+            } else if key.isEmpty {
+                contents[type] = content
+            }
+        }
+        let text = { (type: String, member: String) in try? contents[type]?.decode(String.self, at: JSONKey(member)) }
+        self.init(
+            id: room, name: text("m.room.name", "name").map(UserText.init), topic: text("m.room.topic", "topic").map(UserText.init),
+            alias: text("m.room.canonical_alias", "alias").flatMap { try? RoomAlias($0) }, joinedMembers: joined,
+            worldReadable: text("m.room.history_visibility", "history_visibility") == "world_readable",
+            guestsCanJoin: text("m.room.guest_access", "guest_access") == "can_join", avatar: text("m.room.avatar", "url").flatMap { try? MxcUri($0) },
+            joinRule: text("m.room.join_rules", "join_rule").map { JoinRule(wireValue: $0) }, allowedRooms: [],
+            roomType: text("m.room.create", "type"), roomVersion: text("m.room.create", "room_version"), membership: nil)
     }
 }

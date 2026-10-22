@@ -1,3 +1,4 @@
+internal import FabricPresentation
 internal import FabricSearch
 internal import SwiftUI
 
@@ -65,6 +66,11 @@ struct InviteView: View {
                 ForEach(found, id: \.user) { person in
                     TextButton(title: RoomCopy.suggestion(person)) {
                         people = InviteModel.completing(people, with: person.user)
+                    }
+                    if case .mayNotReach = model.hints.hint(for: person.user) {
+                        Text(GuestCopy.inviteAcrossServersHint)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 if let notice = RoomCopy.peopleServerFailure(serverFailure) {

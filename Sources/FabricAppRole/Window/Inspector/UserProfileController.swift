@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+package import FabricPresentation
 package import FabricSearch
 internal import FabricUI
 
@@ -12,13 +13,15 @@ internal import FabricUI
 /// leaves the ID alone.
 ///
 /// ```swift
-/// let profile = UserProfileController(user: bob, actions: UserProfileActions(message: { ... }, verify: { ... }))
+/// let profile = UserProfileController(user: bob, buttons: [.message, .verify, .report], actions: UserProfileActions(message: { ... }, verify: { ... }))
 /// inspector.show(.profile(bob), controller: profile)
 /// profile.show(await profiles.profile(of: bob))
 /// ```
 package final class UserProfileController: NSViewController {
     /// The user shown.
     package let user: UserId
+    /// The buttons offered (ES 1.4.7: a guest has no Send Message and no Report User).
+    package let buttons: Set<UserProfileButton>
     /// What the buttons do.
     private let actions: UserProfileActions
     /// Send Message.
@@ -34,9 +37,10 @@ package final class UserProfileController: NSViewController {
     /// What the profile lookup found, once it ended.
     private var lookup: ProfileLookup?
 
-    /// The profile of `user`, whose buttons do `actions`.
-    package init(user: UserId, actions: UserProfileActions) {
+    /// The profile of `user` with the offered `buttons`, which do `actions`.
+    package init(user: UserId, buttons: Set<UserProfileButton>, actions: UserProfileActions) {
         self.user = user
+        self.buttons = buttons
         self.actions = actions
         super.init(nibName: nil, bundle: nil)
     }
@@ -78,9 +82,12 @@ package final class UserProfileController: NSViewController {
         reportButton.autoresizingMask = [.width, .minYMargin]
         container.addSubview(name)
         container.addSubview(idField)
-        container.addSubview(messageButton)
-        container.addSubview(verifyButton)
-        container.addSubview(reportButton)
+        var top: CGFloat = 500
+        for (kind, button) in [(UserProfileButton.message, messageButton), (.verify, verifyButton), (.report, reportButton)] where buttons.contains(kind) {
+            button.frame = NSRect(x: 16, y: top, width: 248, height: 28)
+            container.addSubview(button)
+            top -= 36
+        }
         view = container
         applyLookup()
     }
@@ -134,5 +141,27 @@ package struct UserProfileActions {
         self.message = message
         self.verify = verify
         self.report = report
+    }
+}
+
+/// A button of a user's profile.
+package enum UserProfileButton: Hashable, CaseIterable {
+    /// Send Message.
+    case message
+    /// Verify.
+    case verify
+    /// Report User.
+    case report
+
+    /// The buttons a profile offers an account of `capabilities`.
+    package static func offered(by capabilities: AccountCapabilities) -> Set<UserProfileButton> {
+        Set(
+            allCases.filter { button in
+                switch button {
+                case .message: capabilities.availability(of: .startDirectChat) == .offered
+                case .verify: capabilities.availability(of: .verifyOtherDevice) == .offered
+                case .report: capabilities.availability(of: .report) == .offered
+                }
+            })
     }
 }

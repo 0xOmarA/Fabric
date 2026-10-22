@@ -1,0 +1,94 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricPresentation
+import FabricSync
+import Testing
+
+@testable import FabricUI
+
+/// The forms a guest uses read its capabilities (ES 1.4.7): turning a room's guest access off asks a guest first, and
+/// the directory's search terms ask nothing of a guest's server.
+@MainActor
+struct GuestFormTests {
+    /// A room of the scenarios.
+    nonisolated private static let room = try! RoomId("!lobby:example.org")
+    /// Settings of a room that lets guests in.
+    nonisolated private static let open = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .publicRoom, history: .shared, encrypted: false, guests: .allowed)
+    /// The same settings keeping guests out.
+    nonisolated private static let closed = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .publicRoom, history: .shared, encrypted: false, guests: .notAllowed)
+
+    /// A guest's capabilities on a server advertising `versions`.
+    private static func guest(_ versions: [String] = ["v1.19"]) -> LiveCapabilities {
+        LiveCapabilities(AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: versions))))
+    }
+
+    /// A guest keeping guests out is asked first ("Stop Allowing Guests?"): Cancel sends nothing and shows the settings
+    /// again, confirming sends the one guest-access change. A member saves the same change without a question.
+    @Test(.timeLimit(.minutes(1))) func aGuestIsAskedBeforeItStopsAllowingGuests() async {
+        // Arrange
+        let guestGateways = ScriptedRoomGateways()
+        let memberGateways = ScriptedRoomGateways()
+        let guest = RoomSettingsModel(room: Self.room, settings: Self.open, editor: guestGateways, capabilities: Self.guest())
+        let member = RoomSettingsModel(room: Self.room, settings: Self.open, editor: memberGateways)
+
+        // Act
+        guest.save(Self.closed)
+        let asked = guest.state
+        guest.declineGuestsOff()
+        let declined = guest.state
+        let sentAfterDecline = guestGateways.asked.count
+        guest.save(Self.closed)
+        guest.confirmGuestsOff()
+        let saved = await awaitState(of: guest) { if case .saved = $0 { true } else { false } }
+        member.save(Self.closed)
+        let memberSaved = await awaitState(of: member) { if case .saved = $0 { true } else { false } }
+
+        // Assert
+        #expect(asked == .confirmingGuestsOff(Self.closed))
+        #expect(declined == .editing(Self.open))
+        #expect(sentAfterDecline == 0)
+        #expect(saved == .saved([RoomSettingResult(change: .guests(.notAllowed), outcome: .applied)]))
+        #expect(memberSaved == .saved([RoomSettingResult(change: .guests(.notAllowed), outcome: .applied)]))
+    }
+
+    /// A guest's search terms ask the directory nothing and say they need a full account; the list without terms is
+    /// asked for. A member's terms are asked for.
+    @Test(.timeLimit(.minutes(1))) func aGuestsDirectoryTermsAskNothing() async {
+        // Arrange
+        let directory = RecordingDirectory()
+        let guest = DirectoryModel(directory: directory, capabilities: Self.guest())
+        let member = DirectoryModel(directory: directory)
+
+        // Act
+        guest.search(text: "swift", server: nil)
+        let refused = guest.state.notice
+        let askedForTerms = directory.queries
+        guest.search(text: "  ", server: nil)
+        _ = await awaitState(of: guest) { $0.activity == .idle && $0.notice == nil }
+        member.search(text: "swift", server: nil)
+        _ = await awaitState(of: member) { $0.activity == .idle }
+
+        // Assert
+        #expect(refused == .needsFullAccount(.searchDirectory))
+        #expect(askedForTerms.isEmpty)
+        #expect(directory.queries == [DirectoryQuery(text: "", server: nil), DirectoryQuery(text: "swift", server: nil)])
+    }
+}
+
+/// A directory that records the queries it was asked and answers each with an empty page.
+private final class RecordingDirectory: RoomDirectorySearching, @unchecked Sendable {
+    /// The queries asked, in order (main actor only: the model asks from it).
+    private(set) var queries: [DirectoryQuery] = []
+
+    /// Records the query and answers an empty page.
+    func search(_ query: DirectoryQuery, since: String?) async -> DirectoryAnswer {
+        await MainActor.run { queries.append(query) }
+        return .page(DirectoryPage(rooms: [], nextBatch: nil))
+    }
+
+    /// Never asked here.
+    func join(_ room: PublicRoomSummary, via server: ServerName?) async -> JoinAnswer {
+        .queued
+    }
+}

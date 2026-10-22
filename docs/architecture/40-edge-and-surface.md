@@ -1604,6 +1604,17 @@ uses the listed state reads instead (DC 9.10). A default tuwunel refuses the
 token-less directory (EI T6), so this sentence is what a guest there sees in
 place of the directory list; links, aliases and previews still join.
 
+As built (CR-W12-47). Each account's capabilities are one `LiveCapabilities`
+of its session, replaced at every `serverFacts` mark and `accountsChanged`;
+the models that offer actions read it when they offer or perform one. Until
+W14.11's explanation sheet exists, the window says an action's sentence in its
+informational sheet. The bar that takes the composer's place (DESIGN C14)
+shows an invite's Accept and Decline, a refused Accept's sentence with Decline
+only, and a left room's line; DC 10.5 still leaves left rooms out of the room
+list, so the departure line appears where the room is shown, not as a list
+row. Decline works after a refused Accept because a change of the user's own
+membership dismisses the room's failed membership changes (DC 9.10).
+
 ### 1.5 Media
 
 #### 1.5.1 Flow

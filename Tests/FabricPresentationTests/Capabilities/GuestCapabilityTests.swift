@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricPresentation
+import FabricSync
 import Testing
 
 /// A guest's capabilities and the typed reasons its sentences are chosen from (ES 1.4.7, DC 9.10).
@@ -61,37 +62,6 @@ struct GuestCapabilityTests {
         // Assert
         #expect(removal == entry.removeDisplayName)
         #expect(redaction == entry.redact)
-    }
-
-    /// The join failure table of ES 1.4.7: a 403 in a room whose guest access is not known to be `can_join` is the room
-    /// not allowing guests; a 403 with `can_join` is unreachable when the join rule lets the guest in and the member's
-    /// refusal when it does not; a 404, `M_UNKNOWN` or 502 is unreachable whatever the guest access; anything else keeps
-    /// its own wording.
-    @Test func guestJoinFailuresAreClassifiedByCodeAndKnownGuestAccess() throws {
-        // Arrange
-        let server = try ServerName("guests.example")
-        let forbidden = NetworkFailure.rejected(.forbidden, status: 403)
-        let classify = { (failure: NetworkFailure, access: KnownGuestAccess, rule: KnownJoinRule) in
-            GuestJoinFailure.classify(failure, guestAccess: access, joinRule: rule, server: server)
-        }
-
-        // Act
-        let unknownAccess = classify(forbidden, .otherOrUnknown, .letsTheGuestIn)
-        let canJoinOpen = classify(forbidden, .canJoin, .letsTheGuestIn)
-        let canJoinInviteOnly = classify(forbidden, .canJoin, .refuses(.invitationOnly))
-        let notFound = classify(.rejected(.notFound, status: 404), .otherOrUnknown, .letsTheGuestIn)
-        let unknownCode = classify(.rejected(.unknown, status: 500), .canJoin, .refuses(.banned))
-        let noServer = classify(.serverUnavailable(status: 502), .otherOrUnknown, .letsTheGuestIn)
-        let offline = classify(.cancelled, .otherOrUnknown, .letsTheGuestIn)
-
-        // Assert
-        #expect(unknownAccess == .roomDoesNotAllowGuests)
-        #expect(canJoinOpen == .unreachableFromGuest(server))
-        #expect(canJoinInviteOnly == .memberRefusal(.invitationOnly))
-        #expect(notFound == .unreachableFromGuest(server))
-        #expect(unknownCode == .unreachableFromGuest(server))
-        #expect(noServer == .unreachableFromGuest(server))
-        #expect(offline == .other(.cancelled))
     }
 
     /// A leave the guest itself sent, which this device did not request, in a room no longer `can_join` is the room

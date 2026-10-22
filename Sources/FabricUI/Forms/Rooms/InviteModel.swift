@@ -1,4 +1,6 @@
+internal import FabricAPI
 package import FabricCore
+package import FabricPresentation
 internal import Foundation
 
 /// How inviting one person ended.
@@ -59,6 +61,8 @@ package final class InviteModel: StateModel<InviteState> {
     package let room: RoomId
     /// The people suggested for the entry being typed.
     package let suggestions: PeopleSuggestionsModel
+    /// Which people get the hint that a guest's invitation may not reach them (ES 1.4.7).
+    package let hints: InviteHints
     /// Sends the invitations.
     private let inviter: any RoomInviting
     /// Bounds each invitation.
@@ -68,9 +72,12 @@ package final class InviteModel: StateModel<InviteState> {
     /// The results so far.
     private var results: [InviteResult] = []
 
-    /// A form inviting to `room` through `inviter`, suggesting people found by `people`.
-    package init(room: RoomId, inviter: any RoomInviting, people: any PeopleFinding, clock: any Clock<Duration> = ContinuousClock()) {
+    /// A form inviting to `room` through `inviter`, suggesting people found by `people`, hinting as `hints` say.
+    package init(
+        room: RoomId, inviter: any RoomInviting, people: any PeopleFinding, hints: InviteHints = .none, clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.room = room
+        self.hints = hints
         self.inviter = inviter
         suggestions = PeopleSuggestionsModel(finder: people, clock: clock)
         runner = AttemptRunner(clock: clock)
@@ -169,4 +176,38 @@ package final class InviteModel: StateModel<InviteState> {
 nonisolated package struct InviteFailure: Error, Sendable, Equatable {
     /// The problems, in the order of the entries.
     package let problems: [InviteProblem]
+}
+
+/// Which people the invite sheet hints about (ES 1.4.7): a guest's server may skip the federation invite of its state
+/// write (tuwunel, EI T6), so a guest inviting someone of another server is told that the invitation may not reach
+/// them. It is a hint, not an error: Invite stays enabled and nothing else changes.
+nonisolated package enum InviteHints: Sendable, Equatable {
+    /// No hints: a full account's invitations reach every server.
+    case none
+    /// A guest of this server: people of other servers get the hint.
+    case guestOf(ServerName)
+
+    /// The hints for an account of `capabilities` on `server`.
+    package init(capabilities: AccountCapabilities, server: ServerName) {
+        switch capabilities.tokenAccess {
+        case .member: self = .none
+        case .guest: self = .guestOf(server)
+        }
+    }
+
+    /// The hint under `user`.
+    package func hint(for user: UserId) -> InviteHint {
+        switch self {
+        case .guestOf(let server) where user.server != server: .mayNotReach
+        case .none, .guestOf: .none
+        }
+    }
+}
+
+/// The hint under one person of the invite sheet.
+nonisolated package enum InviteHint: Sendable, Equatable {
+    /// Nothing.
+    case none
+    /// "Invitations from a guest account may not reach people on other servers. A full account can invite them reliably."
+    case mayNotReach
 }

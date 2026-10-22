@@ -4,8 +4,11 @@ package import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
 internal import FabricSync
-internal import FabricAccount
+package import FabricSearch
+package import FabricAccount
 internal import FabricE2EE
+internal import FabricNet
+internal import FabricAPI
 package import FabricUI
 internal import os
 
@@ -25,6 +28,11 @@ internal import os
 package final class AccountSession {
     /// The account's surface.
     package let surface: AccountSurface
+    /// What the account may do (ES 1.4.7), from its registry row's access and its stored server facts: every model
+    /// the session builds that offers an action reads it.
+    package let capabilities: LiveCapabilities
+    /// The access of the account's registry row, which the window re-reads at every `accountsChanged`.
+    private var access: AccountAccess
     /// The window's shared parts.
     private let services: SessionServices
     /// The room list.
@@ -67,6 +75,8 @@ package final class AccountSession {
     package let migrationBanner = MigrationBannerView()
     /// The room shown.
     package private(set) var shown = ShownRoom.none
+    /// Where the account stands in the shown room, which decides the composer's place (an invite, a left room).
+    package private(set) var standing: RoomStandingModel?
     /// Watches the timeline for an event a navigation asked for.
     private var eventWatch: EventShownWatch?
     /// Draft restores and selection writes.
@@ -80,6 +90,8 @@ package final class AccountSession {
         self.surface = surface
         self.services = services
         self.calls = calls
+        access = surface.account.access
+        capabilities = LiveCapabilities(AccountCapabilities(access: surface.account.access, versions: surface.serverFacts.values.versions))
         listModel = RoomListModel(
             account: surface.key, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
@@ -100,12 +112,12 @@ package final class AccountSession {
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
         mediaOpener = MediaOpener(files: surface.media.repository)
         viewing = MediaViewing(opener: mediaOpener)
-        composing = ComposingCommands(commands: surface.commands)
+        composing = ComposingCommands(commands: surface.commands, capabilities: capabilities)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
             feed: surface.feed, commands: surface.commands)
         let flows = verifications
-        let settings = AccountSettings(surface: surface, context: context.settings) { target in await flows.request(target) }
+        let settings = AccountSettings(surface: surface, context: context.settings, capabilities: capabilities) { target in await flows.request(target) }
         self.settings = settings
         health = AccountHealthBanner(account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions)
         opener = { [weak self] room, origin in
@@ -114,6 +126,68 @@ package final class AccountSession {
         list.show(listModel)
         migration = MigrationProgressModel(readers: surface.readers, feed: surface.feed) { [weak self] progress in
             self?.migrationChanged(progress)
+        }
+        followServerFacts()
+    }
+
+    /// The registry row of the account changed (`accountsChanged`): a guest's upgrade makes its row a member's, and the
+    /// models offer a member's actions from now on (ES 1.4.7).
+    package func accountChanged(_ row: RegisteredAccount) {
+        guard row.key == surface.key else {
+            return
+        }
+        access = row.access
+        let versions = capabilities.current.versions
+        capabilities.update(AccountCapabilities(access: row.access, versions: versions))
+    }
+
+    /// The profile a profile view shows: the server's lookup, and for a guest whose lookup did not name the user (a
+    /// server may refuse its token-less profile read) the name the stored member events give, without the error
+    /// (ES 1.4.7).
+    package func profileLookup(of user: UserId) async -> ProfileLookup {
+        let lookup = await surface.admin.profiles.profile(of: user)
+        guard case .guest = capabilities.current.tokenAccess else {
+            return lookup
+        }
+        switch lookup {
+        case .found(.some), .cancelled:
+            return lookup
+        case .found(.none), .notFound, .failed:
+            do {
+                let stored = try await surface.readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+                switch stored {
+                case .named(let name): return .found(name)
+                case .unnamed: return lookup
+                }
+            } catch {
+                Log.ui.error("a member's stored name could not be read: \(String(describing: error), privacy: .public)")
+                return lookup
+            }
+        }
+    }
+
+    /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
+    /// the display name from v1.16, redaction from v1.18). It subscribes before its first read, so a change recorded
+    /// between the surface's read and this one is never missed.
+    private func followServerFacts() {
+        let subscription = surface.feed.subscribe([.serverFacts])
+        let readers = surface.readers
+        tasks.spawn { [weak self] in
+            await self?.readServerFacts(readers)
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await self?.readServerFacts(readers)
+            }
+        }
+    }
+
+    /// Reads the stored server facts once and takes their versions; a failed read keeps the current ones.
+    private func readServerFacts(_ readers: ReaderPool) async {
+        do {
+            let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
+            capabilities.update(AccountCapabilities(access: access, versions: stored.values.versions))
+        } catch {
+            Log.ui.error("stored server facts unreadable for capabilities: \(String(describing: error), privacy: .public)")
         }
     }
 
@@ -206,11 +280,11 @@ package final class AccountSession {
 
     /// Shows `room` at `anchor` in the timeline with its composer, selects its row and keeps it as the selection.
     package func show(_ room: RoomId, anchor: TimelineAnchor, thread: ThreadSelection) {
-        let model = TimelineModel(context: services.context(for: surface), room: room, thread: thread, anchor: anchor)
+        let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor)
         let composer = ComposerController(
             configuration: ComposerConfiguration(
-                model: ComposerModel(room: room, sender: surface.sends), draftKey: DraftKey(account: surface.key, room: room, thread: thread),
-                drafts: services.drafts, suggestions: SlashCommandSuggestions()))
+                model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities),
+                draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts, suggestions: SlashCommandSuggestions()))
         composer.signalSink = composing
         if case .room(let previous, _, _) = shown {
             services.focus.unregister(.mainComposer(previous))
@@ -218,7 +292,8 @@ package final class AccountSession {
         }
         shown = .room(room, model, composer)
         services.timeline.show(model, history: surface.pagination)
-        services.pane.showRoom(composer: composer)
+        services.pane.showRoom(composer: composer, bar: standingBar(for: room))
+        watchStanding(of: room)
         if let window = services.pane.hostWindow {
             services.focus.register(composer.textView, as: .mainComposer(room), in: window)
             services.focus.register(services.timeline.table, as: .timeline(room), in: window)
@@ -239,6 +314,64 @@ package final class AccountSession {
         }
     }
 
+    /// The standing bar of `room`: Accept and Decline through the account's commands.
+    private func standingBar(for room: RoomId) -> RoomStandingBar {
+        let actions = actions
+        let tasks = tasks
+        return RoomStandingBar(
+            actions: RoomStandingActions(
+                accept: {
+                    tasks.spawn {
+                        do {
+                            try await actions.accept(room)
+                        } catch {
+                            Log.ui.error("an invite's acceptance could not be recorded: \(String(describing: error), privacy: .public)")
+                        }
+                    }
+                },
+                decline: {
+                    tasks.spawn {
+                        do {
+                            try await actions.leave(room)
+                        } catch {
+                            Log.ui.error("an invite's decline could not be recorded: \(String(describing: error), privacy: .public)")
+                        }
+                    }
+                }))
+    }
+
+    /// Follows where the account stands in `room` while it is shown, and gives the pane the composer or the bar.
+    private func watchStanding(of room: RoomId) {
+        let model = RoomStandingModel(
+            room: room, own: surface.account.userId, capabilities: capabilities, reader: surface.readers, feed: surface.feed,
+            scheduler: services.scheduler)
+        standing = model
+        applyStanding(of: model)
+    }
+
+    /// Gives the pane what `model` says now, and again at its next change while it is the shown room's; the pane is the
+    /// window's, so a session whose room the pane no longer shows (another room, another account) leaves it alone.
+    private func applyStanding(of model: RoomStandingModel) {
+        let standing = withObservationTracking {
+            model.standing
+        } onChange: { [weak self, weak model] in
+            MainActor.assumeIsolated {
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self, let model, self.standing === model else {
+                            return
+                        }
+                        self.applyStanding(of: model)
+                    }
+                }
+            }
+        }
+        guard case .room(let room, _, let composer) = shown, room == model.room, services.pane.composer === composer else {
+            return
+        }
+        services.pane.showStanding(RoomStandingBar.content(of: standing))
+    }
+
     /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown.
     private func readCallPeer(of room: RoomId) {
         callPeer = .unknown
@@ -255,6 +388,7 @@ package final class AccountSession {
     /// Shows the status line instead of a room.
     package func showNoRoom() {
         shown = .none
+        standing = nil
         callPeer = .unknown
         services.pane.showStatus(AppCopy.noRoomSelected)
     }
@@ -375,12 +509,12 @@ package struct SessionServices {
         self.visited = visited
     }
 
-    /// The timeline context of `surface`'s account.
-    func context(for surface: AccountSurface) -> TimelineContext {
+    /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow.
+    func context(for surface: AccountSurface, capabilities: LiveCapabilities) -> TimelineContext {
         TimelineContext(
             account: surface.key, ownUser: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
             pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
-            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale))
+            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities)
     }
 }
 

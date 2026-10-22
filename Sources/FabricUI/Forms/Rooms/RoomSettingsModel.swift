@@ -1,3 +1,5 @@
+internal import FabricAPI
+package import FabricPresentation
 package import FabricCore
 internal import Foundation
 
@@ -102,6 +104,9 @@ nonisolated package enum RoomSettingsState: Sendable, Equatable {
     case editing(RoomSettings)
     /// Switching encryption on is irreversible, so the form asks first; the whole draft waits.
     case confirmingEncryption(RoomSettings)
+    /// A guest turning the room's guest access off asks first: the server then removes every guest, the guest itself
+    /// included (ES 1.4.7, "Stop Allowing Guests?"); the whole draft waits.
+    case confirmingGuestsOff(RoomSettings)
     /// The changes are being made one after another.
     case saving(done: [RoomSettingResult], remaining: Int)
     /// Every change has a result.
@@ -122,6 +127,8 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     package let room: RoomId
     /// Makes the changes.
     private let editor: any RoomSettingsEditing
+    /// What the account may do: a guest is asked before it keeps guests out (ES 1.4.7).
+    private let capabilities: LiveCapabilities
     /// Bounds each change.
     private let runner: AttemptRunner<RoomSettingOutcome>
     /// The settings as last read.
@@ -131,10 +138,14 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// The results so far.
     private var results: [RoomSettingResult] = []
 
-    /// A form for `room` showing `settings`.
-    package init(room: RoomId, settings: RoomSettings, editor: any RoomSettingsEditing, clock: any Clock<Duration> = ContinuousClock()) {
+    /// A form for `room` showing `settings`, for an account of `capabilities` (a full account's unless said otherwise).
+    package init(
+        room: RoomId, settings: RoomSettings, editor: any RoomSettingsEditing, capabilities: LiveCapabilities = LiveCapabilities(.member),
+        clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.room = room
         self.editor = editor
+        self.capabilities = capabilities
         current = settings
         runner = AttemptRunner(clock: clock)
         super.init(.editing(settings))
@@ -177,11 +188,38 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         }
     }
 
-    /// Saves `draft`: the changes it differs by, after a confirmation when it switches encryption on.
+    /// Saves `draft`: the changes it differs by, after a confirmation when a guest keeps guests out and when it
+    /// switches encryption on.
     package func save(_ draft: RoomSettings) {
         guard case .editing = state else {
             return
         }
+        let changes = Self.changes(from: current, to: draft)
+        if changes.contains(.guests(.notAllowed)), case .guest = capabilities.current.tokenAccess {
+            move(to: .confirmingGuestsOff(draft))
+        } else {
+            confirmEncryptionIfNeeded(draft)
+        }
+    }
+
+    /// The guest confirmed keeping guests out: the encryption question follows when the draft also switches it on.
+    package func confirmGuestsOff() {
+        guard case .confirmingGuestsOff(let draft) = state else {
+            return
+        }
+        confirmEncryptionIfNeeded(draft)
+    }
+
+    /// The guest kept guests allowed: back to the form with the settings as they are.
+    package func declineGuestsOff() {
+        guard case .confirmingGuestsOff = state else {
+            return
+        }
+        move(to: .editing(current))
+    }
+
+    /// Asks about encryption when `draft` switches it on, otherwise starts saving.
+    private func confirmEncryptionIfNeeded(_ draft: RoomSettings) {
         let changes = Self.changes(from: current, to: draft)
         if changes.contains(.enableEncryption) {
             move(to: .confirmingEncryption(draft))

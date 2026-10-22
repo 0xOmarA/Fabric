@@ -60,7 +60,10 @@ package struct NotificationTextRenderer: Sendable {
             return fabricTitled(body: L10n.verificationRequestOwnDevice(resolver: resolver))
         case .verificationRequest(_, .user(let requester)):
             return fabricTitled(body: L10n.verificationRequestUser(requester: requester.userText, resolver: resolver))
-        case .responseNotSent(let room, _):
+        case .responseNotSent(let room, .guestsNotAllowed):
+            return roomTitled(room, body: L10n.responseNotSentGuestsNotAllowed(resolver: resolver))
+        case .responseNotSent(let room, .blockedByPolicy), .responseNotSent(let room, .interactiveAuthRequired), .responseNotSent(let room, .signedOut),
+            .responseNotSent(let room, .failed):
             return roomTitled(room, body: L10n.responseNotSent(resolver: resolver))
         case .quarantinedActivity(let room):
             return roomTitled(room, body: L10n.quarantinedActivity(resolver: resolver))

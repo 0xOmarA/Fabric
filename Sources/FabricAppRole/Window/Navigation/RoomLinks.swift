@@ -1,4 +1,6 @@
+package import FabricAPI
 package import FabricCore
+package import FabricPresentation
 package import FabricStore
 package import FabricSync
 package import FabricWork
@@ -63,27 +65,25 @@ nonisolated package struct RoomLinks: Sendable {
         }
     }
 
-    /// Queues the join of `room` through `via` and returns once the store records it, when the join could not be
-    /// recorded, or when the calling task is cancelled first (the queued join still completes by itself).
-    package func join(_ room: RoomId, via: [ServerName]) async -> LinkJoin {
-        let subscription = feed.subscribeToEveryCommit()
+    /// Queues the join of `room` through `via` for an account whose token is of `access`, and returns once the store
+    /// records it, once the server refused it (worded for the access, ES 1.4.7), when the join could not be recorded,
+    /// or when the calling task is cancelled first (the queued join still completes by itself). `known` is what the
+    /// link's preview said of the room's guest access.
+    package func join(_ room: RoomId, via: [ServerName], access: TokenAccess, known: KnownGuestAccess = .otherOrUnknown) async -> LinkJoin {
+        let receipt: CommandReceipt
         do {
-            _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .join(via: via)), lane: .serial(.room(room))))
+            receipt = try await commands.submit(
+                try RoomCommands.command(MembershipCommand(room: room, action: .join(via: via)), lane: .serial(.room(room))))
         } catch {
             Log.ui.error("a join could not be recorded: \(String(describing: error), privacy: .public)")
             return .notRecorded
         }
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        while !Task.isCancelled {
-            if case .joined = await membership(of: room) {
-                return .joined
-            }
-            guard await wakeups.next() != nil else {
-                break
-            }
-            _ = subscription.drain()
+        let watch = JoinWatch(readers: readers, feed: feed, own: user, access: access)
+        switch await watch.end(of: IntentID(receipt.id), in: room, known: known) {
+        case .joined: return .joined
+        case .refused(let refusal): return .refused(refusal)
+        case .stoppedWaiting: return .stoppedWaiting
         }
-        return .stoppedWaiting
     }
 }
 
@@ -107,6 +107,8 @@ nonisolated package enum LinkMembership: Sendable, Equatable {
 nonisolated package enum LinkJoin: Sendable, Equatable {
     /// The store records the join.
     case joined
+    /// The server refused it.
+    case refused(JoinRefusal)
     /// The join could not be recorded.
     case notRecorded
     /// The join is queued, but nobody waits for it any more.

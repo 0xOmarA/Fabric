@@ -105,6 +105,15 @@ package enum MembershipAction: Sendable, Hashable, JSONCodable {
     /// Forget a room the user left.
     case forget
 
+    /// Whether the action changes the user's own membership (join, leave or reject, knock, forget), not another
+    /// member's.
+    package var changesOwnMembership: Bool {
+        switch self {
+        case .join, .leave, .knock, .forget: true
+        case .invite, .kick, .ban, .unban: false
+        }
+    }
+
     /// Decodes the JSON form.
     package init(json: JSONView) throws(JSONDecodingError) {
         switch try json.decode(String.self, at: "action") {
