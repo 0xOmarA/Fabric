@@ -1265,7 +1265,8 @@ package enum SessionPresentation: Sendable, Equatable {
     /// `soft_logout: true`, or a definitive refresh failure: re-authenticate as the same user and device,
     /// every sign-in method offered, store and keys kept (A5).
     case softLoggedOut
-    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`; work parks, nothing is deleted.
+    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`; only the refused work parks (`accountRestricted`) and resumes when
+    /// the restriction lifts, nothing is deleted.
     case restricted(AccountRestriction)
     /// The server destroyed the device (`soft_logout: false`, `invalid_grant` confirmed by `whoami`, refresh
     /// reuse revocation): EI's `retired(.deviceRevoked)`. The store is kept read-only and byte-identical;
@@ -1394,7 +1395,21 @@ hold; the session and the device ID are unchanged (C58 test).
   check (own `/keys/query` lists this device with identical keys) runs before
   parked work resumes (EI 1.11).
 - `restricted`: a banner names the restriction; `M_USER_LOCKED` cannot be
-  cleared by re-authentication (spec v1.12), so no sign-in is offered.
+  cleared by re-authentication (spec v1.12), so no sign-in is offered. Each
+  refused intent parks on its own (`accountRestricted`, backbone 5.1); the
+  rest of the account's work goes on, and the user may retry a parked item.
+  The account's `AccountRestrictionWatch` (the runtime's
+  `AccountRuntime.restrictions`, fed by every authenticated request of the
+  account through `AccountSender`) publishes `restricted(account, kind)` when
+  the server refuses a request with a restriction and `lifted(account)` when
+  it is proven lifted (CR-W0-17): a lock by the first authenticated request
+  answered after it (the sync engine keeps polling at the maintenance
+  profile), after which the owner's `RestrictionReleaseLoop` reopens every
+  restricted park; a suspension only by the owner's probe, which reopens the
+  oldest restricted park at the owner's start and once per maintenance cap
+  and, when the server no longer refuses it, reopens the rest. A `/sync` that
+  succeeds never clears a suspension, which lets reading go on; the session
+  state reads the watch's signals (W12.1's `RestrictionBoard` repair).
 - UIA in operations (device deletion, password change, deactivation, 3PID
   changes, cross-signing upload): the parked intent's `UIAProgress` drives a
   sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the

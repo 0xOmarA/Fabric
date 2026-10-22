@@ -219,7 +219,8 @@ struct OwnerParts: Sendable {
     }
 
     /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12),
-    /// the server facts refresh (ES 1.2.5) and, in the app, the bootstrap, each returning when stopped or fenced. A
+    /// the server facts refresh (ES 1.2.5), the release of work an account restriction parked (CR-W0-17) and, in the
+    /// app, the bootstrap, each returning when stopped or fenced. A
     /// yielding owner stops them with the reconciler's loop, before the last pass (backbone 3.3, 9.1): a stopped loop
     /// finishes the step or chunk in hand and starts nothing, so the last pass does not share the one reader and the
     /// writer with a backlog the next owner resumes from the store anyway.
@@ -236,6 +237,7 @@ struct OwnerParts: Sendable {
         let drainWakeups = drainWakeups
         let own = context.own
         let facts = factsParts
+        let restrictions = context.restrictions
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
                 IntentLoop { IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, context: contexts) }
@@ -248,6 +250,11 @@ struct OwnerParts: Sendable {
                     writer: writer, readers: readers, feed: feed, own: own, kinds: kinds, context: { Self.plainContext(time) })
             },
             Self.supervised(supervisor) { ServerFactsLoop(parts: facts) },
+            Self.supervised(supervisor) {
+                RestrictionReleaseLoop(
+                    probe: RestrictionProbe(writer: writer, readers: readers, feed: feed, kinds: kinds, context: contexts), watch: restrictions,
+                    time: time)
+            },
         ]
         if case .app = context.role.behaviour {
             let parts: @Sendable (LivenessReporter) -> SyncEngineParts = { liveness in syncParts(liveness) }

@@ -27,8 +27,11 @@ package struct AccountContext: Sendable {
     package let store: StoreLocation
     /// The account's sealing key as the store codec reads it.
     package let sealing: any SealingKeyProvider
-    /// The coordinator, feeding the account's homeserver clocks.
+    /// The coordinator, feeding the account's homeserver clocks and restriction watch.
     package let sender: AccountSender
+    /// Whether the server restricts the account, learned from its requests (CR-W0-17); one per context, so it
+    /// outlives each lease.
+    package let restrictions: AccountRestrictionWatch
     /// Uploads and downloads.
     package let transfers: any TransferSender
     /// The coordinator's received byte counts, for the watchdog and the sync engine.
@@ -63,7 +66,9 @@ package struct AccountContext: Sendable {
         let estimate = ServerClockEstimate(time: environment.time)
         homeserverClock = clock
         self.estimate = estimate
-        sender = AccountSender(base: environment.network.sender, clock: clock, estimate: estimate)
+        let restrictions = AccountRestrictionWatch(account: account.key)
+        self.restrictions = restrictions
+        sender = AccountSender(base: environment.network.sender, clock: clock, estimate: estimate, restrictions: restrictions)
         transfers = environment.network.transfers
         bytes = environment.network.bytes
         vocabulary = environment.vocabulary

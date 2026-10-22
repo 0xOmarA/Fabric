@@ -73,10 +73,23 @@ final class CountingTransport: HTTPTransport {
     private let arrived = WakeSignal()
     /// The scripted answers, by method and path.
     private let answers = Mutex<[String: ScriptedAnswer]>([:])
+    /// The scripted answers by method and path prefix, for paths that end in a value the test does not know (the
+    /// transaction ID a producer generates); an exact answer wins.
+    private let prefixAnswers = Mutex<[String: ScriptedAnswer]>([:])
 
     /// Answers every later `method` request to `path` with `status` and the JSON text `body`.
     func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
         answers.withLock { $0["\(method) \(path)"] = ScriptedAnswer(status: status, body: Array(body.utf8)) }
+    }
+
+    /// Answers every later `method` request whose path starts with `prefix` with `status` and the JSON text `body`.
+    func answer(_ method: HTTPMethod, pathPrefix prefix: String, status: Int, body: String) {
+        prefixAnswers.withLock { $0["\(method) \(prefix)"] = ScriptedAnswer(status: status, body: Array(body.utf8)) }
+    }
+
+    /// The `method` requests whose path starts with `prefix`, by path, in order.
+    func paths(_ method: HTTPMethod, prefix: String) -> [String] {
+        started.withLock { $0.filter { $0.method == method && $0.path.hasPrefix(prefix) }.map(\.path) }
     }
 
     /// A wire that has seen nothing.
@@ -110,7 +123,9 @@ final class CountingTransport: HTTPTransport {
         let seen = SeenRequest(query: query, authorization: request.authorization)
         started.withLock { $0.append(StartedRequest(method: request.method, path: path, seen: seen)) }
         arrived.notify()
-        let answer = answers.withLock { $0["\(request.method) \(path)"] }
+        let answer = answers.withLock { $0["\(request.method) \(path)"] } ?? prefixAnswers.withLock { answers in
+            answers.first { key, _ in "\(request.method) \(path)".hasPrefix(key) }?.value
+        }
         DispatchQueue.global().async {
             guard let answer else {
                 observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
