@@ -18,7 +18,8 @@ import Testing
 struct DesignSceneTests {
     /// Today's main window, signed in to tuwunel and showing the DM with Alice that a nio peer and Fabric's own sends
     /// made, renders as a real picture: dozens of colours (a blank or one-colour render has one or two), less than 95
-    /// percent of it one flat fill, and the conversation's name among the text or accessibility labels drawn.
+    /// percent of it one flat fill, the transcript's own area drawn with its messages, and the conversation's name among
+    /// the text or accessibility labels drawn.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
     func renderOfTodaysWindowIsNotBlank() async throws {
         // Arrange
@@ -38,8 +39,12 @@ struct DesignSceneTests {
 
         // Assert
         let picture = PixelSummary(run.value.pixels)
+        let transcript = try #require(run.value.sidecar.views.first { $0.className == "FabricUI.TimelineTableView" })
+        let messages = PixelSummary(run.value.pixels, in: transcript.frame)
         #expect(picture.distinctColours > 64, "\(picture)")
         #expect(picture.shareOfMostCommonColour < 0.95, "\(picture)")
+        #expect(messages.distinctColours > 16, "\(messages)")
+        #expect(messages.shareOfMostCommonColour < 0.98, "\(messages)")
         let drawn = run.value.sidecar.views.flatMap { view in view.textRuns.map(\.text) + [view.accessibility?.label].compactMap(\.self) }
         #expect(drawn.contains { $0.contains(CorpusPerson.alice.displayName) }, "\(drawn)")
     }
@@ -137,12 +142,18 @@ struct PixelSummary: CustomStringConvertible {
     /// The share of pixels that have the most common colour.
     let shareOfMostCommonColour: Double
 
-    /// The summary of `pixels`, sampled every fourth pixel.
-    init(_ pixels: RenderPixels) {
+    /// The summary of `pixels` inside `region` (the whole render by default), sampled every fourth pixel.
+    init(_ pixels: RenderPixels, in region: DesignRect? = nil) {
         var counts: [Int: Int] = [:]
         var sampled = 0
-        for y in stride(from: 0, to: pixels.height, by: 2) {
-            for x in stride(from: 0, to: pixels.width, by: 2) {
+        let area = region ?? DesignRect(x: 0, y: 0, width: Double(pixels.width / pixels.scale), height: Double(pixels.height / pixels.scale))
+        let scale = Double(pixels.scale)
+        let top = max(0, Int(area.y * scale))
+        let bottom = min(pixels.height, Int(area.maxY * scale))
+        let left = max(0, Int(area.x * scale))
+        let right = min(pixels.width, Int(area.maxX * scale))
+        for y in stride(from: top, to: bottom, by: 2) {
+            for x in stride(from: left, to: right, by: 2) {
                 guard let colour = pixels.colour(x: x, y: y) else {
                     continue
                 }
