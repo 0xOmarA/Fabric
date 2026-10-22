@@ -1,4 +1,5 @@
 import FabricCore
+import FabricJSON
 import FabricNotify
 import FabricStore
 import FabricTestScratchTesting
@@ -40,6 +41,39 @@ struct RingLedgerTests {
         #expect(presented.first?.request?.category == .ring)
         #expect(presented.first?.request?.sound == .ring)
         #expect(resumed.map(\.remaining) == [.seconds(30)])
+        await fixture.release()
+    }
+
+    /// PN 1.9 "Encrypted DM": an encrypted invite (60 s lifetime, 1 s old) whose key comes 20 s after its receipt,
+    /// after the 8 s grace presented its placeholder, withdraws the placeholder and rings for the lifetime left since
+    /// the invite's receipt: its end is the key response's homeserver time plus 39 s, not plus the 59 s a ring
+    /// counted from the key's response would get.
+    @Test func lateKeyRingAfterItsPlaceholderEndsFromTheInvitesReceipt() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        let received = ContinuousClock.now - .seconds(20)
+        let keyArrives = Self.start.advanced(by: .seconds(20))
+        fixture.homeserver.set(Self.start)
+        try await fixture.createRoom(Self.room, members: [Self.caller])
+        try await fixture.sync(Self.room, [.encrypted("$invite", from: Self.caller, age: 1_000)], origin: LedgerOrigins.live(), receivedAt: received)
+        let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
+        try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
+            try fixture.ledger.deadlinesDue(graces, in: &txn)
+        }
+        let placeholder = try await fixture.presented()
+        fixture.homeserver.set(keyArrives)
+
+        // Act
+        try await fixture.decrypt(Self.room, try EventId("$invite"), type: "m.call.invite", content: CallEvents.inviteContent("c1", lifetime: 60_000))
+        let ring = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.ring(room: Self.room, callId: "c1", in: snapshot) }
+        let presented = try await fixture.presented()
+
+        // Assert
+        #expect(placeholder.map { $0.request?.category } == [.placeholder])
+        #expect(ring?.state == .ringing)
+        #expect(ring?.endsAt.map { (Self.start.advanced(by: .seconds(58))...Self.start.advanced(by: .seconds(59))).contains($0) } == true)
+        #expect(presented.map(\.row.state) == [.withdrawn, .pending])
+        #expect(presented.last?.request?.category == .ring)
         await fixture.release()
     }
 
@@ -91,6 +125,41 @@ struct RingLedgerTests {
         #expect(presented.filter { $0.request?.category == .missedCall }.count == 1)
         #expect(presented.filter { $0.row.lane == .ringing }.map(\.row.state) == [.withdrawn, .withdrawn])
         #expect(presented.first { $0.request?.category == .missedCall }?.request?.sound == NotificationSound.none)
+        await fixture.release()
+    }
+
+    /// PN 1.9 "Encrypted DM": an encrypted invite whose key comes 20 s after its receipt, so after the 8 s grace
+    /// presented the DM placeholder, replaces the placeholder with a ring for the rest of its lifetime counted from
+    /// the invite's receipt: 60 s less its 1 s age less the 20 s since receipt, so the ring ends 59 s after the
+    /// invite's response on the homeserver's clock, not 59 s after the key's.
+    @Test func keyAfterTheGraceRingsForTheLifetimeLeftSinceTheInvitesReceipt() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        let received = ContinuousClock.now
+        fixture.homeserver.set(Self.start)
+        try await fixture.createRoom(Self.room, members: [Self.caller])
+        try await fixture.sync(Self.room, [.encrypted("$invite", from: Self.caller, age: 1_000)], origin: LedgerOrigins.live(), receivedAt: received)
+        let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
+        try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
+            try fixture.ledger.deadlinesDue(graces, in: &txn)
+        }
+        let placeholder = try await fixture.candidate(Self.room, try EventId("$invite"))
+        let shown = try await fixture.presented()
+        fixture.homeserver.set(Self.start.advanced(by: .seconds(20)))
+
+        // Act
+        try await fixture.decrypt(Self.room, try EventId("$invite"), type: "m.call.invite", content: CallEvents.inviteContent("c1"), at: received.advanced(by: .seconds(20)))
+        let ring = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.ring(room: Self.room, callId: "c1", in: snapshot) }
+        let presented = try await fixture.presented()
+
+        // Assert
+        #expect(placeholder?.state == .placeholderShown)
+        #expect(ring?.state == .ringing)
+        #expect(ring?.endsAt == Self.start.advanced(by: .seconds(59)))
+        #expect(shown.map(\.request?.category) == [.placeholder])
+        #expect(presented.map(\.row.state) == [.withdrawn, .pending])
+        #expect(presented.last?.request?.category == .ring)
+        #expect(presented.last?.request?.sound == .ring)
         await fixture.release()
     }
 }
