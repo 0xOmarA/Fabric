@@ -291,7 +291,8 @@ Unread and Hide Alerts buttons (guide).
   highlight replaces the dot with an "@" glyph (`at`) in the same gutter. In
   Hide Alerts conversations, unread shows as a hollow dot so the user can still
   see activity without being called to it.
-- Hide Alerts conversations carry `bell.slash` after the name. Encrypted
+- Hide Alerts conversations carry `bell.slash` under the time, at the end
+  of the first preview line (DESIGN C4). Encrypted
   conversations carry no glyph. Unencrypted ones carry none in the list
   either: the list stays clean, and the signal lives in the transcript and the
   composer (section 14).
@@ -315,11 +316,11 @@ Unread and Hide Alerts buttons (guide).
 - A degraded room keeps its last good summary. The repair marker becomes a
   small `exclamationmark.triangle.fill` after the time, with a tooltip and an
   accessibility label. The row never empties (C88).
-- Context menu, in Messages order, then Matrix additions: Pin or Unpin, Mark as
-  Unread or Mark as Read, Hide Alerts or Show Alerts, separator, Open in New
-  Window, Copy Link to Conversation, separator, Leave Conversation… (the
-  Matrix form of Delete, section 30). Swipe actions match the guide: right
-  swipe for Mark as Unread, left swipe for Hide Alerts and Leave.
+- Context menu and swipe actions: as "Additions (CR-W14-18)" below and
+  DESIGN 3.4 give them. Leave Conversation… is the Matrix form of Delete
+  (section 30); there is no Open in New Window (DESIGN 3.29). Swipe actions
+  match the guide: right swipe for Mark as Unread, left swipe for Hide
+  Alerts and Leave.
 - Freezing reorders under keyboard or VoiceOver focus stays as ES specifies.
   It is invisible to pointer users.
 
@@ -362,27 +363,44 @@ offered only where its fact holds and is otherwise left out.
   `m.lowpriority`, unpinning first. Favourites past nine and Low Priority rows
   follow the tags' `order`.
 - Tags ›: the account's user tags (`u.*` shown without the prefix, names with
-  no namespace as they are) with checkmarks, then New Tag…, a small sheet with
+  no namespace, or a single dot, as they are; a bare tag and a `u.` tag of
+  the same name are one item) with checkmarks, then New Tag…, a small sheet with
   one Name field (`u.<name>`, at most 255 bytes). The Conversation menu holds
   the same submenu and Copy Link to Conversation.
 - Copy Link to Conversation: the alias link, or the room ID link with up to
   three `via` servers (appendices, Routing).
 - Hide Alerts works for any room, including one with no push rule.
-- A row the account leaves from this Mac (its own menu, swipe or VoiceOver
-  action, or the Conversation menu, whether or not it was selected), or the
-  open conversation's row after a leave from another device, a removal or a
-  ban, stays until another conversation is selected, saying "You left this
-  conversation" (a leave from this Mac or another device), "You were removed
-  from this conversation" or "You were banned from this conversation". Its
-  menu holds Copy Link to Conversation and Forget Conversation…, whose alert
-  is in section 30; with it selected, the Conversation menu offers Forget
-  Conversation… in place of Leave Conversation… and hides the joined-room
-  items. Where the server's `m.forget_forced_upon_leave` capability is
-  enabled the server has already forgotten the room, so the menu holds Copy
-  Link to Conversation only. A room left in another way while another
-  conversation is open drops from the list; whether to list such rooms so
-  they can be forgotten is an open owner decision.
-- A guest is offered none of the tag, push-rule or forget items (ES 1.4.7).
+- Held rows (owner decision 16, answer 18). A row the account leaves from
+  this Mac (its own menu, swipe or VoiceOver action, or the Conversation
+  menu, whether or not it was selected) reads "Leaving…" while the leave is
+  queued, returns to normal if the server refuses it, and once the leave is
+  confirmed reads "You left this conversation" until another conversation
+  is selected. A conversation the user was removed or banned from stays in
+  the list, whichever conversation was open, through selection, scope and
+  filter changes and relaunches, reading "You were removed from this
+  conversation" or "You were banned from this conversation" (with the
+  reason under it), until the user forgets it. A conversation the user left
+  on another device leaves the list, even while open; its pane then shows
+  No Conversation Selected. A held row's menu holds Copy Link to
+  Conversation and Forget Conversation…, whose alert is in section 30; with
+  it selected, the Conversation menu offers Forget Conversation… in place of
+  Leave Conversation… and hides the joined-room items but Copy Link to
+  Conversation. Where the server's
+  `m.forget_forced_upon_leave` capability is enabled the server has already
+  forgotten the room: a row left from this Mac holds Copy Link to
+  Conversation only, and a removed or banned row offers Remove from List…
+  (alert in section 30), which deletes its messages from this Mac and sends
+  nothing, so the row does not stay for good. A guest's removed or banned
+  row offers the same. Remove from List… is in the row's menu and the
+  Conversation menu only; the held-conversation bar under the transcript
+  (section 11) keeps its line and offers Forget Conversation… where Forget
+  applies and no button where it does not.
+- Over a room preview or an invitation the Conversation menu shows Pin, Mark
+  as Read or Unread, Hide Alerts, Move to Low Priority, Tags › and Copy Link
+  to Conversation disabled, as the user may still join; an invite row's own
+  context menu leaves them out, as Apple's context menus do.
+- A guest is offered none of the tag, push-rule or forget items (ES 1.4.7);
+  Mark as Read or Unread and Copy Link to Conversation stay.
 
 ## 5. Spaces and list filters (decision)
 
@@ -481,9 +499,9 @@ lists, matching Messages (guide).
 - Mentions (`at`, ⌃⌘9): the messages that mentioned you, from Fabric's own
   notification records, encrypted conversations included, newest first, as
   search's message results with no matched words. Only highlights are
-  listed (pills, keywords, highlight rules), not messages that only notify:
-  Fabric's interpretation of owner decision 16, answer 17, which names records of both
-  kinds (CR-W14-18), put to the owner.
+  listed (pills and `m.mentions` naming you, `@room`, keywords, highlight
+  rules), not messages that only notify, as owner decision 16, answer 17
+  says (CR-W14-18).
   Every account has it, because nothing about it depends on the server. The
   Dock menu's Show All Mentions item opens it on the Messages scope, and Escape from a search started over
   it returns to it.
@@ -2481,6 +2499,19 @@ what they do, and "Don't ask again" as a suppression checkbox.
   notices about your account." for `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`,
   otherwise the `RoomAdminCopy` sentence / OK. The conversation stays listed
   and selected.
+- Forget (CR-W14-18, DESIGN 3.30, built by W14.4): "Forget "Climbing
+  Club"?" / "Its messages are removed from this Mac and from your account.
+  You can't undo this." / Cancel, Forget (destructive). It opens from a held
+  row's menu, the Conversation menu and the held-conversation bar's Forget
+  Conversation… (section 11); only Forget constructs the destructive
+  consent.
+- Remove from List (CR-W14-18, DESIGN 3.30, built by W14.4): "Remove
+  "Climbing Club" from the List?" / "Its messages are removed from this
+  Mac. Your server has already forgotten this conversation." (a guest's
+  reads only the first sentence) / Cancel, Remove (destructive). For a
+  removed or banned conversation where Forget is not offered, from the
+  row's menu and the Conversation menu; the held-conversation bar does not
+  offer it. It sends nothing.
 - Quit sheet: title "Fabric can't notify you while it's closed", one line per
   reason with its Fix button, a "Don't ask again" checkbox, and Cancel and
   "Quit Anyway" buttons (the HIG suppression checkbox replaces per-reason
