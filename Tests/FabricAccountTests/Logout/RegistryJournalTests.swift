@@ -160,7 +160,8 @@ struct RegistryJournalTests {
     /// An OAuth session's server logout is its tokens' revocation, retried by the journal: the access token's
     /// revocation meets a 503, which counts one attempt; after the `mustSucceed` delay the access token and then
     /// the refresh token are revoked with the stored client ID, the step completes once, and no `POST /logout`
-    /// is ever sent.
+    /// is ever sent. A journal that never waits (one that sends no revocation) fails at the time limit, which
+    /// ends the wait for the backoff.
     @Test(.timeLimit(.minutes(1)))
     func oauthRevokeTransientFailureIsRetriedByTheJournal() async throws {
         // Arrange
@@ -171,7 +172,7 @@ struct RegistryJournalTests {
         let journal = fixture.journal(sender: sender)
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
         async let progress = journal.resume(fixture.account)
-        while fixture.clock.sleeperCount < 1 {
+        while fixture.clock.sleeperCount < 1, !Task.isCancelled {
             await Task.yield()
         }
         let owedWhileWaiting = try await fixture.logouts.lookup(fixture.account)
