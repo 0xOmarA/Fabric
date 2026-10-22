@@ -2666,7 +2666,7 @@ pure) computes the patch from the latest server rules:
 | Calls, invites | `enabled` of `.m.rule.call`, `.m.rule.invite_for_me` |
 | Notifications on this Mac | local `notify_prefs.device_delivery` only, never a push rule |
 | Everything off on every device | shown when `.m.rule.master` is enabled; Fabric offers to disable it, never enables it |
-| A guest account | the local rows only: "Notifications on this Mac", the privacy choice and background delivery (1.2.3); every push-rule row is shown as needing a full account, because `/pushrules` is not on `guest_access.md`'s list (1.3.7) |
+| A guest account | the local rows only: "Notifications on this Mac", the privacy choice and background delivery (1.2.3); every push-rule row is left out under the pane's guest line (DESIGN 3.24), because `/pushrules` is not on `guest_access.md`'s list (1.3.7) |
 
 ### 1.13 Startup state machines
 
