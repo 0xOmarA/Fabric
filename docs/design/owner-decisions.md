@@ -76,12 +76,12 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     Mac's own session gives both); and signing the same user in twice as a full account stays allowed, as it is
     today (EI 1.36, residual risks).
 
-14. **App icon.** Fabric's icon is "Fold", a coral sheet of silk with a sculptural fold, chosen by the owner from the candidates made
-    for it (Icon 2). It ships as the Icon Composer document `Packaging/AppIcon.icon` (delivered as `Fabric.icon`), whose background
-    fill and foreground layer stay separate so macOS draws the system's rim, highlights and appearance variants; it has a default
-    (light) and a dark appearance, and the app shows whichever the system uses. `Packaging/AppIcon-1024.png` and
-    `Packaging/AppIcon-Dark-1024.png` are its flat 1024-pixel exports. The art is final; DESIGN.md's app-icon paragraph says how the
-    bundle carries it.
+14. **App icon.** Lace is an ivory linen medallion with eight broad scallops and two quotation marks cut through it as transparent negative space.
+    The cloth stands for Fabric and the quotation marks for messaging. It ships as the Icon Composer document `Packaging/AppIcon.icon`
+    (delivered as `Fabric.icon`), whose background fill and foreground layer stay separate so macOS draws the system's rim,
+    highlights and appearance variants: a periwinkle blue tile in the default (light) appearance and a graphite tile in dark, and
+    the app shows whichever the system uses. `Packaging/AppIcon-1024.png` and `Packaging/AppIcon-Dark-1024.png` are its flat
+    1024-pixel exports. The art is final; DESIGN.md's app-icon paragraph says how the bundle carries it.
 15. **Features follow what the server and room support.** Fabric offers an action, control, field or option only where it can work
     for the account's server and, for a room action, for that room. The deciding facts are the spec versions the server advertises
     in `GET /versions` and its `unstable_features`; the server's capabilities in `GET /capabilities` (`m.change_password`,
