@@ -86,18 +86,8 @@ struct SignInView: View {
             if let notice {
                 NoticeRow(text: AuthCopy.notice(notice))
             }
-            if options.password {
-                passwordFields
-            }
-            ForEach(Array(options.singleSignOn.enumerated()), id: \.offset) { _, choice in
-                Button {
-                    model.signIn(singleSignOn: choice)
-                } label: {
-                    Text(AuthCopy.singleSignOnButton(choice))
-                }
-            }
-            if let oauth = options.oauth {
-                oauthButtons(oauth)
+            ForEach(Array(options.controls.enumerated()), id: \.offset) { _, control in
+                self.control(control)
             }
             Button {
                 model.chooseAnotherServer()
@@ -105,6 +95,45 @@ struct SignInView: View {
                 Text(AuthCopy.chooseAnotherServer)
             }
             .buttonStyle(.link)
+        }
+    }
+
+    /// One control of the methods screen.
+    @ViewBuilder private func control(_ control: SignInControl) -> some View {
+        switch control {
+        case .passwordFields:
+            passwordFields
+        case .legacyRegistration:
+            Button {
+                model.requestRegistration()
+            } label: {
+                Text(AuthCopy.createAccountButton)
+            }
+            .buttonStyle(.link)
+        case .singleSignOn(let choice):
+            Button {
+                model.signIn(singleSignOn: choice)
+            } label: {
+                Text(AuthCopy.singleSignOnButton(choice))
+            }
+        case .browser:
+            Button {
+                model.signInWithOAuth(.signIn)
+            } label: {
+                Text(AuthCopy.browserButton)
+            }
+        case .oauthSignUp:
+            Button {
+                model.signInWithOAuth(.signUp)
+            } label: {
+                Text(AuthCopy.createAccountButton)
+            }
+        case .anotherDevice:
+            Button {
+                model.signInWithAnotherDevice()
+            } label: {
+                Text(AuthCopy.anotherDeviceButton)
+            }
         }
     }
 
@@ -123,37 +152,6 @@ struct SignInView: View {
             }
             .keyboardShortcut(.defaultAction)
             .disabled(user.isEmpty || password.isEmpty)
-            Button {
-                model.requestRegistration()
-            } label: {
-                Text(AuthCopy.createAccountButton)
-            }
-            .buttonStyle(.link)
-        }
-    }
-
-    /// The OAuth buttons the authorisation server supports.
-    private func oauthButtons(_ offer: OAuthOffer) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                model.signInWithOAuth(.signIn)
-            } label: {
-                Text(AuthCopy.browserButton)
-            }
-            if offer.createsAccounts {
-                Button {
-                    model.signInWithOAuth(.signUp)
-                } label: {
-                    Text(AuthCopy.createAccountButton)
-                }
-            }
-            if offer.signsInWithAnotherDevice {
-                Button {
-                    model.signInWithAnotherDevice()
-                } label: {
-                    Text(AuthCopy.anotherDeviceButton)
-                }
-            }
         }
     }
 
