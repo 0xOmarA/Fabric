@@ -1,7 +1,7 @@
 package import AppKit
 package import Foundation
 package import FabricPresentation
-internal import SwiftUI
+package import SwiftUI
 
 /// Hosts every form of FabricUI in a view controller (ES 1.8.1: forms are SwiftUI inside `NSHostingController`, the
 /// window chrome, sheets and split views stay AppKit).
@@ -107,6 +107,44 @@ package enum FormHosting {
     /// The report form.
     package static func report(_ model: ReportModel, close: @escaping () -> Void) -> NSViewController {
         NSHostingController(rootView: ReportView(model: model, close: close))
+    }
+}
+
+/// The two form layouts of DESIGN.md C18.
+///
+/// Settings panes take Messages' classic columns (D13, owner decision 4): labels trailing-aligned in a column and ending
+/// in colons, controls in the second column, checkboxes for on and off, pop-up pickers for choices, push buttons for
+/// actions. Sheets (New Group, Room Settings, verification) take the grouped style: `Section` headers and footers,
+/// switches, `LabeledContent` for read-only values. Explanations sit in footers (grouped) or as secondary text under
+/// the control (columns).
+nonisolated package enum FormLayout: Sendable, Hashable, CaseIterable {
+    /// A Settings pane: `.formStyle(.columns)`, checkboxes, menu pickers.
+    case settingsColumns
+    /// A sheet form: `.formStyle(.grouped)`, switches.
+    case groupedSheet
+}
+
+extension View {
+    /// Applies the C18 wrapper of `layout`: the form style, the toggle style and the picker style it takes.
+    @MainActor
+    @ViewBuilder
+    package func fabricForm(_ layout: FormLayout) -> some View {
+        switch layout {
+        case .settingsColumns:
+            formStyle(.columns).toggleStyle(.checkbox).pickerStyle(.menu)
+        case .groupedSheet:
+            formStyle(.grouped).toggleStyle(.switch).pickerStyle(.menu)
+        }
+    }
+}
+
+extension FormHosting {
+    /// Hosts a form in an `NSHostingController` whose preferred content size follows the form (DESIGN.md C18, ES
+    /// 1.8.1), with the C18 wrapper of `layout` applied, so a pane or sheet takes the size its form needs.
+    package static func host<Content: View>(_ content: Content, layout: FormLayout) -> NSViewController {
+        let controller = NSHostingController(rootView: content.fabricForm(layout))
+        controller.sizingOptions = [.preferredContentSize]
+        return controller
     }
 }
 

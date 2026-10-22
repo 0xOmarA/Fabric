@@ -38,7 +38,7 @@ struct NoticeRow: View {
 
     /// The row.
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle")
+        Label(text, systemImage: LegacyStyle.formNoticeSymbol)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -51,7 +51,7 @@ struct SuccessRow: View {
 
     /// The row.
     var body: some View {
-        Label(text, systemImage: "checkmark.circle")
+        Label(text, systemImage: LegacyStyle.formSuccessSymbol)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

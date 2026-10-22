@@ -115,7 +115,7 @@ package final class MainWindowController: NSWindowController {
             contentRect: NSRect(origin: .zero, size: Self.initialSize), styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
         window.title = AppCopy.windowTitle
-        window.backgroundColor = .windowBackgroundColor
+        window.backgroundColor = LegacyStyle.windowBackground
         window.minSize = NSSize(width: 760, height: 480)
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
@@ -365,7 +365,7 @@ package final class SidebarController: NSViewController {
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
         status.alignment = .center
-        status.textColor = .secondaryLabelColor
+        status.textColor = FabricColor.color(.secondaryLabel)
         status.setAccessibilityRole(.staticText)
         container.addSubview(status)
         view = container

@@ -57,7 +57,7 @@ package final class UserProfileController: NSViewController {
         name.setAccessibilityRole(.staticText)
         name.frame = NSRect(x: 16, y: 556, width: 248, height: 24)
         name.autoresizingMask = [.width, .minYMargin]
-        idField.textColor = .secondaryLabelColor
+        idField.textColor = FabricColor.color(.secondaryLabel)
         idField.setAccessibilityRole(.staticText)
         idField.frame = NSRect(x: 16, y: 536, width: 248, height: 18)
         idField.autoresizingMask = [.width, .minYMargin]

@@ -78,7 +78,7 @@ package final class ComposerController: NSObject {
         textView.delegate = self
         autocomplete.anchor = { [weak self] in self?.caretOnScreen() }
         noticeLabel.isHidden = true
-        noticeLabel.textColor = .secondaryLabelColor
+        noticeLabel.textColor = FabricColor.color(.secondaryLabel)
     }
 
     /// Starts a reply to `event`, in the main timeline or a thread.

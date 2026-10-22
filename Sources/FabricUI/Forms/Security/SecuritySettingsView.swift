@@ -80,7 +80,7 @@ struct SecuritySettingsView: View {
                 button(SecurityCopy.verifyThisDevice) { actions.begin(.startVerification(.ownDevices)) }
             }
         case .verified:
-            Label(SecurityPaneCopy.verified, systemImage: "checkmark.shield")
+            Label(SecurityPaneCopy.verified, systemImage: LegacyStyle.securityVerifiedSymbol)
         case .identityChanged:
             Text(SecurityPaneCopy.identityChanged)
             button(SecurityPaneCopy.acknowledge) { actions.begin(.acknowledgeIdentityChange) }

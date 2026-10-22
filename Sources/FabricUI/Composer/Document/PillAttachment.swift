@@ -134,12 +134,12 @@ nonisolated private enum PillDrawing {
     /// Sets the pill's image and bounds.
     static func configure(_ pill: PillAttachment) {
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.controlAccentColor]
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: LegacyStyle.pillText]
         let text = pill.displayText as NSString
         let textSize = text.size(withAttributes: attributes)
         let size = NSSize(width: ceil(textSize.width + padding * 2), height: ceil(font.ascender - font.descender + 2))
         pill.image = NSImage(size: size, flipped: false) { rect in
-            NSColor.controlAccentColor.withAlphaComponent(0.15).setFill()
+            LegacyStyle.pillFill.setFill()
             NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
             text.draw(at: NSPoint(x: padding, y: 1), withAttributes: attributes)
             return true

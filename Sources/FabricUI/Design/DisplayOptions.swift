@@ -1,0 +1,176 @@
+package import AppKit
+internal import Observation
+
+/// The four accessibility display settings Fabric's own drawing follows (DESIGN.md 2.1, 2.9, 2.10).
+///
+/// Production reads them from `NSWorkspace` through `DisplayOptionsSource.system()`; tests and the render harness inject
+/// values through `DisplayOptionsSource.fixed(_:)`. Only Fabric's own drawing reads them (bubble edges, the reply
+/// overlay's blur, dims, motion); system controls follow the real setting by themselves. Each setting is an enum, so
+/// a reading is never a bare flag that could be read the wrong way round.
+///
+/// ```swift
+/// let options = DisplayOptions(contrast: .increased)
+/// bubble.apply(BubbleStyle(...), options: options)     // adds the received-bubble edge
+/// ```
+nonisolated package struct DisplayOptions: Sendable, Hashable {
+    /// Reduce Transparency.
+    package var transparency: TransparencySetting
+    /// Increase Contrast.
+    package var contrast: ContrastSetting
+    /// Reduce Motion.
+    package var motion: MotionSetting
+    /// Differentiate Without Color.
+    package var differentiation: DifferentiationSetting
+
+    /// Options with every setting given; the defaults are the system's own defaults (every setting off).
+    package init(
+        transparency: TransparencySetting = .standard, contrast: ContrastSetting = .standard, motion: MotionSetting = .standard,
+        differentiation: DifferentiationSetting = .colour
+    ) {
+        self.transparency = transparency
+        self.contrast = contrast
+        self.motion = motion
+        self.differentiation = differentiation
+    }
+
+    /// Every setting off, as a Mac ships.
+    package static let standard = DisplayOptions()
+
+    /// The settings `workspace` reports now.
+    @MainActor
+    package static func reading(_ workspace: NSWorkspace) -> DisplayOptions {
+        DisplayOptions(
+            transparency: workspace.accessibilityDisplayShouldReduceTransparency ? .reduced : .standard,
+            contrast: workspace.accessibilityDisplayShouldIncreaseContrast ? .increased : .standard,
+            motion: workspace.accessibilityDisplayShouldReduceMotion ? .reduced : .standard,
+            differentiation: workspace.accessibilityDisplayShouldDifferentiateWithoutColor ? .withoutColour : .colour)
+    }
+}
+
+/// Reduce Transparency: blur and translucent dims become opaque (DESIGN.md 2.9).
+nonisolated package enum TransparencySetting: Sendable, Hashable, CaseIterable {
+    /// Blur and translucent dims as designed.
+    case standard
+    /// The reply overlay's blur becomes `overlayOpaque` and dims become 70 percent opaque.
+    case reduced
+}
+
+/// Increase Contrast: the high-contrast colour values and the received-bubble and card edges (DESIGN.md 2.6).
+nonisolated package enum ContrastSetting: Sendable, Hashable, CaseIterable {
+    /// Standard contrast.
+    case standard
+    /// Increased contrast: edges on received bubbles and cards.
+    case increased
+}
+
+/// Reduce Motion: every move, scale and spring becomes an opacity fade (DESIGN.md 2.10).
+nonisolated package enum MotionSetting: Sendable, Hashable, CaseIterable {
+    /// Motion as designed.
+    case standard
+    /// Opacity fades of `quick` only.
+    case reduced
+}
+
+/// Differentiate Without Color. Fabric's marks already differ in shape (C3), so nothing changes with it; it is read so
+/// a future mark that differs only in colour has the setting at hand.
+nonisolated package enum DifferentiationSetting: Sendable, Hashable, CaseIterable {
+    /// Colour may carry meaning together with shape.
+    case colour
+    /// Meaning must not rest on colour alone.
+    case withoutColour
+}
+
+/// Where Fabric's drawing reads the display options: the system's settings, followed live, or fixed values.
+///
+/// Views take a source, read `options` when they draw and observe it (it is `Observable`), so a change of the system
+/// setting redraws them. `system()` is what the app composes; the render harness and tests use `fixed(_:)`.
+///
+/// ```swift
+/// let source = DisplayOptionsSource.system()
+/// let options = source.options
+/// ```
+@MainActor
+package final class DisplayOptionsSource: Observable {
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// What the source reads from, and whether it follows changes.
+    private let origin: DisplayOptionsOrigin
+    /// The current options.
+    private var stored: DisplayOptions
+    /// The observer of the workspace's notification, kept while the source lives.
+    private var observer: (any NSObjectProtocol)?
+
+    /// A source over `origin` starting at `options`.
+    private init(origin: DisplayOptionsOrigin, options: DisplayOptions) {
+        self.origin = origin
+        self.stored = options
+    }
+
+    /// The source the app composes: `NSWorkspace.shared`'s settings, re-read whenever the workspace posts
+    /// `accessibilityDisplayOptionsDidChangeNotification`.
+    package static func system(workspace: NSWorkspace = .shared) -> DisplayOptionsSource {
+        let source = DisplayOptionsSource(origin: .workspace(workspace), options: .reading(workspace))
+        source.observer = workspace.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: workspace, queue: .main
+        ) { [weak source] _ in
+            MainActor.assumeIsolated {
+                source?.refresh()
+            }
+        }
+        return source
+    }
+
+    /// A source with fixed options, for the render harness and tests.
+    package static func fixed(_ options: DisplayOptions) -> DisplayOptionsSource {
+        DisplayOptionsSource(origin: .fixed, options: options)
+    }
+
+    /// The options Fabric's drawing uses now.
+    package var options: DisplayOptions {
+        registrar.access(self, keyPath: \.options)
+        return stored
+    }
+
+    /// Replaces fixed options (the render harness moves through the matrix of DESIGN.md 5.3 with one source); a
+    /// system source ignores it, because the system's settings are the only truth there.
+    package func set(_ options: DisplayOptions) {
+        guard case .fixed = origin else {
+            return
+        }
+        update(options)
+    }
+
+    /// Re-reads the workspace's settings; a fixed source keeps its options.
+    package func refresh() {
+        guard case .workspace(let workspace) = origin else {
+            return
+        }
+        update(.reading(workspace))
+    }
+
+    /// Stores `options` and tells observers when they differ from the current ones.
+    private func update(_ options: DisplayOptions) {
+        guard options != stored else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.options) {
+            stored = options
+        }
+    }
+
+    /// Stops observing the workspace.
+    isolated deinit {
+        if let observer, case .workspace(let workspace) = origin {
+            workspace.notificationCenter.removeObserver(observer)
+        }
+    }
+}
+
+/// What a `DisplayOptionsSource` reads.
+@MainActor
+private enum DisplayOptionsOrigin {
+    /// The settings of a workspace, followed live.
+    case workspace(NSWorkspace)
+    /// Values injected by the render harness or a test.
+    case fixed
+}

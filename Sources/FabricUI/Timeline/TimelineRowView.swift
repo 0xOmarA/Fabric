@@ -164,7 +164,7 @@ package final class TimelineRowView: NSTableRowView {
     /// Shows the keyboard focus ring and the selection as a layer background.
     package override func updateLayer() {
         let focused = isSelected && tableKeyboardFocus == .focused
-        layer?.backgroundColor = focused ? NSColor.selectedContentBackgroundColor.withAlphaComponent(0.15).cgColor : NSColor.clear.cgColor
+        layer?.backgroundColor = focused ? LegacyStyle.focusedRowFill.cgColor : NSColor.clear.cgColor
         layer?.borderWidth = focused ? 2 : 0
         layer?.borderColor = NSColor.keyboardFocusIndicatorColor.cgColor
     }
