@@ -124,20 +124,24 @@ struct ValidationTokensTests {
         #expect(thrown == .rejected(.forbidden, status: 403))
     }
 
-    /// A code is refused before any request when it is empty or longer than 255 code points; 255 code points of a
-    /// character outside the Basic Multilingual Plane (four UTF-8 bytes each) are still a valid code.
+    /// A code is refused before any request when it is empty or longer than 255 code points, counted as code points
+    /// and not bytes or characters: 256 ASCII digits are too long, while 255 code points of a character outside the
+    /// Basic Multilingual Plane (four UTF-8 bytes each) are still a valid code.
     @Test func emptyOrOverlongCodeIsRefusedLocally() throws {
         // Arrange
         let longest = String(repeating: "😀", count: 255)
+        let digits = String(repeating: "1", count: 256)
 
         // Act
         let empty = Result { () throws(ValidationCodeError) in try ValidationCode("") }
         let overlong = Result { () throws(ValidationCodeError) in try ValidationCode(longest + "1") }
+        let overlongDigits = Result { () throws(ValidationCodeError) in try ValidationCode(digits) }
         let accepted = try ValidationCode(longest)
 
         // Assert
         #expect(empty.failure == .empty)
         #expect(overlong.failure == .tooLong)
+        #expect(overlongDigits.failure == .tooLong)
         #expect(accepted.revealForSubmission() == longest)
     }
 
