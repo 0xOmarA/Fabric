@@ -6,7 +6,8 @@ import Testing
 
 /// The `footprint` control line (PN 4.3) that PN-S28 and PN-S28c sample instead of running a tool against the host:
 /// it must answer the host's own `phys_footprint` and its lifetime maximum, consistently, before and after the host
-/// takes on an account.
+/// takes on an account. The kernel moves its lifetime maximum late, so the host folds every footprint it reads into
+/// the maximum it answers (CR-W13-6); without the fold, an answer can show `bytes` a page or more above the maximum.
 @Suite(.serialized, .scratchDirectory)
 struct HostFootprintSystemTests {
     /// An agent host's footprint line answers a figure a running Swift process can have, never above its lifetime
