@@ -2441,7 +2441,10 @@ Conflicts with ES, for the implementation plan:
   and leaves visibility automatic.
 
 Wave 14 additions (CR-W14-24; DESIGN 3.29 is binding). Every item is hidden
-where its fact fails, and over a held left conversation, and disabled only
+where its fact fails, and over a held left conversation (section 4's term;
+by owner decision 16, answer 18, a confirmed leave from this Mac and a
+removal or ban are held, with Forget Conversation… in Leave's place, while a
+leave on another device takes the conversation out of the list), and disabled only
 with no joined conversation shown (none, a preview or an invite), offline or
 pending work. The tag items (Pin, Move to Low Priority and section 4's
 Tags ›) share that rule. The call items and [D26] are also hidden over a
@@ -2453,7 +2456,7 @@ accounts can't change alerts." instead of doing nothing:
 | Conversation | Pin / Unpin | the account may tag rooms (`AccountCapabilities` `tagRoom`; not a guest, ES 1.4.7) | no joined conversation is shown |
 | Conversation | Hide Alerts / Show Alerts ⌥⌘M | the account may set per-room notification levels (`AccountCapabilities` `setRoomNotificationLevel`; not a guest) | no joined conversation is shown; the room's notification state is still loading |
 | Conversation | Move to Low Priority / Remove from Low Priority, after Pin, no key | the account may tag rooms (`tagRoom`) | no joined conversation is shown |
-| Conversation | Start Video Call, Start Voice Call | a joined conversation with exactly two joined members, power to send `m.call.invite` under the room version's power rules (a version 12 creator outranks every level), the account may place calls (`placeCall`) | no conversation is selected, offline, a call of the account ringing, connecting or live |
+| Conversation | Start Video Call, Start Voice Call | a joined conversation with exactly two joined members, power to send `m.call.invite` read for the type on the wire (`m.room.encrypted` in an encrypted room) under the room version's power rules (a version 12 creator outranks every level), the account may place calls (`placeCall`); DESIGN 3.29 states this placing fact once | no conversation is selected, offline, a call of the account ringing, connecting or live |
 | Conversation | Share My Screen…, after Start Voice Call, no key: the system screen picker, then a call whose one stream (`m.screenshare`) carries the chosen screen and the microphone | exactly when Start Video Call is shown | as Start Video Call |
 | Toolbar Call menu [D26] | Video Call, Voice Call, separator, Share My Screen… (CR-W14-24) | as the Conversation menu's call items | as the Conversation menu's call items. While the account's call in this conversation rings, connects or is live, [D26] is the green Join (answering a ring, disabled offline; or bringing the call window forward, enabled also offline), and it stays Join until that call ends even if a placing fact fails meanwhile; while a call elsewhere is under way, it is disabled |
 
