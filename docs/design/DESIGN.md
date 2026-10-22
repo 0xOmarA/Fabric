@@ -494,7 +494,9 @@ the others change only the engine or record a choice.
 | 8 | A one-time sheet chooses the identity server; Settings can change it. | [S17], [S24] |
 | 9 | Maths messages are typeset (W12.6), with the LaTeX source on demand. | [C6] |
 | 15 | The key-sharing policy has a setting and a per-conversation override. | [S24], [S13] |
-| 17 | A Mentions list, reached from the Filter menu and the Dock menu's Show All Mentions item. | [S5], [S28] |
+| 17 | A Mentions list of highlight records only (mentions of you, `@room`, keywords and highlight rules), reached from the Filter menu and the Dock menu's Show All Mentions item. | [S5], [S28] |
+| 18 | A conversation you were removed or banned from stays in the list as a held conversation, with a line saying so and Forget Conversation…; one you left on another device leaves the list. | [S4], [C14], [S29] |
+| 19 | A formula's tooltip on hover and its VoiceOver reading give its LaTeX source; formulas show the sender's HTML until W12.6 lands. | [C6] |
 
 ## 2. Design system
 
