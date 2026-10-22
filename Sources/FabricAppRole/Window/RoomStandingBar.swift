@@ -113,6 +113,12 @@ package struct StandingBarContent: Equatable {
     package let line: String
     /// The buttons beside it.
     package let buttons: Set<StandingBarButton>
+
+    /// Content from its parts.
+    package init(line: String, buttons: Set<StandingBarButton>) {
+        self.line = line
+        self.buttons = buttons
+    }
 }
 
 /// A button of the standing bar.

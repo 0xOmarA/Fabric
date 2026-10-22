@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricNet
+import FabricNotify
 import FabricPresentation
 import FabricRuntime
 import FabricStore
@@ -196,7 +197,7 @@ struct GuestWindowCompositionTests {
         #expect(RoomCopy.notice(try #require(listed)) == "fabric.test doesn't show its room directory to guests.")
         #expect(credentials.allSatisfy { $0 == .none })
         #expect(credentials.count >= 1)
-        if case .found(let row) = stage {
+        if case .found(let row)? = stage {
             #expect(row.stage == .active)
         } else {
             Issue.record("the guest's row is gone")

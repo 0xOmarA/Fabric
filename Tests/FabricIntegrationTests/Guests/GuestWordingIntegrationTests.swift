@@ -218,8 +218,10 @@ enum GuestTokenlessReads {
             let device = OwnDevice(user: run.row.userId, device: run.row.deviceId, account: run.account)
             let mark = try await scenario.proxy.logMark()
             var refusal: NetworkFailure?
-            do {
-                _ = try await DirectoryReader(device: device, sender: scenario.coordinator).publicRooms(PublicRoomsQuery(search: nil, server: nil, limit: 30, since: nil))
+            let reader = DirectoryReader(device: device, sender: scenario.coordinator)
+            let query = PublicRoomsQuery(search: nil, server: nil, limit: 30, since: nil)
+            do throws(NetworkFailure) {
+                _ = try await reader.publicRooms(query)
             } catch {
                 refusal = error
             }
@@ -463,9 +465,12 @@ struct GuestWordingSteps: Sendable {
         let readers = try scenario.readers(of: run.account)
         _ = try await eventuallyFinds("the guest's store sees guests forbidden", timeout: .seconds(60)) {
             let all = try await readers.read { snapshot throws(StoreFailure) -> Bool in
-                try rooms.allSatisfy { room throws(StoreFailure) in
-                    if case .known(.forbidden) = try RoomGuestAccess.read(of: room, in: snapshot) { true } else { false }
+                for room in rooms {
+                    guard case .known(.forbidden) = try RoomGuestAccess.read(of: room, in: snapshot) else {
+                        return false
+                    }
                 }
+                return true
             }.value
             return all ? true : nil
         }
