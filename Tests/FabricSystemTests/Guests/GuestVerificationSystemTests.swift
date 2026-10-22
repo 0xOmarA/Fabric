@@ -71,7 +71,9 @@ struct GuestVerificationSystemTests {
             let agent = try await scenario.launch(.agent, arguments: ["--boot-session", "fedcba9876543210fedcba9876543210"])
             try await agent.waitForOwning(world.guest.key, timeout: .seconds(90))
             let agentMarker = try await eventuallyFinds("the agent's member gate reads the server marker", timeout: .seconds(90), interval: .milliseconds(200)) {
-                try await scenario.proxy.log(since: agentMark).first { $0.accessToken == world.guest.user.accessToken && $0.path.contains("app.fabric.rollback_marker") }
+                try await scenario.proxy.log(since: agentMark).first { entry in
+                    entry.accessToken == world.guest.user.accessToken && entry.path.contains("app.fabric.rollback_marker") && entry.progress == .finished
+                }
             }
 
             // Assert
