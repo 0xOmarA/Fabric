@@ -472,7 +472,7 @@ unless the owner overturns them.
 | D21 | The six classic reactions (❤️ 👍 👎 😂 ‼️ ❓) render as Fabric-drawn colourful glyphs: SF Symbols with palette colours and a vertical gradient Fabric draws (2.8; P7 found the system's gradient mode draws flat), and "HA HA" as SF Pro Rounded heavy text [M 12, 13]. Other keys render as emoji or pack images. A cluster shows up to three badges plus a count when more people reacted [C9]. | Apple's tapback art cannot ship; system symbols with system colours give the same dimensional look. | CP2 |
 | D22 | Display names are never coloured per person [M 50a]. Two people with the same name are told apart by the server part of the user ID in secondary text. | Colour cannot carry identity for colour-blind users. | |
 | D23 | People without a photo get the violet-grey monogram gradient in dark [M 09, 50a] and the system grey monogram in light (owner decision 6). Groups use member composites [M 09, 50a, 50b]. Rooms without a photo and without members to compose (public rooms seen before joining, rooms over 50 members) get a monogram on one of eight system hues picked from the room ID. | Messages' look; a 5,000-member room has no meaningful composite. | Settled by owner decision 6 |
-| D24 | In standard contrast, bubble and poll colours match Messages even where white text is below 4.5:1. Under Increase Contrast every pair meets 4.5:1 (section 2.6). | The basis is Messages; Increase Contrast is the system's answer for people who need more. | Stands: no change asked at checkpoint 1 (2026-10-09) |
+| D24 | In standard contrast, bubble and poll colours match Messages even where white text is below 4.5:1, and so do the other system and ChatKit colours Messages itself uses below the ratio (section 2.6 lists each pair; CR-W14-31). Under Increase Contrast every pair that involves a colour Fabric defines meets its ratio; pairs of system colours only follow the system's own Increase Contrast (section 2.6). | The basis is Messages; Increase Contrast is the system's answer for people who need more. | Stands: no change asked at checkpoint 1 (2026-10-09) |
 | D25 | Compose sits 8 pt inside the transcript's leading edge [M 09]. | Measured. | |
 | D26 | Call is a menu toolbar item with the `video` glyph [M 09]: Video Call, Voice Call, a separator and Share My Screen… (CR-W14-24). It is shown in a joined conversation under 3.29's call facts (exactly two joined members, power to send `m.call.invite`, `placeCall`). While the account's call in this conversation rings, connects or is live it becomes a green prominent "Join" item, enabled (a Join that answers a ring is disabled offline, and where the room refuses the user `m.call.answer` the item stays the disabled `video` item, 3.25), until that call ends; 3.29 gives every call state. | FaceTime's own Join; one control. | |
 | D27 | Health problems use three tiers: sidebar footer line, footer line with a button, card above the transcript (MAP §20). | Apple apps keep background state out of the content. | |
@@ -519,14 +519,16 @@ lint rule (section 5.5) enforce it.
 |------|-------|
 | `FabricFont` | Text roles of section 2.2 as `NSFont` factories taking a `TranscriptScale`. |
 | `FabricMetric` | Spacing, sizes, radii and row heights of sections 2.3 to 2.5, as `CGFloat` constants or functions of `TranscriptScale` and container width. |
-| `FabricColor` | Colour roles of section 2.6. Each is either a system colour alias or an `NSColor(name:dynamicProvider:)` that resolves with `appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])`. |
+| `FabricColor` | Colour roles of section 2.6. Each is either a system colour alias (the AppKit colour itself, so vibrancy applies) or an `NSColor(name:dynamicProvider:)` that resolves with `appearance.bestMatch(from: [.accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua, .darkAqua, .aqua])`, high contrast first because a high-contrast appearance also descends from its standard one; views that hold `DisplayOptions` resolve with `DesignAppearance(_:contrast:)` (CR-W14-31). `ContrastRules` holds the text pairs of 2.6's contrast rules. |
 | `BubblePalette` | The sent-bubble gradient of section 2.7. |
 | `FabricSymbol` | The symbol table of section 2.8: role to SF Symbol name, configuration and rendering mode, including the tapback glyph recipes. |
 | `FabricMotion` | Durations and springs of section 2.10 and their Reduce Motion substitutes. |
-| `DisplayOptions` | The four accessibility display flags. Production reads `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion` and `...DifferentiateWithoutColor` and observes `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification`. Tests and the render harness inject values. Only Fabric's own drawing reads it; system controls follow the real setting. |
+| `DisplayOptions` | The four accessibility display flags. Production reads `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion` and `...DifferentiateWithoutColor` and observes `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification` (`DisplayOptionsSource.system()`). Tests and the render harness inject values (`DisplayOptionsSource.fixed(_:)`). Increase Contrast also selects Fabric's high-contrast colour values where Fabric resolves colours itself, since no offscreen appearance reports it (5.4). Only Fabric's own drawing reads it; system controls follow the real setting. |
 | `TranscriptScale` | The seven text-size steps of D36. Settings > General > Text size and ⌘+ / ⌘− set it. It scales the transcript, the composer and the reply overlay only; the sidebar, toolbar and panels keep their sizes. |
 | `ReferenceMeasurements` | The table of section 2.12 as data, used by W14.1's measurement test. |
 | Components | `AvatarView`, `MonogramRenderer`, `CompositeAvatarView`, `UnreadMarkView`, `BubbleShape`, `BubbleLayer`, `TapbackGlyphRenderer`, `TapbackClusterView`, `GlassCircleButton`, `GlassCapsuleField`, `GroupedBoxView`, `ContentCardView`, `StatusFooterView`, `SkeletonView`, `TextOnlyEmptyStateView`, and the SwiftUI `FabricUnavailableView` wrapper over `ContentUnavailableView`. |
+| Gallery | `ComponentGallery` (every W14.1 component in every state, by the enumerations that define the states), `GalleryRenderer` (offscreen renders of each sheet in four appearances, 5.4) and `GallerySidecar` (W14.1, CR-W14-31). |
+| `LegacyStyle` | The colours, fonts and symbols of surfaces wave 14 has not redesigned yet, kept exactly as they were so lint L17 holds over the whole tree; each entry names the package whose redesign removes it, and nothing new is added (CR-W14-31). |
 
 SwiftUI forms use the system's own styles, so they need only the colour roles,
 which SwiftUI reads through `Color(nsColor:)`.
@@ -572,7 +574,7 @@ bold, Body 13, Callout 12, Subheadline 11, Footnote 10, Caption 10
 | `emptyTitle` (text-only empty state) | 26 bold | no | `secondaryLabelColor` | [M 44] |
 | `emptyBody` | 13 regular | no | `secondaryLabelColor` | [M 44] |
 | `cardTitle` / `cardSubtitle` (link and file cards) | 11 semibold / 10 regular | yes | card text roles | [M 29b, 30b]: the footer's title and domain are about 8 and 7 pt of cap height |
-| `pollOption` | 13 semibold | yes | `pollTint` on unvoted, white on voted | [M 24a, 49c] |
+| `pollOption` | 13 semibold | yes | `pollUnvotedText` on unvoted, `pollVotedText` on voted | [M 24a, 49c] |
 | `introName` (room intro) | 17 semibold | no | `labelColor` | [R] |
 | `introBody` | 12 regular, centred, three lines | no | `secondaryLabelColor` | [R] |
 | `setupTitle` | 26 bold | no | `labelColor` | [R] |
@@ -747,12 +749,12 @@ values are copied as Fabric's own colours, never loaded from Apple's bundle.
 | `bubbleTextSent` | white | white | white | white | [M 09] |
 | `bubbleTextReceived` | `labelColor` | same | same | same | [M 09] |
 | `bubbleLinkSent` | white, underlined | same | same | same | |
-| `bubbleLinkReceived` | `linkColor`, underlined | same | same | same | |
+| `bubbleLinkReceived` | `linkColor`, underlined | same | `labelColor`, underlined | same | under Increase Contrast `linkColor` on the grey bubble stays at 4.0:1 to 4.2:1, so the link keeps its underline and takes the label colour (CR-W14-31) |
 | `bubbleSelected` | black 25% over the bubble's own fill | same | black 35% | black 35% | the selected or pressed bubble darkens [M 14]; a treatment of system-defined fills, the same in both appearances |
 | `bubblePending` | the bubble at 60% opacity | same | 80% | 80% | only after 2 s of waiting [S12] |
 | `codeBackgroundReceived` | `quaternarySystemFill` | same | `tertiarySystemFill` | same | |
 | `codeBackgroundSent` | white 18% | white 18% | white 25% | white 25% | |
-| `replyQuoteStrokeOwn` / `replyQuoteTextOwn` | ChatKit `CKReplyBlueBalloonColor` / `CKReplyBlueTextColor` | same names | same names | same names | |
+| `replyQuoteStrokeOwn` / `replyQuoteTextOwn` | ChatKit `CKReplyBlueBalloonColor` / `CKReplyBlueTextColor` | same names | same names | `CKReplyBlueBalloonColor` / #409CFF | ChatKit defines no high-contrast dark text, and its high-contrast value gives 3.6:1 on the dark transcript; Fabric's HC dark text is `CKBlueBalloonColor0`'s dark value, 5.9:1 (CR-W14-31) |
 | `replyQuoteStrokeOther` / `replyQuoteTextOther` | ChatKit `CKReplyGrayBalloonColor` / `CKReplyGrayTextColor` | same names | same names | same names | |
 | `replyLine` | ChatKit `CKReplyLineColor` (black 8%) | white 16% | black 38% | white 46% | connector [M 19b] #434343 |
 | `statusText` | `secondaryLabelColor` | same | same | same | #9A9A9A dark [M 09] |
@@ -763,7 +765,7 @@ values are copied as Fabric's own colours, never loaded from Apple's bundle.
 | `selection` | the source list's own selection | same | same | same | rendered #0091FF [M 08, 09, 50b], which is `systemBlue` in dark (plain `controlAccentColor` resolves to #007AFF and is wrong here). The pinned tile takes its fill from the same source as the rows: it hosts an `NSVisualEffectView` with `material = .selection`, `isEmphasized = true` and a `maskImage` of the tile's rounded rectangle, the material the source list's row view uses. A check compares the tile's rendered fill with the selected row's in one render (ΔE under 1) |
 | `tapbackOwn` | `systemBlue` | same | `bubbleSentBottom` HC | same | [M 14] #098BF7; glyph white |
 | `tapbackOther` | `bubbleReceived` | same | same | same | [M 50a]; glyph in its own colour |
-| `tapbackHeart` | ChatKit `CKMessageAcknowledgmentRedColor` #FA5E96 | same | `systemPink` | `systemPink` | |
+| `tapbackHeart` | ChatKit `CKMessageAcknowledgmentRedColor` #FA5E96 | same | #D30F45 | `systemPink` | HC light is UIKit's high-contrast `systemPink`, because offscreen and on the grey badge AppKit's `systemPink` gives 2.9:1, under the 3:1 a glyph needs (CR-W14-31) |
 | `tapbackGlyphs` | `systemYellow` (thumbs up), `systemOrange` (thumbs down), `systemBlue` (HA HA), `systemRed` (‼), `systemPurple` (?) | same | same | same | filled with Fabric's vertical gradient, lifted `tapbackGlyphLift` toward white at the top (2.8) [M 12, 13, 71] |
 | `overlayTint` | ChatKit `CKInlineReplyTranscriptBackgroundColor` (white 60%) | black 40% | same as light | same as dark | reply overlay and tapback picker dim [M 16] #111111, [M 13] #0F0F0F; ChatKit defines no high-contrast variant |
 | `overlayOpaque` | `windowBackgroundColor` | same | same | same | the overlay under Reduce Transparency |
@@ -776,6 +778,7 @@ values are copied as Fabric's own colours, never loaded from Apple's bundle.
 | `fileCard` | `bubbleReceived` | same | same | same | sent files stay grey [M 29b] |
 | `pollTint` | `systemOrange` | same | same | same | rendered #F8AF4A [M 24a, 49c] |
 | `pollUnvotedFill` | `pollTint` at 30% | same | 45% | 45% | rendered #614522 [M 24a] |
+| `pollUnvotedText` | `pollTint` | same | `labelColor` | same | an unvoted option's text; under Increase Contrast the orange on its own 45% fill is 1.6:1 to 2.9:1, so it takes the label colour (CR-W14-31) |
 | `pollVotedText` | white | white | black | black | |
 | `boxFill` | `systemFill`, vibrant (the box view returns `allowsVibrancy = true` inside the inspector's material) | same | same | same | rendered #414247 [M 50b] |
 | `panelBackground` | the inspector's system material | same | same | same | rendered #262528 [M 50b] |
@@ -789,7 +792,8 @@ Room monogram palette (rooms with no photo and no composite, D23):
 `systemTeal`, `systemIndigo`, `systemBrown`, each as a flat fill.
 
 Contrast rules, checked by W14.1's `textPairsMeetContrast` for every pair of a
-text role and the background role it sits on, in all four appearances:
+text role and the background role it sits on, in all four appearances
+(`ContrastRules.pairs`, CR-W14-31):
 
 - Text under 18 pt regular or 14 pt bold needs 4.5:1; larger text, glyphs that
   carry meaning (unread dot, "@", status symbols, toolbar symbols) and focus
@@ -797,11 +801,28 @@ text role and the background role it sits on, in all four appearances:
 - In standard contrast these pairs are exempt [D24], and the test asserts the
   exemption list is exactly these: white on `bubbleSentTop` and
   `bubbleSentBottom` (light 1.9:1 to 2.7:1 across the visible span, dark
-  2.8:1 to 3.1:1), white on `bubblePlainTop` and `bubblePlainBottom` (1.6:1
-  to 2.1:1), white on `pollTint` (1.9:1 to 2.3:1).
-- In HC light and HC dark there is no exemption: white on the HC blue stops is
-  4.6:1 to 6.6:1, on the HC green stops 4.6:1 to 6.2:1, and voted poll text
-  turns black.
+  2.8:1 to 3.1:1) and on a code background over them, white on
+  `bubblePlainTop` and `bubblePlainBottom` (1.6:1 to 2.1:1), white on
+  `pollTint` (1.9:1 to 2.3:1); and the pairs where Messages' own system and
+  ChatKit colours, which the light column must use (D34), fall below the ratio
+  on this Mac: `linkColor` on `bubbleReceived` (4.2:1 light, 4.0:1 dark), the
+  reply quote texts on the transcript (`CKReplyBlueTextColor` 3.1:1,
+  `CKReplyGrayTextColor` 3.2:1 light), `secondaryLabelColor` text (sender names,
+  date lines, status lines, row previews and times, card bodies: 3.9:1 to
+  4.0:1 in light), `controlAccentColor` status words (4.0:1 light, 4.2:1
+  dark), `systemRed` failure text (3.6:1 light), `pollUnvotedText` on its fill
+  (1.8:1 light, 4.1:1 dark) and the heart glyph on another's grey badge
+  (2.4:1 light).
+- Under Increase Contrast no pair that involves a colour Fabric defines (a
+  ChatKit copy, a measured value or a high-contrast value of its own) may fall
+  below: white on the HC blue stops is 4.6:1 to 6.6:1, on the HC green stops
+  4.6:1 to 6.2:1, voted poll text turns black, and the high-contrast values of
+  `bubbleLinkReceived`, `replyQuoteTextOwn`, `tapbackHeart` and
+  `pollUnvotedText` above meet their ratios. A pair made only of AppKit system
+  colours follows the system's own Increase Contrast, which no offscreen
+  appearance can show (`NSAppearance(named:)` answers a high-contrast name
+  with the standard appearance, 5.4); the test lists those pairs and does not
+  gate them (weaker oracle).
 
 ### 2.7 The sent-bubble gradient
 
@@ -3319,7 +3340,7 @@ row cannot hide.
 | M31 | `senderName` | 10 regular | 50a | name above a received card, ink x 775 to 920, width 73.0 | CTLine 10 pt 72.8 | size |
 | M32 | `statusLine`, `statusTrailingInset` | 10 semibold; 16 | 09 | "Delivered" ink x 3292 to 3382, y 589 to 604 | width 45.5 vs CTLine 45.8; #9E9E9E | size, 1 |
 | M33 | `timeLine` | 10 semibold | 09 | "Today 8:42 AM" ink x 1976 to 2117, y 274 to 293 | width 71.0 vs 72.6; #9A9A9A | size |
-| M34 | `headerLine` | 10 semibold, two lines | 09 | ink x 1990 to 2105, y 193 to 238 | line 1 width 46.0 vs 46.2; #999999 | size |
+| M34 | `headerLine` | 10 medium, two lines | 09 | ink x 1990 to 2105, y 193 to 238 | line 1 width 46.0 vs 46.2; #999999; the weight is 2.2's: "Encrypted" is 96 px of ink against 97 regular, 100 medium and 102 semibold, and the line reads lighter than the date line (CR-W14-31 corrects the row, which said semibold) | size |
 | M35 | `systemEvent` | 10 regular | 20 | "You unsent a message" ink x 1940 to 2154, y 675 to 693 | width 107.5 vs CTLine 107.0 | size |
 | M36 | `transcriptBackground` | #1E1E1E | 09 | (1400, 1200) | #1E1E1E | ΔE 1 |
 | M37 | `bubbleReceived` dark | #3A3A3C | 09, 29b | (1200, 444); (3300, 2030) | #3B3B3D both | ΔE 1 |
@@ -3331,7 +3352,7 @@ row cannot hide.
 | M43 | `tapbackOwn` | `systemBlue` | 14 | (2638, 542) | #098BF7 (systemBlue dark #0091FF) | ΔE 3 |
 | M44 | `replyLine` dark | white 16% | 19b | connector region x 680 to 720, y 600 to 660 | #434343 p99 (model #424242) | ΔE 1 |
 | M45 | `cardFooter` | image edge × 0.92 | 30b | (3100, 2070), image edge #FFFFFF at (2840, 1740) | #EBEBEB | ΔE 1 |
-| M46 | `pollTint`, `pollUnvotedFill` | `systemOrange`; 30% | 24a | voted (3150, 1522); unvoted (3300, 1430) | #F8AF4A rendered; #614522 | role; ΔE 3 |
+| M46 | `pollTint`, `pollUnvotedFill` | `systemOrange`; 30% | 24a | voted (3150, 1522); unvoted (3300, 1430) | #F8AF4A rendered; #614522; the model, `systemOrange` dark (#FF9230 on macOS 27) at 30% over the transcript, gives #624123, ΔE 3.8 (CR-W14-31 widens the tolerance from ΔE 3) | role; ΔE 4 |
 | M47 | `boxFill` | `systemFill`, vibrant | 50b | (3400, 1100) | #414247 rendered | role |
 | M48 | `panelBackground` | inspector material | 50b | (3400, 1800) | #262528 rendered | role |
 | M49 | `tapbackBadge`, `tapbackRise`, `tapbackInset` | 28; 8; 13 | 14 | badge x 2631 to 2688, y 514 to 570; bubble top y 558, leading edge x 2634 | | 1 |
@@ -7449,8 +7470,10 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   tile) and dark (graphite tile) appearances follow the system.
   `Packaging/AppIcon-1024.png` (light) and `Packaging/AppIcon-Dark-1024.png`
   are its flat exports: renders use them (5.4), and the static `AppIcon.icns`
-  actool writes beside the catalog is the fallback for anything that reads
-  only `CFBundleIconFile`. Tests render both appearances unattended with Icon
+  actool writes beside the catalog (`--standalone-icon-behavior all`, so it
+  holds every size from 16 to 1024 pixels; by default actool writes only four)
+  is the fallback for anything that reads only `CFBundleIconFile`
+  (CR-W14-32). Tests render both appearances unattended with Icon
   Composer's `ictool` (`/Applications/Xcode.app/Contents/Applications/Icon
   Composer.app/Contents/Executables/ictool Packaging/AppIcon.icon
   --export-image --output-file <png> --platform macOS --rendition
@@ -10626,7 +10649,7 @@ owner looks twice, at the two checkpoints of 5.7.
 
 | Layer | Checks | Runs in |
 |-------|--------|---------|
-| Tokens and components | exact values, the reference measurements of 2.12, geometry, contrast of every role pair | `unit` (W14.1) |
+| Tokens and components | exact values, the reference measurements of 2.12, geometry, contrast of every role pair, the component gallery | `ui` (FabricUITests, W14.1's design tokens and components), `unit` (the relative times in FabricPresentationTests and the app icon in FabricToolingTests) |
 | Surfaces with real data | renders of the matrix in 5.3, with sidecars | `design` suite (W14.2's harness, every W14 package's renders) |
 | Structure | the audits of 5.5 over every render's view tree | `design` |
 | Behaviour | keyboard, focus, VoiceOver labels and actions, motion keys | `ui` and `design` |
@@ -10745,10 +10768,16 @@ worktree). The critic is told these and never fails a render for them:
 - No vibrancy: secondary text, separators and `systemFill` boxes in the
   sidebar and inspector render with their plain colours, not the vibrant ones
   of the captures (#767678 previews, #444446 separators, #414247 boxes).
-- A forced high-contrast appearance switches Fabric's own colours but not the
-  system's (`systemBlue` and `labelColor` resolve unchanged). Set C therefore
-  checks Fabric's colour pairs; the system controls' own high-contrast drawing
-  is the system's job.
+- There is no forced high-contrast appearance offscreen:
+  `NSAppearance(named: .accessibilityHighContrastDarkAqua)` answers with the
+  standard Dark Aqua (W14.1's probe, 2026-10-22; CR-W14-31). Fabric's own
+  drawing therefore takes its high-contrast values from
+  `DisplayOptions.contrast` as well as from a high-contrast effective
+  appearance (`DesignAppearance(_:contrast:)`), and set C sets both; system
+  colours (`systemBlue`, `labelColor`) and `NSColor`s that resolve by
+  appearance alone draw their standard values. Set C therefore checks Fabric's
+  colour pairs; the system controls' own high-contrast drawing is the system's
+  job.
 - Metal views draw nothing into `cacheDisplay`, so call renders put a still
   image view where `RTCMTLNSVideoView` goes.
 - Open menus and popovers cannot be rendered offscreen; menus are checked by
