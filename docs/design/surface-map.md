@@ -1443,10 +1443,10 @@ says what not to trust names Alice's identity in a person's flow and the
 other device ("Work iPhone") in an own-device flow. A request whose methods
 Fabric does not support reads "Alice wants to verify, but their device
 doesn't offer a method Fabric supports." with Ignore only, in the card
-(W14.11) and in the notification (W14.14, PN's
-`verificationRequestUnsupported` category). The card's button goes, and the
-card becomes its past-tense line as every request card does, while the
-notification is withdrawn, 2 minutes after the request arrives (sooner if it was sent nearly 10 minutes earlier), or at
+(W14.5 draws it with W14.11's wording and action) and in the notification
+(W14.14, PN's `verificationRequestUnsupported` category). The card's button
+goes, and the card becomes its past-tense line as every request card does,
+while the notification is withdrawn, 2 minutes after the request arrives (sooner if it was sent nearly 10 minutes earlier), or at
 once when it is cancelled or another of the user's devices accepts it.
 
 The flow follows `VerificationStep` one screen per step, as today. The
@@ -1454,8 +1454,15 @@ visible changes: one centred column, the person's avatar at the top, Apple's
 button order (cancelling action on the left, prominent default on the right,
 HIG alerts), and SF Symbols instead of text-only states. The incoming request
 arrives as a notification ("Alice wants to verify", category
-`verificationRequest`), and inside the app as an inline card in the DM (or
-own-devices card), never as an unsolicited sheet.
+`verificationRequest`), and inside the app as an inline card in the DM,
+never as an unsolicited sheet. A request from another of the user's own
+devices arrives as to-device messages with no conversation, so it shows as
+a tier-2 sidebar footer line of that account (section 20): the device's
+glyph, "“Work iPhone” wants to verify." and Verify…, or, when the device
+offers no method Fabric supports, "“Work iPhone” wants to verify, but
+Fabric doesn't support its methods." and Ignore. The line follows the same
+deadlines and fades out when the request ends (DESIGN 3.14; W14.11 supplies
+its content, W14.13's footer draws it).
 
 ### 14.4 Own devices and recovery
 
@@ -1466,8 +1473,8 @@ own-devices card), never as an unsolicited sheet.
 - Recovery setup uses Apple's recovery-key presentation (System Settings >
   Apple Account > Sign-In & Security > Recovery Key, recall): show the key in
   a monospaced grouped field with Copy and Save to File…, then ask the user to
-  type part of it back. It runs as a sheet from Settings > Security and from
-  first run.
+  type part of it back. It runs as a sheet from Settings > Privacy &
+  Security and from first run.
 - The recovery row reads the EI 1.26 verdict: one line ("Recovery is set
   up.", "Your recovery key doesn't hold all your keys yet.", …) and at most
   one fix button per verdict, as System Settings shows an account problem.
@@ -1950,7 +1957,7 @@ mirrors "Sign in with your iPhone" on Apple TV, with a QR code and a code to
 confirm.
 
 ```
-╭──────────────────────────────────────────────────╮   window, 520 x 560, no toolbar,
+╭──────────────────────────────────────────────────╮   window, 520 x 600, no toolbar,
 │                                                  │   centred column 320 pt
 │                   [ app icon ]                   │
 │                                                  │
@@ -1962,10 +1969,9 @@ confirm.
 │      │ @you:example.org                 │        │   one field
 │      ╰──────────────────────────────────╯        │
 │                                                  │
-│                [    Continue    ]                │   prominent, Return
-│                                                  │
-│  ⓘ What's Matrix?                                │   help link, leading bottom
-╰──────────────────────────────────────────────────╯
+│──────────────────────────────────────────────────│
+│  ‹ Back                          [ Continue ]    │   bottom bar, as Setup Assistant;
+╰──────────────────────────────────────────────────╯   Continue prominent, Return
 
 step 2 (server supports OAuth):          step 2 (password):
   (◉) example.org                         (◉) example.org
@@ -2007,10 +2013,18 @@ Options" pull-down when both apply and as a single link when only one does.
 The bottom bar has Continue only when the page shows the password method;
 otherwise Back alone. Each item is drawn only when the server supports it.
 Create Account… and Forgot Password? each wait on a probe (an
-unauthenticated `POST /register` or `POST /account/password` answered 401
-with flows); while a probe meets a temporary failure the link is shown
-disabled with "Checking with example.org…" under it. Step 1 has no
-account-creation link, because the server is not known until step 2.
+unauthenticated `POST /register` with `{}`, or `POST /account/password`
+whose body carries the `new_password` its schema requires as a random
+placeholder, answered 401 with flows). A probe is sent only after `GET
+/login` and `GET /auth_metadata` have answered, and only when its link can
+still be drawn, so an OAuth or `oauth_aware_preferred` server never gets
+one; step 1's spinner waits for the probes, so step 2 is drawn once. While
+a probe meets a temporary failure the link is shown disabled with
+"Checking with example.org…" under it, one line when both links wait. Where
+the probe found no reset, a refused password adds "To reset your password,
+contact example.org's administrator." in Forgot Password?'s place. Step 1
+has no account-creation link, because the server is not known until step
+2.
 
 - One question per step. Server discovery happens after Continue, with an
   inline spinner in the button ("Looking up example.org…"), not a separate
@@ -2055,7 +2069,8 @@ account-creation link, because the server is not known until step 2.
   the region pop-up, or "Email or Phone Number" field, following those
   flows), Check Your Email (the address in full, and no promise that an
   account exists) or Enter the Code, Choose a New Password (with "Sign out of
-  other devices"), then "Your password was changed."
+  your other devices", on by default), then "Your password was changed."
+  and Sign In, back to the password page for the same account.
 - Use a Sign-In Code… (when the `m.login.token` flow has `get_login_token`),
   one of the uncommon ways in, takes a code made by Get Sign-In Code… on a
   signed-in device (section 14.4).
@@ -2067,8 +2082,10 @@ account-creation link, because the server is not known until step 2.
   Phone Number". While it holds a number, the region pop-up of the phone
   stage appears under it; a user name of digits only is entered as the full
   Matrix ID, which the refusal sentence says.
-- Sign-in states add the unreadable `.well-known` notice, the unusable
-  identity server (Change only) and the user limit with Learn More.
+- Sign-in states add the unreadable `.well-known` notice (also for a
+  `.well-known` without a homeserver or identity server `base_url`), the
+  unusable identity server (Change only) and the user limit with Learn
+  More.
 - A retired or revoked device: a sheet explaining that old messages stay
   readable, with "Sign In Again" and "Remove from This Mac…" (destructive
   consent).
