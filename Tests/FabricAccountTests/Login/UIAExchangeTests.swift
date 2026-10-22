@@ -14,9 +14,11 @@ struct UIAExchangeTests {
         // Arrange
         let session = try UIASessionID("session-1")
         var exchange = UIAExchange(context: try Self.context())
-        let first = UIAChallenge(session: session, flows: [UIAFlow(stages: [.registrationToken, .terms, .dummy])])
+        let params = try TermsFixtures.validParams()
+        let first = UIAChallenge(session: session, flows: [UIAFlow(stages: [.registrationToken, .terms, .dummy])], params: params)
         let second = UIAChallenge(
-            session: session, flows: [UIAFlow(stages: [.registrationToken, .terms, .dummy])], completed: [.registrationToken])
+            session: session, flows: [UIAFlow(stages: [.registrationToken, .terms, .dummy])], completed: [.registrationToken], params: params)
+        let terms = UIAStageRequest(session: session, step: .acceptTerms(try TermsFixtures.validPolicies()), previousAttempt: .none)
 
         // Act
         let asked = exchange.receive(first)
@@ -26,8 +28,8 @@ struct UIAExchangeTests {
         // Assert
         #expect(asked == .ask(UIAStageRequest(session: session, step: .collectRegistrationToken, previousAttempt: .none)))
         #expect(submitted == .submit(UIAAuthData(session: session, stage: .registrationToken("token-1"))))
-        #expect(next == .ask(UIAStageRequest(session: session, step: .acceptTerms([]), previousAttempt: .none)))
-        #expect(exchange.state == .awaitingStage(UIAStageRequest(session: session, step: .acceptTerms([]), previousAttempt: .none)))
+        #expect(next == .ask(terms))
+        #expect(exchange.state == .awaitingStage(terms))
     }
 
     /// A wrong password re-prompts in `awaitingStage` with the rejection attached instead of abandoning (C67).
@@ -98,6 +100,25 @@ struct UIAExchangeTests {
         // Assert
         #expect(action == .stop(.unsupported(flows)))
         #expect(exchange.state == .abandoned(.unsupported(flows)))
+    }
+
+    /// Terms whose policy has no version stop the exchange with the typed problem: the user is never asked, nothing
+    /// is submitted, and an acceptance arriving afterwards submits nothing either.
+    @Test func invalidTermsAbandonsWithoutAsking() throws {
+        // Arrange
+        let session = try UIASessionID("session-8")
+        var exchange = UIAExchange(context: try Self.context())
+        let challenge = UIAChallenge(
+            session: session, flows: [UIAFlow(stages: [.terms, .dummy])], params: try TermsFixtures.versionlessParams())
+
+        // Act
+        let action = exchange.receive(challenge)
+        let late = exchange.answer(.acceptedTerms)
+
+        // Assert
+        #expect(action == .stop(.invalidParameters(TermsFixtures.versionlessProblem)))
+        #expect(late == .stop(.cancelledByUser))
+        #expect(exchange.state == .abandoned(.cancelledByUser))
     }
 
     /// The email stage asks for an address, requests a token for it, asks the user to follow the link, then

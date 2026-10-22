@@ -18,6 +18,16 @@ package enum UIANextStep: Sendable, Hashable {
     case submitDummy
     /// No offered flow can be completed by Fabric; the operation parks with this reason visible.
     case unsupported([UIAFlow])
+    /// The chosen flow needs a stage whose parameters are invalid. The spec says registration stops with an error
+    /// presented to the user (`m.login.terms`), so nothing is asked and nothing is submitted, and no other flow is
+    /// tried.
+    case invalidParameters(UIAParametersProblem)
+}
+
+/// Which stage's parameters made a challenge unusable, and why.
+package enum UIAParametersProblem: Sendable, Hashable {
+    /// The `m.login.terms` parameters.
+    case terms(TermsParametersProblem)
 }
 
 /// Why a browser stage opens: the `m.oauth` URL from params, or the spec fallback page
@@ -105,7 +115,9 @@ package struct SupportedAuthStages: Sendable, Hashable {
 ///
 /// The planner picks the first flow (server order) all of whose remaining stages Fabric supports,
 /// preferring a flow that extends the stages already completed, and answers with the first remaining stage
-/// of that flow. Browser stages cannot signal completion to a native app (the fallback page posts a message
+/// of that flow. When that flow still needs `m.login.terms` and the terms parameters are invalid, the step is
+/// `invalidParameters` before any stage is answered, so the user never answers a stage of an exchange that must
+/// stop. Browser stages cannot signal completion to a native app (the fallback page posts a message
 /// to a web opener), so after the browser sheet closes Fabric resubmits with `auth: {session}`; the
 /// server's answer is the only completion signal.
 package enum UIAPlanner {
@@ -117,6 +129,13 @@ package enum UIAPlanner {
             let stage = flow.stages.first(where: { !challenge.completed.contains($0) })
         else {
             return .unsupported(challenge.flows)
+        }
+        if flow.stages.contains(.terms), !challenge.completed.contains(.terms) {
+            do throws(TermsParametersProblem) {
+                _ = try challenge.params.termsPolicies()
+            } catch {
+                return .invalidParameters(.terms(error))
+            }
         }
         return step(for: stage, challenge: challenge, context: context) ?? .unsupported(challenge.flows)
     }
@@ -137,7 +156,11 @@ package enum UIAPlanner {
         case .password:
             return .collectPassword(context.user)
         case .terms:
-            return .acceptTerms(challenge.params.termsPolicies)
+            do throws(TermsParametersProblem) {
+                return .acceptTerms(try challenge.params.termsPolicies())
+            } catch {
+                return .invalidParameters(.terms(error))
+            }
         case .registrationToken:
             return .collectRegistrationToken
         case .dummy:

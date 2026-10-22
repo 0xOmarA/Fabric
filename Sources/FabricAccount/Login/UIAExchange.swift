@@ -41,6 +41,8 @@ package struct UIAExchange: Sendable {
         switch step {
         case .unsupported(let flows):
             return stop(.unsupported(flows))
+        case .invalidParameters(let problem):
+            return stop(.invalidParameters(problem))
         case .submitDummy:
             if case .dummy(let completedBefore) = lastAutomatic, completedBefore == challenge.completed {
                 return stop(.noProgress(.dummy))
@@ -77,7 +79,7 @@ package struct UIAExchange: Sendable {
             let credentials = ThreePidCredentials(sid: validation.sid, clientSecret: validation.clientSecret)
             return submit(.emailIdentity(credentials), kind: .stage(.emailIdentity), session: request.session)
         case (.collectPassword, _), (.collectRegistrationToken, _), (.acceptTerms, _), (.collectEmailAddress, _),
-            (.awaitEmailValidation, _), (.completeInBrowser, _), (.submitDummy, _), (.unsupported, _):
+            (.awaitEmailValidation, _), (.completeInBrowser, _), (.submitDummy, _), (.unsupported, _), (.invalidParameters, _):
             return .ask(request)
         }
     }

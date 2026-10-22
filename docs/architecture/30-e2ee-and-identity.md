@@ -1254,10 +1254,17 @@ package enum UIAState: Sendable, Equatable {
     case submitting(UIAStageKind)
     /// The server accepted; the protected request completes with this result.
     case completed
-    /// The user cancelled or the session expired; the protected operation returns to its consistent state.
+    /// The user cancelled, the session expired, no flow can be completed or the server's stage parameters are
+    /// invalid; the protected operation returns to its consistent state.
     case abandoned(UIAAbandonment)
 }
 ```
+
+Invalid `m.login.terms` parameters (ES 1.2.3, CR-W2-13) end the exchange as
+`abandoned(.invalidParameters(.terms(problem)))` without asking or submitting
+anything: registration fails with
+`SignInFailure.interactiveAuthentication(.invalidParameters(_))`, which the
+sheet names, and a parked operation shows the reason until the user cancels.
 
 `m.oauth` stages open the account-management URL with action
 `org.matrix.cross_signing_reset` (or `org.matrix.device_delete`,

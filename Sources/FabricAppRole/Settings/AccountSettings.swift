@@ -213,7 +213,7 @@ package final class AccountSettings {
             }
         }
         switch state {
-        case .asking:
+        case .asking, .acceptingTerms:
             guard !stageShown else {
                 return
             }

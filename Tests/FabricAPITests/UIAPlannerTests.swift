@@ -54,11 +54,11 @@ struct UIAPlannerTests {
         #expect(
             fifth
                 == .acceptTerms([
-                    TermsPolicy(
+                    try TermsPolicy(
                         id: "privacy_policy", version: "1.2",
                         translations: [
-                            TermsTranslation(language: "en", name: "Privacy Policy", url: "https://example.org/privacy-1.2-en.html"),
-                            TermsTranslation(language: "fr", name: "Politique", url: "https://example.org/privacy-1.2-fr.html"),
+                            try TermsTranslation(language: "en", name: "Privacy Policy", url: "https://example.org/privacy-1.2-en.html"),
+                            try TermsTranslation(language: "fr", name: "Politique", url: "https://example.org/privacy-1.2-fr.html"),
                         ])
                 ]))
     }

@@ -227,9 +227,11 @@ struct SignInFlowsTests {
         let sender = ScriptedSender()
         let session = try UIASessionID("uia-1")
         let flow = [UIAFlow(stages: [.registrationToken, .terms, .dummy])]
-        sender.script(.register, .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: flow))))
+        let params = try TermsFixtures.validParams()
+        sender.script(.register, .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: flow, params: params))))
         sender.script(
-            .register, .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: flow, completed: [.registrationToken]))))
+            .register,
+            .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: flow, completed: [.registrationToken], params: params))))
         sender.script(
             .register,
             .failure(.interactiveAuthRequired(UIAChallenge(session: session, flows: flow, completed: [.registrationToken, .terms]))))
@@ -248,9 +250,35 @@ struct SignInFlowsTests {
             return root["auth"].flatMap { try? $0.decode(String.self, at: "type") }
         }
         #expect(stages == [nil, "m.login.registration_token", "m.login.terms", "m.login.dummy"])
-        #expect(responder.asked.map(\.step) == [.collectRegistrationToken, .acceptTerms([])])
+        #expect(responder.asked.map(\.step) == [.collectRegistrationToken, .acceptTerms(try TermsFixtures.validPolicies())])
         #expect(signedIn.userId == (try UserId("@bob:example.org")))
         #expect(signedIn.tokens.refresh == .notIssued)
+    }
+
+    /// Registration whose terms policy has no version ends with the typed error before anything is asked: no
+    /// request carries an `m.login.terms` answer, and no further `/register` is sent.
+    @Test func registrationWithInvalidTermsStopsWithAnError() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let challenge = UIAChallenge(
+            session: try UIASessionID("uia-2"), flows: [UIAFlow(stages: [.terms, .dummy])], params: try TermsFixtures.versionlessParams())
+        sender.script(.register, .failure(.interactiveAuthRequired(challenge)), times: 3)
+        let responder = ScriptedResponder(answers: [.acceptedTerms, .acceptedTerms])
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+
+        // Act
+        let failure = await Self.failure { () async throws(SignInFailure) in
+            _ = try await flows.register(username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+        }
+
+        // Assert
+        let stages = try sender.requests(.register).map { request -> String? in
+            let root = try JSONDocument.parse(try #require(request.body)).root
+            return root["auth"].flatMap { try? $0.decode(String.self, at: "type") }
+        }
+        #expect(failure == .interactiveAuthentication(.invalidParameters(TermsFixtures.versionlessProblem)))
+        #expect(stages == [nil])
+        #expect(responder.asked.isEmpty)
     }
 
     /// The executor under test.

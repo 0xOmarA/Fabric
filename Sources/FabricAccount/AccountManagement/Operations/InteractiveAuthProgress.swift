@@ -38,8 +38,10 @@ package enum InteractiveAuthProgress: Sendable, Equatable, JSONCodable {
     }
 
     /// What follows a challenge the server answered the latest attempt with: automatic stages are submitted at
-    /// once; anything else, including a flow Fabric cannot complete and a dummy stage the server keeps asking
-    /// for, waits for the user, whose sheet shows the planner's step (`UIANextStep.unsupported` among them).
+    /// once; anything else, including a flow Fabric cannot complete, stage parameters the exchange stops on and a
+    /// dummy stage the server keeps asking for, waits for the user, whose sheet shows the planner's step
+    /// (`UIANextStep.unsupported` and `invalidParameters` among them, which only the user's cancel answers: nothing
+    /// is submitted for them).
     package func receiving(_ challenge: UIAChallenge, in context: UIAContext) -> InteractiveAuthStep {
         if case .submitting(let previous) = self, case .dummy = previous.auth.stage, previous.completedBefore == challenge.completed {
             return .askUser(.awaitingUser(challenge))
