@@ -115,7 +115,8 @@ extension LedgerPass {
     }
 
     /// Drafts the present of a shown candidate: its own notification, a placeholder for an undecryptable event, or
-    /// an `unsupportedCall` notification for a MatrixRTC event.
+    /// an `unsupportedCall` notification for a MatrixRTC event. A placeholder keeps the candidate's remembered arrival
+    /// (`settle`), which a call invite's late key needs for its ring's remaining lifetime (PN 1.9).
     mutating func draftPresent(
         _ row: CandidateRow, event: StoredEvent, sender: UserId, evaluation: LedgerEvaluation, presentation: NotifyPresentation,
         facts: RoomPushFacts, claim: SoundClaim, in txn: inout WriteTransaction
@@ -124,7 +125,9 @@ extension LedgerPass {
             return
         }
         draft(request, lane: .messages, claim: claim)
-        memory.forget(CandidateKey(room: row.room, subject: row.subject))
+        if evaluation.form != .undecryptable {
+            memory.forget(CandidateKey(room: row.room, subject: row.subject))
+        }
     }
 
     /// The request of a message-like candidate as its content stands now (the effective content after edits).
