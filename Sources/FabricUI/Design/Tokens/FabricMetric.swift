@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import QuartzCore
 
 /// The spacing, radius and size tokens of DESIGN.md 2.3 to 2.5 that are one number.
 ///

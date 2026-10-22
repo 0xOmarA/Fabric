@@ -347,7 +347,10 @@ package final class ColourSwatchView: NSView {
 @MainActor
 private enum GallerySamplePicture {
     /// The picture.
-    static let image = NSImage(size: CGSize(width: 160, height: 120), flipped: false) { rect in
+    static let image = NSImage(size: CGSize(width: 160, height: 120), flipped: false, drawingHandler: draw)
+
+    /// Draws the picture: a warm sky over a violet ridge.
+    nonisolated private static func draw(_ rect: NSRect) -> Bool {
         NSGradient(starting: SRGBValue(hex: 0xF6D365).color, ending: SRGBValue(hex: 0xFDA085).color)?.draw(in: rect, angle: -90)
         SRGBValue(hex: 0x5B4B8A).color.setFill()
         let ridge = NSBezierPath()

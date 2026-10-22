@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import QuartzCore
 
 /// The text and background pairs Fabric draws, and the contrast each needs (DESIGN.md 2.6 contrast rules, D24).
 ///

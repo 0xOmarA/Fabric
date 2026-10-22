@@ -133,6 +133,70 @@ struct BubbleShapeTests {
         #expect(abs(-lowest.x - 7.39) < 0.02)
     }
 
+    /// The body is a rounded rectangle whose straight edges stay on the body's frame: points half a point inside the top
+    /// and bottom edges (and, on a bubble tall enough to have straight sides, the leading edge), away from the corners,
+    /// are inside the path, and points half a point outside are not, for a one-line capsule and a tall bubble with
+    /// continuous corners, with and without the tail.
+    @Test func bubbleEdgesRunStraightAlongTheBody() {
+        // Arrange
+        let bodies = [CGRect(x: 10, y: 10, width: 140, height: 32), CGRect(x: 10, y: 10, width: 260, height: 96)]
+
+        // Act
+        var misses: [String] = []
+        for body in bodies {
+            for tail in BubbleTail.allCases {
+                let path = BubbleShape.path(body: body, side: .sent, tail: tail, scale: .standard)
+                for fraction in [0.35, 0.5, 0.65] {
+                    let x = body.minX + body.width * fraction
+                    let y = body.minY + body.height * fraction
+                    let sides = body.height > 64
+                    let inside = [CGPoint(x: x, y: body.minY + 0.5), CGPoint(x: x, y: body.maxY - 0.5)] + (sides ? [CGPoint(x: body.minX + 0.5, y: y)] : [])
+                    let outside = [CGPoint(x: x, y: body.minY - 0.5), CGPoint(x: body.minX - 0.5, y: y), CGPoint(x: body.maxX + 0.5, y: y)]
+                    misses += inside.filter { !path.contains($0) }.map { "\(body.size) \(tail): \($0) outside" }
+                    misses += outside.filter { path.contains($0) }.map { "\(body.size) \(tail): \($0) inside" }
+                }
+            }
+        }
+
+        // Assert
+        #expect(misses.isEmpty, "\(misses)")
+    }
+
+    /// A bubble layer drawn offscreen fills its tail below the body (the fill reaches past the layer's bounds) in the
+    /// body's colour, and a bubble without a tail leaves the same spot to the background.
+    @Test func bubbleLayerFillsTheTailBelowTheBody() throws {
+        // Arrange
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.appearance = NSAppearance(named: .darkAqua)
+        let host = FlippedHost(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+        host.wantsLayer = true
+        window.contentView = host
+        let tailed = BubbleLayer(), plain = BubbleLayer()
+        tailed.frame = CGRect(x: 20, y: 10, width: 120, height: 32)
+        plain.frame = CGRect(x: 20, y: 50, width: 120, height: 32)
+        host.layer?.addSublayer(tailed)
+        host.layer?.addSublayer(plain)
+        let stops = BubbleStops(top: SRGBValue(hex: 0x0091FF), bottom: SRGBValue(hex: 0x0091FF))
+
+        // Act
+        tailed.apply(BubbleStyle(side: .sent, tail: .curled, variant: .own(.sent, stops)), appearance: .dark, options: .standard)
+        plain.apply(BubbleStyle(side: .sent, tail: .none, variant: .own(.sent, stops)), appearance: .dark, options: .standard)
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+        let tailPixel = try #require(rep.colorAt(x: Int((140 - 10) * scale), y: Int((42 + 2.5) * scale))?.usingColorSpace(.sRGB))
+        let plainPixel = try #require(rep.colorAt(x: Int((140 - 10) * scale), y: Int((82 + 2.5) * scale))?.usingColorSpace(.sRGB))
+        let bodyPixel = try #require(rep.colorAt(x: Int(80 * scale), y: Int(26 * scale))?.usingColorSpace(.sRGB))
+
+        // Assert
+        let tailColour = SRGBValue(red: tailPixel.redComponent, green: tailPixel.greenComponent, blue: tailPixel.blueComponent)
+        let plainColour = SRGBValue(red: plainPixel.redComponent, green: plainPixel.greenComponent, blue: plainPixel.blueComponent)
+        let bodyColour = SRGBValue(red: bodyPixel.redComponent, green: bodyPixel.greenComponent, blue: bodyPixel.blueComponent)
+        #expect(tailColour.deltaE(to: bodyColour) < 5)
+        #expect(plainColour.deltaE(to: bodyColour) > 30)
+        #expect(!window.isVisible)
+    }
+
     /// The lowest of the outline's points.
     static func lowestPoint(_ outline: [PathElement]) -> CGPoint {
         outline.flatMap(\.points).max { $0.y < $1.y } ?? .zero
@@ -148,5 +212,13 @@ struct BubbleShapeTests {
             return []
         }
         return outline[start...].prefix(4).flatMap(\.points).map { CGPoint(x: $0.x - corner.x, y: $0.y - corner.y) }
+    }
+}
+
+/// A flipped, layer-backed host, as the transcript's views are.
+final class FlippedHost: NSView {
+    /// The transcript lays out top to bottom.
+    override var isFlipped: Bool {
+        true
     }
 }

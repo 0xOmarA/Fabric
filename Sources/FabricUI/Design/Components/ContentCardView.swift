@@ -89,7 +89,7 @@ package final class ContentCardView: NSView {
     }
 
     /// A card showing `content`.
-    package init(content: ContentCardContent, options: DisplayOptions) {
+    package init(content: ContentCardContent, options: DisplayOptions = DisplayOptionsSource.shared.options) {
         self.options = options
         titleField = NSTextField(wrappingLabelWithString: content.title)
         bodyField = NSTextField(wrappingLabelWithString: content.body)

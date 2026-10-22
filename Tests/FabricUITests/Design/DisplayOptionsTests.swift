@@ -1,7 +1,6 @@
 import AppKit
 import FabricUI
 import Foundation
-import Observation
 import Synchronization
 import Testing
 
@@ -21,7 +20,7 @@ struct DisplayOptionsTests {
         let source = DisplayOptionsSource.system(workspace: workspace)
         let before = source.options
         let observed = ObservationFlag()
-        withObservationTracking { _ = source.options } onChange: { observed.set() }
+        let registration = source.observe { _ in observed.set() }
         let bubble = BubbleLayer()
         bubble.frame = CGRect(x: 0, y: 0, width: 100, height: 32)
         let card = ContentCardView(content: ContentCardContent(symbol: .warning, title: "Title", body: "Body", buttons: []), options: .standard)
@@ -52,6 +51,7 @@ struct DisplayOptionsTests {
         #expect(before == .standard)
         #expect(after == DisplayOptions(contrast: .increased, motion: .reduced))
         #expect(observed.value)
+        registration.cancel()
         #expect(afterSet == after)
         #expect(edgeWith && !edgeWithout)
         #expect(borderWith == 1 && borderWithout == 0)

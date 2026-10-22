@@ -270,7 +270,7 @@ nonisolated package enum SymbolRole: String, CaseIterable, Sendable {
         switch self {
         case .notDelivered: .palette([.white, .failure])
         case .warning: .multicolour
-        case .verified: .palette([.accent])
+        case .verified: .palette([.white, .accent])
         case .contactEmail, .contactPhone, .deviceLaptop, .deviceDesktop, .devicePhone: .hierarchical
         default: .template
         }

@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import QuartzCore
 
 /// The transcript's text size: Messages' seven steps [M 45a] with the middle one as the default (DESIGN.md D36).
 ///

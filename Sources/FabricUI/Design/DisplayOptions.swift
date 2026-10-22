@@ -1,5 +1,4 @@
 package import AppKit
-internal import Observation
 
 /// The four accessibility display settings Fabric's own drawing follows (DESIGN.md 2.1, 2.9, 2.10).
 ///
@@ -82,7 +81,7 @@ nonisolated package enum DifferentiationSetting: Sendable, Hashable, CaseIterabl
 
 /// Where Fabric's drawing reads the display options: the system's settings, followed live, or fixed values.
 ///
-/// Views take a source, read `options` when they draw and observe it (it is `Observable`), so a change of the system
+/// Views take a source, read `options` when they draw and register with `observe(_:)`, so a change of the system
 /// setting redraws them. `system()` is what the app composes; the render harness and tests use `fixed(_:)`.
 ///
 /// ```swift
@@ -90,9 +89,11 @@ nonisolated package enum DifferentiationSetting: Sendable, Hashable, CaseIterabl
 /// let options = source.options
 /// ```
 @MainActor
-package final class DisplayOptionsSource: Observable {
-    /// Observation bookkeeping.
-    private let registrar = ObservationRegistrar()
+package final class DisplayOptionsSource {
+    /// The handlers told of each change, by the number of their registration.
+    private var handlers: [UInt64: (DisplayOptions) -> Void] = [:]
+    /// The number of the last registration.
+    private var lastHandler: UInt64 = 0
     /// What the source reads from, and whether it follows changes.
     private let origin: DisplayOptionsOrigin
     /// The current options.
@@ -120,6 +121,9 @@ package final class DisplayOptionsSource: Observable {
         return source
     }
 
+    /// The process's source of the system's settings: what Fabric's drawing reads unless a caller injects another.
+    package static let shared = DisplayOptionsSource.system()
+
     /// A source with fixed options, for the render harness and tests.
     package static func fixed(_ options: DisplayOptions) -> DisplayOptionsSource {
         DisplayOptionsSource(origin: .fixed, options: options)
@@ -127,8 +131,17 @@ package final class DisplayOptionsSource: Observable {
 
     /// The options Fabric's drawing uses now.
     package var options: DisplayOptions {
-        registrar.access(self, keyPath: \.options)
-        return stored
+        stored
+    }
+
+    /// Calls `handler` with the new options at every change until the returned registration is cancelled.
+    package func observe(_ handler: @escaping (DisplayOptions) -> Void) -> DisplayOptionsRegistration {
+        lastHandler &+= 1
+        let number = lastHandler
+        handlers[number] = handler
+        return DisplayOptionsRegistration { [weak self] in
+            self?.handlers[number] = nil
+        }
     }
 
     /// Replaces fixed options (the render harness moves through the matrix of DESIGN.md 5.3 with one source); a
@@ -153,8 +166,9 @@ package final class DisplayOptionsSource: Observable {
         guard options != stored else {
             return
         }
-        registrar.withMutation(of: self, keyPath: \.options) {
-            stored = options
+        stored = options
+        for handler in handlers.values {
+            handler(options)
         }
     }
 
@@ -173,4 +187,21 @@ private enum DisplayOptionsOrigin {
     case workspace(NSWorkspace)
     /// Values injected by the render harness or a test.
     case fixed
+}
+
+/// A registration of `DisplayOptionsSource.observe(_:)`; cancelling it stops the calls.
+@MainActor
+package final class DisplayOptionsRegistration {
+    /// Removes the handler.
+    private let removal: () -> Void
+
+    /// A registration that `removal` ends.
+    init(removal: @escaping () -> Void) {
+        self.removal = removal
+    }
+
+    /// Stops the calls.
+    package func cancel() {
+        removal()
+    }
 }

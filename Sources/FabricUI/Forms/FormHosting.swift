@@ -124,6 +124,7 @@ nonisolated package enum FormLayout: Sendable, Hashable, CaseIterable {
     case groupedSheet
 }
 
+/// The C18 form wrappers on any SwiftUI view.
 extension View {
     /// Applies the C18 wrapper of `layout`: the form style, the toggle style and the picker style it takes.
     @MainActor

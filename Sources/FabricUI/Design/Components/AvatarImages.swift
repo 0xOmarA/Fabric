@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import QuartzCore
 package import FabricAPI
 package import FabricCore
 package import FabricMedia

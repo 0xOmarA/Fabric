@@ -91,8 +91,10 @@ nonisolated package final class BubbleLayer: CALayer {
     package private(set) var appliedStyle: BubbleStyle?
     /// The path of the last applied style, in the layer's coordinates.
     package private(set) var outline: CGPath?
-    /// The cache key of `outline`.
+    /// The cache key of `cachedPaths`.
     private var outlineKey: OutlineKey?
+    /// The paths of the last applied style.
+    private var cachedPaths: BubblePaths?
 
     /// An empty bubble; `apply` gives it a look.
     override package init() {
@@ -118,15 +120,27 @@ nonisolated package final class BubbleLayer: CALayer {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
         appliedStyle = style
-        let path = cachedOutline(for: style)
+        // The tail hangs below the body, so the fill and the image reach beyond the bounds by the tail's room on
+        // both sides (the same offset whether the contents are flipped or not); their masks move with them.
+        let room = FabricMetric[.tailDrop, scale: style.scale] + 1
+        let reach = bounds.insetBy(dx: 0, dy: -room)
+        let paths = cachedOutline(for: style, room: room)
+        let path = paths.drawn
+        let maskPath = paths.mask
         outline = path
-        shape.path = path
-        mediaMask.path = path
-        edge.path = path
-        selectionOverlay.path = path
-        for layer in [fill, shape, media, mediaMask, edge, selectionOverlay] {
-            layer.frame = bounds
+        for layer in [fill, media] {
+            layer.frame = reach
         }
+        for layer in [shape, mediaMask] {
+            layer.frame = CGRect(origin: .zero, size: reach.size)
+            layer.path = maskPath
+        }
+        for layer in [edge, selectionOverlay] {
+            layer.frame = bounds
+            layer.path = path
+        }
+        let start = reach.height > 0 ? room / reach.height : 0
+        fill.locations = [NSNumber(value: Double(start)), NSNumber(value: Double(1 - start))]
         applyFill(style, appearance: appearance)
         applyEdge(style, appearance: appearance, options: options)
         selectionOverlay.fillColor = FabricColor.resolved(.bubbleSelected, in: appearance).color.cgColor
@@ -162,17 +176,23 @@ nonisolated package final class BubbleLayer: CALayer {
         addSublayer(edge)
     }
 
-    /// The path for `style` at the current bounds, from the cache when the key matches.
-    private func cachedOutline(for style: BubbleStyle) -> CGPath {
-        let key = OutlineKey(size: bounds.size, side: style.side, tail: style.tail, scale: style.scale, direction: style.direction)
-        if let outline, outlineKey == key {
-            return outline
+    /// The paths for `style` at the current bounds, from the cache when the key matches: the one the edge and the
+    /// selection draw in this layer's coordinates, and the one the masks take, moved down by `room` into the fill's
+    /// larger frame.
+    private func cachedOutline(for style: BubbleStyle, room: CGFloat) -> BubblePaths {
+        let key = OutlineKey(size: bounds.size, side: style.side, tail: style.tail, scale: style.scale, direction: style.direction, flipped: contentsAreFlipped())
+        if let cachedPaths, outlineKey == key {
+            return cachedPaths
         }
         outlineKey = key
         let elements = BubbleShape.outline(
             body: CGRect(origin: .zero, size: bounds.size), side: style.side, tail: style.tail, scale: style.scale, direction: style.direction)
         let unflip = contentsAreFlipped() ? .identity : CGAffineTransform(translationX: 0, y: bounds.height).scaledBy(x: 1, y: -1)
-        return BubbleShape.path(of: elements, transform: unflip)
+        let paths = BubblePaths(
+            drawn: BubbleShape.path(of: elements, transform: unflip),
+            mask: BubbleShape.path(of: elements, transform: unflip.concatenating(CGAffineTransform(translationX: 0, y: room))))
+        cachedPaths = paths
+        return paths
     }
 
     /// The fill of `style`'s variant.
@@ -222,4 +242,14 @@ nonisolated private struct OutlineKey: Hashable {
     let scale: TranscriptScale
     /// The direction.
     let direction: LayoutDirection
+    /// Whether the layer's contents are flipped.
+    let flipped: Bool
+}
+
+/// The two paths of a bubble.
+nonisolated private struct BubblePaths {
+    /// The path the edge and the selection draw, in the layer's coordinates.
+    let drawn: CGPath
+    /// The path the masks take, in the fill's frame, which reaches the tail.
+    let mask: CGPath
 }

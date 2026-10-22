@@ -1,4 +1,4 @@
-package import CoreGraphics
+package import QuartzCore
 
 /// The outline of a message bubble (DESIGN.md C5): a rounded body with continuous corners of `bubbleRadius` and, on the
 /// last bubble of a run, the curled tail fitted in prototype check P9 and frozen here.
@@ -169,7 +169,7 @@ nonisolated private struct CornerGeometry {
     }
 
     /// One corner at `corner`, whose body lies toward (`towardX`, `towardY`); `horizontalFirst` when the path arrives
-    /// along the horizontal edge.
+    /// along the horizontal edge. The edge runs straight to where the corner starts, then the corner curves.
     private func appendCorner(to outline: inout [PathElement], corner: CGPoint, towardX: CGFloat, towardY: CGFloat, horizontalFirst: Bool) {
         // Offsets along the arriving edge (a) and across (b), in radii, of the continuous curve's points.
         let points: [CGPoint]
@@ -189,6 +189,10 @@ nonisolated private struct CornerGeometry {
                 ? CGPoint(x: corner.x + towardX * along, y: corner.y + towardY * across)
                 : CGPoint(x: corner.x + towardX * across, y: corner.y + towardY * along)
         }
+        let reach = continuous ? Self.continuousExtent * radius : radius
+        let start = horizontalFirst
+            ? CGPoint(x: corner.x + towardX * reach, y: corner.y) : CGPoint(x: corner.x, y: corner.y + towardY * reach)
+        outline.append(.line(start))
         var index = 0
         while index &+ 2 < mapped.count {
             outline.append(.curve(mapped[index], mapped[index &+ 1], mapped[index &+ 2]))
