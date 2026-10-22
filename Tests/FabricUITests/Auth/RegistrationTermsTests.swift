@@ -8,12 +8,13 @@ import Testing
 
 @testable import FabricUI
 
-/// Registration's `m.login.terms` stage through the production composition of the sign-in surface (`SignInSurface`):
-/// the registration form over the real `SignInFlows` executor, the production browser sheet and the shared stage
-/// sheet, with only the transport recorded. The spec asks for a checkbox per policy and an answer only once each is
-/// accepted, and for registration to stop with an error on invalid parameters (`m.login.terms`).
+/// Registration's `m.login.terms` stage over the parts `SignInSurface` composes: the registration form over the real
+/// `SignInFlows` executor, the production browser sheet and the shared stage sheet, with only the request sender
+/// recorded. The spec asks for a checkbox per policy and an answer only once each is accepted, and for registration to
+/// stop with an error on invalid parameters (`m.login.terms`). The capability tests through the app's composition root
+/// are `SignInCompositionTests`'s terms scenarios.
 @MainActor
-struct RegistrationTermsCapabilityTests {
+struct RegistrationTermsTests {
     /// The account the registration creates.
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 

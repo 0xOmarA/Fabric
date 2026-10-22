@@ -97,8 +97,8 @@ final class CountingTransport: HTTPTransport {
         started.withLock { $0.filter { $0.method == method && $0.path == path }.count }
     }
 
-    /// The `method` requests to `path` started, in order, with their query and credential, so a test can say what a
-    /// request asked for and whose credential carried it.
+    /// The `method` requests to `path` started, in order, with their query, credential and body, so a test can say
+    /// what a request asked for, what it sent and whose credential carried it.
     func requests(_ method: HTTPMethod, _ path: String) -> [SeenRequest] {
         started.withLock { $0.filter { $0.method == method && $0.path == path }.map(\.seen) }
     }
@@ -107,7 +107,12 @@ final class CountingTransport: HTTPTransport {
     func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
         let path = request.url.path(percentEncoded: false)
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let seen = SeenRequest(query: query, authorization: request.authorization)
+        let body: [UInt8] =
+            switch request.body {
+            case .bytes(let bytes): bytes
+            case .none, .file: []
+            }
+        let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
         started.withLock { $0.append(StartedRequest(method: request.method, path: path, seen: seen)) }
         arrived.notify()
         let answer = answers.withLock { $0["\(request.method) \(path)"] }
@@ -155,6 +160,9 @@ struct SeenRequest: Sendable {
     let query: [URLQueryItem]
     /// Its credential: the signed-in account's bearer token when an account's sender sent it.
     let authorization: RequestAuthorization
+    /// Its body bytes (JSON or form), or none for a request without an in-memory body, so a test can say what a
+    /// request sent.
+    let body: [UInt8]
 
     /// The value of the query item `name`; `nil` when the request has no such item or it has no value.
     func query(_ name: String) -> String? {
