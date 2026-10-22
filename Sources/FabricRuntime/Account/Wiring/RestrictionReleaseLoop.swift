@@ -12,8 +12,9 @@ internal import os
 /// account makes one refused request per interval and nothing more. When the account's `AccountRestrictionWatch`
 /// sees a lock lift (an authenticated request answered after a lock), every restricted park is reopened at once; the
 /// probe deadline stays where it was. The user's own retry from the queue stays independent of both. Deadlines are
-/// instants of the continuous clock, so a probe whose deadline passed while the loop was busy runs at once rather
-/// than an interval late.
+/// the continuous clock's own instants and the loop sleeps until one, never for a distance computed from an earlier
+/// reading, so a probe whose deadline passed while the loop was busy, or while it was going to sleep, runs at once
+/// rather than an interval late.
 ///
 /// ```swift
 /// RestrictionReleaseLoop(probe: probe, watch: context.restrictions, time: environment.time)
@@ -41,12 +42,13 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
 
     /// Probes now, then reopens or probes at every cause until the lease ends.
     package func run(liveness: LivenessReporter) async throws(LoopExit) {
+        let clock = ProbeClock(time.continuous)
         var generation = watch.lockLifts.generation
-        var deadline = time.continuousNow.advanced(by: interval)
+        var deadline = clock.elapsed() + interval
         try await probeOnce()
         liveness.progressed()
         while !Task.isCancelled {
-            let cause = await nextCause(since: generation, until: deadline)
+            let cause = await nextCause(since: generation, until: deadline, on: clock)
             generation = watch.lockLifts.generation
             guard !Task.isCancelled else {
                 return
@@ -55,7 +57,7 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
             case .lockLifted:
                 try await releaseAll()
             case .probeDue:
-                deadline = time.continuousNow.advanced(by: interval)
+                deadline = clock.elapsed() + interval
                 try await probeOnce()
             case .stopped:
                 return
@@ -91,28 +93,59 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
         }
     }
 
-    /// Waits for a lock lift after `generation` or the probe `deadline`, whichever comes first; a deadline already
-    /// passed is due at once.
-    private func nextCause(since generation: Int, until deadline: ContinuousClock.Instant) async -> ReleaseCause {
+    /// Waits for a lock lift after `generation` or the probe `deadline` of `clock`, whichever comes first; a deadline
+    /// already passed, even one the clock reached while this was starting to wait, is due at once.
+    private func nextCause(since generation: Int, until deadline: Duration, on clock: ProbeClock) async -> ReleaseCause {
         let lifts = watch.lockLifts
-        let time = time
         return await withTaskGroup(of: ReleaseCause.self) { group in
             group.addTask {
                 await lifts.wait(since: generation)
                 return Task.isCancelled ? .stopped : .lockLifted
             }
             group.addTask {
-                do {
-                    try await time.continuous.sleep(for: max(.zero, time.continuousNow.duration(to: deadline)))
-                    return .probeDue
-                } catch {
-                    return .stopped
-                }
+                await clock.sleep(deadline)
             }
             let first = await group.next() ?? .stopped
             group.cancelAll()
             return first
         }
+    }
+}
+
+/// The continuous clock as the release loop reads it: instants are the time elapsed since the loop started, and a
+/// sleep waits until such an instant on the clock itself, so an advance between computing a deadline and parking
+/// never pushes the wake later (which a sleep for a distance computed from an earlier reading would).
+private struct ProbeClock: Sendable {
+    /// The time elapsed on the clock since this value was made.
+    let elapsed: @Sendable () -> Duration
+    /// Sleeps until the clock has run the given time since this value was made, returning `probeDue` (at once when it
+    /// has already run that long), or `stopped` when the sleeping task is cancelled.
+    let sleep: @Sendable (_ deadline: Duration) async -> ReleaseCause
+
+    /// Reads `clock`, anchored at its current instant.
+    init(_ clock: any Clock<Duration>) {
+        self = Self.anchored(clock)
+    }
+
+    /// The reading of a concrete clock, whose own instants the sleep waits for.
+    private static func anchored<Concrete: Clock<Duration>>(_ clock: Concrete) -> ProbeClock {
+        let origin = clock.now
+        return ProbeClock(
+            elapsed: { origin.duration(to: clock.now) },
+            sleep: { deadline in
+                do {
+                    try await clock.sleep(until: origin.advanced(by: deadline), tolerance: nil)
+                    return .probeDue
+                } catch {
+                    return .stopped
+                }
+            })
+    }
+
+    /// A clock of the two closures.
+    private init(elapsed: @escaping @Sendable () -> Duration, sleep: @escaping @Sendable (_ deadline: Duration) async -> ReleaseCause) {
+        self.elapsed = elapsed
+        self.sleep = sleep
     }
 }
 
