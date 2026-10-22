@@ -117,6 +117,13 @@ enum GuestPeerSteps {
         return try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(PeerGapProbe.ofRoot, root.rawValue) }.value
     }
 
+    /// The kinds of the store's intents that ended refused by the guest rule (a guest owner that composes work outside
+    /// the module's list is a defect the coordinator only backstops, PN 1.3.7).
+    static func guestRefusals(of owned: OwnedAccount) async throws -> [String] {
+        let readers = try owned.readers()
+        return try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(PeerRefusalProbe.refused, NoBindings()) }.value
+    }
+
     /// The store's key-request rows and `e2ee.requestKey` intents.
     static func keyRequests(of owned: OwnedAccount) async throws -> Int64 {
         let readers = try owned.readers()
@@ -339,4 +346,20 @@ private enum PeerDirectProbe: StoreQuery {
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// The store's intents that ended with the guest rule's refusal.
+private enum PeerRefusalProbe: StoreQuery {
+    /// Every one's kind.
+    case refused
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The kind.
+    typealias Row = String
+
+    /// The SQL: state 5 is `failed`.
+    var sql: StaticString { "SELECT kind FROM intent WHERE state = 5 AND terminal_reason LIKE '%M_GUEST_ACCESS_FORBIDDEN%'" }
+    /// `work`.
+    var module: SchemaModuleID { WorkModule.id }
 }

@@ -23,7 +23,8 @@ struct GuestEncryptionInteropTests {
     /// never sends `m.room_key_request` (no `key_request` row or `e2ee.requestKey` intent in its store, no such to-device
     /// send in the proxy's log); a key request nio addresses to the guest's device gets no to-device answer at all
     /// (neither `m.forwarded_room_key` nor `m.room_key.withheld`), and no cross-signing, signature or backup request
-    /// carries the guest's token. `guest_strict` refuses nothing.
+    /// carries the guest's token, nor does any of the owner's work end refused by the coordinator's guest rule (work outside
+    /// the module's list composed for a guest). `guest_strict` refuses nothing.
     @Test func guestEncryptedChatWorksWithoutCrossSigningOrBackup() async throws {
         try await GuestPeerScenario.with(InstanceVariant(suite: "guests", guests: .allowed)) { scenario in
             // Arrange
@@ -91,6 +92,7 @@ struct GuestEncryptionInteropTests {
             let afterRequest = try await scenario.proxy.log(since: requestMark).filter { $0.accessToken == relaunched.token }
             let log = try await scenario.proxy.log(since: start).filter { $0.accessToken == relaunched.token }
             let keyRequests = try await GuestPeerSteps.keyRequests(of: relaunched)
+            let refusals = try await GuestPeerSteps.guestRefusals(of: relaunched)
             let forbidden = try await scenario.proxy.guestState().forbidden
             await relaunched.stop()
             await nio.stop()
@@ -111,6 +113,7 @@ struct GuestEncryptionInteropTests {
             #expect(afterRequest.filter { $0.path.contains("/sendToDevice/") }.isEmpty, "\(afterRequest.map(\.path))")
             #expect(!answers.contains("m.room_key.withheld") && !answers.contains("m.room.encrypted") && !answers.contains("m.forwarded_room_key"), "\(answers)")
             #expect(log.filter(GuestEncryption.isIdentityOrBackupRequest).isEmpty, "\(log.filter(GuestEncryption.isIdentityOrBackupRequest).map(\.path))")
+            #expect(refusals.isEmpty, "\(refusals)")
             #expect(forbidden == 0)
         }
     }
