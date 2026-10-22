@@ -1893,8 +1893,8 @@ Tier 3: card at the top of the transcript (the account cannot work without you)
 | own `identityChanged` | 3 | Open Security… |
 | `serverNotice(active)` (a pinned `m.server_notice` in the room tagged `m.server_notice`; CR-W14-25) | 3, or a tier-2 line "Message from example.org" while a higher-ranked card is up (DESIGN 3.20's ranking: health cards, suspended, resource limit, notice) | "Message from example.org" and the notice, Contact Administrator… (only a `mailto:` or `https:` `admin_contact`), Show Notice (no key equivalent); `usage_limit_reached` with the triangle and not dismissible, any other type with `info.circle.fill` and dismissible until another notice; cleared when unpinned; never in Details > Pinned Messages (section 13, W14.8's CR-W14-21) |
 | `delivery(.resourceLimited(adminContact:, message:))` (`M_RESOURCE_LIMIT_EXCEEDED`; CR-W14-25) | 3; dismissible unless the sync engine's retry waits on the limit; a pinned `usage_limit_reached` notice's card stands for both | "example.org has reached a usage limit", "example.org may refuse messages and other changes from @you:example.org until an administrator raises the limit.", the server's message, Contact Administrator… by the same rule; cleared when a later state-changing request succeeds |
-| `session(.restricted(.locked))` (`401 M_USER_LOCKED`; CR-W14-25) | no card: the window's locked state (DESIGN 3.3), the sidebar and pane states of section 31 | "Your Account Is Locked"; Contact Server Support… only when the support document lists a contact or a support page; filters and Find disabled; shown from the first frame after a relaunch while the stored lock holds; cleared when a rate-limited `/sync` succeeds |
-| `session(.restricted(.suspended))` (`403 M_USER_SUSPENDED`; CR-W14-25) | 3, dismissible; no control is disabled, each refusal shows where its action does (a send waits, section 12) | "Your account is suspended", Contact Server Support… by the same rule; cleared when a later request of a refused kind succeeds |
+| `session(.restricted(.locked))` (`401 M_USER_LOCKED`; CR-W14-25) | no card: the window's locked state (DESIGN 3.3), the sidebar and pane states of section 31 | "Your Account Is Locked"; Contact Server Support… only when the support document lists a contact or a support page (`offered`, not while the read is unfinished or failed); filters and Find disabled; shown from the first frame after a relaunch while the stored lock holds; cleared when a rate-limited `/sync` succeeds |
+| `session(.restricted(.suspended))` (`403 M_USER_SUSPENDED`; CR-W14-25) | 3, dismissible; no control is disabled, each refusal shows where its action does (a send waits, section 12) | "Your account is suspended", Contact Server Support… by the same rule; a tier-2 line with that title and button while a health card is up; cleared when a later request of a refused kind succeeds |
 | another person's identity change | inline card (section 14.2) | |
 
 - At most one tier-3 card per account, as ES requires one banner. Tier 1 and 2
@@ -2500,9 +2500,13 @@ what they do, and "Don't ask again" as a suppression checkbox.
   Cancel as the default button, "Sign Out of All Devices?" with the keys at
   risk and "Deactivate @you:example.org?" with "Also erase my messages" only
   on servers that advertise v1.10, never built while the server answers
-  `/auth_metadata`; while the request runs Cancel stays until the request
-  may leave and removes the queued request; every outcome has its sentence
-  and none offers Try Again (DESIGN 3.30).
+  `/auth_metadata`, so on OAuth Sign Out of All Devices… is absent and
+  Deactivate Account… is a link to the account page when it lists
+  `org.matrix.account_deactivate`; while the request runs Cancel stays until
+  the request may leave and removes the queued request; a request left
+  waiting when the sheet stopped following it offers Cancel Request beside
+  OK; every outcome has its sentence and none offers Try Again (DESIGN
+  3.30).
 - Contact Server Support (CR-W14-25): a grouped-form sheet, each contact laid
   out like a card in Contacts, for the account of whoever opens it (the main
   window's, or the Settings account from an Account Suspended or Account
