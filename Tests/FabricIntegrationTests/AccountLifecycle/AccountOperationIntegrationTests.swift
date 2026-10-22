@@ -214,11 +214,18 @@ struct AccountOperationIntegrationTests {
     /// contacts is empty; tuwunel has no mail or SMS sender, so the email token request is the typed
     /// `M_THREEPID_DENIED` and the phone one `M_THREEPID_MEDIUM_NOT_SUPPORTED`; an add through
     /// `edge.threePid` ends with tuwunel's `M_THREEPID_DENIED`, and once the user dismissed it a removal succeeds
-    /// with the address in its body.
+    /// with the address in its body. tuwunel itself lists `m.3pid_changes: false`, which withholds both operations
+    /// before they are sent (EI 1.34), so the proxy answers `/capabilities` as a server that allows contact changes
+    /// for the operations to reach tuwunel's endpoints.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
     func contactsListTokenRequestsAddAndDeleteAgainstTuwunel() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
+            let listed = try await harness.raw(.get, "/_matrix/client/v3/capabilities", as: harness.alice).requiring(status: 200..<300, path: "capabilities")
+            let tuwunelAllows = try listed.document().root.member("capabilities").member("m.3pid_changes").decode(Bool.self, at: "enabled")
+            _ = try await harness.proxy.addRule(
+                .exactPath("/_matrix/client/v3/capabilities", method: .get),
+                .replace(ReplacementResponse(status: 200, body: .json(["capabilities": ["m.3pid_changes": ["enabled": true]]])), forward: .never))
             let reads = AccountReads(context: harness.context)
             let tokens = ValidationTokens(sender: harness.sender)
             let homeserver = harness.context.homeserver
@@ -226,7 +233,7 @@ struct AccountOperationIntegrationTests {
             let remove = try await harness.submit(ThreePidCommand(.remove(medium: .email, address: "alice@example.org")))
 
             // Act
-            let listed = try await reads.contacts(trace: TraceID.random())
+            let contacts = try await reads.contacts(trace: TraceID.random())
             let email = await netOutcome { () async throws(NetworkFailure) in
                 try await tokens.contactEmail("alice@example.org", at: homeserver, trace: TraceID.random())
             }
@@ -240,7 +247,8 @@ struct AccountOperationIntegrationTests {
 
             // Assert
             let emailBody = try JSONDocument.parse(harness.sender.requests(.requestTokenTo3PIDEmail).first?.body ?? []).root
-            #expect(listed.isEmpty)
+            #expect(tuwunelAllows == false)
+            #expect(contacts.isEmpty)
             #expect(email.networkFailure == .rejected(.threepidDenied, status: 403))
             #expect(phone.networkFailure == .rejected(.threepidMediumNotSupported, status: 400))
             #expect(try emailBody.decode(String.self, at: "email") == "alice@example.org")
