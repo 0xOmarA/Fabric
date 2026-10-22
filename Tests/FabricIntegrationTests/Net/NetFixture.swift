@@ -25,6 +25,8 @@ struct NetFixture: Sendable {
     let coordinator: RequestCoordinator
     /// Alice's account key.
     let account: AccountKey
+    /// Alice's token as the coordinator reads it, with every rejection the coordinator reported.
+    let credentials: RecordingToken
     /// Network observations for the coordinator; tests send them through `observe(_:)`, which waits for the
     /// coordinator to apply each.
     private let network: AsyncStream<NetworkObservation>.Continuation
@@ -60,15 +62,16 @@ struct NetFixture: Sendable {
         let clocks = TestTimeSource()
         let account = try AccountKey("00112233445566778899aabbccddeeff")
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
+        let credentials = RecordingToken(token: AccessToken(alice.accessToken))
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: SingleAccount(account: account, homeserver: homeserver),
-                credentials: StaticToken(token: AccessToken(alice.accessToken)),
+                credentials: credentials,
                 transport: URLSessionTransport(appVersion: "test"), time: clocks.timeSource, spill: spill))
         let (observations, network) = AsyncStream.makeStream(of: NetworkObservation.self)
         let fixture = NetFixture(
             instance: instance, proxy: proxy, alice: alice, clocks: clocks, coordinator: coordinator, account: account,
-            network: network)
+            credentials: credentials, network: network)
         let result: Swift.Result<Result, any Error> = await withTaskGroup(of: Void.self) { group in
             group.addTask { await coordinator.follow(observations) }
             let result: Swift.Result<Result, any Error>
@@ -188,6 +191,39 @@ struct StaticToken: CredentialSource {
     /// No refresh exists here; the request fails as the credential layer of a reader would make it wait.
     func tokenRejected(_ rejection: TokenRejection) async -> CredentialRecovery {
         .softLoggedOut
+    }
+
+    /// Never changes.
+    func generationChanges(_ account: AccountKey) -> AsyncStream<CredentialGeneration> {
+        AsyncStream { $0.finish() }
+    }
+}
+
+/// A token that never changes and keeps every rejection the coordinator reports, so a test can show that an answer
+/// did or did not end the session (backbone 5.1: a rejected token is the only path to a soft logout).
+final class RecordingToken: CredentialSource {
+    /// The token.
+    private let token: AccessToken
+    /// The rejections reported so far.
+    private let reported = Mutex<[TokenRejection]>([])
+
+    /// A source handing out `token`.
+    init(token: AccessToken) {
+        self.token = token
+    }
+
+    /// The rejections the coordinator reported, oldest first.
+    var rejections: [TokenRejection] { reported.withLock { $0 } }
+
+    /// The token at the initial generation.
+    func current(for account: AccountKey) async -> CredentialRead {
+        .token(token, .initial)
+    }
+
+    /// Keeps the rejection; no refresh exists here, so the session ends as a reader's would.
+    func tokenRejected(_ rejection: TokenRejection) async -> CredentialRecovery {
+        reported.withLock { $0.append(rejection) }
+        return .softLoggedOut
     }
 
     /// Never changes.

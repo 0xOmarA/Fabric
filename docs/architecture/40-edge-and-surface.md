@@ -705,9 +705,13 @@ package enum ThumbnailAnimation: Sendable, Hashable {
 }
 ```
 
-`MediaDownload` sets `allow_redirect=true` for authenticated endpoints, and
-the transport strips `Authorization` on any redirect to another origin
-(1.3.3). Media URLs with tokens never leave the process: Quick Look, drag-out
+Authenticated media may be redirected with 307 or 308 at the server's choice
+(`downloadRedirect`, `thumbnailRedirect` in `authed-content-repo.yaml`; those
+endpoints have no `allow_redirect` parameter), typically to a content
+delivery network; the transport removes `Authorization` from every hop that
+leaves the homeserver's origin (1.3.3). Legacy media is never redirected:
+Fabric never sends `allow_redirect`, so the server must answer with the
+content itself. Media URLs with tokens never leave the process: Quick Look, drag-out
 and "Open With" receive local files written by FabricMedia (C92, C63).
 
 #### 1.2.7 Guest admission
@@ -957,9 +961,19 @@ Two `URLSession`s per process, created once, shared by all accounts:
 | `api` | sync, send, pagination, fetch, keys, maintenance, authentication | `.ephemeral` base; `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`, `urlCredentialStorage = nil`, `requestCachePolicy = .reloadIgnoringLocalCacheData`, `waitsForConnectivity = false`, `httpMaximumConnectionsPerHost = 6`, `tlsMinimumSupportedProtocolVersion = .TLSv12`, `timeoutIntervalForResource = 7 days`, system proxy settings untouched (PAC, HTTP, SOCKS honoured, N11), `User-Agent: Fabric/<version> (macOS <version>)`. Per-request `timeoutInterval` from `TimeoutProfile` (E10). | No implicit caches or cookies, so memory is bounded (MEM-06, C80) and no state outlives a request. The coordinator gates connectivity itself, so URLSession never waits invisibly. |
 | `transfer` | mediaDownload, mediaUpload | same base; uploads stream from files (`uploadTask(with:fromFile:)` gives a known `Content-Length`, C91); downloads go to files; `httpMaximumConnectionsPerHost = 4`. Created lazily (the agent creates it only to resume an upload intent it inherited). | A 2 GB transfer never shares a connection with `/sync`, so it cannot delay the long poll. |
 
-A session delegate implements `willPerformHTTPRedirection`: redirects within
-the same origin keep headers; a redirect to another scheme, host or port
-removes `Authorization` (authenticated media with `allow_redirect=true`). The
+A session delegate implements `willPerformHTTPRedirection`: a hop within the
+request's origin carries the original request's `Authorization` (URLSession
+itself offers every redirect hop without it, so the delegate copies the value
+`AuthorizationHeader.apply` set on the original request back onto the hop); a
+hop to another origin goes without `Authorization`, and so does every later hop
+of that request, even one back to the original origin. Origins compare lowercased scheme and host and the port
+with the scheme's default filled in (http 80, https 443), so `https://h/` and
+`https://h:443/` are one origin (`URLOrigin`). Authenticated media are the
+redirected requests (307/308 at the server's choice, 1.2.6). The delegate
+records the removal on the task's collector, and the response carries it as
+`TransportResponse.credentials == .withheldOnRedirect`, so a 401 or 403 from a
+server that never saw the token is a plain rejection (1.3.4), never the end of
+the session (CR-W3-13). The
 access token is inserted by exactly one function,
 `AuthorizationHeader.apply(_:to:)` in
 `Sources/FabricNet/Transport/AuthorizationHeader.swift`, the only FabricNet
@@ -980,12 +994,14 @@ is a pure function; every rule is a unit test with a recorded `TransportOutcome`
 | HTTP 429 with any body, or `M_LIMIT_EXCEEDED` with any status | `Retry-After` header (delta seconds, or HTTP date minus the response's `Date`), else `retry_after_ms`, else `.notGiven` | `.rateLimited(retryAfter:)` |
 | HTTP 500 to 599 except 501, any body (HTML proxy pages included) | status before body | `.serverUnavailable(status:)` |
 | HTTP 501, or 404/405 without a Matrix JSON body | endpoint not implemented | `.rejected(.unrecognized, status:)` |
+| HTTP 401 or 403 after a redirect withheld `Authorization` (`credentials == .withheldOnRedirect`, 1.3.3) | the answering server never saw the token; checked before every row below | `.rejected(kind or .noMatrixBody, status:)`, never `tokenRejected`, `accountRestricted` or UIA (CR-W3-13) |
 | HTTP 401 with `flows` | | `.interactiveAuthRequired(UIAChallenge)` |
 | HTTP 401 `M_UNKNOWN_TOKEN` | `soft_logout` absent is `.hard` | `.authentication(.tokenRejected(generation: g, softLogout:))` |
 | HTTP 401 without a Matrix body | backbone 5.1 | `.authentication(.tokenRejected(generation: g, softLogout: .hard))` |
 | `M_USER_LOCKED`, `M_USER_SUSPENDED` (any 4xx) | | `.authentication(.accountRestricted(.locked` or `.suspended))` |
 | OAuth token endpoint `invalid_grant` on a refresh grant | | `.authentication(.refreshRejected)` |
-| Other 4xx with an errcode | | `.rejected(kind, status:)` |
+| `M_UNKNOWN` (any 4xx) | the status decides (client-server-api `_index.md` 82-91); 401 never rejects the token | `.rejected(.unauthorized` / `.forbidden` / `.notFound` / `.unrecognized` / `.tooLarge` / `.unknown, status:)` for 401 / 403 / 404 / 405 / 413 / any other 4xx, the received status kept (CR-W3-12) |
+| Other 4xx with an errcode | the code decides whatever the status (`400 M_NOT_FOUND` is `.notFound`) | `.rejected(kind, status:)` |
 | Other 4xx without a Matrix body | | `.rejected(.noMatrixBody, status:)` |
 | 2xx whose body does not decode; unexpected 3xx | | `.protocolViolation(ResponseDecodingError)` |
 

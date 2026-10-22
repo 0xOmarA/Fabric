@@ -174,21 +174,30 @@ final class SessionDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         collector(of: task)?.sent(totalBytes: totalBytesSent)
     }
 
-    /// Redirects keep their headers within one origin; a redirect to another scheme, host or port loses
-    /// `Authorization` (authenticated media with `allow_redirect=true`, ES 1.3.3).
+    /// A redirect hop within the request's origin carries the original request's `Authorization`; a hop to another
+    /// origin (scheme, host or port, the scheme's default port filled in) goes without it, and so does every hop after
+    /// it, even one back to the original origin. URLSession itself offers every hop without `Authorization`, so the
+    /// header is put back from the original request for a same-origin hop rather than kept. The collector records the
+    /// removal, so a 401 or 403 from a server that never saw the token cannot end the session (ES 1.3.3, 1.3.4).
+    /// Authenticated media may be redirected with 307 or 308 at the server's choice, typically to a content delivery
+    /// network (`authed-content-repo.yaml`).
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
-        let from = task.originalRequest?.url
-        let to = request.url
-        guard from?.scheme == to?.scheme, from?.host() == to?.host(), from?.port == to?.port else {
-            var stripped = request
-            stripped.setValue(nil, forHTTPHeaderField: "Authorization")
-            completionHandler(stripped)
+        guard let authorization = task.originalRequest?.value(forHTTPHeaderField: "Authorization") else {
+            completionHandler(request)
             return
         }
-        completionHandler(request)
+        let collector = collector(of: task)
+        var next = request
+        if URLOrigin.same(task.originalRequest?.url, request.url), collector?.credentials != .withheldOnRedirect {
+            next.setValue(authorization, forHTTPHeaderField: "Authorization")
+        } else {
+            next.setValue(nil, forHTTPHeaderField: "Authorization")
+            collector?.withheldCredentials()
+        }
+        completionHandler(next)
     }
 
     /// Whether the request started, from the metrics (E10); delivered before completion.
@@ -206,6 +215,46 @@ final class SessionDelegate: NSObject, URLSessionTaskDelegate, Sendable {
     /// The collector of a task.
     private func collector(of task: URLSessionTask) -> ResponseCollector? {
         collectors.withLock { $0[task.taskIdentifier] }
+    }
+}
+
+/// The origin of a URL (RFC 6454): lowercased scheme and host, and the port with the scheme's default filled in,
+/// so `https://h/` and `https://h:443/` are one origin and a same-origin redirect keeps its token.
+struct URLOrigin: Hashable {
+    /// The lowercased scheme.
+    let scheme: String
+    /// The lowercased host.
+    let host: String
+    /// The explicit port, else the scheme's default.
+    let port: Int
+
+    /// The origin of `url`; `nil` without a scheme or host, or without a port for a scheme with no default.
+    init?(_ url: URL) {
+        guard let scheme = url.scheme?.lowercased(), let host = url.host(percentEncoded: false)?.lowercased(),
+            let port = url.port ?? Self.defaultPort(of: scheme)
+        else {
+            return nil
+        }
+        self.scheme = scheme
+        self.host = host
+        self.port = port
+    }
+
+    /// Whether `first` and `second` share an origin; a URL without one shares none.
+    static func same(_ first: URL?, _ second: URL?) -> Bool {
+        guard let first = first.flatMap(URLOrigin.init), let second = second.flatMap(URLOrigin.init) else {
+            return false
+        }
+        return first == second
+    }
+
+    /// The default port of `scheme` (RFC 9110 sections 4.2.1, 4.2.2).
+    private static func defaultPort(of scheme: String) -> Int? {
+        switch scheme {
+        case "http": 80
+        case "https": 443
+        default: nil
+        }
     }
 }
 

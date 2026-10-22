@@ -68,6 +68,17 @@ final class ResponseCollector: Sendable {
         observer.transportSent(totalBytes: totalBytes)
     }
 
+    /// A redirect left the request's origin and its `Authorization` was removed (ES 1.3.3): the answer reports it,
+    /// and every later hop goes without the token too.
+    func withheldCredentials() {
+        state.withLock { $0.credentials = .withheldOnRedirect }
+    }
+
+    /// Whether a redirect of this exchange has withheld `Authorization` so far.
+    var credentials: CredentialDelivery {
+        state.withLock { $0.credentials }
+    }
+
     /// The metrics showed whether the request started (E10).
     func recorded(start: RequestStart) {
         state.withLock { $0.start = start }
@@ -106,7 +117,7 @@ final class ResponseCollector: Sendable {
         state.held = .empty
         switch finishBody(state.sink, held: held, destination: destination) {
         case .some(let body):
-            return .response(TransportResponse(status: head.status, headers: head.headers, body: body))
+            return .response(TransportResponse(status: head.status, headers: head.headers, body: body, credentials: state.credentials))
         case .none:
             return .failed(.destinationUnwritable, .started)
         }
@@ -269,6 +280,8 @@ private struct CollectorState {
     var held = HeldBody.empty
     /// Whether the request started, from the metrics.
     var start: RequestStart = .notStarted
+    /// Whether a redirect removed `Authorization`.
+    var credentials: CredentialDelivery = .asSent
 }
 
 /// Where body bytes are written.

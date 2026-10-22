@@ -1394,7 +1394,7 @@ Sync-specific interpretation of `NetworkFailure` (on top of backbone 5.1):
 | `connectivity` | `blocked(.offline)` until the path is satisfied, then immediately retry. |
 | `outcomeUnknown`, `serverUnavailable`, `rateLimited`, 404 or 405 without a Matrix body (a proxy misconfiguration) | Retry under `RetryProfile.userVisible`; health `serverUnreachable` after 3 attempts; never terminal (C52, server report mode 5). |
 | `protocolViolation` (2xx, document not parseable) | Retry with backoff; after 5 identical failures `SyncHealth.unreadableResponses`, keep retrying at the cap (backbone 2.7). |
-| `rejected` with `M_UNKNOWN_POS`, or `M_INVALID_PARAM`/`M_UNKNOWN` on a request that carried `since`, three times in a row with backoff | Continuity loss (6.8). |
+| `rejected` with `M_UNKNOWN_POS`, or `M_INVALID_PARAM`/`M_UNKNOWN` on a request that carried `since`, three times in a row with backoff | Continuity loss (6.8). `M_UNKNOWN` here is the classifier's `.unknown`, which since CR-W3-12 is a 400 or another 4xx without a narrower meaning: a `404 M_UNKNOWN` on `/sync` is `.notFound` and retried as an unreachable server like any other rejection, never counted toward continuity loss. |
 | `rejected(M_RESOURCE_LIMIT_EXCEEDED)` | `blocked` with the server's message as an account health state; retry under `maintenance` profile. |
 | `authentication`, `interactiveAuthRequired` | `blocked(.credentials)`; EI's credential recovery decides (backbone 5.1). |
 

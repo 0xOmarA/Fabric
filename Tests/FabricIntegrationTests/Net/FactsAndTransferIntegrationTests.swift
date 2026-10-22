@@ -78,6 +78,26 @@ struct FactsAndTransferIntegrationTests {
         }
     }
 
+    /// A fact endpoint the server answers `404 M_UNKNOWN` (client-server-api `_index.md`: with `M_UNKNOWN` the status
+    /// decides) is one the server does not serve: the job records the never-known fact `confirmedAbsent`, as for
+    /// `404 M_NOT_FOUND`, instead of leaving it unknown.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
+    func serverFactAnswered404UnknownIsConfirmedAbsent() async throws {
+        try await NetFixture.with(variant: InstanceVariant(suite: "net-facts-unknown")) { fixture in
+            // Arrange
+            try await fixture.proxy.addRule(
+                .exactPath("/_matrix/client/v1/media/config"),
+                .replace(ReplacementResponse(status: 404, body: .json(["errcode": "M_UNKNOWN", "error": "Unknown request"])), forward: .never))
+
+            // Act
+            let update = await ServerFactsJob(sender: fixture.coordinator).refresh(account: fixture.account, previous: .neverFetched, trace: .random())
+
+            // Assert
+            #expect(update.values.mediaConfig.map(\.uploadSize) == .confirmedAbsent)
+            #expect(update.values.versions.map(\.versions) != .confirmedAbsent)
+        }
+    }
+
     /// A media ID created and filled through the transfer path holds exactly the staged bytes (read back from
     /// the server without Fabric code), the download returns them into the destination file, and both
     /// transfers publish a final progress of the full size.
