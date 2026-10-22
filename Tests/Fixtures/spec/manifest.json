@@ -2040,6 +2040,18 @@
       "auth": "none",
       "specOperation": false,
       "deprecated": false
+    },
+    {
+      "operationId": "submitValidationToken",
+      "file": null,
+      "method": "POST",
+      "base": "absolute",
+      "path": "absolute",
+      "effect": "idempotentWrite",
+      "rateClass": "authentication",
+      "auth": "none",
+      "specOperation": false,
+      "deprecated": false
     }
   ]
 }

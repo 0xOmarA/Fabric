@@ -49,6 +49,12 @@ enum BackendCall: Equatable {
     case availability(String)
     /// A validity check of this registration token.
     case tokenValidity(String)
+    /// A reset link or code request for this contact.
+    case resetRequest(ResetContact)
+    /// A reset code submission of this code text.
+    case resetCode(String)
+    /// A reset to this password text, with this choice for the other sessions.
+    case reset(String, OtherSessions)
 }
 
 /// A sign-in backend whose every answer the test scripts, and which records what it was asked.
@@ -71,6 +77,14 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var availability: @Sendable () async throws(NetworkFailure) -> Bool = { true }
         /// The registration-token validity check, given the token.
         var tokenValidity: @Sendable (String) async throws(NetworkFailure) -> Bool = { _ in true }
+        /// The reset link or code request, given the contact and the hosts.
+        var resetRequest: @Sendable (ResetContact, ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest = { _, _ in
+            .notOffered
+        }
+        /// The reset code submission.
+        var resetCode: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission = { _ in .wrongCode }
+        /// The reset, given the session it was asked with.
+        var reset: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> PasswordResetOutcome = { _ in .notOffered }
 
         /// A script that answers every call with a failure.
         init() {}
@@ -147,6 +161,26 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
         log.withLock { $0.append(.tokenValidity(token)) }
         return try await script.tokenValidity(token)
+    }
+
+    /// Records and answers a reset link or code request.
+    func requestPasswordReset(_ contact: ResetContact, hosts: ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest {
+        log.withLock { $0.append(.resetRequest(contact)) }
+        return try await script.resetRequest(contact, hosts)
+    }
+
+    /// Records and answers a reset code submission.
+    func submitPasswordResetCode(_ code: ValidationCode, for session: PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission {
+        log.withLock { $0.append(.resetCode(code.revealForSubmission())) }
+        return try await script.resetCode(session)
+    }
+
+    /// Records and answers a reset.
+    func resetPassword(_ session: PasswordResetSession, to newPassword: Passphrase, otherSessions: OtherSessions) async throws(NetworkFailure)
+        -> PasswordResetOutcome
+    {
+        log.withLock { $0.append(.reset(newPassword.revealForAuthentication(), otherSessions)) }
+        return try await script.reset(session)
     }
 
     /// The text of a user identifier.

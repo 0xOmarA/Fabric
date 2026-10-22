@@ -8,7 +8,8 @@ Standard input carries commands, standard output carries answers and events, sta
     <- {"event": "listening", "data": {"port": 54321}}
 
 Commands: add_rule, remove_rule, clear_rules, set_profiles, counters, reset_counters, log, pending,
-release, advance_clock, refuse, accept, recorded, shutdown. See ``rules.py`` for rule matching and faults.
+release, advance_clock, refuse, accept, recorded, emulate_threepid, threepid_follow_link, threepid_state, shutdown.
+See ``rules.py`` for rule matching and faults, ``threepid.py`` for the emulated password reset.
 """
 
 import argparse
@@ -27,6 +28,7 @@ from counters import LOG_LIMIT, Counters
 from jsonrewrite import apply_rules
 from rules import RuleSet, RuleError
 from spec_schema import SpecIndex
+from threepid import ThreepidReset
 
 HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-authenticate"}
 DROPPED_RESPONSE_HEADERS = HOP_BY_HOP | {"content-length", "content-encoding"}
@@ -68,6 +70,7 @@ class Proxy:
         self.counters = Counters(clock, log_limit)
         self.holds = {}
         self.recorded = []
+        self.threepid = None
         self.black_holes = 0
         self.previous = {}
         self.session = None
@@ -127,6 +130,10 @@ class Proxy:
         body = await request.read()
         entry = self.counters.begin(context, len(body))
         try:
+            if self.threepid is not None:
+                emulated = await self.threepid.handle(self, request, context, body)
+                if emulated is not None:
+                    return await self._write(request, entry, WritePlan(), *emulated)
             return await self._pipeline(request, context, body, entry)
         finally:
             self.counters.end(entry)
@@ -425,6 +432,20 @@ class ControlLoop:
 
     async def cmd_recorded(self, args):
         return {"responses": self.proxy.recorded}
+
+    async def cmd_emulate_threepid(self, args):
+        self.proxy.threepid = ThreepidReset(args)
+        return {}
+
+    async def cmd_threepid_follow_link(self, args):
+        if self.proxy.threepid is None:
+            raise RuleError("no threepid emulation")
+        return self.proxy.threepid.follow_link()
+
+    async def cmd_threepid_state(self, args):
+        if self.proxy.threepid is None:
+            raise RuleError("no threepid emulation")
+        return self.proxy.threepid.state()
 
     async def cmd_shutdown(self, args):
         self.finished.set()

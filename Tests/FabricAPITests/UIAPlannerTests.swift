@@ -111,7 +111,7 @@ struct UIAPlannerTests {
         let challenge = try Self.challenge("{\"session\":\"s\",\"flows\":[{\"stages\":[\"m.login.email.identity\"]}]}")
         let dummy = try Self.challenge("{\"session\":\"s\",\"flows\":[{\"stages\":[\"m.login.dummy\"]}]}")
         let user = UserIdentifier.user("alice")
-        let pending = ThreePidValidation(sid: "sid1", clientSecret: "secret")
+        let pending = ThreePidValidation(sid: "sid1", clientSecret: "secret", submitURL: nil)
 
         // Act
         let asking = UIAPlanner.next(for: challenge, supported: .fabric, context: UIAContext(homeserver: try Self.homeserver(), user: user))

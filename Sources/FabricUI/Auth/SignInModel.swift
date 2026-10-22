@@ -163,6 +163,17 @@ package final class SignInModel: StateModel<SignInState> {
         move(to: .choosing(options, nil))
     }
 
+    /// "Forgot Password?" of the methods screen: the reset sheet's model for the server shown, over the same backend
+    /// the sheet signs in with. `nil` when no methods screen is shown or the server offers no signed-out reset
+    /// (`SignInOptions.passwordReset`, decision 15), so the link is not offered there. The reset signs nothing in:
+    /// the user comes back here and signs in with the new password.
+    package func makePasswordReset() -> PasswordResetModel? {
+        guard let options = currentOptions, let offer = options.passwordReset else {
+            return nil
+        }
+        return PasswordResetModel(backend: backend, offer: offer)
+    }
+
     /// Goes back from the methods to the server field.
     package func chooseAnotherServer() {
         guard case .choosing = state else {

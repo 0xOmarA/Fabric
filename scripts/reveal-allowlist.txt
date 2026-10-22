@@ -79,3 +79,5 @@ Sources/FabricHost/Control/HostController+Identity.swift
 Sources/FabricAppRole/Calls/RoomCallSignals.swift
 # FabricRuntime: the one file that puts a people search's typed term into `POST /user_directory/search` (DC 14.6).
 Sources/FabricRuntime/Account/Wiring/ServerPeopleDirectory.swift
+# FabricAccount: the one file that puts a typed validation code into its submit_url body (EI 1.34, CR-W5-13).
+Sources/FabricAccount/AccountManagement/Tokens/TokenSubmission.swift

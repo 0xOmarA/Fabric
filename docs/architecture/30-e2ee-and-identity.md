@@ -3082,10 +3082,35 @@ device (`GET /devices/{deviceId}`), the account's contacts
 (`GET /account/3pid`), and for a server administrator a user's whois, lock
 and suspension state (`admin.yaml`); `ValidationTokens` sends the
 non-idempotent validation-token requests (`requestTokenTo3PIDEmail`,
-`requestTokenTo3PIDMSISDN`, which return the `ValidatedContact` an add
-carries, and the "Forgot password" `requestTokenToResetPasswordEmail`,
-`requestTokenToResetPasswordMSISDN`, without a token), each with a fresh
-client secret and `send_attempt` 1.
+`requestTokenTo3PIDMSISDN`, and the "Forgot password"
+`requestTokenToResetPasswordEmail`, `requestTokenToResetPasswordMSISDN`,
+without a token), each with a fresh client secret and `send_attempt` 1, and
+returns the `ThreePidValidation` they opened with the answer's `submit_url`
+(a malformed one is a protocol violation). When the answer names a
+`submit_url`, the server sent a code the user types:
+`submit(token:for:hosts:trace:)` POSTs `{sid, client_secret, token}` there,
+the code exactly as typed (`ValidationCode`, at most 255 code points), with no
+access token, and only to an `https` URL on the homeserver, its declared
+identity server or its authorisation server or to a local insecure
+homeserver's own `http` address (`ValidationHosts`); another host is
+`.untrustedSubmitURL` without a request, and the server's answers are typed
+(`TokenSubmission`: validated, wrong code, session expired, too many
+attempts). Without `submit_url` the result is `.validatesByLink`: the user
+follows the link. An add carries `ValidatedContact(validation)` only after the
+link was followed or the code accepted (CR-W5-13).
+
+Signed-out password reset (`PasswordReset`, `Login/`, CR-W5-14): the sign-in
+sheet's "Forgot Password?" requests the token by email or phone, submits the
+code when the answer named a `submit_url`, then sends the unauthenticated
+`POST /account/password` with `new_password` and `logout_devices` (the user's
+choice, default `true`): first without `auth` to learn the UIA session and
+flows, then answering `m.login.email.identity` or `m.login.msisdn` alone
+(the reset's own stage set; the general UIA engine still leaves MSISDN out)
+with `threepid_creds {sid, client_secret}`. A server that still wants the stage
+(`M_UNAUTHORIZED`) leaves the session usable: the user follows the link and
+tries again without a new token. `M_THREEPID_NOT_FOUND`, `M_WEAK_PASSWORD` and
+a server without that flow or wanting a token are typed outcomes. Every request
+is anonymous; the reset stores no credential and never signs in.
 
 Projections: none. Decryption results and the undecryptable index are
 primary data (backbone 2.3); trust, authenticity, UTD reasons shown to users

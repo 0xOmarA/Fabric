@@ -165,14 +165,17 @@ package enum ContentErasure: Sendable, Equatable {
 /// `account.administrativeContact` (EI 1.34; `administrative_contact.yaml`): adds a validated email address or
 /// phone number to the account (`POST /account/3pid/add`, behind user-interactive authentication) or removes one
 /// (`POST /account/3pid/delete`), and binds one to an identity server (`POST /account/3pid/bind`) or unbinds it
-/// (`POST /account/3pid/unbind`). The validation itself (`ValidationTokens`, the link the user follows) happens in
-/// the settings sheet before the operation is submitted; the deprecated `POST /account/3pid` is never sent.
+/// (`POST /account/3pid/unbind`). The validation itself (`ValidationTokens`: the link the user follows, or the
+/// texted or mailed code Fabric submits to the answer's `submit_url`) happens in the settings sheet before the
+/// operation is submitted, so an add carries only a validated contact; the deprecated `POST /account/3pid` is never
+/// sent.
 /// Binding and unbinding are not served by every homeserver (tuwunel answers `M_UNRECOGNIZED`); the refusal ends
 /// the intent with the server's code, which the sheet shows.
 ///
 /// ```swift
-/// let contact = try await ValidationTokens(sender: coordinator).contactEmail(address, at: homeserver, trace: .random())
-/// let operation = AdministrativeContactOperation.add(contact)
+/// let validation = try await ValidationTokens(sender: coordinator).contactEmail(address, at: homeserver, trace: .random())
+/// // the user followed the link:
+/// let operation = AdministrativeContactOperation.add(ValidatedContact(validation))
 /// ```
 package enum AdministrativeContactOperation: AccountOperation {
     /// `account.administrativeContact`.
@@ -314,5 +317,12 @@ package struct ValidatedContact: Sendable, Equatable {
     package init(sid: String, clientSecret: String) {
         self.sid = sid
         self.clientSecret = clientSecret
+    }
+
+    /// The contact of `validation`, once it is validated: the user followed the link of a session without a
+    /// `submit_url`, or `ValidationTokens.submit(token:for:hosts:trace:)` answered `.validated`. The submit URL is
+    /// not kept: an add presents only the session and its secret.
+    package init(_ validation: ThreePidValidation) {
+        self.init(sid: validation.sid, clientSecret: validation.clientSecret)
     }
 }

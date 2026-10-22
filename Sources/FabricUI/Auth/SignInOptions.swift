@@ -1,4 +1,5 @@
 package import FabricAPI
+package import FabricAccount
 package import FabricCore
 
 /// The sign-in methods a homeserver offers, worked out once from its discovery profile (ES 1.4.3), so the sheet
@@ -17,6 +18,10 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     package let singleSignOn: [SingleSignOnChoice]
     /// The OAuth authorisation server, when the homeserver delegates to one.
     package let oauth: OAuthOffer?
+    /// "Forgot Password?" (decision 15's gating fact): offered exactly when the server takes passwords through the
+    /// legacy API, whose `password_management.yaml` reset this is; an OAuth-only server resets passwords at its
+    /// authorisation server, so it has none here.
+    package let passwordReset: PasswordResetOffer?
 
     /// The methods `profile` offers.
     package init(_ profile: HomeserverProfile) {
@@ -33,6 +38,7 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
             password = methods.password
             singleSignOn = methods.singleSignOn
         }
+        passwordReset = password ? PasswordResetOffer(hosts: ValidationHosts(profile)) : nil
     }
 
     /// Whether the connection to the homeserver is plain `http` on the local network, which the sheet warns about.
@@ -112,5 +118,17 @@ nonisolated package struct OAuthOffer: Sendable, Equatable {
         self.metadata = metadata
         createsAccounts = metadata.promptValuesSupported?.contains("create") ?? false
         signsInWithAnotherDevice = metadata.deviceAuthorizationEndpoint != nil
+    }
+}
+
+/// The signed-out password reset a server offers.
+nonisolated package struct PasswordResetOffer: Sendable, Equatable {
+    /// The hosts a reset code may be submitted to: the homeserver, its declared identity server and its
+    /// authorisation server.
+    package let hosts: ValidationHosts
+
+    /// An offer whose codes may go to `hosts`.
+    package init(hosts: ValidationHosts) {
+        self.hosts = hosts
     }
 }

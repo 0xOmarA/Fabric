@@ -78,8 +78,7 @@ struct UIADriver: Sendable {
             let secret = ClientSecret.random()
             let next: UIAAction
             do throws(NetworkFailure) {
-                let sid = try await emailTokens.requestToken(address: address, clientSecret: secret)
-                next = exchange.emailValidationStarted(ThreePidValidation(sid: sid, clientSecret: secret))
+                next = exchange.emailValidationStarted(try await emailTokens.requestToken(address: address, clientSecret: secret))
             } catch {
                 next = exchange.abandon(.failed(error))
             }
@@ -93,8 +92,9 @@ struct UIADriver: Sendable {
 /// Requests the email validation token of an operation's `m.login.email.identity` stage
 /// (`/register/email/requestToken` for registration).
 protocol UIAEmailTokens: Sendable {
-    /// Asks the server to mail a validation link to `address` and returns the validation session ID.
-    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> String
+    /// Asks the server to mail a validation link to `address` and returns the validation session it opened, with
+    /// the answer's `submit_url` when it named one.
+    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> ThreePidValidation
 }
 
 /// The `client_secret` of a third-party validation: 32 characters from `[0-9a-zA-Z]`, within the spec's

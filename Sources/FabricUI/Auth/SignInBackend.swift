@@ -3,8 +3,9 @@ package import FabricAccount
 package import FabricCore
 
 /// What the sign-in and registration sheets need from EI's sign-in executor (ES 1.4.3, EI 1.9): discovery, the
-/// four ways to obtain a session, and the sign-up form's checks. `SignInFlows` is the production conformance; tests
-/// script the answers, so every failure the executor can report is rendered without a server.
+/// four ways to obtain a session, the sign-up form's checks, and the signed-out password reset ("Forgot
+/// Password?"). `SignInFlows` is the production conformance; tests script the answers, so every failure the executor
+/// can report is rendered without a server.
 ///
 /// ```swift
 /// let model = SignInModel(backend: flows, accounts: creation, deviceName: "Fabric on this Mac")
@@ -39,6 +40,16 @@ nonisolated package protocol SignInBackend: Sendable {
     /// Whether the server would accept `token` as a registration token (`GET .../validity`), so the sign-up form
     /// can ask for a mistyped token again before it spends a stage attempt on it.
     func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool
+
+    /// "Forgot Password?": asks the homeserver of `hosts` to send a reset link or code to `contact`.
+    func requestPasswordReset(_ contact: ResetContact, hosts: ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest
+
+    /// Submits the reset code the user typed to the `submit_url` of `session`'s token request.
+    func submitPasswordResetCode(_ code: ValidationCode, for session: PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission
+
+    /// Sets the new password through the unauthenticated `POST /account/password`; signs nothing in.
+    func resetPassword(_ session: PasswordResetSession, to newPassword: Passphrase, otherSessions: OtherSessions) async throws(NetworkFailure)
+        -> PasswordResetOutcome
 }
 
 /// The production conformance: every requirement is a method of the same name and shape on the executor.
