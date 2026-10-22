@@ -183,9 +183,10 @@ package enum EffectClass: Sendable, Hashable {
 
 /// How an operation authenticates.
 package enum AuthRequirement: Sendable, Hashable {
-    /// No token is sent (`getVersions`, `getLoginFlows`, `getWellknown`, `getAuthMetadata`, registration UIA).
+    /// No token is sent (`getLoginFlows`, `getWellknown`, `getAuthMetadata`, registration UIA).
     case none
-    /// A token is sent when the scope has one (`getPublicRooms`, `getUserProfile`).
+    /// A token is sent when the scope has one (`getPublicRooms`, `getUserProfile`; `getVersions`, whose answer
+    /// may hold per-user features, versions.yaml:37-40, so an account's refresh sends it and discovery does not).
     case optionalToken
     /// The access token is required.
     case accessToken
@@ -290,9 +291,14 @@ package enum PathSegment: Sendable, Hashable {
     case parameter(String)
 }
 
-/// Request bodies. JSON is encoded once by FabricJSON so retries send identical bytes (backbone 8.3).
+/// Request bodies. JSON is encoded once by FabricJSON so retries send identical bytes (backbone 8.3). Every
+/// `POST` and `PUT` sends one: a spec operation without a `requestBody` (`forgetRoom`, `createContent`) sends
+/// the empty object `{}` as `.json`, since client-server-api/_index.md:31-43 requires a (potentially empty)
+/// JSON object of every `POST` and `PUT` but the media uploads (`.file`) and `logout` and `logout_all`, the
+/// only writes left `.none` (the generator's `BODYLESS_WRITES`; `EndpointCatalog.bodyKind(of:)` records the
+/// kind of every operation).
 package enum RequestBody: Sendable, Hashable {
-    /// No body.
+    /// No body: reads, `DELETE`s and the logout pair.
     case none
     /// Compact JSON bytes.
     case json(EncodedJSON)
@@ -640,7 +646,11 @@ package enum MediaEndpointGeneration: Sendable, Hashable {
 }
 ```
 
-`ServerFactsJob` (FabricNet: the four reads and the merge) runs in the runtime's
+`ServerFactsJob` (FabricNet: the four reads and the merge) reads in the account's scope, so `/versions`
+(`AuthRequirement.optionalToken`) carries the account's token whenever it reads: versions.yaml:37-40 lets a server
+enable features only for some users and asks clients to authenticate to see them; a token that is unavailable
+(Keychain locked) sends the read without one rather than waiting. Discovery before sign-in reads `/versions`
+in the anonymous scope, without a token (1.2.4, EI 1.9). The job runs in the runtime's
 `ServerFactsLoop`, a supervised owner loop of either role (CR-W4-9), which
 refreshes the four documents on ownership acquisition and on wake when the
 last refresh is older than 1 hour of awake time; the app additionally refreshes
@@ -749,9 +759,9 @@ for room previews"; the deprecated `getEvents` on the same path is not),
 `deleteProfileField` with key `displayname` only, `getDevices`, `getDevice`,
 `updateDevice`, `getTokenOwner`; `uploadKeys`, `queryKeys`, `claimKeys`.
 Operations with no token stay as they are (`register` for the upgrade,
-`refresh`, `getVersions`, `getRoomIdByAlias`, the legacy media reads);
-optional-token reads go without the token (`getPublicRooms`, `getRoomSummary`,
-`getUserProfile`, `getProfileField`); a server may refuse them without one
+`refresh`, `getRoomIdByAlias`, the legacy media reads);
+optional-token reads go without the token (`getVersions`, `getPublicRooms`, `getRoomSummary`,
+`getUserProfile`, `getProfileField`); a server may refuse the last four without one
 (`M_MISSING_TOKEN`, 401 or 403, which `room_summary.yaml` allows), and that
 failure is the read's own, never a session problem (the request carried no
 token), worded by 1.4.7. Everything else is `refused`, including

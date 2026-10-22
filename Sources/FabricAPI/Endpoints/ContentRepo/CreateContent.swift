@@ -41,7 +41,7 @@ package struct CreateContent: SpecEndpoint, Equatable {
 
     /// The request body.
     package var body: RequestBody {
-        .none
+        .json(EncodedJSON(.object(JSONObject())))
     }
 
     /// The first-byte and idle deadlines of the request.
