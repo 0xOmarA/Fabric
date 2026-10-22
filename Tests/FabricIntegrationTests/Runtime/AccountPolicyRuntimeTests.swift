@@ -19,7 +19,7 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct AccountPolicyRuntimeTests {
     /// `m.3pid_changes: false`: adding and removing a contact end without `POST /account/3pid/add` or `/delete`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func threePidAddIsRefusedWithoutARequestWhenTheServerDisallowsIt() async throws {
         try await PolicyRun.with(capabilities: ["m.3pid_changes": ["enabled": false]]) { run in
             // Arrange
@@ -40,7 +40,7 @@ struct AccountPolicyRuntimeTests {
 
     /// `m.profile_fields` disallowing `avatar_url`: the avatar edit sends no `PUT /profile/{user}/avatar_url`, while the
     /// display name edit reaches tuwunel and is stored there.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func profileEditOfAServerManagedFieldSendsNothing() async throws {
         try await PolicyRun.with(capabilities: ["m.profile_fields": ["enabled": true, "disallowed": ["avatar_url"]]]) { run in
             // Arrange
@@ -63,7 +63,7 @@ struct AccountPolicyRuntimeTests {
     }
 
     /// Without `m.account_moderation` the administrator's lock of bob is withheld: no `PUT /admin/lock/{userId}`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func adminLockIsWithheldWithoutModerationCapability() async throws {
         try await PolicyRun.with(capabilities: [:]) { run in
             // Arrange
@@ -80,7 +80,7 @@ struct AccountPolicyRuntimeTests {
     }
 
     /// With `m.account_moderation: {lock: true}` the same lock reaches tuwunel, which then reports bob locked.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func adminLockSucceedsWhenTheCapabilityGrantsIt() async throws {
         try await PolicyRun.with(capabilities: ["m.account_moderation": ["lock": true]]) { run in
             // Arrange
@@ -99,7 +99,7 @@ struct AccountPolicyRuntimeTests {
 
     /// `m.change_password: false`: the change is withheld before `POST /account/password`, so no password sheet is
     /// asked and the old password still signs in.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func changePasswordWithheldWhenCapabilityDisabled() async throws {
         try await PolicyRun.with(capabilities: ["m.change_password": ["enabled": false]]) { run in
             // Arrange
