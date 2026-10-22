@@ -2229,8 +2229,11 @@ iPhone's Phone and FaceTime apps.
   the item is not drawn: the menu items, [D26], Call Back in an ended window
   and Call Back on a missed call's transcript line. The missed-call
   notification's Call Back then opens the conversation and places nothing.
-- The ring mirror draws Accept only where the room lets the user send
-  `m.call.answer`; otherwise Decline alone.
+- Answering needs the room to let the user send `m.call.answer`, read the
+  same way. Otherwise the ring mirror draws Decline alone, [D26] does not
+  read Join (it stays the disabled `video` item, or is absent where placing
+  is refused too), and the ring notification's Answer opens the
+  conversation and sends nothing.
 - Screen sharing:
   - A call placed by sharing sends one `m.screenshare` stream holding the
     microphone and the screen, with no camera. Its circle starts in the
