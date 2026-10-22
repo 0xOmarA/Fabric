@@ -727,11 +727,16 @@ Fabric does not use them (section 8.4).
   colour cannot carry identity for colour-blind users. Disambiguation is the
   server part of the user ID in secondary text (section 7).
 - Mentions of you (owner decision 16, answer 6): a pill that names you is
-  bold in the accent colour on a received bubble; a message that mentions you
-  without such a pill (`m.mentions`, a keyword, or an `@room` from a sender
-  with the room's `notifications.room` power) gets a small "@" mark outside
-  the bubble on the side away from the sender. The bubble's fill never
-  changes, and your own messages never carry either (DESIGN C6).
+  bold in the accent colour on a received bubble; a message your push rules
+  highlighted without such a pill (`m.mentions`, a keyword, or an `@room`
+  from a sender with the room's `notifications.room` power) gets a small "@"
+  mark outside the bubble on the side away from the sender. VoiceOver adds
+  "mentions you" to a highlighted message, with or without a pill: those are
+  the messages the Mentions list holds (answer 17). A pill of you that the
+  push rules did not highlight (a bridged message whose `m.mentions` leaves
+  you out; since v1.17 a pill alone highlights nothing) keeps the accent
+  pill alone and is not in the list. The bubble's fill never changes, and
+  your own messages never carry either (DESIGN C6).
 
 ### 8.3 Edits, redactions, decryption states
 
@@ -853,13 +858,17 @@ decision 15):
 - Mentions of you: an accent pill or an "@" mark, as 8.2 states (DESIGN
   C6).
 - System lines follow the `m.room.member` table, one line per cell (reasons,
-  knock outcomes, no line for no change), and add silenced calls, calls meant
-  for someone else, server ACL changes, third-party invites (a bound invite
+  knock outcomes, no line for no change), and add silenced calls and calls
+  meant for someone else (lines with no action; the toolbar's call item
+  follows its own call states), server ACL changes, third-party invites (a bound invite
   reads "Bob's invitation to <display_name> went to Sam" instead of "Bob
   invited Sam"), policy server removal, the tombstone as a line with no
   button (Go to New Room is only on the composer bar, section 15), the
-  predecessor with Go to Earlier Room (its join fails inline under the line,
-  its focus as below), and history shared on invite (DESIGN C11).
+  predecessor with Go to Earlier Room (its join fails inline under the line:
+  a refusal of the room ends the action, while a suspended or limited
+  account keeps it with the restriction's own sentence; a guest is offered
+  it unless the old room's state says guests are refused; its focus as
+  below), and history shared on invite (DESIGN C11).
 - Messages from devices their owner has not verified are collapsed with Show
   Message, and each authenticity case has its popover sentence (DESIGN
   3.8.3).
@@ -1589,6 +1598,12 @@ sender (recall).
   knock_restricted v1.3) and the account's access; the intro is [C23]'s
   (W14.5), the summary gate (v1.15, or `im.nheko.summary`) is the preview
   pane's (DESIGN 3.15), and a guest's preview reads no summary.
+- The intro's line (W14.5, DESIGN C23): when no peeked messages show under
+  the intro, one line says what lets the user see them, following the bar:
+  "Ask to join to see messages." only where the bar offers Ask to Join,
+  "Join to see messages." only where it offers Join, and no line over a
+  caption (a guest in a knock room, a room version or server without
+  knocking). Never two lines.
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with
