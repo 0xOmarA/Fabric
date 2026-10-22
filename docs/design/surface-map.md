@@ -2221,16 +2221,26 @@ iPhone's Phone and FaceTime apps.
 
 - Share My Screen… in the Conversation menu and in [D26] is W14.3's
   (CR-W14-24). This section draws the window that follows.
-- Placing any call, Call Back in an ended window included, needs exactly two
-  joined members, the user's power to send `m.call.invite` and
-  `AccountCapabilities` `placeCall`. Otherwise the item is not drawn.
+- Placing any call needs exactly two joined members (Fabric's rule, after
+  the VoIP module's security considerations), the room's permission to send
+  `m.call.invite` and `AccountCapabilities` `placeCall`. The permission is
+  read for the type on the wire (`m.room.encrypted` in an encrypted room) by
+  the room version's power rules, a version 12 creator included. Otherwise
+  the item is not drawn: the menu items, [D26], Call Back in an ended window
+  and Call Back on a missed call's transcript line. The missed-call
+  notification's Call Back then opens the conversation and places nothing.
+- The ring mirror draws Accept only where the room lets the user send
+  `m.call.answer`; otherwise Decline alone.
 - Screen sharing:
   - A call placed by sharing sends one `m.screenshare` stream holding the
     microphone and the screen, with no camera. Its circle starts in the
     sharing state, already in the outgoing window; Stop Sharing and a new
     picker choice mute and restart the same track without renegotiating, and
     the circle stays. Its camera circle adds an `m.usermedia` stream when the
-    peer can take one.
+    peer can take one. A peer that reads no metadata sees a held or black
+    frame after a stop; mute changes made while ringing are sent again once
+    an answer is selected. With no camera, no self-view tile shows after a
+    stop.
   - That puts the microphone in an `m.screenshare` stream, against the
     purpose definitions of `sdp_stream_metadata.yaml`. It is a recorded
     deviation (DESIGN 3.25): a peer without metadata uses only the first
@@ -2248,7 +2258,15 @@ iPhone's Phone and FaceTime apps.
     reports that the user declined, during a call or before one; Fabric never
     asks for screen-recording access itself. Other failures read "Couldn't
     share your screen".
+- Receiving a call placed by sharing (an invite listing an `m.screenshare`
+  stream and no `m.usermedia` stream): the ring mirror reads "Screen
+  Sharing" with a `phone.fill` Accept; the answer sends the microphone and
+  no camera; the window opens on the shared screen; the transcript line
+  reads "Screen sharing · 12 min".
 - Hold: "Hold Call" and "Resume Call" lead the more menu.
+  - While this side holds, nothing is sent: every track is taken off its
+    sender, whatever the offer's direction, and Resume Call puts each back
+    at its earlier mute state.
   - Held by this side: "On hold" in the status, or centred over a still,
     blurred last frame (below the avatar when the remote camera is off).
   - Held by the peer: "Alice put the call on hold" in the same places; the
@@ -2279,12 +2297,14 @@ iPhone's Phone and FaceTime apps.
     never a black or frozen frame.
   - Screen share (`m.screenshare`): the screen fills the window aspect fit,
     the camera moves to a tile at the top trailing corner, and the capsule
-    reads "Alice is sharing their screen".
+    reads "Alice is sharing their screen". While it shows, camera off is
+    neither drawn nor announced.
 - Gating (owner decision 15): the call's and the room's facts, not the
   server's.
   - Hold, Turn On Camera and mid-call sharing need neither the invite nor the
     selected answer at `version` 0 (the number; the string `"0"` counts as
-    `"1"`), and both sides' power to send `m.call.negotiate`.
+    `"1"`), and both sides' permission to send `m.call.negotiate`, read for
+    the type on the wire as for placing a call.
   - Mid-call sharing, and a camera in a call placed by sharing, also need
     the peer's `sdp_stream_metadata`.
   - While a fact is unknown (before an answer is selected) or false, the
