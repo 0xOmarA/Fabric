@@ -3671,9 +3671,10 @@ inside the limit; the check lives in the test targets because lint L1 keeps
 taken in the same scope: the integration suite's engine gate (crash tests arm
 process-wide crash points and hold it exclusively for minutes, every other
 sync-engine scenario holds it shared) is taken by the `.engineGate(mode)`
-trait, and `EngineFixture.with` (and its ledger and media variants) only
-checks that the test holds it in a covering mode, failing at once with
-`EngineGateFailure` otherwise (CR-W0-15). A timing test that must run alone
+trait, and `EngineFixture.with` (and its ledger and media variants) and
+`RuntimeScenario.with` (whose production runtime runs sync engines) only
+check that the test holds it in a covering mode, failing at once with
+`EngineGateFailure` otherwise (CR-W0-15, CR-W13-7). A timing test that must run alone
 holds every slot through `HarnessPool.withEverySlot`, which lends one slot to
 the instance it starts (`withInstance(_:using:)`) and returns them all whether
 the body returns or throws. Footprint budgets of in-process workloads read the

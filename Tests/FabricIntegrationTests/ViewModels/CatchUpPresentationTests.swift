@@ -11,7 +11,7 @@ struct CatchUpPresentationTests {
     /// While the reconnecting owner applies the catch-up of 300 rooms, no frame applies more than once, the view model
     /// drains only the commits it listens to and applies at most once per drained record (records arriving between
     /// frames coalesce into one read), and at the end every room shows the message nio sent while Fabric was offline.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(10)))
     func catchUpProducesOneUIApplicationPerFrame() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
             // Arrange
