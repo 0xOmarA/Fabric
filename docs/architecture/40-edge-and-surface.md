@@ -337,7 +337,12 @@ revocation, device authorisation) conform to `Endpoint` with
 taken from the persisted authorisation-server metadata instead of an
 `EndpointPath`. Their error bodies decode into `OAuthErrorCode`
 (`invalid_grant`, `invalid_client`, `authorization_pending`, `slow_down`,
-`expired_token`, `access_denied`, `unknown(String)`).
+`expired_token`, `access_denied`, `unknown(String)`). The `submit_url` of a
+third-party token request is the fifth such endpoint: `SubmitValidationToken`
+(`OperationID.submitValidationToken`, `idempotentWrite`, `authentication`,
+no token) posts the Identity Service API's `{sid, client_secret, token}` to
+the absolute address the homeserver named and decodes `{success}`; its errors
+are Matrix bodies (`M_TOKEN_INCORRECT` and the session errors).
 
 Module layout: `Sources/FabricAPI/Endpoints/<SpecFile>/<OperationType>.swift`,
 `Sources/FabricAPI/Models/` (response models, spec-optional fields optional,
@@ -455,8 +460,15 @@ package enum UIANextStep: Sendable, Hashable {
     case collectRegistrationToken
     /// Complete in the system browser, then resubmit with the session only.
     case completeInBrowser(URL, BrowserStage)
+    /// Ask for the email address to validate, then request a token for it.
+    case collectEmailAddress
     /// An email validation is pending; poll by resubmitting after the user confirms.
     case awaitEmailValidation(ThreePidValidation)
+    /// Ask for the phone number (and its country) to validate, then request a token for it.
+    case collectPhoneNumber
+    /// A text message went to the number: take its code (posted to the `submit_url`) or the user's word that
+    /// they followed it (no `submit_url`), or send it again.
+    case awaitPhoneValidation(PhoneValidation)
     /// Submit `m.login.dummy` without asking.
     case submitDummy
     /// No offered flow can be completed by Fabric; the operation parks with this reason visible.
@@ -464,7 +476,8 @@ package enum UIANextStep: Sendable, Hashable {
 }
 
 /// Why a browser stage opens: the `m.oauth` URL from params, or the spec fallback page
-/// `/_matrix/client/v3/auth/{type}/fallback/web?session=` for `sso`, `recaptcha` and unknown stages.
+/// `/_matrix/client/v3/auth/{type}/fallback/web?session=` for `sso`, `recaptcha`, unknown stages and an
+/// `m.login.msisdn` stage the operation cannot complete natively.
 package enum BrowserStage: Sendable, Hashable {
     /// `m.oauth` account-management page.
     case accountManagement
@@ -473,8 +486,14 @@ package enum BrowserStage: Sendable, Hashable {
 }
 ```
 
-`UIAPlanner.next` chooses the first flow (server order) all of whose remaining
-stages Fabric supports, preferring a flow that extends `completed`. Browser
+`UIAPlanner.next(for:supported:context:)` chooses the first flow (server order) all of whose remaining
+stages Fabric supports, preferring a flow that extends `completed`. Its
+`UIAContext` names the homeserver, the user, a pending email validation and
+`phone: PhoneStage` (`.native`, `.validating(PhoneValidation)` or
+`.fallbackPage`, the default): only an operation that can request a phone
+token (registration) answers `m.login.msisdn` natively; every other one, and a
+registration whose server refuses the medium or the number, opens the stage's
+fallback page. Browser
 stages cannot signal completion to a native app (the fallback page posts a
 message to a web opener), so after the browser sheet closes Fabric resubmits
 with `auth: {session}`; the server's answer (success, or a 401 whose
@@ -1320,7 +1339,7 @@ authorisation server are ever contacted (A9, STARTUP-04).
 | OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 (registration cached per issuer in the registry by EI). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
 | OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
 | Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3); the callback's `loginToken` goes to `POST /login {type: m.login.token}`. |
-| Registration | OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
+| Registration | OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, phone number with the code of its text message and Resend Code, dummy, fallback pages); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
 | Guest | Offered on the method page beside registration when the server's legacy registration may be used (no `m.login.sso` with `oauth_aware_preferred`, EI S14) and the server advertises v1.2 or later (EI 1.36). `POST /register?kind=guest` with only `initial_device_display_name` (`SignInFlows.signInAsGuest`, CR-W12-16); a refusal (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) is `methodNotOffered` and the page says the server does not allow guests. The `GuestSession` becomes a stored guest account (`AccountGrant.guest`, EI 1.36); an optional name typed on the page is queued in the store's creation transaction as an `edge.profileEdit` intent (`set` of `displayname`, the account-security lane's existing profile writer, 3.2) and set as the display name once the account's owner runs. The headless parts are W12.4's and the pages W14.11's: `SignInOptions.guest` (from the discovery profile's versions and flows) decides whether the method page offers it, `SignInModel.continueAsGuest(name:)` runs it as `SignInWork.guest` and ends in `signedIn` like any method, `SignInBackend` gains `signInAsGuest(on:deviceName:)` (`SignInFlows` conforms already) and `AccountCompleting` takes an `AccountGrant`; a member sign-in whose user and homeserver are those of a stored `active` or `softLoggedOut` guest completes as `replacingGuest`, which retires that guest when the new row becomes `active` (EI 1.9). |
 | Guest upgrade | From the guest account (1.4.7): `POST /register` with `guest_access_token`, `username` = the guest's localpart, the new password and `device_id` = the guest's device, through the same UIA planner as registration; EI's `GuestUpgrade` runs it as its journal and returns a `GuestUpgradeOutcome` (EI 1.36). |
 
@@ -4040,7 +4059,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `receipts.yaml` | 1 | idempotentWrite (send) | Same |
 | `redaction.yaml` | 1 | idempotentWrite (send) | Send intents (DC); remove action (ES); a guest redacts through `room_send.yaml` instead (DC 9.10, EI S13) |
 | `refresh.yaml` | 1 | nonIdempotent (authentication) | `TokenRefresher` (EI) under 1.4.4 |
-| `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); guest sign-in (`kind=guest`, `SignInFlows.signInAsGuest`) stored as a guest account; the guest upgrade with `guest_access_token`, which the YAML's schema lacks and FabricAPI's `RegisterRequest.guestAccessToken` adds (EI 1.36, 1.4.3); tuwunel ✗ MSISDN token, ✗ in-place upgrade (`M_USER_IN_USE`, EI T7; tested through the proxy's emulation, 4.2) |
+| `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); guest sign-in (`kind=guest`, `SignInFlows.signInAsGuest`) stored as a guest account; the guest upgrade with `guest_access_token`, which the YAML's schema lacks and FabricAPI's `RegisterRequest.guestAccessToken` adds (EI 1.36, 1.4.3); tuwunel ✗ MSISDN token (no SMS sender: the native phone stage, its `submit_url` and its fallback page are tested with scripted answers, `SignInFlowsTests`), ✗ in-place upgrade (`M_USER_IN_USE`, EI T7; tested through the proxy's emulation, 4.2) |
 | `registration_tokens.yaml` | 1 | read (authentication) | Sign-up form validation (ES): `RegistrationModel` checks each token typed into the `m.login.registration_token` stage before it is sent (1.4.3 "Registration") |
 | `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC) |
 | `report_content.yaml` | 3 | nonIdempotent (send) | Intent kind `edge.report` and report sheets (ES) |
@@ -4070,7 +4089,8 @@ tests and typed-error tests (weaker oracle, 4.2).
 
 The four OAuth server endpoints (registration, token, revocation, device
 authorisation) are additional `Endpoint` types with absolute URLs from the
-persisted metadata (1.2.1).
+persisted metadata (1.2.1), and so is the `submit_url` of a token request
+(`SubmitValidationToken`, 1.2.1).
 
 ### 3.2 Modules
 

@@ -6,8 +6,9 @@ package import Foundation
 /// It performs no I/O. Its driver (`UIADriver` for sign-in flows, the parked intent of an operation elsewhere)
 /// sends the protected request, feeds every 401 challenge to `receive(_:)` and carries out the returned
 /// `UIAAction`: submit an `auth` object, ask the user, open a browser page and resubmit with the session once
-/// it closes, or request an email token. Because the state and its context are plain values, a kill during
-/// UIA resumes at the same session (or restarts cleanly when the server expired it, A10).
+/// it closes, request an email or phone token, or post a text message's code to its `submit_url`. Because the
+/// state and its context are plain values, a kill during UIA resumes at the same session (or restarts cleanly
+/// when the server expired it, A10).
 ///
 /// ```swift
 /// var exchange = UIAExchange(context: UIAContext(homeserver: base, user: .user(name)))
@@ -20,8 +21,10 @@ package import Foundation
 package struct UIAExchange: Sendable {
     /// Where the exchange is.
     package private(set) var state = UIAState.submitting(.initialRequest)
-    /// The homeserver, the user, and any email validation already started.
+    /// The homeserver, the user, any email validation already started and how the phone stage completes.
     private var context: UIAContext
+    /// The challenge of the latest `receive(_:)`, planned again when the phone stage moves to its fallback page.
+    private var challenge: UIAChallenge?
     /// The stages Fabric can complete.
     private let supported: SupportedAuthStages
     /// The last automatic submission, to notice a server that keeps asking for it.
@@ -36,6 +39,7 @@ package struct UIAExchange: Sendable {
     /// The server answered the latest submission with `challenge`; returns what to do next.
     package mutating func receive(_ challenge: UIAChallenge) -> UIAAction {
         state = .challenged(challenge)
+        self.challenge = challenge
         let step = UIAPlanner.next(for: challenge, supported: supported, context: context)
         let request = UIAStageRequest(session: challenge.session, step: step, previousAttempt: challenge.stageError)
         switch step {
@@ -50,7 +54,8 @@ package struct UIAExchange: Sendable {
         case .completeInBrowser(let url, let stage):
             state = .awaitingStage(request)
             return .openBrowser(url, stage)
-        case .collectPassword, .acceptTerms, .collectRegistrationToken, .collectEmailAddress, .awaitEmailValidation:
+        case .collectPassword, .acceptTerms, .collectRegistrationToken, .collectEmailAddress, .awaitEmailValidation,
+            .collectPhoneNumber, .awaitPhoneValidation:
             state = .awaitingStage(request)
             return .ask(request)
         }
@@ -76,8 +81,26 @@ package struct UIAExchange: Sendable {
         case (.awaitEmailValidation(let validation), .emailConfirmed):
             let credentials = ThreePidCredentials(sid: validation.sid, clientSecret: validation.clientSecret)
             return submit(.emailIdentity(credentials), kind: .stage(.emailIdentity), session: request.session)
+        case (.collectPhoneNumber, .phoneNumber(let number)):
+            return .requestPhoneToken(.first(number))
+        case (.awaitPhoneValidation(let pending), .resendPhoneCode):
+            return .requestPhoneToken(.resend(pending))
+        case (.awaitPhoneValidation(let pending), .phoneCode(let code)):
+            switch pending.code {
+            case .submitURL(let url):
+                let token = ValidationTokenRequest(sid: pending.session.sid, clientSecret: pending.session.clientSecret, token: code)
+                return .submitPhoneCode(SubmitValidationToken(endpoint: url, request: token))
+            case .serverValidates:
+                return .ask(request)
+            }
+        case (.awaitPhoneValidation(let pending), .phoneConfirmed):
+            switch pending.code {
+            case .serverValidates: return submitPhone(pending, session: request.session)
+            case .submitURL: return .ask(request)
+            }
         case (.collectPassword, _), (.collectRegistrationToken, _), (.acceptTerms, _), (.collectEmailAddress, _),
-            (.awaitEmailValidation, _), (.completeInBrowser, _), (.submitDummy, _), (.unsupported, _):
+            (.awaitEmailValidation, _), (.collectPhoneNumber, _), (.awaitPhoneValidation, _), (.completeInBrowser, _),
+            (.submitDummy, _), (.unsupported, _):
             return .ask(request)
         }
     }
@@ -94,13 +117,54 @@ package struct UIAExchange: Sendable {
     /// The executor requested a validation token for the address the user gave; the user is now asked to
     /// follow the link, then the stage is submitted with the validation's credentials.
     package mutating func emailValidationStarted(_ validation: ThreePidValidation) -> UIAAction {
-        context = UIAContext(homeserver: context.homeserver, user: context.user, pendingEmail: validation)
+        context = context.with(pendingEmail: validation)
         guard case .awaitingStage(let request) = state else {
             return stop(.cancelledByUser)
         }
         let waiting = UIAStageRequest(session: request.session, step: .awaitEmailValidation(validation), previousAttempt: .none)
         state = .awaitingStage(waiting)
         return .ask(waiting)
+    }
+
+    /// The executor requested (or re-requested) a phone token. A text that went out asks for its code (or the
+    /// user's word that they followed it); a server that refuses the medium or the number
+    /// (`M_THREEPID_MEDIUM_NOT_SUPPORTED`, `M_THREEPID_DENIED`) or names a `submit_url` Fabric does not send a
+    /// code to moves the stage to its fallback page, so it never dead-ends; any other failure abandons.
+    package mutating func phoneTokenRequested(_ outcome: PhoneTokenOutcome) -> UIAAction {
+        guard case .awaitingStage(let request) = state, let challenge else {
+            return stop(.cancelledByUser)
+        }
+        switch outcome {
+        case .sent(let validation):
+            context = context.with(phone: .validating(validation))
+            let waiting = UIAStageRequest(session: request.session, step: .awaitPhoneValidation(validation), previousAttempt: .none)
+            state = .awaitingStage(waiting)
+            return .ask(waiting)
+        case .unusableSubmitURL, .failed(.rejected(.threepidMediumNotSupported, _)), .failed(.rejected(.threepidDenied, _)):
+            context = context.with(phone: .fallbackPage)
+            return receive(challenge)
+        case .failed(let failure):
+            return stop(.failed(failure))
+        }
+    }
+
+    /// The `submit_url` answered the code the user typed: an accepted code submits the stage with the
+    /// validation's credentials; a wrong one asks for the code again with the rejection attached; any other
+    /// failure abandons.
+    package mutating func phoneCodeChecked(_ verdict: PhoneCodeVerdict) -> UIAAction {
+        guard case .awaitingStage(let request) = state, case .awaitPhoneValidation(let pending) = request.step else {
+            return stop(.cancelledByUser)
+        }
+        switch verdict {
+        case .accepted:
+            return submitPhone(pending, session: request.session)
+        case .incorrect(let error):
+            let again = UIAStageRequest(session: request.session, step: request.step, previousAttempt: .rejected(error))
+            state = .awaitingStage(again)
+            return .ask(again)
+        case .failed(let failure):
+            return stop(.failed(failure))
+        }
     }
 
     /// The protected request succeeded.
@@ -111,6 +175,13 @@ package struct UIAExchange: Sendable {
     /// The protected request, a token request or the browser failed for a reason other than UIA.
     package mutating func abandon(_ reason: UIAAbandonment) -> UIAAction {
         stop(reason)
+    }
+
+    /// Submits the `m.login.msisdn` stage with the credentials of `pending`: the session ID and the client secret
+    /// the token request used (no identity server was named, so neither is `id_server`).
+    private mutating func submitPhone(_ pending: PhoneValidation, session: UIASessionID?) -> UIAAction {
+        let credentials = ThreePidCredentials(sid: pending.session.sid, clientSecret: pending.session.clientSecret)
+        return submit(.msisdn(credentials), kind: .stage(.msisdn), session: session)
     }
 
     /// Moves to `submitting` and returns the `auth` object to send.
@@ -140,6 +211,10 @@ package enum UIAAction: Sendable, Equatable {
     case openBrowser(URL, BrowserStage)
     /// Request a validation token for this address, then call `emailValidationStarted(_:)`.
     case requestEmailToken(address: String)
+    /// Request a phone token as this says, then call `phoneTokenRequested(_:)`.
+    case requestPhoneToken(PhoneTokenRequest)
+    /// Post the code the user typed to its `submit_url`, then call `phoneCodeChecked(_:)`.
+    case submitPhoneCode(SubmitValidationToken)
     /// The exchange is over without completing.
     case stop(UIAAbandonment)
 }
@@ -150,4 +225,34 @@ private enum AutomaticSubmission: Sendable {
     case none
     /// `m.login.dummy`, sent when the server had completed these stages.
     case dummy(completedBefore: [AuthStageType])
+}
+
+/// Which text message a phone token request asks for.
+package enum PhoneTokenRequest: Sendable, Equatable {
+    /// The first text to this number: a fresh client secret and `send_attempt` 1.
+    case first(PhoneNumber)
+    /// The text of this validation again: its number and client secret, and its next `send_attempt`.
+    case resend(PhoneValidation)
+}
+
+/// What became of a phone token request.
+package enum PhoneTokenOutcome: Sendable, Equatable {
+    /// The server sent the text.
+    case sent(PhoneValidation)
+    /// The server sent it but named a `submit_url` Fabric does not send a code to
+    /// (`PhoneCodeDestination(submitURL:)` is `nil`).
+    case unusableSubmitURL
+    /// The request failed.
+    case failed(NetworkFailure)
+}
+
+/// What the `submit_url` said about the code.
+package enum PhoneCodeVerdict: Sendable, Equatable {
+    /// `success: true`: the number is validated.
+    case accepted
+    /// The code was refused (`success: false`, or a 4xx such as `M_TOKEN_INCORRECT` or `M_SESSION_EXPIRED`), with
+    /// the error to show while the code is asked for again.
+    case incorrect(MatrixErrorKind)
+    /// The submission failed for another reason.
+    case failed(NetworkFailure)
 }

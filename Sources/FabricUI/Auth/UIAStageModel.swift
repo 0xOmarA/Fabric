@@ -1,3 +1,4 @@
+package import FabricAPI
 package import FabricAccount
 internal import FabricCore
 internal import Foundation
@@ -11,7 +12,8 @@ nonisolated package enum UIAStageState: Sendable, Equatable {
 }
 
 /// The sheet that answers the user stages of an interactive exchange (EI 1.9, ES 1.4.5): the password, terms, a
-/// registration token and an email address with its confirmation. It is the `UIAResponder` the sign-in executor and
+/// registration token, an email address with its confirmation, and a phone number with the code of its text message
+/// (or the confirmation that the user followed it) and Resend Code. It is the `UIAResponder` the sign-in executor and
 /// the parked-intent flows call, so the exchange suspends here until the user answers or cancels.
 ///
 /// A stage the server rejected is asked again with `previousAttempt` set, so the sheet names the rejection and keeps
@@ -59,6 +61,28 @@ package final class UIAStageModel: StateModel<UIAStageState>, UIAResponder {
     /// Reports that the user followed the validation link.
     package func confirmEmail() {
         answer(.emailConfirmed)
+    }
+
+    /// Answers the phone stage with the number to validate and the country it is dialled from. A number that
+    /// cannot be sent (no two-letter country, nothing typed) throws and leaves the stage waiting.
+    package func submitPhoneNumber(country: String, number: String) throws(PhoneNumberError) {
+        answer(.phoneNumber(try PhoneNumber(country: country, number: number)))
+    }
+
+    /// Answers the phone stage with the code of the text message, passed on as typed apart from surrounding
+    /// white space.
+    package func submitPhoneCode(_ code: String) {
+        answer(.phoneCode(code.trimmingCharacters(in: .whitespacesAndNewlines)))
+    }
+
+    /// Reports that the user followed the text message (a server that validates the number on its own).
+    package func confirmPhone() {
+        answer(.phoneConfirmed)
+    }
+
+    /// Asks for another text message to the same number.
+    package func resendPhoneCode() {
+        answer(.resendPhoneCode)
     }
 
     /// Ends the exchange: the sheet was closed or the user chose not to continue.

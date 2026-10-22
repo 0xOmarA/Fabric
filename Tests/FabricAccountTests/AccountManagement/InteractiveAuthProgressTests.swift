@@ -3,6 +3,7 @@ import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricProtocol
+import Foundation
 import Testing
 
 /// The UIA progress of parked account operations (ES 1.2.3, EI 1.9): what each challenge leads to, what the
@@ -71,6 +72,24 @@ struct InteractiveAuthProgressTests {
 
         // Assert
         #expect(reply == .reply(.submit(InteractiveAuthAttempt(auth: UIAAuthData(session: try UIASessionID("s3"), stage: .sessionOnly), completedBefore: []))))
+    }
+
+    /// A parked operation has no phone token request of its own, so its phone stage parks for the sheet with the
+    /// `m.login.msisdn` fallback page and, once that closed, replies with the session alone.
+    @Test func phoneStageOfAParkedOperationOpensItsFallbackPage() throws {
+        // Arrange
+        let challenge = UIAChallenge(session: try UIASessionID("s5"), flows: [UIAFlow(stages: [.msisdn])])
+        let prompt = InteractiveAuthPrompt(challenge: challenge, context: try Self.context)
+        let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.msisdn/fallback/web?session=s5"))
+
+        // Act
+        let step = InteractiveAuthProgress.notStarted.receiving(challenge, in: try Self.context)
+        let reply = prompt.browserClosed()
+
+        // Assert
+        #expect(step == .askUser(.awaitingUser(challenge)))
+        #expect(prompt.request.step == .completeInBrowser(page, .fallback(.msisdn)))
+        #expect(reply == .reply(.submit(InteractiveAuthAttempt(auth: UIAAuthData(session: try UIASessionID("s5"), stage: .sessionOnly), completedBefore: []))))
     }
 
     /// Every progress state and reply decodes back from its JSON form.

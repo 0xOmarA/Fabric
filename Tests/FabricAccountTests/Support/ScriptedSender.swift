@@ -35,7 +35,10 @@ final class ScriptedSender: RequestSender {
         -> Received<E.Response>
     {
         let answer = state.withLock { state -> ScriptedAnswer? in
-            state.sent.append(SentRequest(operation: E.operation, scope: scope, query: endpoint.query, body: Self.bytes(of: endpoint.body)))
+            state.sent.append(
+                SentRequest(
+                    operation: E.operation, location: endpoint.location, scope: scope, query: endpoint.query,
+                    body: Self.bytes(of: endpoint.body)))
             guard var queue = state.answers[E.operation], !queue.isEmpty else {
                 return nil
             }
@@ -109,6 +112,8 @@ enum ScriptedAnswer: Sendable {
 struct SentRequest: Sendable {
     /// The operation.
     let operation: OperationID
+    /// Where it went: a homeserver path or an absolute address (a `submit_url`).
+    let location: EndpointLocation
     /// Whose credentials it used.
     let scope: RequestScope
     /// The query parameters.

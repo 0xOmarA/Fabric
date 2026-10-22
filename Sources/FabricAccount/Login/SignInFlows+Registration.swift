@@ -4,8 +4,9 @@ package import FabricCore
 /// Legacy registration and login-token generation through the UIA engine (EI 1.9).
 extension SignInFlows {
     /// Registers `username` with `password` through `POST /register`, answering its UIA flows with the
-    /// planner (registration token, terms, email, dummy, and the fallback page for any other stage). The new
-    /// device takes no refresh token, like a password sign-in.
+    /// planner (registration token, terms, email, phone, dummy, and the fallback page for any other stage, or
+    /// for a phone stage whose number or medium the server refuses). The new device takes no refresh token,
+    /// like a password sign-in.
     package func register(
         username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String? = nil,
         responder: any UIAResponder
@@ -14,7 +15,8 @@ extension SignInFlows {
         let options = options()
         let driver = UIADriver(
             authenticator: authenticator, responder: responder,
-            emailTokens: RegistrationEmailTokens(sender: sender, homeserver: homeserver, options: options))
+            emailTokens: RegistrationEmailTokens(sender: sender, homeserver: homeserver, options: options),
+            phone: .native(RegistrationPhoneTokens(sender: sender, homeserver: homeserver, options: options)))
         let received: Received<RegisterResponse>
         do throws(UIAFailure) {
             received = try await driver.run(context: UIAContext(homeserver: homeserver, user: .user(username))) {
@@ -65,7 +67,7 @@ extension SignInFlows {
         let sender = sender
         let options = options()
         let driver = UIADriver(
-            authenticator: authenticator, responder: responder, emailTokens: NoEmailStage())
+            authenticator: authenticator, responder: responder, emailTokens: NoEmailStage(), phone: .fallbackPage)
         return try await driver.run(context: UIAContext(homeserver: homeserver, user: user)) { auth throws(NetworkFailure) in
             try await sender.send(
                 GenerateLoginToken(request: GenerateLoginTokenRequest(auth: auth)), scope: .account(account), options: options
@@ -90,6 +92,33 @@ private struct RegistrationEmailTokens: UIAEmailTokens {
                 request: RequestEmailValidation(clientSecret: clientSecret, email: address, sendAttempt: 1)),
             scope: .anonymous(homeserver), options: options
         ).value.sid
+    }
+}
+
+/// `POST /register/msisdn/requestToken` for the phone stage of registration, and the code's `submit_url`.
+private struct RegistrationPhoneTokens: UIAPhoneTokens {
+    /// The coordinator.
+    let sender: any RequestSender
+    /// The homeserver being registered with.
+    let homeserver: HomeserverURL
+    /// The registration's request options.
+    let options: SendOptions
+
+    /// Requests the text message and returns the server's answer.
+    func requestToken(number: PhoneNumber, clientSecret: String, sendAttempt: Int64) async throws(NetworkFailure)
+        -> RequestTokenResponse
+    {
+        try await sender.send(
+            RequestTokenToRegisterMSISDN(
+                request: RequestMsisdnValidation(
+                    clientSecret: clientSecret, country: number.country, phoneNumber: number.number, sendAttempt: sendAttempt)),
+            scope: .anonymous(homeserver), options: options
+        ).value
+    }
+
+    /// Posts the code at its `submit_url`, without an access token.
+    func submitCode(_ submission: SubmitValidationToken) async throws(NetworkFailure) -> Bool {
+        try await sender.send(submission, scope: .anonymous(homeserver), options: options).value.success
     }
 }
 

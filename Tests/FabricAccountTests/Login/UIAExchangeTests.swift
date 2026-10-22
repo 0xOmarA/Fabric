@@ -86,11 +86,11 @@ struct UIAExchangeTests {
         #expect(exchange.state == .abandoned(.noProgress(.dummy)))
     }
 
-    /// A challenge whose every flow needs MSISDN, which Fabric does not implement, abandons with the flows.
+    /// A challenge whose every flow needs a stage the exchange is told it cannot complete abandons with the flows.
     @Test func onlyUnsupportedFlowsAbandonWithThem() throws {
         // Arrange
-        let flows = [UIAFlow(stages: [.msisdn])]
-        var exchange = UIAExchange(context: try Self.context())
+        let flows = [UIAFlow(stages: [.unknown("org.example.captcha")])]
+        var exchange = UIAExchange(context: try Self.context(), supported: SupportedAuthStages(types: [.password], unknownStages: .unsupported))
 
         // Act
         let action = exchange.receive(UIAChallenge(session: try UIASessionID("session-5"), flows: flows))
@@ -122,6 +122,121 @@ struct UIAExchangeTests {
                         session: session, step: .awaitEmailValidation(ThreePidValidation(sid: "sid-1", clientSecret: "secret1")),
                         previousAttempt: .none)))
         #expect(submitted == .submit(UIAAuthData(session: session, stage: .emailIdentity(ThreePidCredentials(sid: "sid-1", clientSecret: "secret1")))))
+    }
+
+    /// The phone stage asks for a number, requests a token for it, asks for the code of the text, posts the code to
+    /// the `submit_url` with the validation's session and secret, and once the code is accepted submits
+    /// `m.login.msisdn` with `threepid_creds` of the same session ID and client secret.
+    @Test func msisdnStageRequestsTokenThenSubmitsThreepidCreds() throws {
+        // Arrange
+        let session = try UIASessionID("session-8")
+        var exchange = UIAExchange(context: try Self.context().with(phone: .native))
+        let number = try PhoneNumber(country: "GB", number: "07700900123")
+        let url = try EndpointURL("https://example.org/_matrix/client/unstable/add_threepid/msisdn/submit_token")
+        let validation = PhoneValidation(
+            number: number, session: ThreePidValidation(sid: "sid-8", clientSecret: "secret8"), sendAttempt: 1, code: .submitURL(url))
+
+        // Act
+        let asked = exchange.receive(UIAChallenge(session: session, flows: [UIAFlow(stages: [.msisdn])]))
+        let request = exchange.answer(.phoneNumber(number))
+        let waiting = exchange.phoneTokenRequested(.sent(validation))
+        let posting = exchange.answer(.phoneCode("123456"))
+        let submitted = exchange.phoneCodeChecked(.accepted)
+
+        // Assert
+        #expect(asked == .ask(UIAStageRequest(session: session, step: .collectPhoneNumber, previousAttempt: .none)))
+        #expect(request == .requestPhoneToken(.first(number)))
+        #expect(waiting == .ask(UIAStageRequest(session: session, step: .awaitPhoneValidation(validation), previousAttempt: .none)))
+        #expect(
+            posting
+                == .submitPhoneCode(
+                    SubmitValidationToken(endpoint: url, request: ValidationTokenRequest(sid: "sid-8", clientSecret: "secret8", token: "123456"))))
+        #expect(submitted == .submit(UIAAuthData(session: session, stage: .msisdn(ThreePidCredentials(sid: "sid-8", clientSecret: "secret8")))))
+        #expect(exchange.state == .submitting(.stage(.msisdn)))
+    }
+
+    /// Without a `submit_url` the server validates the number on its own: the user's confirmation submits the stage
+    /// at once, a typed code does not fit and asks again, and Resend asks for the same validation's text again.
+    @Test func msisdnStageWithoutSubmitURLSubmitsOnConfirmation() throws {
+        // Arrange
+        let session = try UIASessionID("session-9")
+        var exchange = UIAExchange(context: try Self.context().with(phone: .native))
+        let validation = PhoneValidation(
+            number: try PhoneNumber(country: "US", number: "2025550123"), session: ThreePidValidation(sid: "sid-9", clientSecret: "secret9"),
+            sendAttempt: 1, code: .serverValidates)
+        _ = exchange.receive(UIAChallenge(session: session, flows: [UIAFlow(stages: [.msisdn])]))
+        _ = exchange.answer(.phoneNumber(validation.number))
+        let waiting = exchange.phoneTokenRequested(.sent(validation))
+
+        // Act
+        let typedCode = exchange.answer(.phoneCode("123456"))
+        let resend = exchange.answer(.resendPhoneCode)
+        let confirmed = exchange.answer(.phoneConfirmed)
+
+        // Assert
+        #expect(typedCode == waiting)
+        #expect(resend == .requestPhoneToken(.resend(validation)))
+        #expect(confirmed == .submit(UIAAuthData(session: session, stage: .msisdn(ThreePidCredentials(sid: "sid-9", clientSecret: "secret9")))))
+    }
+
+    /// A code the `submit_url` refuses asks for the code again with the refusal attached, keeping the validation.
+    @Test func wrongPhoneCodeAsksAgainWithTheRefusal() throws {
+        // Arrange
+        let session = try UIASessionID("session-10")
+        var exchange = UIAExchange(context: try Self.context().with(phone: .native))
+        let validation = PhoneValidation(
+            number: try PhoneNumber(country: "GB", number: "07700900123"), session: ThreePidValidation(sid: "sid-10", clientSecret: "secret10"),
+            sendAttempt: 1, code: .submitURL(try EndpointURL("https://example.org/submit")))
+        _ = exchange.receive(UIAChallenge(session: session, flows: [UIAFlow(stages: [.msisdn])]))
+        _ = exchange.answer(.phoneNumber(validation.number))
+        _ = exchange.phoneTokenRequested(.sent(validation))
+        _ = exchange.answer(.phoneCode("000000"))
+
+        // Act
+        let again = exchange.phoneCodeChecked(.incorrect(.forbidden))
+
+        // Assert
+        let expected = UIAStageRequest(session: session, step: .awaitPhoneValidation(validation), previousAttempt: .rejected(.forbidden))
+        #expect(again == .ask(expected))
+        #expect(exchange.state == .awaitingStage(expected))
+    }
+
+    /// A server that refuses the medium or the number, or names a `submit_url` Fabric does not post to, moves the phone
+    /// stage to its fallback page instead of abandoning; any other failure of the token request abandons.
+    @Test(arguments: [
+        PhoneTokenOutcome.failed(.rejected(.threepidMediumNotSupported, status: 400)),
+        PhoneTokenOutcome.failed(.rejected(.threepidDenied, status: 403)),
+        PhoneTokenOutcome.unusableSubmitURL,
+    ])
+    func refusedPhoneTokenOpensTheFallbackPage(outcome: PhoneTokenOutcome) throws {
+        // Arrange
+        let session = try UIASessionID("session-11")
+        var exchange = UIAExchange(context: try Self.context().with(phone: .native))
+        _ = exchange.receive(UIAChallenge(session: session, flows: [UIAFlow(stages: [.msisdn])]))
+        _ = exchange.answer(.phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")))
+        let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.msisdn/fallback/web?session=session-11"))
+
+        // Act
+        let opened = exchange.phoneTokenRequested(outcome)
+        let resubmitted = exchange.browserClosed()
+
+        // Assert
+        #expect(opened == .openBrowser(page, .fallback(.msisdn)))
+        #expect(resubmitted == .submit(UIAAuthData(session: session, stage: .sessionOnly)))
+    }
+
+    /// A token request that fails for another reason (the server is unreachable) abandons with that failure.
+    @Test func failedPhoneTokenRequestAbandons() throws {
+        // Arrange
+        var exchange = UIAExchange(context: try Self.context().with(phone: .native))
+        _ = exchange.receive(UIAChallenge(session: try UIASessionID("session-12"), flows: [UIAFlow(stages: [.msisdn])]))
+        _ = exchange.answer(.phoneNumber(try PhoneNumber(country: "GB", number: "07700900123")))
+
+        // Act
+        let action = exchange.phoneTokenRequested(.failed(.serverUnavailable(status: 503)))
+
+        // Assert
+        #expect(action == .stop(.failed(.serverUnavailable(status: 503))))
     }
 
     /// Cancelling a stage abandons the exchange as cancelled.

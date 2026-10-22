@@ -14,6 +14,11 @@ package enum UIANextStep: Sendable, Hashable {
     case completeInBrowser(URL, BrowserStage)
     /// An email validation is pending; poll by resubmitting after the user confirms.
     case awaitEmailValidation(ThreePidValidation)
+    /// Ask for the phone number (and its country) to validate, then request a token for it.
+    case collectPhoneNumber
+    /// A text message went to the number: take the code it carries (`PhoneCodeDestination.submitURL`) or the
+    /// user's word that they followed it (`.serverValidates`), or send it again.
+    case awaitPhoneValidation(PhoneValidation)
     /// Submit `m.login.dummy` without asking.
     case submitDummy
     /// No offered flow can be completed by Fabric; the operation parks with this reason visible.
@@ -21,7 +26,8 @@ package enum UIANextStep: Sendable, Hashable {
 }
 
 /// Why a browser stage opens: the `m.oauth` URL from params, or the spec fallback page
-/// `/_matrix/client/v3/auth/{type}/fallback/web?session=` for `sso`, `recaptcha` and unknown stages.
+/// `/_matrix/client/v3/auth/{type}/fallback/web?session=` for `sso`, `recaptcha`, unknown stages and an
+/// `m.login.msisdn` stage the operation cannot complete natively (`PhoneStage.fallbackPage`).
 package enum BrowserStage: Sendable, Hashable {
     /// `m.oauth` account-management page.
     case accountManagement
@@ -51,12 +57,28 @@ package struct UIAContext: Sendable, Hashable {
     package let user: UserIdentifier
     /// A pending email validation, if the executor started one.
     package let pendingEmail: ThreePidValidation?
+    /// How the phone stage completes: the fallback page unless the operation can request a phone token
+    /// (registration), which then asks for a number and, once a text went out, for its code.
+    package let phone: PhoneStage
 
-    /// A context.
-    package init(homeserver: HomeserverURL, user: UserIdentifier, pendingEmail: ThreePidValidation? = nil) {
+    /// A context; the phone stage defaults to the fallback page, the one way every operation can complete it.
+    package init(
+        homeserver: HomeserverURL, user: UserIdentifier, pendingEmail: ThreePidValidation? = nil, phone: PhoneStage = .fallbackPage
+    ) {
         self.homeserver = homeserver
         self.user = user
         self.pendingEmail = pendingEmail
+        self.phone = phone
+    }
+
+    /// This context with the email validation `pending`.
+    package func with(pendingEmail pending: ThreePidValidation) -> UIAContext {
+        UIAContext(homeserver: homeserver, user: user, pendingEmail: pending, phone: phone)
+    }
+
+    /// This context with the phone stage completed as `stage` says.
+    package func with(phone stage: PhoneStage) -> UIAContext {
+        UIAContext(homeserver: homeserver, user: user, pendingEmail: pendingEmail, phone: stage)
     }
 }
 
@@ -82,9 +104,10 @@ package struct SupportedAuthStages: Sendable, Hashable {
     }
 
     /// What Fabric implements: password, terms, registration token, dummy, `m.oauth`, `m.login.sso`,
-    /// reCAPTCHA and email identity, plus the fallback page for unknown types; not MSISDN.
+    /// reCAPTCHA, email identity and MSISDN (natively where the operation can request a phone token, else in its
+    /// fallback page, `UIAContext.phone`), plus the fallback page for unknown types.
     package static let fabric = SupportedAuthStages(
-        types: [.password, .terms, .registrationToken, .dummy, .oauth, .sso, .recaptcha, .emailIdentity],
+        types: [.password, .terms, .registrationToken, .dummy, .oauth, .sso, .recaptcha, .emailIdentity, .msisdn],
         unknownStages: .fallbackPage)
 
     /// Whether `stage` can be completed.
@@ -149,16 +172,25 @@ package enum UIAPlanner {
                 return nil
             }
             return .completeInBrowser(url, .accountManagement)
-        case .sso, .recaptcha, .unknown:
-            guard let session = challenge.session,
-                let url = FallbackPage.url(for: stage, session: session, homeserver: context.homeserver)
-            else {
-                return nil
-            }
-            return .completeInBrowser(url, .fallback(stage))
         case .msisdn:
+            switch context.phone {
+            case .native: return .collectPhoneNumber
+            case .validating(let pending): return .awaitPhoneValidation(pending)
+            case .fallbackPage: return fallback(for: stage, challenge: challenge, context: context)
+            }
+        case .sso, .recaptcha, .unknown:
+            return fallback(for: stage, challenge: challenge, context: context)
+        }
+    }
+
+    /// The fallback page of `stage`, or `nil` without a session to name.
+    private static func fallback(for stage: AuthStageType, challenge: UIAChallenge, context: UIAContext) -> UIANextStep? {
+        guard let session = challenge.session,
+            let url = FallbackPage.url(for: stage, session: session, homeserver: context.homeserver)
+        else {
             return nil
         }
+        return .completeInBrowser(url, .fallback(stage))
     }
 }
 
