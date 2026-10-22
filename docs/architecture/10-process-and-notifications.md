@@ -1719,6 +1719,8 @@ package enum NotificationText: Sendable, Equatable, JSONCodable {
     /// Content withheld by the privacy setting.
     case activity(AccountLabel)
     /// Another own device (or a user in a room) asks to verify (1.7.3, EI 1.24).
+    /// CR-W14-23: gains `supportedMethod: Bool` (1.7.10) with the headless repair that
+    /// DESIGN.md 4.4 assigns (A45); until then the case is as declared here.
     case verificationRequest(account: AccountLabel, requester: VerificationRequester)
     /// A message sent from a notification reply could not be sent and waits in the app.
     case responseNotSent(room: RoomLabel, reason: NotSentReason)
@@ -2002,10 +2004,28 @@ ever adds (round 3: R3-NOTIFICATIONS-05).
 | `missedCall` | Call Back (foreground) | "Missed call" |
 | `summary` | Mark as Read | "Messages" |
 | `verificationRequest` | Verify (foreground: opens the flow after handover), Ignore | "Verification request" |
+| `verificationRequestUnsupported` | Ignore | "Verification request" |
 | `responseNotSent` | Open (foreground) | "Message not sent" |
 | `quarantinedActivity` | Open (foreground) | "New activity" |
 | `health` | Open (foreground) | none |
 | `unsupportedCall` | none | "Call" |
+
+A `verificationRequest` alert whose request names no method Fabric offers
+(its `methods` share nothing with Fabric's `m.sas.v1`, `m.qr_code.show.v1`,
+`m.qr_code.scan.v1` and `m.reciprocate.v1`) posts in
+`verificationRequestUnsupported`: no Verify, since there is nothing to start,
+and Ignore, the same `cancelVerification` with `m.user` as below, so the user
+can reject it as `end_to_end_encryption.md` asks ("no supported method was
+found ... allow him to manually reject the request"); nothing cancels it
+before that. The body is DESIGN.md [S14]'s card sentence, and the alert is
+withdrawn when the card goes: the earlier of the request's timestamp plus 10
+minutes and its receipt plus 2 minutes, a matching cancel, or another own
+device's `m.key.verification.ready`. For this the content case carries the
+fact, `verificationRequest(account:requester:supportedMethod: Bool)`, read
+from EI's reader of open requested flows (1.7.3), which gains the request's
+`methods` and that deadline. The declaration above changes with that
+headless repair (DESIGN.md 4.4: A45 and A47); W14.14 builds the category and
+the poster's choice over it (CR-W14-23).
 
 Both roles register the same categories at start (`setNotificationCategories`
 is per bundle, so the set is identical whichever role registered last). Both
@@ -2650,7 +2670,7 @@ pure) computes the patch from the latest server rules:
 | Calls, invites | `enabled` of `.m.rule.call`, `.m.rule.invite_for_me` |
 | Notifications on this Mac | local `notify_prefs.device_delivery` only, never a push rule |
 | Everything off on every device | shown when `.m.rule.master` is enabled; Fabric offers to disable it, never enables it |
-| A guest account | the local rows only: "Notifications on this Mac", the privacy choice and background delivery (1.2.3); every push-rule row is shown as needing a full account, because `/pushrules` is not on `guest_access.md`'s list (1.3.7) |
+| A guest account | the local rows only: "Notifications on this Mac", the privacy choice and background delivery (1.2.3); every push-rule row is left out under the pane's guest line (DESIGN 3.24), because `/pushrules` is not on `guest_access.md`'s list (1.3.7) |
 
 ### 1.13 Startup state machines
 
