@@ -75,6 +75,7 @@ struct HostController: Sendable {
         case "status": return await status()
         case "provision": return try await provision(arguments)
         case "submit": return try await submit(arguments)
+        case "compose": return try await compose(arguments)
         case "probe": return try await probe(arguments)
         case "respond": return try await respond(arguments)
         case "attention": return try await attention(arguments)

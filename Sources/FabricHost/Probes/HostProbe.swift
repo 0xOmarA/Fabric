@@ -41,6 +41,9 @@ enum HostProbe: Sendable {
     case ownSecrets
     /// The devices the store knows (EI 1.14).
     case devices
+    /// A guest store's access and upgrade state, and what a member store carried from retired guest stores (EI 1.36,
+    /// DC 9.10).
+    case guest
 
     /// The probe of a `probe` line's arguments: `{"probe": name, "room": id}`.
     init(arguments: JSONView) throws(ControlFailure) {
@@ -69,6 +72,7 @@ enum HostProbe: Sendable {
         case "secretRequests": self = .secretRequests
         case "ownSecrets": self = .ownSecrets
         case "devices": self = .devices
+        case "guest": self = .guest
         case "events":
             do {
                 self = .events(try arguments.decode([EventId].self, at: "events"))

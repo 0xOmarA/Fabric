@@ -1,3 +1,4 @@
+internal import FabricAccount
 internal import FabricStore
 
 // The statements of the host's store probes (`HostProbes`): read-only queries over the tables the backbone tests
@@ -513,4 +514,54 @@ enum DeviceProbe: StoreQuery {
     }
     /// `e2ee`.
     var module: SchemaModuleID { SchemaModuleID("e2ee") }
+}
+
+/// The counts and codes of the `guest` probe (EI 1.36, DC 9.10).
+enum GuestProbe: StoreQuery {
+    /// `credentials.access`.
+    case access
+    /// `identity_binding.gate_basis`.
+    case gateBasis
+    /// The `direct_held` rows.
+    case directHeld
+    /// The receipt-outbox rows ahead of what was sent.
+    case heldMarkers
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The code or count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .access: "SELECT access FROM credentials WHERE id = 1"
+        case .gateBasis: "SELECT gate_basis FROM identity_binding WHERE id = 1"
+        case .directHeld: "SELECT count(*) FROM direct_held"
+        case .heldMarkers: "SELECT count(*) FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key"
+        }
+    }
+    /// `account` for the credentials and the binding, `sync` for the rest.
+    var module: SchemaModuleID {
+        switch self {
+        case .access, .gateBasis: .account
+        case .directHeld, .heldMarkers: .sync
+        }
+    }
+}
+
+/// The retired guest stores `sync.carryHeld` recorded (DC 9.10).
+enum CarriedProbe: StoreQuery {
+    /// Their keys.
+    case keys
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One account key.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT account_key FROM carried_from ORDER BY account_key" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
