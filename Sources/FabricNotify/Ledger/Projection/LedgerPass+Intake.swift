@@ -124,7 +124,6 @@ extension LedgerPass {
             return
         }
         draft(request, lane: .messages, claim: claim)
-        memory.forget(CandidateKey(room: row.room, subject: row.subject))
     }
 
     /// The request of a message-like candidate as its content stands now (the effective content after edits).

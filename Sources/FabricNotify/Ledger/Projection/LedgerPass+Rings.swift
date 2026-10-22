@@ -25,6 +25,8 @@ extension LedgerPass {
         case .confirmedAbsent, .unknown, .unavailable:
             busy = .idle
         }
+        // The invite's receipt: remembered while it waited for its key, behind a placeholder too; an invite placed in
+        // this transaction is not remembered yet, and was received with this transaction's response.
         let arrival = memory.arrival(of: CandidateKey(room: row.room, subject: row.subject)) ?? receivedAt
         let inputs = RingInputs(
             direction: record.direction, invitee: record.invitee, joinRule: try joinRule(of: row.room, in: txn),

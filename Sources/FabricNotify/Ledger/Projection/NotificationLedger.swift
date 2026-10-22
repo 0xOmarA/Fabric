@@ -135,7 +135,8 @@ package struct UnknownHomeserverClock: HomeserverClock {
 
 /// What one owner remembers between transactions and loses with its lease (PN 1.3.5): the arrival instant of each
 /// live candidate still waiting for decryption or context, so a late key presents with its sound only while the
-/// arrival is recent (PN 1.7.6). Candidates inherited from a previous owner have no instant, so neither a late key
+/// arrival is recent (PN 1.7.6), and of each live placeholder until it is replaced, so a call invite behind it rings
+/// for its lifetime counted from its receipt, not from its key's (PN 1.9 "Encrypted DM"). Candidates inherited from a previous owner have no instant, so neither a late key
 /// nor a grace expiry presents them with a sound (CR-W7-12). It also carries the
 /// sounding live present of the latest ledger pass from one pass to the next pass of the same transaction (the
 /// ledger's, then the alert sources'), so the transaction's live presents share one sound (PN 1.7.4 step 9).
@@ -158,7 +159,7 @@ package final class LedgerMemory: Sendable {
         arrivals.withLock { $0[key] }
     }
 
-    /// Forgets a candidate that left the waiting states.
+    /// Forgets a candidate that no longer waits for its key or its context.
     func forget(_ key: CandidateKey) {
         _ = arrivals.withLock { $0.removeValue(forKey: key) }
     }

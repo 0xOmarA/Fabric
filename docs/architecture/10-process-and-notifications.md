@@ -1507,7 +1507,8 @@ one transaction and took 1.8 s to rank (backbone 9.1, BB-A22).
   only while its owner remembers the arrival, so an owner change never sounds
   for a message of unknown age, and a key that arrives after the handover
   never meets a sounding placeholder (CR-W7-12, PN-S9). The arrival instant is
-  the one the owner saw when it first placed the candidate: a re-evaluation
+  the one the owner saw when it first placed the candidate, kept while a
+  placeholder waits for its key (1.9 "Encrypted DM", CR-W7-16): a re-evaluation
   never sets it, so an inherited candidate whose key comes before the new
   owner's first deadline and whose context is still missing waits for the
   restarted context grace without an arrival, and a key that needs context
@@ -2232,7 +2233,7 @@ package enum RingOutcome: Int, Sendable, Equatable {
 | Stop | Any `RingOutcome`: `withdraw` the ring. `callerEnded` and `expired` add a `missedCall` present (exempt from catch-up limits); `answeredElsewhere`, `declinedElsewhere`, `answeredHere`, `declinedHere` add nothing (V3). |
 | Deadline | `LedgerDeadlines` (owner, lease-scoped) holds a `ContinuousClock` deadline per ring and commits `notify.deadlinesDue` at the deadline, which ends the ring as `expired`. The ring row also persists its end as a `ServerInstant` (`ends_at`): the `Date` header of the response that carried the invite plus remaining (backbone 3.7); no sending-server clock enters it. Sync keeps its normal long poll during rings (V10). |
 | Owner change | The new owner's `LedgerDeadlines` waits for its first committed segment (spec: signal only after a completed sync), takes that response's `Date` header as homeserver now, and either continues with `ends_at − now` (at least 10 s left, re-alerting 25 s later) or ends the ring as `expired`. A row with `end_basis = unknown` (the response had no `Date` header) ends as `expired`: no ghost rings, and no refetch whose age would carry skew. |
-| Encrypted DM | An undecryptable event's type is unknown, so it cannot be recognised as a call before decryption. It follows 1.7.6: within 8 s a key turns it into a ring; after 8 s the DM placeholder (sound by `.m.rule.encrypted_room_one_to_one`) alerts at once and is replaced by the ring when the key arrives inside the lifetime. |
+| Encrypted DM | An undecryptable event's type is unknown, so it cannot be recognised as a call before decryption. It follows 1.7.6: within 8 s a key turns it into a ring; after 8 s the DM placeholder (sound by `.m.rule.encrypted_room_one_to_one`) alerts at once and is replaced by the ring when the key arrives inside the lifetime. The ring's remaining lifetime is the Start row's, counted from the invite's receipt, never from the key's: the owner keeps the arrival instant behind the placeholder until the placeholder is replaced, updated or withdrawn (CR-W7-16). |
 | Not v1.19 | MatrixRTC notifications (`m.rtc.notification`, `org.matrix.msc4075.*`) are ordinary events: no ring, category `unsupportedCall` when the rules notify. |
 | Foreground app | The system ring is the only ringing sound; ES's in-app call panel is silent. |
 
