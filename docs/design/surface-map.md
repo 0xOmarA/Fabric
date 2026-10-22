@@ -2389,9 +2389,14 @@ a Dock tile plug-in (bundle: `iChatDockTile.docktileplugin`).
 
 - Badge unchanged, via `NSDockTile.badgeLabel`. Per the HIG, it is the
   notification count only.
-- Dock menu: a "Mentions" header, up to 5 conversations with highlights,
-  "Show All Mentions", a separator, then "New Message". It mirrors the
-  sidebar's "@" items.
+- Dock menu: while a message is not delivered, a "Not Delivered" header, up
+  to 5 conversations holding a blocked or failed message (section 12) and a
+  separator; then a "Mentions" header, up to 5 conversations with
+  highlights, "Show All Mentions", a separator, then "New Message". The
+  Mentions section mirrors the sidebar's "@" items. A Not Delivered item
+  opens its conversation at the oldest message still not delivered, whose
+  red icon holds the reason and the fixes; the menu itself offers no Try
+  Again.
 - The "Mentions" header stays a section header, which a menu never lets the
   user choose; the section ends with "Show All Mentions", which brings the
   main window forward, sets its scope to Messages and chooses Filter By >
@@ -2405,9 +2410,12 @@ a Dock tile plug-in (bundle: `iChatDockTile.docktileplugin`).
   account at a time. Choosing a conversation from another account switches
   the window too.
 - It is never gated by a server fact; with no mentions it opens the list's
-  empty state, an account's entry is disabled only while that account's
-  store cannot be read, and with no account signed in the section is absent
-  (DESIGN 3.28).
+  empty state. An account's entry is disabled only while that account's
+  store cannot be read or the account is locked (`M_USER_LOCKED`, v1.12),
+  and then neither section names any of its conversations, since the locked
+  window shows no name or preview of the account. New Message follows File >
+  New Message, so it is disabled while the window's account is locked. With
+  no account signed in the Mentions section is absent (DESIGN 3.28).
 
 ## 29. Menus and keyboard
 
