@@ -76,20 +76,21 @@ extension MainWindowController {
                 self.show(session: session)
             }
             let profile = UserProfileController(
-                user: user,
+                user: user, buttons: UserProfileButton.offered(by: session.capabilities.current),
                 actions: UserProfileActions(
                     message: { [weak self] user in self?.openDirectMessage(with: user, in: session) },
                     verify: { [weak self] user in self?.verify(user, in: session) }, report: { [weak self] user in self?.presentReport(.user(user)) }))
             self.inspector.show(.profile(user), controller: profile)
             self.inspectorItem.isCollapsed = false
             self.parts.recording.record(.navigated(.profile(account, user)))
-            profile.show(await session.surface.admin.profiles.profile(of: user))
+            profile.show(await session.profileLookup(of: user))
         }
     }
 
     /// Opens `room` of `session`'s account: at once when joined, otherwise after the user agreed to join it through `via`.
     private func openLinkedRoom(_ room: RoomId, of session: AccountSession, via: [ServerName], event: EventId?) {
         let links = session.surface.links
+        let access = session.capabilities.current.tokenAccess
         let account = session.surface.key
         let anchor: TimelineAnchor = event.map(TimelineAnchor.around) ?? .liveEnd
         let record: NavigationRecord = event.map { NavigationRecord.event(account, room, $0) } ?? .room(account, room)
@@ -104,10 +105,14 @@ extension MainWindowController {
                     return
                 }
                 self?.tasks.spawn { [weak self] in
-                    guard case .joined = await links.join(room, via: via) else {
+                    switch await links.join(room, via: via, access: access) {
+                    case .joined:
+                        self?.show(room, of: account, anchor: anchor, thread: .main, record: record)
+                    case .refused(let refusal):
+                        self?.parts.prompts.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
+                    case .notRecorded, .stoppedWaiting:
                         return
                     }
-                    self?.show(room, of: account, anchor: anchor, thread: .main, record: record)
                 }
             }
         }

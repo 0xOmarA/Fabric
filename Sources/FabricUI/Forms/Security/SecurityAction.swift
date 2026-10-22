@@ -1,3 +1,4 @@
+package import FabricPresentation
 package import FabricCore
 package import FabricE2EE
 package import Foundation
@@ -87,4 +88,18 @@ nonisolated package enum SecurityConsequence: Sendable, Equatable {
     case oldBackupUnusable
     /// This user is no longer marked verified.
     case userBecomesUnverified(UserId)
+}
+
+extension SecurityAction {
+    /// The account action the button takes, which the account's capabilities may withhold (ES 1.4.7: a guest has no
+    /// cross-signing, recovery or key backup, and keeps key export, import and verifying other people's devices).
+    package var accountAction: AccountAction {
+        switch self {
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .enableBackup, .resetBackup: .recoveryAndBackup
+        case .bootstrapCrossSigning, .resetIdentity: .crossSigning
+        case .exportKeys: .exportKeys
+        case .importKeys: .importKeys
+        case .startVerification, .withdrawVerification, .acknowledgeIdentityChange: .verifyOtherDevice
+        }
+    }
 }

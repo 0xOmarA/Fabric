@@ -1,3 +1,4 @@
+internal import FabricPresentation
 package import FabricNotify
 package import FabricRuntime
 
@@ -101,6 +102,7 @@ nonisolated package enum NotificationCopy {
         case .failed(_, .storage): "Fabric could not save that setting."
         case .failed(.backgroundDelivery, .registration): "macOS did not let Fabric change its background item. Check Login Items in System Settings."
         case .failed(_, .registration): "Fabric could not change that setting."
+        case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         }
     }
 }

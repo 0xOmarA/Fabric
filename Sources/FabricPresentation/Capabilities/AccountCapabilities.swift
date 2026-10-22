@@ -17,12 +17,21 @@ nonisolated package struct AccountCapabilities: Sendable, Equatable {
     /// The account's access.
     private let access: AccountAccess
     /// The versions the server advertises, as the stored facts know them.
-    private let versions: Knowledge<SupportedVersions>
+    package let versions: Knowledge<SupportedVersions>
 
     /// The capabilities of an account of `access` on a server advertising `versions`.
     package init(access: AccountAccess, versions: Knowledge<SupportedVersions>) {
         self.access = access
         self.versions = versions
+    }
+
+    /// The capabilities of a full account whose server's versions are not known yet: everything is offered, as for
+    /// any member (the window's models before the account's surface is read, and every member account).
+    package static let member = AccountCapabilities(access: .member, versions: .unknown(.notYetLoaded))
+
+    /// The token access these capabilities are for: a code this build does not know is a guest's (EI 1.36).
+    package var tokenAccess: TokenAccess {
+        access.tokenAccess
     }
 
     /// Whether `action` is offered, or why not.

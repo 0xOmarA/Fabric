@@ -321,14 +321,31 @@ struct MemberMembershipRow: Sendable, Equatable, SQLRowDecodable {
 extension MembershipCommand: IntentPayload {}
 
 /// Imports `MembershipCommand`: one intent on the room's lane.
+///
+/// A change of the user's own membership (join, leave or a declined invite, knock) first dismisses the room's
+/// membership changes that failed for good: a failed head holds its serial lane until the user retries or cancels it
+/// (backbone 4.4, C54), and the user's newer choice supersedes them. So a guest whose Accept the server refused because
+/// the room does not allow guests can still Decline, from the window or the notification (ES 1.4.7, PN 1.3.7), the
+/// refusal's `responseNotSent` alert is withdrawn with it, and a join tried again later is not queued behind the
+/// refused one forever.
 struct MembershipHandler: CommandHandler {
     /// The payload.
     typealias Payload = MembershipCommand
     /// Creates the intent; its registry holds `MembershipKind`.
     let creator: IntentCreator
+    /// Dismisses the failed membership changes a leave supersedes.
+    let control: IntentControl
 
-    /// Creates the intent.
+    /// Creates the intent, after dismissing the failed membership changes of the room an own change supersedes.
     func handle(_ command: ImportedCommand<MembershipCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
+        if command.payload.action.changesOwnMembership {
+            for bytes in try txn.query(FailedMembershipQuery.onLane, LaneKey.room(command.payload.room).encoded) {
+                guard let id = try? IntentID(bytes: bytes) else {
+                    continue
+                }
+                _ = try control.cancel(id, in: &txn)
+            }
+        }
         _ = try creator.insert(NewIntent<MembershipKind>(command: command.context, payload: command.payload), in: &txn)
     }
 }

@@ -26,7 +26,7 @@ package struct TimelineRowDescription {
     /// The description of `item` in `context`.
     package init(item: TimelineItem, context: TimelineRowContext) {
         label = Self.label(of: item, context: context)
-        actions = TimelineRowAction.available(for: item)
+        actions = TimelineRowAction.available(for: item, capabilities: context.capabilities)
     }
 
     /// The words structure and spoilers are announced with.
@@ -78,12 +78,15 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let names: any MentionNameLookup
     /// The locale lists are joined in.
     package let locale: Locale
+    /// What the account may do: the rows offer only the actions it allows (ES 1.4.7).
+    package let capabilities: AccountCapabilities
 
-    /// A context from its parts.
+    /// A context from its parts; a full account's unless `capabilities` says otherwise.
     package init(
         backward: PaginationActivity, gaps: [HistoryGap: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
-        locale: Locale
+        locale: Locale, capabilities: AccountCapabilities = .member
     ) {
+        self.capabilities = capabilities
         self.backward = backward
         self.gaps = gaps
         self.freshness = freshness
@@ -99,7 +102,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// Two contexts are equal when what gap rows show is: requests and freshness (names and locale are fixed per
     /// window).
     package static func == (lhs: TimelineRowContext, rhs: TimelineRowContext) -> Bool {
-        guard lhs.freshness == rhs.freshness, same(lhs.backward, rhs.backward), lhs.gaps.count == rhs.gaps.count else {
+        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, same(lhs.backward, rhs.backward), lhs.gaps.count == rhs.gaps.count
+        else {
             return false
         }
         return lhs.gaps.allSatisfy { gap, activity in rhs.gaps[gap].map { same(activity, $0) } ?? false }
@@ -155,9 +159,33 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The actions a row offers: reply, react and threads on content one can answer; edit on own text messages;
-    /// copy on text; links, deletion of own events and the source on every stored event; loading on gaps.
-    package static func available(for item: TimelineItem) -> [TimelineRowAction] {
+    /// The actions a row offers to an account of `capabilities`: those of `available(for:)` that the account may take
+    /// (ES 1.4.7: a guest's message menu leaves out what it is not offered, such as Delete on a server before v1.18).
+    package static func available(for item: TimelineItem, capabilities: AccountCapabilities) -> [TimelineRowAction] {
+        everyAction(for: item).filter { action in
+            switch action.reach {
+            case .account(let taken): capabilities.availability(of: taken) == .offered
+            case .local: true
+            }
+        }
+    }
+
+    /// What the row action reaches: an account action the server carries out, or the Mac's own work (copying, links,
+    /// the source, loading a gap), which every account has.
+    private var reach: RowActionReach {
+        switch self {
+        case .reply: .account(.reply)
+        case .react: .account(.react)
+        case .replyInThread: .account(.replyInThread)
+        case .edit: .account(.edit)
+        case .delete: .account(.redact)
+        case .copy, .copyLink, .viewSource, .loadMissing: .local
+        }
+    }
+
+    /// The actions a row offers a full account: reply, react and threads on content one can answer; edit on own text
+    /// messages; copy on text; links, deletion of own events and the source on every stored event; loading on gaps.
+    private static func everyAction(for item: TimelineItem) -> [TimelineRowAction] {
         switch item.content {
         case .message(let message):
             let own: [TimelineRowAction] = message.header.authorship == .own ? [.edit] : []
@@ -188,4 +216,12 @@ extension ThreadReplyCount {
         case .exact(let count), .approximate(atLeast: let count): count
         }
     }
+}
+
+/// What a timeline row action reaches.
+nonisolated private enum RowActionReach {
+    /// This account action, which the account's capabilities may withhold.
+    case account(AccountAction)
+    /// Work on this Mac only.
+    case local
 }

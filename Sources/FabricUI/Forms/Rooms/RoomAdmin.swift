@@ -1,4 +1,6 @@
 internal import FabricAPI
+internal import FabricCore
+package import FabricWork
 
 /// Why a room administration request did not take effect, as the room forms show it: the request's own failure, or the
 /// room's local store.
@@ -7,6 +9,16 @@ nonisolated package enum RoomAdminFailure: Sendable, Equatable {
     case connection(ConnectionNotice)
     /// The account's store could not take the queued work.
     case storage
+
+    /// What a queued command's terminal reason tells the user: the server's refusal keeps its code.
+    package init(_ reason: TerminalReason) {
+        switch reason {
+        case .rejected(let code): self = .connection(.refused(MatrixErrorKind.payloadFree(code: code.rawValue) ?? .unrecognizedCode(code)))
+        case .gaveUp: self = .connection(.noAnswer)
+        case .cancelled: self = .connection(.cancelled)
+        case .localFault, .concurrentEditing, .preconditionFailed: self = .connection(.internalFault)
+        }
+    }
 }
 
 /// The sentences for the failures of the room forms (ES 1.8.11).
