@@ -746,11 +746,16 @@ Fabric does not use them (section 8.4).
   colour cannot carry identity for colour-blind users. Disambiguation is the
   server part of the user ID in secondary text (section 7).
 - Mentions of you (owner decision 16, answer 6): a pill that names you is
-  bold in the accent colour on a received bubble; a message that mentions you
-  without such a pill (`m.mentions`, a keyword, or an `@room` from a sender
-  with the room's `notifications.room` power) gets a small "@" mark outside
-  the bubble on the side away from the sender. The bubble's fill never
-  changes, and your own messages never carry either (DESIGN C6).
+  bold in the accent colour on a received bubble; a message your push rules
+  highlighted without such a pill (`m.mentions`, a keyword, or an `@room`
+  from a sender with the room's `notifications.room` power) gets a small "@"
+  mark outside the bubble on the side away from the sender. VoiceOver adds
+  "mentions you" to a highlighted message, with or without a pill: those are
+  the messages the Mentions list holds (answer 17). A pill of you that the
+  push rules did not highlight (a bridged message whose `m.mentions` leaves
+  you out; since v1.17 a pill alone highlights nothing) keeps the accent
+  pill alone and is not in the list. The bubble's fill never changes, and
+  your own messages never carry either (DESIGN C6).
 
 ### 8.3 Edits, redactions, decryption states
 
@@ -872,11 +877,17 @@ decision 15):
 - Mentions of you: an accent pill or an "@" mark, as 8.2 states (DESIGN
   C6).
 - System lines follow the `m.room.member` table, one line per cell (reasons,
-  knock outcomes, no line for no change), and add silenced calls, calls meant
-  for someone else, server ACL changes, third-party
-  invites, policy server removal, the tombstone with Go to New Room, the
-  predecessor with Go to Earlier Room, and history shared on invite (DESIGN
-  C11).
+  knock outcomes, no line for no change), and add silenced calls and calls
+  meant for someone else (lines with no action; the toolbar's call item
+  follows its own call states), server ACL changes, third-party invites (a bound invite
+  reads "Bob's invitation to <display_name> went to Sam" instead of "Bob
+  invited Sam"), policy server removal, the tombstone as a line with no
+  button (Go to New Room is only on the composer bar, section 15), the
+  predecessor with Go to Earlier Room (its join fails inline under the line:
+  a refusal of the room ends the action, while a suspended or limited
+  account keeps it with the restriction's own sentence; a guest is offered
+  it unless the old room's state says guests are refused; its focus as
+  below), and history shared on invite (DESIGN C11).
 - Messages from devices their owner has not verified are collapsed with Show
   Message, and each authenticity case has its popover sentence (DESIGN
   3.8.3).
@@ -1606,6 +1617,12 @@ sender (recall).
   knock_restricted v1.3) and the account's access; the intro is [C23]'s
   (W14.5), the summary gate (v1.15, or `im.nheko.summary`) is the preview
   pane's (DESIGN 3.15), and a guest's preview reads no summary.
+- The intro's line (W14.5, DESIGN C23): when no peeked messages show under
+  the intro, one line says what lets the user see them, following the bar:
+  "Ask to join to see messages." only where the bar offers Ask to Join,
+  "Join to see messages." only where it offers Join, and no line over a
+  caption (a guest in a knock room, a room version or server without
+  knocking). Never two lines.
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with
@@ -1650,8 +1667,9 @@ Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
   the join queue retries. On a v1.15 server Fabric reads the successor's
   summary first, and a version the user's server doesn't offer gives "This
   conversation continues in a new room example.org can't join" with no
-  button. The room-upgraded card in the transcript has no button of its own
-  while the bar shows Go to New Room (DESIGN 1.5).
+  button. The tombstone's line in the transcript (DESIGN C11) states the
+  upgrade with no button, so the bar is the one place Go to New Room shows
+  (DESIGN 1.5).
 
 ## 16. Room directory, space browser and joining
 
@@ -1943,7 +1961,7 @@ reached), written the way Apple's alerts are written (HIG alerts).
 | Your own homeserver unreachable | sidebar footer (tier 1) | "Can't reach example.org · Fabric will keep trying" (rather than a generic "Offline" when the network is up) |
 | Your server rejects a send | message caption (section 12) | "Not Delivered", the reason in the menu |
 | Events arriving late from slow servers | transcript | inserted in order with no marker. If an event lands above the read marker, the anchored update keeps the reading position (ES C93) |
-| Room upgraded (tombstone) | transcript end, composer | centred card "This conversation continues in a new room" with Go to New Room, and the composer disabled |
+| Room upgraded (tombstone) | transcript end, composer | the system line "Bob upgraded this conversation to a new room" with no button (DESIGN C11), and in the composer's place the bar "This conversation continues in a new room" with Go to New Room (DESIGN C14) |
 | Server ACL in effect | Room Settings > Moderation | "Blocked Servers", editable for people whose power allows `m.room.server_acl` and read-only for others (W12.2, CR-W14-19) |
 | Account limit reached (`M_USER_LIMIT_EXCEEDED`, CR-W14-19) | next to the create, join or invite control that failed | "You've reached a limit on example.org.", plus "This limit can be raised." when `can_upgrade`, and "Learn More" for an http(s) `info_uri`; no Try Again, no red |
 
