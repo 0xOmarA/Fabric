@@ -1102,7 +1102,7 @@ fact that gates it, and the control is absent where the fact says no:
   have no menu). Manage Packs… closes the picker and opens "Stickers and
   Emoji", a sheet that removes any `m.image_pack.rooms` reference;
   Done returns to the field. In encrypted conversations the picker ends
-  with "Stickers aren't encrypted, so example.org can see them.", a footer
+  with "Stickers aren't encrypted, so your server can see them.", a footer
   button that shows a short explanation under it in the same popover
   (which grows to hold it), and
   the `:` panel with the static line "Custom emoji aren't encrypted, so
@@ -1128,7 +1128,9 @@ fact that gates it, and the control is absent where the fact says no:
   `users_default`, and otherwise "You can't send messages in this
   conversation". A refused `/invite`, `/kick`, `/ban` or `/topic`
   stays in the field with its own notice sentence. A guest's Photos… and
-  Files… open the "Needs a full account" sheet.
+  Files… open the "Needs a full account" sheet; on a server that
+  advertises nothing from v1.2 a guest's menu has no Stickers or Poll
+  (section 15).
 
 ## 12. Sending states and "Not Delivered"
 
@@ -1622,18 +1624,29 @@ Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
   place of Join. Ask Again and Rejoin follow the same conditions.
 - The bar picks its row in one order: a step in progress, invite, request
   pending, ban, request not accepted, the held-conversation rows, a
-  preview's join conditions, then for a joined room the upgrade bar ahead
-  of the read-only caption (an upgrade raises the old room's posting level,
-  so most members would otherwise read it as read-only), the trust-policy
-  pause and the field.
+  preview (the upgrade bar when the room's state names a successor,
+  otherwise its join conditions), then for a joined room the upgrade bar
+  ahead of the read-only caption (an upgrade raises the old room's posting
+  level, so most members would otherwise read it as read-only), a guest's
+  send row, the read-only caption, the trust-policy pause and the field.
+  Before v1.2 a guest may send only `m.room.message`, so on a server that
+  advertises nothing from v1.2 a guest in an encrypted conversation reads
+  "Guest accounts can't send messages in this conversation" with Create
+  Account…, and in an unencrypted one the Add menu has no Stickers or
+  Poll.
 - Held conversations (owner decision 16, answer 18): the bar reads "You
   left this conversation" after a leave from this Mac, "You were removed
   from this conversation" after a removal and "You were banned from this
-  conversation" after a ban, each with Forget Conversation… where the
-  forget facts of section 4 allow it, and Rejoin or Ask to Join only where
-  the join conditions give one (never after a ban). The line and Forget
-  stay whatever the conditions say. A room the user is banned from, seen
-  only as a preview, reads "You're banned from this conversation".
+  conversation" after a ban, each with the held row's list item from
+  section 4: Forget Conversation… where the forget facts allow it, and
+  otherwise (the server forgets on leave, or a guest) Remove from List… on
+  the removed and banned bars, with the same alert, while the "You left"
+  bar has no list button. Rejoin or Ask to Join shows only where the join
+  conditions give one (never after a ban); in an upgraded room the You
+  left and Removed bars offer Go to New Room in that place. The line and
+  the list item stay whatever the conditions say. A room the user is
+  banned from, seen only as a preview, reads "You're banned from this
+  conversation".
 - Ask to Join (a full account) turns the bar into Cancel, a field "Add a
   message (optional)" without the plus and emoji circles, and Send Request
   beside the field; the text is the knock's reason. Pending: "Request sent"
@@ -1651,16 +1664,18 @@ Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
   only.
 - Go to New Room, on the bar, joins the successor via the tombstone
   sender's server and selects it; "Joining…" keeps its Cancel link while
-  the join queue retries. It has one gate, shared with the transcript's
-  tombstone line. On a v1.15 server Fabric reads the successor's summary
+  the join queue retries. It has one gate, `offer(for:)`. On a v1.15 server Fabric reads the successor's summary
   first and runs the join conditions on it: a version the user's server
   doesn't offer gives "This conversation continues in a new room
   example.org can't join", an invitation-only successor "This conversation
   continues in a new room you need an invitation to join", each with no
   button, and a knock successor opens its preview at Ask to Join. A guest
   whose successor refuses guests reads "The new room doesn't allow guests"
-  with Create Account…. Unknown means offered. The tombstone line has no
-  action of its own while the bar shows (DESIGN 1.5).
+  with Create Account…. Unknown means offered. The bar is the one place
+  Go to New Room shows: joined, held after a leave from this Mac or a
+  removal (in the join slot), or in a preview whose state names the
+  successor. The transcript's tombstone line states the upgrade with no
+  button (DESIGN 1.5, 4.4).
 
 ## 16. Room directory, space browser and joining
 
@@ -1952,7 +1967,7 @@ reached), written the way Apple's alerts are written (HIG alerts).
 | Your own homeserver unreachable | sidebar footer (tier 1) | "Can't reach example.org · Fabric will keep trying" (rather than a generic "Offline" when the network is up) |
 | Your server rejects a send | message caption (section 12) | "Not Delivered", the reason in the menu |
 | Events arriving late from slow servers | transcript | inserted in order with no marker. If an event lands above the read marker, the anchored update keeps the reading position (ES C93) |
-| Room upgraded (tombstone) | transcript, composer | the tombstone line "Bob upgraded this conversation to a new room", and the composer replaced by the bar "This conversation continues in a new room" with Go to New Room (DESIGN [C14]); the line carries no action while the bar shows it, and a successor the user's server can't join gives the bar's caption with no button |
+| Room upgraded (tombstone) | transcript, composer | the tombstone line "Bob upgraded this conversation to a new room", and the composer replaced by the bar "This conversation continues in a new room" with Go to New Room (DESIGN [C14]); the line carries no action, the bar being the one place Go to New Room shows (also on the held bars after a leave or removal, and in a preview whose state names the successor), and a successor the user's server can't join gives the bar's caption with no button |
 | Server ACL in effect | Room Settings > Moderation | "Blocked Servers", editable for people whose power allows `m.room.server_acl` and read-only for others (W12.2, CR-W14-19) |
 | Account limit reached (`M_USER_LIMIT_EXCEEDED`, CR-W14-19) | next to the create, join or invite control that failed | "You've reached a limit on example.org.", plus "This limit can be raised." when `can_upgrade`, and "Learn More" for an http(s) `info_uri`; no Try Again, no red |
 
