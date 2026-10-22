@@ -228,6 +228,46 @@ struct StructureAuditTests {
         #expect(findings.map(\.problem) == [.symbolNotInTable(name: "cloud.sun")], "\(findings)")
     }
 
+    /// `SymbolAudit`'s table is DESIGN.md 2.8's Symbol column, no more and no less: a symbol the design adds and the
+    /// audit lacks would flag a package's correct glyph, and one the audit keeps after the design drops it would pass
+    /// a glyph nobody chose. Every renamed name stands for a symbol of the table.
+    @Test func symbolTableMatchesDesignSectionTwoEight() throws {
+        // Arrange
+        let design = try String(contentsOf: DesignRepository.root.appending(path: "docs/design/DESIGN.md"), encoding: .utf8)
+
+        // Act
+        let listed = try Self.sectionTwoEightSymbols(of: design)
+
+        // Assert
+        #expect(listed.subtracting(SymbolAudit.documented).sorted() == [], "in DESIGN.md 2.8, missing from SymbolAudit")
+        #expect(SymbolAudit.documented.subtracting(listed).sorted() == [], "in SymbolAudit, not in DESIGN.md 2.8")
+        #expect(Set(SymbolAudit.sdkNames.keys).subtracting(listed).sorted() == [])
+    }
+
+    /// The symbol names in the Symbol column of DESIGN.md 2.8's table. A backticked suffix such as `.fill` names that
+    /// variant of every symbol before it in the cell; colours, configurations and view names are not symbol names;
+    /// `face.smiling.inverse` is named only as the variant the table rejects.
+    static func sectionTwoEightSymbols(of design: String) throws -> Set<String> {
+        let section = try #require(design.components(separatedBy: "\n### 2.8 Symbols\n").dropFirst().first?.components(separatedBy: "\n### ").first)
+        let rejected: Set<String> = ["face.smiling.inverse"]
+        var symbols: Set<String> = []
+        for line in section.split(separator: "\n") where line.hasPrefix("| ") && !line.hasPrefix("| Job ") {
+            let cells = line.split(separator: "|", omittingEmptySubsequences: false)
+            guard cells.count > 2 else { continue }
+            var inCell: [String] = []
+            for match in cells[2].matches(of: /`([^`]*)`/) {
+                let token = String(match.output.1)
+                if token.wholeMatch(of: /[a-z0-9]+(\.[a-z0-9]+)*/) != nil {
+                    inCell.append(token)
+                } else if token.wholeMatch(of: /(\.[a-z0-9]+)+/) != nil {
+                    inCell += inCell.map { $0 + token }
+                }
+            }
+            symbols.formUnion(inCell)
+        }
+        return symbols.subtracting(rejected)
+    }
+
     /// The sidecar of `window` without a render, for audits that read only the view tree.
     static func sidecar(of window: NSWindow, key: RenderKey, menus: [SidecarMenu] = []) -> RenderSidecar {
         window.appearance = NSAppearance(named: RenderAppearance.name(for: key.appearance, contrast: key.contrast))

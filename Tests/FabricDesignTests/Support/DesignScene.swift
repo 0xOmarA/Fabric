@@ -19,7 +19,8 @@ import Foundation
 /// .offscreen, ...)`, a Keychain in memory, a quiet presenter, hand-driven frames), with one difference: the wire is
 /// FabricNet's real transport to a local tuwunel behind the fault proxy. The account signs in through the sign-in
 /// form's `SignInModel` with a password, so every message a render shows came through Fabric's sign-in, sync,
-/// decryption and send paths.
+/// decryption and send paths. Row 19's health tiers vary two parts (`DesignScenePresenter`, `DesignSceneStorage`): a
+/// presenter whose permission is denied, and a data root on a small disk image the scene can fill.
 ///
 /// A scene is used through `DesignScene.run(_:_:)`, which stops tuwunel, the proxy, the peers and the app whatever
 /// the body does, and returns every process the scene started so a test can check none outlived it.
@@ -33,6 +34,8 @@ final class DesignScene {
     let me: TestAccount
     /// The data root.
     let paths: FabricPaths
+    /// The disk image the data root lives on, for a scene composed with `DesignSceneStorage.diskImage`.
+    let disk: DiskImage?
     /// The Keychain.
     let keychain = MemoryKeychain()
     /// The Keychain namespace of the scene.
@@ -61,9 +64,13 @@ final class DesignScene {
     private var corpus: DesignCorpus?
     /// Sign-in surfaces of further accounts, kept while they work.
     private var extraSignIns: [SignInSurface] = []
+    /// The render-time states `canProduce(_:)` has shown this scene can produce: one that held once still holds, so a
+    /// corpus wait that polls again does not start the servers and disk images of those checks again.
+    var produced: Set<CorpusScenario> = []
 
-    /// The scene's parts, composed but not launched.
-    private init(instance: TuwunelInstance, proxy: FaultProxy, me: TestAccount) throws {
+    /// The scene's parts, composed but not launched, with `presenter`'s notification permission and the data root on
+    /// `storage`.
+    private init(instance: TuwunelInstance, proxy: FaultProxy, me: TestAccount, presenter: DesignScenePresenter, storage: DesignSceneStorage) throws {
         self.instance = instance
         self.proxy = proxy
         self.me = me
@@ -71,13 +78,33 @@ final class DesignScene {
             StartedProcess(name: "tuwunel", processIdentifier: instance.process.processIdentifier),
             StartedProcess(name: "fault proxy", processIdentifier: proxy.peer.process.processIdentifier),
         ]
-        let root = try TestScratch.newFolder(named: "design-app-root")
+        let exportFile = try TestScratch.newFolder(named: "design-export").appending(path: "fabric-logs.txt")
+        let root: URL
+        switch storage {
+        case .scratch:
+            disk = nil
+            root = try TestScratch.newFolder(named: "design-app-root")
+        case .diskImage:
+            let image = try DiskImage.create(in: try TestScratch.newFolder(named: "design-disk"))
+            disk = image
+            root = image.mountPoint.appending(path: "app-root", directoryHint: .isDirectory)
+            do {
+                try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            } catch {
+                image.detach()
+                throw error
+            }
+        }
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
         namespace = KeychainNamespace.testRun("w142-\(UUID().uuidString.prefix(8))")
         custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
-        let exportFile = try TestScratch.newFolder(named: "design-export").appending(path: "fabric-logs.txt")
+        let notifications: any NotificationPresenter =
+            switch presenter {
+            case .quiet: QuietPresenter()
+            case .denied: DeniedPresenter()
+            }
         system = AppSystem(
-            paths: paths, namespace: namespace, keychain: keychain, transport: systemTransport(appVersion: "design"), presenter: QuietPresenter(),
+            paths: paths, namespace: namespace, keychain: keychain, transport: systemTransport(appVersion: "design"), presenter: notifications,
             platformSignals: LocalOnlySignals(), systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(),
             build: BuildStamp(bytes: [1, 4, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system)
         parts = InterfaceParts(
@@ -88,10 +115,11 @@ final class DesignScene {
     }
 
     /// Starts tuwunel of `variant` and the proxy, registers the account Fabric signs in as, runs `body` with the scene
-    /// and stops everything (the app, the peers the body registered, the proxy and the server) whatever `body` does.
-    /// The result carries every process the scene started.
+    /// composed with `presenter` and `storage`, and stops everything (the app, the peers the body registered, the proxy,
+    /// the server and the disk image) whatever `body` does. The result carries every process the scene started.
     static func run<Value>(
-        _ variant: InstanceVariant = DesignScene.variant, account: DesignSceneAccount = .registered, _ body: (DesignScene) async throws -> Value
+        _ variant: InstanceVariant = DesignScene.variant, account: DesignSceneAccount = .registered, presenter: DesignScenePresenter = .quiet,
+        storage: DesignSceneStorage = .scratch, _ body: (DesignScene) async throws -> Value
     ) async throws -> DesignRun<Value> {
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
@@ -111,7 +139,7 @@ final class DesignScene {
             case .existing(let existing):
                 me = existing
             }
-            scene = try DesignScene(instance: instance, proxy: proxy, me: me)
+            scene = try DesignScene(instance: instance, proxy: proxy, me: me, presenter: presenter, storage: storage)
         } catch {
             await proxy.stop()
             await instance.stop(retaining: .keep)
@@ -337,7 +365,8 @@ final class DesignScene {
         return try await pool.read(body).value
     }
 
-    /// Quits the app and stops the proxy and the server; the server's folder is kept when the run failed, for its log.
+    /// Quits the app, stops the proxy and the server and detaches the disk image; the server's folder is kept when the
+    /// run failed, for its log.
     private func stop(keepingServer: Bool) async {
         if let corpus {
             await corpus.stop()
@@ -349,7 +378,24 @@ final class DesignScene {
         }
         await proxy.stop()
         await instance.stop(retaining: keepingServer ? .keep : .discard)
+        disk?.detach()
     }
+}
+
+/// The notification permission a scene's presenter reports (DESIGN.md 5.2 row 19).
+enum DesignScenePresenter {
+    /// Authorized and posting nothing anywhere: every scene but row 19's notification tier.
+    case quiet
+    /// Denied in System Settings: the health tier "notifications not authorized".
+    case denied
+}
+
+/// Where a scene's data root lives (DESIGN.md 5.2 row 19).
+enum DesignSceneStorage {
+    /// A scratch folder on the Mac's own disk.
+    case scratch
+    /// A 64 MB APFS disk image (BB-A10's storage fault, ES 1.13.5), which the scene fills to make the disk-full tier.
+    case diskImage
 }
 
 /// The account a scene signs in as.
@@ -376,6 +422,8 @@ enum DesignSceneFailure: Error, Equatable {
     case notSignedIn
     /// The composition has no window.
     case noWindow
+    /// The scene was composed on the Mac's own disk, so it cannot fill its disk.
+    case noDiskImage
 }
 
 extension Result {

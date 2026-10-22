@@ -3,6 +3,8 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricNotify
+import FabricPresentation
+import FabricRuntime
 import FabricStore
 import FabricUI
 import FabricTestHarness
@@ -30,11 +32,25 @@ extension DesignScene {
     }
 
     /// Whether the scene can produce `scenario` at render time: the fault is installed on the proxy in front of the
-    /// live server and withdrawn again, the sign-in variant's server offers its method to a production sign-in form.
-    /// For the faults this is a weaker oracle: it proves the injection works on this scene, while the state it makes is
-    /// checked by the surface package that renders it (W14.5, W14.10, W14.13). The probe rules match a token no client
-    /// holds, so the live account never meets them (a soft logout caught by the probe would end the scene's session).
+    /// live server and withdrawn again, the sign-in variant's server offers its method to a production sign-in form,
+    /// and row 19's notification and disk tiers are made for real in a scene of their own (`HealthScene`), whose
+    /// window must show their banner. For the proxy faults this is a weaker oracle: it proves the injection works on
+    /// this scene, while the state it makes is checked by the surface package that renders it (W14.5, W14.10, W14.13).
+    /// The probe rules match a token no client holds, so the live account never meets them (a soft logout caught by
+    /// the probe would end the scene's session). A state shown once is not checked again.
     func canProduce(_ scenario: CorpusScenario) async throws -> Bool {
+        if produced.contains(scenario) {
+            return true
+        }
+        let holds = try await produces(scenario)
+        if holds {
+            produced.insert(scenario)
+        }
+        return holds
+    }
+
+    /// Whether `scenario` can be produced now (`canProduce(_:)` without its memory).
+    private func produces(_ scenario: CorpusScenario) async throws -> Bool {
         let rule: ProxyMatch?
         let fault: ProxyFault?
         switch scenario {
@@ -61,9 +77,9 @@ extension DesignScene {
             try await proxy.accept()
             return true
         case .notificationsDenied:
-            return await DeniedPresenter().authorization() == .denied
+            return try await HealthScene.notificationsDenied() == .banner(HealthScene.notificationsDeniedBanner)
         case .diskFull:
-            return FileManager.default.isExecutableFile(atPath: "/usr/bin/hdiutil")
+            return try await HealthScene.diskFull() == .banner(HealthScene.diskFullBanner)
         case .passwordSignIn:
             return composition.window?.session != nil
         case .oauthSignIn:
@@ -130,7 +146,7 @@ extension DesignScene {
 }
 
 /// A presenter whose permission was denied: the health tier "notifications not authorized" (row 19) renders over a
-/// scene composed with it.
+/// scene composed with it (`DesignScene.run(presenter: .denied)`).
 actor DeniedPresenter: NotificationPresenter {
     /// Denied.
     func authorization() async -> PresenterAuthorization {
@@ -152,6 +168,112 @@ actor DeniedPresenter: NotificationPresenter {
 
     /// Nothing to remove.
     func remove(_ identifiers: [NotificationIdentifier]) async {}
+}
+
+/// Row 19's notification and storage tiers, each made in a scene of its own through the production composition: the
+/// app's authorization monitor reads a denied presenter, or the account's store, on a disk image the scene fills,
+/// fails its writes as sync brings messages in; either way the process's health board publishes the problem and
+/// the window's health banner (ES 1.8.11) selects it. What the scene returns is the banner its window shows.
+enum HealthScene {
+    /// The banner of a denied notification permission (PN 1.8.1).
+    static let notificationsDeniedBanner = HealthBanner.delivery(.notificationsNotAuthorized(.denied))
+    /// The banner of a full disk (BB 5.2 `diskFull`).
+    static let diskFullBanner = HealthBanner.storage(.unavailable(.full))
+    /// The messages sent into the full disk: with `paddingLength` characters each they carry about 1.1 MB, more than
+    /// the store's write-ahead log and free pages, which SQLite rewrites in place without asking the volume for space.
+    static let messages = 24
+    /// Characters of incompressible padding per message.
+    static let paddingLength = 48_000
+
+    /// The banner a signed-in window composed with a denied presenter shows within a minute.
+    @MainActor
+    static func notificationsDenied() async throws -> BannerSelection {
+        let run = try await DesignScene.run(presenter: .denied) { scene in
+            _ = try await scene.signIn()
+            return try await scene.healthBanner(becoming: notificationsDeniedBanner, timeout: .seconds(60))
+        }
+        return run.value
+    }
+
+    /// The banner a signed-in window whose data root is on a disk image shows within two minutes of the disk filling
+    /// while the account's own messages arrive by sync (sent by its registration's own device over the raw API, into
+    /// a room it created). The space is freed again before the scene quits, so the app ends as it always does.
+    @MainActor
+    static func diskFull() async throws -> BannerSelection {
+        let run = try await DesignScene.run(storage: .diskImage) { scene in
+            _ = try await scene.signIn()
+            guard let disk = scene.disk else {
+                throw DesignSceneFailure.noDiskImage
+            }
+            let created = try await scene.instance.request(
+                RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: ["name": "Disk Full"]), as: scene.me
+            ).requiring(status: 200..<300, path: "/_matrix/client/v3/createRoom")
+            let room = try created.document().root.decode(String.self, at: "room_id")
+            guard let escapedRoom = room.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) else {
+                throw HarnessFailure.malformed(what: "room id", reason: room)
+            }
+            try await scene.waitForStore("the room before the disk fills") { snapshot throws(StoreFailure) in
+                try snapshot.query(DesignRoomCountQuery.summarised, NoBindings()).first.map { $0.value >= 1 } ?? false
+            }
+            _ = try disk.exhaustSpace()
+            let remainder = try DiskRemainder.fill(disk.mountPoint)
+            defer {
+                try? disk.releaseSpace()
+                try? FileManager.default.removeItem(at: remainder)
+            }
+            for _ in 0..<messages {
+                let path = "/_matrix/client/v3/rooms/\(escapedRoom)/send/m.room.message/\(UUID().uuidString)"
+                _ = try await scene.instance.request(
+                    RawAdminRequest(method: .put, path: path, body: ["msgtype": "m.text", "body": .string(DiskRemainder.padding(paddingLength))]), as: scene.me
+                ).requiring(status: 200..<300, path: path)
+            }
+            return try await scene.healthBanner(becoming: diskFullBanner, timeout: .seconds(120))
+        }
+        return run.value
+    }
+}
+
+/// Fills what a disk image's `exhaustSpace` leaves (its 256 KB writes stop at the first one that does not fit), so the
+/// next write of the store fails too.
+enum DiskRemainder {
+    /// Fills the rest of the volume at `volume` with 4 KB writes until one fails with no space left, and returns the
+    /// file it wrote.
+    static func fill(_ volume: URL) throws -> URL {
+        let file = volume.appending(path: ".ballast-remainder", directoryHint: .notDirectory)
+        guard FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil) else {
+            throw HarnessFailure.diskImage(command: "create remainder ballast", reason: file.path(percentEncoded: false))
+        }
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        let chunk = Data(count: 4_096)
+        while (try? handle.write(contentsOf: chunk)) != nil {}
+        return file
+    }
+
+    /// `length` random letters and digits, so neither the server nor the store can compress them away.
+    static func padding(_ length: Int) -> String {
+        let alphabet = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        return String((0..<length).compactMap { _ in alphabet.randomElement() })
+    }
+}
+
+extension DesignScene {
+    /// The banner the shown account's window selects once it is `banner`, or whatever it selects when `timeout` ran
+    /// out first, running the window's frames meanwhile.
+    func healthBanner(becoming banner: HealthBanner, timeout: Duration) async throws -> BannerSelection {
+        guard let session = shownSession() else {
+            throw DesignSceneFailure.notSignedIn
+        }
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while true {
+            try await runFrames()
+            let shown = session.health.selection
+            guard shown != .banner(banner), ContinuousClock.now < deadline else {
+                return shown
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
 }
 
 /// Row 20: the large account of 3,000 rooms (W13.1's `seeded(.largeAccount)`), on its own server and signed in as its

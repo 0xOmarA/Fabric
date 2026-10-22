@@ -10625,10 +10625,19 @@ As built (W14.2, CR-W14-14):
   account-data pack has no reader in Fabric.
 - Rows 17 to 19 and 21 are states a render makes, not data the store holds:
   their rows record what the scene can produce, and the check installs each
-  fault on the proxy in front of the live server and withdraws it, starts each
-  sign-in variant's server and reads the methods a production sign-in form is
-  offered (a weaker oracle for the faults: the surface package that renders a
-  state checks what it shows). Row 14's directory listing is read from the
+  proxy fault (rows 17, 18 and row 19's soft logout) on the proxy in front of
+  the live server and withdraws it, starts each sign-in variant's server and
+  reads the methods a production sign-in form is offered (a weaker oracle for
+  the proxy faults: the surface package that renders a state checks what it
+  shows). Row 19's other two tiers are made for real, each in a scene of its
+  own (`HealthScene`): `DesignScene.run(presenter: .denied)` composes the app
+  with a presenter whose permission is denied, and the window must select the
+  "notifications not authorized" banner; `DesignScene.run(storage:
+  .diskImage)` puts the data root on a 64 MB disk image (BB-A10's storage
+  fault, ES 1.13.5), fills it, sends the account's own padded messages into a
+  room it created, and the window must select the storage banner of
+  `diskFull`. Either check fails when the banner does not come. A state shown
+  once is not checked again in the same scene. Row 14's directory listing is read from the
   server, since the directory is browsed at render time and never synced.
   Row 20 signs in to the large account on its own server.
 - Until W14.4 and W14.5 add `TranscriptRules` and `RoomListRules`, the corpus

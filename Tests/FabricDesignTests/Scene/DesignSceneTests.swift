@@ -2,7 +2,9 @@ import AppKit
 import CoreGraphics
 import FabricAppRole
 import FabricCore
+import FabricNotify
 import FabricPresentation
+import FabricRuntime
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -116,6 +118,52 @@ struct DesignSceneTests {
         #expect(watch.onScreen.isEmpty, "\(watch.onScreen)")
         #expect(watch.visible.isEmpty, "\(watch.visible)")
         #expect(watch.looks >= 5)
+    }
+
+    /// Corpus row 19's "notifications not authorized": a scene composed with a denied presenter shows the notifications
+    /// banner, read by the app's own authorization monitor into the health board and selected by the window.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    func deniedPresenterSceneShowsTheNotificationsBanner() async throws {
+        // Arrange
+        let expected = BannerSelection.banner(.delivery(.notificationsNotAuthorized(.denied)))
+
+        // Act
+        let shown = try await HealthScene.notificationsDenied()
+
+        // Assert
+        #expect(shown == expected)
+    }
+
+    /// Corpus row 19's "disk full": a scene whose data root is on a disk image shows the storage banner once the disk
+    /// fills while sync brings messages in, from the store's own failed writes.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    func diskImageSceneShowsTheStorageBannerOnceItsDiskFills() async throws {
+        // Arrange
+        let expected = BannerSelection.banner(.storage(.unavailable(.full)))
+
+        // Act
+        let shown = try await HealthScene.diskFull()
+
+        // Assert
+        #expect(shown == expected)
+    }
+
+    /// The standard scene (quiet presenter, data root on the Mac's disk) shows neither of row 19's banners once it is
+    /// renderable, so the two checks above tell the composed state apart from the scene's normal one.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    func standardSceneShowsNeitherHealthTierOfRowNineteen() async throws {
+        // Arrange
+        let tiers = [HealthScene.notificationsDeniedBanner, HealthScene.diskFullBanner].map(BannerSelection.banner)
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            try await scene.waitForRenderable()
+            return session.health.selection
+        }
+
+        // Assert
+        #expect(!tiers.contains(run.value), "\(run.value)")
     }
 
     /// A render run starts tuwunel, the fault proxy and a nio peer, and when it ends, every one of them has stopped.
