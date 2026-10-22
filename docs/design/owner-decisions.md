@@ -174,3 +174,123 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     19. **Maths source** (`instant_messaging.md` lines 428-432, Mathematical messages). The source view of answer 9 stands: a
         formula's tooltip on hover and its VoiceOver reading give its LaTeX source (DESIGN.md [C6], tested by
         `mathsFormulaShowsItsLaTeXSourceOnHover`). Until W12.6 lands, formulas show the sender's HTML version. W14.5, W12.6.
+17. **Agent access: an MCP server that is always running.** The MCP interface runs independently of the GUI. Its initial tools and extension rules follow.
+    1. **Always on, in the agent.** The server runs in the headless agent role, which launchd starts at login and keeps
+       alive, so quitting the app never stops it. It works whichever process owns an account: reads come from the
+       account store, writes go in as the durable commands the interface already uses, and the owner carries them out.
+    2. **Only the initial tools are built.** Later operations are not implemented and switched off. The architecture
+       makes each one trivial to add. The extension contract, settled by the product owner on 2026-10-22: one
+       definition and one scenario test per tool, and the first tool over a new command kind or read model also adds
+       that kind's or model's one registration (its class, status and preview, or its read model's registration); that
+       registration is part of the contract, not framework work. The definition is one Swift file (name, description,
+       typed input and output whose JSON Schemas come from the Swift types, scope, the effect from which the MCP
+       annotations follow, the server or room fact that gates it under decision 15, and a body that calls an existing
+       engine API); the production catalog is generated from those files, so there is no catalog line to add. The
+       scenario test is one file written with the shared test kit, holding any setup the kit's world roles do not give
+       and, for a read model the tool is the first to read, that model's leak probe, so no tool edits the kit. A
+       kind's registration sits beside its engine code (the class of each of its values, its status, success and
+       preview); a read model's is its `AgentReadable` conformance beside the model plus its leak probe in that
+       scenario file (AA 19.1). Kinds and models are registered when first used, never ahead of use, because the
+       owner's correction rules out building later abilities in advance, and a registration nobody drives would be
+       behaviour without a test. Transport, client approval, schema generation, paging,
+       errors, audit, gating, rate limits and logging are the framework's, and twenty-three generic tests run for every tool
+       with no test edit. Every mechanism a later tool needs (paged queries, durable commands with an operation handle
+       and status, progress and cancellation, interactive steps, live updates, media, several accounts) is built now
+       and proven by a test-only fixture tool.
+    3. **The initial tools.** `list_accounts`, `list_conversations` (joined and invited, with filters),
+       `get_conversation`, `read_messages` (paged both ways, around a message, optional `mark_as_read` defaulting to
+       false), `wait_for_events`, `send_message` (Markdown, optional reply and thread), `search_people`,
+       `message_person` (reuse a direct chat or start one, with an optional first message), `search_public_rooms`,
+       `join_conversation`, `respond_to_invite`, `get_my_profile`, `set_display_name` and `rename_conversation`, plus
+       `get_operation` and `cancel_operation`, which every command tool needs.
+    4. **Events in the first version.** New messages, mentions of the user, invitations, direct chats from someone new,
+       conversation renames, display name changes and membership changes reach connected clients through resource
+       updates, list-change notifications and, for Claude Code users who opt in, Claude Code channels. Because today
+       only a tool result reaches the model in every client (AA 0.2), `wait_for_events` is the primary route: it blocks
+       until events match the caller's filter or a bounded timeout passes, and returns a cursor so nothing is missed
+       between calls. Back-filled history never counts as a new event.
+    5. **Safety.** Local only: clients start the bundled `fabric-mcp` helper, which reaches the agent over an XPC
+       service; no network listener exists. The agent identifies the client app from the kernel's record of which
+       program started the helper, and reads that program's code signature (never the name it claims). Because
+       Fabric's signing key is in the login Keychain, any program of the same user could sign itself as Fabric, so no
+       protection rests on Fabric's own signatures (AA 0.5). The user approves each client app once, in Fabric's own
+       sheet, with a
+       scope (Read Only, the default, or Read and Send) and a choice of accounts; notifications only point to the
+       sheet, and Return never grants. Approving a terminal, an editor that hosts extensions, a script interpreter,
+       a command-line agent such as Claude Code, a remote session or any other program that is not an application
+       macOS started needs an explicit acknowledgement, because any program that can run that host gets the access.
+       Grants are sealed under the account's key and written only by the app. Every write, refusal and approval is recorded in an activity log
+       the user sees in Settings > Agents, holding references, never text. Text written by other people is marked as
+       data in every result and never appears in tool descriptions, errors or pushes. Rate limits and daily quotas
+       apply per client. Encrypted conversations are read decrypted from the store and sent through the owner's
+       encryption, and the approval sheet says that what an app reads goes to its AI service.
+    6. **Same rules as all of Fabric.** Swift with structured concurrency, the performance budgets with Budget tests
+       (no cost while no client is connected beyond the measured costs accepted below: one journal row per event for
+       an account with an approved app, and a resident agent for a user with background delivery off), typed inputs, outputs and errors, `os.Logger` with Fabric's privacy
+       rules, the MCP protocol implemented in house with no Swift package added, and tests that drive the server with
+       the official MCP Python SDK against tuwunel and nio through the production composition. The client measurement
+       adds one unsafe island file (`ProcessCodeCalls.swift`, BB 1.6), recorded as a change record.
+
+    Settled by the product owner on 2026-10-22 (under the owner's delegation; AA builds each as written here):
+
+    - **On by default, with on-demand syncing: accepted as designed.** Agent access is on by default. With background
+      delivery off and the app closed, the agent owns an account only while agent work needs it, and then syncs and
+      executes without posting any notification. Its cost is honest: for a user with background delivery off, it
+      keeps an agent process resident where there was none (AA-B13), within W13.1's agent budgets. Reason: the owner
+      requires the server to be always running, and quitting the app must never stop it. Design note, not part of the
+      answer: the same resident agent also exists before the first sign-in and after the last logout
+      (`serving(.noAccounts)`), with less to do; AA-B13 measures it beside the delivery-off case.
+    - **Grant defaults: accepted as designed.** Encrypted conversations are included in a grant; "Ask before messaging
+      someone new" is off; "Ask before joining conversations" is off, so joining a conversation the user has not
+      joined needs no confirmation; "Notify me when it sends" is on; pushes into Claude Code sessions are off and carry
+      identifiers only unless the user opts in. Reason: the owner named messaging new people a basic operation. The
+      approval sheet shows both confirmations as visible options under Read and Send, so a user who wants them can
+      turn them on when approving an app (AA 4.2, 4.5; DESIGN.md
+      3.24). The design's security proposal had recommended both on (its D5: first contact is the main way a steered
+      model exfiltrates or spams; its threat T7, mitigation 5: a confirmation before joining a room the user has not
+      joined). That trade-off stays stated in AA's threat model (4.1, R7): with both off, a model steered by
+      someone's message can send what it read to a stranger, or join an attacker's room, with no click from the user,
+      and the user learns of it from the send notice and the activity log afterwards.
+    - **Files from this Mac ask first: accepted.** No initial tool takes files, but the mechanism is built now: before
+      any file is read from a path, Fabric shows the file, its size and where it goes, and waits for Allow ("Ask
+      before sending files from this Mac", on); hidden folders, `~/Library`, Fabric's own data and anything outside
+      the home folder and external volumes are refused outright. Reason: the client's own file permissions do not
+      apply to a path an MCP tool receives, so without this a steered model could send `~/.ssh` or the Messages
+      database (AA 7.7).
+    - **Agent notices follow the agent access setting, not background delivery: accepted.** The approval request,
+      step, "needs you" and "sent" notices are posted while agent access is on even when background delivery or
+      "Notifications on this Mac" is off. Reason: they are about what an approved app is doing, not about messages;
+      otherwise approval and steps would depend on the user opening Settings by chance, and "Notify me when it sends"
+      would silently do nothing (AA 2.7).
+    - **Unapproved apps see every tool: accepted, as a recorded exception to decision 15 for the pre-approval list
+      only.** Before approval an app is listed every Read and Send tool, whatever the grant or server allows. Reason:
+      Claude Desktop keeps the first list it sees, and an empty list before approval would make its users start a new
+      conversation after every approval. The exception ends at approval: the server then sends
+      `notifications/tools/list_changed`, so a client that refreshes gets the list gated by the grant and the server's
+      facts, and Fabric's check at call time always refuses what is not allowed, for a client that keeps its first
+      list too (AA 4.4, 5.6).
+    - **The event journal's small cost once an app is approved: accepted.** Once any app is approved for an account,
+      the account's sync writes one small row per new event (at most 2% of a sync's commit time, AA-B10), also while
+      no app is connected. With no app approved it costs nothing. Reason: an app that reconnects must miss nothing,
+      and writing the journal only while an app is connected would lose events between sessions (AA 8.2, 14).
+    - **The XPC exception to PN 1.5: accepted.** PN 1.5's "No XPC service is used" gains one scoped exception for the
+      client transport. Reason: the transport carries no decision that is not already a store row (AA 3.1).
+    - **Action classes: accepted.** Read and Send admits sending, membership, own profile and room settings; security
+      and account operations only with a Fabric-side step the user answers in Fabric for each one. Files may be taken
+      by tools that send, change the user's picture or change a room's picture. One data table holds these rules
+      (AA 4.2). Reason: what a scope allows is decided once, so a later tool never has to ask.
+    - **The hardened main executable as its own package, W12.9: accepted.** It is no longer part of agent access
+      (CR-W12-58). Reason: agent access does not depend on it, and it changes how the whole app is
+      signed, so it is built on its own after probe AA-P5.
+    - **A. Moderation by agents: under Read and Send, each operation behind the user's Allow in Fabric.** Inviting and
+      removing people, changing power levels and deleting other people's messages change what others can do
+      (inviting someone lets them read the room from then on). Moderation tools are admitted under Read and Send, and
+      each moderation operation waits for the user's Allow in Fabric's step sheet, as security operations do. Reason: it
+      keeps the two scopes the owner settled, and every operation that changes what other people can do is decided
+      by the user in Fabric, never by a grant alone. It is the one-row change in AA 4.2's `ScopeAdmission` table
+      (`moderation`: Read and Send `admittedWithFabricStep`), and the class is read from the command itself, not
+      from the tool, so no tool can prepare a kick or a power-levels change without the step (AA 4.2). Adding a
+      moderation tool later needs no framework or app change: it is one definition plus one scenario test, plus the
+      registration of its command kind when no tool has used that kind (invite, kick and ban need none, since
+      `sync.membership` is registered; a power-levels tool registers `sync.editSharedDocument`) (AA 4.2, 19.1, 19.3,
+      R17).
