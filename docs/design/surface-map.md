@@ -757,15 +757,21 @@ Fabric does not use them (section 8.4).
 ### 8.4 Reactions
 
 - Matrix reactions are arbitrary emoji. Messages macOS 26 and 27 allows any
-  emoji as a tapback (recall). Fabric draws reactions as small capsules
-  attached to the bubble's top trailing corner (the top leading corner for own
-  messages), showing the emoji and a count above 1. Own reactions are tinted
-  with the accent.
-- ⌘T opens the reaction picker for the selected or last message, with the six
-  most recent emoji on 1 to 6 (guide: ⌘T, then 1 to 6). The full emoji picker is
-  the system Character Viewer (⌃⌘Space) or Fabric's `:` autocomplete.
-- More than 5 distinct reactions collapse into the first 4 plus "+N". The
-  popover on click lists who reacted with what.
+  emoji as a tapback (recall). Fabric draws each reaction as a 28 pt badge
+  with a thought tail, its centre above the bubble's top edge and inside the
+  corner away from the sender (top leading on own messages, top trailing on
+  received ones); own reactions are filled with `tapbackOwn` (DESIGN C9,
+  which is binding; this replaces the earlier capsules at the trailing
+  corner).
+- ⌘T opens the picker for the selected or last message, with the six
+  classics on 1 to 6 and the recent emoji after them (guide: ⌘T, then 1 to
+  6). The full emoji picker is the system Character Viewer (⌃⌘Space) or
+  Fabric's `:` autocomplete. ⌘T is the Conversation menu's Tapback…, hidden
+  in a conversation where the account may not react (DESIGN 3.29).
+- At most three badges stack, the front one at the corner; when more people
+  reacted than the badges show, a count capsule follows the stack (DESIGN
+  C9; this replaces the earlier "first 4 plus +N" rule). Tapback Details…
+  and a click on the cluster show who reacted with what.
 - Fabric never uses Apple's tapback artwork. It draws the emoji from Apple
   Color Emoji through the text system.
 - Taking a reaction back (CR-W14-20, DESIGN C9): as in Messages, choosing
@@ -776,7 +782,8 @@ Fabric does not use them (section 8.4).
   events (the `m.room.redaction` event level in every room, since redactions
   are never encrypted; a guest from v1.18). A reaction the user may not take
   back is left out of the palette and the picker, with a one-line section
-  header under the palette saying so; its badge, Tapback Details… and the
+  header above the palette rows and a caption under the picker's capsule
+  saying so; its badge, Tapback Details… and the
   VoiceOver summary still show it. Adding appears only where a joined
   account may send the type on the wire: `m.reaction`, or `m.room.encrypted`
   in an encrypted room, where Fabric encrypts reactions; no advertised
@@ -791,10 +798,10 @@ Fabric does not use them (section 8.4).
 ### 8.5 Actions on a message
 
 - Context menu (Control-click), in Messages order (guide: Reply via
-  Control-click): React (a row of recent emoji at the top of the menu, as in
-  Messages, recall), Reply, Reply in Thread, Copy, Edit (own), Unsend or Delete
-  (own: "Delete for Everyone…", the Matrix redaction), separator, Copy Link,
-  Forward…, Pin, separator, Report…, View Source (developer setting).
+  Control-click). Superseded: DESIGN 3.8.5's list is binding, with the two
+  palette rows [C9] first, then Tapback Details…, Reply…, Reply in Thread…,
+  Edit, Copy, Copy Link, Forward…, Pin or Unpin, Share…, Undo Send…,
+  Remove…, Report…, End Poll…, Poll Details and View Source in its groups.
 - Two-finger swipe right on a bubble starts a reply (guide).
 - Gating (CR-W14-20, DESIGN 3.8.5, owner decision 15): every item that
   sends is offered only while the account is joined, and each level is read
@@ -808,7 +815,8 @@ Fabric does not use them (section 8.4).
   other people's messages, an alert with an optional reason sent as
   `reason`) at both that level and the `redact` level. Pin or Unpin at the
   `m.room.pinned_events` state level, merging a concurrent pin. Reply in
-  Thread… only on a message without a `rel_type` and never inside a thread,
+  Thread… only on a message without `m.relates_to` (so never on a rich reply,
+  which servers may refuse as a thread root) and never inside a thread,
   where Reply… answers within it; no advertised version gates replies,
   threads, edits or reactions. Report… in joined rooms, full accounts only,
   sent as `reportEvent`; Copy Link as a `matrix.to` permalink with up to
@@ -817,15 +825,20 @@ Fabric does not use them (section 8.4).
   the room's power levels, the membership or the account's access rule it
   out, disabled only while the power levels or the room's encryption are
   unknown, while the message has no event ID yet, or while its own
-  redaction is on its way, and VoiceOver's actions match the menu. An
-  unsend or removal on its way dims the bubble (`bubblePending`), with
+  redaction is on its way, and VoiceOver's actions match the menu. A held
+  conversation (left on this Mac, removed or banned) keeps only the items
+  that send nothing. The Conversation menu's Reply…, Reply in Thread…,
+  Tapback… and Edit Last Message are hidden where those facts deny them and
+  disabled only with no joined conversation shown, no message they apply
+  to, or facts not yet known (DESIGN 3.29). A guest's redaction goes
+  through `PUT /send/m.room.redaction`, plaintext in encrypted rooms too.
+  An unsend or removal on its way dims the bubble (`bubblePending`), with
   "Unsending…" only in the newest own message's status line. DESIGN
   3.8.5's names supersede this guide's: "Undo Send…" for own messages (not
   "Delete for Everyone…") and "Remove…" for other people's.
-- The hover bar from ES stays, but reduced to a small glass capsule with React
-  and Reply only, revealed on hover at the bubble's trailing side (the leading
-  side for own messages). Everything else is in the context menu, the keyboard
-  and accessibility actions, as ES C102 requires.
+- No hover bar (DESIGN D20, which supersedes this guide's earlier small React
+  and Reply capsule): reactions and replies come from Control-click, ⌘T, ⌘R,
+  the two-finger swipe and VoiceOver actions, which meet ES C102.
 - Keyboard: ⌘R reply to the last incoming or selected message, ⌘T react, ⌘E
   edit (guide). Up in an empty composer edits too (ES). Delete removes a
   selected own message after confirmation. Space opens a selected image in Quick
@@ -908,8 +921,10 @@ Main transcript                                   Thread overlay (⇧⌘R / clic
 
 - **Rich reply → Messages inline reply in the main transcript.** The answered
   message shows as a reduced, faded copy above the reply bubble, joined by a
-  thin curved line, exactly where Messages draws it. Clicking the copy scrolls
-  to the original and highlights it.
+  thin curved line, exactly where Messages draws it. Clicking the copy or the
+  line opens the reply overlay on the original (DESIGN C10, C27 and 3.8.6,
+  which supersede this guide's earlier "scrolls to the original and
+  highlights it").
 - **Replies of every kind** (CR-W14-20, DESIGN C10): since v1.3 any event can
   be a reply or be quoted, so photos, video, audio, files, stickers,
   locations and polls carry the connector and quote too, a photo, video or
@@ -930,8 +945,14 @@ Main transcript                                   Thread overlay (⇧⌘R / clic
 - **Which one Reply creates.** ⌘R and the context menu's Reply create a rich
   reply in the main timeline, as Messages users expect. Reply in Thread (⇧⌘R)
   starts or continues a thread. When the conversation already uses threads for
-  that message (the root has replies), Reply on the root opens the thread
-  instead, so a conversation does not fork.
+  that message (the root has replies), Reply in Thread on the root opens
+  that thread. Reply on the root stays a rich reply in the main timeline
+  (DESIGN 3.8.5, which supersedes this guide's earlier rule that Reply on a
+  root with replies opens the thread). Reply in Thread is not offered on a
+  message that carries `m.relates_to`, a rich reply included.
+- **Quotes of any event.** A reply's quote never comes out blank: a call or
+  state event is quoted by its system line, an unknown event type as
+  "Message" (DESIGN C10).
 - **All threads.** Details (section 13) has a "Threads" row that lists the
   room's threads, most recently active first (`ThreadListModel`), each opening
   the overlay. Unread threads are marked on the row and summed on the Details
@@ -2485,9 +2506,10 @@ what they do, and "Don't ask again" as a suppression checkbox.
   administrators."
 - Remove (CR-W14-20): "Remove this message for everyone?" / "Everyone in
   this conversation will see that you removed it." / a "Reason (Optional)"
-  field / Cancel, Remove (destructive). A refused removal or unsend: "This
-  message couldn't be removed." with the reason and OK; a refused reaction
-  removal: "This reaction couldn't be removed." The refused redaction is
+  field / Cancel, Remove (destructive). A refused removal: "This message
+  couldn't be removed."; a refused unsend: "This message couldn't be
+  unsent."; a refused reaction removal: "This reaction couldn't be
+  removed.", each with the reason and OK (DESIGN 3.8.5). The refused redaction is
   already cancelled when the alert shows, so OK only dismisses it.
 - Export Logs: a save panel with an accessory sentence, not a separate sheet
   first.
