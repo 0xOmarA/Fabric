@@ -5,10 +5,11 @@ internal import FabricRuntime
 package import FabricStore
 internal import os
 
-/// The production `LoginTokenIssuing` of one account (`login_token.yaml`, EI 1.9): the gating fact is the
-/// `m.get_login_token` capability of the account's stored server facts (ES 1.2.5, written by the owner's
-/// `ServerFactsLoop`), followed through the account's change feed; a token is requested through
-/// `SignInFlows.generateLoginToken`, whose interactive authentication the caller's responder answers.
+/// The production `LoginTokenIssuing` of one account (`login_token.yaml`, EI 1.9): the gating facts are the API that
+/// issued the account's stored tokens (`CredentialsIssuer`, EI 1.10: the endpoint's UIA belongs to the legacy API, so an
+/// account signed in through OAuth 2.0 never asks) and the `m.get_login_token` capability of the account's stored server
+/// facts (ES 1.2.5, written by the owner's `ServerFactsLoop`), followed through the account's change feed; a token is
+/// requested through `SignInFlows.generateLoginToken`, whose interactive authentication the caller's responder answers.
 ///
 /// The availability is read again right before every request, so a stale "offered" never sends one. The token goes
 /// straight back to the caller: nothing here logs or stores it.
@@ -42,13 +43,19 @@ nonisolated package struct AccountLoginTokens: LoginTokenIssuing {
         self.flows = flows
     }
 
-    /// The availability the stored facts imply; facts that cannot be read count as not known yet.
+    /// The availability the stored credentials and facts imply, read in one snapshot; a store without credentials yet,
+    /// or one that cannot be read, counts as not known yet.
     package func availability() async -> LoginTokenAvailability {
         do throws(StoreFailure) {
-            let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
-            return LoginTokenAvailability(capabilities: stored.capabilities)
+            let gate = try await readers.read { snapshot throws(StoreFailure) in
+                LoginTokenGate(issuer: try CredentialsIssuer.read(in: snapshot), facts: try ServerFactsRecord.read(in: snapshot))
+            }.value
+            switch gate.issuer {
+            case .issuedBy(let api): return LoginTokenAvailability(api: api, capabilities: gate.facts.capabilities)
+            case .notWritten: return .unavailable(.notYetKnown)
+            }
         } catch {
-            Log.ui.error("stored server facts unreadable for login tokens: \(String(describing: error), privacy: .public)")
+            Log.ui.error("stored credentials or server facts unreadable for login tokens: \(String(describing: error), privacy: .public)")
             return .unavailable(.notYetKnown)
         }
     }
@@ -83,9 +90,18 @@ nonisolated package struct AccountLoginTokens: LoginTokenIssuing {
     static func issue(of failure: UIAFailure) -> LoginTokenIssue {
         switch failure {
         case .abandoned(.cancelledByUser): .cancelled
+        case .abandoned(.failed(.rateLimited(let retryAfter))): .rateLimited(retryAfter: retryAfter ?? LoginTokenIssue.unstatedRetryWait)
         case .abandoned(.failed(.rejected(let kind, _))): .failed(.refused(kind))
         case .abandoned(.failed(let network)): .failed(.connection(ConnectionNotice(network)))
         case .abandoned(let reason): .failed(.authenticationAbandoned(reason))
         }
     }
+}
+
+/// The two stored facts that gate generating, read in one snapshot so they agree.
+nonisolated private struct LoginTokenGate: Sendable {
+    /// The API that issued the account's tokens.
+    let issuer: CredentialsIssuer
+    /// The server facts the owner recorded.
+    let facts: StoredServerFacts
 }

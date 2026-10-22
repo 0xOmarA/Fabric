@@ -441,13 +441,13 @@ struct OpenWindow {
     /// Launches over `rooms` rooms named "Room n" joined by the account's user and Alice (and Carol in the rooms of
     /// `crowdedIn`), each with `messages` text messages from Alice (at least one in the rooms of `unreadIn`) and the
     /// `extra` events, plus the space `space` of the rooms at `spaceChildren` when named, then lets `prepare` write what else
-    /// the store should hold, launches and waits until the runtime started.
+    /// the store should hold, launches and waits until the runtime started. The account's tokens were issued through `api`.
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
-        extra: [SceneMessage] = [], prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        extra: [SceneMessage] = [], api: CredentialAPI = .legacy, prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene()
-        let account = try await scene.signIn()
+        let account = try await scene.signIn(api: api)
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")
         var joined = rooms.enumerated().map {

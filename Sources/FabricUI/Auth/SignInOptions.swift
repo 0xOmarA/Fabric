@@ -1,5 +1,6 @@
 package import FabricAPI
 package import FabricCore
+internal import FabricJSON
 
 /// The sign-in methods a homeserver offers, worked out once from its discovery profile (ES 1.4.3), so the sheet
 /// shows exactly the buttons that can work and a legacy-only server never shows an OAuth button.
@@ -17,7 +18,8 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     package let singleSignOn: [SingleSignOnChoice]
     /// Whether the server takes a code generated on another signed-in device: its `m.login.token` flow says
     /// `get_login_token: true` (`login.yaml`, `login_token.yaml`), so a client that is not signed in can tell the server
-    /// supports `POST /login/get_token`; without it no code is ever sent.
+    /// supports `POST /login/get_token`, and no flow carries `oauth_aware_preferred: true`, since an OAuth 2.0 aware
+    /// client then takes only the OAuth path (v1.18, EI S14); without it no code is ever sent.
     package let acceptsSignInCode: Bool
     /// The OAuth authorisation server, when the homeserver delegates to one.
     package let oauth: OAuthOffer?
@@ -61,7 +63,7 @@ nonisolated private struct LegacyMethods {
     let password: Bool
     /// The single sign-on choices.
     let singleSignOn: [SingleSignOnChoice]
-    /// Whether `m.login.token` is offered with `get_login_token: true`.
+    /// Whether `m.login.token` is offered with `get_login_token: true` and no flow prefers OAuth.
     let signInCode: Bool
 
     /// The methods of `flows`, none when there are no legacy flows.
@@ -73,12 +75,16 @@ nonisolated private struct LegacyMethods {
             return
         }
         password = flows.flow(of: .password) != nil
-        signInCode = flows.flow(of: .token)?.getLoginToken == true
+        let prefersOAuth = flows.flows.contains { $0.extensions[Self.oauthAwarePreferred] == .bool(true) }
+        signInCode = flows.flow(of: .token)?.getLoginToken == true && !prefersOAuth
         singleSignOn = flows.flow(of: .sso).map { flow in
             let named = (flow.identityProviders ?? []).map { SingleSignOnChoice.provider(id: $0.id, name: $0.name) }
             return named.isEmpty ? [.homeserverChoice] : named
         } ?? []
     }
+
+    /// `oauth_aware_preferred` (v1.18), which the flow types decode as an extension member.
+    private static let oauthAwarePreferred: JSONKey = "oauth_aware_preferred"
 }
 
 /// The legacy flows of a legacy-with-OAuth profile, absent when the server offers none.

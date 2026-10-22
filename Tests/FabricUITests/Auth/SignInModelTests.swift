@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricJSON
 import Testing
 
 @testable import FabricAccount
@@ -451,6 +452,28 @@ struct SignInModelTests {
         #expect(offering.backend.calls.filter { if case .loginToken = $0 { true } else { false } } == [.loginToken("syt_code_1234")])
         #expect(ended == .signedIn(Self.account))
         #expect(offering.accounts.sessions == [session])
+    }
+
+    /// A server whose single sign-on flow sets `oauth_aware_preferred: true` takes Fabric down the OAuth path only, so its
+    /// token flow's `get_login_token: true` does not offer codes and a code is never sent; the same flows without the flag
+    /// offer them.
+    @Test(.timeLimit(.minutes(1))) func signInCodeIsNotOfferedWhereAFlowPrefersOAuth() async throws {
+        // Arrange
+        let preferred = JSONObject(members: [JSONObject.Member(key: "oauth_aware_preferred", value: .bool(true))])
+        let flows: [[LoginFlow]] = [
+            [LoginFlow(type: .sso, extensions: preferred), LoginFlow(type: .token, getLoginToken: true)],
+            [LoginFlow(type: .sso), LoginFlow(type: .token, getLoginToken: true)],
+        ]
+        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: AuthFixtures.legacyProfile(flows[0]))
+
+        // Act
+        harness.model.signIn(code: "syt_code_1234")
+        let options = flows.map { SignInOptions(AuthFixtures.legacyProfile($0)).acceptsSignInCode }
+
+        // Assert
+        #expect(options == [false, true])
+        #expect(!harness.backend.calls.contains { if case .loginToken = $0 { true } else { false } })
+        #expect(harness.model.state == .choosing(SignInOptions(AuthFixtures.legacyProfile(flows[0])), nil))
     }
 
     /// A code the server refuses (`M_FORBIDDEN`, classified as wrong credentials) returns to the methods with the

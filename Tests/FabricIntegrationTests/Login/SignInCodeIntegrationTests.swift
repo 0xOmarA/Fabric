@@ -23,7 +23,7 @@ struct SignInCodeIntegrationTests {
     /// even when asked; `enabled: true` makes it available, the password stage is answered and the token issued. A
     /// second device whose `/login` lists `m.login.token` with `get_login_token: true` signs in with it as the same
     /// user on a new device; the same token a second time is refused with the sign-in code's notice.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
     func signInAnotherDeviceTokenFollowsTheCapabilityAndSignsInOnce() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
             // Arrange

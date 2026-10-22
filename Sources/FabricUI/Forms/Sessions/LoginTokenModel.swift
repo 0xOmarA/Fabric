@@ -29,10 +29,20 @@ nonisolated package enum LoginTokenAvailability: Sendable, Equatable {
     /// It is not, for this reason; the action is not offered.
     case unavailable(LoginTokenUnavailability)
 
-    /// The availability the account's `/capabilities` answer implies (`capabilities.yaml`, `m.get_login_token`): only an
+    /// The availability for an account whose tokens `api` issued, on a server whose `/capabilities` answer is
+    /// `capabilities` (`capabilities.yaml`, `m.get_login_token`). An account signed in through OAuth 2.0 never generates
+    /// one: the endpoint authenticates by UIA, which "is not compatible with the OAuth 2.0 API", and a client "MUST only
+    /// use the API that was used to obtain their current access token" (client-server `_index.md`). Otherwise only an
     /// explicit `enabled: true` makes it available, because "when not listed, clients SHOULD assume the user is unable to
     /// generate tokens"; facts not read yet offer nothing until they are.
-    package init(capabilities: Knowledge<ServerCapabilities>) {
+    package init(api: AuthAPI, capabilities: Knowledge<ServerCapabilities>) {
+        switch api {
+        case .oauth:
+            self = .unavailable(.signedInThroughOAuth)
+            return
+        case .legacy:
+            break
+        }
         switch capabilities {
         case .known(let known):
             switch known.getLoginToken?.enabled {
@@ -52,8 +62,10 @@ nonisolated package enum LoginTokenUnavailability: Sendable, Equatable {
     case notAdvertised
     /// The server lists `m.get_login_token` with `enabled: false`.
     case disabled
-    /// The account's server facts were not read yet, or cannot be read now.
+    /// The account's server facts or stored credentials were not read yet, or cannot be read now.
     case notYetKnown
+    /// The account's tokens were issued through the OAuth 2.0 API, whose sessions cannot answer the endpoint's UIA.
+    case signedInThroughOAuth
 }
 
 /// How a request for a login token ended.
@@ -64,8 +76,14 @@ nonisolated package enum LoginTokenIssue: Sendable, Equatable {
     case unavailable(LoginTokenUnavailability)
     /// The user cancelled the authentication.
     case cancelled
+    /// The server asked to wait this long before the next request (`M_LIMIT_EXCEEDED`; `login_token.yaml` asks servers
+    /// to allow about one request per minute).
+    case rateLimited(retryAfter: Duration)
     /// It failed.
     case failed(LoginTokenFailure)
+
+    /// The wait after a rate-limit answer that states none: the one request per minute `login_token.yaml` suggests.
+    package static let unstatedRetryWait = Duration.seconds(60)
 }
 
 /// Why generating a login token failed.
@@ -100,6 +118,9 @@ nonisolated package enum LoginTokenActivity: Sendable, Equatable {
     case showing(LoginTokenText, remaining: Duration)
     /// The token's lifetime ended; it was cleared.
     case expired
+    /// The server refused another request for now; a new one may be asked for once `remaining` has passed, and
+    /// `generate()` does nothing until then.
+    case rateLimited(remaining: Duration)
     /// Generating failed.
     case failed(LoginTokenFailure)
 }
@@ -121,12 +142,14 @@ nonisolated package struct LoginTokenState: Sendable, Equatable {
 /// The model of Settings › Accounts' "Sign in another device" (`login_token.yaml`, EI 1.9): a login token generated
 /// behind the server's interactive authentication, shown with a countdown until it expires.
 ///
-/// It is offered only while the account's server facts list `m.get_login_token` with `enabled: true`
-/// (`LoginTokenAvailability`, owner decision 15). Generating asks through the authentication sheet the account's panes
+/// It is offered only to an account whose tokens the legacy API issued, while its server facts list
+/// `m.get_login_token` with `enabled: true` (`LoginTokenAvailability`, owner decision 15). Generating asks through the authentication sheet the account's panes
 /// share, because the server must always ask the user again. The token is held only in `state` while it is shown: the
 /// countdown runs on the injected clock and clears it when the lifetime the server stated has passed (counted from when
 /// the answer reached the model, so it can only end later than the server's by the time the answer travelled), and
-/// `dismiss()` clears it at once. Nothing writes it to a log or a store.
+/// `dismiss()` clears it at once. Nothing writes it to a log or a store. A rate-limit answer is a temporary state: the
+/// wait it states (60 seconds when it states none) counts down on the same clock, `generate()` does nothing while it
+/// runs, and it ends in `idle`, from which the next request asks for authentication again.
 ///
 /// ```swift
 /// model.start()
@@ -179,9 +202,9 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
         }
     }
 
-    /// Generates a token when the action is offered and no request runs.
+    /// Generates a token when the action is offered, no request runs and the server is not making the account wait.
     package func generate() {
-        guard offered, state.activity != .authenticating else {
+        guard offered, Self.allowsRequest(during: state.activity) else {
             return
         }
         countdown.cancelAll()
@@ -197,8 +220,12 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
     }
 
     /// Clears what is shown: the token, its expiry or a failure; a running request is stopped, and the authentication
-    /// sheet it may be waiting on is closed.
+    /// sheet it may be waiting on is closed. A rate-limit wait stays: it is the server's, and closing the sheet does not
+    /// end it.
     package func dismiss() {
+        if case .rateLimited = state.activity {
+            return
+        }
         let waiting = state.activity == .authenticating
         attempt += 1
         request.cancelAll()
@@ -231,6 +258,13 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
             move(to: LoginTokenState(availability: .unavailable(reason), activity: .idle))
         case .cancelled:
             move(to: LoginTokenState(availability: state.availability, activity: .idle))
+        case .rateLimited(let delay):
+            guard delay > .zero else {
+                move(to: LoginTokenState(availability: state.availability, activity: .idle))
+                return
+            }
+            move(to: LoginTokenState(availability: state.availability, activity: .rateLimited(remaining: delay)))
+            wait(out: delay, attempt: mine)
         case .failed(let failure):
             move(to: LoginTokenState(availability: state.availability, activity: .failed(failure)))
         }
@@ -247,6 +281,45 @@ package final class LoginTokenModel: StateModel<LoginTokenState> {
                 return
             }
             self?.expire(attempt: mine)
+        }
+    }
+
+    /// Counts the server's wait down second by second and returns to idle when it has passed.
+    private func wait(out delay: Duration, attempt mine: Int) {
+        let clock = clock
+        countdown.spawn { [weak self] in
+            let ended = await Self.countDown(delay, on: clock) { remaining in
+                self?.waiting(remaining: remaining, attempt: mine)
+            }
+            guard ended else {
+                return
+            }
+            self?.waited(attempt: mine)
+        }
+    }
+
+    /// Shows the wait's `remaining` time while request `mine` is the current one.
+    private func waiting(remaining: Duration, attempt mine: Int) {
+        guard mine == attempt else {
+            return
+        }
+        move(to: LoginTokenState(availability: state.availability, activity: .rateLimited(remaining: remaining)))
+    }
+
+    /// Ends the wait of request `mine` when it is still shown, so a new code may be asked for.
+    private func waited(attempt mine: Int) {
+        guard mine == attempt, case .rateLimited = state.activity else {
+            return
+        }
+        move(to: LoginTokenState(availability: state.availability, activity: .idle))
+    }
+
+    /// Whether a new request may start while `activity` is shown: not while one runs, nor while the server makes the
+    /// account wait.
+    private static func allowsRequest(during activity: LoginTokenActivity) -> Bool {
+        switch activity {
+        case .authenticating, .rateLimited: false
+        case .idle, .showing, .expired, .failed: true
         }
     }
 

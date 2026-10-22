@@ -218,6 +218,33 @@ struct SettingsCompositionTests {
         #expect(requests == 0)
     }
 
+    /// An account signed in through the OAuth 2.0 API is not offered "Sign in another device" even where the server's
+    /// `/capabilities` enables `m.get_login_token`, since the endpoint's UIA belongs to the legacy API; asking anyway sends
+    /// no `POST /login/get_token`.
+    @Test func signInAnotherDeviceIsNotOfferedToAnAccountSignedInThroughOAuth() async throws {
+        // Arrange
+        let endpoint = try EndpointURL("https://auth.offline.invalid/oauth2/token")
+        let session = OAuthSession(issuer: "https://auth.offline.invalid/", clientId: "client-1", tokenEndpoint: endpoint, revocationEndpoint: nil)
+        let open = try await OpenWindow.launch(rooms: 1, api: .oauth(session)) { scene, _ in
+            scene.transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":true}"))
+            scene.transport.answer(.post, Self.getToken, status: 401, body: Self.passwordChallenge)
+        }
+        open.window.openSettings(.accounts)
+        let tokens = open.session.settings.loginTokens
+        await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
+
+        // Act
+        tokens.generate()
+        let state = tokens.state
+        let requests = open.scene.transport.count(.post, Self.getToken)
+        await open.close()
+
+        // Assert
+        #expect(state == LoginTokenState(availability: .unavailable(.signedInThroughOAuth), activity: .idle))
+        #expect(!tokens.offered)
+        #expect(requests == 0)
+    }
+
     /// Notifications › "Notifications on this Mac" is written to the account's ledger by its owner, and the pane shows the
     /// setting it reads back.
     @Test func turningNotificationsOffOnThisMacWritesTheLedgerAndShowsIt() async throws {
