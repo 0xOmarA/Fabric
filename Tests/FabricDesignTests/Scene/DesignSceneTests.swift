@@ -49,6 +49,40 @@ struct DesignSceneTests {
         #expect(drawn.contains { $0.contains(CorpusPerson.alice.displayName) }, "\(drawn)")
     }
 
+    /// The dark-mode text bug in today's transcript: plain message text is drawn in the drawing context's colour, which
+    /// the message view never sets, so it comes out black on the dark transcript. The sampler reads that ink from the
+    /// pixels and flags the messages; the same transcript in light mode, where black is legible, is not flagged.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(15)))
+    func contrastSamplerFlagsTheDarkModeTextBugInTodaysTranscript() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "text-bug")
+
+        // Act
+        let run = try await DesignScene.run { scene in
+            let session = try await scene.signIn()
+            let manifest = try await scene.seedCorpus([.aliceDirect])
+            let room = try #require(manifest.rooms[.aliceDirect])
+            try await scene.waitForCorpus(manifest, rows: [.aliceDirect], timeout: .seconds(300)) { expectation in
+                if case .verified = expectation { false } else { true }
+            }
+            session.show(room, anchor: .liveEnd, thread: .main)
+            var outputs: [RenderOutput] = []
+            for appearance in [DesignAppearance.dark, .light] {
+                outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "s8", state: "text-bug", appearance: appearance)), into: folder))
+            }
+            return outputs
+        }
+
+        // Assert
+        let flagged = run.value.map { output in
+            ContrastSampler.findings(in: output.sidecar, pixels: output.pixels).compactMap { finding -> String? in
+                if case .lowContrast(let text, _, _, _, _) = finding.problem { text } else { nil }
+            }
+        }
+        #expect(flagged.first?.contains("See you tomorrow then") == true, "\(flagged)")
+        #expect(flagged.last?.contains("See you tomorrow then") == false, "\(flagged)")
+    }
+
     /// Renders are tagged sRGB and their pixels are sRGB values (a swatch of `systemBlue` reads as AppKit's own sRGB
     /// conversion of it, not as the display's numbers), and from launch to quit no window of the process is on screen
     /// or visible, the production window included.

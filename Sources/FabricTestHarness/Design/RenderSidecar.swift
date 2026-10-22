@@ -286,20 +286,20 @@ package struct SidecarTextRun: Sendable, Equatable {
     package let size: Double
     /// The weight, from -1 (ultralight) to 1 (black), 0 regular, as `NSFont.Weight` measures it.
     package let weight: Double
-    /// The text colour.
-    package let colour: SRGBColour
+    /// The text's ink: the colour its attributes declare, or the drawing context's, which only the pixels show.
+    package let ink: TextInk
     /// The text colour's role, when it has one.
     package let colourRole: String?
     /// Where the run is drawn, in window points.
     package let frame: DesignRect
 
     /// A run from its parts.
-    package init(text: String, font: String, size: Double, weight: Double, colour: SRGBColour, colourRole: String?, frame: DesignRect) {
+    package init(text: String, font: String, size: Double, weight: Double, ink: TextInk, colourRole: String?, frame: DesignRect) {
         self.text = text
         self.font = font
         self.size = DesignJSON.hundredths(size)
         self.weight = DesignJSON.hundredths(weight)
-        self.colour = colour
+        self.ink = ink
         self.colourRole = colourRole
         self.frame = frame
     }
@@ -308,6 +308,20 @@ package struct SidecarTextRun: Sendable, Equatable {
     /// instead of 4.5:1 (DESIGN.md 5.5 `ContrastSampler`).
     package var isLarge: Bool {
         size >= 18 || (size >= 14 && weight >= 0.4)
+    }
+}
+
+/// Where a text run's colour comes from.
+package enum TextInk: Sendable, Equatable {
+    /// The colour the run's attributes declare.
+    case declared(SRGBColour)
+    /// The drawing context's fill colour (Core Text's "foreground colour from context"), which no attribute names: the
+    /// contrast sampler reads the ink from the render's pixels.
+    case context
+
+    /// The declared colour, or `nil` for context ink.
+    package var declared: SRGBColour? {
+        if case .declared(let colour) = self { colour } else { nil }
     }
 }
 

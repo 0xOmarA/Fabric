@@ -139,7 +139,7 @@ extension SidecarTextRun: JSONCodable {
         font = try json.decode(String.self, at: "font")
         size = try DesignJSON.decimal(at: "size", of: json)
         weight = try DesignJSON.decimal(at: "weight", of: json)
-        colour = try json.decode(SRGBColour.self, at: "colour")
+        ink = json["colour"] == nil ? .context : .declared(try json.decode(SRGBColour.self, at: "colour"))
         colourRole = try json.decodeIfPresent(String.self, at: "colourRole")
         frame = try json.decode(DesignRect.self, at: "frame")
     }
@@ -148,7 +148,7 @@ extension SidecarTextRun: JSONCodable {
     package func jsonValue() -> JSONValue {
         DesignJSON.object([
             DesignJSON.member("text", .string(text)), DesignJSON.member("font", .string(font)), DesignJSON.member("size", DesignJSON.decimal(size)),
-            DesignJSON.member("weight", DesignJSON.decimal(weight)), DesignJSON.member("colour", colour.jsonValue()),
+            DesignJSON.member("weight", DesignJSON.decimal(weight)), DesignJSON.member("colour", ifPresent: ink.declared?.jsonValue()),
             DesignJSON.member("colourRole", ifPresent: colourRole.map(JSONValue.string)), DesignJSON.member("frame", frame.jsonValue()),
         ])
     }

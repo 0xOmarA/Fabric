@@ -1,5 +1,7 @@
 import AppKit
 import FabricTestHarness
+import FabricTextLayout
+import FabricUI
 import Foundation
 
 /// Reads a window's view tree into sidecar records (DESIGN.md 5.4 step 6): for every view its class and origin, frame
@@ -246,6 +248,9 @@ private struct TreeWalk {
                 of: button.attributedTitle, defaultFont: button.font, defaultColour: button.contentTintColor ?? .controlTextColor,
                 frame: windowRect(of: rect, in: button), appearance: appearance)
         }
+        if let message = view as? MessageTextView, let prepared = message.text {
+            return runs(of: prepared.attributedString, defaultFont: nil, defaultColour: .black, frame: windowRect(of: message.bounds, in: message), appearance: appearance)
+        }
         if let text = view as? NSTextView, let storage = ViewTreeIsland.textStorage(of: text) {
             return runs(of: storage, defaultFont: text.font, defaultColour: text.textColor ?? .textColor, frame: windowRect(of: text.visibleRect, in: text), appearance: appearance)
         }
@@ -258,7 +263,9 @@ private struct TreeWalk {
             }
             let frame = windowRect(of: view.convertFromLayer(textLayer.frame), in: view)
             layerRuns.append(
-                SidecarTextRun(text: string, font: (textLayer.font as? NSFont)?.fontName ?? "", size: Double(textLayer.fontSize), weight: 0, colour: colour, colourRole: nil, frame: frame))
+                SidecarTextRun(
+                    text: string, font: (textLayer.font as? NSFont)?.fontName ?? "", size: Double(textLayer.fontSize), weight: 0, ink: .declared(colour),
+                    colourRole: nil, frame: frame))
         }
         return layerRuns
     }
@@ -268,11 +275,19 @@ private struct TreeWalk {
         let fallbackFont = defaultFont ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
         return ViewTreeIsland.attributeRuns(of: string).compactMap { run in
             let font = run.font ?? fallbackFont
-            guard !run.text.isEmpty, let resolved = Resolved.record(run.colour ?? defaultColour, slot: .fill, in: appearance) else {
+            guard !run.text.isEmpty else {
+                return nil
+            }
+            if run.colourFromContext {
+                return SidecarTextRun(
+                    text: run.text, font: font.fontName, size: Double(font.pointSize), weight: Self.weight(of: font), ink: .context, colourRole: nil, frame: frame)
+            }
+            let colour = run.colour ?? run.coreTextColour.flatMap { NSColor(cgColor: $0) } ?? defaultColour
+            guard let resolved = Resolved.record(colour, slot: .fill, in: appearance) else {
                 return nil
             }
             return SidecarTextRun(
-                text: run.text, font: font.fontName, size: Double(font.pointSize), weight: Self.weight(of: font), colour: resolved.colour,
+                text: run.text, font: font.fontName, size: Double(font.pointSize), weight: Self.weight(of: font), ink: .declared(resolved.colour),
                 colourRole: resolved.role, frame: frame)
         }
     }

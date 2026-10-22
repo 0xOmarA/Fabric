@@ -21,7 +21,10 @@ package enum ContrastSampler {
                 guard let background = background(around: run.frame, in: pixels) else {
                     continue
                 }
-                let foreground = run.colour.composited(over: background)
+                guard let ink = run.ink.declared ?? Self.ink(in: run.frame, against: background, in: pixels) else {
+                    continue
+                }
+                let foreground = ink.composited(over: background)
                 let ratio = foreground.contrastRatio(against: background)
                 let required = run.isLarge ? largeTextRatio : smallTextRatio
                 guard ratio < required, !exemptions.contains(where: { $0.exempts(foreground: foreground, background: background, in: variant) }) else {
@@ -74,6 +77,35 @@ package enum ContrastSampler {
         }
         let sorted = samples.sorted { $0.relativeLuminance < $1.relativeLuminance }
         return sorted[sorted.count / 2]
+    }
+
+    /// The ink of text drawn in the context's colour: the pixel inside `frame` whose luminance lies farthest from
+    /// `background`'s (a glyph's solid stem), or `nil` when the frame covers no pixel.
+    package static func ink(in frame: DesignRect, against background: SRGBColour, in pixels: RenderPixels) -> SRGBColour? {
+        let scale = Double(pixels.scale)
+        let left = pixelIndex(frame.x * scale, rounding: .down)
+        let top = pixelIndex(frame.y * scale, rounding: .down)
+        let right = pixelIndex(frame.maxX * scale, rounding: .up)
+        let bottom = pixelIndex(frame.maxY * scale, rounding: .up)
+        guard right > left, bottom > top else {
+            return nil
+        }
+        let base = background.relativeLuminance
+        var best: SRGBColour?
+        var distance = -1.0
+        for y in top..<bottom {
+            for x in left..<right {
+                guard let pixel = pixels.colour(x: x, y: y) else {
+                    continue
+                }
+                let difference = abs(pixel.relativeLuminance - base)
+                if difference > distance {
+                    distance = difference
+                    best = pixel
+                }
+            }
+        }
+        return best
     }
 
     /// `value` rounded as `rule` says and held within a range no render reaches, so a stray frame never traps.

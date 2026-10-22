@@ -70,7 +70,8 @@ package enum AuditProblem: Sendable, Equatable, CustomStringConvertible {
     case excludedFeature(entry: String, found: String, place: FeaturePlace)
     /// A menu item maps to no trace row of DESIGN.md 1.5.
     case menuItemWithoutTrace(menu: String, title: String)
-    /// A text run or meaningful glyph has too little contrast against its sampled background.
+    /// A text run or meaningful glyph has too little contrast against its sampled background (`foreground` is the
+    /// declared colour over the background, or the ink read from the pixels).
     case lowContrast(text: String, ratio: Double, required: Double, foreground: SRGBColour, background: SRGBColour)
     /// A layer gained an animation other than opacity while Reduce Motion was on, or any animation while the step
     /// allows none.

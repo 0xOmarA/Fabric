@@ -12,7 +12,7 @@ package enum ColourAudit {
         var findings: [DesignFinding] = []
         var reportedLight: Set<String> = []
         for view in sidecar.views where view.visibility == .shown {
-            let colours = view.colours.filter { $0.source == .colour && $0.colour.alpha > 0 }.map(\.colour) + view.textRuns.map(\.colour)
+            let colours = view.colours.filter { $0.source == .colour && $0.colour.alpha > 0 }.map(\.colour) + view.textRuns.compactMap(\.ink.declared)
             let roles = view.colours.compactMap(\.role) + view.textRuns.compactMap(\.colourRole)
             for colour in colours {
                 guard let nearest = palette.nearest(to: colour, in: variant) else {
