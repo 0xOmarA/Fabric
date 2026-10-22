@@ -90,13 +90,27 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
         tasks.count
     }
 
-    /// Asks the server to send a reset link or code to `address`.
+    /// The media the server resets by (the probe's answer, decision 15's gating fact): the page asks only for
+    /// these, and a request by another medium is never sent.
+    package var media: ResetMedia {
+        offer.media
+    }
+
+    /// Asks the server to send a reset link or code to `address`; nothing happens on a server that does not reset
+    /// by email.
     package func request(email address: String) {
+        guard offer.media.acceptsEmail else {
+            return
+        }
         request(address.isEmpty ? nil : .email(address))
     }
 
-    /// Asks the server to text a reset code to `number`, read as dialled from `country` (ISO 3166-1 alpha-2).
+    /// Asks the server to text a reset code to `number`, read as dialled from `country` (ISO 3166-1 alpha-2);
+    /// nothing happens on a server that does not reset by phone.
     package func request(phone number: String, country: String) {
+        guard offer.media.acceptsPhone else {
+            return
+        }
         request(number.isEmpty ? nil : .phone(PhoneNumber(country: country, number: number)))
     }
 

@@ -186,6 +186,80 @@ struct PasswordResetTests {
     }
 }
 
+/// The reset probe of the sign-in page (DESIGN 3.22): an anonymous `POST /account/password` carrying only a fresh,
+/// strong placeholder `new_password`, whose answer says whether, and by which media, the server resets a forgotten
+/// password, and whether the answer is definitive. Weaker oracle: answers are scripted from the specification; the
+/// integration suite probes tuwunel and the fault proxy's emulated server.
+struct PasswordResetProbeTests {
+    /// The homeserver of every scenario.
+    private static let homeserver = try! HomeserverURL(validating: "https://matrix.example.org")
+
+    /// A 401 listing `flows`.
+    private static func challenge(_ flows: [[AuthStageType]]) -> NetworkFailure {
+        .interactiveAuthRequired(UIAChallenge(session: try! UIASessionID("uia-1"), flows: flows.map { UIAFlow(stages: $0) }, stageError: .none))
+    }
+
+    /// The probe's body is `{"new_password": …}` and nothing else (no `auth`, no `logout_devices`), sent without an
+    /// access token; the placeholder is 32 characters holding an upper- and a lower-case letter, a digit and a symbol,
+    /// and a new one is made for every probe. A 401 whose flows hold the email stage alone offers a reset by email.
+    @Test func probeSendsOnlyAFreshStrongPlaceholderWithoutAuthOrToken() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.changePassword, .failure(Self.challenge([[.emailIdentity], [.msisdn, .recaptcha]])), times: 2)
+        let reset = PasswordReset(sender: sender)
+
+        // Act
+        let answer = await reset.probe(on: Self.homeserver, whenOffline: .failImmediately)
+        _ = await reset.probe(on: Self.homeserver, whenOffline: .failImmediately)
+
+        // Assert
+        let probes = sender.requests(.changePassword)
+        let placeholders = try probes.map { try JSONDocument.parse(try #require($0.body)).root.decode(String.self, at: "new_password") }
+        let first = try #require(placeholders.first)
+        #expect(answer == .offered(.email))
+        #expect(probes.count == 2)
+        #expect(probes.allSatisfy { $0.scope == .anonymous(Self.homeserver) })
+        #expect(probes.first?.text == #"{"new_password":"\#(first)"}"#)
+        #expect(first.count == 32)
+        #expect(first.contains { $0.isUppercase } && first.contains { $0.isLowercase } && first.contains { $0.isNumber })
+        #expect(first.contains { !$0.isLetter && !$0.isNumber })
+        #expect(placeholders.last != first)
+    }
+
+    /// The media follow the flows the reset can finish (a flow of the identity stage alone); a 401 with other flows,
+    /// a 401 without flows, a 403, a 404, a 2xx and a 400 refusing the body are definitive "no reset"; a 429, a 5xx,
+    /// a lost connection and an offline Mac are temporary, each with what decides the retry.
+    @Test func probeAnswersAreTheMediaOrDefinitiveOrTemporary() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let failures: [NetworkFailure] = [
+            Self.challenge([[.emailIdentity], [.msisdn]]), Self.challenge([[.msisdn]]), Self.challenge([[.password], [.emailIdentity, .dummy]]),
+            .rejected(.missingToken, status: 401), .rejected(.forbidden, status: 403), .rejected(.unrecognized, status: 404),
+            .rejected(.badJson, status: 400), .rateLimited(retryAfter: .seconds(12)), .serverUnavailable(status: 503),
+            .outcomeUnknown(.timedOutAfterSend), .connectivity(.noPath),
+        ]
+        for failure in failures {
+            sender.script(.changePassword, .failure(failure))
+        }
+        sender.script(.changePassword, .value(JSONObject()))
+        let reset = PasswordReset(sender: sender)
+
+        // Act
+        var answers: [ResetProbeAnswer] = []
+        for _ in 0...failures.count {
+            answers.append(await reset.probe(on: Self.homeserver, whenOffline: .failImmediately))
+        }
+
+        // Assert
+        #expect(
+            answers == [
+                .offered(.emailAndPhone), .offered(.phone), .notOffered, .notOffered, .notOffered, .notOffered, .notOffered,
+                .temporary(.rateLimited(retryAfter: .seconds(12))), .temporary(.unavailable), .temporary(.unavailable),
+                .temporary(.offline), .notOffered,
+            ])
+    }
+}
+
 /// Parsing a recorded request body.
 private enum JSONDecodingTestSupport {
     /// The root of `request`'s JSON body.

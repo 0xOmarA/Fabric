@@ -1,5 +1,6 @@
 package import FabricAPI
 package import FabricCore
+internal import os
 
 /// "Forgot Password?" for a user who cannot sign in (EI 1.34, ES 1.4.3; `password_management.yaml`): the
 /// homeserver mails a link or texts a code to an email address or phone number on the account, and once the user
@@ -27,6 +28,24 @@ package struct PasswordReset: Sendable {
     package init(sender: any RequestSender) {
         self.sender = sender
         tokens = ValidationTokens(sender: sender, whenOffline: .failImmediately)
+    }
+
+    /// The reset probe of the sign-in page (DESIGN 3.22): whether `homeserver` lets a signed-out user reset a
+    /// password, and by which media. `POST /account/password` with only a fresh random `new_password`
+    /// (`ResetProbePlaceholder`), no `auth` and no access token, which a UIA endpoint answers with a 401 and its
+    /// flows and never carries out. Sent only for a page that shows the password method, after discovery; the sheet
+    /// bounds it to 5 s and retries a temporary answer.
+    package func probe(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> ResetProbeAnswer {
+        let request = ChangePasswordRequest(newPassword: Passphrase(ResetProbePlaceholder.random()))
+        do throws(NetworkFailure) {
+            _ = try await sender.send(
+                ChangePassword(request: request), scope: .anonymous(homeserver),
+                options: SendOptions(priority: .userInitiated, whenOffline: whenOffline, trace: .random()))
+        } catch {
+            return ResetProbeAnswer(error)
+        }
+        Log.identity.error("reset probe answered 2xx without auth; no reset link is drawn")
+        return .notOffered
     }
 
     /// Asks the homeserver of `hosts` to send a reset link or code to `contact`
@@ -108,11 +127,15 @@ package struct PasswordReset: Sendable {
             options: SendOptions(priority: .userInitiated, whenOffline: .failImmediately, trace: .random()))
     }
 
-    /// Whether `challenge` has a flow Fabric can finish with the identity stage of `contact` alone: the stage set
-    /// of this flow is that one stage, which is how the msisdn stage the general UIA engine leaves out is supported
-    /// here.
+    /// Whether `challenge` has a flow Fabric can finish with the identity stage of `contact` alone.
     private static func offersReset(_ challenge: UIAChallenge, by contact: ResetContact) -> Bool {
-        let supported = SupportedAuthStages(types: [contact.stage], unknownStages: .unsupported)
+        offers(challenge, stage: contact.stage)
+    }
+
+    /// Whether `challenge` has a flow Fabric can finish with `stage` alone: the stage set of this flow is that one
+    /// stage, which is how the msisdn stage the general UIA engine leaves out is supported here.
+    static func offers(_ challenge: UIAChallenge, stage: AuthStageType) -> Bool {
+        let supported = SupportedAuthStages(types: [stage], unknownStages: .unsupported)
         return UIAPlanner.chosenFlow(of: challenge, supported: supported) != nil
     }
 

@@ -31,6 +31,12 @@ struct SignInModelTests {
         LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "github", name: UserText("GitHub"))]),
     ])
 
+    /// The methods page of `profile` as the sheet shows it once the scripted reset probe found no reset (a page
+    /// without the password method is never probed and has none either).
+    nonisolated private static func shown(_ profile: HomeserverProfile) -> SignInOptions {
+        SignInOptions(profile).applying(.notOffered, gaveUp: false)
+    }
+
     /// A server name leads through discovery to the methods the server offers.
     @Test(.timeLimit(.minutes(1))) func serverNameShowsTheMethodsTheServerOffers() async throws {
         // Arrange
@@ -44,11 +50,11 @@ struct SignInModelTests {
         let state = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
 
         // Assert
-        let expected = SignInOptions(Self.passwordAndSSO)
+        let expected = Self.shown(Self.passwordAndSSO)
         #expect(state == .choosing(expected, nil))
         #expect(expected.password)
         #expect(expected.singleSignOn == [.provider(id: "github", name: UserText("GitHub"))])
-        #expect(backend.calls == [.discover(.serverName(try ServerName("example.org")))])
+        #expect(backend.calls == [.discover(.serverName(try ServerName("example.org"))), .resetProbe(.failImmediately)])
     }
 
     /// An empty field is reported without any request.
@@ -83,8 +89,8 @@ struct SignInModelTests {
 
         // Assert
         #expect(prompted == .confirmingServer(.wellKnownInvalid))
-        #expect(ready == .choosing(SignInOptions(Self.passwordAndSSO), nil))
-        #expect(backend.calls.last == .discover(.url(try HomeserverURL(validating: "https://matrix.example.org"))))
+        #expect(ready == .choosing(Self.shown(Self.passwordAndSSO), nil))
+        #expect(backend.calls.last { if case .discover = $0 { true } else { false } } == .discover(.url(try HomeserverURL(validating: "https://matrix.example.org"))))
     }
 
     /// A server that is not a usable homeserver returns to the field with the specific problem.
@@ -153,7 +159,7 @@ struct SignInModelTests {
         let state = await awaitState(of: model) { if case .choosing(_, let notice) = $0 { notice != nil } else { false } }
 
         // Assert
-        #expect(state == .choosing(SignInOptions(Self.passwordAndSSO), .wrongCredentials))
+        #expect(state == .choosing(Self.shown(Self.passwordAndSSO), .wrongCredentials))
         #expect(accounts.sessions.isEmpty)
     }
 
@@ -170,7 +176,7 @@ struct SignInModelTests {
         let state = await awaitState(of: model) { if case .working = $0 { false } else { true } }
 
         // Assert
-        #expect(state == .choosing(SignInOptions(Self.passwordAndSSO), nil))
+        #expect(state == .choosing(Self.shown(Self.passwordAndSSO), nil))
         #expect(backend.calls.last == .singleSignOn(.identityProvider("github")))
     }
 
@@ -189,7 +195,7 @@ struct SignInModelTests {
         let state = await awaitState(of: model) { if case .choosing(_, let notice) = $0 { notice != nil } else { false } }
 
         // Assert
-        #expect(state == .choosing(SignInOptions(Self.passwordAndSSO), .accountNotCreated(.identifiers)))
+        #expect(state == .choosing(Self.shown(Self.passwordAndSSO), .accountNotCreated(.identifiers)))
         #expect(completion.sessions == [session])
     }
 
@@ -305,7 +311,7 @@ struct SignInModelTests {
         await yieldUntil { model.discardedResults >= 1 }
 
         // Assert
-        #expect(model.state == .choosing(SignInOptions(Self.passwordAndSSO), nil))
+        #expect(model.state == .choosing(Self.shown(Self.passwordAndSSO), nil))
         #expect(harness.accounts.sessions.isEmpty)
     }
 
@@ -319,7 +325,7 @@ struct SignInModelTests {
         let harness = await Self.harness(
             script, profile: Self.passwordAndSSO, completion: ScriptedAccountCompletion(.success(Self.account), holdingAt: hold))
         let model = harness.model
-        let options = SignInOptions(Self.passwordAndSSO)
+        let options = Self.shown(Self.passwordAndSSO)
         model.signIn(user: "ada", password: "pw")
         _ = await awaitState(of: model) { $0 == .working(options, .creatingAccount) }
         await yieldUntil { harness.accounts.sessions.count == 1 }
@@ -368,7 +374,7 @@ struct SignInModelTests {
 
         // Assert
         #expect(options.warnsAboutInsecureConnection)
-        #expect(!SignInOptions(Self.passwordAndSSO).warnsAboutInsecureConnection)
+        #expect(!Self.shown(Self.passwordAndSSO).warnsAboutInsecureConnection)
     }
 
     /// A server with OAuth and legacy flows beside it offers both, and OAuth capabilities follow its metadata.
@@ -413,8 +419,8 @@ struct SignInModelTests {
         ssoOnly.model.requestRegistration()
 
         // Assert
-        #expect(handedOver == .registrationRequested(SignInOptions(Self.passwordAndSSO)))
-        #expect(back == .choosing(SignInOptions(Self.passwordAndSSO), nil))
+        #expect(handedOver == .registrationRequested(Self.shown(Self.passwordAndSSO)))
+        #expect(back == .choosing(Self.shown(Self.passwordAndSSO), nil))
         #expect(ssoOnly.model.state == .choosing(SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .sso)])), nil))
     }
 }

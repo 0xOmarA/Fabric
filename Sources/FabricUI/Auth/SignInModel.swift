@@ -29,19 +29,34 @@ package final class SignInModel: StateModel<SignInState> {
     private var attempt = 0
     /// How many results were thrown away because their attempt was stale (tests and diagnostics).
     package private(set) var discardedResults = 0
+    /// Measures the reset probe's 5 s and the delays before it is sent again.
+    private let clock: any Clock<Duration>
+    /// The reset probe's retries; separate from `tasks` so a sign-in attempt, or cancelling one, never stops them.
+    private let probes = ModelTasks()
+    /// The number of the methods page whose reset probe may still change it; a new look-up makes older ones stale.
+    private var probeRound = 0
+    /// The methods page as the reset probe last left it, which every state showing that server's methods shows.
+    private var methods: SignInOptions?
+    /// The definitive reset probe answer of each server, kept while the sheet is open so going back and continuing
+    /// with the same server sends no second probe (DESIGN 3.22).
+    private var resetVerdicts: [HomeserverURL: ResetProbeAnswer] = [:]
 
-    /// A sheet signing in through `backend`, creating accounts through `accounts`.
-    package init(backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?) {
+    /// A sheet signing in through `backend`, creating accounts through `accounts`, timing the reset probe on
+    /// `clock`.
+    package init(
+        backend: any SignInBackend, accounts: any AccountCompleting, deviceName: String?, clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.backend = backend
         self.accounts = accounts
         self.deviceName = deviceName
+        self.clock = clock
         super.init(.askingServer(nil))
     }
 
-    /// The number of tasks still running (tests and diagnostics): zero means every started attempt, stale ones
-    /// and account creations included, has ended.
+    /// The number of tasks still running (tests and diagnostics): zero means every started attempt, stale ones,
+    /// account creations and reset probe retries included, has ended.
     package var runningTasks: Int {
-        tasks.count + creations.count
+        tasks.count + creations.count + probes.count
     }
 
     /// Looks up the server the user typed (or confirms a corrected address after `.confirmingServer`).
@@ -50,11 +65,12 @@ package final class SignInModel: StateModel<SignInState> {
         do throws(ServerEntryError) {
             input = try ServerEntry.discoveryInput(from: text)
         } catch {
-            move(to: .askingServer(.entry(error)))
+            show(.askingServer(.entry(error)))
             return
         }
         let mine = beginAttempt()
-        move(to: .discovering)
+        leaveMethods()
+        show(.discovering)
         let backend = backend
         tasks.spawn { [weak self] in
             let outcome = await backend.discover(input)
@@ -139,9 +155,10 @@ package final class SignInModel: StateModel<SignInState> {
         tasks.cancelAll()
         switch state {
         case .discovering, .confirmingServer:
-            move(to: .askingServer(nil))
+            leaveMethods()
+            show(.askingServer(nil))
         case .working(let options, _), .showingDeviceGrant(let options, _):
-            move(to: .choosing(options, nil))
+            show(.choosing(options, nil))
         case .askingServer, .choosing, .registrationRequested, .signedIn:
             break
         }
@@ -152,7 +169,7 @@ package final class SignInModel: StateModel<SignInState> {
         guard case .choosing(let options, _) = state, options.password else {
             return
         }
-        move(to: .registrationRequested(options))
+        show(.registrationRequested(options))
     }
 
     /// Returns from the registration form to the methods.
@@ -160,7 +177,7 @@ package final class SignInModel: StateModel<SignInState> {
         guard case .registrationRequested(let options) = state else {
             return
         }
-        move(to: .choosing(options, nil))
+        show(.choosing(options, nil))
     }
 
     /// "Forgot Password?" of the methods screen: the reset sheet's model for the server shown, over the same backend
@@ -168,7 +185,7 @@ package final class SignInModel: StateModel<SignInState> {
     /// (`SignInOptions.passwordReset`, decision 15), so the link is not offered there. The reset signs nothing in:
     /// the user comes back here and signs in with the new password.
     package func makePasswordReset() -> PasswordResetModel? {
-        guard let options = currentOptions, let offer = options.passwordReset else {
+        guard let options = currentOptions, let offer = options.passwordReset.offer else {
             return nil
         }
         return PasswordResetModel(backend: backend, offer: offer)
@@ -179,7 +196,8 @@ package final class SignInModel: StateModel<SignInState> {
         guard case .choosing = state else {
             return
         }
-        move(to: .askingServer(nil))
+        leaveMethods()
+        show(.askingServer(nil))
     }
 
     /// The options of the screen the user is on, when it offers methods.
@@ -205,18 +223,158 @@ package final class SignInModel: StateModel<SignInState> {
         switch outcome {
         case .ready(let profile):
             let options = SignInOptions(profile)
-            move(to: options.offersAnything ? .choosing(options, nil) : .askingServer(.discovery(.noSignInMethods)))
+            guard options.offersAnything else {
+                show(.askingServer(.discovery(.noSignInMethods)))
+                return
+            }
+            guard options.probesPasswordReset else {
+                methods = options
+                show(.choosing(options, nil))
+                return
+            }
+            if let verdict = resetVerdicts[options.homeserver] {
+                methods = options.applying(verdict, gaveUp: false)
+                show(.choosing(options, nil))
+                return
+            }
+            probeReset(options, retry: 0, whenOffline: .failImmediately, after: nil)
         case .prompt(let problem):
-            move(to: .confirmingServer(problem))
+            show(.confirmingServer(problem))
         case .failed(let problem):
-            move(to: .askingServer(.discovery(problem)))
+            show(.askingServer(.discovery(problem)))
+        }
+    }
+
+    /// Shows `next`, with the methods page as the reset probe last left it when `next` shows that server's methods.
+    private func show(_ next: SignInState) {
+        guard let methods, let shown = next.options, shown.homeserver == methods.homeserver else {
+            move(to: next)
+            return
+        }
+        move(to: next.showing(methods))
+    }
+
+    /// Ends the methods page of the last server: its reset probe stops and its answers become stale.
+    private func leaveMethods() {
+        probeRound += 1
+        probes.cancelAll()
+        methods = nil
+    }
+
+    /// Sends the reset probe of `options`' server (DESIGN 3.22), after `delay` when one is given; retry 0 is the
+    /// look-up's own probe, which the sheet waits for in `.discovering`. A probe that may fail at once offline has
+    /// no answer after 5 s counts as a timeout; one that waits for the network has no such bound.
+    private func probeReset(_ options: SignInOptions, retry: Int, whenOffline: OfflineBehavior, after delay: Duration?) {
+        let round = probeRound
+        let backend = backend
+        let clock = clock
+        let limit: Duration? =
+            switch whenOffline {
+            case .failImmediately: Self.probeLimit
+            case .waitForPath: nil
+            }
+        let work: @MainActor @Sendable () async -> Void = { [weak self] in
+            if let delay {
+                do {
+                    try await clock.sleep(for: delay)
+                } catch {
+                    return
+                }
+            }
+            let answer = await Self.probe(backend, on: options.homeserver, whenOffline: whenOffline, within: limit, clock: clock)
+            self?.probed(answer, options: options, retry: retry, round: round)
+        }
+        if retry == 0 {
+            tasks.spawn(work)
+        } else {
+            probes.spawn(work)
+        }
+    }
+
+    /// Applies a reset probe answer to the methods page it belongs to, keeps a definitive one for the server and
+    /// schedules the next retry of a temporary one: after the server's delay (5 s without one) for a 429, after 5,
+    /// 15 and 45 s for the others, and as soon as the network returns offline. After three retries the link stays
+    /// disabled until the server is looked up again.
+    private func probed(_ answer: ResetProbeAnswer, options: SignInOptions, retry: Int, round: Int) {
+        guard round == probeRound else {
+            discardedResults += 1
+            return
+        }
+        let gaveUp = retry >= Self.probeRetries
+        let updated = options.applying(answer, gaveUp: gaveUp)
+        methods = updated
+        if case .discovering = state {
+            show(.choosing(updated, nil))
+        } else {
+            show(state)
+        }
+        switch answer {
+        case .offered, .notOffered:
+            resetVerdicts[options.homeserver] = answer
+        case .temporary(let reason):
+            guard !gaveUp else {
+                return
+            }
+            switch reason {
+            case .rateLimited(let retryAfter):
+                probeReset(options, retry: retry + 1, whenOffline: .failImmediately, after: retryAfter ?? Self.retryDelay(after: 0))
+            case .unavailable:
+                probeReset(options, retry: retry + 1, whenOffline: .failImmediately, after: Self.retryDelay(after: retry))
+            case .offline:
+                probeReset(options, retry: retry + 1, whenOffline: .waitForPath, after: nil)
+            }
+        }
+    }
+
+    /// How long a reset probe may go unanswered before it counts as a timeout.
+    private static let probeLimit = Duration.seconds(5)
+    /// How many times a probe with temporary answers is sent again before the link waits for the next look-up.
+    private static let probeRetries = 3
+
+    /// The delay before the retry that follows probe number `retry` (0 is the look-up's own) when it met neither a
+    /// rate limit nor an offline Mac: 5, 15, then 45 s.
+    nonisolated private static func retryDelay(after retry: Int) -> Duration {
+        switch retry {
+        case 0: .seconds(5)
+        case 1: .seconds(15)
+        default: .seconds(45)
+        }
+    }
+
+    /// The reset probe through `backend`, counted as a temporary answer when `limit` passes on `clock` first.
+    nonisolated private static func probe(
+        _ backend: any SignInBackend, on homeserver: HomeserverURL, whenOffline: OfflineBehavior, within limit: Duration?,
+        clock: any Clock<Duration>
+    ) async -> ResetProbeAnswer {
+        guard let limit else {
+            return await backend.probePasswordReset(on: homeserver, whenOffline: whenOffline)
+        }
+        return await withTaskGroup(of: ResetProbeAnswer?.self) { group in
+            group.addTask {
+                await backend.probePasswordReset(on: homeserver, whenOffline: whenOffline)
+            }
+            group.addTask {
+                do {
+                    try await clock.sleep(for: limit)
+                    return .temporary(.unavailable)
+                } catch {
+                    return nil
+                }
+            }
+            for await answer in group {
+                if let answer {
+                    group.cancelAll()
+                    return answer
+                }
+            }
+            return .temporary(.unavailable)
         }
     }
 
     /// Starts `operation` as the current attempt of `work`.
     private func run(_ work: SignInWork, options: SignInOptions, _ operation: @escaping @Sendable () async -> SessionResult) {
         let mine = beginAttempt()
-        move(to: .working(options, work))
+        show(.working(options, work))
         tasks.spawn { [weak self] in
             let result = await operation()
             self?.finished(result, options: options, attempt: mine)
@@ -231,10 +389,10 @@ package final class SignInModel: StateModel<SignInState> {
                 discardedResults += 1
                 return
             }
-            move(to: .choosing(options, notice))
+            show(.choosing(options, notice))
         case .session(let session):
             if mine == attempt {
-                move(to: .working(options, .creatingAccount))
+                show(.working(options, .creatingAccount))
             }
             creations.spawn { [weak self] in
                 await self?.createAccount(for: session, options: options, attempt: mine)
@@ -252,13 +410,14 @@ package final class SignInModel: StateModel<SignInState> {
                 _ = beginAttempt()
                 tasks.cancelAll()
             }
-            move(to: .signedIn(account))
+            leaveMethods()
+            show(.signedIn(account))
         } catch {
             guard mine == attempt else {
                 discardedResults += 1
                 return
             }
-            move(to: .choosing(options, .accountNotCreated(error)))
+            show(.choosing(options, .accountNotCreated(error)))
         }
     }
 
@@ -267,7 +426,7 @@ package final class SignInModel: StateModel<SignInState> {
         guard mine == attempt else {
             return
         }
-        move(to: .showingDeviceGrant(options, prompt))
+        show(.showingDeviceGrant(options, prompt))
     }
 }
 
@@ -305,5 +464,29 @@ private final class GrantPresentation: DeviceGrantPresenter {
     @MainActor
     private func present(_ prompt: DeviceGrantPrompt) {
         model?.presentGrant(prompt, options: options, attempt: attempt)
+    }
+}
+
+/// The methods a state shows, for the reset probe's updates.
+extension SignInState {
+    /// The methods page this state shows or returns to, if any.
+    fileprivate var options: SignInOptions? {
+        switch self {
+        case .choosing(let options, _), .working(let options, _), .showingDeviceGrant(let options, _), .registrationRequested(let options):
+            options
+        case .askingServer, .discovering, .confirmingServer, .signedIn:
+            nil
+        }
+    }
+
+    /// The same state over `options`.
+    fileprivate func showing(_ options: SignInOptions) -> SignInState {
+        switch self {
+        case .choosing(_, let notice): .choosing(options, notice)
+        case .working(_, let work): .working(options, work)
+        case .showingDeviceGrant(_, let prompt): .showingDeviceGrant(options, prompt)
+        case .registrationRequested: .registrationRequested(options)
+        case .askingServer, .discovering, .confirmingServer, .signedIn: self
+        }
     }
 }

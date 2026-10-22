@@ -4,6 +4,11 @@ package import FabricCore
 /// "Forgot Password?" of the sign-in sheet (EI 1.34, ES 1.4.3): the signed-out password reset over the executor's
 /// coordinator, so the sheet reaches it through the same `SignInBackend` it signs in with.
 extension SignInFlows {
+    /// The reset probe of the sign-in page: whether `homeserver` offers the signed-out reset, and by which media.
+    package func probePasswordReset(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> ResetProbeAnswer {
+        await PasswordReset(sender: sender).probe(on: homeserver, whenOffline: whenOffline)
+    }
+
     /// Asks the homeserver of `hosts` to send a reset link or code to `contact`.
     package func requestPasswordReset(_ contact: ResetContact, hosts: ValidationHosts) async throws(NetworkFailure)
         -> PasswordResetRequest

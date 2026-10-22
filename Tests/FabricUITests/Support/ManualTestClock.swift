@@ -71,6 +71,12 @@ final class ManualTestClock: Clock, Sendable {
         state.withLock { $0.sleepers.count }
     }
 
+    /// How far each waiting task's instant lies ahead, shortest first, so a test can tell a deadline from a delay
+    /// before it advances the timeline.
+    var pendingDelays: [Duration] {
+        state.withLock { state in state.sleepers.values.map { $0.deadline - state.now }.sorted() }
+    }
+
     /// Waits until the test advances the timeline to `deadline`, or the task is cancelled.
     func sleep(until deadline: Instant, tolerance: Duration?) async throws {
         let id = state.withLock { state -> Int in

@@ -7609,21 +7609,29 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   server that checks the body before the UIA step (the ruma-based Conduit,
   conduwuit and tuwunel do) would answer `{}` with a 400 and hide a reset
   it offers. The placeholder is 32 random characters made for each probe
-  with `SecRandomCopyBytes`, holding upper- and lower-case letters, digits
-  and a symbol, so a server that checks strength first finds it strong. It
+  with the system's cryptographic generator (`SystemRandomNumberGenerator`,
+  as for every other secret Fabric makes; CR-W5-15), holding upper- and
+  lower-case letters, digits and a symbol, so a server that checks strength
+  first finds it strong. It
   can never take effect: a request with neither an access token nor `auth`
   names no account, and the spec has a UIA request without `auth` never
   succeed. It is never stored, logged or reused. A 401 whose `flows` hold
-  an `m.login.email.identity` or `m.login.msisdn` stage draws Forgot
-  Password?, and the media those stages name decide what the reset page
-  accepts. A 401 whose flows hold neither, a 401 with no `flows` (tuwunel
+  an `m.login.email.identity` or `m.login.msisdn` stage as a flow of its own
+  (the reset answers that one stage, so a flow that also wants another stage
+  cannot be finished; CR-W5-15) draws Forgot Password?, and the media those
+  stages name decide what the reset page accepts. A 401 whose flows hold neither, a 401 with no `flows` (tuwunel
   answers `M_MISSING_TOKEN` this way), a 403, a 2xx or any other 4xx draws
   no link, and no reset request is ever sent. A 400 with `M_BAD_JSON`,
   `M_NOT_JSON`, `M_MISSING_PARAM` or `M_WEAK_PASSWORD` also draws no link
   and is logged as a fault, since the body matches the schema and such an
   answer means the probe, not the server, is wrong. A temporary answer
   follows the probe rule. The probe is headless: W5.3's reset repair adds it
-  to `SignInOptions` (4.4), and W14.11 only reads the result.
+  (CR-W5-15: EI's `PasswordReset.probe` sends it, `SignInModel` waits for it,
+  bounds it and retries it, and `SignInOptions.passwordReset` is
+  `PasswordResetAvailability`: `notOffered`, `checking` (the disabled link
+  with "Checking with example.org…"), `didNotAnswer` or `offered` with the
+  media, which `PasswordResetModel.media` repeats for the reset page), and
+  W14.11 only reads the result.
   When a definitive answer drew no link and the server then refuses a
   password on this page, a second line in secondary text sits in Forgot
   Password?'s place, right-aligned under the refusal sentence: "To reset

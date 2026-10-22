@@ -3100,7 +3100,13 @@ follows the link. An add carries `ValidatedContact(validation)` only after the
 link was followed or the code accepted (CR-W5-13).
 
 Signed-out password reset (`PasswordReset`, `Login/`, CR-W5-14): the sign-in
-sheet's "Forgot Password?" requests the token by email or phone, submits the
+page draws "Forgot Password?" only where `probe(on:whenOffline:)` found it
+(CR-W5-15, DESIGN 3.22): an anonymous `POST /account/password` with only a
+fresh random `new_password` and no `auth`, whose 401 flows name the media
+(`ResetMedia`: a flow of `m.login.email.identity` or `m.login.msisdn` alone);
+any other definitive answer offers no reset, and a temporary one
+(`ResetProbeAnswer.temporary`) is retried by the sheet. The sheet's
+"Forgot Password?" then requests the token by email or phone, submits the
 code when the answer named a `submit_url`, then sends the unauthenticated
 `POST /account/password` with `new_password` and `logout_devices` (the user's
 choice, default `true`): first without `auth` to learn the UIA session and

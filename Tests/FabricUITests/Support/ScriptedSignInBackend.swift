@@ -49,6 +49,8 @@ enum BackendCall: Equatable {
     case availability(String)
     /// A validity check of this registration token.
     case tokenValidity(String)
+    /// A reset probe, failing at once offline or waiting for the network.
+    case resetProbe(OfflineBehavior)
     /// A reset link or code request for this contact.
     case resetRequest(ResetContact)
     /// A reset code submission of this code text.
@@ -77,6 +79,8 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var availability: @Sendable () async throws(NetworkFailure) -> Bool = { true }
         /// The registration-token validity check, given the token.
         var tokenValidity: @Sendable (String) async throws(NetworkFailure) -> Bool = { _ in true }
+        /// The reset probe's answer, given how it behaves offline; no link by default.
+        var resetProbe: @Sendable (OfflineBehavior) async -> ResetProbeAnswer = { _ in .notOffered }
         /// The reset link or code request, given the contact and the hosts.
         var resetRequest: @Sendable (ResetContact, ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest = { _, _ in
             .notOffered
@@ -161,6 +165,12 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
         log.withLock { $0.append(.tokenValidity(token)) }
         return try await script.tokenValidity(token)
+    }
+
+    /// Records and answers a reset probe.
+    func probePasswordReset(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> ResetProbeAnswer {
+        log.withLock { $0.append(.resetProbe(whenOffline)) }
+        return await script.resetProbe(whenOffline)
     }
 
     /// Records and answers a reset link or code request.

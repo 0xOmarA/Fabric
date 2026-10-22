@@ -16,7 +16,8 @@ Configured over the control connection (``emulate_threepid``)::
 
 ``link`` says whether the link counts as followed as soon as it is sent; ``code`` (msisdn) makes the answer name a
 ``submit_url`` that accepts exactly that code. ``threepid_follow_link`` validates every session the way following
-the link would, and ``threepid_state`` reports what the client sent.
+the link would, and ``threepid_state`` reports what the client sent, including the member names of every password
+change without ``auth`` (the sign-in page's reset probe and the reset's first attempt).
 """
 
 import json
@@ -60,6 +61,7 @@ class ThreepidReset:
         self.interactive_sessions = set()
         self.submissions = []
         self.changes = []
+        self.without_auth = []
 
     def follow_link(self):
         """Validates every session, as following its link would."""
@@ -73,6 +75,7 @@ class ThreepidReset:
             "sessions": len(self.sessions),
             "submissions": self.submissions,
             "changes": self.changes,
+            "without_auth": self.without_auth,
         }
 
     async def handle(self, proxy, request, context, body):
@@ -114,6 +117,8 @@ class ThreepidReset:
 
     async def _change(self, proxy, body):
         document = _json(body)
+        if "auth" not in document:
+            self.without_auth.append(sorted(document.keys()))
         auth = document.get("auth") or {}
         session = auth.get("session")
         if session not in self.interactive_sessions:

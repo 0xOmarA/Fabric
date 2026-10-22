@@ -82,6 +82,9 @@ package struct ThreepidResetObservations: Sendable, Equatable {
     package let submissions: [Submission]
     /// The status tuwunel gave each password change the emulation made, in order.
     package let changes: [Int]
+    /// The sorted member names of each password change sent without `auth`, in order: the sign-in page's reset probe
+    /// (`new_password` alone) and each reset's first attempt.
+    package let withoutAuth: [[String]]
 }
 
 extension FaultProxy {
@@ -114,7 +117,8 @@ extension FaultProxy {
                 },
                 changes: try result.member("changes").elements().map { element throws(JSONDecodingError) in
                     try element.decode(Int.self, at: "status")
-                })
+                },
+                withoutAuth: try result.decode([[String]].self, at: "without_auth"))
         } catch {
             throw .malformed(what: "threepid_state result", reason: "\(error)")
         }
