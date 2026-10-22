@@ -1297,7 +1297,9 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
     has knocking: each request with its reason, Accept where the user may
     invite and Decline where the user may remove that person), Joined and
     Invited (invited members, then pending third-party invitations by their
-    `display_name` only, "Invited by Alice"). Banned people are listed and unbanned only in Room Settings'
+    `display_name` only, "Invited by Alice", until any member event Fabric
+    received names the token, the invite that a join or decline replaced,
+    read from `unsigned.prev_content`, included). Banned people are listed and unbanned only in Room Settings'
     Banned People (section 18). Role text from the power levels, "Creator"
     for a room version 12 creator, as section 18 says. Remove From
     Conversation… (Cancel Invitation… on an invited member), Ban… and a Role
@@ -1359,15 +1361,20 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
     example.org."; a deactivated account reads "Bob doesn't have an active
     account on example.org." with no Try Again. In the member menu it sits
     after Block and Report…, above the destructive group.
-  - A conversation the user is no longer in (left, removed or banned, the
-    held conversation of section 4): Details shows what was received
+  - A conversation the user is no longer in, one of section 4's held rows
+    (owner decision 16, answer 18: removed or banned, held until forgotten;
+    left from this Mac, held until section 4 lets it go; left
+    on another device, not held, so the inspector closes with the row):
+    Details shows what was received
     (header, members without Add, Threads, Pinned Messages without Unpin,
     Encryption, the tabs, the person rows, Report Conversation…) and none of
     the switches or room-changing items; Leave this Conversation becomes
-    Forget Conversation… under section 4's fact.
+    Forget Conversation… or Remove from List…, whichever the held row's menu
+    offers under section 4's facts.
   - Conversation rows and person rows: a person's switches, Encryption,
-    Pinned Messages and Leave act on the one-to-one conversation, so they
-    appear only in that conversation's own Details. The person panel a member click pushes holds the header with
+    Pinned Messages, Leave, the call and search circles and the tabs act on
+    the one-to-one conversation, so they appear only in that conversation's
+    own Details. The person panel a member click pushes holds the header with
     presence and status, Local Time, Verify, Shared Conversations, Block or
     Unblock, Report… and Server Administration, with a back button to what
     pushed it (the member list, or the Info tab when opened from the member
