@@ -103,6 +103,23 @@ struct TimeLimitScopeTests {
         #expect(bodyRan.isRaised == false)
     }
 
+    /// A runtime scenario runs production sync engines, so a test without the gate trait is refused at once, before
+    /// any server starts: otherwise its engines would run while a crash test's points are armed, and a skeleton failed
+    /// by an injected fault would leave its scenario waiting for a request that never comes.
+    @Test func runtimeScenarioWithoutTheGateIsRefusedAtOnce() async {
+        // Arrange
+        let bodyRan = Flag()
+
+        // Act
+        let failure = await #expect(throws: EngineGateFailure.self) {
+            try await RuntimeScenario.with(time: .system) { _ in bodyRan.raise() }
+        }
+
+        // Assert
+        #expect(failure == .notHeld(needed: .shared))
+        #expect(bodyRan.isRaised == false)
+    }
+
     /// A crash scenario (it arms process-wide crash points) in a test that holds the gate only shared is refused:
     /// other engines would run while its points are armed.
     @Test(.engineGate(.shared)) func exclusiveScenarioUnderASharedGateIsRefused() async {

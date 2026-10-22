@@ -14,7 +14,7 @@ struct SupervisionIntegrationTests {
     /// The proxy black-holes every long poll: after twice the deadline of awake time the watchdog restarts the loop
     /// (a new `/sync` arrives), after ten minutes without progress health shows `syncStalled`, and once the fault
     /// clears into a 500, an HTML 429 and a malformed body, sync answers again and health is clear.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func supervisorRestartsStalledSyncAndReportsIt() async throws {
         try await RuntimeScenario.with(time: .virtual) { scenario in
             // Arrange
