@@ -1689,7 +1689,9 @@ To field.
   accepted" with Ask Again, a guest's caption with Create Account…). The
   room version and allowed rooms come from the room summary for the few
   knock and restricted rows of the directory (the preview pane's summary
-  gate; a guest's read goes without its token, and the chunk's
+  gate; a guest's read goes without its token and only for `knock`,
+  `knock_restricted` and world-readable `restricted` rows, which
+  `room_summary.yaml` lets a server answer without one, and the chunk's
   `guest_can_join` gives a guest's guest access), with the button disabled while
   it is read, and from the hierarchy chunk in the space browser (v1.15); a
   version the server doesn't offer gives "example.org can't join this
@@ -1701,6 +1703,14 @@ To field.
   Conversations…" and a row menu item "Remove from Space" for people whose
   power allows `m.space.child`. Join All joins only the rows whose outcome
   is Join.
+- A guest (ES 1.4.7, 1.3.7; DESIGN 3.16): the list is read without the
+  guest's token, and the search field is absent, because search terms need
+  a full account. When the server refuses that read, which a default
+  tuwunel does, the list area reads "example.org doesn't show its room
+  directory to guests." with Create Account…, and "Have an address?" still
+  opens previews. A guest never reaches the space browser (space browsing
+  needs a full account), so its guest captions appear on directory rows
+  only.
 
 ## 17. New message, create room and invite people
 
@@ -1806,7 +1816,9 @@ that, System Settings' grouped forms.
   first ACL allows `*`, and an ACL without `allow` reads as allowing no
   server) and Policy Server (owner decision 16, answer 2, settable from
   v1.18, always shown when set, "Not in use" when no user of its server has
-  joined, and settable before one has); a new Stickers and Emoji section between Moderation and Advanced
+  joined, and settable only once one has: before that the Set… sheet shows
+  "Someone from policy.example.org needs to join this conversation first."
+  in place of Use Server and writes nothing); a new Stickers and Emoji section between Moderation and Advanced
   with a pack editor whose shortcode problems are secondary help text, and,
   in encrypted rooms, the note that pack images aren't encrypted (using a
   pack everywhere is the sticker picker's pack tab menu, §11, W14.7);
