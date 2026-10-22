@@ -520,6 +520,8 @@ package enum DiscoveryOutcome: Sendable {
 package enum DiscoveryProblem: Sendable, Hashable {
     /// `.well-known` was not JSON or lacked `m.homeserver`.
     case wellKnownInvalid
+    /// `.well-known` answered with a status other than 200 and 404 (spec `FAIL_PROMPT`).
+    case wellKnownUnavailable(NetworkFailure)
     /// `base_url` was not an absolute http(s) URL.
     case baseURLInvalid
     /// `/versions` failed with this classified failure.
@@ -1299,10 +1301,15 @@ All flows run in the app; the agent never signs in.
 Discovery (spec algorithm, `RateClass.authentication`, `TimeoutProfile.discovery`):
 
 1. Parse the input: user ID (server name), server name, or URL (skips step 2).
-2. `GET https://<server>/.well-known/matrix/client`: 404 or connection failure
-   means "no information" and continues with `https://<server>`; invalid JSON or
-   missing `m.homeserver` gives `.prompt(.wellKnownInvalid)`; an invalid
-   `base_url` gives `.failed(.baseURLInvalid)`.
+2. `GET https://<hostname>/.well-known/matrix/client`, where `<hostname>` is
+   `ServerName.hostname`, the server name without its port (spec: "Extract the
+   hostname from the server name"): a 404 (spec `IGNORE`, whatever its body) or
+   a request that got no HTTP answer (DNS, TLS, refused, timeout) means "no
+   information" and continues with `https://<server name>`, port included; any
+   other non-200 answer (5xx, 429, 403, 401, 400, ...) gives
+   `.prompt(.wellKnownUnavailable(failure))` (spec `FAIL_PROMPT`); invalid JSON,
+   an empty body or missing `m.homeserver` gives `.prompt(.wellKnownInvalid)`; an
+   invalid `base_url` gives `.failed(.baseURLInvalid)`.
 3. `GET /versions` on the base URL: failure gives `.failed(.versionsUnreachable)`;
    no supported version gives `.failed(.unsupportedVersions)`.
 4. In parallel: `GET /auth_metadata` (404 or `M_UNRECOGNIZED`: legacy only)
@@ -4031,7 +4038,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `openid.yaml` | 1 | nonIdempotent (send) | Implemented and integration-tested; no v1.19 feature of Fabric needs it (no widgets) |
 | `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA; token requests nonIdempotent (authentication) | Settings → Password and sign-in "Forgot password" (ES UI); tuwunel ✗ MSISDN |
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
-| `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); tuwunel ✗ |
+| `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); read anonymously from `https://<hostname of the named server>`, port dropped; tuwunel ✗ |
 | `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report (DC 6.3, 6.4, 12.1, CR-W6-10); `getPresence` is used only by the integration test that reads a choice back. Not built yet: no Settings control submits `sync.setPresence` and no view reads `EphemeralState`; the control and the indicators come with the interface phase |
 | `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
 | `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings lists existing pushers; Fabric registers none (the agent is the delivery path) |
@@ -4054,7 +4061,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `search.yaml` | 1 | read (maintenance) | Server search for unencrypted history (DC FabricSearch); merged results UI (ES) |
 | `space_hierarchy.yaml` | 1 | read (fetch) | Space graph and explorer (DC, ES UI) |
 | `sso_login_redirect.yaml` | 2 | browser navigation, never sent by the coordinator | `SSORedirectLocator` (FabricAPI) builds the URL for `ASWebAuthenticationSession` (ES) |
-| `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES) |
+| `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES); read anonymously from `https://<hostname of the user's server name>`, never the client API base URL, and a 404 means no support information |
 | `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC) |
 | `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC); favourites and low priority (ES) |
 | `third_party_lookup.yaml` | 6 | read (fetch) | Directory protocol browser (ES); tested with an appservice registration served by `FixtureHTTP` (1.13.1): protocol list, single protocol, and locations and users by protocol with their fields against the bridge's answers; tuwunel answers the reverse lookups by third-party alias and user ID with empty lists (no namespace routing), so their non-empty answers are judged by the specification's examples (weaker oracle) |

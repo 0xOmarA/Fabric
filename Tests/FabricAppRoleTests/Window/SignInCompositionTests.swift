@@ -161,6 +161,61 @@ struct SignInCompositionTests {
         #expect(end == .quit)
     }
 
+    /// Discovery in the composed app asks `.well-known` of the hostname of what the user typed, its port dropped (spec
+    /// "Server discovery" steps 2 and 3), and after the 404 asks `/versions` of the server name with its port: the URLs
+    /// on the wire, built by the process's coordinator, are exactly those.
+    @Test func discoveryAsksTheHostnameOfAServerNameWithAPort() async throws {
+        // Arrange
+        let scene = try AppScene()
+        Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let signIn = try #require(composition.signIn)
+
+        // Act
+        signIn.model.submitServer("@ada:example.org:8448")
+        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        let state = signIn.model.state
+        let urls = scene.transport.urls
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(Self.isChoosing(state), "\(state)")
+        #expect(urls.filter { $0.contains("/.well-known/") } == ["https://example.org/.well-known/matrix/client"])
+        #expect(urls.filter { $0.hasSuffix("/_matrix/client/versions") } == ["https://example.org:8448/_matrix/client/versions"])
+        #expect(end == .quit)
+    }
+
+    /// A `.well-known` that answers 503 is the spec's `FAIL_PROMPT`: the form asks the user to confirm or correct the
+    /// server, carrying the failure, and no `/versions` request is sent to a guessed base URL.
+    @Test func wellKnownServerErrorAsksTheUserInsteadOfFallingBack() async throws {
+        // Arrange
+        let scene = try AppScene()
+        Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.password"}]"#)
+        scene.transport.answer(.get, "/.well-known/matrix/client", status: 503, body: #"{"errcode":"M_UNKNOWN","error":"Service unavailable"}"#)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let signIn = try #require(composition.signIn)
+
+        // Act
+        signIn.model.submitServer("example.org")
+        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        let state = signIn.model.state
+        let wellKnown = scene.transport.count(.get, "/.well-known/matrix/client")
+        let versions = scene.transport.count(.get, "/_matrix/client/versions")
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(state == .confirmingServer(.wellKnownUnavailable(.serverUnavailable(status: 503))))
+        #expect(wellKnown == 1)
+        #expect(versions == 0)
+        #expect(end == .quit)
+    }
+
     /// The server the tests type.
     static let server = "https://offline.invalid"
 

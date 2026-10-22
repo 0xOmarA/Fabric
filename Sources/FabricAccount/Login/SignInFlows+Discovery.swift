@@ -5,10 +5,11 @@ internal import FabricCore
 extension SignInFlows {
     /// Resolves what the user typed to a homeserver profile, or to the specific problem (A9).
     ///
-    /// `.well-known` absence is not an error; `/versions` follows; `/auth_metadata` and `/login` are probed in
-    /// parallel. Every request uses `TimeoutProfile.discovery` (30 s) through the coordinator and fails at once
-    /// offline; cancelling the calling task ends discovery with `.failed(.cancelled)`. Only the hosts the
-    /// machine names (the user's server and the base URL it declares) are contacted.
+    /// `.well-known` is asked of the server name's hostname; its absence (404, or no HTTP answer) is not an error,
+    /// while another non-200 answer ends in the machine's prompt; `/versions` follows; `/auth_metadata` and
+    /// `/login` are probed in parallel. Every request uses `TimeoutProfile.discovery` (30 s) through the coordinator
+    /// and fails at once offline; cancelling the calling task ends discovery with `.failed(.cancelled)`. Only the
+    /// hosts the machine names (the user's server and the base URL it declares) are contacted, each anonymously.
     package func discover(_ input: DiscoveryInput) async -> DiscoveryOutcome {
         var machine = DiscoveryMachine(input: input)
         let first = machine.start()
