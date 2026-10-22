@@ -1778,8 +1778,12 @@ unchanged.
   pieces in one `NSGlassEffectContainerView`; it is attached with
   `addChildWindow(_:ordered: .above)` when it opens. The dim is one view over
   the transcript filling `overlayTint` with the target bubble's path cut out
-  (even-odd fill), so the bubble keeps its own pixels; on close the window
-  makes the message its first responder again.
+  (even-odd fill), so the bubble keeps its own pixels; while the panel holds
+  the keys the window's first responder stays the message, and on close the
+  window makes the message its first responder again, so focus comes back to
+  it even when something (a reload of its row) took the window's responder
+  while the picker was open. That the window becomes key again on close needs
+  windows on screen, which the offscreen check cannot show.
 - Tapback Details… and a click on a cluster open the same attribution panel
   with the window dimmed [M 50c]; with more than four reactors it becomes the
   Tapback Details popover [C22] listing each reaction with its people.
