@@ -24,7 +24,7 @@ struct YieldIntegrationTests {
     /// the yielding owner releases it only after the finished response's final unit committed, so that read is ordered
     /// after the commit that applies the response, and a response lost by the yield fails the test instead of being
     /// waited for.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
     func yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
             // Arrange

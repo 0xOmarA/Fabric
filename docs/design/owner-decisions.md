@@ -82,6 +82,98 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     highlights and appearance variants: a periwinkle blue tile in the default (light) appearance and a graphite tile in dark, and
     the app shows whichever the system uses. `Packaging/AppIcon-1024.png` and `Packaging/AppIcon-Dark-1024.png` are its flat
     1024-pixel exports. The art is final; DESIGN.md's app-icon paragraph says how the bundle carries it.
+15. **Features follow what the server and room support.** Fabric offers an action, control, field or option only where it can work
+    for the account's server and, for a room action, for that room. The deciding facts are the spec versions the server advertises
+    in `GET /versions` and its `unstable_features`; the server's capabilities in `GET /capabilities` (`m.change_password`,
+    `m.room_versions`, `m.set_displayname`, `m.set_avatar_url`, `m.3pid_changes`, `m.get_login_token`, `m.profile_fields`); the
+    room's own version (knocking needs room version 7 or later, restricted joins 8, `knock_restricted` 10 and additional creators
+    12, and the version decides the redaction and power rules); the server's authentication API (legacy or OAuth 2.0, with
+    `oauth_aware_preferred`); the account's access (guest or member, `AccountCapabilities`); and the user's power in the room.
+    What the server or room does not support is not shown at all. A control is disabled only for a temporary state: offline, an
+    operation in progress, nothing selected. Where hiding would leave the user unable to tell why something they expect is
+    missing (creating a room of a version the server does not offer, for example), a short explanation sits where the control
+    would be. Display never depends on these facts: Fabric always shows what it receives. Every surface names the fact that gates
+    each of its actions, and tests check both sides: offered on a server that supports it, absent with the spec-minimum proxy
+    profile and with an older advertised version. Set under the delegation of decision 16; DESIGN.md 3.0 carries it as a rule.
+16. **Open questions of the spec audit.** The goal is a Fabric that is complete against Matrix v1.19, useful
+    and pleasant to use. Each answer follows decision 15. Spec paths are under `.tools/matrix-spec/`; the packages that build an
+    answer close it.
+    1. **Sign-in provider pictures** (`sso_login_flow.yaml`, `identity_providers` `icon` and `brand`). Each provider's button
+       shows the picture the server sends (`icon`, an `mxc` URI), small and leading, fetched through the server's media endpoint
+       that the spec allows before sign-in; when it cannot be fetched, the button shows the name alone. Fabric ships no brand
+       artwork of its own and draws no logo from `brand`. W11.4, W14.11.
+    2. **Policy server** (`policy_servers.md`, Client behaviour and removing `m.room.policy`; `policy_server.yaml`). Room
+       Settings > Moderation lets a room admin set the room's policy server (Set…: type a server name; Fabric looks up its key and shows it
+       before saving) or remove it (Remove: cleared at once after a confirmation). Read-only without the power to change
+       `m.room.policy`; hidden when the server or room does not support policy servers (the module is v1.18). W12.2, W14.10.
+    3. **Co-creators at room creation** (`rooms/v12.md`, `additional_creators`; the `m.room_versions` capability). New Group or
+       Room offers a per-person Co-creator option under People, shown only when the room version Fabric will create supports
+       additional creators: version 12 or later, offered by the server's `m.room_versions`. W14.10, W12.2.
+    4. **Screen sharing during a call** (`voip_events.md`, Streams; `sdp_stream_metadata` purpose `m.screenshare`). Sharing starts
+       and stops at any time once the call is connected, through an `m.call.negotiate` that adds or removes a stream labelled
+       `m.screenshare`; the call window's Share Screen button works as FaceTime's does. Sharing chosen before the call still
+       works. W4.5, W8.4, W14.12.
+    5. **Messages from a device its owner has not cross-signed** (`end_to_end_encryption.md` lines 68-71: such messages "cannot be
+       trusted and SHOULD NOT be displayed to the user"). They are collapsed: the bubble says the message is from an unverified
+       device of the sender and offers Show Message, and the authenticity shield stays. Notifications and room-list previews say
+       that the sender sent a message from an unverified device, without its text. This follows the spec and EI 1.23; DESIGN.md
+       3.8.3, surface map 14.1 and the notification builder follow it. W14.5, W7.2, W5.1.
+    6. **Mentions of you** (`mentions.md` lines 84-88: a mention of the current user is shown differently, and can come without a
+       link). A pill that names you is drawn in the accent colour (other pills keep the text colour); a message that mentions you
+       only through `m.mentions` or a keyword or highlight rule gets a small "@" mark outside the bubble on the side away from the
+       sender. Message items carry an own-mention flag. W14.5.
+    7. **Time zone and custom profile fields** (`profile.yaml`; `m.tz` and the `m.profile_fields` capability, v1.16). Settings >
+       Accounts gets a "Share my time zone" checkbox, off by default: on, Fabric sets `m.tz` from the Mac's time zone and keeps it
+       current; off removes the field. A person's details show their local time when they share `m.tz`. Both appear only where
+       the server supports profile fields (v1.16 and `m.profile_fields`). There is no editor for other custom fields. W5.3,
+       W14.9, W14.8.
+    8. **Identity server** (`identity-service-api.md`; client-server API, Notes on identity servers, `m.identity_server` account
+       data). Fabric asks once per account, the first time an email or phone feature is used: it names the recommended server,
+       offers Use, Choose Another… and Don't Use, and stores the answer in `m.identity_server` so the user's other clients follow
+       it. Settings can change it later. Fabric accepts the identity server's terms when it requires them. W2.1, W5.3, W12.2,
+       W14.9, W14.10.
+    9. **Maths** (`instant_messaging.md` lines 428-432, Mathematical messages). Fabric typesets the basic LaTeX maths the spec
+       describes with its own native typesetter in the text layout engine (no web view, no third-party renderer), built by its own
+       package, W12.6, which runs beside wave 14. Unknown commands fall back to the sender's HTML version, and the LaTeX source is
+       available on demand. The repair that shows the sender's HTML version lands first. W3.5, W12.6.
+    10. **Room account data read** (`account-data.yaml`, `getAccountDataPerRoom`). Fabric reads room account data from sync only;
+        ES 3.1's `account-data.yaml` row says `getAccountDataPerRoom` is implemented but not used by the app. W4.2.
+    11. **Refresh tokens on password sign-in** (client-server API, Refreshing access tokens; `login.yaml`, `registration.yaml`,
+        `refresh.yaml`). Password sign-in, sign-in by login token, registration and same-device re-login ask for a refresh token
+        (`refresh_token: true`), renewed silently by the existing refresher; tests run against tuwunel. W4.3, W11.4.
+    12. **OAuth renewal failing with an unclear 4xx** (client-server API lines 2468-2474, Refresh token grant: after a 4xx "the
+        client should consider the session logged out"). Every 4xx renewal failure (an empty, HTML or non-OAuth body) goes
+        through the existing check of whether the current access token still works: while it works, Fabric retries later; when
+        the server refuses it, the session ends (soft logout keeps the data). Tests cover an empty 400, an HTML 404 and a
+        non-OAuth JSON 400. W4.3.
+    13. **Discarding old message keys** (`olm-megolm/megolm.md` lines 338-342, the option to discard historical conversations). Not
+        offered: Fabric keeps message keys, key backup and key export hold copies anyway, and evicted history depends on them.
+        W5.1.
+    14. **Server ends a session for good** (client-server API lines 667-672, Soft logout: the state of a destroyed session "must
+        not be reused and must be discarded"). Today's design stays as a deliberate, recorded exception to the discard rule: the
+        old store stays untouched until the user agrees to delete it, the next sign-in copies only its message keys and the
+        user's own verifications, and the old device identity is never reused. Rules C30 (DC) and C59 (ES). W5.3, W12.5.
+    15. **Who receives message keys by default** (`end_to_end_encryption.md` lines 54-60: no room keys to non-cross-signed devices
+        by default). By default only devices their owner cross-signed receive keys; a user without cross-signing gets withheld
+        notices with the reason unverified. Settings and a per-conversation override can choose a looser policy. Tests with nio
+        set the policy explicitly or cross-sign nio. W6.2, W14.9, W14.8.
+    16. **Search order** (`search.md`, `order_by`). Newest first everywhere, as DC D23 and DC 14.9 explain. W6.3.
+    17. **Notification summary list** (`push.md`, Listing Notifications). A Mentions list built from Fabric's own notification
+        records: every account, encrypted rooms included, newest first, and each row opens its message. It holds highlight
+        records only: messages that mention the user (a pill or `m.mentions`), `@room`, and those matching a keyword or a
+        highlight rule. Records that only notify are left out, even in a conversation set to alert for every message; those
+        messages are already in the transcript and under Unread, and in a busy room they would bury what a list named Mentions
+        promises. It is reached from a Mentions entry in the sidebar's Filter menu and from the Dock menu's Mentions header, and
+        needs a stored, bounded history of highlight and notify decisions in W7.2. W7.2, W14.4, W14.14.
+    18. **Conversations the user no longer belongs to** (client-server API, Room membership; `leave.yaml`, `forget`). A
+        conversation the user was removed or banned from stays in the conversation list as a held conversation: its row and its
+        transcript carry a line saying the user was removed or banned (with the reason when one was given), and it offers Forget
+        Conversation… under the forget facts of DESIGN.md [S4]. Losing a conversation to someone else's action should not look
+        like it vanished. A conversation the user left on another device leaves the list, since the user chose that. W14.4,
+        W14.7, W14.13.
+    19. **Maths source** (`instant_messaging.md` lines 428-432, Mathematical messages). The source view of answer 9 stands: a
+        formula's tooltip on hover and its VoiceOver reading give its LaTeX source (DESIGN.md [C6], tested by
+        `mathsFormulaShowsItsLaTeXSourceOnHover`). Until W12.6 lands, formulas show the sender's HTML version. W14.5, W12.6.
 17. **Agent access: an MCP server that is always running.** The MCP interface runs independently of the GUI. Its initial tools and extension rules follow.
     1. **Always on, in the agent.** The server runs in the headless agent role, which launchd starts at login and keeps
        alive, so quitting the app never stops it. It works whichever process owns an account: reads come from the
