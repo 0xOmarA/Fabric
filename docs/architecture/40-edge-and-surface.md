@@ -1337,8 +1337,9 @@ clients", EI S14):
 - Legacy flows only, without the flag: password, single sign-on and the legacy
   form beside the password method.
 
-The model's entry points check the same options, so a method the sheet does not
-show sends nothing; the re-authentication sheet (1.4.5) uses the same options.
+The sheet renders `SignInOptions.controls`, and the model's entry points check
+the same options, so a method the sheet does not show sends nothing; the
+re-authentication sheet (1.4.5) uses the same options.
 
 | Method | Sequence |
 |--------|----------|

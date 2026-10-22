@@ -86,18 +86,8 @@ struct SignInView: View {
             if let notice {
                 NoticeRow(text: AuthCopy.notice(notice))
             }
-            if options.password {
-                passwordFields(options)
-            }
-            ForEach(Array(options.singleSignOn.enumerated()), id: \.offset) { _, choice in
-                Button {
-                    model.signIn(singleSignOn: choice)
-                } label: {
-                    Text(AuthCopy.singleSignOnButton(choice))
-                }
-            }
-            if let oauth = options.oauth {
-                oauthButtons(oauth, createsAccounts: options.accountCreation == .oauth)
+            ForEach(Array(options.controls.enumerated()), id: \.offset) { _, control in
+                self.control(control)
             }
             Button {
                 model.chooseAnotherServer()
@@ -108,9 +98,47 @@ struct SignInView: View {
         }
     }
 
-    /// The user name and password fields with the sign-in button, and the legacy Create Account link where that is the
-    /// server's way to create an account.
-    private func passwordFields(_ options: SignInOptions) -> some View {
+    /// One control of the methods screen.
+    @ViewBuilder private func control(_ control: SignInControl) -> some View {
+        switch control {
+        case .passwordFields:
+            passwordFields
+        case .legacyRegistration:
+            Button {
+                model.requestRegistration()
+            } label: {
+                Text(AuthCopy.createAccountButton)
+            }
+            .buttonStyle(.link)
+        case .singleSignOn(let choice):
+            Button {
+                model.signIn(singleSignOn: choice)
+            } label: {
+                Text(AuthCopy.singleSignOnButton(choice))
+            }
+        case .browser:
+            Button {
+                model.signInWithOAuth(.signIn)
+            } label: {
+                Text(AuthCopy.browserButton)
+            }
+        case .oauthSignUp:
+            Button {
+                model.signInWithOAuth(.signUp)
+            } label: {
+                Text(AuthCopy.createAccountButton)
+            }
+        case .anotherDevice:
+            Button {
+                model.signInWithAnotherDevice()
+            } label: {
+                Text(AuthCopy.anotherDeviceButton)
+            }
+        }
+    }
+
+    /// The user name and password fields with the sign-in button.
+    private var passwordFields: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField(AuthCopy.userField, text: $user)
                 .accessibilityLabel(AuthCopy.userField)
@@ -124,40 +152,6 @@ struct SignInView: View {
             }
             .keyboardShortcut(.defaultAction)
             .disabled(user.isEmpty || password.isEmpty)
-            if options.accountCreation == .legacyRegistration {
-                Button {
-                    model.requestRegistration()
-                } label: {
-                    Text(AuthCopy.createAccountButton)
-                }
-                .buttonStyle(.link)
-            }
-        }
-    }
-
-    /// The OAuth buttons the authorisation server supports; Create Account when `createsAccounts` (the options' way to
-    /// create an account is the sign-up page).
-    private func oauthButtons(_ offer: OAuthOffer, createsAccounts: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                model.signInWithOAuth(.signIn)
-            } label: {
-                Text(AuthCopy.browserButton)
-            }
-            if createsAccounts {
-                Button {
-                    model.signInWithOAuth(.signUp)
-                } label: {
-                    Text(AuthCopy.createAccountButton)
-                }
-            }
-            if offer.signsInWithAnotherDevice {
-                Button {
-                    model.signInWithAnotherDevice()
-                } label: {
-                    Text(AuthCopy.anotherDeviceButton)
-                }
-            }
         }
     }
 

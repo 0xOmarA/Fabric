@@ -394,6 +394,8 @@ struct SignInModelTests {
         #expect(withoutSignUp.password)
         #expect(withoutSignUp.oauth?.signsInWithAnotherDevice == false)
         #expect(withoutSignUp.accountCreation == .legacyRegistration)
+        #expect(options.controls == [.passwordFields, .singleSignOn(.homeserverChoice), .browser, .oauthSignUp, .anotherDevice])
+        #expect(withoutSignUp.controls == [.passwordFields, .legacyRegistration, .singleSignOn(.homeserverChoice), .browser])
     }
 
     /// matrix.org's own answers (OAuth metadata with sign-up and the device grant; `m.login.password`, `m.login.sso` with
@@ -416,6 +418,7 @@ struct SignInModelTests {
         #expect(options.singleSignOn.isEmpty)
         #expect(!options.guest)
         #expect(options.offersAnything)
+        #expect(options.controls == [.browser, .oauthSignUp, .anotherDevice])
     }
 
     /// A server without the OAuth API whose `m.login.sso` prefers OAuth offers only that single sign-on, as the spec asks
@@ -433,6 +436,7 @@ struct SignInModelTests {
         #expect(options.oauth == nil)
         #expect(options.accountCreation == nil)
         #expect(!options.guest)
+        #expect(options.controls == [.singleSignOn(.homeserverChoice)])
     }
 
     /// On a server that prefers OAuth no legacy method starts: the password, single sign-on, registration and guest

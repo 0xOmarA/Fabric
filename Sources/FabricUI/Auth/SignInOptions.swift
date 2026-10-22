@@ -61,6 +61,43 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     package var offersAnything: Bool {
         password || !singleSignOn.isEmpty || oauth != nil
     }
+
+    /// The controls the methods screen shows, in order: the password fields with the legacy Create Account after them,
+    /// each single sign-on choice, then Continue in Browser, the sign-up page's Create Account and Sign in with another
+    /// device. `SignInView` renders exactly these, so what the sheet offers is checked here without a window.
+    package var controls: [SignInControl] {
+        var controls: [SignInControl] = password ? [.passwordFields] : []
+        if accountCreation == .legacyRegistration {
+            controls.append(.legacyRegistration)
+        }
+        controls += singleSignOn.map(SignInControl.singleSignOn)
+        if let oauth {
+            controls.append(.browser)
+            if accountCreation == .oauth {
+                controls.append(.oauthSignUp)
+            }
+            if oauth.signsInWithAnotherDevice {
+                controls.append(.anotherDevice)
+            }
+        }
+        return controls
+    }
+}
+
+/// One control of the sign-in sheet's methods screen (ES 1.4.3), each starting one `SignInModel` method.
+nonisolated package enum SignInControl: Sendable, Equatable {
+    /// The user name and password fields with Sign In (`signIn(user:password:)`).
+    case passwordFields
+    /// Create Account through the legacy registration form (`requestRegistration()`).
+    case legacyRegistration
+    /// Continue with this single sign-on choice (`signIn(singleSignOn:)`).
+    case singleSignOn(SingleSignOnChoice)
+    /// Continue in Browser at the authorisation server (`signInWithOAuth(.signIn)`).
+    case browser
+    /// Create Account at the authorisation server's sign-up page (`signInWithOAuth(.signUp)`).
+    case oauthSignUp
+    /// Sign in with another device (`signInWithAnotherDevice()`).
+    case anotherDevice
 }
 
 /// The one way the sheet offers to create an account (ES 1.4.3 "Registration"), so a server with both APIs never shows
