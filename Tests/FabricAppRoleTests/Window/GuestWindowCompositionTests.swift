@@ -242,7 +242,8 @@ struct GuestWindowCompositionTests {
 
     /// Room Info's Invite People for a guest hints, under a person of another server, that a guest's invitation may not
     /// reach them, and nothing under a person of its own server; the guest's people suggestions for a typed name never
-    /// ask the server's user directory, which a guest may not use (a member's do).
+    /// ask the server's user directory, which a guest may not use: no request leaves, and the search meets no refusal of
+    /// the coordinator's guest rule (which would show as the server part's failure).
     @Test func aGuestsInviteFormHintsAcrossServersAndAsksNoUserDirectory() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
@@ -258,6 +259,7 @@ struct GuestWindowCompositionTests {
         // Act
         model.suggestions.search("someone")
         await open.scene.settle { model.suggestions.state != .searching && model.suggestions.state != .none }
+        let suggestions = model.suggestions.state
         let remote = model.hints.hint(for: try UserId("@someone:remote.test"))
         let local = model.hints.hint(for: try UserId("@neighbour:fabric.test"))
         let directory = open.scene.transport.count(.post, "/_matrix/client/v3/user_directory/search")
@@ -267,6 +269,7 @@ struct GuestWindowCompositionTests {
         #expect(remote == .mayNotReach)
         #expect(local == .none)
         #expect(directory == 0)
+        #expect(suggestions == .found(people: [], serverFailure: nil))
     }
 
     /// The server refuses a guest's token-less profile read (401 `M_MISSING_TOKEN`, a server that needs a token for
