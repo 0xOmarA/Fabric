@@ -391,10 +391,10 @@ offered only where its fact holds and is otherwise left out.
   Conversation only, and a removed or banned row offers Remove from List…
   (alert in section 30), which deletes its messages from this Mac and sends
   nothing, so the row does not stay for good. A guest's removed or banned
-  row offers the same. Remove from List… is in the row's menu and the
-  Conversation menu only; the held-conversation bar under the transcript
-  (section 11) keeps its line and offers Forget Conversation… where Forget
-  applies and no button where it does not.
+  row offers the same. Remove from List… is in the row's menu, the
+  Conversation menu and the removed and banned held-conversation bars
+  under the transcript (section 11), which offer Forget Conversation…
+  where Forget applies and Remove from List… where it does not.
 - Over a room preview or an invitation the Conversation menu shows Pin, Mark
   as Read or Unread, Hide Alerts, Move to Low Priority, Tags › and Copy Link
   to Conversation disabled, as the user may still join; an invite row's own
@@ -1694,8 +1694,8 @@ sender (recall).
   1.3.7), falling back to the room's state when the server refuses it.
 - The intro's line (W14.5, DESIGN C23): when no peeked messages show under
   the intro, one line says what lets the user see them, following the bar:
-  "Ask to join to see messages." only where the bar offers Ask to Join,
-  "Join to see messages." only where it offers Join, and no line over a
+  "Ask to join to see messages" only where the bar offers Ask to Join,
+  "Join to see messages" only where it offers Join, and no line over a
   caption (a guest in a knock room, a room version or server without
   knocking). Never two lines.
 
@@ -1723,8 +1723,10 @@ Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
   The allow list is known only where a source states it: the summary's
   `allowed_room_ids` when present (an omitted field is unknown), a peeked
   or left room's `m.room.join_rules` `allow`. Where a row gives Join and
-  the room's guest access is known and not `can_join` (from the room's
-  state, else the directory chunk's `guest_can_join`), a guest gets Create
+  the room's guest access is known and not `can_join` (from a peeked
+  room's state, else the summary's or the directory chunk's
+  `guest_can_join` read without the guest's token, else a left room's
+  state, DESIGN 3.15), a guest gets Create
   Account… and the caption "This conversation doesn't allow guests" in
   place of Join. Ask Again and Rejoin follow the same conditions.
 - The bar picks its row in one order: a step in progress, invite, request
@@ -2641,7 +2643,7 @@ Recommended menu bar, Messages order with Matrix additions:
 | Edit | standard text items, Find › Search (⌘F), Spelling and Grammar, Substitutions, Speech, Emoji & Symbols (⌃⌘Space); ⌘E is open question Q4 |
 | Format | Bold (⌘B), Italic (⌘I), Underline (⌘U), Strikethrough (⇧⌘X), Add Link… (⌘K), Inline Code, Quote, lists, Code Block |
 | View | Show Sidebar, Show Details (⌥⌘I), All Conversations (⌃⌘1), Unread (⌃⌘2), People (⌃⌘3), Unknown Senders (⌃⌘4), spaces (⌃⌘5…), Show Joins and Leaves, Bigger (⌘+), Smaller (⌘−), Actual Size, Enter Full Screen (⌃⌘F) |
-| Conversation | Reply (⌘R), Reply in Thread (⇧⌘R), Add Reaction (⌘T), Edit Last Message (⌘E), Mark as Read/Unread (⇧⌘U), Hide Alerts (⌥⌘M), Pin, Move to Low Priority / Remove from Low Priority, Tags › (section 4), Copy Link to Conversation (section 4), Start Video Call, Start Voice Call, Share My Screen…, Previous/Next Conversation (⌃⇧Tab, ⌃Tab), Previous/Next Unread (⌥⇧↑, ⌥⇧↓), Jump to Latest (⌘↓), Jump to First Unread, Jump to Date… (⇧⌘T), Verify [Person]…, Leave Conversation… / Forget Conversation… (DESIGN 3.29 has the order and keys) |
+| Conversation | Reply (⌘R), Reply in Thread (⇧⌘R), Add Reaction (⌘T), Edit Last Message (⌘E), Mark as Read/Unread (⇧⌘U), Hide Alerts (⌥⌘M), Pin, Move to Low Priority / Remove from Low Priority, Tags › (section 4), Copy Link to Conversation (section 4), Start Video Call, Start Voice Call, Share My Screen…, Previous/Next Conversation (⌃⇧Tab, ⌃Tab), Previous/Next Unread (⌥⇧↑, ⌥⇧↓), Jump to Latest (⌘↓), Jump to First Unread, Jump to Date… (⇧⌘T), Verify [Person]…, Leave Conversation… / Forget Conversation… / Remove from List… (DESIGN 3.29 has the order and keys) |
 | Window | Minimize (⌘M), Zoom, Messages window equivalent "Fabric" (⌘0), Call Window, Bring All to Front |
 | Help | Fabric Help, Export Logs…, Report a Problem…, Contact Server Support… (hidden when the window's account's support document lists no contact or support page; CR-W14-25) |
 
@@ -2658,7 +2660,8 @@ Conflicts with ES, for the implementation plan:
   fields (open question Q4, because ES's menu test forbids rebinding ⌘E).
 - ⌘0: Messages opens the main window with ⌘0. ES uses ⌘0 for Actual Size.
   Actual Size moves to no shortcut, as in Messages.
-- ⇧⌘M and ⇧⌘T go away (Members and Threads live in Details).
+- ⇧⌘M goes away and ⇧⌘T moves to Jump to Date… (Members and Threads live
+  in Details; CR-W14-26).
 - Menu item images: on macOS 27 AppKit "will typically hide" menu item images
   (`NSMenuItem.preferredImageVisibility`, SDK). Fabric sets symbols on items
   and leaves visibility automatic.
@@ -2681,7 +2684,7 @@ accounts can't change alerts." instead of doing nothing:
 | Conversation | Move to Low Priority / Remove from Low Priority, after Pin, no key | the account may tag rooms (`tagRoom`) | no joined conversation is shown |
 | Conversation | Start Video Call, Start Voice Call | a joined conversation with exactly two joined members, power to send `m.call.invite` read for the type on the wire (`m.room.encrypted` in an encrypted room) under the room version's power rules (a version 12 creator outranks every level), the account may place calls (`placeCall`); DESIGN 3.29 states this placing fact once | no conversation is selected, offline, a call of the account ringing, connecting or live |
 | Conversation | Share My Screen…, after Start Voice Call, no key: the system screen picker, then a call whose one stream (`m.screenshare`) carries the chosen screen and the microphone | exactly when Start Video Call is shown | as Start Video Call |
-| Toolbar Call menu [D26] | Video Call, Voice Call, separator, Share My Screen… (CR-W14-24) | as the Conversation menu's call items | as the Conversation menu's call items. While the account's call in this conversation rings, connects or is live, [D26] is the green Join (answering a ring, disabled offline; or bringing the call window forward, enabled also offline), and it stays Join until that call ends even if a placing fact fails meanwhile; while a call elsewhere is under way, it is disabled |
+| Toolbar Call menu [D26] | Video Call, Voice Call, separator, Share My Screen… (CR-W14-24) | as the Conversation menu's call items | as the Conversation menu's call items. While the account's call in this conversation rings, connects or is live, [D26] is the green Join (answering a ring, disabled offline, and drawn only while the room lets the user send `m.call.answer`, DESIGN 3.25; or bringing the call window forward, enabled also offline), and it stays Join until that call ends even if a placing fact fails meanwhile; while a call elsewhere is under way, it is disabled |
 
 ## 30. Alerts, sheets and confirmations
 
@@ -2715,8 +2718,8 @@ what they do, and "Don't ask again" as a suppression checkbox.
   Mac. Your server has already forgotten this conversation." (a guest's
   reads only the first sentence) / Cancel, Remove (destructive). For a
   removed or banned conversation where Forget is not offered, from the
-  row's menu and the Conversation menu; the held-conversation bar does not
-  offer it. It sends nothing.
+  row's menu, the Conversation menu and the removed and banned
+  held-conversation bars (section 11). It sends nothing.
 - Quit sheet: title "Fabric can't notify you while it's closed", one line per
   reason with its Fix button, a "Don't ask again" checkbox, and Cancel and
   "Quit Anyway" buttons (the HIG suppression checkbox replaces per-reason
