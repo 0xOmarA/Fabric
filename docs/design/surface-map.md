@@ -481,10 +481,10 @@ lists, matching Messages (guide).
   notification records, encrypted conversations included, newest first, as
   search's message results with no matched words. Only highlights are
   listed (pills, keywords, highlight rules), not messages that only notify:
-  Fabric's interpretation of owner answer 17, which names records of both
+  Fabric's interpretation of owner decision 16, answer 17, which names records of both
   kinds (CR-W14-18), put to the owner.
   Every account has it, because nothing about it depends on the server. The
-  Dock menu's Mentions header opens it, and Escape from a search started over
+  Dock menu's Show All Mentions item opens it on the Messages scope, and Escape from a search started over
   it returns to it.
 - Tags (`tag`) ›: one item per user tag; one tag at a time narrows the list,
   combined with the scope and with Unread or People, its rows in the tag's
@@ -726,7 +726,7 @@ Fabric does not use them (section 8.4).
 - Display names are never coloured per user. Messages does not do it, and
   colour cannot carry identity for colour-blind users. Disambiguation is the
   server part of the user ID in secondary text (section 7).
-- Mentions of you (decision of 2026-10-22, q6): a pill that names you is
+- Mentions of you (owner decision 16, answer 6): a pill that names you is
   bold in the accent colour on a received bubble; a message that mentions you
   without such a pill (`m.mentions`, a keyword, or an `@room` from a sender
   with the room's `notifications.room` power) gets a small "@" mark outside
@@ -1198,7 +1198,7 @@ homeserver accepted the event, and per-server delivery is not observable
 
 **Additions (CR-W14-26).** Rows for a send whose retries gave up (Not
 Delivered, Try Again), for `M_USER_LIMIT_EXCEEDED` ("Not Delivered · Limit
-Reached", Learn More… only with an `http(s)` `info_uri`), for
+Reached", Learn More only with an `http(s)` `info_uri`), for
 `M_RESOURCE_LIMIT_EXCEEDED` (Contact Administrator… only with a `mailto:` or
 `https:` `admin_contact`, else Contact Server Support… when the support
 document lists a contact, the labels of section 20's cards), and a
@@ -1292,9 +1292,11 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
 - Additions of CR-W14-21 (DESIGN 3.13 holds the full wording and states).
   Each names the fact that gates it; an unsupported item is absent, never
   disabled:
-  - Member list groups: Joined and Invited (invited members, then pending
-    third-party invitations by their `display_name` only, "Invited by
-    Alice"). Banned people are listed and unbanned only in Room Settings'
+  - Member list groups: Asked to Join (CR-W14-19; in a room whose version
+    has knocking: each request with its reason, Accept where the user may
+    invite and Decline where the user may remove that person), Joined and
+    Invited (invited members, then pending third-party invitations by their
+    `display_name` only, "Invited by Alice"). Banned people are listed and unbanned only in Room Settings'
     Banned People (section 18). Role text from the power levels, "Creator"
     for a room version 12 creator, as section 18 says. Remove From
     Conversation… (Cancel Invitation… on an invited member), Ban… and a Role
@@ -1327,12 +1329,12 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
     Member rows use the short form ("Online", "Away", "Last active 2h
     ago", "Offline"). Opening a person asks once for their presence.
   - Local Time: a static value row in its own box under the header, from the
-    profile's `m.tz` on servers advertising v1.16 (decision 7, the decided
+    profile's `m.tz` on servers advertising v1.16 (owner decision 16, answer 7, the decided
     exception to showing received content whatever the server supports).
   - Hide Alerts and Notify for Every Message work for a conversation with no
     rule yet; absent for a guest.
-  - Encryption: the row's second line "New members can read earlier
-    messages" where history is shared; in encrypted conversations the row
+  - Encryption: the row's second line "Earlier messages may be shared with
+    new members" where history is shared; in encrypted conversations the row
     opens the encryption pane, which repeats it and holds "Send message keys
     to:" with Use Default and the three Settings policies under the same
     labels. In an unencrypted conversation "Not Encrypted" is a static row
@@ -1390,7 +1392,7 @@ enter a code (recall).
 | Pinned or unverified person | nothing | Apple shows nothing for unverified contacts |
 | Identity changed (`changedUnacknowledged`, `verifiedThenChanged`) | inline notice in the transcript at the point of change, and on the composer while it blocks sending | notice card (14.2) |
 | Message authenticity warning (`unauthenticatedSource`, `otherUsersDevice`, `deletedDevice`, `senderIdentityChanged`, `identitylessDevice`) | a small glyph beside that bubble; the message shows normally | `exclamationmark.shield` in secondary colour (red only for `otherUsersDevice`), with a popover holding the case's one sentence from DESIGN 3.8.3's table; only `senderIdentityChanged` has a fix (Verify Alice…), the others have none |
-| Message from a device its owner has not cross-signed (`notCrossSigned`, decision of 2026-10-22) | the bubble, collapsed, with the shield beside it; the conversation row's preview; the notification | "Sent from a device Alice hasn't verified" and Show Message; the shield's popover has 3.8.3's sentence and no fix (DESIGN 3.8.3); the preview and the notification read "Alice sent a message from an unverified device" and never carry the text |
+| Message from a device its owner has not cross-signed (`notCrossSigned`, owner decision 16, answer 5) | the bubble, collapsed, with the shield beside it; the conversation row's preview; the notification | "Sent from a device Alice hasn't verified" and Show Message; the shield's popover has 3.8.3's sentence and no fix (DESIGN 3.8.3); the preview and the notification read "Alice sent a message from an unverified device" and never carry the text |
 | `verified`, `crossSignedUnverifiedUser` | nothing | |
 | History shared on invite (`sharedByInviter`, CR-W14-26) | a system line above the first such message, and each message's tooltip and label | "Alice shared earlier messages with you"; "Shared with you by Alice" (DESIGN C11) |
 | This Mac unverified (`thisDeviceUnverified`) | first-run step, then Settings badge and one dismissible sidebar footer line | section 23 |
@@ -1442,8 +1444,9 @@ other device ("Work iPhone") in an own-device flow. A request whose methods
 Fabric does not support reads "Alice wants to verify, but their device
 doesn't offer a method Fabric supports." with Ignore only, in the card
 (W14.11) and in the notification (W14.14, PN's
-`verificationRequestUnsupported` category). Both go 2 minutes after the
-request arrives (sooner if it was sent nearly 10 minutes earlier), or at
+`verificationRequestUnsupported` category). The card's button goes, and the
+card becomes its past-tense line as every request card does, while the
+notification is withdrawn, 2 minutes after the request arrives (sooner if it was sent nearly 10 minutes earlier), or at
 once when it is cancelled or another of the user's devices accepts it.
 
 The flow follows `VerificationStep` one screen per step, as today. The
@@ -1473,7 +1476,8 @@ own-devices card), never as an unsolicited sheet.
 - Key backup is a checkbox, "Back up message keys", under the recovery row,
   following `m.key_backup` (unset follows whether Fabric actually backs up);
   unchecking asks "Turn Off Key Backup?" first.
-- Get Sign-In Code… (only with `m.get_login_token` enabled) follows Apple's
+- Get Sign-In Code… (only on a legacy server with `m.get_login_token`
+  enabled, on the account's Devices tab) follows Apple's
   Get Verification Code: after the UIA sheet, a sheet with the code, Copy, a
   countdown to the code's expiry, Done, and a "Try again in 30 seconds."
   countdown, from the server's `retry_after_ms`, when it rate-limits Get New
@@ -1557,10 +1561,11 @@ sender (recall).
   opens the same way and then shows a sheet over the preview that follows
   the bar's decision: 'Join "Climbing Club"?' (Cancel, Join), or 'Ask to
   join "Climbing Club"?' with an optional message where the bar would ask to
-  join (`knock` in a room version with knocking, `knock_restricted` in one
-  with it when the account is in none of the allowed rooms, in both cases
-  only on a server that advertises v1.1 or later, where `POST /knock`
-  begins). Room versions are opaque strings: only the versions v1.19
+  join (`knock` in a room version with knocking, on a server that
+  advertises v1.1 or later, where `POST /knock` begins; `knock_restricted`
+  in one with it, on a server that advertises v1.3 or later, when the
+  account is in none of the allowed rooms or they are not known), exactly
+  where [C14]'s bar offers Ask to Join. Room versions are opaque strings: only the versions v1.19
   defines with a feature have it (DESIGN 3.15's version-features rule), and
   an unrecognised version such as `org.example.foo` needs an invitation. No
   sheet appears for a joined
@@ -1579,9 +1584,9 @@ sender (recall).
   its join conditions (W14.7): what it offers follows the join rule, the
   allowed rooms, the room's version against the server's `m.room_versions`,
   the spec version that added the rule (knock v1.1, restricted v1.2,
-  knock_restricted v1.3) and the account's access; the intro and the
-  summary request are [C23]'s (W14.5), and a guest's preview reads no
-  summary.
+  knock_restricted v1.3) and the account's access; the intro is [C23]'s
+  (W14.5), the summary gate (v1.15, or `im.nheko.summary`) is the preview
+  pane's (DESIGN 3.15), and a guest's preview reads no summary.
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with
@@ -1595,14 +1600,15 @@ Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
   `m.room_versions`, else "example.org can't join this conversation";
   `knock` needs v1.1, `restricted` v1.2 and `knock_restricted` v1.3, and
   each a room version the feature matrix lists for it ("7", "8" and "10"
-  onwards, matched as strings; a version outside the matrix is offered),
-  else the needs-an-invitation caption. A `restricted` room shows Join only
+  onwards, matched as strings; a version v1.19 does not define has none of
+  them, DESIGN 3.15's version-features rule), else the needs-an-invitation
+  caption. A `restricted` room shows Join only
   to a member of an allowed room or space and otherwise "Only members of
   Fabric Team can join this conversation"; an allow list known to be empty
   gives the needs-an-invitation caption, and a directory entry, which
   carries no allow list, offers Join until the summary says otherwise. A
   `knock_restricted` room shows Join alone to such a member and Ask to Join
-  alone to anyone else, never both. Where a row gives Join and the room's
+  alone to anyone else, or when the allow list is not known, never both. Where a row gives Join and the room's
   guest access is known and not `can_join`, a guest gets Create Account…
   and the caption "This conversation doesn't allow guests" in place of
   Join. Ask Again and Rejoin follow the same conditions.
@@ -1675,7 +1681,7 @@ To field.
   with an optional message, then "Request sent"), Ask Again, or [C14]'s
   caption in its words under the topic. The room version and allowed rooms
   come from the room summary for the few knock and restricted rows of the
-  directory (full accounts, [C23]'s gate), with the button disabled while
+  directory (full accounts, the preview pane's summary gate), with the button disabled while
   it is read, and from the hierarchy chunk in the space browser (v1.15); a
   version the server doesn't offer gives "example.org can't join this
   conversation"; unknown facts follow [C14]. When the account's server has bridges
@@ -2062,7 +2068,7 @@ account-creation link, because the server is not known until step 2.
   stage appears under it; a user name of digits only is entered as the full
   Matrix ID, which the refusal sentence says.
 - Sign-in states add the unreadable `.well-known` notice, the unusable
-  identity server (Change only) and the user limit with Learn More….
+  identity server (Change only) and the user limit with Learn More.
 - A retired or revoked device: a sheet explaining that old messages stay
   readable, with "Sign In Again" and "Remove from This Mac…" (destructive
   consent).
