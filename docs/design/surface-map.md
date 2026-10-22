@@ -2556,7 +2556,11 @@ merely opens your app" (HIG).
   Notifications capability. Whether that entitlement works without an
   embedded provisioning profile is unverified. PN already found that
   `.timeSensitive` does not (open question Q2). If it cannot be had, the
-  current app-icon notifications stay, with the same text layout.
+  current app-icon notifications stay, with the same text layout. The intent
+  never shows what the privacy level hides: at senderOnly its content is
+  "New message", and at hidden no intent is donated, so the notification is
+  the plain app-icon one ("Fabric", "New activity") with no sender name,
+  avatar or conversation name.
 - Actions per category follow the HIG: drop `responseNotSent`'s, `health`'s
   and `quarantinedActivity`'s "Open" action (clicking the notification already
   opens). The others stay.
@@ -2590,18 +2594,33 @@ a Dock tile plug-in (bundle: `iChatDockTile.docktileplugin`).
 
 - Badge unchanged, via `NSDockTile.badgeLabel`. Per the HIG, it is the
   notification count only.
-- Dock menu: a "Mentions" header then up to 5 conversations with highlights,
-  then "New Message". It mirrors the sidebar's "@" items.
+- Dock menu: while a message is not delivered, a "Not Delivered" header, up
+  to 5 conversations holding a blocked or failed message (section 12) and a
+  separator; then a "Mentions" header, up to 5 conversations with
+  highlights, "Show All Mentions", a separator, then "New Message". The
+  Mentions section mirrors the sidebar's "@" items. A Not Delivered item
+  opens its conversation at the oldest message still not delivered, whose
+  red icon holds the reason and the fixes; the menu itself offers no Try
+  Again.
 - The "Mentions" header stays a section header, which a menu never lets the
   user choose; the section ends with "Show All Mentions", which brings the
-  main window forward on the account it shows, sets its scope to Messages
-  and chooses Filter By > Mentions: that account's mentions in all its
-  conversations, newest first, from the stored history of highlight and
-  notify decisions W7.2 adds (owner decision 16, answer 17), the same list
-  the sidebar's Filter menu reaches. It is never gated by a server fact;
-  with no mentions it opens the list's empty state, it is disabled only
-  while the window account's store cannot be read, and with no account
-  signed in the section is absent (DESIGN 3.28).
+  main window forward, sets its scope to Messages and chooses Filter By >
+  Mentions (W14.4's Mentions route): the account's mentions in all its
+  conversations, newest first, from the highlight records of the stored
+  history W7.2 adds (owner decision 16, answer 17; records that only notify
+  are not listed), the same list the sidebar's Filter menu reaches.
+- With several accounts signed in, each conversation item has its account
+  as a subtitle and "Show All Mentions" is a submenu of the accounts; each
+  switches the window to that account first, since a window shows one
+  account at a time. Choosing a conversation from another account switches
+  the window too.
+- It is never gated by a server fact; with no mentions it opens the list's
+  empty state. An account's entry is disabled only while that account's
+  store cannot be read or the account is locked (`M_USER_LOCKED`, v1.12),
+  and then neither section names any of its conversations, since the locked
+  window shows no name or preview of the account. New Message follows File >
+  New Message, so it is disabled while the window's account is locked. With
+  no account signed in the Mentions section is absent (DESIGN 3.28).
 
 ## 29. Menus and keyboard
 
