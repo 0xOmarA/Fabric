@@ -349,11 +349,11 @@ unless the owner overturns them.
 | # | Decision | Rationale | Confirm |
 |---|----------|-----------|---------|
 | D1 | The sidebar is the macOS 27 edge-to-edge sidebar. | [M 09]; `NSSplitViewItem(sidebarWithViewController:)` draws it. | |
-| D2 | Sent bubbles take Messages' position gradient between ChatKit's two blue stops, with the visible transcript spanning t = 0 (top) to t = 0.6 (bottom) in dark [M 09, 10a] and t = 0 to 1 in light, so light reaches system blue at the composer (owner decision 5; section 2.7). Flat colour is the fallback only if P5 or ES-B4 fails. | The captures show a subtle shift, about #3E9AFF near the top to #1F95FF near the composer, which this model reproduces within ΔE 1.5. | |
+| D2 | Sent bubbles take Messages' position gradient between ChatKit's two blue stops, with the visible transcript spanning t = 0 (top) to t = 0.6 (bottom) in dark [M 09, 10a] and t = 0 to 1 in light, so light reaches system blue at the composer (owner decision 5; section 2.7). Flat colour is the fallback only if P5 or ES-B4 fails. | The captures show a subtle shift, about #3E9AFF near the top to #1F95FF near the composer, which this model reproduces within ΔE 1.5. | P5 passed (W14.0, 2026-10-22: 0.018 ms p99 per frame); ES-B4 still gates in W14.5 and W13.2 |
 | D3 | Own messages in a room without end-to-end encryption use ChatKit's green bubble pair. Other people's bubbles stay grey. | Green already means "not end-to-end encrypted" to every Messages user. | Approved by the owner, 2026-10-09 |
 | D4 | Composer placeholder: "Message" in encrypted conversations, "Unencrypted Message" in others, "Reply" in the reply overlay [M 17]. | Messages names the channel ("iMessage" [M 09]); Fabric names the one fact that differs. | Stands: no change asked at checkpoint 1 (2026-10-09) |
 | D5 | Conversation rows are 86 pt with a 40 pt avatar and a two-line preview [M 08, 09]. View > Use Compact Rows gives 52 pt rows (ES 1.8.4). | Measured pitch and selection height. | |
-| D6 | The title chip is a 40 pt avatar above a 29 pt glass capsule with the name and a faint `chevron.right`, overlapping by about 3.5 pt, spanning 7.5 to 73 pt from the window top [M 09]. Groups show a 35 pt member composite on its faint disc, 9 to 44 pt, resting on the capsule's top edge, above "N People ›" [M 50a]. P1 tries a centred toolbar item view first, then a centred overlay in the content layer; the 28 pt single-row capsule is the last fallback. | Messages' chip clearly overhangs the toolbar row. | P1 |
+| D6 | The title chip is a 40 pt avatar above a 29 pt glass capsule with the name and a faint `chevron.right`, overlapping by about 3.5 pt, spanning 7.5 to 73 pt from the window top [M 09]. Groups show a 35 pt member composite on its faint disc, 9 to 44 pt, resting on the capsule's top edge, above "N People ›" [M 50a]. P1 tried a centred toolbar item view first, then a centred overlay in the content layer; the 28 pt single-row capsule was the last fallback. | Messages' chip clearly overhangs the toolbar row. | Settled by P1 (W14.0, 2026-10-22): the toolbar item view, 52 pt tall by Auto Layout, with the window routing clicks in the overhang (C16) |
 | D7 | Details is a 300 pt trailing inspector column that resizes the transcript; the chip re-centres on the narrower transcript and Video Call moves to its trailing edge [M 33, 50b]. It opens from the chip, ⌥⌘I and View > Show Details. There is no Details toolbar button. | Measured; `automaticallyAdjustsSafeAreaInsets` stays false. | |
 | D8 | Spaces are scopes in the Filter menu. No rail. | MAP §5; the Filter menu is Messages' list switcher [M 41a]. | Approved by the owner, 2026-10-09 |
 | D9 | Unread is a 10 pt dot centred 19 pt from the sidebar edge; a mention is "@"; unread with Hide Alerts on is a hollow dot. | [M 08]; MAP §4. | |
@@ -368,7 +368,7 @@ unless the owner overturns them.
 | D18 | A date line appears at the first message of a day, before a message that follows a lull of 15 minutes or more, and above every system event [M 10a, 20]. Formats: "Today 8:42 AM", "Yesterday 9:41 AM", "Saturday 1:38 AM" within six days, "Fri, Aug 28 at 11:30 AM" within the year, "Aug 28, 2025 at 11:30 AM" before it [M 09, 50a]. The lull is `TranscriptRules.lullInterval`, injectable. | The formats are measured; the lull is not visible and stays tunable. | CP2 |
 | D19 | A message's exact time is in its tooltip and accessibility label. View > Show Times puts every message's time beside its bubble, on the side away from the sender, in the 10 pt semibold time style. | ES 1.8.9 shows times; Messages has a Show Times item (ChatKit string); placement is [R]. | CP2 |
 | D20 | No hover bar. Reactions and replies come from Control-click (whose menu leads with the tapback palette [M 12]), ⌘T, ⌘R, two-finger swipe and VoiceOver actions. | Messages has no hover actions; C102 is met by the other paths. | Stands: no change asked at checkpoint 1 (2026-10-09) |
-| D21 | The six classic reactions (❤️ 👍 👎 😂 ‼️ ❓) render as Fabric-drawn colourful glyphs: SF Symbols with palette colours and gradient rendering, and "HA HA" as SF Pro Rounded heavy text [M 12, 13]. Other keys render as emoji or pack images. A cluster shows up to three badges plus a count when more people reacted [C9]. | Apple's tapback art cannot ship; system symbols with system colours give the same dimensional look. | CP2 |
+| D21 | The six classic reactions (❤️ 👍 👎 😂 ‼️ ❓) render as Fabric-drawn colourful glyphs: SF Symbols with palette colours and a vertical gradient Fabric draws (2.8; P7 found the system's gradient mode draws flat), and "HA HA" as SF Pro Rounded heavy text [M 12, 13]. Other keys render as emoji or pack images. A cluster shows up to three badges plus a count when more people reacted [C9]. | Apple's tapback art cannot ship; system symbols with system colours give the same dimensional look. | CP2 |
 | D22 | Display names are never coloured per person [M 50a]. Two people with the same name are told apart by the server part of the user ID in secondary text. | Colour cannot carry identity for colour-blind users. | |
 | D23 | People without a photo get the violet-grey monogram gradient in dark [M 09, 50a] and the system grey monogram in light (owner decision 6). Groups use member composites [M 09, 50a, 50b]. Rooms without a photo and without members to compose (public rooms seen before joining, rooms over 50 members) get a monogram on one of eight system hues picked from the room ID. | Messages' look; a 5,000-member room has no meaningful composite. | Settled by owner decision 6 |
 | D24 | In standard contrast, bubble and poll colours match Messages even where white text is below 4.5:1. Under Increase Contrast every pair meets 4.5:1 (section 2.6). | The basis is Messages; Increase Contrast is the system's answer for people who need more. | Stands: no change asked at checkpoint 1 (2026-10-09) |
@@ -569,7 +569,7 @@ column changes. The probe `spec_check5.swift` typechecks exactly this code.
 | `inspectorWidth` | 300 default, 280 to 380 | a column that resizes the transcript | [M 33, 50b] |
 | `toolbarRow` | 52 | circles of 36 centred 26 pt from the window top | [M 09] |
 | `toolbarButton` | system (36) | Fabric sets only the image | [M 09] |
-| `searchFieldFrame` | 8 to 312 pt across, 62 to 98 pt from the window top (36 pt tall) in a 320 pt sidebar | `NSSearchField` with `controlSize = .large` in the accessory; see 2.9 for the insets; P4 confirms the height | [M 09] |
+| `searchFieldFrame` | 8 to 312 pt across, 62 to 98 pt from the window top (36 pt tall) in a 320 pt sidebar | `NSSearchField` with `controlSize = .extraLarge` in the accessory (P4: `.large` is 28 pt tall on this SDK, `.extraLarge` exactly 36); see 2.9 for the insets | [M 09] |
 | `composerCircle` | 30 | plus and emoji | [M 09] |
 | `composerFieldHeight` | 32 for one line, growing by the line height, up to 8 lines, then scrolling; with draft previews up to 300 pt, then scrolling | | [M 09, 25, 27a] |
 | `draftPreview` | 176 × 124, aspect-fit inside, stacked vertically with 8 pt gaps | images in the composer | [M 25, 27a] |
@@ -643,7 +643,7 @@ values are copied as Fabric's own colours, never loaded from Apple's bundle.
 | `tapbackOwn` | `systemBlue` | same | `bubbleSentBottom` HC | same | [M 14] #098BF7; glyph white |
 | `tapbackOther` | `bubbleReceived` | same | same | same | [M 50a]; glyph in its own colour |
 | `tapbackHeart` | ChatKit `CKMessageAcknowledgmentRedColor` #FA5E96 | same | `systemPink` | `systemPink` | |
-| `tapbackGlyphs` | `systemYellow` (thumbs up), `systemOrange` (thumbs down), `systemBlue` (HA HA), `systemRed` (‼), `systemPurple` (?) | same | same | same | rendered with gradient colour rendering [M 12, 13] |
+| `tapbackGlyphs` | `systemYellow` (thumbs up), `systemOrange` (thumbs down), `systemBlue` (HA HA), `systemRed` (‼), `systemPurple` (?) | same | same | same | filled with Fabric's vertical gradient, lifted `tapbackGlyphLift` toward white at the top (2.8) [M 12, 13, 71] |
 | `overlayTint` | ChatKit `CKInlineReplyTranscriptBackgroundColor` (white 60%) | black 40% | same as light | same as dark | reply overlay and tapback picker dim [M 16] #111111, [M 13] #0F0F0F; ChatKit defines no high-contrast variant |
 | `overlayOpaque` | `windowBackgroundColor` | same | same | same | the overlay under Reduce Transparency |
 | `editDim` | other bubbles at 50% opacity | same | 70% | 70% | while editing in place [M 18] |
@@ -725,7 +725,10 @@ height, and a one-line bubble is nearly flat.
 - Own tapback badges do not follow the gradient; they use `tapbackOwn` [M 14].
 - Under Increase Contrast the HC stops apply. Reduce Transparency changes
   nothing here.
-- The fallback of D2 replaces `fill` with the bottom stop.
+- The fallback of D2 replaces `fill` with the bottom stop. It is not taken:
+  P5 (4.2) measured the recolour at 0.018 ms of main-thread time per frame at
+  p99 in a release build, against a 1 ms budget; only an ES-B4 failure would
+  bring it back.
 
 ### 2.8 Symbols
 
@@ -788,12 +791,18 @@ in Thread…) and Share… [M 12], the Filter menu's scope and filter items
 
 Tapback glyphs (`TapbackGlyphRenderer`): each classic glyph is
 `NSImage(systemSymbolName:)` with `SymbolConfiguration(pointSize: 15, weight:
-.bold)`, applying `SymbolConfiguration(paletteColors: [glyph colour])` and
-`SymbolConfiguration(colorRenderingMode: .gradient)`, the macOS 26 gradient
-rendering that gives the dimensional look of [M 12, 13]. "HA HA" is two lines
-of 7 pt SF Pro Rounded heavy (`withDesign(.rounded)`) filled with the same
-gradient. On an own badge every glyph is white. P7 renders the six at 1x and
-2x for the checkpoint 1 board.
+.bold)` and `SymbolConfiguration(paletteColors: [glyph colour])`, and Fabric
+fills it with its own vertical gradient: the symbol's coverage, from the glyph
+colour blended `tapbackGlyphLift` (0.146) toward white at the top to the glyph
+colour at the bottom [M 71], which gives the dimensional look of [M 12, 13].
+The renderer draws the symbol, then the gradient over it with the source-in
+blend mode. P7 (4.2) found that `SymbolConfiguration(colorRenderingMode:
+.gradient)` draws pixel for pixel what `.flat` draws in Fabric's drawing, so
+the system mode cannot give the look. "HA HA" is two lines of 7 pt SF Pro
+Rounded heavy (`withDesign(.rounded)`) whose glyph outlines clip the same
+gradient. On an own badge every glyph is white and flat. P7 rendered the six
+at 1x and 2x on grey and blue badges, with the system mode and with Fabric's
+gradient, for checkpoint 2.
 
 ### 2.9 Glass and materials
 
@@ -805,9 +814,9 @@ structural material (the system sidebar and inspector), floating controls
 |---------|-------|-----|--------|
 | Toolbar items: Filter, Compose, Video Call, Show Sidebar | system | plain `NSToolbarItem` with an SF Symbol `image`, `isBordered = true`; `NSMenuToolbarItem` for Filter and Call; Fabric draws no background | [M 09] |
 | Join (live call) | system, tinted | `NSToolbarItem.style = .prominent`, `backgroundTintColor = .systemGreen` | [R] |
-| Title chip capsule | glass | [C16]; exactly one glass layer (P1 checks for a doubled toolbar platter) | [M 09] |
+| Title chip capsule | glass | [C16]; exactly one glass layer (P1 found no toolbar item platter on a view item with `isBordered = false`) | [M 09] |
 | New Message "To:" capsule | glass | [S17] | [M 01 to 03] |
-| Sidebar search field | system | `NSSearchField`, `borderShape = .capsule`, `controlSize = .large`, in a top-aligned split-item accessory with `automaticallyAppliesContentInsets = false` (otherwise the accessory insets its view 10 pt a side and the capsule lands at 18 to 302) and `preferredScrollEdgeEffectStyle = .soft` (the default hard edge draws a full-width hairline under the accessory, which Messages does not have [M 09, 41b, 50a]); the field's frame is `searchFieldFrame`, its cell centres the placeholder and the magnifier on the capsule's midline | [M 09] |
+| Sidebar search field | system | `NSSearchField`, `borderShape = .capsule`, `controlSize = .extraLarge` (P4), in a top-aligned split-item accessory with `automaticallyAppliesContentInsets = false` (otherwise the accessory insets its view 10 pt a side and the capsule lands at 18 to 302) and `preferredScrollEdgeEffectStyle = .soft` (the default hard edge draws a full-width hairline under the accessory, which Messages does not have [M 09, 41b, 50a]); the field's frame is `searchFieldFrame`, its cell centres the placeholder and the magnifier on the capsule's midline | [M 09] |
 | Composer: plus, field, emoji | glass, one group | `NSGlassEffectContainerView` (`spacing = 10`) holding three `NSGlassEffectView`s with `effectIsInteractive = true` [C13] | [M 09] |
 | Edit in place: field, cancel, confirm | glass, one group | the composer's recipe [C26] | [M 18] |
 | Floating jump buttons | glass | `NSGlassEffectView` circle or capsule with a borderless `NSButton` [C15] | [R] |
@@ -1030,8 +1039,21 @@ unchanged.
   `tailInset` (7 pt) in from the body's side edge and `tailDrop` (5.5 pt)
   below its bottom edge [M 09]. The tail never extends past the body's side
   edge. Received bubbles curl at the bottom leading corner, sent at the bottom
-  trailing corner, mirrored in right-to-left layouts. The control points are
-  fitted in prototype check P9 to the reference silhouette and frozen in code.
+  trailing corner, mirrored in right-to-left layouts. The control points were
+  fitted in prototype check P9 (4.2) to the silhouettes of both tails of 09
+  and are frozen. For a sent bubble whose body's bottom trailing corner is
+  (X, Y), in points times `s`, y down: the side edge runs straight down from
+  the top corner's arc to (X, Y − 13.5); a cubic to the waist (X − 7.5,
+  Y − 2.25) with controls (X − 1, Y − 7.5) and (X − 5.25, Y − 4); a cubic to
+  the tip (X − 6.25, Y + 5) with controls (X − 9.5, Y + 1.75) and (X − 6.5,
+  Y + 3.5); a cubic back to the bottom edge at (X − 17, Y) with controls
+  (X − 9.25, Y + 6.25) and (X − 12.5, Y + 2); then the bottom edge runs
+  straight to the bottom leading corner's arc. There is no bottom trailing arc.
+  The lowest point of the tail is 5.23 pt below the body and 7.39 pt in from
+  the side edge (`tailDrop` and `tailInset` within their tolerance), and no
+  point passes the side edge. Received bubbles mirror the path. Against 09 at
+  8x this path scores an intersection over union of 0.956 (sent) and 0.958
+  (received) over the tail region.
 - Run position: `single`, `first`, `middle`, `last`. Only `single` and `last`
   have a tail. Radius and insets do not change with position.
 - Size: text measured off the main thread at `maxBubbleWidth − 2 ×
@@ -1174,7 +1196,12 @@ unchanged.
   each with an accessibility label): the six classic reactions, then up to five
   recent emoji from `m.recent_emoji` (`recent_emoji.md`) followed by an
   "Add Emoji…" item with `face.smiling`. The user's current reactions show
-  selected. Then "Tapback Details…" (when the message has reactions).
+  selected (`selectionMode = .selectAny`, the item's `state = .on`). Then
+  "Tapback Details…" (when the message has reactions). P7 (4.2) read this
+  structure back from `NSMenu`: two items whose submenus are palettes of six
+  items, every palette item with its image and accessibility label, and
+  `preferredImageVisibility = .visible` kept on both palette rows and the
+  three items after them.
 - Picker (⌘T or Add Emoji…) [M 13]: the window dims with `overlayTint`, the
   target bubble stays bright, and three glass pieces appear in a borderless
   non-activating child `NSPanel`:
@@ -1192,6 +1219,14 @@ unchanged.
     thought tail [M 13, 50c].
   Keys 1 to 6 choose a classic, ← → move along the capsule, Return chooses,
   Escape closes.
+  P11 (4.2) built it this way: the panel is `[.borderless,
+  .nonactivatingPanel]`, returns `true` from `canBecomeKey` and `false` from
+  `canBecomeMain`, `becomesKeyOnlyIfNeeded = false`, and holds the three
+  pieces in one `NSGlassEffectContainerView`; it is attached with
+  `addChildWindow(_:ordered: .above)` when it opens. The dim is one view over
+  the transcript filling `overlayTint` with the target bubble's path cut out
+  (even-odd fill), so the bubble keeps its own pixels; on close the window
+  makes the message its first responder again.
 - Tapback Details… and a click on a cluster open the same attribution panel
   with the window dimmed [M 50c]; with more than four reactors it becomes the
   Tapback Details popover [C22] listing each reaction with its people.
@@ -1273,8 +1308,12 @@ unchanged.
 - One `NSGlassEffectContainerView` (`spacing = composerGap`) in a
   bottom-aligned `NSSplitViewItemAccessoryViewController` of the content item,
   `preferredScrollEdgeEffectStyle = .soft`, `automaticallyAppliesContentInsets
-  = true`, so the transcript scrolls beneath it. Margins `composerMargin`
-  (11 pt) on the sides and bottom [M 09].
+  = false`; the transcript scrolls beneath it and its bottom content inset
+  follows the accessory's height by itself. Margins `composerMargin` (11 pt)
+  on the sides and bottom [M 09], inside the accessory's view, which spans the
+  transcript's width down to the window's bottom edge. P2 (4.2) settled the
+  setting: with `true` the accessory insets its view 10 pt a side and 9 pt at
+  the bottom, which puts the circles 21 pt in and the field 20 pt up.
 - Plus: a 30 pt `NSGlassEffectView` circle (`cornerRadius = 15`,
   `effectIsInteractive = true`) holding a borderless `NSButton` with `plus`
   [M 09]. It opens the Add menu [M 22 for the look]: Photos…, Stickers,
@@ -1373,7 +1412,8 @@ When sending is not possible, the field is replaced, keeping the container:
   `checkmark.seal.fill` at 11 pt in `controlAccentColor`. When threads in the
   conversation have unread replies, a 6 pt `unread` dot sits before the
   chevron.
-- Implementation, decided by P1 in this order:
+- Implementation, decided by P1 (4.2): step 1, with two additions that P1
+  showed it needs. The steps were tried in this order:
   1. A centred toolbar item (`centeredItemIdentifiers = [titleChip]`,
      `isBordered = false`) whose view is the whole chip. P1 checks that the 21
      pt below the toolbar row is neither clipped nor dead to clicks, and that
@@ -1387,8 +1427,31 @@ When sending is not possible, the field is replaced, keeping the container:
      to claim its own bounds; P1 checks that a synthetic click in the avatar
      (inside the titlebar band) reaches it rather than the titlebar.
   3. If neither works: a single 28 pt capsule in the toolbar row with a 20 pt
-     avatar at its leading end. This fallback is shown to the owner at
-     checkpoint 1 before it is accepted.
+     avatar at its leading end. This fallback needs the owner's approval
+     before it is accepted.
+
+  As written, step 1 leaves the overhang dead (the toolbar lays a
+  frame-sized item view out 36 pt tall, 8 to 44 pt, so a click at 45 pt
+  lands on the toolbar's item viewer, which can move the window, and a click
+  at 60 pt on the transcript), and step 2 leaves the avatar dead (the title
+  bar lies above the content in the frame view, so clicks at 10 and 45 pt
+  land on the title bar and the spacer's viewer). The chosen build:
+  - The toolbar item's view is a `TitleChipView` sized by Auto Layout
+    (`translatesAutoresizingMaskIntoConstraints = false`, width the chip's,
+    height 52 pt, the toolbar row). The toolbar keeps its 52 pt row and lays
+    the view out from 0 to 52 pt, so the chip is drawn from 7.5 pt inside it:
+    avatar 7.5 to 47.5, capsule 44 to 73, spilling 21 pt below the view
+    (nothing clips it). The view returns `false` from
+    `mouseDownCanMoveWindow`, so the whole titlebar band under the chip is
+    its own and no click there starts a window drag; its `hitTest(_:)` claims
+    only the drawn chip.
+  - The main window's `sendEvent(_:)` delivers a left mouse-down inside the
+    chip's drawn area to the chip before the usual routing, which is what
+    makes the 21 pt below the row (where the hit view is the transcript)
+    take clicks. Nothing else in the window is routed this way.
+  - The capsule is the chip's only glass: the toolbar wraps the item in its
+    `NSGlassContainerView`, which groups glass and draws none, and adds no
+    item platter to a view item with `isBordered = false`.
 - Click or ⌥⌘I toggles Details. The item's label is the conversation name;
   the window's title is set to it too, for the Window menu and VoiceOver
   (`titleVisibility = .hidden`).
@@ -1439,10 +1502,15 @@ When sending is not possible, the field is replaced, keeping the container:
   selected one and no track [M 33, 34a]: Info, Photos, Documents. The row
   starts at the 16 pt leading inset (not centred), and a full-width
   `separatorColor` hairline sits 16 pt under it, at the top of the scrolling
-  content [M 50b]. Built as an
-  `NSSegmentedControl` with `segmentStyle = .automatic` and `borderShape =
-  .capsule` if P10 shows it renders without a track; otherwise as three
-  borderless buttons with a moving `NSGlassEffectView` pill.
+  content [M 50b]. Built as three borderless `NSButton`s (11 pt titles,
+  semibold and `labelColor` when selected, regular and
+  `secondaryLabelColor` otherwise) with one `NSGlassEffectView` pill
+  (`cornerRadius = 14`, 28 pt tall) that moves behind the selected button.
+  P10 (4.2) ruled out `NSSegmentedControl` (`segmentStyle = .automatic`,
+  `borderShape = .capsule`): it draws a grey track behind every segment and a
+  divider between unselected ones, where 33 shows only the selected pill.
+  The buttons are a tab group for accessibility (`NSAccessibility.Role.tabGroup`
+  with each button a radio button), and ← → move between them.
 - Grouped box (`GroupedBoxView`): `boxFill`, `boxRadius`, rows of 47 pt with
   16 pt insets and hairlines inset 16 pt at both ends, `boxGap` (16 pt)
   between boxes [M 50b];
@@ -1477,7 +1545,11 @@ When sending is not possible, the field is replaced, keeping the container:
 
 - A bottom-aligned accessory of the sidebar split item
   (`addBottomAlignedAccessoryViewController`, `preferredScrollEdgeEffectStyle
-  = .soft`) so the list scrolls under it.
+  = .soft`) so the list scrolls under it. P4 (4.2) showed the list's bottom
+  content inset clearing it; with the accessory's default
+  `automaticallyAppliesContentInsets = true` its view is inset 10 pt a side
+  and sits 9 pt above the window's bottom edge, and the line's layout takes
+  those as its margins.
 - A line: a 13 pt glyph (small spinning `NSProgressIndicator` while waiting,
   `wifi.slash` offline, multicolour `exclamationmark.triangle.fill` for tier
   2), text in `scopeCaption` type, optionally a small push button
@@ -1773,6 +1845,7 @@ row cannot hide.
 | M68 | Settings window | 600 wide; 7-step text size slider, thumb on step 4 | 45a | window 1200 px wide; seven ticks from x 468 to 831 at y 1266; thumb centre x 650 | | 1 |
 | M69 | Sent bubble edge vs status | status ink ends 16 inside the body edge | 09 | body edge x 3415, "Delivered" ink end x 3382 | | 1 |
 | M70 | Date line spacing | 18 above, 6 below | 09 | header bottom y 238, date line y 274 to 293, first bubble top y 305 | | 1 |
+| M71 | `tapbackGlyphLift` | 0.146 (0.091 to 0.181) | 13 | ink of the thumbs-down, "!!" and "?" glyphs in the picker, centres x 2760, 2910, 2987, rows 560 to 622, saturated pixels only | mean colour of the top sixth of each glyph's ink against the bottom sixth, as a blend toward white: 0.091, 0.146, 0.181; median taken (P7) | 0.05 |
 
 Known differences between these measurements and Fabric's offscreen renders
 are listed in section 5.4 (glass and materials draw as opaque fallbacks, no
@@ -1853,7 +1926,10 @@ Components and API:
   default, a column that resizes the content [D7]); every item
   `titlebarSeparatorStyle = .none`; divider `.thin`. The subclass overrides
   `splitView(_:constrainSplitPosition:ofSubviewAt:)` to snap the sidebar to
-  96 pt when dragged below 220 pt [S4].
+  96 pt when dragged below 220 pt [S4]. Swift marks the method `override`, but
+  NSSplitViewController has no implementation of it at run time
+  (`instancesRespond(to:)` is false), so the override never calls `super`;
+  P6 (4.2) showed real divider drags to 150 and 230 pt ending at 96 and 230.
 - Toolbar (`allowsUserCustomization = false`, `displayMode = .iconOnly`),
   items in order: Filter (`NSMenuToolbarItem`, `showsIndicator = false`),
   `sidebarTrackingSeparator`, Compose, flexible space, title chip [C16]
@@ -2014,9 +2090,11 @@ mention indicator appears for an out-of-scope mention.
 
 References: 38, 39, 40.
 
-- `NSSearchField` (`borderShape = .capsule`, `controlSize = .large`) in a
+- `NSSearchField` (`borderShape = .capsule`, `controlSize = .extraLarge`) in a
   top-aligned `NSSplitViewItemAccessoryViewController` of the sidebar,
-  `preferredScrollEdgeEffectStyle = .automatic`, inset 8 pt [M 09].
+  `automaticallyAppliesContentInsets = false`,
+  `preferredScrollEdgeEffectStyle = .soft` (2.9), inset 8 pt [M 09]; P4 (4.2)
+  showed the list scrolling beneath it.
   Placeholder "Search", or "Search omar@work.example" with several accounts.
 - ⌘F focuses it from anywhere; the field becomes first responder inside the
   shortcut handler (ES guarantee, DESKTOP-05). Edit > Find > Find in
