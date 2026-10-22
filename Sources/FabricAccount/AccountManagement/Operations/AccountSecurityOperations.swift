@@ -10,10 +10,12 @@ internal import FabricProtocol
 /// Other sessions are kept unless the user asks otherwise (`logout_devices` false by default, EI 3.1): secret
 /// storage and backup do not depend on the password, so nothing else changes. The new password lives only in the
 /// sealed intent payload until the request succeeds and the row is deleted; it is encoded by FabricAPI's request
-/// model, so no file here reads its text.
+/// model, so no file here reads its text. The new password is a `StrongPassword`, so the settings form (and any later
+/// caller) judges the typed text with `PasswordStrength` and shows its shortfall before an operation can exist; a
+/// server whose own policy refuses it ends the intent with `M_WEAK_PASSWORD`, which `PasswordChangeFailure` names.
 ///
 /// ```swift
-/// let operation = ChangePasswordOperation(newPassword: Passphrase(typed), otherSessions: .keep)
+/// let operation = ChangePasswordOperation(newPassword: try StrongPassword(typed), otherSessions: .keep)
 /// ```
 package struct ChangePasswordOperation: AccountOperation {
     /// `account.changePassword`.
@@ -25,8 +27,8 @@ package struct ChangePasswordOperation: AccountOperation {
     private let request: ChangePasswordRequest
 
     /// Changes the password to `newPassword`, keeping or signing out the other sessions.
-    package init(newPassword: Passphrase, otherSessions: OtherSessions) {
-        request = ChangePasswordRequest(newPassword: newPassword, logoutDevices: otherSessions.logoutDevices)
+    package init(newPassword: StrongPassword, otherSessions: OtherSessions) {
+        request = ChangePasswordRequest(newPassword: newPassword.passphrase, logoutDevices: otherSessions.logoutDevices)
     }
 
     /// What happens to the other sessions.
@@ -48,6 +50,24 @@ package struct ChangePasswordOperation: AccountOperation {
     /// Encodes the JSON form.
     package func jsonValue() -> JSONValue {
         ["request": request.jsonValue()]
+    }
+}
+
+/// Why a password change failed for good, as the settings form tells the user: the server's weak-password refusal has
+/// its own case, because the user can fix it by choosing another password, while every other end keeps the intent's
+/// terminal reason.
+package enum PasswordChangeFailure: Sendable, Equatable {
+    /// `M_WEAK_PASSWORD`: the server's own policy refused the new password.
+    case weakPassword
+    /// Any other end, as the intent recorded it.
+    case ended(TerminalReason)
+
+    /// The failure a failed `account.changePassword` intent's terminal reason stands for.
+    package init(_ reason: TerminalReason) {
+        switch reason {
+        case .rejected(let code) where MatrixErrorKind.payloadFree(code: code.rawValue) == .weakPassword: self = .weakPassword
+        case .rejected, .gaveUp, .cancelled, .localFault, .concurrentEditing, .preconditionFailed: self = .ended(reason)
+        }
     }
 }
 

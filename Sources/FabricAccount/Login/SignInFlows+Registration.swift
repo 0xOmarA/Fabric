@@ -5,9 +5,11 @@ package import FabricCore
 extension SignInFlows {
     /// Registers `username` with `password` through `POST /register`, answering its UIA flows with the
     /// planner (registration token, terms, email, dummy, and the fallback page for any other stage). The new
-    /// device takes no refresh token, like a password sign-in.
+    /// device takes no refresh token, like a password sign-in. The password is a `StrongPassword`, so a weak one
+    /// never reaches the server; a server whose own policy still refuses it answers `M_WEAK_PASSWORD`, which ends as
+    /// `SignInFailure.weakPassword`.
     package func register(
-        username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String? = nil,
+        username: String, password: StrongPassword, on homeserver: HomeserverURL, deviceName: String? = nil,
         responder: any UIAResponder
     ) async throws(SignInFailure) -> SignedInSession {
         let sender = sender
@@ -22,7 +24,7 @@ extension SignInFlows {
                 try await sender.send(
                     Register(
                         request: RegisterRequest(
-                            auth: auth, username: username, password: password, initialDeviceDisplayName: deviceName,
+                            auth: auth, username: username, password: password.passphrase, initialDeviceDisplayName: deviceName,
                             inhibitLogin: false, refreshToken: false)),
                     scope: .anonymous(homeserver), options: options)
             }

@@ -62,7 +62,8 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Signs in with a user name or ID and a password.
+    /// Signs in with a password and what the user typed in the name field: a user name or Matrix ID, or an email
+    /// address or phone number bound to the account, which `SignInIdentifier` tells apart.
     package func signIn(user: String, password: String) {
         guard let options = currentOptions else {
             return
@@ -70,9 +71,10 @@ package final class SignInModel: StateModel<SignInState> {
         let backend = backend
         let deviceName = deviceName
         let credentials = Passphrase(password)
+        let identifier = SignInIdentifier.identifier(for: user)
         run(.password, options: options) {
             do throws(SignInFailure) {
-                return .session(try await backend.signIn(user: .user(user), password: credentials, on: options.homeserver, deviceName: deviceName))
+                return .session(try await backend.signIn(user: identifier, password: credentials, on: options.homeserver, deviceName: deviceName))
             } catch {
                 return .failed(SignInNotice(error))
             }

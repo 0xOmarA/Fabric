@@ -140,6 +140,28 @@ struct AccountOperationKindTests {
         #expect(kind.interpret(unrecognized, at: .send) == .failure)
     }
 
+    /// A password change the server's own policy refuses with `M_WEAK_PASSWORD` fails with that code, which the
+    /// change's typed failure names as `weakPassword`; every other end keeps the intent's terminal reason.
+    @Test func serverWeakPasswordRefusalOfAPasswordChangeIsItsOwnFailure() async throws {
+        // Arrange
+        let fixture = try await OperationKindFixture.make()
+        fixture.sender.script(.changePassword, .failure(.rejected(.weakPassword, status: 400)))
+        let kind = AccountOperationKind<ChangePasswordOperation>(context: fixture.context)
+        let change = ChangePasswordOperation(newPassword: try StrongPassword("Correct-Horse-9"), otherSessions: .keep)
+        let forbidden = TerminalReason.rejected(try ErrorCode("M_FORBIDDEN"))
+
+        // Act
+        let failure = await fixture.failure(of: AccountOperationPayload(change), through: kind)
+
+        // Assert
+        let weak = try ErrorCode("M_WEAK_PASSWORD")
+        #expect(failure == .rejected(weak))
+        #expect(kind.interpret(weak, at: .send) == .failure)
+        #expect(PasswordChangeFailure(.rejected(weak)) == .weakPassword)
+        #expect(PasswordChangeFailure(forbidden) == .ended(forbidden))
+        #expect(PasswordChangeFailure(.gaveUp) == .ended(.gaveUp))
+    }
+
     /// "Sign out everywhere" sends one `POST /logout/all` with the account's token and no stage, and succeeds on the
     /// response; it never parks.
     @Test func logoutAllSendsOneRequestAndSucceedsOnTheResponse() async throws {

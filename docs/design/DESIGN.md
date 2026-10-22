@@ -2562,7 +2562,9 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   the label. `confirmingServer` is an inline notice under the field with Use
   Anyway and Change; an insecure local server adds the triangle caption.
 - Step 2 by method: password (the server's name and avatar at the top, the
-  password field, Forgot Password? link), OAuth and SSO ("Continue with
+  name field, which takes a user name, a Matrix ID, an email address or a
+  phone number in international form (ES 1.4.3), the password field, Forgot
+  Password? link), OAuth and SSO ("Continue with
   example.org", one button per identity provider, never third-party logos;
   opens `ASWebAuthenticationSession`), device grant (QR at 200 pt and the code
   in 28 pt monospaced digits, "Scan with a device where you're signed in",
@@ -2584,7 +2586,8 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
 - Create an Account (a guest's upgrade): a sheet on the main window with the
   guest's avatar, "Create an Account", one sentence that the conversations
   stay and the Matrix ID stays `@p77w6be7nt:example.org`, New Password and
-  Verify, Continue; the server's UIA stages follow in the same sheet; it ends
+  Verify, Continue (a password the strength rule refuses names what it still
+  needs under the field, as on the registration form, and sends nothing); the server's UIA stages follow in the same sheet; it ends
   with the outcome's sentence from ES 1.4.7 ("Your account is ready." then the
   first-run pages a new sign-in shows; or "example.org can't turn guest
   accounts into full accounts." with Create New Account… and Cancel).
@@ -2636,7 +2639,11 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
 - UIA prompts and the retired-device sheet as MAP §22.
 
 States: discovery failed ("Couldn't find a Matrix server at example.org."
-under the field); wrong password (the field shakes only without Reduce Motion,
+under the field); a new password (registration, a guest's upgrade, the
+password change) that misses the strength rule (ES 1.4.3: at least 8
+characters, a lowercase and an uppercase letter, a number and a symbol)
+names what it still needs under the field before anything is sent, and the
+server's own weak-password refusal asks for a stronger one there; wrong password (the field shakes only without Reduce Motion,
 and "The password is incorrect." under it); offline ("You're offline. Connect
 to the internet to sign in."); server unsupported. VoiceOver: each page's
 title is the window title; errors are announced. Checks: render of every

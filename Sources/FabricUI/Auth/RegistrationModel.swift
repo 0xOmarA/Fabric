@@ -24,6 +24,10 @@ nonisolated package enum RegistrationProblem: Sendable, Equatable {
     case nameEmpty
     /// The password field is empty.
     case passwordEmpty
+    /// The password misses these requirements of the strength rule (`PasswordStrength`); nothing was sent. A server
+    /// whose own policy refuses a password that meets them answers `M_WEAK_PASSWORD`, shown as
+    /// `failed(.weakPassword)`.
+    case passwordWeak(PasswordShortfall)
     /// The confirmation differs from the password.
     case passwordsDiffer
     /// The server says the name is taken (`M_USER_IN_USE`).
@@ -36,7 +40,8 @@ nonisolated package enum RegistrationProblem: Sendable, Equatable {
     case failed(SignInNotice)
 }
 
-/// The model of the legacy registration form: local checks first, then the availability check, then `POST /register`
+/// The model of the legacy registration form: local checks first (the password's strength among them, so a weak password
+/// sends nothing), then the availability check, then `POST /register`
 /// through the UIA engine with the `UIAStageModel` as its responder (each registration token checked against the
 /// server's validity endpoint before it is sent, ES 4.1 `registration_tokens.yaml`), then the account's creation. OAuth servers
 /// create accounts in the browser (`SignInModel.signInWithOAuth(.signUp)`), so this form is only for legacy servers.
@@ -46,7 +51,7 @@ nonisolated package enum RegistrationProblem: Sendable, Equatable {
 ///
 /// ```swift
 /// let model = RegistrationModel(backend: flows, accounts: creation, homeserver: server, stages: sheet, deviceName: "Fabric")
-/// model.register(username: "ada", password: "secret", confirmation: "secret")
+/// model.register(username: "ada", password: "Correct-Horse-9", confirmation: "Correct-Horse-9")
 /// ```
 package final class RegistrationModel: StateModel<RegistrationFormState> {
     /// Registration and the availability check.
@@ -91,9 +96,13 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
         guard case .filling = state else {
             return
         }
-        if let problem = Self.problem(username: username, password: password, confirmation: confirmation) {
+        let secret: StrongPassword
+        switch Self.checked(username: username, password: password, confirmation: confirmation) {
+        case .problem(let problem):
             move(to: .filling(problem))
             return
+        case .ready(let password):
+            secret = password
         }
         attempt += 1
         let mine = attempt
@@ -102,7 +111,6 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
         let homeserver = homeserver
         let deviceName = deviceName
         let stages = stages
-        let secret = Passphrase(password)
         tasks.spawn { [weak self] in
             let problem = await Self.availability(of: username, on: homeserver, backend: backend)
             guard let self, self.proceeds(after: problem, attempt: mine) else {
@@ -141,15 +149,22 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
         return true
     }
 
-    /// The local problem of a submission, if any.
-    private static func problem(username: String, password: String, confirmation: String) -> RegistrationProblem? {
+    /// The local verdict on a submission: its first problem in the order the form shows them (name, empty password,
+    /// weak password, differing confirmation), or the strong password to send.
+    private static func checked(username: String, password: String, confirmation: String) -> RegistrationCheck {
         if username.trimmingCharacters(in: .whitespaces).isEmpty {
-            return .nameEmpty
+            return .problem(.nameEmpty)
         }
         if password.isEmpty {
-            return .passwordEmpty
+            return .problem(.passwordEmpty)
         }
-        return password == confirmation ? nil : .passwordsDiffer
+        let strong: StrongPassword
+        do throws(PasswordShortfall) {
+            strong = try StrongPassword(password)
+        } catch {
+            return .problem(.passwordWeak(error))
+        }
+        return password == confirmation ? .ready(strong) : .problem(.passwordsDiffer)
     }
 
     /// The server's verdict on a name: a problem, or none when it is free.
@@ -170,7 +185,7 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
 
     /// Registers and returns the session or the problem.
     private static func registered(
-        _ username: String, _ password: Passphrase, on homeserver: HomeserverURL, deviceName: String?, stages: UIAStageModel,
+        _ username: String, _ password: StrongPassword, on homeserver: HomeserverURL, deviceName: String?, stages: UIAStageModel,
         backend: any SignInBackend
     ) async -> RegistrationResult {
         do throws(SignInFailure) {
@@ -222,6 +237,14 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
             move(to: .filling(.failed(.accountNotCreated(error))))
         }
     }
+}
+
+/// What the local checks made of a submission.
+private enum RegistrationCheck {
+    /// The form shows this problem and sends nothing.
+    case problem(RegistrationProblem)
+    /// Everything holds; the registration may go on with this password.
+    case ready(StrongPassword)
 }
 
 /// How the registration request ended.

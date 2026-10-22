@@ -35,8 +35,8 @@ actor Gate {
 enum BackendCall: Equatable {
     /// Discovery of this input.
     case discover(DiscoveryInput)
-    /// A password sign-in of this user.
-    case password(String)
+    /// A password sign-in with this identifier.
+    case password(UserIdentifier)
     /// A single sign-on sign-in with this provider.
     case singleSignOn(SSOProvider)
     /// An OAuth authorisation with this intent.
@@ -101,7 +101,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func signIn(user: UserIdentifier, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure)
         -> SignedInSession
     {
-        log.withLock { $0.append(.password(Self.name(of: user))) }
+        log.withLock { $0.append(.password(user)) }
         return try await script.password()
     }
 
@@ -130,7 +130,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     }
 
     /// Records and answers a registration.
-    func register(username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
+    func register(username: String, password: StrongPassword, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
         async throws(SignInFailure) -> SignedInSession
     {
         log.withLock { $0.append(.register(username)) }
@@ -147,14 +147,6 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
         log.withLock { $0.append(.tokenValidity(token)) }
         return try await script.tokenValidity(token)
-    }
-
-    /// The text of a user identifier.
-    private static func name(of user: UserIdentifier) -> String {
-        if case .user(let name) = user {
-            return name
-        }
-        return ""
     }
 }
 

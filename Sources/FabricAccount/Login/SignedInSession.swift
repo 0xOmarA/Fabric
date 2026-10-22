@@ -56,6 +56,9 @@ package enum SignInFailure: Error, Sendable, Equatable {
     case cancelled
     /// The SSO callback carried no `loginToken`.
     case callbackInvalid
+    /// `M_WEAK_PASSWORD`: the server's own policy refused the new password of a registration, although it met
+    /// `PasswordStrength`; the form asks for another.
+    case weakPassword
     /// The registration's UIA exchange was abandoned.
     case interactiveAuthentication(UIAAbandonment)
     /// The request failed with this classified failure.
@@ -66,6 +69,7 @@ package enum SignInFailure: Error, Sendable, Equatable {
         switch failure {
         case .rejected(.forbidden, _): self = .wrongCredentials
         case .rejected(.userDeactivated, _): self = .userDeactivated
+        case .rejected(.weakPassword, _): self = .weakPassword
         case .authentication(.accountRestricted(let restriction)): self = .accountRestricted(restriction)
         case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
             .rejected, .protocolViolation, .cancelled, .localFault:

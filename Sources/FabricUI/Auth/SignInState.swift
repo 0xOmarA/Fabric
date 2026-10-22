@@ -55,6 +55,8 @@ nonisolated package enum SignInNotice: Sendable, Equatable {
     case accountDeactivated
     /// The account is locked or suspended; signing in again cannot clear it.
     case accountRestricted(AccountRestriction)
+    /// The server refused the new password as too weak (`M_WEAK_PASSWORD`); another password may pass.
+    case weakPassword
     /// The server does not offer this method.
     case methodNotOffered
     /// No window could present the browser sheet, or another sheet is open.
@@ -86,6 +88,7 @@ nonisolated package enum SignInNotice: Sendable, Equatable {
         case .wrongCredentials: self = .wrongCredentials
         case .userDeactivated: self = .accountDeactivated
         case .accountRestricted(let restriction): self = .accountRestricted(restriction)
+        case .weakPassword: self = .weakPassword
         case .methodNotOffered: self = .methodNotOffered
         case .browser(let failure): self.init(failure)
         case .cancelled, .interactiveAuthentication(.cancelledByUser): return nil

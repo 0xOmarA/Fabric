@@ -109,6 +109,7 @@ nonisolated package enum AuthCopy {
         case .accountDeactivated: "This account has been deactivated."
         case .accountRestricted(.locked): "This account is locked. Ask the server's administrator."
         case .accountRestricted(.suspended): "This account is suspended. Ask the server's administrator."
+        case .weakPassword: "The server wants a stronger password. Choose a longer one, or one with more kinds of characters."
         case .methodNotOffered: "The server does not offer this way of signing in."
         case .browserUnavailable: "The sign-in window could not be opened."
         case .browserFailed(let code): "The sign-in window failed (code \(code))."
@@ -148,6 +149,7 @@ nonisolated package enum AuthCopy {
         switch problem {
         case .nameEmpty: "Enter a user name."
         case .passwordEmpty: "Enter a password."
+        case .passwordWeak(let shortfall): "The password needs \(Self.list(shortfall.unmet.map(Self.requirement)))."
         case .passwordsDiffer: "The two passwords differ."
         case .nameTaken: "That name is taken."
         case .nameInvalid: "That name is not allowed."
@@ -198,6 +200,25 @@ nonisolated package enum AuthCopy {
     package static let reauthReplaced = "The server no longer knows this device. Your old messages stay readable; sign in with a new device."
     /// Result when nothing is needed.
     package static let reauthNotNeeded = "This account does not need to sign in again."
+
+    /// What a password still needs to meet one requirement of the strength rule.
+    package static func requirement(_ requirement: PasswordRequirement) -> String {
+        switch requirement {
+        case .minimumLength: "at least \(PasswordStrength.minimumLength) characters"
+        case .lowercaseLetter: "a lowercase letter"
+        case .uppercaseLetter: "an uppercase letter"
+        case .digit: "a number"
+        case .symbol: "a symbol"
+        }
+    }
+
+    /// English list of `items`: "a", "a and b", "a, b and c".
+    private static func list(_ items: [String]) -> String {
+        guard let last = items.last, items.count > 1 else {
+            return items.first ?? ""
+        }
+        return "\(items.dropLast().joined(separator: ", ")) and \(last)"
+    }
 
     /// Whole seconds of a delay, rounded up.
     private static func seconds(_ delay: Duration) -> Int {

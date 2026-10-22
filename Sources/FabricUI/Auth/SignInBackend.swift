@@ -29,8 +29,9 @@ nonisolated package protocol SignInBackend: Sendable {
     func signInWithDeviceGrant(metadata: AuthServerMetadata, on homeserver: HomeserverURL, presenter: any DeviceGrantPresenter) async throws(OAuthFailure)
         -> SignedInSession
 
-    /// Registers a legacy account through the UIA engine, answering its user stages through `responder`.
-    func register(username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
+    /// Registers a legacy account through the UIA engine, answering its user stages through `responder`; the
+    /// password passed the strength rule.
+    func register(username: String, password: StrongPassword, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
         async throws(SignInFailure) -> SignedInSession
 
     /// Whether `username` is free on `homeserver`.

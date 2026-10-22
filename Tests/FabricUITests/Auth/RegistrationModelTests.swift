@@ -11,6 +11,8 @@ import Testing
 struct RegistrationModelTests {
     /// The account the successful scenarios create.
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
+    /// A password that meets every requirement of the strength rule.
+    private static let password = "Correct-Horse-9"
 
     /// A form over `script` with the sheet it routes stages to.
     private static func harness(_ script: ScriptedSignInBackend.Script, completion: ScriptedAccountCompletion? = nil) -> RegistrationHarness {
@@ -29,7 +31,7 @@ struct RegistrationModelTests {
         var seen: [RegistrationFormState] = []
 
         // Act
-        for (name, password, confirmation) in [("  ", "pw", "pw"), ("ada", "", ""), ("ada", "pw", "other")] {
+        for (name, password, confirmation) in [("  ", Self.password, Self.password), ("ada", "", ""), ("ada", Self.password, "other")] {
             harness.model.register(username: name, password: password, confirmation: confirmation)
             seen.append(harness.model.state)
         }
@@ -37,6 +39,49 @@ struct RegistrationModelTests {
         // Assert
         #expect(seen == [.filling(.nameEmpty), .filling(.passwordEmpty), .filling(.passwordsDiffer)])
         #expect(harness.backend.calls.isEmpty)
+    }
+
+    /// A password missing any requirement of the strength rule is refused with exactly the missing parts named, and
+    /// nothing leaves: neither the availability check nor the registration. The shortest password meeting all of them
+    /// goes on to the server.
+    @Test(.timeLimit(.minutes(1))) func weakPasswordIsRefusedBeforeAnyRequest() async {
+        // Arrange
+        let weak: [(String, [PasswordRequirement])] = [
+            ("abcdefg1!", [.uppercaseLetter]), ("Abcdefgh!", [.digit]), ("Abcdefg1", [.symbol]), ("Ab1!xyz", [.minimumLength]),
+            ("abc", [.minimumLength, .uppercaseLetter, .digit, .symbol]),
+        ]
+        let refusing = weak.map { _ in Self.harness(ScriptedSignInBackend.Script()) }
+        let accepting = Self.harness(ScriptedSignInBackend.Script())
+
+        // Act
+        for ((password, _), harness) in zip(weak, refusing) {
+            harness.model.register(username: "ada", password: password, confirmation: password)
+        }
+        accepting.model.register(username: "ada", password: "Abcdef1!", confirmation: "Abcdef1!")
+        let accepted = await awaitState(of: accepting.model) { $0 == .filling(nil) }
+
+        // Assert
+        #expect(refusing.map(\.model.state) == weak.map { .filling(.passwordWeak(PasswordShortfall($0.1)!)) })
+        #expect(refusing.allSatisfy { $0.backend.calls.isEmpty })
+        #expect(accepted == .filling(nil))
+        #expect(accepting.backend.calls == [.availability("ada"), .register("ada")])
+    }
+
+    /// The server's own policy can still refuse a password the rule accepts (`M_WEAK_PASSWORD`): the form comes back
+    /// with the weak-password notice, not a generic refusal, and can be submitted again.
+    @Test(.timeLimit(.minutes(1))) func serverWeakPasswordReturnsToTheFormWithItsProblem() async {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.register = { (_: any UIAResponder) async throws(SignInFailure) -> SignedInSession in throw .weakPassword }
+        let harness = Self.harness(script)
+
+        // Act
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
+        let state = await awaitState(of: harness.model) { if case .filling(.some) = $0 { true } else { false } }
+
+        // Assert
+        #expect(state == .filling(.failed(.weakPassword)))
+        #expect(harness.backend.calls == [.availability("ada"), .register("ada")])
     }
 
     /// A taken or invalid name stops before the registration is sent.
@@ -50,8 +95,8 @@ struct RegistrationModelTests {
         let second = Self.harness(invalid)
 
         // Act
-        first.model.register(username: "ada", password: "pw", confirmation: "pw")
-        second.model.register(username: "A da", password: "pw", confirmation: "pw")
+        first.model.register(username: "ada", password: Self.password, confirmation: Self.password)
+        second.model.register(username: "A da", password: Self.password, confirmation: Self.password)
         let firstEnd = await awaitState(of: first.model) { $0 != .checkingName && $0 != .filling(nil) }
         let secondEnd = await awaitState(of: second.model) { $0 != .checkingName && $0 != .filling(nil) }
 
@@ -70,7 +115,7 @@ struct RegistrationModelTests {
         let harness = Self.harness(script)
 
         // Act
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         let state = await awaitState(of: harness.model) { $0 != .checkingName && $0 != .filling(nil) }
 
         // Assert
@@ -92,7 +137,7 @@ struct RegistrationModelTests {
         let harness = Self.harness(script)
 
         // Act
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
         harness.stages.submitRegistrationToken("invite-7")
         let state = await awaitState(of: harness.model) { if case .completed = $0 { true } else { false } }
@@ -121,7 +166,7 @@ struct RegistrationModelTests {
             return session
         }
         let harness = Self.harness(script)
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
 
         // Act
@@ -155,7 +200,7 @@ struct RegistrationModelTests {
             return session
         }
         let harness = Self.harness(script)
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
 
         // Act
@@ -177,7 +222,7 @@ struct RegistrationModelTests {
             throw .interactiveAuthentication(.cancelledByUser)
         }
         let harness = Self.harness(script)
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         _ = await awaitState(of: harness.stages) { $0 == .asking(stage) }
 
         // Act
@@ -197,7 +242,7 @@ struct RegistrationModelTests {
         let harness = Self.harness(script)
 
         // Act
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         let state = await awaitState(of: harness.model) { if case .filling(.some) = $0 { true } else { false } }
 
         // Assert
@@ -213,7 +258,7 @@ struct RegistrationModelTests {
         let harness = Self.harness(script, completion: ScriptedAccountCompletion(.failure(.identifiers)))
 
         // Act
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         let state = await awaitState(of: harness.model) { if case .filling(.some) = $0 { true } else { false } }
 
         // Assert
@@ -230,7 +275,7 @@ struct RegistrationModelTests {
             throw .cancelled
         }
         let harness = Self.harness(script)
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         _ = await awaitState(of: harness.model) { $0 == .checkingName }
         await yieldUntil { harness.backend.calls == [.availability("ada")] }
 
@@ -255,7 +300,7 @@ struct RegistrationModelTests {
             return true
         }
         let harness = Self.harness(script)
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         _ = await awaitState(of: harness.model) { $0 == .checkingName }
         await yieldUntil { harness.backend.calls == [.availability("ada")] }
 
@@ -289,11 +334,11 @@ struct RegistrationModelTests {
             return session
         }
         let harness = Self.harness(script)
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         _ = await awaitState(of: harness.model) { $0 == .checkingName }
         await yieldUntil { harness.backend.calls == [.availability("ada")] }
         harness.model.cancel()
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         _ = await awaitState(of: harness.model) { $0 == .registering }
         await yieldUntil { harness.backend.calls.contains(.register("ada")) }
 
@@ -321,7 +366,7 @@ struct RegistrationModelTests {
             return session
         }
         let harness = Self.harness(script)
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         _ = await awaitState(of: harness.model) { $0 == .registering }
         await yieldUntil { harness.backend.calls.contains(.register("ada")) }
         harness.model.cancel()
@@ -343,7 +388,7 @@ struct RegistrationModelTests {
         var script = ScriptedSignInBackend.Script()
         script.register = { _ in session }
         let harness = Self.harness(script, completion: ScriptedAccountCompletion(.success(Self.account), holdingAt: hold))
-        harness.model.register(username: "ada", password: "pw", confirmation: "pw")
+        harness.model.register(username: "ada", password: Self.password, confirmation: Self.password)
         _ = await awaitState(of: harness.model) { $0 == .creatingAccount }
         await yieldUntil { harness.accounts.sessions.count == 1 }
 

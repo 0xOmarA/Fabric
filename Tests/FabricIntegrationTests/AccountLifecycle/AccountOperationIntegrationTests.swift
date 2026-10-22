@@ -114,7 +114,7 @@ struct AccountOperationIntegrationTests {
     func passwordChangeKeepsOtherSessions() async throws {
         try await AccountOperationHarness.with { harness in
             // Arrange
-            let change = ChangePasswordOperation(newPassword: Passphrase("a-new-password-for-alice"), otherSessions: .keep)
+            let change = ChangePasswordOperation(newPassword: try StrongPassword("A-new-password-for-alice-1"), otherSessions: .keep)
             let intent = try await harness.submit(AccountOperationCommand(change))
             try await harness.run(until: intent, settles: .parked)
             try await harness.answer(intent, as: ChangePasswordOperation.self, with: .password(Passphrase(harness.alice.password)))
@@ -124,9 +124,40 @@ struct AccountOperationIntegrationTests {
 
             // Assert
             #expect(settled == .gone)
-            #expect(try await harness.passwordLogin("a-new-password-for-alice") == 200)
+            #expect(try await harness.passwordLogin("A-new-password-for-alice-1") == 200)
             #expect(try await harness.passwordLogin(harness.alice.password) == 403)
             #expect(try await harness.tokenAccepted(harness.alice))
+        }
+    }
+
+    /// A password change whose UIA tuwunel completes but whose new password the server's policy then refuses
+    /// (`M_WEAK_PASSWORD`, answered by the proxy: tuwunel has no password policy) ends the intent with that code,
+    /// which the change's typed failure names, and the old password keeps working.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(2)))
+    func serverWeakPasswordRefusalEndsThePasswordChangeAsWeakPassword() async throws {
+        try await AccountOperationHarness.with { harness in
+            // Arrange
+            let change = ChangePasswordOperation(newPassword: try StrongPassword("A-new-password-for-alice-2"), otherSessions: .keep)
+            let intent = try await harness.submit(AccountOperationCommand(change))
+            try await harness.run(until: intent, settles: .parked)
+            _ = try await harness.proxy.addRule(
+                .exactPath("/_matrix/client/v3/account/password", method: .post),
+                .replace(ReplacementResponse(status: 400, body: .json(["errcode": "M_WEAK_PASSWORD", "error": "Password too weak"])), forward: .never),
+                times: 1)
+            try await harness.answer(intent, as: ChangePasswordOperation.self, with: .password(Passphrase(harness.alice.password)))
+
+            // Act
+            let settled = try await harness.run(until: intent, settles: .gone)
+            let reason = try await harness.terminalReason(of: intent)
+
+            // Assert
+            guard case .failed = settled else {
+                Issue.record("the password change did not fail: \(settled)")
+                return
+            }
+            #expect(reason.map(PasswordChangeFailure.init) == .weakPassword)
+            #expect(try await harness.passwordLogin("A-new-password-for-alice-2") == 403)
+            #expect(try await harness.passwordLogin(harness.alice.password) == 200)
         }
     }
 
