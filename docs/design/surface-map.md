@@ -2664,7 +2664,7 @@ Conflicts with ES, for the implementation plan:
   and leaves visibility automatic.
 
 Wave 14 additions (CR-W14-24; DESIGN 3.29 is binding). Every item is hidden
-where its fact fails, and over a held left conversation (section 4's term;
+where its fact fails, and over a held conversation (section 4's term;
 by owner decision 16, answer 18, a confirmed leave from this Mac and a
 removal or ban are held, with Forget Conversation… in Leave's place, while a
 leave on another device takes the conversation out of the list), and disabled only
