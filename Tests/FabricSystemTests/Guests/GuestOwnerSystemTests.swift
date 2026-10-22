@@ -46,7 +46,7 @@ struct GuestOwnerSystemTests {
             }
             try await GuestOwnerSteps.undecryptableEventAndKeyRequest(to: guest, in: encrypted, from: nio)
             try await GuestOwnerSteps.markUnreadOpenAndSend(plain, upTo: mention, guest: guest, through: app, nio: nio, guests: guests)
-            try await GuestOwnerSteps.removeUnseenThenLoseContinuity(guest, from: removed, through: app, nio: nio, guests: guests)
+            try await GuestOwnerSteps.removeUnseenThenLoseContinuity(guest, from: removed, waking: plain, through: app, nio: nio, guests: guests)
             try await app.quit()
             let rebooted = try await scenario.launch(.app, arguments: ["--boot-session", "0123456789abcdef0123456789abcdef"])
             try await rebooted.waitForOwning(guest.key, timeout: .seconds(90))
@@ -142,25 +142,39 @@ enum GuestOwnerSteps {
         }
     }
 
-    /// nio removes the guest from `room` while every `/sync` answer the guest gets hides the room, then the proxy answers
-    /// three continuations with `M_UNKNOWN_POS`; waits until the store holds the room as left.
+    /// nio removes the guest from `room` while every `/sync` answer the guest gets hides the room (the poll in flight when
+    /// the rules arrive is first ended by a message in `awake`, a room the guest stays in, so no answer taken before the
+    /// rules tells the guest), then the proxy answers three continuations with `M_UNKNOWN_POS`; waits until the store holds
+    /// the room as left, which only the continuity loss's settling of absent rooms can do now.
     static func removeUnseenThenLoseContinuity(
-        _ guest: SystemGuest, from room: RoomId, through app: SystemHost, nio: NioPeer, guests: GuestSystem
+        _ guest: SystemGuest, from room: RoomId, waking awake: RoomId, through app: SystemHost, nio: NioPeer, guests: GuestSystem
     ) async throws {
         let proxy = guests.scenario.proxy
         let sync = "^/_matrix/client/v3/sync$"
         let sections = ["join", "invite", "leave", "knock"].map { JSONRewrite.delete(path: "rooms/\($0)/\(room.rawValue)") }
         let skeleton = try await proxy.addRule(ProxyMatch(path: sync, since: .absent, token: guest.user.accessToken), .rewrite(sections))
         let continuation = try await proxy.addRule(ProxyMatch(path: sync, since: .present, token: guest.user.accessToken), .rewrite(sections))
+        let before = try await guests.send("before-removal-g1", to: awake, as: nio.account)
+        try await eventually("the guest places the message that ends its poll", timeout: .seconds(60), interval: .milliseconds(200)) {
+            try await app.eventStates([before], account: guest.key).first?.placements ?? 0 > 0
+        }
         _ = try await guests.scenario.instance.request(
             RawAdminRequest(
                 method: .post, path: "/_matrix/client/v3/rooms/\(GuestSystem.encoded(room.rawValue))/kick", body: ["user_id": .string(guest.user.userID.rawValue)]),
             as: nio.account
         ).requiring(status: 200..<300, path: "kick")
+        let quiet = try await guests.send("after-removal-g1", to: awake, as: nio.account)
+        try await eventually("the guest syncs past the hidden removal", timeout: .seconds(60), interval: .milliseconds(200)) {
+            try await app.eventStates([quiet], account: guest.key).first?.placements ?? 0 > 0
+        }
+        let stillJoined = try await app.probe("room", account: guest.key, room: room).decode(Int64.self, at: "own")
+        guard stillJoined != leftCode else {
+            throw HarnessFailure.malformed(what: "the hidden removal", reason: "the guest learned of it before the continuity loss")
+        }
         try await proxy.addRule(
             ProxyMatch(path: sync, since: .present, token: guest.user.accessToken),
             .replace(ReplacementResponse(status: 400, body: .json(["errcode": "M_UNKNOWN_POS", "error": "Unknown position"])), forward: .never), times: 3)
-        _ = try await nio.sendText("wake-g1", to: try await guests.guestRoom(by: nio.account))
+        _ = try await guests.send("wake-g1", to: awake, as: nio.account)
         try await eventually("the removed room is settled as left", timeout: .seconds(150), interval: .milliseconds(300)) {
             (try? await app.probe("room", account: guest.key, room: room).decode(Int64.self, at: "own")) == leftCode
         }
