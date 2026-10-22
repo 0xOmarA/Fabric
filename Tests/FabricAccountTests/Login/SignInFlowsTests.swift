@@ -99,17 +99,13 @@ struct SignInFlowsTests {
         #expect(failures == [.methodNotOffered, .methodNotOffered, .network(.rejected(.invalidParam, status: 400))])
     }
 
-    /// SSO opens the redirect with the bundle-identifier callback and exchanges the callback's `loginToken` once
-    /// as `m.login.token`.
+    /// SSO opens the redirect with the bundle-identifier callback naming the attempt and exchanges the callback's
+    /// `loginToken` once as `m.login.token`.
     @Test func ssoExchangesTheCallbackLoginTokenOnce() async throws {
         // Arrange
         let sender = ScriptedSender()
-        sender.script(
-            .login,
-            .value(LoginResponse(userId: try UserId("@alice:example.org"), accessToken: AccessToken("access-1"), deviceId: try DeviceId("SSODEVICE"))))
-        let browser = await ScriptedBrowser { _, _ in
-            .success(.callback(URL(string: "app.fabric.mac:/sso/callback?loginToken=token-1")!))
-        }
+        sender.script(.login, Self.ssoLogin)
+        let browser = await ScriptedBrowser { request, _ in .success(.callback(Self.ssoCallback(answering: request, token: "token-1"))) }
         let flows = await Self.flows(sender: sender, browser: browser)
 
         // Act
@@ -119,13 +115,145 @@ struct SignInFlowsTests {
         let presented = await browser.presented
         #expect(presented.count == 1)
         #expect(presented.first?.completion == .callback(scheme: "app.fabric.mac"))
-        #expect(presented.first.flatMap { ScriptedBrowser.query("redirectUrl", of: $0.url) } == "app.fabric.mac:/sso/callback")
+        #expect(presented.first.flatMap { ScriptedBrowser.query("redirectUrl", of: $0.url) }?.hasPrefix("app.fabric.mac:/sso/callback?attempt=") == true)
         #expect(presented.first?.url.path() == "/_matrix/client/v3/login/sso/redirect/oidc-1")
         let body = try JSONDocument.parse(try #require(sender.requests(.login).first?.body)).root
         #expect(try body.decode(String.self, at: "type") == "m.login.token")
         #expect(try body.decode(String.self, at: "token") == "token-1")
         #expect(sender.requests(.login).count == 1)
         #expect(session.deviceId == (try DeviceId("SSODEVICE")))
+    }
+
+    /// Every SSO attempt names a fresh identifier of at least 128 bits of URL-safe text in its `redirectUrl`
+    /// (sso_login.md, security consideration 2), so two attempts never share one.
+    @Test func ssoRedirectCarriesAFreshAttemptIdentifier() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, Self.ssoLogin, times: 2)
+        let browser = await ScriptedBrowser { request, index in .success(.callback(Self.ssoCallback(answering: request, token: "token-\(index)"))) }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
+        _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
+
+        // Assert
+        let redirects = await browser.presented.compactMap { ScriptedBrowser.query("redirectUrl", of: $0.url) }
+        let attempts = redirects.compactMap { URLComponents(string: $0)?.queryItems?.first { $0.name == "attempt" }?.value }
+        #expect(redirects.count == 2)
+        #expect(redirects.allSatisfy { $0.hasPrefix("app.fabric.mac:/sso/callback?attempt=") })
+        #expect(attempts.count == 2)
+        #expect(attempts.allSatisfy { $0.count >= 22 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") } })
+        #expect(Set(attempts).count == 2)
+        #expect(sender.requests(.login).count == 2)
+    }
+
+    /// A callback without the attempt's identifier (another process or page opening Fabric's callback with a token
+    /// of its own) is never exchanged: the sheet opens again, and when no callback of the attempt arrives the
+    /// sign-in ends as an invalid callback without any `POST /login`.
+    @Test func ssoCallbackWithoutTheAttemptIdentifierIsNeverExchanged() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, Self.ssoLogin)
+        let browser = await ScriptedBrowser { _, _ in .success(.callback(URL(string: "app.fabric.mac:/sso/callback?loginToken=attacker-token")!)) }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        let failure = await Self.failure { () async throws(SignInFailure) in
+            _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
+        }
+
+        // Assert
+        let presented = await browser.presented
+        #expect(failure == .callbackInvalid)
+        #expect(presented.count == 3)
+        #expect(sender.requests(.login).isEmpty)
+    }
+
+    /// A callback naming another attempt's identifier is ignored and the sheet opens again; only the callback of the
+    /// waiting attempt is exchanged. An identifier is single use: replaying the first attempt's callback during a
+    /// later attempt exchanges nothing more.
+    @Test func ssoCallbackWithAnotherAttemptsIdentifierIsNeverExchanged() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, Self.ssoLogin, times: 3)
+        let first = Mutex<URL?>(nil)
+        let browser = await ScriptedBrowser { request, index in
+            let own = Self.ssoCallback(answering: request, token: "token-\(index)")
+            switch index {
+            case 0:
+                first.withLock { $0 = own }
+                return .success(.callback(own))
+            case 1:
+                return .success(.callback(URL(string: "app.fabric.mac:/sso/callback?attempt=another-attempt&loginToken=attacker-token")!))
+            case 2:
+                return .success(.callback(own))
+            default:
+                return .success(.callback(first.withLock { $0 } ?? own))
+            }
+        }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
+        _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
+        let replay = await Self.failure { () async throws(SignInFailure) in
+            _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
+        }
+
+        // Assert
+        let tokens = try sender.requests(.login).map { try JSONDocument.parse(try #require($0.body)).root.decode(String.self, at: "token") }
+        #expect(tokens == ["token-0", "token-2"])
+        let presented = await browser.presented
+        #expect(replay == .callbackInvalid)
+        #expect(presented.count == 6)
+    }
+
+    /// A callback that carries the attempt's identifier and a token but comes back to the OAuth path is not an SSO
+    /// callback and is never exchanged.
+    @Test func ssoCallbackOnTheOAuthPathIsNeverExchanged() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, Self.ssoLogin)
+        let browser = await ScriptedBrowser { request, _ in
+            let own = Self.ssoCallback(answering: request, token: "token-1").absoluteString
+            return .success(.callback(URL(string: own.replacingOccurrences(of: ":/sso/callback?", with: ":/oauth/callback?"))!))
+        }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        let failure = await Self.failure { () async throws(SignInFailure) in
+            _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
+        }
+
+        // Assert
+        let presented = await browser.presented
+        #expect(failure == .callbackInvalid)
+        #expect(presented.count == 3)
+        #expect(sender.requests(.login).isEmpty)
+    }
+
+    /// A callback of the attempt with no `loginToken`, then one with an empty `loginToken`, is ignored each time and
+    /// never exchanged; the attempt's callback with a token that follows is the one exchanged.
+    @Test func ssoCallbackWithAMissingOrEmptyLoginTokenIsNeverExchanged() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, Self.ssoLogin)
+        let browser = await ScriptedBrowser { request, index in
+            let redirect = ScriptedBrowser.query("redirectUrl", of: request.url) ?? ""
+            let callbacks = [redirect, redirect + "&loginToken=", Self.ssoCallback(answering: request, token: "token-2").absoluteString]
+            return .success(.callback(URL(string: callbacks[min(index, 2)])!))
+        }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
+
+        // Assert
+        let tokens = try sender.requests(.login).map { try JSONDocument.parse(try #require($0.body)).root.decode(String.self, at: "token") }
+        let presented = await browser.presented
+        #expect(tokens == ["token-2"])
+        #expect(presented.count == 3)
     }
 
     /// A callback carrying another attempt's `state` is ignored and the sheet opens again; only the attempt's own
@@ -173,6 +301,115 @@ struct SignInFlowsTests {
             return
         }
         #expect(credential.token == AccessToken("access-1"))
+    }
+
+    /// Every authorisation flow registers a new client at its start (client-server API, "Client registration"),
+    /// so a second sign-in on the same executor does not reuse the first flow's `client_id`: its attempt, its token
+    /// request and its session carry the second registration's.
+    @Test func everyAuthorisationFlowRegistersANewClient() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let device = LastDevice()
+        sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
+        sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-2")))
+        sender.script(.oauthToken, .value(OAuthTokenResponse(accessToken: AccessToken("access-1"), tokenType: "Bearer")), times: 2)
+        sender.script(.getTokenOwner, Self.owner(of: device), times: 2)
+        let browser = await ScriptedBrowser { request, index in Self.codeCallback(answering: request, index: index, device: device) }
+        let flows = await Self.flows(sender: sender, browser: browser)
+        let metadata = try Self.metadata()
+
+        // Act
+        let first = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
+        let second = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
+
+        // Assert
+        let presentedClients = await browser.presented.map { ScriptedBrowser.query("client_id", of: $0.url) }
+        let exchanges = sender.requests(.oauthToken).map(\.text)
+        #expect(sender.requests(.oauthRegister).count == 2)
+        #expect(presentedClients == ["client-1", "client-2"])
+        #expect(exchanges.count == 2)
+        #expect(exchanges.last?.contains("client_id=client-2") == true)
+        #expect(first.api == .oauth(OAuthSession(metadata: metadata, clientId: "client-1")))
+        #expect(second.api == .oauth(OAuthSession(metadata: metadata, clientId: "client-2")))
+    }
+
+    /// A device grant after a code grant on the same executor is a new flow and registers again; its device
+    /// authorisation, its polling and its session use the new `client_id`.
+    @Test(.timeLimit(.minutes(1))) func deviceGrantAfterACodeGrantRegistersAgain() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let clock = ManualClock()
+        let device = LastDevice()
+        sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
+        sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-2")))
+        sender.script(.oauthToken, .value(OAuthTokenResponse(accessToken: AccessToken("access-1"), tokenType: "Bearer")), times: 2)
+        sender.script(.getTokenOwner, Self.owner(of: device))
+        sender.script(
+            .oauthDeviceAuthorization,
+            .value(
+                DeviceAuthorizationResponse(
+                    deviceCode: DeviceCode("device-code-1"), userCode: "BCDFG-HJKLM", verificationURI: "https://auth.example.org/device",
+                    expiresIn: 600, interval: 1)))
+        sender.script(
+            .getTokenOwner,
+            .computed {
+                let form = sender.requests(.oauthDeviceAuthorization).first.flatMap { URLComponents(string: "form:?" + $0.text) }
+                let scope = form?.queryItems?.first { $0.name == "scope" }?.value?.components(separatedBy: "device:").last
+                return .value(GetTokenOwnerResponse(userId: try! UserId("@alice:example.org"), deviceId: scope.flatMap { try? DeviceId($0) }))
+            })
+        let browser = await ScriptedBrowser { request, index in Self.codeCallback(answering: request, index: index, device: device) }
+        let flows = await Self.flows(sender: sender, browser: browser, clock: clock)
+        let metadata = try Self.metadata()
+        _ = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
+
+        // Act
+        let session = try await withThrowingTaskGroup(of: SignedInSession?.self) { group -> SignedInSession? in
+            group.addTask { try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: RecordingPresenter()) }
+            await clock.waitForSleepers(atLeast: 1)
+            clock.advance(by: .seconds(1))
+            return try await group.next() ?? nil
+        }
+
+        // Assert
+        #expect(sender.requests(.oauthRegister).count == 2)
+        #expect(sender.requests(.oauthDeviceAuthorization).first?.text.contains("client_id=client-2") == true)
+        #expect(sender.requests(.oauthToken).last?.text.contains("client_id=client-2") == true)
+        #expect(session?.api == .oauth(OAuthSession(metadata: metadata, clientId: "client-2")))
+    }
+
+    /// A flow the user cancelled in the browser sheet is over; trying again is a new flow that registers a new
+    /// client and exchanges its code with it.
+    @Test func cancelledFlowThenRetryRegistersAgain() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let device = LastDevice()
+        sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
+        sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-2")))
+        sender.script(.oauthToken, .value(OAuthTokenResponse(accessToken: AccessToken("access-1"), tokenType: "Bearer")))
+        sender.script(.getTokenOwner, Self.owner(of: device))
+        let browser = await ScriptedBrowser { request, index in
+            index == 0 ? .failure(.cancelledByUser) : Self.codeCallback(answering: request, index: index, device: device)
+        }
+        let flows = await Self.flows(sender: sender, browser: browser)
+        let metadata = try Self.metadata()
+
+        // Act
+        let cancelled: OAuthFailure?
+        do throws(OAuthFailure) {
+            _ = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
+            cancelled = nil
+        } catch {
+            cancelled = error
+        }
+        let retried = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
+
+        // Assert
+        let presentedClients = await browser.presented.map { ScriptedBrowser.query("client_id", of: $0.url) }
+        #expect(cancelled == .cancelled)
+        #expect(sender.requests(.oauthRegister).count == 2)
+        #expect(presentedClients == ["client-1", "client-2"])
+        #expect(sender.requests(.oauthToken).map { $0.text.contains("client_id=client-2") } == [true])
+        #expect(retried.api == .oauth(OAuthSession(metadata: metadata, clientId: "client-2")))
     }
 
     /// The device grant shows the user code, polls through `authorization_pending` and `slow_down` (5 s slower
@@ -251,6 +488,33 @@ struct SignInFlowsTests {
         #expect(responder.asked.map(\.step) == [.collectRegistrationToken, .acceptTerms([])])
         #expect(signedIn.userId == (try UserId("@bob:example.org")))
         #expect(signedIn.tokens.refresh == .notIssued)
+    }
+
+    /// The answer to an SSO `POST /login`.
+    private static let ssoLogin = ScriptedAnswer.value(
+        LoginResponse(userId: try! UserId("@alice:example.org"), accessToken: AccessToken("access-1"), deviceId: try! DeviceId("SSODEVICE")))
+
+    /// The callback the server sends for the SSO redirect `request` opened: its `redirectUrl`, attempt included, with
+    /// `loginToken` added.
+    nonisolated private static func ssoCallback(answering request: WebAuthRequest, token: String) -> URL {
+        URL(string: (ScriptedBrowser.query("redirectUrl", of: request.url) ?? "") + "&loginToken=\(token)")!
+    }
+
+    /// The callback of the authorisation `request` opened, with its own `state` and the code `code-<index>`; records
+    /// the device of its scope in `device` for `whoami`.
+    nonisolated private static func codeCallback(
+        answering request: WebAuthRequest, index: Int, device: LastDevice
+    ) -> Result<WebAuthResult, WebAuthFailure> {
+        let state = ScriptedBrowser.query("state", of: request.url) ?? ""
+        device.record(ScriptedBrowser.query("scope", of: request.url)?.components(separatedBy: "device:").last)
+        return .success(.callback(URL(string: "app.fabric.mac:/oauth/callback?state=\(state)&code=code-\(index)")!))
+    }
+
+    /// A `whoami` answer naming the device the last authorisation asked for.
+    private static func owner(of device: LastDevice) -> ScriptedAnswer {
+        .computed {
+            .value(GetTokenOwnerResponse(userId: try! UserId("@alice:example.org"), deviceId: device.current))
+        }
     }
 
     /// The executor under test.
@@ -332,5 +596,24 @@ final class RecordingPresenter: DeviceGrantPresenter {
     /// Records `prompt`.
     func show(_ prompt: DeviceGrantPrompt) async {
         shown.withLock { $0.append(prompt) }
+    }
+}
+
+/// The device the last authorisation a scripted browser presented asked for, so `whoami` can confirm it.
+final class LastDevice: Sendable {
+    /// The device ID text of the last scope seen.
+    private let device = Mutex<String?>(nil)
+
+    /// Nothing seen yet.
+    init() {}
+
+    /// The device of the last scope, when it is a valid device ID.
+    var current: DeviceId? {
+        device.withLock { $0 }.flatMap { try? DeviceId($0) }
+    }
+
+    /// Records the device ID text of a scope.
+    func record(_ text: String?) {
+        device.withLock { $0 = text }
     }
 }

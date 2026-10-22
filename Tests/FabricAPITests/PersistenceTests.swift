@@ -100,20 +100,27 @@ struct PersistenceTests {
     }
 
     /// The single sign-on address names the homeserver's redirect endpoint, the channel's one callback
-    /// scheme as `redirectUrl` and, for a listed provider, its identifier as a path segment.
-    @Test func ssoRedirectUrlCarriesTheCallbackSchemeAndProvider() throws {
+    /// scheme with the attempt's identifier as `redirectUrl` (percent-encoded whole, so the identifier comes back
+    /// in the callback's query) and, for a listed provider, its identifier as a path segment.
+    @Test func ssoRedirectUrlCarriesTheCallbackSchemeAttemptAndProvider() throws {
         // Arrange
         let homeserver = try HomeserverURL(validating: "https://matrix.example.org")
+        let first = SSOAttemptIdentifier.random()
+        let second = SSOAttemptIdentifier.random()
 
         // Act
-        let general = try SSORedirectLocator.url(on: homeserver, provider: .homeserverChoice, intent: .signIn, channel: .release)
+        let general = try SSORedirectLocator.url(
+            on: homeserver, provider: .homeserverChoice, intent: .signIn, channel: .release, attempt: first)
         let provider = try SSORedirectLocator.url(
-            on: homeserver, provider: .identityProvider("com.example.idp/github"), intent: .signUp, channel: .development)
+            on: homeserver, provider: .identityProvider("com.example.idp/github"), intent: .signUp, channel: .development,
+            attempt: second)
 
         // Assert
-        #expect(general.absoluteString == "https://matrix.example.org/_matrix/client/v3/login/sso/redirect?redirectUrl=app.fabric.mac%3A%2Fsso%2Fcallback&action=login")
+        #expect(
+            general.absoluteString
+                == "https://matrix.example.org/_matrix/client/v3/login/sso/redirect?redirectUrl=app.fabric.mac%3A%2Fsso%2Fcallback%3Fattempt%3D\(first.text)&action=login")
         #expect(
             provider.absoluteString
-                == "https://matrix.example.org/_matrix/client/v3/login/sso/redirect/com.example.idp%2Fgithub?redirectUrl=app.fabric.mac.dev%3A%2Fsso%2Fcallback&action=register")
+                == "https://matrix.example.org/_matrix/client/v3/login/sso/redirect/com.example.idp%2Fgithub?redirectUrl=app.fabric.mac.dev%3A%2Fsso%2Fcallback%3Fattempt%3D\(second.text)&action=register")
     }
 }
