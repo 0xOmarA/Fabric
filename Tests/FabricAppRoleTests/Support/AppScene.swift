@@ -266,6 +266,19 @@ final class AppScene {
         try await apply([delta], in: account)
     }
 
+    /// Gives `user`'s member event in the joined `room` the display name `name`, as a sync's `join` section does.
+    func name(_ user: UserId, _ name: String, in room: RoomId, of account: AccountKey) async throws {
+        let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
+        let member = try Self.event(
+            #"{"event_id":"$\#(local)-named","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000400000,"content":{"membership":"join","displayname":"\#(name)"}}"#,
+            in: room)
+        let delta = RoomDelta(
+            room: room, section: .join, state: .after(StateBlock(events: [member]), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            accountData: [], hints: .none)
+        try await apply([delta], in: account)
+    }
+
     /// Applies `deltas` in one commit with the room-list projections, each in its room's isolation.
     private func apply(_ deltas: [RoomDelta], in account: AccountKey) async throws {
         let ingest = RoomStateIngest(account: Self.me)

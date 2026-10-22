@@ -241,8 +241,8 @@ struct GuestWindowCompositionTests {
     }
 
     /// Room Info's Invite People for a guest hints, under a person of another server, that a guest's invitation may not
-    /// reach them, and nothing under a person of its own server; the guest's people suggestions never ask the server's
-    /// user directory, which a guest may not use.
+    /// reach them, and nothing under a person of its own server; the guest's people suggestions for a typed name never
+    /// ask the server's user directory, which a guest may not use (a member's do).
     @Test func aGuestsInviteFormHintsAcrossServersAndAsksNoUserDirectory() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
@@ -256,7 +256,7 @@ struct GuestWindowCompositionTests {
         }
 
         // Act
-        model.suggestions.search("@someone:remote.test")
+        model.suggestions.search("someone")
         await open.scene.settle { model.suggestions.state != .searching && model.suggestions.state != .none }
         let remote = model.hints.hint(for: try UserId("@someone:remote.test"))
         let local = model.hints.hint(for: try UserId("@neighbour:fabric.test"))
@@ -267,6 +267,30 @@ struct GuestWindowCompositionTests {
         #expect(remote == .mayNotReach)
         #expect(local == .none)
         #expect(directory == 0)
+    }
+
+    /// The server refuses a guest's token-less profile read (401 `M_MISSING_TOKEN`, a server that needs a token for
+    /// profiles): the guest's profile card names the user by the display name their member event holds, without an
+    /// error. A member whose lookup fails the same way sees the user's ID, as before.
+    @Test(arguments: [WindowAccess.member, .guest])
+    func aProfileTheServerWillNotReadWithoutATokenShowsTheMemberEventsName(_ access: WindowAccess) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: access.token) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", in: try RoomId("!room0:fabric.test"), of: account.key)
+        }
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 401, body: #"{"errcode":"M_MISSING_TOKEN","error":"Missing access token"}"#)
+        await open.waitUntilOwned()
+
+        // Act
+        open.window.navigate(to: .user(open.account.key, AppScene.alice))
+        await open.scene.settle { open.scene.transport.count(.get, "/_matrix/client/v3/profile/@alice:fabric.test") > 0 }
+        await open.scene.settle { (open.window.inspector.shown as? UserProfileController)?.nameField.stringValue == access.expectations.profileName }
+        let name = (open.window.inspector.shown as? UserProfileController)?.nameField.stringValue
+        await open.close()
+
+        // Assert
+        #expect(name == access.expectations.profileName)
     }
 
     /// When the guest's registry row becomes a member's (the upgrade's access transition, EI 1.36 step 5), the open
@@ -334,13 +358,13 @@ struct WindowAccess: Sendable, CustomTestStringConvertible {
         case .member:
             WindowExpectations(
                 deletes: true, personPrompts: 1, forms: 1, told: [], roomInfo: [.invite, .gallery, .report], profile: [.message, .verify, .report],
-                attachments: 1, toldForPaste: [], ownLeaveLine: "You left this conversation.")
+                attachments: 1, toldForPaste: [], ownLeaveLine: "You left this conversation.", profileName: "@alice:fabric.test")
         case .guest:
             WindowExpectations(
                 deletes: false, personPrompts: 0, forms: 0,
                 told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [.invite, .gallery],
                 profile: [.verify], attachments: 0, toldForPaste: ["Guest accounts can't send photos or files."],
-                ownLeaveLine: "This room no longer allows guests.")
+                ownLeaveLine: "This room no longer allows guests.", profileName: "Alice Liddell")
         }
     }
 }
@@ -365,6 +389,8 @@ struct WindowExpectations {
     let toldForPaste: [String]
     /// The line of the account's own leave in a room that stopped allowing guests.
     let ownLeaveLine: String
+    /// What a profile card names a user whose profile the server will not read without a token.
+    let profileName: String
 }
 
 extension OpenWindow {
