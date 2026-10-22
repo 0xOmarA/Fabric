@@ -44,10 +44,10 @@ final class GuestScenario: Sendable {
     /// The runtime's environment.
     let environment: RuntimeEnvironment
 
-    /// Runs `body` against a fresh server of `variant`, a proxy whose `guest_strict` rule is on, and an environment, and
-    /// tears everything down.
+    /// Runs `body` against a fresh server of `variant`, a proxy whose `guest_strict` rule is on, and an environment whose
+    /// Mac is `host`, and tears everything down.
     static func with<Result: Sendable>(
-        _ variant: InstanceVariant, _ body: @Sendable (GuestScenario) async throws -> Result
+        _ variant: InstanceVariant, host: any HostIdentitySource = LogoutHost(), _ body: @Sendable (GuestScenario) async throws -> Result
     ) async throws -> Result {
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
@@ -60,7 +60,7 @@ final class GuestScenario: Sendable {
         }
         let result: Swift.Result<Result, any Error>
         do {
-            let scenario = try await GuestScenario.make(instance: instance, proxy: proxy)
+            let scenario = try await GuestScenario.make(instance: instance, proxy: proxy, host: host)
             result = .success(try await body(scenario))
         } catch {
             result = .failure(error)
@@ -154,7 +154,7 @@ final class GuestScenario: Sendable {
     }
 
     /// Builds the scenario's parts.
-    private static func make(instance: TuwunelInstance, proxy: FaultProxy) async throws -> GuestScenario {
+    private static func make(instance: TuwunelInstance, proxy: FaultProxy, host: any HostIdentitySource) async throws -> GuestScenario {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "guests"))
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let keychain = MemoryKeychain()
@@ -175,7 +175,7 @@ final class GuestScenario: Sendable {
                 sender: coordinator, transfers: coordinator, bytes: CoordinatorNetwork(coordinator: coordinator),
                 control: CoordinatorNetwork(coordinator: coordinator)),
             registry: registry, credentials: credentials,
-            custodian: custodian, host: LogoutHost(), bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(),
+            custodian: custodian, host: host, bindings: StoreBindingReader(profile: .host), signals: signals, systemEvents: NoSystemEvents(),
             presenter: presenter,
             authorization: AuthorizationMonitor(presenter: presenter, role: .interface, presence: ScenarioInput(), time: .system, sink: board),
             board: board, attention: AttentionSource(idle: ScenarioInput(), time: .system), time: .system, build: BuildStamp(bytes: [9, 1]),
