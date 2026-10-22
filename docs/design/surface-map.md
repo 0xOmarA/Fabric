@@ -1550,9 +1550,9 @@ sender (recall).
   is replaced by a glass action bar: Decline, Block [Person]… (ignores the
   user and declines), and the prominent Join.
 - Room previews from links and directory results (`RoomPreviewModel`) use the
-  same screen with Join only.
-- Knocking (join rule `knock`) shows "Ask to Join" with an optional message.
-  The pending state reads "Request sent".
+  same intro and peek, with [C14]'s bar for an unjoined room (no Decline or
+  Block): Join, Ask to Join with an optional message, "Request sent", or a
+  caption, as [C14]'s join conditions give it (DESIGN 3.15).
 - Room links (wave 14 addition, CR-W14-24; DESIGN 3.15 is binding). A room
   link without `action` opens the joined conversation, the held invite or
   the preview with its bar, and asks nothing. A `matrix:` link with
@@ -1586,7 +1586,11 @@ sender (recall).
   the spec version that added the rule (knock v1.1, restricted v1.2,
   knock_restricted v1.3) and the account's access; the intro is [C23]'s
   (W14.5), the summary gate (v1.15, or `im.nheko.summary`) is the preview
-  pane's (DESIGN 3.15), and a guest's preview reads no summary.
+  pane's (DESIGN 3.15), and a guest reads the summary without its token (ES
+  1.3.7), falling back to the room's state when the server refuses it. A
+  room without a peek shows one line under the intro that follows the bar:
+  "Join to see messages", "Ask to join to see messages", or none beside a
+  caption.
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with
@@ -1654,8 +1658,8 @@ To field.
 │────────────────────────────────────────────────────────────│  recent servers, Other…
 │ (◉) Matrix HQ                                     [ Join ] │
 │     The Matrix project's main room · 12,402 people         │
-│ (◉) Climbing                                      [ View ] │  View = preview first
-│     Weekend climbing in the Bay Area · 212 people          │  (not world-readable: Join)
+│ (◉) Climbing                             [ View ] [ Join ] │  View = preview first,
+│     Weekend climbing in the Bay Area · 212 people          │  world-readable rooms only
 │ …                                                          │
 │                       Load More                            │
 │────────────────────────────────────────────────────────────│
@@ -1666,22 +1670,27 @@ To field.
 
 - A sheet from File > Browse Public Rooms… (⌘J kept as ES says), the Filter
   menu and the search field's "Open #room:server" suggestion.
-- Rows show avatar, name, a one-line topic, and member count. Join is the
-  trailing button. View opens the preview (section 15) in the main window and
-  closes the sheet.
+- Rows show avatar, name, a one-line topic, and member count. The trailing
+  control is what the preview's bar would offer (below). A world-readable
+  room also shows View before it, whatever it is; View opens the preview
+  (section 15) in the main window and closes the sheet.
 - A failed directory query shows inline in the list area with a retry, using
   the federation wording of section 21 when the chosen server is remote.
 - Space browser: the same list layout inside the space's Details ("Browse
   Conversations") or from the sidebar's "N more conversations to join" row.
-  Rows are grouped by subspace, with "Join" per row and "Join All" in the
-  footer. The Join All report becomes per-row states: Joined ✓, Queued (clock
+  Rows are grouped by subspace, each with the bar's outcome, and "Join All"
+  in the footer, which joins only the rows that offer Join (never a knock,
+  absent when no row offers Join). The Join All report becomes per-row states: Joined ✓, Queued (clock
   glyph, "Will join shortly"), Failed (red with reason).
 - Added by CR-W14-19 (DESIGN 3.16, W14.10): each row shows what the
   preview's [C14] bar would for the same room: Join, Ask to Join (a popover
   with an optional message, then "Request sent"), Ask Again, or [C14]'s
-  caption in its words under the topic. The room version and allowed rooms
-  come from the room summary for the few knock and restricted rows of the
-  directory (full accounts, the preview pane's summary gate), with the button disabled while
+  caption in its words under the topic ("Your request to join wasn't
+  accepted" with Ask Again, a guest's caption with Create Account…). The
+  room version and allowed rooms come from the room summary for the few
+  knock and restricted rows of the directory (the preview pane's summary
+  gate; a guest's read goes without its token, and the chunk's
+  `guest_can_join` gives a guest's guest access), with the button disabled while
   it is read, and from the hierarchy chunk in the space browser (v1.15); a
   version the server doesn't offer gives "example.org can't join this
   conversation"; unknown facts follow [C14]. When the account's server has bridges
@@ -1690,7 +1699,8 @@ To field.
   (`third_party_instance_id`), and "Find a Channel…" searches a network's
   locations by its `location_fields`. The space browser gains "Add
   Conversations…" and a row menu item "Remove from Space" for people whose
-  power allows `m.space.child`.
+  power allows `m.space.child`. Join All joins only the rows whose outcome
+  is Join.
 
 ## 17. New message, create room and invite people
 
@@ -1796,7 +1806,7 @@ that, System Settings' grouped forms.
   first ACL allows `*`, and an ACL without `allow` reads as allowing no
   server) and Policy Server (owner decision 16, answer 2, settable from
   v1.18, always shown when set, "Not in use" when no user of its server has
-  joined); a new Stickers and Emoji section between Moderation and Advanced
+  joined, and settable before one has); a new Stickers and Emoji section between Moderation and Advanced
   with a pack editor whose shortcode problems are secondary help text, and,
   in encrypted rooms, the note that pack images aren't encrypted (using a
   pack everywhere is the sticker picker's pack tab menu, §11, W14.7);
@@ -1926,7 +1936,7 @@ reached), written the way Apple's alerts are written (HIG alerts).
 | Events arriving late from slow servers | transcript | inserted in order with no marker. If an event lands above the read marker, the anchored update keeps the reading position (ES C93) |
 | Room upgraded (tombstone) | transcript end, composer | centred card "This conversation continues in a new room" with Go to New Room, and the composer disabled |
 | Server ACL in effect | Room Settings > Moderation | "Blocked Servers", editable for people whose power allows `m.room.server_acl` and read-only for others (W12.2, CR-W14-19) |
-| Account limit reached (`M_USER_LIMIT_EXCEEDED`, CR-W14-19) | next to the create, join or invite control that failed | "You've reached a limit on example.org.", plus "This limit can be raised." when `can_upgrade`, and "Learn More" for an http(s) `info_uri`; no Try Again, no red |
+| Account limit reached (`M_USER_LIMIT_EXCEEDED`, CR-W14-19) | next to the create, join, invite or upload control that failed (the room photo, a pack's images and photo) | "You've reached a limit on example.org.", plus "This limit can be raised." when `can_upgrade`, and "Learn More" for an http(s) `info_uri`; no Try Again, no red |
 
 No federation error ever uses red, except a send that definitively failed.
 Federation trouble is weather, not the user's fault.
