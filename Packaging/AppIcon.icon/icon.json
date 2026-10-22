@@ -1,6 +1,6 @@
 {
   "fill": {
-    "automatic-gradient": "extended-srgb:0.98000,0.94000,0.90000,1.00000"
+    "automatic-gradient": "extended-srgb:0.35000,0.46000,0.77000,1.00000"
   },
   "groups": [
     {
@@ -8,7 +8,7 @@
         {
           "glass": false,
           "image-name": "foreground.png",
-          "name": "Fold"
+          "name": "Lace"
         }
       ],
       "shadow": {

@@ -67,7 +67,11 @@ struct StoreDamageSystemTests {
     /// one-time keys nio claimed, which advances the custody watermark mirrored into the shared keychain, and the copy
     /// is restored. The next agent retires the account and reports `storeIntegrity`, and so does an app launched after
     /// it; neither owns the account, one health notice alerts once whichever role shows it, and the message posted
-    /// before the restore is not posted again.
+    /// before the restore is not posted again: one notification, no later add of it alerts, and each later add carries
+    /// new text. The agent that advances the watermark syncs from the same store, and behind a lazy server
+    /// (`lazy-everywhere`) the sender's display name can reach it after the first post; it then updates that
+    /// notification silently (PN 1.7.8, 1.7.10), which posts nothing new, while the same revision added again, loudly or
+    /// quietly, is a second post.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func storeIntegrityProblemIsShownInBothRolesAndRepeatsNothing() async throws {
         try await SystemScenario.with { scenario in
@@ -111,7 +115,7 @@ struct StoreDamageSystemTests {
             // Assert
             #expect(owned.isEmpty)
             #expect(noticeAdds.alerting.count == 1)
-            #expect(earlier.count == 1)
+            #expect(earlier.presentOnceWithSilentUpdates, "adds of the earlier message: \(earlier.map { "\($0.request.identifier) by \($0.presenter), sound \($0.request.sound), \($0.request.interruption), \($0.request.content)" })")
         }
     }
 }
