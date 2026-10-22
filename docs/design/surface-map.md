@@ -212,7 +212,11 @@ conversation's icon and name, then the call buttons) (recall for positions).
 - Toolbar items, leading over the sidebar: the Filter menu (section 5) and the
   Compose button (`square.and.pencil`). Over the transcript: the conversation
   title capsule (section 7), centred or leading per the visual specification,
-  then Start Call (`video`, with a menu for voice), then Details (`info.circle`).
+  then the Call menu (`video`, DESIGN [D26]: Video Call, Voice Call, a
+  separator and Share My Screen…, CR-W14-24; shown only in a joined
+  conversation where section 29's call facts hold, and a green Join while
+  the account's call in this conversation rings, connects or is live, until
+  that call ends), then Details (`info.circle`).
   There is no Search button, because search is in the sidebar, and no Threads
   button, because threads are reached from bubbles and from Details.
 - The transcript scrolls under the toolbar and under the composer. The
@@ -287,7 +291,8 @@ Unread and Hide Alerts buttons (guide).
   highlight replaces the dot with an "@" glyph (`at`) in the same gutter. In
   Hide Alerts conversations, unread shows as a hollow dot so the user can still
   see activity without being called to it.
-- Hide Alerts conversations carry `bell.slash` after the name. Encrypted
+- Hide Alerts conversations carry `bell.slash` under the time, at the end
+  of the first preview line (DESIGN C4). Encrypted
   conversations carry no glyph. Unencrypted ones carry none in the list
   either: the list stays clean, and the signal lives in the transcript and the
   composer (section 14).
@@ -311,11 +316,11 @@ Unread and Hide Alerts buttons (guide).
 - A degraded room keeps its last good summary. The repair marker becomes a
   small `exclamationmark.triangle.fill` after the time, with a tooltip and an
   accessibility label. The row never empties (C88).
-- Context menu, in Messages order, then Matrix additions: Pin or Unpin, Mark as
-  Unread or Mark as Read, Hide Alerts or Show Alerts, separator, Open in New
-  Window, Copy Link to Conversation, separator, Leave Conversation… (the
-  Matrix form of Delete, section 30). Swipe actions match the guide: right
-  swipe for Mark as Unread, left swipe for Hide Alerts and Leave.
+- Context menu and swipe actions: as "Additions (CR-W14-18)" below and
+  DESIGN 3.4 give them. Leave Conversation… is the Matrix form of Delete
+  (section 30); there is no Open in New Window (DESIGN 3.29). Swipe actions
+  match the guide: right swipe for Mark as Unread, left swipe for Hide
+  Alerts and Leave.
 - Freezing reorders under keyboard or VoiceOver focus stays as ES specifies.
   It is invisible to pointer users.
 
@@ -336,6 +341,66 @@ become dot, "@" or hollow dot. Counts move to the accessibility label ("3
 unread, 1 mention") and the Dock badge. The comfortable row keeps 52 pt but
 gains the time column and the leading unread gutter. Favourites render as the
 pinned grid.
+
+**Additions (CR-W14-18).** DESIGN.md 3.4 is binding for these; each action is
+offered only where its fact holds and is otherwise left out.
+
+- Context menu: Pin or Unpin, Mark as Unread or Mark as Read, Hide Alerts or
+  Show Alerts; separator; Move to Low Priority (Remove from Low Priority in
+  that group), Tags ›; separator; Copy Link to Conversation; separator; Leave
+  Conversation…. Messages' items keep Messages' order and words; the Matrix
+  items follow, as Mail puts Move To and Finder puts Tags after the common
+  items.
+- Mark as Unread writes `m.marked_unread` only, on every server: it is plain
+  room account data and the module asks nothing of servers. The leading swipe
+  flips between Mark as Unread and Mark as Read as the menu item does, its
+  glyph with it, as the trailing swipe's bell does for Hide and Show Alerts.
+  Pin writes `m.favourite` with an `order` inside [0, 1] (after the last
+  ordered pin, or between the drop's ordered neighbours, renumbering only
+  when no number fits) and takes the room out of Low Priority; orders other
+  clients wrote are shown as they sort.
+  Move to Low Priority and dragging onto the Low Priority group row set
+  `m.lowpriority`, unpinning first. Favourites past nine and Low Priority rows
+  follow the tags' `order`.
+- Tags ›: the account's user tags (`u.*` shown without the prefix, names with
+  no namespace, or a single dot, as they are; a bare tag and a `u.` tag of
+  the same name are one item) with checkmarks, then New Tag…, a small sheet with
+  one Name field (`u.<name>`, at most 255 bytes). The Conversation menu holds
+  the same submenu and Copy Link to Conversation.
+- Copy Link to Conversation: the alias link, or the room ID link with up to
+  three `via` servers (appendices, Routing).
+- Hide Alerts works for any room, including one with no push rule.
+- Held rows (owner decision 16, answer 18). A row the account leaves from
+  this Mac (its own menu, swipe or VoiceOver action, or the Conversation
+  menu, whether or not it was selected) reads "Leaving…" while the leave is
+  queued, returns to normal if the server refuses it, and once the leave is
+  confirmed reads "You left this conversation" until another conversation
+  is selected. A conversation the user was removed or banned from stays in
+  the list, whichever conversation was open, through selection, scope and
+  filter changes and relaunches, reading "You were removed from this
+  conversation" or "You were banned from this conversation" (with the
+  reason under it), until the user forgets it. A conversation the user left
+  on another device leaves the list, even while open; its pane then shows
+  No Conversation Selected. A held row's menu holds Copy Link to
+  Conversation and Forget Conversation…, whose alert is in section 30; with
+  it selected, the Conversation menu offers Forget Conversation… in place of
+  Leave Conversation… and hides the joined-room items but Copy Link to
+  Conversation. Where the server's
+  `m.forget_forced_upon_leave` capability is enabled the server has already
+  forgotten the room: a row left from this Mac holds Copy Link to
+  Conversation only, and a removed or banned row offers Remove from List…
+  (alert in section 30), which deletes its messages from this Mac and sends
+  nothing, so the row does not stay for good. A guest's removed or banned
+  row offers the same. Remove from List… is in the row's menu, the
+  Conversation menu and the removed and banned held-conversation bars
+  under the transcript (section 11), which offer Forget Conversation…
+  where Forget applies and Remove from List… where it does not.
+- Over a room preview or an invitation the Conversation menu shows Pin, Mark
+  as Read or Unread, Hide Alerts, Move to Low Priority, Tags › and Copy Link
+  to Conversation disabled, as the user may still join; an invite row's own
+  context menu leaves them out, as Apple's context menus do.
+- A guest is offered none of the tag, push-rule or forget items (ES 1.4.7);
+  Mark as Read or Unread and Copy Link to Conversation stay.
 
 ## 5. Spaces and list filters (decision)
 
@@ -428,6 +493,24 @@ live query `SpacesRailDefinition` stays and feeds the menu). ⌘1 to ⌘9 move
 from spaces to pinned conversations, and spaces take ⌃⌘number after the fixed
 lists, matching Messages (guide).
 
+**Additions (CR-W14-18).** Under Filter By, after Unread and People (DESIGN.md
+3.5):
+
+- Mentions (`at`, ⌃⌘9): the messages that mentioned you, from Fabric's own
+  notification records, encrypted conversations included, newest first, as
+  search's message results with no matched words. Only highlights are
+  listed (pills and `m.mentions` naming you, `@room`, keywords, highlight
+  rules), not messages that only notify, as owner decision 16, answer 17
+  says (CR-W14-18).
+  Every account has it, because nothing about it depends on the server. The
+  Dock menu's Show All Mentions item opens it on the Messages scope, and Escape from a search started over
+  it returns to it.
+- Tags (`tag`) ›: one item per user tag; one tag at a time narrows the list,
+  combined with the scope and with Unread or People, its rows in the tag's
+  `order` (0 first, rooms without one after, then recent activity). Present
+  only when the account holds a user tag. Empty: "No Conversations Tagged
+  Work".
+
 ## 6. Search, quick switcher and search results
 
 **Fabric today.** A filter field over the room list (local index, under one
@@ -499,6 +582,20 @@ To field.
 Conversations group. ⌘K is freed for Format > Add Link, its meaning in Mail,
 Notes and Pages (recall; open question Q3). Search results move from the
 inspector to the sidebar. ⇧⌘F becomes redundant.
+
+**Additions (CR-W14-18).** Server search, as DESIGN.md 3.6 states it:
+
+- The Messages group ends with "Search Older Messages on the Server" (in the
+  group's own Show More style), then "Searching the
+  Server…", "Couldn't search the server." with Try Again, or nothing once
+  done. It appears only for a full account and only when the searched
+  conversations include an unencrypted one whose history on this Mac does not
+  reach its start; a server that does not search hides it and the coverage
+  note says so.
+- A result only the server found says "On Server" in its meta line. Server
+  results bold the words the server matched, and a name or topic change the
+  server found is listed as an event line. This replaces "merge into the same
+  groups with no badge" above.
 
 ## 7. Conversation header, name and topic
 
@@ -648,9 +745,17 @@ Fabric does not use them (section 8.4).
 - Display names are never coloured per user. Messages does not do it, and
   colour cannot carry identity for colour-blind users. Disambiguation is the
   server part of the user ID in secondary text (section 7).
-- Mentions of you are shown in bold inside the bubble, with a subtle
-  highlighted bubble background (the visual specification sets the tint).
-  `@room` is a highlighted mention too.
+- Mentions of you (owner decision 16, answer 6): a pill that names you is
+  bold in the accent colour on a received bubble; a message your push rules
+  highlighted without such a pill (`m.mentions`, a keyword, or an `@room`
+  from a sender with the room's `notifications.room` power) gets a small "@"
+  mark outside the bubble on the side away from the sender. VoiceOver adds
+  "mentions you" to a highlighted message, with or without a pill: those are
+  the messages the Mentions list holds (answer 17). A pill of you that the
+  push rules did not highlight (a bridged message whose `m.mentions` leaves
+  you out; since v1.17 a pill alone highlights nothing) keeps the accent
+  pill alone and is not in the list. The bubble's fill never changes, and
+  your own messages never carry either (DESIGN C6).
 
 ### 8.3 Edits, redactions, decryption states
 
@@ -676,30 +781,95 @@ Fabric does not use them (section 8.4).
 ### 8.4 Reactions
 
 - Matrix reactions are arbitrary emoji. Messages macOS 26 and 27 allows any
-  emoji as a tapback (recall). Fabric draws reactions as small capsules
-  attached to the bubble's top trailing corner (the top leading corner for own
-  messages), showing the emoji and a count above 1. Own reactions are tinted
-  with the accent.
-- ⌘T opens the reaction picker for the selected or last message, with the six
-  most recent emoji on 1 to 6 (guide: ⌘T, then 1 to 6). The full emoji picker is
-  the system Character Viewer (⌃⌘Space) or Fabric's `:` autocomplete.
-- More than 5 distinct reactions collapse into the first 4 plus "+N". The
-  popover on click lists who reacted with what.
+  emoji as a tapback (recall). Fabric draws each reaction as a 28 pt badge
+  with a thought tail, its centre above the bubble's top edge and inside the
+  corner away from the sender (top leading on own messages, top trailing on
+  received ones); own reactions are filled with `tapbackOwn` (DESIGN C9,
+  which is binding; this replaces the earlier capsules at the trailing
+  corner).
+- ⌘T opens the picker for the selected or last message, with the six
+  classics on 1 to 6 and the recent emoji after them (guide: ⌘T, then 1 to
+  6). The full emoji picker is the system Character Viewer (⌃⌘Space) or
+  Fabric's `:` autocomplete. ⌘T is the Conversation menu's Tapback…, hidden
+  in a conversation where the account may not react (DESIGN 3.29).
+- At most three badges stack, the front one at the corner; when more people
+  reacted than the badges show, a count capsule follows the stack (DESIGN
+  C9; this replaces the earlier "first 4 plus +N" rule). Tapback Details…
+  and a click on the cluster show who reacted with what.
 - Fabric never uses Apple's tapback artwork. It draws the emoji from Apple
   Color Emoji through the text system.
+- Taking a reaction back (CR-W14-20, DESIGN C9): as in Messages, choosing
+  your current reaction again removes it: Fabric redacts a confirmed
+  annotation and cancels one still sending, and never sends a key the user
+  already gave (`event_annotations.md`); a refused removal brings the badge
+  back with an alert. Offered to a joined account that may redact its own
+  events (the `m.room.redaction` event level in every room, since redactions
+  are never encrypted; a guest from v1.18). A reaction the user may not take
+  back is left out of the palette and the picker, with a one-line section
+  header above the palette rows and a caption under the picker's capsule
+  saying so; its badge, Tapback Details… and the
+  VoiceOver summary still show it. Adding appears only where a joined
+  account may send the type on the wire: `m.reaction`, or `m.room.encrypted`
+  in an encrypted room, where Fabric encrypts reactions; no advertised
+  version gates it. Where adding is denied but taking back is allowed, the
+  palette holds the user's own reactions alone. While the power levels, or
+  the encryption that decides the answer, are unknown the palette is
+  disabled. Recents skip `m.recent_emoji` values that are not one emoji
+  Unicode's `emoji-test.txt` lists (`recent_emoji.md`) and show an
+  unqualified one ("❤") in its fully-qualified form; with none, the second
+  row holds Add Emoji… alone.
 
 ### 8.5 Actions on a message
 
 - Context menu (Control-click), in Messages order (guide: Reply via
-  Control-click): React (a row of recent emoji at the top of the menu, as in
-  Messages, recall), Reply, Reply in Thread, Copy, Edit (own), Unsend or Delete
-  (own: "Delete for Everyone…", the Matrix redaction), separator, Copy Link,
-  Forward…, Pin, separator, Report…, View Source (developer setting).
+  Control-click). Superseded: DESIGN 3.8.5's list is binding, with the two
+  palette rows [C9] first, then Tapback Details…, Reply…, Reply in Thread…,
+  Edit, Copy, Copy Link, Forward…, Pin or Unpin, Share…, Undo Send…,
+  Remove…, Report…, End Poll…, Poll Details and View Source in its groups.
 - Two-finger swipe right on a bubble starts a reply (guide).
-- The hover bar from ES stays, but reduced to a small glass capsule with React
-  and Reply only, revealed on hover at the bubble's trailing side (the leading
-  side for own messages). Everything else is in the context menu, the keyboard
-  and accessibility actions, as ES C102 requires.
+- Gating (CR-W14-20, DESIGN 3.8.5, owner decision 15): every item that
+  sends is offered only while the account is joined, and each level is read
+  for the type on the wire: in an encrypted room Fabric encrypts messages,
+  reactions, edits and poll events, so the palette, Reply…, Reply in
+  Thread…, Edit, voting in a poll, End Poll… and each Forward… destination
+  follow `m.room.encrypted`, as the composer does; elsewhere Reply…, Reply
+  in Thread… and Edit follow `m.room.message`, voting `m.poll.response`
+  and End Poll… (the poll's creator) `m.poll.end`. In an upgraded room (an
+  `m.room.tombstone` with a `replacement_room`), where the composer shows
+  "This conversation continues in a new room" whatever the user's power,
+  adding a reaction, Reply…, Reply in Thread…, Edit and voting are absent
+  for everyone, admins included, while the redactions, Pin, Report… and
+  End Poll… keep their own gates. Voting happens only on an open poll;
+  where it is denied the option capsules stay as display, with no empty
+  circle and no vote actions. Redactions are never encrypted: Undo Send… and the
+  Delete key at the `m.room.redaction` event level; Remove… (moderators,
+  other people's messages, an alert with an optional reason sent as
+  `reason`) at both that level and the `redact` level. Pin or Unpin at the
+  `m.room.pinned_events` state level, merging a concurrent pin. Reply in
+  Thread… only on a message without `m.relates_to` (so never on a rich reply,
+  which servers may refuse as a thread root) and never inside a thread,
+  where Reply… answers within it; no advertised version gates replies,
+  threads, edits or reactions. Report… in joined rooms, full accounts only,
+  sent as `reportEvent`; Copy Link as a `matrix.to` permalink with up to
+  three `via` servers chosen by the appendix's routing rule; Forward… by
+  destination, absent when no conversation qualifies. Each is absent where
+  the room's power levels, the membership or the account's access rule it
+  out (or the room was upgraded), disabled only while the power levels or
+  the room's encryption are unknown, while the message has no event ID yet, or while its own
+  redaction is on its way, and VoiceOver's actions match the menu. A held
+  conversation (left on this Mac, removed or banned) keeps only the items
+  that send nothing. The Conversation menu's Reply…, Reply in Thread…,
+  Tapback… and Edit Last Message are hidden where those facts deny them and
+  disabled only with no joined conversation shown, no message they apply
+  to, or facts not yet known (DESIGN 3.29). A guest's redaction goes
+  through `PUT /send/m.room.redaction`, plaintext in encrypted rooms too.
+  An unsend or removal on its way dims the bubble (`bubblePending`), with
+  "Unsending…" only in the newest own message's status line. DESIGN
+  3.8.5's names supersede this guide's: "Undo Send…" for own messages (not
+  "Delete for Everyone…") and "Remove…" for other people's.
+- No hover bar (DESIGN D20, which supersedes this guide's earlier small React
+  and Reply capsule): reactions and replies come from Control-click, ⌘T, ⌘R,
+  the two-finger swipe and VoiceOver actions, which meet ES C102.
 - Keyboard: ⌘R reply to the last incoming or selected message, ⌘T react, ⌘E
   edit (guide). Up in an empty composer edits too (ES). Delete removes a
   selected own message after confirmation. Space opens a selected image in Quick
@@ -710,6 +880,43 @@ runs. This is a new layout pass in `TimelineRowMetrics` and
 `TimelineTextLayout`, still precomputed off-main. The hover bar shrinks.
 `daySeparator` becomes timestamp headers that also fire on long pauses. A
 "room intro" boundary is added.
+
+**Additions from the spec audit (CR-W14-26).** DESIGN.md is binding for each;
+received content always shows, and only actions name a gating fact (owner
+decision 15):
+
+- Captions are a text bubble under the media or file card, formatted when
+  sent formatted; custom emotes and inline `mxc` images draw in the text at
+  line height, with the shortcode or `alt` text as tooltip and fallback;
+  animated images and stickers play under `AnimationPolicy`, pausing with no
+  control when the window or app is inactive and showing a play circle only
+  when Auto-play animated images is off or Reduce Motion is on; a captioned
+  image stands outside photo stacks; a sticker's
+  `body` is its tooltip and label; the location card shows coordinates and
+  Open in Maps (DESIGN C6).
+- Mentions of you: an accent pill or an "@" mark, as 8.2 states (DESIGN
+  C6).
+- System lines follow the `m.room.member` table, one line per cell (reasons,
+  knock outcomes, no line for no change), and add silenced calls and calls
+  meant for someone else (lines with no action; the toolbar's call item
+  follows its own call states), server ACL changes, third-party invites (a bound invite
+  reads "Bob's invitation to <display_name> went to Sam" instead of "Bob
+  invited Sam"), policy server removal, the tombstone as a line with no
+  button (Go to New Room is only on the composer bar, section 15), the
+  predecessor with Go to Earlier Room (its join fails inline under the line:
+  a refusal of the room ends the action, while a suspended or limited
+  account keeps it with the restriction's own sentence; a guest is offered
+  it unless the old room's state says guests are refused; its focus as
+  below), and history shared on invite (DESIGN C11).
+- Messages from devices their owner has not verified are collapsed with Show
+  Message, and each authenticity case has its popover sentence (DESIGN
+  3.8.3).
+- A link, search result or date opens a focused window; when the event cannot
+  be shown the rows stay and an alert says why (Message Not Found, Message
+  Not Available, Couldn't Load Message, the last with Try Again), as Mail
+  does for a message it cannot find. Conversation > Jump to Date… ⇧⌘T,
+  Calendar's Go to Date key, opens a date sheet; it exists only on servers
+  that advertise v1.6 and never for guests (DESIGN 3.8.6).
 
 ## 9. Replies and threads
 
@@ -751,8 +958,20 @@ Main transcript                                   Thread overlay (⇧⌘R / clic
 
 - **Rich reply → Messages inline reply in the main transcript.** The answered
   message shows as a reduced, faded copy above the reply bubble, joined by a
-  thin curved line, exactly where Messages draws it. Clicking the copy scrolls
-  to the original and highlights it.
+  thin curved line, exactly where Messages draws it. Clicking the copy or the
+  line opens the reply overlay on the original (DESIGN C10, C27 and 3.8.6,
+  which supersede this guide's earlier "scrolls to the original and
+  highlights it").
+- **Replies of every kind** (CR-W14-20, DESIGN C10): since v1.3 any event can
+  be a reply or be quoted, so photos, video, audio, files, stickers,
+  locations and polls carry the connector and quote too, a photo, video or
+  sticker quote with its cached thumbnail as the reduced copy; the quote
+  follows the original's decryption, removal, unverified-device and
+  blocked-sender states and never shows text the original's bubble hides;
+  VoiceOver reads "replying to Alice" with the same state words and offers
+  Show Original. A reply never
+  joins a photo stack; a reply to a stacked photo starts at the stack's
+  tail.
 - **Thread → the Messages reply overlay.** A thread root carries "N Replies"
   under its bubble, with the first names of up to two participants and an
   unread dot when the thread has unread messages. Clicking it, or ⇧⌘R on the
@@ -763,8 +982,14 @@ Main transcript                                   Thread overlay (⇧⌘R / clic
 - **Which one Reply creates.** ⌘R and the context menu's Reply create a rich
   reply in the main timeline, as Messages users expect. Reply in Thread (⇧⌘R)
   starts or continues a thread. When the conversation already uses threads for
-  that message (the root has replies), Reply on the root opens the thread
-  instead, so a conversation does not fork.
+  that message (the root has replies), Reply in Thread on the root opens
+  that thread. Reply on the root stays a rich reply in the main timeline
+  (DESIGN 3.8.5, which supersedes this guide's earlier rule that Reply on a
+  root with replies opens the thread). Reply in Thread is not offered on a
+  message that carries `m.relates_to`, a rich reply included.
+- **Quotes of any event.** A reply's quote never comes out blank: a call or
+  state event is quoted by its system line, an unknown event type as
+  "Message" (DESIGN C10).
 - **All threads.** Details (section 13) has a "Threads" row that lists the
   room's threads, most recently active first (`ThreadListModel`), each opening
   the overlay. Unread threads are marked on the row and summed on the Details
@@ -842,6 +1067,11 @@ three animated dots at the bottom of the transcript (recall).
 caption under the newest own message is added. The receipt-visibility setting
 gets Messages' name and placement.
 
+**Additions (CR-W14-26).** The caption's readers come from other people's
+receipts; in the thread overlay, from receipts threaded for that thread or
+unthreaded. The typing bubble is fed by the room's `m.typing` list and never
+shows the user (DESIGN C8, C12).
+
 ## 11. Composer
 
 **Fabric today.** `ComposerTextView` (TextKit 2, IME-safe, Markdown
@@ -905,12 +1135,60 @@ replying:
   sheet's wording follows the HIG alert rules (section 30).
 
 **Matrix tuning.** Pills for people and rooms render as rounded tokens in the
-text, as Messages renders a mention (bold with tint, recall). Formatting
+text, as Messages renders a mention in the field (recall); in the
+transcript a pill naming you follows section 8.2. Formatting
 (Format menu, ⌘B, ⌘I, ⌘U) stays, since Messages macOS 27 formats text too
 (guide: "Select text in the field to format or animate it").
 
 **Changes to ES/code.** The composer gets a container, a placeholder that
 depends on encryption, an Add menu and a reply/edit strip.
+
+**Additions (CR-W14-22; DESIGN.md [C13], [S11] are binding).** Each names the
+fact that gates it, and the control is absent where the fact says no:
+
+- Captions: one draft attachment plus text sends one media message with the
+  text as its caption, on servers advertising v1.10 or later; otherwise, and
+  with several attachments, the text follows as its own message. Placeholder
+  "Add a Caption" while the text is empty. A caption that is exactly the
+  file's name also follows as its own message, since the spec reads it as
+  the file name.
+- Stickers send as `m.sticker` through the sticker command. Above the grid,
+  the selected pack's header names it and its room ("From Design Review · 8
+  stickers"); every pack is a room's `m.room.image_pack` state. A pack tab's
+  context menu has "Use in All Conversations" and, after a separator,
+  "Manage Packs…" (Recents' menu has Manage Packs… alone; a guest's tabs
+  have no menu). Manage Packs… closes the picker and opens "Stickers and
+  Emoji", a sheet that removes any `m.image_pack.rooms` reference;
+  Done returns to the field. In encrypted conversations the picker ends
+  with "Stickers aren't encrypted, so your server can see them.", a footer
+  button that shows a short explanation under it in the same popover
+  (which grows to hold it), and
+  the `:` panel with the static line "Custom emoji aren't encrypted, so
+  your server can see them." Packs are room state and account data, so the
+  v1.19 added-in tag of `image_packs.md` is not used as a gate.
+- `:` results show pack images with shortcode and pack name, list both packs
+  on a shared shortcode, list a shortcode that breaks the grammar like any
+  other (text colour, no marker: the panel is for choosing, and Room
+  Settings' pack editor flags the shortcode for those who can fix it), and
+  never turn a typed `:shortcode:` into an emote. An emote in the field is an inline attachment that survives
+  editing.
+- Location sends one `m.location` fix, Messages' Send My Current Location,
+  with the permission prompt, a progress indicator in the plus circle (which
+  still opens the Add menu, with Location disabled, and reads "Add, Finding
+  your location") and a notice line when it is not allowed or not found.
+- Add menu items, the read-only caption and the moderation slash commands
+  follow the room's power levels (`RoomCapabilities`); unknown power levels
+  leave everything offered. In an encrypted room every Add menu item and the
+  read-only caption follow the `m.room.encrypted` level, the type on the
+  wire, and a level set only for `m.room.message` there changes nothing. The caption names a role only when everyone
+  holding it can post: "Only admins…" for a required level above 50 up to
+  100, "Only admins and moderators…" for 50 or less but above the room's
+  `users_default`, and otherwise "You can't send messages in this
+  conversation". A refused `/invite`, `/kick`, `/ban` or `/topic`
+  stays in the field with its own notice sentence. A guest's Photos… and
+  Files… open the "Needs a full account" sheet; on a server that
+  advertises nothing from v1.2 a guest's menu has no Stickers or Poll
+  (section 15).
 
 ## 12. Sending states and "Not Delivered"
 
@@ -982,6 +1260,20 @@ homeserver accepted the event, and per-server delivery is not observable
 
 **Changes to ES/code.** None in the data. The echo row presentation is new.
 
+**Additions (CR-W14-26).** Rows for a send whose retries gave up (Not
+Delivered, Try Again), for `M_USER_LIMIT_EXCEEDED` ("Not Delivered · Limit
+Reached", Learn More only with an `http(s)` `info_uri`), for
+`M_RESOURCE_LIMIT_EXCEEDED` (Contact Administrator… only with a `mailto:` or
+`https:` `admin_contact`, else Contact Server Support… when the support
+document lists a contact, the labels of section 20's cards), and a
+secondary, never-red "Waiting · Account Suspended" for a send refused with
+`M_USER_SUSPENDED`, which sends by itself when the suspension lifts. A
+locked account has no row: section 20's locked state hides the transcript.
+An unsent message's context menu carries the same fixes and Delete Message
+in place of Undo Send and keeps Copy and Share…. Copy Link, Forward… and Pin
+are disabled while the message will still send by itself and absent once it
+failed or was blocked (DESIGN 3.12, 3.8.5).
+
 ## 13. Details panel (inspector)
 
 **Fabric today.** ES 1.8.2's inspector for thread, members, room info and
@@ -1024,7 +1316,7 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
 │  ▢ ▢ ▢ ▢                             │
 │  ▢ ▢ ▢ ▢           See All        ›  │
 │──────────────────────────────────────│
-│  Room Settings…                      │  admins only (section 18)
+│  Room Settings…                      │  admins and moderators (section 18)
 │  Report Conversation…                │
 │  Leave this Conversation             │  red text, confirmation
 ╰──────────────────────────────────────╯
@@ -1045,20 +1337,113 @@ read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
   Conversations" (Matrix mutual rooms, W12.2), Photos/Links/Files, Block…,
   Report….
 - For a space (scope header's Details button, section 5): avatar, name, topic,
-  address, member count, "Browse Conversations" (section 16), "Invite
-  People…", Space Settings… for admins, Leave Space….
+  address, member count, "Browse Conversations" (section 16; not for a
+  guest), "Invite People…" (at the space's `invite` level), Space Settings…
+  for admins and moderators, Leave Space….
 - Member list: joined, then invited. Roles are shown as trailing text (Admin,
   Moderator, Bot), not colour. "Loading all members…" stays while the list is
   partial (STARTUP-09). A member's context menu holds Message, Verify…,
   Mention, Copy User ID, and for moderators Remove From Conversation… (guide
   wording) and Ban…. Clicking a member opens their person panel inside the
-  inspector with a back button.
+  inspector with a back button; it holds only the rows about the person
+  (DESIGN 3.13's person page).
 - Hide Alerts maps to Matrix push rules. Off means the account default. On
   means mentions and keywords only when the global setting "Notify me when my
   name is mentioned" is on (Messages' own setting, bundle), otherwise none.
   This keeps Messages' single checkbox instead of a three-level popup. An
   "All Messages" override for big rooms sits under Hide Alerts as "Notify for
-  every message" and appears only in rooms whose default is mentions-only.
+  Every Message" and appears only in rooms whose default is mentions-only. A
+  rule stays as written when that global setting changes later.
+- Additions of CR-W14-21 (DESIGN 3.13 holds the full wording and states).
+  Each names the fact that gates it; an unsupported item is absent, never
+  disabled:
+  - Member list groups: Asked to Join (CR-W14-19; in a room whose version
+    has knocking: each request with its reason, Accept where the user may
+    invite and Decline where the user may remove that person), Joined and
+    Invited (invited members, then pending third-party invitations by their
+    `display_name` only, "Invited by Alice", until any member event Fabric
+    received names the token, the invite that a join or decline replaced,
+    read from `unsigned.prev_content`, included). Banned people are listed and unbanned only in Room Settings'
+    Banned People (section 18). Role text from the power levels, "Creator"
+    for a room version 12 creator, as section 18 says. Remove From
+    Conversation… (Cancel Invitation… on an invited member), Ban… and a Role
+    submenu show exactly when the room's power rules let the user act on
+    that member, and not before the power levels are known; Remove, Cancel
+    Invitation and Ban ask with a Reason field.
+  - Add and the space's Invite People… need the `invite` level. Room
+    Settings… and Space Settings… show only to someone whose power changes
+    something there. Report Conversation… needs v1.13 and a person's
+    Report… v1.14 (also in the member menu, after Block); neither is offered
+    to a guest. Their sheets, Report “Design Review” and Report Alice, take a
+    free-text reason, Cancel and Report, and end with "Thanks. Your report
+    was sent to example.org's administrators." A one-to-one conversation on
+    a v1.13 server has no Details report by design (its messages stay
+    reportable).
+  - A guest's state writes (Remove, Cancel Invitation, Ban, Role, Accept,
+    Decline, Change Name and Photo, Room Settings, Unpin) also need the
+    server to advertise v1.2, when guests could first send state.
+  - Block Alice… asks ("Block Alice?", "You won't see messages or invitations
+    from Alice. Alice isn't told.", Cancel, Block); Unblock Alice applies at
+    once. Absent for yourself and a guest. Also in the member menu.
+  - Pinned Messages: a page of mini bubbles in the pinned list's order,
+    displayable pins only; the Details row is there without a count while
+    pins resolve and leaves only if none is displayable; in the server notices room, pinned server notices
+    are left out (they get the server-notice card, section 20). Unpin needs
+    the power to pin; Copy Link always.
+  - Shared Conversations: the count (while server pages remain, the larger
+    of the server's total `count` and the rows merged so far; once the list
+    is complete, its rows), then a page of compact rows, the store's
+    conversations at once and the server's pages merged in with Show More,
+    rows already shown keeping their place. Asked of the server only when it
+    advertises v1.19; otherwise the store's list, captioned only while a
+    member list is partial; when the server fails, the store's list with
+    section 21's caption. Absent for a guest.
+  - Presence: "Online" (always, while `currently_active`), "Online, last
+    active 12 minutes ago", "Away", "Last active 2 hours ago", "Offline"; no
+    line without presence. The status message follows on its own line.
+    Member rows use the short form ("Online", "Away", "Last active 2h
+    ago", "Offline"). Opening a person asks once for their presence.
+  - Local Time: a static value row in its own box under the header, from the
+    profile's `m.tz` on servers advertising v1.16 (owner decision 16, answer 7, the decided
+    exception to showing received content whatever the server supports).
+  - Hide Alerts and Notify for Every Message work for a conversation with no
+    rule yet; absent for a guest.
+  - Encryption: the row's second line "Earlier messages may be shared with
+    new members" where history is shared; in encrypted conversations the row
+    opens the encryption pane, which repeats it and holds "Send message keys
+    to:" with Use Default and the three Settings policies under the same
+    labels. In an unencrypted conversation "Not Encrypted" is a static row
+    with no disclosure.
+  - Server Administration: when the account's server advertises v1.18 or
+    later and its `m.account_moderation` allows lock or suspend, on a person
+    of that server other than the user, a page with Suspend Account and Lock
+    Account switches (asking "Suspend Bob's account?" or "Lock Bob's
+    account?" before turning on) and the person's sessions and connections
+    (whois). A refusal is told apart by reading the capabilities again: "You
+    can't suspend or lock Bob's account. Administrators of example.org can't
+    act on each other's accounts." or "You're no longer an administrator of
+    example.org."; a deactivated account reads "Bob doesn't have an active
+    account on example.org." with no Try Again. In the member menu it sits
+    after Block and Report…, above the destructive group.
+  - A conversation the user is no longer in, one of section 4's held rows
+    (owner decision 16, answer 18: removed or banned, held until forgotten;
+    left from this Mac, held until section 4 lets it go; left
+    on another device, not held, so the inspector closes with the row):
+    Details shows what was received
+    (header, members without Add, Threads, Pinned Messages without Unpin,
+    Encryption, the tabs, the person rows, Report Conversation…) and none of
+    the switches or room-changing items; Leave this Conversation becomes
+    Forget Conversation… or Remove from List…, whichever the held row's menu
+    offers under section 4's facts.
+  - Conversation rows and person rows: a person's switches, Encryption,
+    Pinned Messages, Leave, the call and search circles and the tabs act on
+    the one-to-one conversation, so they appear only in that conversation's
+    own Details. The person panel a member click pushes holds the header with
+    presence and status, Local Time, Verify, Shared Conversations, Block or
+    Unblock, Report… and Server Administration, with a back button to what
+    pushed it (the member list, or the Info tab when opened from the member
+    grid), one Message circle that opens or starts the one-to-one
+    conversation, and no other action circles and no tabs.
 
 **Matrix tuning.** Topic, address, encryption, threads and pinned events are
 Matrix rows added between Messages' own rows, in an order that keeps
@@ -1099,17 +1484,21 @@ enter a code (recall).
 | Verified person (`UserIdentityState.verified`) | after their name in header, Details and member list; never in bubbles | `checkmark.seal.fill` in the accent colour |
 | Pinned or unverified person | nothing | Apple shows nothing for unverified contacts |
 | Identity changed (`changedUnacknowledged`, `verifiedThenChanged`) | inline notice in the transcript at the point of change, and on the composer while it blocks sending | notice card (14.2) |
-| Message authenticity warning (`notCrossSigned`, `unauthenticatedSource`, `otherUsersDevice`, `deletedDevice`, `senderIdentityChanged`, `identitylessDevice`) | a small glyph beside that bubble | `exclamationmark.shield` in secondary colour (red only for `otherUsersDevice`), with a popover explaining it in one sentence and offering the fix |
-| `verified`, `crossSignedUnverifiedUser`, `sharedByInviter` | nothing, or `sharedByInviter` as a caption "Keys shared by Alice" on the room intro | |
+| Message authenticity warning (`unauthenticatedSource`, `otherUsersDevice`, `deletedDevice`, `senderIdentityChanged`, `identitylessDevice`) | a small glyph beside that bubble; the message shows normally | `exclamationmark.shield` in secondary colour (red only for `otherUsersDevice`), with a popover holding the case's one sentence from DESIGN 3.8.3's table; only `senderIdentityChanged` has a fix (Verify Alice…), the others have none |
+| Message from a device its owner has not cross-signed (`notCrossSigned`, owner decision 16, answer 5) | the bubble, collapsed, with the shield beside it; the conversation row's preview; the notification | "Sent from a device Alice hasn't verified" and Show Message; the shield's popover has 3.8.3's sentence and no fix (DESIGN 3.8.3); the preview and the notification read "Alice sent a message from an unverified device" and never carry the text |
+| `verified`, `crossSignedUnverifiedUser` | nothing | |
+| History shared on invite (`sharedByInviter`, CR-W14-26) | a system line above the first such message, and each message's tooltip and label | "Alice shared earlier messages with you"; "Shared with you by Alice" (DESIGN C11) |
 | This Mac unverified (`thisDeviceUnverified`) | first-run step, then Settings badge and one dismissible sidebar footer line | section 23 |
+| An open verification request from another of the user's own devices | a tier-2 sidebar footer line of that account (section 20), drawn by W14.11, and the notification (section 27) | the device's glyph, "“Work iPhone” wants to verify." and Verify…, or the no-method line and Ignore; fades out when the request ends (14.3) |
+| A notified bridged message (`otherUsersDevice`) | the system notification's body (section 27) | the warning "Unconfirmed sender, via Telegram Bridge" as its own line above the preview (alone at privacy `senderOnly`), with its own string key; the bot's name gives way to its user ID when it is long, ambiguous or copies the claimed sender's (DESIGN 3.27); the claimed sender stays the title or subtitle. The bubble glyph's popover keeps its own text (row above) |
 
 ### 14.2 Identity change notice (Contact Key Verification pattern)
 
 ```
  ┌───────────────────────────────────────────────────────────────┐
  │ ⚠︎  Alice's identity changed                                  │  centred card in the
- │    This can happen if she reset her account or signed in     │  transcript (content layer),
- │    on a new device. Verify her again to be sure.             │  not a banner
+ │    This can happen when Alice resets their account or        │  transcript (content layer),
+ │    signs in on a new device. Verify Alice again to be sure.  │  not a banner
  │                         [ Verify Alice… ]  [ Not Now ]       │
  └───────────────────────────────────────────────────────────────┘
 ```
@@ -1138,13 +1527,38 @@ caption of section 12.
  "Alice is verified" (✓ seal, Done), failure with the typed reason and Try Again.
 ```
 
+When both emoji and numbers were agreed, an "Emoji | Numbers" segmented
+control sits above the codes (emoji first); switching sends nothing. A failed
+verification says why it ended: cancelled elsewhere, the user's own They
+Don't Match, a code that isn't the person's, a possible interception
+(warning triangle), security keys that didn't match, or several requests
+from one device; the sheet's own Cancel simply closes it. A sentence that
+says what not to trust names Alice's identity in a person's flow and the
+other device ("Work iPhone") in an own-device flow. A request whose methods
+Fabric does not support reads "Alice wants to verify, but their device
+doesn't offer a method Fabric supports." with Ignore only, in the card
+(W14.5 draws it with W14.11's wording and action) and in the notification
+(W14.14, PN's `verificationRequestUnsupported` category). The card's button
+goes, and the card becomes its past-tense line as every request card does,
+while the notification is withdrawn, 2 minutes after the request arrives (sooner if it was sent nearly 10 minutes earlier), or at
+once when it is cancelled or another of the user's devices accepts it.
+
 The flow follows `VerificationStep` one screen per step, as today. The
 visible changes: one centred column, the person's avatar at the top, Apple's
 button order (cancelling action on the left, prominent default on the right,
 HIG alerts), and SF Symbols instead of text-only states. The incoming request
 arrives as a notification ("Alice wants to verify", category
-`verificationRequest`), and inside the app as an inline card in the DM (or
-own-devices card), never as an unsolicited sheet.
+`verificationRequest`), and inside the app as an inline card in the DM,
+never as an unsolicited sheet. A request from another of the user's own
+devices arrives as to-device messages with no conversation, so it shows as
+a tier-2 sidebar footer line of that account (section 20): the device's
+glyph, "“Work iPhone” wants to verify." and Verify…, or, when the device
+offers no method Fabric supports, "“Work iPhone” wants to verify, but
+Fabric doesn't support its methods." and Ignore. The line follows the same
+deadlines and fades out when the request ends (DESIGN 3.14). W14.11 draws
+it in the footer with W14.13's [C19] view, as it draws the lines of skipped
+first-run steps, and its check fails if the request reaches the window only
+as a notification.
 
 ### 14.4 Own devices and recovery
 
@@ -1155,12 +1569,35 @@ own-devices card), never as an unsolicited sheet.
 - Recovery setup uses Apple's recovery-key presentation (System Settings >
   Apple Account > Sign-In & Security > Recovery Key, recall): show the key in
   a monospaced grouped field with Copy and Save to File…, then ask the user to
-  type part of it back. It runs as a sheet from Settings > Security and from
-  first run.
+  type part of it back. It runs as a sheet from Settings > Privacy &
+  Security and from first run.
+- The recovery row reads the EI 1.26 verdict: one line ("Recovery is set
+  up.", "Your recovery key doesn't hold all your keys yet.", …) and at most
+  one fix button per verdict, as System Settings shows an account problem.
+  Reset Key Backup… appears only here, beside Enter Recovery Key… for an
+  untrusted or mismatched backup, through the destructive consent.
+- Key backup is a checkbox, "Back up message keys", under the recovery row,
+  following `m.key_backup` (unset follows whether Fabric actually backs up);
+  unchecking asks "Turn Off Key Backup?" first.
+- Get Sign-In Code… (only for an account signed in through the legacy API,
+  with `m.get_login_token` enabled, on the account's Devices tab; on a
+  server with both APIs an account signed in through OAuth has none) follows Apple's
+  Get Verification Code: after the UIA sheet, a sheet with the code, Copy, a
+  countdown to the code's expiry, Done, and a "Try again in 30 seconds."
+  countdown, from the server's `retry_after_ms`, when it rate-limits Get New
+  Code.
+- These rows sit in Settings panes W14.9 builds; W14.9 provides their slots
+  (section 24).
 - The sessions list (devices) uses System Settings' Apple Account device list:
   rows with device glyph (`laptopcomputer`, `desktopcomputer`, `iphone`),
   name, "This Mac", last seen, and a verified seal. Selecting a row shows
-  details with Rename… and Sign Out… (UIA sheet if required).
+  details with Rename… and Sign Out… (UIA sheet if required). On a server
+  that uses OAuth 2.0 the list and Rename… stay, and Sign Out… becomes a
+  deep link into the server's account page, marked with
+  `arrow.up.forward.app`, with the first action its metadata lists: "Sign
+  Out…" (`org.matrix.device_delete` and the device ID), "Show Device…"
+  (`org.matrix.device_view`) or "Show Devices…" (`org.matrix.devices_list`),
+  otherwise a line; no deletion request is ever sent there (DESIGN 3.24.3).
 
 **Changes to ES/code.** A per-message authenticity glyph is added to the
 timeline item (`EventHeader` carries no authenticity today; it needs
@@ -1217,14 +1654,135 @@ sender (recall).
   is replaced by a glass action bar: Decline, Block [Person]… (ignores the
   user and declines), and the prominent Join.
 - Room previews from links and directory results (`RoomPreviewModel`) use the
-  same screen with Join only.
-- Knocking (join rule `knock`) shows "Ask to Join" with an optional message.
-  The pending state reads "Request sent".
+  same intro and peek, with [C14]'s bar for an unjoined room (no Decline or
+  Block): Join, Ask to Join with an optional message, "Request sent", or a
+  caption, as [C14]'s join conditions give it (DESIGN 3.15).
+- Room links (wave 14 addition, CR-W14-24; DESIGN 3.15 is binding). A room
+  link without `action` opens the joined conversation, the held invite or
+  the preview with its bar, and asks nothing. A `matrix:` link with
+  `action=join` (`appendices.md`: "The client should prompt for confirmation
+  prior to joining the room, if the user isn't already part of the room")
+  opens the same way and then shows a sheet over the preview that follows
+  the bar's decision: 'Join "Climbing Club"?' (Cancel, Join), or 'Ask to
+  join "Climbing Club"?' with an optional message where the bar would ask to
+  join (`knock` in a room version with knocking, on a server that
+  advertises v1.1 or later, where `POST /knock` begins; `knock_restricted`
+  in one with it, on a server that advertises v1.3 or later, when the
+  account is in none of the allowed rooms or they are not known), exactly
+  where [C14]'s bar offers Ask to Join. Room versions are opaque strings: only the versions v1.19
+  defines with a feature have it (DESIGN 3.15's version-features rule), and
+  an unrecognised version such as `org.example.foo` needs an invitation. No
+  sheet appears for a joined
+  room (it opens), a pending request, a ban, a refused request, a
+  `restricted` room whose allowed rooms the account is not in, or a room
+  that needs an invitation; the bar's caption or state says why. A guest
+  gets ES 1.4.7's lines and sheets. Nothing is sent until the sheet's
+  default button is pressed, and a sheet appears only while its room is
+  still the shown destination. On event and person links the action is
+  ignored.
+- Added by CR-W14-19 (DESIGN 3.15, W14.10): the preview is a content-pane
+  presentation over `RoomPreviewModel`, opened from the directory's View,
+  room and alias links and "Have an address?". A world-readable room's peek
+  keeps following the room through `GET /events` while the preview is open,
+  with no unread marks, and stops when it closes. The bar is [C14]'s, with
+  its join conditions (W14.7): what it offers follows the join rule, the
+  allowed rooms, the room's version against the server's `m.room_versions`,
+  the spec version that added the rule (knock v1.1, restricted v1.2,
+  knock_restricted v1.3) and the account's access; the intro is [C23]'s
+  (W14.5), the summary gate (v1.15, or `im.nheko.summary`) is the preview
+  pane's (DESIGN 3.15), and a guest reads the summary without its token (ES
+  1.3.7), falling back to the room's state when the server refuses it.
+- The intro's line (W14.5, DESIGN C23): when no peeked messages show under
+  the intro, one line says what lets the user see them, following the bar:
+  "Ask to join to see messages" only where the bar offers Ask to Join,
+  "Join to see messages" only where it offers Join, and no line over a
+  caption (a guest in a knock room, a room version or server without
+  knocking). Never two lines.
 
 **Changes to ES/code.** An invite/preview presentation of the content pane is
 added. Unknown Senders is a new list derived from "shares a joined room with
 the inviter" (DC query). (Withdrawn in 0.1: no Fabric document defines
 Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
+
+**Additions (CR-W14-22; DESIGN.md [C14] is binding).**
+
+- Join and Ask to Join follow the room's join rule and version and the
+  server's facts: the room's version must be in the server's
+  `m.room_versions`, else "example.org can't join this conversation";
+  `knock` needs v1.1, `restricted` v1.2 and `knock_restricted` v1.3, and
+  each a room version the feature matrix lists for it ("7", "8" and "10"
+  onwards, matched as strings; a version v1.19 does not define has none of
+  them, DESIGN 3.15's version-features rule), else the needs-an-invitation
+  caption. A `restricted` room shows Join only
+  to a member of an allowed room or space and otherwise "Only members of
+  Fabric Team can join this conversation"; an allow list known to be empty
+  gives the needs-an-invitation caption, and a directory entry, which
+  carries no allow list, offers Join until the summary says otherwise. A
+  `knock_restricted` room shows Join alone to such a member and Ask to Join
+  alone to anyone else, or when the allow list is not known, never both.
+  The allow list is known only where a source states it: the summary's
+  `allowed_room_ids` when present (an omitted field is unknown), a peeked
+  or left room's `m.room.join_rules` `allow`. Where a row gives Join and
+  the room's guest access is known and not `can_join` (from a peeked
+  room's state, else the summary's or the directory chunk's
+  `guest_can_join` read without the guest's token, else a left room's
+  state, DESIGN 3.15), a guest gets Create
+  Account… and the caption "This conversation doesn't allow guests" in
+  place of Join. Ask Again and Rejoin follow the same conditions.
+- The bar picks its row in one order: a step in progress, invite, request
+  pending, ban, request not accepted, the held-conversation rows, a
+  preview (the upgrade bar when the room's state names a successor,
+  otherwise its join conditions), then for a joined room the upgrade bar
+  ahead of the read-only caption (an upgrade raises the old room's posting
+  level, so most members would otherwise read it as read-only), a guest's
+  send row, the read-only caption, the trust-policy pause and the field.
+  Before v1.2 a guest may send only `m.room.message`, so on a server that
+  advertises nothing from v1.2 a guest in an encrypted conversation reads
+  "Guest accounts can't send messages in this conversation" with Create
+  Account…, and in an unencrypted one the Add menu has no Stickers or
+  Poll.
+- Held conversations (owner decision 16, answer 18): the bar reads "You
+  left this conversation" after a leave from this Mac, "You were removed
+  from this conversation" after a removal and "You were banned from this
+  conversation" after a ban, each with the held row's list item from
+  section 4: Forget Conversation… where the forget facts allow it, and
+  otherwise (the server forgets on leave, or a guest) Remove from List… on
+  the removed and banned bars, with the same alert, while the "You left"
+  bar has no list button. Rejoin or Ask to Join shows only where the join
+  conditions give one (never after a ban); in an upgraded room the You
+  left and Removed bars offer Go to New Room in that place. The line and
+  the list item stay whatever the conditions say. A room the user is
+  banned from, seen only as a preview, reads "You're banned from this
+  conversation".
+- Ask to Join (a full account) turns the bar into Cancel, a field "Add a
+  message (optional)" without the plus and emoji circles, and Send Request
+  beside the field; the text is the knock's reason. Pending: "Request sent"
+  with Cancel Request (a `/leave`). An invite that answers the knock becomes
+  the invite bar; a refusal reads "Your request to join wasn't accepted"
+  with Ask Again. Invite-only rooms read "You need an invitation to join
+  this conversation". The bar's captions have no closing period. Asking
+  is written on the bar because the bar is already on screen; a link with
+  `action=join` asks in a sheet, since it can open before any bar shows.
+- The invite bar's Block Sam… asks first ("Block Sam?", "You won't see
+  messages or invitations from Sam, and this invitation will be declined.",
+  Block destructive, Cancel the default), then adds Sam to
+  `m.ignored_user_list` and declines; a decline that finds the invite
+  already rejected by the server counts as done. Guests get Decline and Join
+  only.
+- Go to New Room, on the bar, joins the successor via the tombstone
+  sender's server and selects it; "Joining…" keeps its Cancel link while
+  the join queue retries. It has one gate, `offer(for:)`. On a v1.15
+  server Fabric reads the successor's summary first and runs the join conditions on it: a version the user's server
+  doesn't offer gives "This conversation continues in a new room
+  example.org can't join", an invitation-only successor "This conversation
+  continues in a new room you need an invitation to join", each with no
+  button, and a knock successor opens its preview at Ask to Join. A guest
+  whose successor refuses guests reads "The new room doesn't allow guests"
+  with Create Account…. Unknown means offered. The bar is the one place
+  Go to New Room shows: joined, held after a leave from this Mac or a
+  removal (in the join slot), or in a preview whose state names the
+  successor. The tombstone's line in the transcript (DESIGN C11) states
+  the upgrade with no button (DESIGN 1.5, 4.4).
 
 ## 16. Room directory, space browser and joining
 
@@ -1246,8 +1804,8 @@ To field.
 │────────────────────────────────────────────────────────────│  recent servers, Other…
 │ (◉) Matrix HQ                                     [ Join ] │
 │     The Matrix project's main room · 12,402 people         │
-│ (◉) Climbing                                      [ View ] │  View = preview first
-│     Weekend climbing in the Bay Area · 212 people          │  (not world-readable: Join)
+│ (◉) Climbing                             [ View ] [ Join ] │  View = preview first,
+│     Weekend climbing in the Bay Area · 212 people          │  world-readable rooms only
 │ …                                                          │
 │                       Load More                            │
 │────────────────────────────────────────────────────────────│
@@ -1258,16 +1816,47 @@ To field.
 
 - A sheet from File > Browse Public Rooms… (⌘J kept as ES says), the Filter
   menu and the search field's "Open #room:server" suggestion.
-- Rows show avatar, name, a one-line topic, and member count. Join is the
-  trailing button. View opens the preview (section 15) in the main window and
-  closes the sheet.
+- Rows show avatar, name, a one-line topic, and member count. The trailing
+  control is what the preview's bar would offer (below). A world-readable
+  room also shows View before it, whatever it is; View opens the preview
+  (section 15) in the main window and closes the sheet.
 - A failed directory query shows inline in the list area with a retry, using
   the federation wording of section 21 when the chosen server is remote.
 - Space browser: the same list layout inside the space's Details ("Browse
   Conversations") or from the sidebar's "N more conversations to join" row.
-  Rows are grouped by subspace, with "Join" per row and "Join All" in the
-  footer. The Join All report becomes per-row states: Joined ✓, Queued (clock
+  Rows are grouped by subspace, each with the bar's outcome, and "Join All"
+  in the footer, which joins only the rows that offer Join (never a knock,
+  absent when no row offers Join). The Join All report becomes per-row states: Joined ✓, Queued (clock
   glyph, "Will join shortly"), Failed (red with reason).
+- Added by CR-W14-19 (DESIGN 3.16, W14.10): each row shows what the
+  preview's [C14] bar would for the same room: Join, Ask to Join (a popover
+  with an optional message, then "Request sent"), Ask Again, or [C14]'s
+  caption in its words under the topic ("Your request to join wasn't
+  accepted" with Ask Again, a guest's caption with Create Account…). The
+  room version and allowed rooms come from the room summary for the few
+  knock and restricted rows of the directory (the preview pane's summary
+  gate; a guest's read goes without its token and only for `knock`,
+  `knock_restricted` and world-readable `restricted` rows, which
+  `room_summary.yaml` lets a server answer without one, and the chunk's
+  `guest_can_join` gives a guest's guest access), with the button disabled while
+  it is read, and from the hierarchy chunk in the space browser (v1.15); a
+  version the server doesn't offer gives "example.org can't join this
+  conversation"; unknown facts follow [C14]. When the account's server has bridges
+  (`/thirdparty/protocols`), the server pop-up gains a Networks section
+  (Matrix, each protocol instance, All Networks) that scopes the list
+  (`third_party_instance_id`), and "Find a Channel…" searches a network's
+  locations by its `location_fields`. The space browser gains "Add
+  Conversations…" and a row menu item "Remove from Space" for people whose
+  power allows `m.space.child`. Join All joins only the rows whose outcome
+  is Join.
+- A guest (ES 1.4.7, 1.3.7; DESIGN 3.16): the list is read without the
+  guest's token, and the search field is absent, because search terms need
+  a full account. When the server refuses that read, which a default
+  tuwunel does, the list area reads "example.org doesn't show its room
+  directory to guests." with Create Account…, and "Have an address?" still
+  opens previews. A guest never reaches the space browser (space browsing
+  needs a full account), so its guest captions appear on directory rows
+  only.
 
 ## 17. New message, create room and invite people
 
@@ -1305,13 +1894,33 @@ New Message (⌘N): the transcript pane becomes
   Messages (recall).
 - ⇧⌘N "New Group or Room…" opens the full create sheet for named rooms, public
   rooms and spaces. It is grouped in a System Settings-style form: Name, Topic,
-  then "Who can join": Only Invited People / Anyone in [Space] / Anyone
-  (needs an address), then "End-to-end encryption" (on, locked after
+  then "Who can join": Only Invited People / People in [Space] / Anyone
+  (needs an address; the full list by room version is CR-W14-19's below), then "End-to-end encryption" (on, locked after
   creation, with the explanation), then People. "Create Space…" is the same
   sheet in space mode, from the Compose button's menu.
 - Invite: "Add Member…" in Details opens a sheet with the same token field and
   per-person result rows after sending (Invited ✓, Already a member, failed
   with reason).
+- Added by CR-W14-19 (DESIGN 3.17, W14.10): "Who can join" is a pop-up of
+  the five join rules as parallel noun phrases (Only Invited People, People
+  in Design Team, People Who Ask to Join, People in Design Team or Who Ask
+  to Join, Anyone), limited to those of the room version Fabric will create
+  (`m.room_versions` default, by the spec's feature matrix; a custom version
+  unlocks none) and to the spec versions that added them, with space tokens
+  for the space-naming rules (only with a joined space) and, for the rules
+  that ask, the footer "Requests to join appear in the member list. People
+  who can invite choose who joins." (W14.8's Asked to Join group); a room
+  created inside a space scope is added to it where the account may send
+  `m.space.child`; co-creators (owner decision 16, answer 3) for version 12,
+  as a checkable "Co-creator" item in each person token's menu; email and
+  phone tokens through the identity server the account chose (owner
+  decision 16, answer 8: Use, Choose Another…, Don't Use, then its terms
+  with Agree), resolving to
+  the bound person, or for an unbound email address an invitation by email
+  (an unbound phone number reads "No one on Matrix uses this number.", since
+  invitations go by email only); "Find on Another Network…" in the people picker; a
+  `matrix:` person link with `action=chat` opens the existing direct
+  conversation or a filled-in New Message that creates nothing until sent.
 
 ## 18. Room settings
 
@@ -1337,6 +1946,31 @@ that, System Settings' grouped forms.
   internal ID with copy).
 - Sections longer than one screen use the form's own scrolling. No tabs inside
   the sheet.
+- Added by CR-W14-19 (DESIGN 3.18, W14.10), each row offered only where the
+  room and the user's power allow it (owner decision 15): General's "Address:"
+  pop-up of the main and alternative addresses only, whose "Edit
+  Addresses…" item opens a sheet with Alternative Addresses and, closed by
+  default, All Addresses on example.org; Access's join rule pop-up by room
+  version and advertised version, keeping `restricted`, `knock_restricted`
+  and the `allow` list, with the upgrade footer only where Upgrade Room… is
+  offered and would add the rules, and the directory switch; History's
+  footer that says encrypted messages sent with a shared setting may be
+  shared with people invited later; Permissions'
+  per-action pop-ups and Roles list, capped at the user's own level, with
+  version 12 creators fixed; Moderation's Banned People with Unban, Blocked
+  Servers (editable for admins, with Allowed Servers and the IP switch; a
+  first ACL allows `*`, and an ACL without `allow` reads as allowing no
+  server) and Policy Server (owner decision 16, answer 2, settable from
+  v1.18, always shown when set, "Not in use" when no user of its server has
+  joined, and settable only once one has: before that the Set… sheet shows
+  "Someone from policy.example.org needs to join this conversation first."
+  in place of Use Server and writes nothing); a new Stickers and Emoji section between Moderation and Advanced
+  with a pack editor whose shortcode problems are secondary help text, and,
+  in encrypted rooms, the note that pack images aren't encrypted (using a
+  pack everywhere is the sticker picker's pack tab menu, §11, W14.7);
+  Advanced's version row with the unstable advice and an Upgrade Room…
+  sheet listing every other offered version, with co-creators. Change Name
+  and Photo sets `m.room.avatar` and removes it with Remove Photo.
 
 ## 19. Multiple accounts
 
@@ -1424,8 +2058,11 @@ Tier 3: card at the top of the transcript (the account cannot work without you)
 | `storage(.full)` | 3 | "Your disk is full. New messages can't be saved." Show Storage… |
 | `storage(.corrupt / .readOnly)`, `keyMissing`, `retired`, `deviceRevoked` | 3 | Review… opens the existing sheets |
 | `session(.softLoggedOut)` | 3 | Sign In Again |
-| `session(.restricted)` | 3 | no button ("Ask your server's administrator") |
 | own `identityChanged` | 3 | Open Security… |
+| `serverNotice(active)` (a pinned `m.server_notice` in the room tagged `m.server_notice`; CR-W14-25) | 3, or a tier-2 line "Message from example.org" while a higher-ranked card is up (DESIGN 3.20's ranking: health cards, suspended, resource limit, notice) | "Message from example.org" and the notice, Contact Administrator… (only a `mailto:` or `https:` `admin_contact`), Show Notice (no key equivalent); `usage_limit_reached` with the triangle and not dismissible, any other type with `info.circle.fill` and dismissible until another notice; cleared when unpinned; never in Details > Pinned Messages (section 13, W14.8's CR-W14-21) |
+| `delivery(.resourceLimited(adminContact:, message:))` (`M_RESOURCE_LIMIT_EXCEEDED`; CR-W14-25) | 3; dismissible unless the sync engine's retry waits on the limit; a pinned `usage_limit_reached` notice's card stands for both | "example.org has reached a usage limit", "example.org may refuse messages and other changes from @you:example.org until an administrator raises the limit.", the server's message, Contact Administrator… by the same rule; cleared when a later state-changing request succeeds |
+| `session(.restricted(.locked))` (`401 M_USER_LOCKED`; CR-W14-25) | no card: the window's locked state (DESIGN 3.3), the sidebar and pane states of section 31 | "Your Account Is Locked"; Contact Server Support… only when the support document lists a contact or a support page (`offered`, not while the read is unfinished or failed); filters and Find disabled; shown from the first frame after a relaunch while the stored lock holds; cleared when a rate-limited `/sync` succeeds |
+| `session(.restricted(.suspended))` (`403 M_USER_SUSPENDED`; CR-W14-25) | 3, dismissible; no control is disabled, each refusal shows where its action does (a send waits, section 12) | "Your account is suspended", Contact Server Support… by the same rule; a tier-2 line with that title and button while a health card is up; cleared when a later request of a refused kind succeeds |
 | another person's identity change | inline card (section 14.2) | |
 
 - At most one tier-3 card per account, as ES requires one banner. Tier 1 and 2
@@ -1451,11 +2088,13 @@ reached), written the way Apple's alerts are written (HIG alerts).
 | Preview of a room on an unreachable server | preview pane | the room intro with what is known, and "Messages from this room aren't available right now" with Try Again |
 | Directory of a remote server unreachable | directory list | inline empty state: "matrix.org isn't responding." with Try Again |
 | A person's server unreachable (profile or keys query fails) | person panel, member row | secondary line "Their server isn't responding". Verification is disabled with the reason. No red |
+| Your server doesn't answer `/mutual_rooms` or refuses its `from` | the person panel's Shared Conversations page | the conversations on this Mac stay listed, with the caption "Your server didn't list shared conversations; showing the ones on this Mac." and Try Again. No red |
 | Your own homeserver unreachable | sidebar footer (tier 1) | "Can't reach example.org · Fabric will keep trying" (rather than a generic "Offline" when the network is up) |
 | Your server rejects a send | message caption (section 12) | "Not Delivered", the reason in the menu |
 | Events arriving late from slow servers | transcript | inserted in order with no marker. If an event lands above the read marker, the anchored update keeps the reading position (ES C93) |
-| Room upgraded (tombstone) | transcript end, composer | centred card "This conversation continues in a new room" with Go to New Room, and the composer disabled |
-| Server ACL in effect | Room Settings > Moderation | read-only list "Blocked servers" (W12.2) |
+| Room upgraded (tombstone) | transcript, composer | the tombstone line "Bob upgraded this conversation to a new room" (DESIGN C11), and the composer replaced by the bar "This conversation continues in a new room" with Go to New Room (DESIGN [C14]); the line carries no action, the bar being the one place Go to New Room shows (also on the held bars after a leave or removal, and in a preview whose state names the successor), and a successor the user's server can't join gives the bar's caption with no button |
+| Server ACL in effect | Room Settings > Moderation | "Blocked Servers", editable for people whose power allows `m.room.server_acl` and read-only for others (W12.2, CR-W14-19) |
+| Account limit reached (`M_USER_LIMIT_EXCEEDED`, CR-W14-19) | next to the create, join, invite or upload control that failed (the room photo, a pack's images and photo) | "You've reached a limit on example.org.", plus "This limit can be raised." when `can_upgrade`, and "Learn More" for an http(s) `info_uri`; no Try Again, no red |
 
 No federation error ever uses red, except a send that definitively failed.
 Federation trouble is weather, not the user's fault.
@@ -1479,7 +2118,7 @@ mirrors "Sign in with your iPhone" on Apple TV, with a QR code and a code to
 confirm.
 
 ```
-╭──────────────────────────────────────────────────╮   window, 520 x 560, no toolbar,
+╭──────────────────────────────────────────────────╮   window, 520 x 600, no toolbar,
 │                                                  │   centred column 320 pt
 │                   [ app icon ]                   │
 │                                                  │
@@ -1491,20 +2130,68 @@ confirm.
 │      │ @you:example.org                 │        │   one field
 │      ╰──────────────────────────────────╯        │
 │                                                  │
-│                [    Continue    ]                │   prominent, Return
-│                                                  │
-│          Don't have an account? Create one        │
-│                                                  │
-│  ⓘ What's Matrix?                                │   help link, leading bottom
-╰──────────────────────────────────────────────────╯
+│──────────────────────────────────────────────────│
+│  ‹ Back                          [ Continue ]    │   bottom bar, as Setup Assistant;
+╰──────────────────────────────────────────────────╯   Continue prominent, Return
 
-step 2 (server supports OAuth):                step 2 (password):
-  (◉) example.org                               (◉) example.org
-  [ Continue with example.org ]   → browser       Password  ╭──────────────╮
-  Sign In with Another Device…                              ╰──────────────╯
-  ‹ Back                                          [ Sign In ]   Forgot Password?
-                                                  ‹ Back
+step 2 (server supports OAuth):          step 2 (password):
+  (◉) example.org                         (◉) example.org
+  [ Continue with example.org ] → browser  Matrix ID, Email or Phone Number
+  Sign In with Another Device…            ╭──────────────────────────────╮
+                                          ╰──────────────────────────────╯
+        Create Account…                   Password
+                                          ╭──────────────────────────────╮
+                                          ╰──────────────────────────────╯
+                                                         Forgot Password?
+                                                Create Account…
+                                            Other Sign-In Options ⌄
+                                              Use a Sign-In Code…
+                                              Continue as Guest…
+  ───────────────────────────────         ───────────────────────────────
+  ‹ Back                                  ‹ Back               [ Continue ]
+
+step 2 (legacy server listing m.login.password and m.login.sso):
+  (◉) example.org
+  Password
+  ╭──────────────────────────────╮
+  ╰──────────────────────────────╯
+                 Forgot Password?
+  ──────────── or ────────────            divider: `separator` lines, "or"
+  [ (◦) Google                   ]        provider buttons, icon when sent
+  [     Example SSO              ]
+           Create Account…
+           Use a Sign-In Code…            one uncommon way in: a link, no menu
+  ───────────────────────────────
+  ‹ Back               [ Continue ]       Continue signs in with the password
 ```
+
+Step 2 keeps one order (DESIGN.md 3.22, CR-W14-23): the methods (password
+fields, then an "or" divider and the browser buttons, OAuth's "Continue
+with example.org" or the SSO provider buttons, when the page has both, then
+Sign In with Another Device…); Forgot Password? right-aligned
+under the password field; Create Account… as a link; then the uncommon ways
+in, Use a Sign-In Code… and Continue as Guest…, in an "Other Sign-In
+Options" pull-down when both apply and as a single link when only one does.
+The bottom bar has Continue only when the page shows the password method;
+otherwise Back alone. Each item is drawn only when the server supports it.
+Create Account… and Forgot Password? each wait on a probe (an
+unauthenticated `POST /register` with `{}`, or `POST /account/password`
+whose body carries the `new_password` its schema requires as a random
+placeholder, answered 401 with flows). A probe is sent only after `GET
+/login` and `GET /auth_metadata` have answered, and only when its link can
+still be drawn, so an `oauth_aware_preferred` server, and one that does not
+list `m.login.password`, never gets one; step 1's spinner waits for the
+probes, so step 2 is drawn once. The password fields follow one rule:
+`/login` lists `m.login.password` and no flow carries
+`oauth_aware_preferred`. `/auth_metadata` neither adds nor removes them, so
+a server that runs both APIs shows the password fields, Forgot Password?
+by its probe, the "or" divider, then "Continue with example.org". While
+a probe meets a temporary failure the link is shown disabled with
+"Checking with example.org…" under it, one line when both links wait. Where
+the probe found no reset, a refused password adds "To reset your password,
+contact example.org's administrator." in Forgot Password?'s place. Step 1
+has no account-creation link, because the server is not known until step
+2.
 
 - One question per step. Server discovery happens after Continue, with an
   inline spinner in the button ("Looking up example.org…"), not a separate
@@ -1527,6 +2214,45 @@ step 2 (server supports OAuth):                step 2 (password):
 - UIA prompts (deleting a device, changing the password) are sheets with one
   field and the HIG alert button order. `m.oauth` steps say "Continue in
   Browser".
+- A server whose `m.login.sso` flow has `oauth_aware_preferred: true` gets
+  one "Continue with example.org" (or "Continue" for the SSO redirect) and
+  nothing else; Create Account… then opens the browser with `action=register`
+  and never sends `POST /register`. Create Account… follows `SignInOptions`'
+  route (OAuth `prompt=create`, SSO `action=register`, the legacy form) and is
+  absent when none applies.
+- Identity provider buttons show the server's `icon` small and leading, or
+  the name alone; Fabric ships no brand artwork.
+- Registration stages as pages in the same column: Terms and Conditions (one
+  checkbox per policy, Continue waits for all, invalid terms stop
+  registration), Add a Phone Number and Enter the Code (`m.login.msisdn`), and
+  the browser step ("Continue in Browser", then "Finish in your browser, then
+  click Done.", with Back in the bottom bar as on every page of the window;
+  the UIA sheet form has Cancel instead). The Create Account page shows the
+  password requirements under the field. Invalid terms, including one bad
+  translation beside good ones, stop registration with one sentence.
+- Forgot Password? appears only when the server's reset flows (read by the
+  unauthenticated probe) include an email or phone stage, and continues in
+  the window: Reset Your Password (an "Email Address", "Phone Number" with
+  the region pop-up, or "Email or Phone Number" field, following those
+  flows), Check Your Email (the address in full, and no promise that an
+  account exists) or Enter the Code, Choose a New Password (with "Sign out of
+  your other devices", on by default), then "Your password was changed."
+  and Sign In, back to the password page for the same account.
+- Use a Sign-In Code… (when the `m.login.token` flow has `get_login_token`),
+  one of the uncommon ways in, takes a code made by Get Sign-In Code… on a
+  signed-in device (section 14.4).
+- Create Account…'s legacy form appears only when the server answers a first
+  `POST /register` with the flows (registration open); a 403 means no link,
+  and a 429, 5xx or timeout shows the link disabled while the probe retries.
+- When step 1 gave a server address, the password page adds one field,
+  "Matrix ID, Email or Phone Number", as Apple Account asks for "Email or
+  Phone Number". While it holds a number, the region pop-up of the phone
+  stage appears under it; a user name of digits only is entered as the full
+  Matrix ID, which the refusal sentence says.
+- Sign-in states add the unreadable `.well-known` notice (also for a
+  `.well-known` without a homeserver or identity server `base_url`), the
+  unusable identity server (Change only) and the user limit with Learn
+  More.
 - A retired or revoked device: a sheet explaining that old messages stay
   readable, with "Sign In Again" and "Remove from This Mac…" (destructive
   consent).
@@ -1599,17 +2325,17 @@ System Settings" is honoured inside each pane: grouped forms
 │  │ Return key                       [ Sends Message ▾ ]       │  │
 │  ╰────────────────────────────────────────────────────────────╯  │
 │  ╭────────────────────────────────────────────────────────────╮  │
-│  │ Manage Filtering: Screen invitations from unknown senders [✓]│  │
+│  │ Show Joins and Leaves                                [✓]   │  │
 │  ╰────────────────────────────────────────────────────────────╯  │
 ╰──────────────────────────────────────────────────────────────────╯
 ```
 
 | Pane (symbol) | Contents | Apple model |
 |---------------|----------|-------------|
-| General (`gearshape`) | text size, appearance follows system, Return key behaviour, Send Read Receipts, Show Joins and Leaves default, link previews in unencrypted conversations, screen unknown senders | Messages General |
-| Accounts (`at`) | Mail-style list of accounts with + and −; per account: display name and avatar, Matrix ID, server, Devices (sessions list, section 14.4), Manage Account… (OAuth link), Sign Out… | Mail Accounts, Messages iMessage pane |
-| Notifications (`bell.badge`) | "Receive messages while Fabric is closed" (background item and its status), Notify me when my name is mentioned, keywords, sound, privacy of previews, link to System Settings > Notifications > Fabric | Messages General's notification rows |
-| Privacy & Security (`lock.shield`) | This Mac's verification, recovery key, key backup, cross-signing reset, export and import keys, blocked people (Messages' "Blocked" list, bundle) | Messages Blocked, System Settings Privacy & Security |
+| General (`gearshape`) | text size, appearance follows system, Return key behaviour, Send Read Receipts, Show Joins and Leaves default, link previews in unencrypted conversations | Messages General |
+| Accounts (`at`) | Mail-style list of accounts with + and −; per account, in Mail's tabs (DESIGN 3.24.1 to 3.24.4): Account Information (photo and name, Matrix ID, Show when I'm online, status, Share my time zone, email and phone with a find-me checkbox on each address where `m.3pid_changes` allows changes, Change Password… or, on OAuth, the Account row with Manage Account…, then Sign Out…, Sign Out of All Devices… and Deactivate Account…), Devices (sessions list, section 14.4, Rename…, W14.11's Get Sign-In Code… and old session data), Server Settings (server, identity server); the same tabs for a guest with fewer rows; each row only where the server and the account's access allow it | Mail Accounts, Messages iMessage pane, System Settings Apple Account |
+| Notifications (`bell.badge`) | app-wide first: "Receive messages while Fabric is closed" (background item and its status), sound, link to System Settings > Notifications > Fabric; then, under an Account: pop-up when several accounts are signed in (DESIGN 3.24), the account's rows: Notifications on this Mac, privacy of previews, Notify me when my name is mentioned, keywords and the other push-rule rows (PN 1.12; all absent for a guest, under one line), and an "Other apps:" row, drawn only when other apps get the account's notifications, whose Details… sheet lists them and removes one (DESIGN 3.24.5) | Messages General's notification rows |
+| Privacy & Security (`lock.shield`) | Allow invitations (servers that advertise v1.18 or later, `invite_permission.md`), blocked people (Messages' "Blocked" list, bundle), then the encryption group (DESIGN 3.24.6): This Mac (this Mac's verification, with the cross-signing reset in Verify This Mac's sheet), Recovery (the recovery key), Key Backup, Message keys (export and import keys), the four W14.11 rows in W14.9's slots, and "Send message keys to:"; with several accounts an Account: pop-up above every row, since all of them belong to one account; a guest's rows (all but Message keys and Send message keys to:) are absent under one line (DESIGN 3.24) | Messages Blocked, System Settings Privacy & Security |
 | Media (`photo.on.rectangle`) | auto-download limit, cache size and Clear Media Cache | Messages "Keep messages" row style |
 | Calls (`video`) | camera, microphone, speaker; permission state with links to System Settings | FaceTime Settings |
 | Storage (`internaldrive`) | space used per account, damaged data recovery | System Settings > General > Storage rows |
@@ -1671,6 +2397,108 @@ in-app ring mirror (app frontmost only)
   12 min", "Missed call from Alice" with Call Back), as Messages shows
   FaceTime history (recall).
 
+**Additions (CR-W14-17, DESIGN 3.25 is binding).** The source is the spec's
+VoIP module, not the references: `voip_events.md` "Streams",
+`m.call.negotiate.yaml` and `sdp_stream_metadata.yaml`. FaceTime is the model
+for placement and wording; hold and the voice to video upgrade follow the
+iPhone's Phone and FaceTime apps.
+
+- Share My Screen… in the Conversation menu and in [D26] is W14.3's
+  (CR-W14-24). This section draws the window that follows.
+- Placing any call needs exactly two joined members (Fabric's rule, after
+  the VoIP module's security considerations), the room's permission to send
+  `m.call.invite` and `AccountCapabilities` `placeCall`. The permission is
+  read for the type on the wire (`m.room.encrypted` in an encrypted room) by
+  the room version's power rules, a version 12 creator included. Otherwise
+  the item is not drawn: the menu items, [D26], Call Back in an ended window
+  and Call Back on a missed call's transcript line. The missed-call
+  notification's Call Back then opens the conversation and places nothing.
+- Answering needs the room to let the user send `m.call.answer`, read the
+  same way. Otherwise the ring mirror draws Decline alone, [D26] does not
+  read Join (it stays the disabled `video` item, or is absent where placing
+  is refused too), and the ring notification's Answer opens the
+  conversation and sends nothing.
+- Screen sharing:
+  - A call placed by sharing sends one `m.screenshare` stream holding the
+    microphone and the screen, with no camera. Its circle starts in the
+    sharing state, already in the outgoing window; Stop Sharing and a new
+    picker choice mute and restart the same track without renegotiating, and
+    the circle stays. Its camera circle adds an `m.usermedia` stream when the
+    peer can take one. A peer that reads no metadata sees a held or black
+    frame after a stop; mute changes made while ringing are sent again once
+    an answer is selected. With no camera, no self-view tile shows after a
+    stop.
+  - That puts the microphone in an `m.screenshare` stream, against the
+    purpose definitions of `sdp_stream_metadata.yaml`. It is a recorded
+    deviation (DESIGN 3.25): a peer without metadata uses only the first
+    stream, so one stream must carry both.
+  - In any other call, the circle adds a second `m.screenshare` stream
+    through `m.call.negotiate`. Stop Sharing stops the track and capture at
+    once and mutes the stream, then removes it through `m.call.negotiate`; a
+    failed removal leaves it stopped, with no error. A share in a voice call
+    opens the video window.
+  - Sharing shows a filled circle in `systemPurple`, labelled "Stop
+    Sharing", and a "Sharing Screen" capsule over the self-view preview that
+    stays when the controls hide. A camera that is on keeps its own tile
+    above the share preview. The system's recording indicator does the rest.
+  - The Open System Settings alert appears only when ScreenCaptureKit
+    reports that the user declined, during a call or before one; Fabric never
+    asks for screen-recording access itself. Other failures read "Couldn't
+    share your screen".
+- Receiving a call placed by sharing (an invite listing an `m.screenshare`
+  stream and no `m.usermedia` stream): the ring mirror reads "Screen
+  Sharing" with a `phone.fill` Accept; the answer sends the microphone and
+  no camera; the window opens on the shared screen; the transcript line
+  reads "Screen sharing · 12 min".
+- Hold: "Hold Call" and "Resume Call" lead the more menu.
+  - While this side holds, nothing is sent: every track is taken off its
+    sender, whatever the offer's direction, and Resume Call puts each back
+    at its earlier mute state.
+  - Held by this side: "On hold" in the status, or centred over a still,
+    blurred last frame (below the avatar when the remote camera is off).
+  - Held by the peer: "Alice put the call on hold" in the same places; the
+    name capsule keeps the name. Held means the peer's existing audio turns
+    send only or inactive; a new send-only screen-share m-line is a share,
+    not a hold.
+  - Both holding: the peer's label wins until the peer resumes. The menu
+    item follows this side alone.
+  - Microphone, camera and share are disabled with the reason "The call is on
+    hold".
+- Voice to video: in a voice call the camera circle reads "Turn On Camera"
+  and upgrades the call. The window animates to the video layout. A remote
+  upgrade or downgrade switches it too. Turning the camera off stays an
+  instant mute.
+- Failure texts ("Couldn't share your screen", "Couldn't put the call on
+  hold", "Couldn't resume the call", "Couldn't turn on the camera") take the
+  status line, or the name capsule for 3 s, shown even while the controls
+  are hidden, and are announced.
+- Circles that come and go keep the row's order; End stays at the bottom
+  trailing corner of the video window, with `standard` motion.
+- What the peer sends:
+  - Unlisted, unknown-purpose and streamless media is never drawn; without
+    `sdp_stream_metadata`, only the first stream is used.
+  - The audio of every listed `m.usermedia` and `m.screenshare` stream is
+    played, also after its `video_muted` turns true; `audio_muted` draws
+    nothing.
+  - Camera off (`video_muted`): the peer's 96 pt avatar alone on black,
+    never a black or frozen frame.
+  - Screen share (`m.screenshare`): the screen fills the window aspect fit,
+    the camera moves to a tile at the top trailing corner, and the capsule
+    reads "Alice is sharing their screen". While it shows, camera off is
+    neither drawn nor announced.
+- Gating (owner decision 15): the call's and the room's facts, not the
+  server's.
+  - Hold, Turn On Camera and mid-call sharing need neither the invite nor the
+    selected answer at `version` 0 (the number; the string `"0"` counts as
+    `"1"`), and both sides' permission to send `m.call.negotiate`, read for
+    the type on the wire as for placing a call.
+  - Mid-call sharing, and a camera in a call placed by sharing, also need
+    the peer's `sdp_stream_metadata`.
+  - While a fact is unknown (before an answer is selected) or false, the
+    control is not drawn. It is disabled only while connecting,
+    renegotiating or on hold.
+  - Received media is always shown.
+
 ## 26. Media viewing and gallery
 
 **Fabric today.** `QuickLookPresenter` (QLPreviewView in a Fabric window,
@@ -1730,7 +2558,11 @@ merely opens your app" (HIG).
   Notifications capability. Whether that entitlement works without an
   embedded provisioning profile is unverified. PN already found that
   `.timeSensitive` does not (open question Q2). If it cannot be had, the
-  current app-icon notifications stay, with the same text layout.
+  current app-icon notifications stay, with the same text layout. The intent
+  never shows what the privacy level hides: at senderOnly its content is
+  "New message", and at hidden no intent is donated, so the notification is
+  the plain app-icon one ("Fabric", "New activity") with no sender name,
+  avatar or conversation name.
 - Actions per category follow the HIG: drop `responseNotSent`'s, `health`'s
   and `quarantinedActivity`'s "Open" action (clicking the notification already
   opens). The others stay.
@@ -1740,6 +2572,19 @@ merely opens your app" (HIG).
   "Invitation", "Call").
 - While Fabric is frontmost with the conversation visible, nothing is posted
   (PN's focus predicate). This is the HIG's "subtly inserting new data" rule.
+- Authenticity (section 14.1, spec `end_to_end_encryption.md` lines 68 to 71
+  and 81 to 91): a message encrypted by another user's device (a bridge bot)
+  keeps the claimed sender as title or subtitle and carries the warning
+  "Unconfirmed sender, via Telegram Bridge" as a body line of its own: above
+  the preview at privacy full, so it is read before the text, alone at
+  senderOnly, nothing at hidden. The line fits one line, so the banner still
+  shows the preview; why Fabric can't confirm the sender is the bubble
+  popover's to say. A message from a device its owner has not cross-signed
+  says "Alice sent a message from an unverified device" with no preview of
+  any kind (owner decision 16, answer 5). On the
+  communication branch the `INPerson` stays the claimed sender with their
+  avatar. No server or room fact gates either line: they annotate received
+  content. DESIGN 3.27 has the full table.
 
 ## 28. Dock tile, badge and Dock menu
 
@@ -1751,8 +2596,33 @@ a Dock tile plug-in (bundle: `iChatDockTile.docktileplugin`).
 
 - Badge unchanged, via `NSDockTile.badgeLabel`. Per the HIG, it is the
   notification count only.
-- Dock menu: a "Mentions" header then up to 5 conversations with highlights,
-  then "New Message". It mirrors the sidebar's "@" items.
+- Dock menu: while a message is not delivered, a "Not Delivered" header, up
+  to 5 conversations holding a blocked or failed message (section 12) and a
+  separator; then a "Mentions" header, up to 5 conversations with
+  highlights, "Show All Mentions", a separator, then "New Message". The
+  Mentions section mirrors the sidebar's "@" items. A Not Delivered item
+  opens its conversation at the oldest message still not delivered, whose
+  red icon holds the reason and the fixes; the menu itself offers no Try
+  Again.
+- The "Mentions" header stays a section header, which a menu never lets the
+  user choose; the section ends with "Show All Mentions", which brings the
+  main window forward, sets its scope to Messages and chooses Filter By >
+  Mentions (W14.4's Mentions route): the account's mentions in all its
+  conversations, newest first, from the highlight records of the stored
+  history W7.2 adds (owner decision 16, answer 17; records that only notify
+  are not listed), the same list the sidebar's Filter menu reaches.
+- With several accounts signed in, each conversation item has its account
+  as a subtitle and "Show All Mentions" is a submenu of the accounts; each
+  switches the window to that account first, since a window shows one
+  account at a time. Choosing a conversation from another account switches
+  the window too.
+- It is never gated by a server fact; with no mentions it opens the list's
+  empty state. An account's entry is disabled only while that account's
+  store cannot be read or the account is locked (`M_USER_LOCKED`, v1.12),
+  and then neither section names any of its conversations, since the locked
+  window shows no name or preview of the account. New Message follows File >
+  New Message, so it is disabled while the window's account is locked. With
+  no account signed in the Mentions section is absent (DESIGN 3.28).
 
 ## 29. Menus and keyboard
 
@@ -1773,9 +2643,9 @@ Recommended menu bar, Messages order with Matrix additions:
 | Edit | standard text items, Find › Search (⌘F), Spelling and Grammar, Substitutions, Speech, Emoji & Symbols (⌃⌘Space); ⌘E is open question Q4 |
 | Format | Bold (⌘B), Italic (⌘I), Underline (⌘U), Strikethrough (⇧⌘X), Add Link… (⌘K), Inline Code, Quote, lists, Code Block |
 | View | Show Sidebar, Show Details (⌥⌘I), All Conversations (⌃⌘1), Unread (⌃⌘2), People (⌃⌘3), Unknown Senders (⌃⌘4), spaces (⌃⌘5…), Show Joins and Leaves, Bigger (⌘+), Smaller (⌘−), Actual Size, Enter Full Screen (⌃⌘F) |
-| Conversation | Reply (⌘R), Reply in Thread (⇧⌘R), Add Reaction (⌘T), Edit Last Message (⌘E), Mark as Read/Unread (⇧⌘U), Hide Alerts (⌥⌘M), Pin, Start Video Call, Start Voice Call, Previous/Next Conversation (⌃⇧Tab, ⌃Tab), Previous/Next Unread (⌥⇧↑, ⌥⇧↓), Jump to Latest (⌘↓), Jump to First Unread, Verify [Person]…, Leave Conversation… |
+| Conversation | Reply (⌘R), Reply in Thread (⇧⌘R), Add Reaction (⌘T), Edit Last Message (⌘E), Mark as Read/Unread (⇧⌘U), Hide Alerts (⌥⌘M), Pin, Move to Low Priority / Remove from Low Priority, Tags › (section 4), Copy Link to Conversation (section 4), Start Video Call, Start Voice Call, Share My Screen…, Previous/Next Conversation (⌃⇧Tab, ⌃Tab), Previous/Next Unread (⌥⇧↑, ⌥⇧↓), Jump to Latest (⌘↓), Jump to First Unread, Jump to Date… (⇧⌘T), Verify [Person]…, Leave Conversation… / Forget Conversation… / Remove from List… (DESIGN 3.29 has the order and keys) |
 | Window | Minimize (⌘M), Zoom, Messages window equivalent "Fabric" (⌘0), Call Window, Bring All to Front |
-| Help | Fabric Help, Export Logs…, Report a Problem… |
+| Help | Fabric Help, Export Logs…, Report a Problem…, Contact Server Support… (hidden when the window's account's support document lists no contact or support page; CR-W14-25) |
 
 Conflicts with ES, for the implementation plan:
 
@@ -1790,10 +2660,31 @@ Conflicts with ES, for the implementation plan:
   fields (open question Q4, because ES's menu test forbids rebinding ⌘E).
 - ⌘0: Messages opens the main window with ⌘0. ES uses ⌘0 for Actual Size.
   Actual Size moves to no shortcut, as in Messages.
-- ⇧⌘M and ⇧⌘T go away (Members and Threads live in Details).
+- ⇧⌘M goes away and ⇧⌘T moves to Jump to Date… (Members and Threads live
+  in Details; CR-W14-26).
 - Menu item images: on macOS 27 AppKit "will typically hide" menu item images
   (`NSMenuItem.preferredImageVisibility`, SDK). Fabric sets symbols on items
   and leaves visibility automatic.
+
+Wave 14 additions (CR-W14-24; DESIGN 3.29 is binding). Every item is hidden
+where its fact fails, and over a held conversation (section 4's term;
+by owner decision 16, answer 18, a confirmed leave from this Mac and a
+removal or ban are held, with Forget Conversation… in Leave's place, while a
+leave on another device takes the conversation out of the list), and disabled only
+with no joined conversation shown (none, a preview or an invite), offline or
+pending work. The tag items (Pin, Move to Low Priority and section 4's
+Tags ›) share that rule. The call items and [D26] are also hidden over a
+preview or an invite, because their facts describe the joined room. For a guest, ⌥⌘M shows ES 1.4.7's sheet "Guest
+accounts can't change alerts." instead of doing nothing:
+
+| Menu | Item | Shown when | Disabled only while |
+|------|------|------------|---------------------|
+| Conversation | Pin / Unpin | the account may tag rooms (`AccountCapabilities` `tagRoom`; not a guest, ES 1.4.7) | no joined conversation is shown |
+| Conversation | Hide Alerts / Show Alerts ⌥⌘M | the account may set per-room notification levels (`AccountCapabilities` `setRoomNotificationLevel`; not a guest) | no joined conversation is shown; the room's notification state is still loading |
+| Conversation | Move to Low Priority / Remove from Low Priority, after Pin, no key | the account may tag rooms (`tagRoom`) | no joined conversation is shown |
+| Conversation | Start Video Call, Start Voice Call | a joined conversation with exactly two joined members, power to send `m.call.invite` read for the type on the wire (`m.room.encrypted` in an encrypted room) under the room version's power rules (a version 12 creator outranks every level), the account may place calls (`placeCall`); DESIGN 3.29 states this placing fact once | no conversation is selected, offline, a call of the account ringing, connecting or live |
+| Conversation | Share My Screen…, after Start Voice Call, no key: the system screen picker, then a call whose one stream (`m.screenshare`) carries the chosen screen and the microphone | exactly when Start Video Call is shown | as Start Video Call |
+| Toolbar Call menu [D26] | Video Call, Voice Call, separator, Share My Screen… (CR-W14-24) | as the Conversation menu's call items | as the Conversation menu's call items. While the account's call in this conversation rings, connects or is live, [D26] is the green Join (answering a ring, disabled offline, and drawn only while the room lets the user send `m.call.answer`, DESIGN 3.25; or bringing the call window forward, enabled also offline), and it stays Join until that call ends even if a placing fact fails meanwhile; while a call elsewhere is under way, it is disabled |
 
 ## 30. Alerts, sheets and confirmations
 
@@ -1811,6 +2702,24 @@ what they do, and "Don't ask again" as a suppression checkbox.
   can rejoin if it's public or someone invites you." / Cancel, Leave (the
   destructive style). For the last admin: an extra sentence and "Leave
   Anyway".
+- A refused leave or decline (CR-W14-19, DESIGN 3.30): Can't Leave "Server
+  Notices" (or Can't Decline) / "Your server uses this conversation for
+  notices about your account." for `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`,
+  otherwise the `RoomAdminCopy` sentence / OK. The conversation stays listed
+  and selected.
+- Forget (CR-W14-18, DESIGN 3.30, built by W14.4): "Forget "Climbing
+  Club"?" / "Its messages are removed from this Mac and from your account.
+  You can't undo this." / Cancel, Forget (destructive). It opens from a held
+  row's menu, the Conversation menu and the held-conversation bar's Forget
+  Conversation… (section 11); only Forget constructs the destructive
+  consent.
+- Remove from List (CR-W14-18, DESIGN 3.30, built by W14.4): "Remove
+  "Climbing Club" from the List?" / "Its messages are removed from this
+  Mac. Your server has already forgotten this conversation." (a guest's
+  reads only the first sentence) / Cancel, Remove (destructive). For a
+  removed or banned conversation where Forget is not offered, from the
+  row's menu, the Conversation menu and the removed and banned
+  held-conversation bars (section 11). It sends nothing.
 - Quit sheet: title "Fabric can't notify you while it's closed", one line per
   reason with its Fix button, a "Don't ask again" checkbox, and Cancel and
   "Quit Anyway" buttons (the HIG suppression checkbox replaces per-reason
@@ -1818,11 +2727,42 @@ what they do, and "Don't ask again" as a suppression checkbox.
 - Report: a sheet with "Report Message", a reason popup and optional text,
   Cancel and Report. Then "Thanks. Your report was sent to example.org's
   administrators."
+- Remove (CR-W14-20): "Remove this message for everyone?" / "Everyone in
+  this conversation will see that you removed it." / a "Reason (Optional)"
+  field / Cancel, Remove (destructive). A refused removal: "This message
+  couldn't be removed."; a refused unsend: "This message couldn't be
+  unsent."; a refused reaction removal: "This reaction couldn't be
+  removed.", each with the reason and OK (DESIGN 3.8.5). The refused redaction is
+  already cancelled when the alert shows, so OK only dismisses it.
 - Export Logs: a save panel with an accessory sentence, not a separate sheet
   first.
 - Destructive consents (reset identity, remove account data): an alert that
   names the consequence, with the button in destructive style and the
   confirmation constructed only by that button (ES DestructiveConsent).
+- Sign Out of All Devices and Deactivate Account (CR-W14-25 with
+  CR-W14-27): the buttons sit in section 24's Account Information (DESIGN
+  3.24.2) and are drawn by one rule, DESIGN 3.30's: native push buttons on
+  a legacy server; on OAuth, Sign Out of All Devices… is absent whatever
+  the account page lists, and Deactivate Account… is a link to the account
+  page only when it lists `org.matrix.account_deactivate`, Manage Account…
+  otherwise saying "Change your password, email and phone, or deactivate
+  your account, on example.org's website." Their consents are alerts with
+  Cancel as the default button, "Sign Out of All Devices?" with the keys at
+  risk and "Deactivate @you:example.org?" with "Also erase my messages" only
+  on servers that advertise v1.10, never built while the server answers
+  `/auth_metadata`. After the destructive button, Cancel is drawn while the
+  request is not yet sent or queued and, as the prompt's own Cancel, at
+  each authentication stage (section 22); it removes the request, so
+  nothing is sent later. It is absent only while a request is in flight. A
+  queued request left when the sheet stopped following it offers Cancel
+  Request beside OK; one left at a stage is removed and the sheet says the
+  account wasn't deactivated. Every outcome has its sentence and none
+  offers Try Again (DESIGN 3.30).
+- Contact Server Support (CR-W14-25): a grouped-form sheet, each contact laid
+  out like a card in Contacts, for the account of whoever opens it (the main
+  window's, or the Settings account from an Account Suspended or Account
+  Locked alert), listing the support document's contacts by role and its
+  support page, with Done (DESIGN 3.30).
 
 ## 31. Empty, loading and error states
 
@@ -1833,6 +2773,7 @@ what they do, and "Don't ask again" as a suppression checkbox.
 | Empty filter (Unread, Unknown Senders, a space) | sidebar | "No Unread Conversations" etc., centred secondary text |
 | Loading rooms (first sync) | sidebar | skeleton rows (grey avatar circle, two bars) for the first screen, plus the footer line; replaces "Loading rooms…" |
 | Loading a cold room | transcript | nothing for the first 150 ms, then skeleton bubbles; never a spinner in the middle |
+| Account locked (`401 M_USER_LOCKED`; CR-W14-25) | sidebar and transcript, switched by the window (DESIGN 3.3) | sidebar: `lock.fill`, "Account Locked", no rows; transcript: "Your Account Is Locked" with the sentence of DESIGN 3.20 and Contact Server Support… when the support document lists a contact or a support page; the normal interface returns when a rate-limited `/sync` succeeds |
 | Store cannot be opened (C81) | whole window | `ContentUnavailableView` with `externaldrive.badge.exclamationmark`, the sentence from BannerCopy, and its action buttons; never an empty UI |
 | No search results | sidebar | "No Results for "ali"" with "Encrypted conversations are searched on this Mac only" under it |
 | Offline, cached content | everywhere | normal UI plus the footer line; gap rows say "Offline" |

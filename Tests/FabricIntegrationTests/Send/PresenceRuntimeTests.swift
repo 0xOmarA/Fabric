@@ -26,7 +26,7 @@ struct PresenceRuntimeTests {
     /// Choosing `unavailable` once the account's sync settled sends exactly one presence `PUT` with the account's own
     /// token, answered 200, leaves no live `sync.presence` intent behind, and tuwunel then reports the user
     /// `unavailable`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func chosenPresenceSubmittedToTheRuntimeIsPutToTuwunel() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
             // Arrange
@@ -57,7 +57,7 @@ struct PresenceRuntimeTests {
     /// A bootstrap chunk the app plans after the user chose `unavailable`, and which reaches tuwunel after the choice
     /// was published, carries `set_presence=unavailable`, so tuwunel still reports the user `unavailable` once it
     /// answered. A chunk that sent a fixed `offline` turned the user offline until the next poll.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func bootstrapChunkAfterTheChoiceKeepsItAtTuwunel() async throws {
         try await RuntimeScenario.with(time: .system, proxyClock: .virtual) { scenario in
             // Arrange

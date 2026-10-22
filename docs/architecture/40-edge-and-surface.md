@@ -1472,19 +1472,26 @@ reason in each row is EI S12's list):
 How the surfaces show it. Context menus and the message menu leave out a
 guest's `needsFullAccount` items, as Apple's apps leave out what does not
 apply. Where a guest reaches for one through a control that is always there
-(the composer's Add button, a dropped file, ⌘N, a Settings row), Fabric shows
-one explanation sheet with a sentence for that action
-("Guest accounts can't send photos or files."), Create Account… and Not Now.
-Settings rows that need a full account are drawn disabled with that sentence
-as help text. When several accounts are open, the New Message "From" pop-up
-lists only full accounts. A verification request someone sends a guest
+(the composer's Add button, a dropped file, ⌘N), Fabric shows one
+explanation sheet with a sentence for that action ("Guest accounts can't
+send photos or files."), Create Account… and Not Now. Settings rows that
+need a full account are left out, never drawn disabled, since being a guest
+is not a temporary state (owner decision 15): in the guest's own Accounts
+form, and in every pane the accounts share (General only when every account
+is a guest, since its rows are app-wide; Notifications and Privacy &
+Security when their Account: pop-up shows the guest), with one line of
+secondary text per pane where the first left-out row would be (DESIGN 3.24
+"Guests", 3.24.1, CR-W14-27).
+When several accounts are open, the New Message "From" pop-up lists only
+full accounts. A verification request someone sends a guest
 notifies exactly as a member's does (PN 1.3.7): the same title, body and
 Verify action, with nothing marking the account as a guest.
 
-Sign-in. The guest page (from "Continue as Guest" on the method page, 1.4.3)
-says what a guest is in two sentences: it can read and join rooms that allow
-guests without a password, and it lives only on this Mac and cannot be signed
-into again once removed. It has an optional Name field and Continue. The first
+Sign-in. The guest page (from "Continue as Guest…" among the method page's
+uncommon ways in, 1.4.3, DESIGN.md 3.22) says what a guest is in two
+sentences: it can read and join rooms that allow guests without a password,
+and it lives only on this Mac and cannot be signed into again once removed.
+It has an optional Name field and Continue. The first
 run that follows shows only Get Notified (DESIGN 3.23): there is no device to
 verify and no recovery to set up.
 
@@ -1793,7 +1800,12 @@ display (MEM-11).
   frames on demand at display size, three frames buffered. A cell advances
   frames from its window's display link only while `AnimationPolicy` allows:
   autoplay setting on, Reduce Motion off, cell visible, window key, app active.
-  Otherwise the first frame shows with a play affordance.
+  The autoplay setting (`AutoplaySetting`) is the system's Auto-play animated
+  images setting (`AccessibilitySettings.animatedImagesEnabled`), not an app
+  setting (CR-W14-26). When the cell is hidden, the window is not key or the
+  app is inactive, the cell stops on its current frame with no affordance and
+  resumes from it; when the autoplay setting is off or Reduce Motion is on,
+  the first frame shows with a play affordance (DESIGN C6).
 - Formats: whatever ImageIO and AVFoundation decode is displayed (JPEG, PNG,
   GIF, HEIC, AVIF, WebP, APNG; H.264, HEVC, AAC, Opus in MP4/MOV/WebM where the
   OS supports it); anything else is a file row with Quick Look (MEDIA-07).
@@ -2356,7 +2368,14 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   `sdp_stream_metadata` purpose `m.screenshare`, added through
   `m.call.negotiate` (not yet built: `CallUserAction` has no screen-share
   action, so W8.4 supports screen share only as the session's video source at
-  prepare).
+  prepare). CR-W14-17 supersedes this note once the audit repairs A105 and
+  A121 land: a call placed by sharing sends one `m.screenshare` stream holding
+  the microphone and the screen, and a connected call adds and removes a
+  second `m.screenshare` stream through `m.call.negotiate` (DESIGN 3.25).
+  The screen path then neither preflights nor requests screen-recording
+  access: `SCContentSharingPicker` is the consent, and a refusal arrives as
+  ScreenCaptureKit's user-declined error. The camera and microphone paths
+  above are unchanged.
 - Power: `ProcessInfo.beginActivity` with `.userInitiated`,
   `.idleSystemSleepDisabled` (and `.idleDisplaySleepDisabled` for video) from
   ICE connected until `ended` (V10, 1.6.4); safe API, no IOKit.
@@ -2372,7 +2391,7 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
 AppKit `CallWindowController` (floating panel): remote video in
 `RTCMTLNSVideoView`, local preview from the camera capturer's
 `AVCaptureSession` (`AVCaptureVideoPreviewLayer`), labelled controls (mute,
-camera, screen share, hang up, device menu; screen share is shown disabled with `UnavailableReason.chosenBeforeTheCall` and the device menu pins `CameraChoice` for the next call, CR-W11-5). The incoming-call alert is PN's
+camera, screen share, hang up, device menu; screen share is shown disabled with `UnavailableReason.chosenBeforeTheCall` and the device menu pins `CameraChoice` for the next call, CR-W11-5). CR-W14-17 replaces the always-disabled screen share control: W14.12 builds DESIGN 3.25's states (sharing during a call, a call placed by sharing, hold, the voice to video upgrade, remote camera off and remote screen share), each gated by the call's facts there. The incoming-call alert is PN's
 system notification with Answer and Decline; Decline sends `m.call.reject`
 through a command from whichever process received the action; Answer
 activates the app with `Destination.call(account, room, call, .answer)`; Call
@@ -2865,7 +2884,13 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
    submission keeps the document in memory until the power-safe inbox commit
    returns; on `CommandSubmitFailure.diskFull` (or any failure) the document is
    restored into the composer with a banner (backbone 5.2), and the echo is
-   removed.
+   removed. With exactly one draft attachment, on a server that advertises
+   v1.10 or later, the serializer makes the text that attachment's caption
+   (`filename`, `body`, `format`/`formatted_body`, `m.mentions`) and one
+   Return submits one media message; with several attachments, or on an
+   older server, the attachments are submitted first and the text after
+   them as its own message, each with the reply overlay's relation
+   (DESIGN [C13], CR-W14-22).
 10. Slash commands are recognised only at the message start: `/me`, `/shrug`,
     `/plain` (sends the literal text), `/spoiler`, `/myroomnick`, `/topic`,
     `/invite`, `/join`, `/leave`, `/ban`, `/kick`; an unknown command asks
@@ -2873,8 +2898,15 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
     (a user that is not a user ID, a `/join` target that is neither a room
     address nor a room ID) stays in the composer with a notice, so the user
     corrects it in place; the composer reads the `/join` target
-    (`SlashAction.join(JoinTarget)`). The room commands are handed to the
-    window (`ComposerHost.composer(_:perform:)`), which carries them out for
+    (`SlashAction.join(JoinTarget)`). The same holds for `/invite`, `/kick`,
+    `/ban` and `/topic` when the room's `RoomCapabilities` (DC 9.7) already
+    say the user lacks the power, or that a `/kick` or `/ban` target's level
+    is the same as the user's or higher: the command stays in the composer,
+    nothing is submitted, and the notice is that command's sentence (DESIGN
+    3.11, CR-W14-22). While the capabilities are unknown the command is
+    carried out and a refusal takes the sheet below. The room commands are
+    handed to the window (`ComposerHost.composer(_:perform:)`), which
+    carries them out for
     the composer's room through the menus' and forms' backends, each one
     command on the room's lane: `/invite` as Invite People, `/topic` as Room
     Info's topic change, `/myroomnick` as the own `m.room.member` event sent
@@ -3650,9 +3682,10 @@ inside the limit; the check lives in the test targets because lint L1 keeps
 taken in the same scope: the integration suite's engine gate (crash tests arm
 process-wide crash points and hold it exclusively for minutes, every other
 sync-engine scenario holds it shared) is taken by the `.engineGate(mode)`
-trait, and `EngineFixture.with` (and its ledger and media variants) only
-checks that the test holds it in a covering mode, failing at once with
-`EngineGateFailure` otherwise (CR-W0-15). A timing test that must run alone
+trait, and `EngineFixture.with` (and its ledger and media variants) and
+`RuntimeScenario.with` (whose production runtime runs sync engines) only
+check that the test holds it in a covering mode, failing at once with
+`EngineGateFailure` otherwise (CR-W0-15, CR-W13-7). A timing test that must run alone
 holds every slot through `HarnessPool.withEverySlot`, which lends one slot to
 the instance it starts (`withInstance(_:using:)`) and returns them all whether
 the body returns or throws. Footprint budgets of in-process workloads read the
@@ -4006,10 +4039,10 @@ tests and typed-error tests (weaker oracle, 4.2).
 
 | File | Ops | Effect (rate class) | Used by (owner) |
 |------|-----|---------------------|-----------------|
-| `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC); ES settings for ignored users, recent emoji, image packs, invite permissions |
-| `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Account (ES UI), journal (EI) |
+| `account-data.yaml` | 4 | read (fetch), idempotentWrite (send) | Shared-document editor (DC) for global account data (`getAccountData`, `setAccountData`); `m.marked_unread` written by the `sync.publishMarker` intent (`setAccountDataPerRoom`, DC 11); ES settings for ignored users, recent emoji, image packs, invite permissions. Room account data is read from `/sync` only, so `getAccountDataPerRoom` is implemented but not used by the app (owner decision 16, answer 10) |
+| `account_deactivation.yaml` | 1 | idempotentWrite + UIA (send) | Settings → Accounts → Account Information, Deactivate Account… (DESIGN 3.24.2, W14.13's consent; on OAuth servers the account page instead, and this endpoint is never sent), journal (EI) |
 | `admin.yaml` | 5 | read (fetch), idempotentWrite (send) | Admin UI gated by `m.account_moderation` (ES): whois, lock and suspension state read through EI's `AccountReads`, changes through intent kind `edge.adminModeration` (ES); tuwunel 1.9.3 keys the whois sessions by the empty text, read as sessions not attributed to a device |
-| `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send) | Settings → Email and phone (ES), intent kind `edge.threePid` (ES); `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |
+| `administrative_contact.yaml` | 8 | read (fetch); idempotentWrite + UIA and nonIdempotent token requests (send) | Settings → Accounts → Email and phone (DESIGN 3.24.2; `bind3PID` and `unbind3pidFromAccount` for Let people find me, after the identity server's own validation session; both are Admin Contact Information endpoints, so the find-me boxes, like + and −, are drawn only while `m.3pid_changes` is absent or enabled, DESIGN 3.24.1), intent kind `edge.threePid` (ES); `post3PIDs` deprecated, never sent; tuwunel ✗ `post3PIDs`, `bind3PID`, `unbind3pidFromAccount`; MSISDN token routed but fails without an SMS sender |
 | `appservice_ping.yaml` | 1 | nonIdempotent (send) | Appservice-token operation; implemented, not used by a user client |
 | `appservice_room_directory.yaml` | 1 | idempotentWrite (send) | Appservice-token operation; implemented, not used; tuwunel ✗ |
 | `authed-content-repo.yaml` | 5 | read (mediaDownload; `getConfigAuthed` fetch) | `MediaLocator` and `MediaRepository` (ES); `getConfigAuthed` in `ServerFactsJob` |
@@ -4018,7 +4051,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `content-repo.yaml` | 8 | `createContent`, `uploadContent` nonIdempotent, `uploadContentToMXC` idempotentWrite (mediaUpload); deprecated legacy reads (mediaDownload) | `MediaLocator`, `TransferSender` (ES) inside DC's send intent; legacy reads only for servers below v1.11 |
 | `create_room.yaml` | 1 | nonIdempotent (send) | Room creation intent with idempotency key (DC); create-room and new-DM sheets (ES) |
 | `cross_signing.yaml` | 2 | idempotentWrite + UIA (keys) | EI; reset UI and UIA sheet (ES) |
-| `device_management.yaml` | 5 | read (fetch); idempotentWrite, UIA for deletion (send) | Settings → Sessions (ES), intent kind `edge.deviceManagement` (ES); own-device sign-out is EI's journal |
+| `device_management.yaml` | 5 | read (fetch); idempotentWrite, UIA for deletion (send) | Settings → Accounts → Devices (DESIGN 3.24.3; deletion never sent to an OAuth server), intent kind `edge.deviceManagement` (ES); own-device sign-out is EI's journal |
 | `directory.yaml` | 4 | read (fetch), idempotentWrite (send) | Room alias intents (DC); room settings UI (ES) |
 | `event_context.yaml` | 1 | read (pagination) | Event-focused timelines (DC); jump to event, search results (ES) |
 | `filter.yaml` | 2 | `defineFilter` nonIdempotent, `getFilter` read (fetch) | Sync engine (DC) |
@@ -4032,20 +4065,20 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `list_joined_rooms.yaml` | 1 | read (maintenance) | Repair (DC) |
 | `list_public_rooms.yaml` | 4 | read (fetch), idempotentWrite (send) | Directory browser with per-server negative cache (ES); visibility in room settings (DC intent, ES UI) |
 | `login.yaml` | 2 | `getLoginFlows` read, `login` nonIdempotent (authentication) | Sign-in flows (ES design, EI executor) |
-| `login_token.yaml` | 1 | nonIdempotent + UIA (send) | "Sign in another device" sheet showing the token (ES). Not built yet: `SignInFlows.generateLoginToken` is built and integration-tested against tuwunel (UIA with the password, the token signs one device in once), but no sheet calls it; the sheet, gated by `m.get_login_token`, comes with the interface phase |
+| `login_token.yaml` | 1 | nonIdempotent + UIA (send) | "Sign in another device" sheet showing the token (ES). Not built yet: `SignInFlows.generateLoginToken` is built and integration-tested against tuwunel (UIA with the password, the token signs one device in once), but no sheet calls it; the sheet, gated by `m.get_login_token`, is W14.11's Sign-In Code sheet (DESIGN.md [S14]), and the page that uses a code, gated by `get_login_token` on the `m.login.token` flow, is [S22]'s Use a Sign-In Code… (CR-W14-23) |
 | `logout.yaml` | 2 | idempotentWrite (authentication) | Logout journal (EI) |
 | `message_pagination.yaml` | 1 | read (pagination) | Pagination and back-fill (DC) |
 | `mutual_rooms.yaml` | 1 | read (fetch) | User profile "rooms in common" (ES) |
 | `notifications.yaml` | 1 | read (fetch) | Not used for UI (local ledger is authoritative, Law 17); differential oracle in DC and PN tests for unencrypted rooms |
 | `oauth_server_metadata.yaml` | 1 | read (authentication) | Discovery and `ServerFactsJob` (ES) |
 | `old_sync.yaml` | 3 | read, deprecated (fetch) | Implemented, never sent; tuwunel ✗ `initialSync`, `getOneEvent` |
-| `openid.yaml` | 1 | nonIdempotent (send) | Implemented and integration-tested; no v1.19 feature of Fabric needs it (no widgets) |
-| `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA; token requests nonIdempotent (authentication) | Settings → Password and sign-in "Forgot password" (ES UI); tuwunel ✗ MSISDN |
+| `openid.yaml` | 1 | nonIdempotent (send) | Implemented and integration-tested; its token registers the account with the identity server (`/account/register`) before a lookup, validation or bind: Settings → Accounts → Identity server and Let people find me (DESIGN 3.24.2, 3.24.4) and W14.10's email and phone invitations; no widgets |
+| `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA; token requests nonIdempotent (authentication) | Settings → Accounts → Change Password… (DESIGN 3.24.2) and sign-in "Forgot password" (ES UI); tuwunel ✗ MSISDN |
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
 | `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); tuwunel ✗ |
 | `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report (DC 6.3, 6.4, 12.1, CR-W6-10); `getPresence` is used only by the integration test that reads a choice back. Not built yet: no Settings control submits `sync.setPresence` and no view reads `EphemeralState`; the control and the indicators come with the interface phase |
 | `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
-| `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings lists existing pushers; Fabric registers none (the agent is the delivery path) |
+| `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5); Fabric registers none (the agent is the delivery path) |
 | `pushrules.yaml` | 9 | read (fetch), idempotentWrite (send) | Shared-document editor (DC), evaluator (PN), notification settings UI (ES) |
 | `read_markers.yaml` | 1 | idempotentWrite (send) | Receipt intents (DC) from PN's `ReceiptGate` over ES's `AttentionFacts` |
 | `receipts.yaml` | 1 | idempotentWrite (send) | Same |

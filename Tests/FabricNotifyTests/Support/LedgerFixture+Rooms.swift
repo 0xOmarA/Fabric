@@ -185,8 +185,11 @@ extension LedgerFixture {
         }
     }
 
-    /// Makes `event` decrypt to `type` and `content`, marking `decryption` as EI does.
-    func decrypt(_ room: RoomId, _ event: EventId, type: String, content: JSONValue, origin: CommitOrigin = .commandImport(.random())) async throws {
+    /// Makes `event` decrypt to `type` and `content`, marking `decryption` as EI does, in a transaction whose receipt
+    /// and decision instant is `at` (the current instant when `nil`).
+    func decrypt(
+        _ room: RoomId, _ event: EventId, type: String, content: JSONValue, origin: CommitOrigin = .commandImport(.random()), at instant: ContinuousClock.Instant? = nil
+    ) async throws {
         let nid = try await read { snapshot throws(StoreFailure) -> EventNid? in
             guard case .interned(let reference) = try snapshot.lookup(event) else {
                 return nil
@@ -197,7 +200,7 @@ extension LedgerFixture {
             return
         }
         plaintext.decrypt(nid, type: type, content: content)
-        try await write(origin) { txn throws(StoreFailure) in
+        try await write(origin, receivedAt: instant, now: instant) { txn throws(StoreFailure) in
             try txn.execute(TestEventWrite.touch, nid, effect: .changes([.decryption: [.event(room, event)]]))
         }
     }
