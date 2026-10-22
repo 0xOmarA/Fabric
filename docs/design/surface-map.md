@@ -383,18 +383,23 @@ offered only where its fact holds and is otherwise left out.
   No Conversation Selected. A held row's menu holds Copy Link to
   Conversation and Forget Conversation…, whose alert is in section 30; with
   it selected, the Conversation menu offers Forget Conversation… in place of
-  Leave Conversation… and hides the joined-room items. Where the server's
+  Leave Conversation… and hides the joined-room items but Copy Link to
+  Conversation. Where the server's
   `m.forget_forced_upon_leave` capability is enabled the server has already
   forgotten the room: a row left from this Mac holds Copy Link to
   Conversation only, and a removed or banned row offers Remove from List…
   (alert in section 30), which deletes its messages from this Mac and sends
   nothing, so the row does not stay for good. A guest's removed or banned
-  row offers the same.
+  row offers the same. Remove from List… is in the row's menu and the
+  Conversation menu only; the held-conversation bar under the transcript
+  (section 11) keeps its line and offers Forget Conversation… where Forget
+  applies and no button where it does not.
 - Over a room preview or an invitation the Conversation menu shows Pin, Mark
   as Read or Unread, Hide Alerts, Move to Low Priority, Tags › and Copy Link
   to Conversation disabled, as the user may still join; an invite row's own
   context menu leaves them out, as Apple's context menus do.
-- A guest is offered none of the tag, push-rule or forget items (ES 1.4.7).
+- A guest is offered none of the tag, push-rule or forget items (ES 1.4.7);
+  Mark as Read or Unread and Copy Link to Conversation stay.
 
 ## 5. Spaces and list filters (decision)
 
@@ -2492,14 +2497,16 @@ what they do, and "Don't ask again" as a suppression checkbox.
 - Forget (CR-W14-18, DESIGN 3.30, built by W14.4): "Forget "Climbing
   Club"?" / "Its messages are removed from this Mac and from your account.
   You can't undo this." / Cancel, Forget (destructive). It opens from a held
-  row's menu, the Conversation menu and the composer bar's Forget…; only
-  Forget constructs the destructive consent.
+  row's menu, the Conversation menu and the held-conversation bar's Forget
+  Conversation… (section 11); only Forget constructs the destructive
+  consent.
 - Remove from List (CR-W14-18, DESIGN 3.30, built by W14.4): "Remove
   "Climbing Club" from the List?" / "Its messages are removed from this
   Mac. Your server has already forgotten this conversation." (a guest's
   reads only the first sentence) / Cancel, Remove (destructive). For a
-  removed or banned conversation where Forget is not offered; it sends
-  nothing.
+  removed or banned conversation where Forget is not offered, from the
+  row's menu and the Conversation menu; the held-conversation bar does not
+  offer it. It sends nothing.
 - Quit sheet: title "Fabric can't notify you while it's closed", one line per
   reason with its Fix button, a "Don't ask again" checkbox, and Cancel and
   "Quit Anyway" buttons (the HIG suppression checkbox replaces per-reason
