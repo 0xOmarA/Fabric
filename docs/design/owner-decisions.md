@@ -159,6 +159,18 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
         set the policy explicitly or cross-sign nio. W6.2, W14.9, W14.8.
     16. **Search order** (`search.md`, `order_by`). Newest first everywhere, as DC D23 and DC 14.9 explain. W6.3.
     17. **Notification summary list** (`push.md`, Listing Notifications). A Mentions list built from Fabric's own notification
-        records: every account, encrypted rooms included, newest first, and each row opens its message. It is reached from a
-        Mentions entry in the sidebar's Filter menu and from the Dock menu's Mentions header, and needs a stored, bounded history
-        of highlight and notify decisions in W7.2. W7.2, W14.4, W14.14.
+        records: every account, encrypted rooms included, newest first, and each row opens its message. It holds highlight
+        records only: messages that mention the user (a pill or `m.mentions`), `@room`, and those matching a keyword or a
+        highlight rule. Records that only notify are left out, even in a conversation set to alert for every message; those
+        messages are already in the transcript and under Unread, and in a busy room they would bury what a list named Mentions
+        promises. It is reached from a Mentions entry in the sidebar's Filter menu and from the Dock menu's Mentions header, and
+        needs a stored, bounded history of highlight and notify decisions in W7.2. W7.2, W14.4, W14.14.
+    18. **Conversations the user no longer belongs to** (client-server API, Room membership; `leave.yaml`, `forget`). A
+        conversation the user was removed or banned from stays in the conversation list as a held conversation: its row and its
+        transcript carry a line saying the user was removed or banned (with the reason when one was given), and it offers Forget
+        Conversation… under the forget facts of DESIGN.md [S4]. Losing a conversation to someone else's action should not look
+        like it vanished. A conversation the user left on another device leaves the list, since the user chose that. W14.4,
+        W14.7, W14.13.
+    19. **Maths source** (`instant_messaging.md` lines 428-432, Mathematical messages). The source view of answer 9 stands: a
+        formula's tooltip on hover and its VoiceOver reading give its LaTeX source (DESIGN.md [C6], tested by
+        `mathsFormulaShowsItsLaTeXSourceOnHover`). Until W12.6 lands, formulas show the sender's HTML version. W14.5, W12.6.
