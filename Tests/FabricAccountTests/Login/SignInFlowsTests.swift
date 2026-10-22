@@ -216,8 +216,9 @@ struct SignInFlowsTests {
         let sender = ScriptedSender()
         sender.script(.login, Self.ssoLogin)
         let browser = await ScriptedBrowser { request, _ in
-            let own = Self.ssoCallback(answering: request, token: "token-1").absoluteString
-            return .success(.callback(URL(string: own.replacingOccurrences(of: ":/sso/callback?", with: ":/oauth/callback?"))!))
+            var callback = URLComponents(url: Self.ssoCallback(answering: request, token: "token-1"), resolvingAgainstBaseURL: false)
+            callback?.path = "/oauth/callback"
+            return .success(.callback(callback?.url ?? URL(string: "app.fabric.mac:/oauth/callback")!))
         }
         let flows = await Self.flows(sender: sender, browser: browser)
 
@@ -240,9 +241,9 @@ struct SignInFlowsTests {
         let sender = ScriptedSender()
         sender.script(.login, Self.ssoLogin)
         let browser = await ScriptedBrowser { request, index in
-            let redirect = ScriptedBrowser.query("redirectUrl", of: request.url) ?? ""
-            let callbacks = [redirect, redirect + "&loginToken=", Self.ssoCallback(answering: request, token: "token-2").absoluteString]
-            return .success(.callback(URL(string: callbacks[min(index, 2)])!))
+            let redirect = URL(string: ScriptedBrowser.query("redirectUrl", of: request.url) ?? "")
+            let callbacks = [redirect, Self.ssoCallback(answering: request, token: ""), Self.ssoCallback(answering: request, token: "token-2")]
+            return .success(.callback(callbacks[min(index, 2)] ?? URL(string: "app.fabric.mac:/sso/callback")!))
         }
         let flows = await Self.flows(sender: sender, browser: browser)
 
@@ -497,7 +498,10 @@ struct SignInFlowsTests {
     /// The callback the server sends for the SSO redirect `request` opened: its `redirectUrl`, attempt included, with
     /// `loginToken` added.
     nonisolated private static func ssoCallback(answering request: WebAuthRequest, token: String) -> URL {
-        URL(string: (ScriptedBrowser.query("redirectUrl", of: request.url) ?? "") + "&loginToken=\(token)")!
+        var callback = URLComponents(string: ScriptedBrowser.query("redirectUrl", of: request.url) ?? "")
+        let items = callback?.queryItems ?? []
+        callback?.queryItems = items + [URLQueryItem(name: "loginToken", value: token)]
+        return callback?.url ?? URL(string: "app.fabric.mac:/sso/callback")!
     }
 
     /// The callback of the authorisation `request` opened, with its own `state` and the code `code-<index>`; records
