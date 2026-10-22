@@ -221,10 +221,10 @@ missed notification.
 - Only the first, simple tools are built. Adding a later tool is one
   declarative definition (name, description, typed input and output whose JSON
   Schemas come from the Swift types, scope, annotations, the server or room
-  fact that gates it, a body that calls an existing engine API) and one
-  scenario test, plus, the first time a tool uses a command kind or an
-  account-wide read model, that kind's or model's registration beside its
-  engine code. Everything else belongs to the framework, and every mechanism
+  fact that gates it, a body that calls an existing engine API) with its
+  catalog line, and one scenario test, plus, the first time a tool uses a
+  command kind or an account-wide read model, that kind's or model's
+  registration beside its engine code. Everything else belongs to the framework, and every mechanism
   later tools need (paging, durable commands with status, progress and
   cancellation, interactive steps, live updates, media, several accounts) is
   built and tested now.
