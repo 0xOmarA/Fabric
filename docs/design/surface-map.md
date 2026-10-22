@@ -807,10 +807,17 @@ Fabric does not use them (section 8.4).
   sends is offered only while the account is joined, and each level is read
   for the type on the wire: in an encrypted room Fabric encrypts messages,
   reactions, edits and poll events, so the palette, Reply…, Reply in
-  Thread…, Edit, End Poll… and each Forward… destination follow
-  `m.room.encrypted`, as the composer does; elsewhere Reply…, Reply in
-  Thread… and Edit follow `m.room.message` and End Poll… (the poll's
-  creator) `m.poll.end`. Redactions are never encrypted: Undo Send… and the
+  Thread…, Edit, voting in a poll, End Poll… and each Forward… destination
+  follow `m.room.encrypted`, as the composer does; elsewhere Reply…, Reply
+  in Thread… and Edit follow `m.room.message`, voting `m.poll.response`
+  and End Poll… (the poll's creator) `m.poll.end`. In an upgraded room (an
+  `m.room.tombstone` with a `replacement_room`), where the composer shows
+  "This conversation continues in a new room" whatever the user's power,
+  adding a reaction, Reply…, Reply in Thread…, Edit and voting are absent
+  for everyone, admins included, while the redactions, Pin, Report… and
+  End Poll… keep their own gates. Voting happens only on an open poll;
+  where it is denied the option capsules stay as display, with no empty
+  circle and no vote actions. Redactions are never encrypted: Undo Send… and the
   Delete key at the `m.room.redaction` event level; Remove… (moderators,
   other people's messages, an alert with an optional reason sent as
   `reason`) at both that level and the `redact` level. Pin or Unpin at the
@@ -823,8 +830,8 @@ Fabric does not use them (section 8.4).
   three `via` servers chosen by the appendix's routing rule; Forward… by
   destination, absent when no conversation qualifies. Each is absent where
   the room's power levels, the membership or the account's access rule it
-  out, disabled only while the power levels or the room's encryption are
-  unknown, while the message has no event ID yet, or while its own
+  out (or the room was upgraded), disabled only while the power levels or
+  the room's encryption are unknown, while the message has no event ID yet, or while its own
   redaction is on its way, and VoiceOver's actions match the menu. A held
   conversation (left on this Mac, removed or banned) keeps only the items
   that send nothing. The Conversation menu's Reply…, Reply in Thread…,
