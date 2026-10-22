@@ -371,19 +371,132 @@ struct SignInModelTests {
         #expect(!SignInOptions(Self.passwordAndSSO).warnsAboutInsecureConnection)
     }
 
-    /// A server with OAuth and legacy flows beside it offers both, and OAuth capabilities follow its metadata.
+    /// A server with OAuth and legacy flows beside it whose `m.login.sso` does not prefer OAuth offers the methods of both
+    /// APIs, the OAuth capabilities its metadata lists, and one way to create an account: the sign-up page, which takes
+    /// the place of the legacy form; without `prompt=create` the legacy form beside the password method instead.
     @Test func oauthWithLegacyFlowsOffersEveryMethodAndTheMetadataCapabilities() throws {
         // Arrange
-        let profile = try AuthFixtures.oauthProfile(createsAccounts: true, deviceGrant: true, legacy: [LoginFlow(type: .password)])
+        let legacy = [LoginFlow(type: .password), LoginFlow(type: .sso)]
+        let creating = try AuthFixtures.oauthProfile(createsAccounts: true, deviceGrant: true, legacy: legacy)
+        let notCreating = try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: legacy)
+
+        // Act
+        let options = SignInOptions(creating)
+        let withoutSignUp = SignInOptions(notCreating)
+
+        // Assert
+        #expect(options.password)
+        #expect(options.singleSignOn == [.homeserverChoice])
+        #expect(options.oauth?.createsAccounts == true)
+        #expect(options.oauth?.signsInWithAnotherDevice == true)
+        #expect(options.accountCreation == .oauth)
+        #expect(options.guest)
+        #expect(withoutSignUp.password)
+        #expect(withoutSignUp.oauth?.signsInWithAnotherDevice == false)
+        #expect(withoutSignUp.accountCreation == .legacyRegistration)
+    }
+
+    /// matrix.org's own answers (OAuth metadata with sign-up and the device grant; `m.login.password`, `m.login.sso` with
+    /// `oauth_aware_preferred` and `m.login.token` beside it, from a server listing up to v1.17) offer only the OAuth path:
+    /// Continue in Browser, Create Account through `prompt=create` and Sign in with another device; no password form,
+    /// no legacy single sign-on, no legacy registration and no guest.
+    @Test func matrixOrgAnswersOfferOnlyTheOAuthPath() throws {
+        // Arrange
+        let profile = try AuthFixtures.matrixOrgProfile()
 
         // Act
         let options = SignInOptions(profile)
 
         // Assert
-        #expect(options.password)
+        #expect(options.oauth?.metadata.issuer == "https://account.matrix.org/")
         #expect(options.oauth?.createsAccounts == true)
         #expect(options.oauth?.signsInWithAnotherDevice == true)
+        #expect(options.accountCreation == .oauth)
+        #expect(!options.password)
         #expect(options.singleSignOn.isEmpty)
+        #expect(!options.guest)
+        #expect(options.offersAnything)
+    }
+
+    /// A server without the OAuth API whose `m.login.sso` prefers OAuth offers only that single sign-on, as the spec asks
+    /// of an OAuth 2.0 aware client: no password form, no legacy registration and no guest.
+    @Test func legacyServerWhoseSingleSignOnPrefersOAuthOffersOnlyThatFlow() {
+        // Arrange
+        let profile = AuthFixtures.legacyProfile([LoginFlow(type: .password), AuthFixtures.ssoPreferringOAuth, LoginFlow(type: .token)])
+
+        // Act
+        let options = SignInOptions(profile)
+
+        // Assert
+        #expect(options.singleSignOn == [.homeserverChoice])
+        #expect(!options.password)
+        #expect(options.oauth == nil)
+        #expect(options.accountCreation == nil)
+        #expect(!options.guest)
+    }
+
+    /// On a server that prefers OAuth no legacy method starts: the password, single sign-on, registration and guest
+    /// entry points leave the methods screen as it is and ask the executor for nothing, while the OAuth sign-up runs.
+    @Test(.timeLimit(.minutes(1))) func serverThatPrefersOAuthStartsNoLegacyMethod() async throws {
+        // Arrange
+        let session = try AuthFixtures.session()
+        var script = ScriptedSignInBackend.Script()
+        script.oauth = { session }
+        let profile = try AuthFixtures.matrixOrgProfile()
+        let harness = await Self.harness(script, profile: profile)
+        let model = harness.model
+        let methods = model.state
+
+        // Act
+        model.signIn(user: "ada", password: "pw")
+        model.signIn(singleSignOn: .homeserverChoice)
+        model.requestRegistration()
+        model.continueAsGuest(name: "Ada")
+        let afterLegacy = model.state
+        let legacyCalls = harness.backend.calls.count
+        model.signInWithOAuth(.signUp)
+        let state = await awaitState(of: model) { if case .signedIn = $0 { true } else { false } }
+
+        // Assert
+        #expect(afterLegacy == methods)
+        #expect(legacyCalls == 1)
+        #expect(state == .signedIn(Self.account))
+        #expect(harness.backend.calls.last == .oauth(.signUp))
+        #expect(harness.backend.calls.count == 2)
+    }
+
+    /// Where the sign-up page is the way to create an account the legacy form is never handed over, and where the legacy
+    /// form is the way the OAuth sign-up never starts.
+    @Test(.timeLimit(.minutes(1))) func onlyTheOfferedWayToCreateAnAccountStarts() async throws {
+        // Arrange
+        let legacy = [LoginFlow(type: .password)]
+        let signUpPage = await Self.harness(
+            ScriptedSignInBackend.Script(), profile: try AuthFixtures.oauthProfile(createsAccounts: true, deviceGrant: false, legacy: legacy))
+        let legacyForm = await Self.harness(
+            ScriptedSignInBackend.Script(), profile: try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: legacy))
+        let signUpMethods = signUpPage.model.state
+        let legacyMethods = legacyForm.model.state
+
+        // Act
+        signUpPage.model.requestRegistration()
+        legacyForm.model.signInWithOAuth(.signUp)
+        let signUpAfter = signUpPage.model.state
+        let legacyAfter = legacyForm.model.state
+        legacyForm.model.requestRegistration()
+
+        // Assert
+        #expect(signUpAfter == signUpMethods)
+        #expect(legacyAfter == legacyMethods)
+        #expect(legacyForm.backend.calls.count == 1)
+        #expect(legacyForm.model.state == .registrationRequested(try #require(Self.options(of: legacyMethods))))
+    }
+
+    /// The options of a methods screen.
+    private static func options(of state: SignInState) -> SignInOptions? {
+        if case .choosing(let options, _) = state {
+            return options
+        }
+        return nil
     }
 
     /// A single sign-on flow without a provider list sends the user to the server's own page.

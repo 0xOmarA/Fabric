@@ -87,7 +87,7 @@ struct SignInView: View {
                 NoticeRow(text: AuthCopy.notice(notice))
             }
             if options.password {
-                passwordFields
+                passwordFields(options)
             }
             ForEach(Array(options.singleSignOn.enumerated()), id: \.offset) { _, choice in
                 Button {
@@ -97,7 +97,7 @@ struct SignInView: View {
                 }
             }
             if let oauth = options.oauth {
-                oauthButtons(oauth)
+                oauthButtons(oauth, createsAccounts: options.accountCreation == .oauth)
             }
             Button {
                 model.chooseAnotherServer()
@@ -108,8 +108,9 @@ struct SignInView: View {
         }
     }
 
-    /// The user name and password fields with the sign-in button.
-    private var passwordFields: some View {
+    /// The user name and password fields with the sign-in button, and the legacy Create Account link where that is the
+    /// server's way to create an account.
+    private func passwordFields(_ options: SignInOptions) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField(AuthCopy.userField, text: $user)
                 .accessibilityLabel(AuthCopy.userField)
@@ -123,24 +124,27 @@ struct SignInView: View {
             }
             .keyboardShortcut(.defaultAction)
             .disabled(user.isEmpty || password.isEmpty)
-            Button {
-                model.requestRegistration()
-            } label: {
-                Text(AuthCopy.createAccountButton)
+            if options.accountCreation == .legacyRegistration {
+                Button {
+                    model.requestRegistration()
+                } label: {
+                    Text(AuthCopy.createAccountButton)
+                }
+                .buttonStyle(.link)
             }
-            .buttonStyle(.link)
         }
     }
 
-    /// The OAuth buttons the authorisation server supports.
-    private func oauthButtons(_ offer: OAuthOffer) -> some View {
+    /// The OAuth buttons the authorisation server supports; Create Account when `createsAccounts` (the options' way to
+    /// create an account is the sign-up page).
+    private func oauthButtons(_ offer: OAuthOffer, createsAccounts: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button {
                 model.signInWithOAuth(.signIn)
             } label: {
                 Text(AuthCopy.browserButton)
             }
-            if offer.createsAccounts {
+            if createsAccounts {
                 Button {
                     model.signInWithOAuth(.signUp)
                 } label: {

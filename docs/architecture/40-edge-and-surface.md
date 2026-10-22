@@ -1314,13 +1314,39 @@ Discovery (spec algorithm, `RateClass.authentication`, `TimeoutProfile.discovery
 Only the user's homeserver, its declared identity server and its declared
 authorisation server are ever contacted (A9, STARTUP-04).
 
+Which methods the sheet offers follows from the profile (`SignInOptions`,
+CR-W12-45). Fabric is an OAuth 2.0 aware client (spec v1.18 "OAuth 2.0 aware
+clients", EI S14):
+
+- `GET /login`'s `m.login.sso` sets `oauth_aware_preferred: true` and
+  `/auth_metadata` answered (Matrix Authentication Service in compatibility
+  mode; matrix.org): only the OAuth path is offered: Continue in Browser,
+  Create Account through `prompt=create` when `prompt_values_supported` lists
+  `create`, and Sign in with another device when the metadata has a
+  `device_authorization_endpoint`. No password form, legacy single sign-on,
+  `POST /register` or guest. The flag is honoured whatever `/versions`
+  advertises (matrix.org sends it while listing up to v1.17).
+- The flag set and no OAuth metadata: only that `m.login.sso` flow, as the
+  spec asks; no password form, `POST /register` or guest, and no way to create
+  an account.
+- OAuth metadata and legacy flows without the flag: the methods of both APIs,
+  since the spec lets a client use either and the session then keeps to the
+  API that issued its token, and one way to create an account: the sign-up
+  page when the metadata supports `prompt=create`, otherwise the legacy form
+  beside the password method.
+- Legacy flows only, without the flag: password, single sign-on and the legacy
+  form beside the password method.
+
+The model's entry points check the same options, so a method the sheet does not
+show sends nothing; the re-authentication sheet (1.4.5) uses the same options.
+
 | Method | Sequence |
 |--------|----------|
 | Password (legacy) | `POST /login` `{type: m.login.password, identifier: {type: m.id.user, user}, password, refresh_token: false, initial_device_display_name}` (legacy logins take no refresh token, EI 1.9). Response: `access_token`, `expires_in_ms` (optional), `device_id`. |
 | OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 (registration cached per issuer in the registry by EI). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
 | OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
 | Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3); the callback's `loginToken` goes to `POST /login {type: m.login.token}`. |
-| Registration | OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
+| Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
 | Guest | Offered on the method page beside registration when the server's legacy registration may be used (no `m.login.sso` with `oauth_aware_preferred`, EI S14) and the server advertises v1.2 or later (EI 1.36). `POST /register?kind=guest` with only `initial_device_display_name` (`SignInFlows.signInAsGuest`, CR-W12-16); a refusal (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) is `methodNotOffered` and the page says the server does not allow guests. The `GuestSession` becomes a stored guest account (`AccountGrant.guest`, EI 1.36); an optional name typed on the page is queued in the store's creation transaction as an `edge.profileEdit` intent (`set` of `displayname`, the account-security lane's existing profile writer, 3.2) and set as the display name once the account's owner runs. The headless parts are W12.4's and the pages W14.11's: `SignInOptions.guest` (from the discovery profile's versions and flows) decides whether the method page offers it, `SignInModel.continueAsGuest(name:)` runs it as `SignInWork.guest` and ends in `signedIn` like any method, `SignInBackend` gains `signInAsGuest(on:deviceName:)` (`SignInFlows` conforms already) and `AccountCompleting` takes an `AccountGrant`; a member sign-in whose user and homeserver are those of a stored `active` or `softLoggedOut` guest completes as `replacingGuest`, which retires that guest when the new row becomes `active` (EI 1.9). |
 | Guest upgrade | From the guest account (1.4.7): `POST /register` with `guest_access_token`, `username` = the guest's localpart, the new password and `device_id` = the guest's device, through the same UIA planner as registration; EI's `GuestUpgrade` runs it as its journal and returns a `GuestUpgradeOutcome` (EI 1.36). |
 
@@ -1386,7 +1412,9 @@ hold; the session and the device ID are unchanged (C58 test).
 #### 1.4.5 Soft logout, restriction, UIA, account management
 
 - `softLoggedOut`: sync and intents park (`ParkReason.signedOut`); the banner
-  and the sheet offer every method the server supports (password, OAuth, SSO),
+  and the sheet offer the methods the sign-in sheet would offer on the server
+  (`SignInOptions` of a fresh discovery, 1.4.3: password, OAuth, SSO, and only
+  OAuth where `m.login.sso` sets `oauth_aware_preferred`, CR-W12-45),
   each constrained to the same user ID and device ID (legacy: `/login` with
   `device_id`; OAuth: the scope token `urn:matrix:client:device:<same id>`).
   Store, Olm account and sync position are reused, so old messages keep

@@ -62,9 +62,10 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Signs in with a user name or ID and a password.
+    /// Signs in with a user name or ID and a password. Does nothing where the options offer no password method, so a
+    /// server that prefers OAuth never gets a legacy `POST /login` (spec v1.18 "OAuth 2.0 aware clients").
     package func signIn(user: String, password: String) {
-        guard let options = currentOptions else {
+        guard let options = currentOptions, options.password else {
             return
         }
         let backend = backend
@@ -98,9 +99,9 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Signs in through the homeserver's single sign-on.
+    /// Signs in through the homeserver's single sign-on. Does nothing for a choice the options do not offer.
     package func signIn(singleSignOn choice: SingleSignOnChoice) {
-        guard let options = currentOptions else {
+        guard let options = currentOptions, options.singleSignOn.contains(choice) else {
             return
         }
         let backend = backend
@@ -117,9 +118,13 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Signs in at the OAuth authorisation server, or creates an account there.
+    /// Signs in at the OAuth authorisation server, or creates an account there. Sign-up does nothing unless it is the
+    /// options' way to create an account.
     package func signInWithOAuth(_ intent: AuthorizationIntent) {
         guard let options = currentOptions, let offer = options.oauth else {
+            return
+        }
+        if case .signUp = intent, options.accountCreation != .oauth {
             return
         }
         let backend = backend
@@ -168,9 +173,10 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Hands over to the registration form of a legacy server that takes passwords.
+    /// Hands over to the legacy registration form, only where it is the options' way to create an account: never on a
+    /// server whose `m.login.sso` prefers OAuth, where `POST /register` must not be used (spec v1.18, EI S14).
     package func requestRegistration() {
-        guard case .choosing(let options, _) = state, options.password else {
+        guard case .choosing(let options, _) = state, options.accountCreation == .legacyRegistration else {
             return
         }
         move(to: .registrationRequested(options))
