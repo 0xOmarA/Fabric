@@ -90,7 +90,12 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
        makes each one trivial to add: one definition in one Swift file (name, description, typed input and output
        whose JSON Schemas come from the Swift types, scope, the effect from which the MCP annotations follow, the server
        or room fact that gates it under decision 15, and a body that calls an existing engine API), one catalog line,
-       and one scenario test written with the shared test kit. Transport, client approval, schema generation, paging,
+       and one scenario test written with the shared test kit. The first tool over a command kind or an account-wide
+       read model no tool has used yet also adds that kind's or model's registration beside its engine code (AA 19.1):
+       kinds and models are registered when first used, never ahead of use, because the owner's correction rules out
+       building later abilities in advance, and a registration nobody drives would be behaviour without a test. The
+       design states this added edit here so the record and AA agree; the product owner's confirmation of it as
+       recorded is pending. Transport, client approval, schema generation, paging,
        errors, audit, gating, rate limits and logging are the framework's, and twenty-three generic tests run for every tool
        with no test edit. Every mechanism a later tool needs (paged queries, durable commands with an operation handle
        and status, progress and cancellation, interactive steps, live updates, media, several accounts) is built now
@@ -123,7 +128,8 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
        apply per client. Encrypted conversations are read decrypted from the store and sent through the owner's
        encryption, and the approval sheet says that what an app reads goes to its AI service.
     6. **Same rules as all of Fabric.** Swift with structured concurrency, the performance budgets with Budget tests
-       (zero cost while no client is connected), typed inputs, outputs and errors, `os.Logger` with Fabric's privacy
+       (no cost while no client is connected beyond the measured costs accepted below: one journal row per event for
+       an account with an approved app, and a resident agent for a user with background delivery off), typed inputs, outputs and errors, `os.Logger` with Fabric's privacy
        rules, the MCP protocol implemented in house with no Swift package added, and tests that drive the server with
        the official MCP Python SDK against tuwunel and nio through the production composition. The client measurement
        adds one unsafe island file (`ProcessCodeCalls.swift`, BB 1.6), recorded as a change record.
@@ -134,7 +140,9 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
       delivery off and the app closed, the agent owns an account only while agent work needs it, and then syncs and
       executes without posting any notification. Its cost is honest: for a user with background delivery off, it
       keeps an agent process resident where there was none (AA-B13), within W13.1's agent budgets. Reason: the owner
-      requires the server to be always running, and quitting the app must never stop it.
+      requires the server to be always running, and quitting the app must never stop it. Design note, not part of the
+      answer: the same resident agent also exists before the first sign-in and after the last logout
+      (`serving(.noAccounts)`), with less to do; AA-B13 measures it beside the delivery-off case.
     - **Grant defaults: accepted as designed.** Encrypted conversations are included in a grant; "Ask before messaging
       someone new" is off; "Ask before joining conversations" is off, so joining a conversation the user has not
       joined needs no confirmation; "Notify me when it sends" is on; pushes into Claude Code sessions are off and carry
@@ -183,5 +191,9 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
       each moderation operation waits for the user's Allow in Fabric's step sheet, as security operations do. Reason: it
       keeps the two scopes the owner settled, and every operation that changes what other people can do is decided
       by the user in Fabric, never by a grant alone. It is the one-row change in AA 4.2's `ScopeAdmission` table
-      (`moderation`: Read and Send `admittedWithFabricStep`), so adding a moderation tool later is one definition plus
-      one scenario test and needs no framework change (AA 4.2, 19.3, R17).
+      (`moderation`: Read and Send `admittedWithFabricStep`), and the class is read from the command itself, not
+      from the tool, so no tool can prepare a kick or a power-levels change without the step (AA 4.2). Adding a
+      moderation tool later needs no framework or app change: it is one definition plus one scenario test, plus the
+      registration of its command kind when no tool has used that kind (invite, kick and ban need none, since
+      `sync.membership` is registered; a power-levels tool registers `sync.editSharedDocument`) (AA 4.2, 19.1, 19.3,
+      R17).

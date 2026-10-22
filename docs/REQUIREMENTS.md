@@ -222,7 +222,9 @@ missed notification.
   declarative definition (name, description, typed input and output whose JSON
   Schemas come from the Swift types, scope, annotations, the server or room
   fact that gates it, a body that calls an existing engine API) and one
-  scenario test. Everything else belongs to the framework, and every mechanism
+  scenario test, plus, the first time a tool uses a command kind or an
+  account-wide read model, that kind's or model's registration beside its
+  engine code. Everything else belongs to the framework, and every mechanism
   later tools need (paging, durable commands with status, progress and
   cancellation, interactive steps, live updates, media, several accounts) is
   built and tested now.
@@ -235,8 +237,13 @@ missed notification.
   agent takes is recorded in an activity log the user can see; message text
   and secrets never reach logs; tools follow the server and room facts of
   owner decision 15.
-- The server costs nothing while no client is connected; the agent's idle and
-  footprint budgets hold.
+- With no client connected the server costs no more than the measured
+  figures owner decision 17 records: with no app approved, nothing; once an
+  app is approved for an account, one journal row per new event of that
+  account (at most 2% of a sync commit); and, with background delivery off, a
+  resident agent process where there was none before (the same process before
+  the first sign-in and after the last logout is recorded beside it). The
+  agent's idle and footprint budgets hold in every case.
 - The MCP protocol (JSON-RPC 2.0) is implemented in Fabric; no third-party
   Swift package is added. Tests drive the server with the official MCP Python
   SDK against tuwunel through the production composition.
