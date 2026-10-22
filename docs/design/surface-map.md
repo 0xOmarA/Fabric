@@ -2495,18 +2495,24 @@ what they do, and "Don't ask again" as a suppression checkbox.
   names the consequence, with the button in destructive style and the
   confirmation constructed only by that button (ES DestructiveConsent).
 - Sign Out of All Devices and Deactivate Account (CR-W14-25 with
-  CR-W14-27): the buttons, their places and when each is drawn are section
-  24's alone (DESIGN 3.24.1 to 3.24.3); their consents are alerts with
+  CR-W14-27): the buttons sit in section 24's Account Information (DESIGN
+  3.24.2) and are drawn by one rule, DESIGN 3.30's: native push buttons on
+  a legacy server; on OAuth, Sign Out of All Devices… is absent whatever
+  the account page lists, and Deactivate Account… is a link to the account
+  page only when it lists `org.matrix.account_deactivate`, Manage Account…
+  otherwise saying "Change your password, email and phone, or deactivate
+  your account, on example.org's website." Their consents are alerts with
   Cancel as the default button, "Sign Out of All Devices?" with the keys at
   risk and "Deactivate @you:example.org?" with "Also erase my messages" only
   on servers that advertise v1.10, never built while the server answers
-  `/auth_metadata`, so on OAuth Sign Out of All Devices… is absent and
-  Deactivate Account… is a link to the account page when it lists
-  `org.matrix.account_deactivate`; while the request runs Cancel stays until
-  the request may leave and removes the queued request; a request left
-  waiting when the sheet stopped following it offers Cancel Request beside
-  OK; every outcome has its sentence and none offers Try Again (DESIGN
-  3.30).
+  `/auth_metadata`. After the destructive button, Cancel is drawn while the
+  request is not yet sent or queued and, as the prompt's own Cancel, at
+  each authentication stage (section 22); it removes the request, so
+  nothing is sent later. It is absent only while a request is in flight. A
+  queued request left when the sheet stopped following it offers Cancel
+  Request beside OK; one left at a stage is removed and the sheet says the
+  account wasn't deactivated. Every outcome has its sentence and none
+  offers Try Again (DESIGN 3.30).
 - Contact Server Support (CR-W14-25): a grouped-form sheet, each contact laid
   out like a card in Contacts, for the account of whoever opens it (the main
   window's, or the Settings account from an Account Suspended or Account
