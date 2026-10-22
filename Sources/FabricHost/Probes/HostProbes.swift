@@ -23,6 +23,7 @@ internal import FabricSync
 /// | `bootstrapPlan` | `{"states": [code]}`: the bootstrap plan's rows by priority |
 /// | `deviceBootstrap` | `{"items": [{"item", "state"}]}`: EI 1.12's checklist, each item and its state by case name (`pending`, `done`, `declined`) |
 /// | `events` | `{"events": [{"event", "placements", "body"}]}`: for each listed event, how many main-sequence items hold it and EI's decrypted body (`null` when none), without reading the rest of its room |
+/// | `guest` | `{"journal", "access", "gateBasis", "carriedFrom", "directHeld", "heldMarkers"}`: the `guest_upgrade` step (`none`, `requested`, `credentialsCommitted`, `answeredOnAnotherDevice`), `credentials.access` and `identity_binding.gate_basis` codes, the retired guest stores `sync.carryHeld` recorded, the `direct_held` rows and the receipt-outbox rows not yet sent (EI 1.36, DC 9.10) |
 enum HostProbes {
     /// The answer of probe `name` with `arguments`, read in `snapshot` of `own`'s account.
     static func answer(_ probe: HostProbe, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
@@ -43,6 +44,7 @@ enum HostProbes {
         case .pins: try pins(snapshot)
         case .heldRefusals: ["count": .number(JSONNumber(try snapshot.query(RefusalProbe.count, NoBindings()).first ?? 0))]
         case .verificationFlows: try verificationFlows(of: own, snapshot)
+        case .guest: try guest(snapshot)
         case .devices:
             ["devices": .array(try snapshot.query(DeviceProbe.all, NoBindings()).map { ["user": .string($0.user), "device": .string($0.device)] })]
         case .ownSecrets:
@@ -62,6 +64,25 @@ enum HostProbes {
                     })
             ]
         }
+    }
+
+    /// A guest store's access and upgrade state and a member store's carried sources (the `guest` probe).
+    private static func guest(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        let journal: String =
+            switch try GuestUpgradeRecord.read(in: snapshot) {
+            case .none: "none"
+            case .found(.requested): "requested"
+            case .found(.credentialsCommitted): "credentialsCommitted"
+            case .found(.answeredOnAnotherDevice): "answeredOnAnotherDevice"
+            }
+        return [
+            "journal": .string(journal),
+            "access": .number(JSONNumber(try snapshot.query(GuestProbe.access, NoBindings()).first ?? 0)),
+            "gateBasis": .number(JSONNumber(try snapshot.query(GuestProbe.gateBasis, NoBindings()).first ?? 0)),
+            "carriedFrom": .array(try snapshot.query(CarriedProbe.keys, NoBindings()).map { .string($0) }),
+            "directHeld": .number(JSONNumber(try snapshot.query(GuestProbe.directHeld, NoBindings()).first ?? 0)),
+            "heldMarkers": .number(JSONNumber(try snapshot.query(GuestProbe.heldMarkers, NoBindings()).first ?? 0)),
+        ]
     }
 
     /// `retired_salvage`: `{"sources": [{"source", "after", "state", "merged"}]}`, `state` by `SalvageState` name.

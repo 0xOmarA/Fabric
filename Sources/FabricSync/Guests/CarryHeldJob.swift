@@ -17,7 +17,8 @@ internal import os
 /// never runs again. A room the new store does not hold as joined is skipped. A source is read and recorded only once its
 /// previous owner can no longer commit to it (PLAN W12.4 build note d): a yielding guest owner may still commit a held
 /// value, so until its `owner.lock` is free the chunk fails as transient and waits out the backoff. A source that can
-/// never be read is recorded like a finished one. App only, member owners only, priority 3.
+/// never be read is recorded like a finished one. App only, member owners only, priority 3. The debug crash point
+/// `carryHeld.afterRead` sits between a source's read and the transaction that applies it (a kill during the carry).
 ///
 /// ```swift
 /// try jobs.register(CarryHeldJob(account: me, kinds: kinds, sources: heldSources))
@@ -70,12 +71,17 @@ package struct CarryHeldJob: DeferredJob {
         case .notNow: throw .classified(.storageTransient)
         case .unreadable: return CarriedValues(source: source, receipts: [], markedUnread: [], direct: [])
         }
+        let values: CarriedValues
         do {
-            return try await readers.read { snapshot throws(StoreFailure) in try HeldValueReader.read(source, in: snapshot) }.value
+            values = try await readers.read { snapshot throws(StoreFailure) in try HeldValueReader.read(source, in: snapshot) }.value
         } catch {
             Log.sync.notice("a retired guest store's held values could not be read now: \(String(describing: error), privacy: .public)")
             throw .classified(.storageTransient)
         }
+        if case .fail = CrashPoint("carryHeld.afterRead").reach() {
+            throw .classified(.storageTransient)
+        }
+        return values
     }
 
     /// Applies the values to the rooms the store holds as joined and records the source.

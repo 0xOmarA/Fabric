@@ -74,6 +74,11 @@ class GuestEntry:
         pattern = re.escape(template)
         for name, value in (restriction.get("path") or {}).items():
             pattern = pattern.replace(re.escape("{" + name + "}"), re.escape(value))
+        # A state key may be empty, and then the endpoint's trailing slash is optional (room_state.yaml), so the last
+        # segment of a state write matches nothing at all as well as any one segment.
+        state_key = re.escape("/{stateKey}")
+        if pattern.endswith(state_key):
+            pattern = pattern[: -len(state_key)] + "(?:/[^/]*)?"
         self._pattern = re.compile("^" + re.sub(r"\\\{[^}]+\\\}", "[^/]+", pattern) + "$")
 
     def matches(self, method, path, query):
