@@ -3198,7 +3198,10 @@ worktree). The critic is told these and never fails a render for them:
   makes the whole sidebar draw blank (white) offscreen. Renders keep the
   default hard edge and hide its `NSScrollPocket` and banner decoration, which
   draw the hairline that the soft edge does not have. Live, the soft edge
-  applies.
+  applies. The composer accessory does the same to the transcript: with its
+  soft edge and `automaticallyAppliesContentInsets = false` (C13) the whole
+  transcript renders blank (P2, 4.2), so renders give the composer accessory
+  the hard edge too and hide its decoration views the same way.
 - The window draws square corners; renders clip them to the measured 15 pt
   window radius [M 09, 45a].
 - An offscreen app is never active, so the traffic lights draw as flat grey
