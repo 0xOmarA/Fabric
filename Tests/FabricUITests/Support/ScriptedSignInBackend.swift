@@ -49,6 +49,8 @@ enum BackendCall: Equatable {
     case availability(String)
     /// A validity check of this registration token.
     case tokenValidity(String)
+    /// A sign-in with this login token (a code from another device).
+    case loginToken(String)
 }
 
 /// A sign-in backend whose every answer the test scripts, and which records what it was asked.
@@ -71,6 +73,8 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var availability: @Sendable () async throws(NetworkFailure) -> Bool = { true }
         /// The registration-token validity check, given the token.
         var tokenValidity: @Sendable (String) async throws(NetworkFailure) -> Bool = { _ in true }
+        /// The sign-in with a login token, given the token.
+        var loginToken: @Sendable (String) async throws(SignInFailure) -> SignedInSession = { _ in throw .wrongCredentials }
 
         /// A script that answers every call with a failure.
         init() {}
@@ -147,6 +151,12 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
         log.withLock { $0.append(.tokenValidity(token)) }
         return try await script.tokenValidity(token)
+    }
+
+    /// Records and answers a sign-in with a login token.
+    func signIn(loginToken: String, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> SignedInSession {
+        log.withLock { $0.append(.loginToken(loginToken)) }
+        return try await script.loginToken(loginToken)
     }
 
     /// The text of a user identifier.

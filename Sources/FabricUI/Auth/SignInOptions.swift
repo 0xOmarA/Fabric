@@ -15,6 +15,10 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     package let password: Bool
     /// The single sign-on choices of `m.login.sso`, in server order; empty when it is not offered.
     package let singleSignOn: [SingleSignOnChoice]
+    /// Whether the server takes a code generated on another signed-in device: its `m.login.token` flow says
+    /// `get_login_token: true` (`login.yaml`, `login_token.yaml`), so a client that is not signed in can tell the server
+    /// supports `POST /login/get_token`; without it no code is ever sent.
+    package let acceptsSignInCode: Bool
     /// The OAuth authorisation server, when the homeserver delegates to one.
     package let oauth: OAuthOffer?
 
@@ -27,11 +31,13 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
             let methods = LegacyMethods(legacy.flows)
             password = methods.password
             singleSignOn = methods.singleSignOn
+            acceptsSignInCode = methods.signInCode
         case .legacy(let flows):
             oauth = nil
             let methods = LegacyMethods(flows)
             password = methods.password
             singleSignOn = methods.singleSignOn
+            acceptsSignInCode = methods.signInCode
         }
     }
 
@@ -45,25 +51,29 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
 
     /// Whether any way to sign in remains.
     package var offersAnything: Bool {
-        password || !singleSignOn.isEmpty || oauth != nil
+        password || !singleSignOn.isEmpty || oauth != nil || acceptsSignInCode
     }
 }
 
-/// The password and single sign-on methods of a legacy flow list.
+/// The password, single sign-on and sign-in code methods of a legacy flow list.
 nonisolated private struct LegacyMethods {
     /// Whether `m.login.password` is offered.
     let password: Bool
     /// The single sign-on choices.
     let singleSignOn: [SingleSignOnChoice]
+    /// Whether `m.login.token` is offered with `get_login_token: true`.
+    let signInCode: Bool
 
     /// The methods of `flows`, none when there are no legacy flows.
     init(_ flows: LoginFlows?) {
         guard let flows else {
             password = false
             singleSignOn = []
+            signInCode = false
             return
         }
         password = flows.flow(of: .password) != nil
+        signInCode = flows.flow(of: .token)?.getLoginToken == true
         singleSignOn = flows.flow(of: .sso).map { flow in
             let named = (flow.identityProviders ?? []).map { SingleSignOnChoice.provider(id: $0.id, name: $0.name) }
             return named.isEmpty ? [.homeserverChoice] : named

@@ -1,4 +1,5 @@
 package import FabricAPI
+package import FabricCore
 internal import FabricJSON
 package import FabricNet
 package import FabricStore
@@ -17,6 +18,12 @@ package enum StoredServerFacts: Sendable, Equatable {
         case .neverRecorded: .neverFetched
         case .recorded(let facts): ServerFactValues(facts)
         }
+    }
+
+    /// The `/capabilities` answer, unknown when nothing was recorded; readers outside FabricNet's dependants (the
+    /// settings' `m.get_login_token` gate in FabricUI) read it here.
+    package var capabilities: Knowledge<ServerCapabilities> {
+        values.capabilities
     }
 
     /// The media endpoints the facts imply (C92): unknown until `/versions` is known.

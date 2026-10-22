@@ -3,8 +3,9 @@ package import FabricAccount
 package import FabricCore
 
 /// What the sign-in and registration sheets need from EI's sign-in executor (ES 1.4.3, EI 1.9): discovery, the
-/// four ways to obtain a session, and the sign-up form's checks. `SignInFlows` is the production conformance; tests
-/// script the answers, so every failure the executor can report is rendered without a server.
+/// ways to obtain a session (a code generated on another device among them), and the sign-up form's checks.
+/// `SignInFlows` is the production conformance; tests script the answers, so every failure the executor can report is
+/// rendered without a server.
 ///
 /// ```swift
 /// let model = SignInModel(backend: flows, accounts: creation, deviceName: "Fabric on this Mac")
@@ -39,6 +40,9 @@ nonisolated package protocol SignInBackend: Sendable {
     /// Whether the server would accept `token` as a registration token (`GET .../validity`), so the sign-up form
     /// can ask for a mistyped token again before it spends a stage attempt on it.
     func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool
+
+    /// Signs in with a login token (`m.login.token`) generated on another signed-in device (`POST /login/get_token`).
+    func signIn(loginToken: String, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> SignedInSession
 }
 
 /// The production conformance: every requirement is a method of the same name and shape on the executor.

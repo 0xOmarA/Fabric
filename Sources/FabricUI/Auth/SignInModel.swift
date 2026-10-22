@@ -2,12 +2,13 @@ package import FabricAPI
 package import FabricAccount
 internal import FabricCore
 internal import FabricPresentation
+internal import Foundation
 
-/// The model of the sign-in sheet (ES 1.4.3): discovery, then password, single sign-on, OAuth and the device grant,
-/// then the account's creation. Every method starts at most one task, owned by the model's `ModelTasks`, and a
-/// failure that arrives after the user cancelled or started something else is discarded. A session the server
-/// issued is never discarded: the user cannot cancel once it exists, and one that arrives late still gets its
-/// account, because dropping the tokens would leave an orphan device on the server.
+/// The model of the sign-in sheet (ES 1.4.3): discovery, then password, single sign-on, OAuth, the device grant or a
+/// code from another signed-in device, then the account's creation. Every method starts at most one task, owned by
+/// the model's `ModelTasks`, and a failure that arrives after the user cancelled or started something else is
+/// discarded. A session the server issued is never discarded: the user cannot cancel once it exists, and one that
+/// arrives late still gets its account, because dropping the tokens would leave an orphan device on the server.
 ///
 /// ```swift
 /// let model = SignInModel(backend: flows, accounts: creation, deviceName: "Fabric")
@@ -122,6 +123,31 @@ package final class SignInModel: StateModel<SignInState> {
         run(.deviceGrant, options: options) {
             do throws(OAuthFailure) {
                 return .session(try await backend.signInWithDeviceGrant(metadata: offer.metadata, on: options.homeserver, presenter: presenter))
+            } catch {
+                return .failed(SignInNotice(error))
+            }
+        }
+    }
+
+    /// Signs in with a code generated on another signed-in device (`m.login.token`, `login_token.yaml`), when the server's
+    /// token flow says it takes such codes (`SignInOptions.acceptsSignInCode`); otherwise, or for an empty code, nothing is
+    /// sent. Spaces and line breaks around a pasted code are dropped. A code the server refuses ends as
+    /// `signInCodeRejected`, since a used or expired code is the likely cause, not a password.
+    package func signIn(code: String) {
+        guard let options = currentOptions, options.acceptsSignInCode else {
+            return
+        }
+        let token = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else {
+            return
+        }
+        let backend = backend
+        let deviceName = deviceName
+        run(.signInCode, options: options) {
+            do throws(SignInFailure) {
+                return .session(try await backend.signIn(loginToken: token, on: options.homeserver, deviceName: deviceName))
+            } catch .wrongCredentials {
+                return .failed(.signInCodeRejected)
             } catch {
                 return .failed(SignInNotice(error))
             }
