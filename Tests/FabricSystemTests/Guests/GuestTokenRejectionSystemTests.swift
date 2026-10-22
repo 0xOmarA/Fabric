@@ -28,22 +28,35 @@ struct GuestTokenRejectionSystemTests {
             let revokedFirst = try await guests.signInGuest(through: app, name: "Ada")
             let rejectedOnce = try await guests.signInGuest(through: app, name: "Bea")
             let rejectedForGood = try await guests.signInGuest(through: app, name: "Cy")
+            let owner = try await guests.scenario.instance.registerUser(prefix: "wakeowner")
+            var rooms: [AccountKey: RoomId] = [:]
+            for guest in [revokedFirst, rejectedOnce, rejectedForGood] {
+                let room = try await guests.guestRoom(by: owner)
+                try await guests.join(guest, to: [room], through: app, seenBy: owner)
+                rooms[guest.key] = room
+            }
+            let wake: @Sendable (SystemGuest) async throws -> Void = { [rooms] guest in
+                guard let room = rooms[guest.key] else {
+                    return
+                }
+                _ = try await guests.send("wake", to: room, as: owner)
+            }
 
             // Act
             try await guests.emulate(.inPlace, oldToken: .revokedBeforeAnswer)
-            let revoked = try await HeldExchange.run(revokedFirst, through: app, in: guests, stageAnswers: 2) { _ in }
+            let revoked = try await HeldExchange.run(revokedFirst, through: app, in: guests, stageAnswers: 2, wake: wake) { _ in }
             let revokedToken = revokedFirst.user.accessToken
             try await eventually("every request of the revoked guest token is answered", timeout: .seconds(90), interval: .milliseconds(200)) {
                 try await guests.scenario.proxy.log().filter { $0.accessToken == revokedToken }.allSatisfy { $0.progress == .finished }
             }
             let revokedSettled = try guests.row(of: revokedFirst.key)
             try await guests.emulate(.refused("M_FORBIDDEN"), oldToken: .kept)
-            let once = try await HeldExchange.run(rejectedOnce, through: app, in: guests, stageAnswers: 1) { guest in
+            let once = try await HeldExchange.run(rejectedOnce, through: app, in: guests, stageAnswers: 1, wake: wake) { guest in
                 try await guests.scenario.proxy.addRule(
                     ProxyMatch(path: "/sync$", token: guest.user.accessToken), .replace(HeldExchange.softLogout, forward: .never), times: 1)
             }
             let activeAgain = try await guests.waitForStage(.active, of: rejectedOnce.key)
-            let forGood = try await HeldExchange.run(rejectedForGood, through: app, in: guests, stageAnswers: 1) { guest in
+            let forGood = try await HeldExchange.run(rejectedForGood, through: app, in: guests, stageAnswers: 1, wake: wake) { guest in
                 try await guests.scenario.proxy.addRule(ProxyMatch(token: guest.user.accessToken), .replace(HeldExchange.unknownToken, forward: .never))
             }
             let retired: GuestRegistryRow
@@ -74,8 +87,9 @@ struct GuestTokenRejectionSystemTests {
 
 /// One upgrade attempt whose `/register` answers the proxy holds: with two requests (a UIA challenge, then the stage
 /// answer) the challenge is held until the answer's own hold is armed, so the rules apply to the right requests; the
-/// answer stays held while `whileHolding` runs and the guest's stage is read until it settles; then it is released
-/// and the attempt ends.
+/// answer stays held while `whileHolding` runs and `wake` ends the guest's long poll at once (a message in its room), so
+/// the guest's next `/sync` meets the rejection well before the held request's own deadline, and the guest's stage is
+/// read until it settles; then the answer is released and the attempt ends.
 struct HeldExchange: Sendable {
     /// The stages the guest showed while the answer was held, once settled (distinct, in order).
     let whileHeld: [RegistryStage]
@@ -96,7 +110,7 @@ struct HeldExchange: Sendable {
     /// runs and the guest becomes `softLoggedOut(.upgradeInterrupted)`.
     static func run(
         _ guest: SystemGuest, through app: SystemHost, in guests: GuestSystem, stageAnswers: Int,
-        whileHolding: @Sendable (SystemGuest) async throws -> Void
+        wake: @Sendable (SystemGuest) async throws -> Void, whileHolding: @Sendable (SystemGuest) async throws -> Void
     ) async throws -> HeldExchange {
         let proxy = guests.scenario.proxy
         let register = ProxyMatch.exactPath("/_matrix/client/v3/register", method: .post)
@@ -117,6 +131,7 @@ struct HeldExchange: Sendable {
             try await proxy.pending().holds.contains("upgrade-answer")
         }
         try await whileHolding(guest)
+        try await wake(guest)
         let interrupted: GuestRegistryRow
         do {
             interrupted = try await guests.waitForStage(.upgradeInterrupted, of: guest.key, timeout: .seconds(120))
