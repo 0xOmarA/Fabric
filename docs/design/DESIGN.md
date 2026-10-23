@@ -10636,7 +10636,14 @@ As built (W14.2, CR-W14-14):
   .diskImage)` puts the data root on a 64 MB disk image (BB-A10's storage
   fault, ES 1.13.5), fills it, sends the account's own padded messages into a
   room it created, and the window must select the storage banner of
-  `diskFull`. Either check fails when the banner does not come. A state shown
+  `diskFull`. Either check fails when the banner does not come. The scene
+  opens the file that takes the ballast's remainder before it exhausts the
+  disk (a full volume refuses a new file), and its image is detached only
+  once the process holds no file on it (`DesignDiskImages`, `OpenVolumeFiles`):
+  the account's store stays open a while after the app quits, and a store
+  left open on a detached image keeps SQLite's per-process locks on the device
+  and inode numbers the next image of the process gets, so that image's new
+  store fails with `busy`. A state shown
   once is not checked again in the same scene. Row 14's directory listing is read from the
   server, since the directory is browsed at render time and never synced.
   Row 20 signs in to the large account on its own server.

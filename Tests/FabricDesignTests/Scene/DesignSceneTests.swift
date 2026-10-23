@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricNotify
@@ -146,6 +147,25 @@ struct DesignSceneTests {
 
         // Assert
         #expect(shown == expected)
+    }
+
+    /// Two disk-image scenes in one process: the second signs in, because the first detached its image only after
+    /// its app closed every store on it. A store left open on the detached image keeps SQLite's per-process locks on
+    /// the device and inode numbers the second image gets again, and the second account's store fails with `busy`.
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
+    func diskImageSceneSignsInAfterAnEarlierDiskImageSceneOfTheProcess() async throws {
+        // Arrange
+        let first = try await DesignScene.run(storage: .diskImage) { scene in
+            try await scene.signIn().surface.account.key
+        }
+
+        // Act
+        let second = try await DesignScene.run(storage: .diskImage) { scene in
+            try await scene.signIn().surface.account.key
+        }
+
+        // Assert
+        #expect(second.value != first.value)
     }
 
     /// The standard scene (quiet presenter, data root on the Mac's disk) shows neither of row 19's banners once it is

@@ -85,7 +85,7 @@ final class DesignScene {
             disk = nil
             root = try TestScratch.newFolder(named: "design-app-root")
         case .diskImage:
-            let image = try DiskImage.create(in: try TestScratch.newFolder(named: "design-disk"))
+            let image = try DesignDiskImages.create()
             disk = image
             root = image.mountPoint.appending(path: "app-root", directoryHint: .isDirectory)
             do {
@@ -117,10 +117,37 @@ final class DesignScene {
     /// Starts tuwunel of `variant` and the proxy, registers the account Fabric signs in as, runs `body` with the scene
     /// composed with `presenter` and `storage`, and stops everything (the app, the peers the body registered, the proxy,
     /// the server and the disk image) whatever `body` does. The result carries every process the scene started.
+    ///
+    /// A disk image is handed to `DesignDiskImages.release` once the scene is gone, which detaches it only when the
+    /// app it composed holds no file on it any more: a store still open on a detached image makes the next disk-image
+    /// scene of the process fail to create its own.
     static func run<Value>(
         _ variant: InstanceVariant = DesignScene.variant, account: DesignSceneAccount = .registered, presenter: DesignScenePresenter = .quiet,
         storage: DesignSceneStorage = .scratch, _ body: (DesignScene) async throws -> Value
     ) async throws -> DesignRun<Value> {
+        let ended: SceneEnd<Value>
+        do {
+            /* The scene's scope ends with this block, so nothing of this function keeps the app alive past it. */
+            let scene = try await compose(variant, account: account, presenter: presenter, storage: storage)
+            ended = await scene.finish(body)
+        }
+        if let disk = ended.disk {
+            do {
+                try DesignDiskImages.release(disk)
+            } catch {
+                /* The body's own failure is the one the caller needs; a failed lsof comes second. */
+                _ = try ended.outcome.get()
+                throw error
+            }
+        }
+        return DesignRun(value: try ended.outcome.get(), processes: ended.processes)
+    }
+
+    /// Starts tuwunel of `variant` and the proxy, registers the account and composes the scene, stopping what it
+    /// started when a later step fails.
+    private static func compose(
+        _ variant: InstanceVariant, account: DesignSceneAccount, presenter: DesignScenePresenter, storage: DesignSceneStorage
+    ) async throws -> DesignScene {
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
         do {
@@ -145,14 +172,20 @@ final class DesignScene {
             await instance.stop(retaining: .keep)
             throw error
         }
+        return scene
+    }
+
+    /// Runs `body` with the scene and stops the app, the peers, the proxy and the server whatever it does; the disk
+    /// image stays attached for `run` to release once the scene is gone.
+    private func finish<Value>(_ body: (DesignScene) async throws -> Value) async -> SceneEnd<Value> {
         let outcome: Result<Value, any Error>
         do {
-            outcome = .success(try await body(scene))
+            outcome = .success(try await body(self))
         } catch {
             outcome = .failure(error)
         }
-        await scene.stop(keepingServer: outcome.isFailure)
-        return DesignRun(value: try outcome.get(), processes: scene.processes)
+        await stop(keepingServer: outcome.isFailure)
+        return SceneEnd(outcome: outcome, processes: processes, disk: disk)
     }
 
     /// The server every scene runs: link previews served from local fixtures (corpus row 6).
@@ -365,12 +398,14 @@ final class DesignScene {
         return try await pool.read(body).value
     }
 
-    /// Quits the app, stops the proxy and the server and detaches the disk image; the server's folder is kept when the
-    /// run failed, for its log.
+    /// Stops the corpus's peers, quits the app and stops the proxy and the server; the server's folder is kept when the
+    /// run failed, for its log. The disk image is left to `run`, which releases it once the scene is gone.
     private func stop(keepingServer: Bool) async {
         if let corpus {
             await corpus.stop()
             processes += await corpus.processes.filter { !processes.contains($0) }
+            /* The corpus's Fabric side holds the scene, so keeping the corpus would keep the scene and its app. */
+            self.corpus = nil
         }
         if let appRun {
             _ = await composition.quit()
@@ -378,7 +413,6 @@ final class DesignScene {
         }
         await proxy.stop()
         await instance.stop(retaining: keepingServer ? .keep : .discard)
-        disk?.detach()
     }
 }
 
@@ -424,6 +458,17 @@ enum DesignSceneFailure: Error, Equatable {
     case noWindow
     /// The scene was composed on the Mac's own disk, so it cannot fill its disk.
     case noDiskImage
+}
+
+/// What a scene's run left for `DesignScene.run` once the scene was stopped: the body's outcome, the processes the
+/// scene started and the disk image still to release.
+private struct SceneEnd<Value> {
+    /// What the body returned or threw.
+    let outcome: Result<Value, any Error>
+    /// The processes the scene started, in order.
+    let processes: [StartedProcess]
+    /// The data root's disk image, for a scene composed with `DesignSceneStorage.diskImage`.
+    let disk: DiskImage?
 }
 
 extension Result {
