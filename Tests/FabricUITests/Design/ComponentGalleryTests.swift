@@ -3,6 +3,7 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
+import SwiftUI
 import Testing
 
 /// The component gallery (W14.1, DESIGN.md 5.3 set A): every component of W14.1 in every state, rendered offscreen in
@@ -45,6 +46,63 @@ struct ComponentGalleryTests {
             let stops = render.sidecar.cells.filter { $0.state.hasPrefix("sent-") }.compactMap { $0.views.first?.bubble?.fillStops }
             #expect(!stops.isEmpty && stops.allSatisfy { $0.count == 2 }, "\(render.appearance)")
         }
+    }
+
+    /// A columns form's explanation draws in the secondary label colour, not the row labels' colour, in dark and light
+    /// (C18: "secondary text under the control"), and the gallery's grouped sample takes its own height, so its form
+    /// never scrolls.
+    @Test func formExplanationIsSecondaryAndTheGroupedSampleDoesNotScroll() throws {
+        // Arrange
+        let appearances: [DesignAppearance] = [.dark, .light]
+
+        // Act
+        let readings = try appearances.map { appearance -> LabelReading in
+            let sheet = SolidSheet(frame: CGRect(x: 0, y: 0, width: 200, height: 60))
+            let window = NSWindow(contentRect: sheet.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.appearance = appearance.appearance
+            window.contentView = sheet
+            let host = NSHostingView(rootView: FormExplanation("\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}"))
+            host.frame = CGRect(origin: CGPoint(x: 10, y: 10), size: host.fittingSize)
+            sheet.addSubview(host)
+            window.layoutIfNeeded()
+            sheet.layoutSubtreeIfNeeded()
+            let bitmap = try GalleryRenderer.bitmap(of: sheet)
+            let scale = bitmap.pixelsWide / 200
+            let pixel = try #require(bitmap.colorAt(x: Int(host.frame.midX) * scale, y: Int(host.frame.midY) * scale))
+            window.close()
+            let expected = FabricColor.resolved(.secondaryLabel, in: appearance).over(FabricColor.resolved(.overlayOpaque, in: appearance))
+            return LabelReading(drawn: SRGBValue(red: pixel.redComponent, green: pixel.greenComponent, blue: pixel.blueComponent), expected: expected)
+        }
+        let grouped = try #require(
+            ComponentGallery.cells(of: .forms, appearance: .dark, options: .standard).first { $0.state == "\(FormLayout.groupedSheet)" })
+        let formSheet = SolidSheet(frame: CGRect(origin: .zero, size: CGSize(width: grouped.view.frame.width, height: grouped.view.frame.height)))
+        let formWindow = NSWindow(contentRect: formSheet.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        formWindow.isReleasedWhenClosed = false
+        formWindow.appearance = DesignAppearance.dark.appearance
+        formWindow.contentView = formSheet
+        formSheet.addSubview(grouped.view)
+        formWindow.layoutIfNeeded()
+        formSheet.layoutSubtreeIfNeeded()
+        let scrollViews = Self.descendants(of: grouped.view).compactMap { $0 as? NSScrollView }
+        let documents = scrollViews.map { ScrollFit(document: $0.documentView?.frame.height ?? 0, visible: $0.contentView.bounds.height) }
+        formWindow.close()
+
+        // Assert
+        for (appearance, reading) in zip(appearances, readings) {
+            #expect(
+                reading.drawn.deltaE(to: reading.expected) < 3,
+                "\(appearance): drew #\(String(reading.drawn.hex, radix: 16)), expected #\(String(reading.expected.hex, radix: 16))")
+        }
+        #expect(!documents.isEmpty)
+        for fit in documents {
+            #expect(fit.document > 0 && fit.document <= fit.visible + 0.5, "document \(fit.document) in \(fit.visible)")
+        }
+    }
+
+    /// Every view under `root`, `root` first.
+    static func descendants(of root: NSView) -> [NSView] {
+        [root] + root.subviews.flatMap { descendants(of: $0) }
     }
 
     /// A render draws an AppKit label's translucent colour role once over its background, as the screen does: secondary
@@ -310,4 +368,12 @@ enum LabelWidth {
     case fitting
     /// `intrinsicContentSize`, as the gallery's hand layouts give it.
     case intrinsic
+}
+
+/// A scroll view's document height against the height it shows.
+private struct ScrollFit {
+    /// The document's height.
+    let document: CGFloat
+    /// The visible height.
+    let visible: CGFloat
 }
