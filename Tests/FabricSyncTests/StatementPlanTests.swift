@@ -226,6 +226,29 @@ struct StatementPlanTests {
         #expect(!details.contains { $0.hasPrefix("SCAN outgoing") }, "\(details)")
     }
 
+    /// The reads the ledger's deadline timer makes after every commit (PN 1.3.5, BB CR-W11-24): the candidates waiting
+    /// for decryption or context seek `notify_candidate_waiting` and the open rings `notify_ring_open`, so a commit that
+    /// changes nothing reads the waiting candidates and rings, never every candidate the account has kept.
+    @Test func ledgerDeadlineReadsSeekTheirIndexes() throws {
+        // Arrange
+        let sources = try SourceStatements.scan(root: Repository.root)
+        let probe = try StatementPlanProbe(
+            at: try TestScratch.newFolder(named: "sync").appending(path: "plans.sqlite"), creating: sources.definitions.map(\.sql))
+        defer { probe.close() }
+        let waiting = sources.statements.filter { $0.sql.contains("FROM notify_candidate WHERE state IN (1, 2) AND source = 1") }
+        let rings = sources.statements.filter { $0.sql.contains("FROM notify_ring WHERE state IN (1, 2)") }
+
+        // Act
+        let waitingPlans = try waiting.map { try probe.plan($0.sql).details }
+        let ringPlans = try rings.map { try probe.plan($0.sql).details }
+
+        // Assert
+        #expect(waitingPlans.count == 1)
+        #expect(ringPlans.count == 2)
+        #expect(waitingPlans.allSatisfy { $0.count == 1 && $0.first?.contains("USING INDEX notify_candidate_waiting (source=?)") == true }, "\(waitingPlans)")
+        #expect(ringPlans.allSatisfy { $0.count == 1 && $0.first?.contains("USING INDEX notify_ring_open (state=?)") == true }, "\(ringPlans)")
+    }
+
     /// FabricSearch's statements over `sync` tables were reviewed against the current `sync` version (DC 1.3);
     /// a `sync` migration that does not bump `SearchModule.syncVersion` fails here.
     @Test func searchModuleRecordsTheCurrentSyncVersion() {

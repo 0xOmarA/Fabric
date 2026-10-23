@@ -67,6 +67,50 @@ struct HealthNoticeTests {
         #expect(try await rig.store.healthNoticeRecords() == [try rig.record("syncStalled", .shown)])
     }
 
+    /// Once a pass settled the wanted notice, later passes with the same wanted notice read neither the delivered list
+    /// nor `agent.sqlite` (an idle agent's own commit signals each trigger one, PN 1.15, BB CR-W11-24); a different
+    /// problem is reconciled again.
+    @Test(.timeLimit(.minutes(1)))
+    func settledNoticeIsNotListedAgainUntilItsProblemChanges() async throws {
+        // Arrange
+        let rig = try await NoticeRig.make()
+        await rig.report(.syncStalled, from: .sync)
+        await rig.noticer.pass()
+
+        // Act
+        let settled = [await rig.noticer.pass(), await rig.noticer.pass()]
+        let listingsWhileSettled = await rig.center.listings
+        await rig.report(.storageUnavailable(.full), from: .ownership)
+        let changed = await rig.noticer.pass()
+
+        // Assert
+        #expect(settled == [.untouched, .untouched])
+        #expect(listingsWhileSettled == 1)
+        #expect(changed.added == [try rig.identifier])
+        #expect(await rig.center.listings == 2)
+        #expect(try await rig.store.healthNoticeRecords() == [try rig.record("storageUnavailable.full", .shown)])
+    }
+
+    /// A healthy account's passes, as an idle agent's commit signals trigger them, list the delivered notifications
+    /// once: the first settles, and the others read nothing.
+    @Test(.timeLimit(.minutes(1)))
+    func healthyAccountIsListedOnceAcrossRepeatedPasses() async throws {
+        // Arrange
+        let rig = try await NoticeRig.make()
+        await rig.clear(.sync)
+
+        // Act
+        var passes: [HealthNoticePass] = []
+        for _ in 0..<20 {
+            passes.append(await rig.noticer.pass())
+        }
+
+        // Assert
+        #expect(passes.allSatisfy { $0.settles })
+        #expect(passes.dropFirst().allSatisfy { $0 == .untouched })
+        #expect(await rig.center.listings == 1)
+    }
+
     /// A pass with nothing to add never reads the permission; one with an add reads it once.
     @Test(.timeLimit(.minutes(1)))
     func permissionIsReadOnlyBeforeAnAdd() async throws {

@@ -20,7 +20,11 @@ internal import os
 /// dedicated thread while the app runs, abandoned on cancellation), and, only after a pass that could not finish, a
 /// retry after one minute of awake time. Nothing else is time-driven. While the app runs, a pass after the one that
 /// set every notice aside touches neither the presenter nor `agent.sqlite`, so the app's frequent commit signals cost
-/// nothing.
+/// nothing. While it does not, a pass whose wanted notices and held scopes equal those of the last pass that settled
+/// them (it finished with no add waiting for the permission) touches neither either: only this noticer adds `fab1.h.`
+/// notices and writes `health_notice`, and a notice the user removed stays removed, so such a pass would plan nothing.
+/// The agent's own commit signals (one per committed `/sync` response) then cost a registry read, never a read of the
+/// delivered list, which grows with every notification the account has shown (PN 1.15, BB CR-W11-24).
 ///
 /// ```swift
 /// let noticer = HealthNoticer(notices: notices, inputs: HealthNoticerInputs(environment: environment))
@@ -89,18 +93,25 @@ package actor HealthNoticer {
         guard case .notRunning = RoleLock.isAppRunning(inputs.paths) else {
             appSeen.notify()
             if case .setAsideForApp = lastPass {
-                return HealthNoticePass(added: [], removed: [], recorded: 0, shortfalls: [])
+                return .untouched
             }
             let setAside = await notices.setAside()
             lastPass = setAside.isComplete ? .setAsideForApp : .other
             return setAside
         }
+        let previous = lastPass
         lastPass = .other
         switch await wantedNotices() {
         case .read(let wants):
-            return await notices.reconcile(wanted: wants.wanted, holding: wants.held)
+            if case .settled(let settled) = previous, settled == wants {
+                lastPass = previous
+                return .untouched
+            }
+            let reconciled = await notices.reconcile(wanted: wants.wanted, holding: wants.held)
+            lastPass = reconciled.settles ? .settled(wants) : .other
+            return reconciled
         case .registryUnreadable(let failure):
-            return HealthNoticePass(added: [], removed: [], recorded: 0, shortfalls: [.registryUnreadable(failure)])
+            return HealthNoticePass(added: [], removed: [], recorded: 0, withheld: [], shortfalls: [.registryUnreadable(failure)])
         }
     }
 
@@ -241,7 +252,7 @@ private enum WantedNotices {
 }
 
 /// What one pass wants: the notices to show, and the scopes whose health is not known yet and stay as they are.
-private struct NoticeWants {
+private struct NoticeWants: Equatable {
     /// One notice per account whose sources report a problem.
     var wanted: [HealthNotice] = []
     /// Accounts no source has reported on since the process started.
@@ -253,6 +264,9 @@ private enum LastNoticePass {
     /// Every notice was set aside because a UI role runs; only this noticer adds health notices and it adds none while
     /// the app runs, so further passes until the app quits would find nothing to do.
     case setAsideForApp
+    /// The app does not run and these wants were reconciled with nothing left to do: the delivered notices match them
+    /// and no add waits for the permission. A later pass with equal wants would plan nothing, so it reads nothing.
+    case settled(NoticeWants)
     /// Anything else: the next pass reconciles.
     case other
 }
