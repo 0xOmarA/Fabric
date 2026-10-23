@@ -14,9 +14,11 @@ struct ResumableWorkSystemTests {
     /// 20,000 synthetic members (synthetic: a weaker oracle for the server, exact for Fabric's chunking). The owning app
     /// repairs the room, applying the snapshot in chunks of at most 2,000 keys, and is killed once more than 4 chunks
     /// and fewer than all are in the store; the agent takes over, finds the snapshot's file gone with the acquisition,
-    /// fetches `/state` again (now the real state plus 19,000 of those members) and completes: the room holds exactly
-    /// the second snapshot's members (the 1,000 keys absent from it are deleted), it is healthy again, and no spill file
-    /// of the repair is left.
+    /// fetches `/state` again (now the real state plus 19,000 of those members) and completes. The test waits for the
+    /// repair intent to end, not for the room's health to clear: `rebuild` clears it in its own transaction before the
+    /// separate `verify` step ends the intent (DC 6.9), and a failed verify degrades the room again. Once the intent has
+    /// ended, the room holds exactly the second snapshot's members (the 1,000 keys absent from it are deleted), it is
+    /// healthy again, and no spill file of the repair is left.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
     func repairResumesAfterHandoverBetweenStateChunks() async throws {
         try await SystemScenario.with { scenario in
@@ -49,21 +51,17 @@ struct ResumableWorkSystemTests {
             }
             try await app.kill()
             try await agent.waitForOwning(account.key, after: first)
-            let healed = try await eventuallyFinds("the repair completes", timeout: .seconds(300), interval: .milliseconds(200)) { () async throws -> Int64? in
-                let state = try await agent.probe("room", account: account.key, room: room)
-                guard state[JSONKey("health")]?.isNull == true else {
-                    return nil
-                }
-                return try state.decode(Int64.self, at: "members")
+            try await eventually("the repair intent ends", timeout: .seconds(300), interval: .milliseconds(200)) {
+                try await agent.liveIntentKinds(of: account.key).allSatisfy { $0 != "sync.repairRoom" }
             }
+            let settled = try await agent.probe("room", account: account.key, room: room)
             let spill = RootFiles.entries(of: scenario.root.appending(path: "accounts/\(account.key.rawValue)/staging/spill", directoryHint: .isDirectory))
-            let liveRepairs = try await agent.liveIntentKinds(of: account.key).filter { $0 == "sync.repairRoom" }
 
             // Assert
             #expect(atKill < Int64(realMembers + 20_000))
-            #expect(healed == Int64(realMembers + 19_000))
+            #expect(settled[JSONKey("health")]?.isNull == true)
+            #expect(try settled.decode(Int64.self, at: "members") == Int64(realMembers + 19_000))
             #expect(spill.filter { $0.hasPrefix("intent-") }.isEmpty)
-            #expect(liveRepairs.isEmpty)
         }
     }
 
