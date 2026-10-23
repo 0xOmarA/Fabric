@@ -11,7 +11,7 @@ package import FabricStore
 ///
 /// ```swift
 /// try PendingBundleStore.store(room: room, inviter: alice, file: bytes, receivedAt: now, in: &txn)
-/// let next = try PendingBundleStore.nextImporting(in: snapshot)
+/// let importing = try PendingBundleStore.importing(in: snapshot)
 /// ```
 package enum PendingBundleStore {
     /// Stores (or replaces) the bundle of `inviter` for `room` as `stored`.
@@ -28,11 +28,12 @@ package enum PendingBundleStore {
         try source.query(BundleQuery.one, Parameters(room, inviter)).first
     }
 
-    /// The oldest bundle accepted for import.
-    package static func nextImporting<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
-        -> PendingBundle?
+    /// Every bundle accepted for import, oldest first: a handful at most, since a bundle is importing only between a
+    /// qualifying join and the end of its import.
+    package static func importing<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+        -> [PendingBundle]
     {
-        try source.query(ImportingQuery.next, NoBindings()).first
+        try source.query(ImportingQuery.all, NoBindings())
     }
 
     /// Sets the state of the bundle of `inviter` for `room`.
@@ -133,10 +134,10 @@ private enum BundleQuery: StoreQuery {
     var module: SchemaModuleID { .e2ee }
 }
 
-/// The oldest importing bundle.
+/// The importing bundles, oldest first.
 private enum ImportingQuery: StoreQuery {
-    /// The next one.
-    case next
+    /// All of them.
+    case all
 
     /// No parameters.
     typealias Bindings = NoBindings
@@ -148,7 +149,7 @@ private enum ImportingQuery: StoreQuery {
         """
         SELECT b.room_nid, r.room_id, b.inviter_nid, u.user_id, b.file, b.received_at, b.state FROM pending_bundle AS b
         JOIN room_ref AS r ON r.room_nid = b.room_nid JOIN user_ref AS u ON u.user_nid = b.inviter_nid
-        WHERE b.state = 2 ORDER BY b.received_at LIMIT 1
+        WHERE b.state = 2 ORDER BY b.received_at
         """
     }
 

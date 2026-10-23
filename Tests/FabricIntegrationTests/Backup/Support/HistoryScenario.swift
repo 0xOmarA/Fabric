@@ -54,7 +54,7 @@ struct HistoryScenario: Sendable {
     }
 
     /// A Fabric device of `account` talking to tuwunel through a coordinator of its own, with its keys published.
-    func device(for account: TestAccount, key: String) async throws -> BackupDevice {
+    func device(for account: TestAccount, key: String, facts: SharedHistoryFacts = SharedHistoryFacts()) async throws -> BackupDevice {
         let accountKey = try AccountKey(key)
         let coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
@@ -62,7 +62,7 @@ struct HistoryScenario: Sendable {
                 credentials: StaticToken(token: AccessToken(account.accessToken)), transport: URLSessionTransport(appVersion: "test"),
                 time: .system, spill: .memoryOnly))
         await network.follow(coordinator)
-        let device = try await BackupDevice.create(user: account.userID, device: account.deviceID, account: accountKey, sender: coordinator)
+        let device = try await BackupDevice.create(user: account.userID, device: account.deviceID, account: accountKey, sender: coordinator, facts: facts)
         try await device.settle()
         return device
     }
