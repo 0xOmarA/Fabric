@@ -145,6 +145,23 @@ struct PresentOnceOracleTests {
         #expect(!once)
     }
 
+    /// Revision 1 added again quietly, in place, after revision 2's update: an older revision added after a newer one,
+    /// which step 5 never does (its quiet re-add repeats only the latest text), so a second post though the row
+    /// reached revision 2 and the repeat is not next to the first add.
+    @Test func firstRevisionAddedAgainAfterAnUpdateIsASecondPost() throws {
+        // Arrange
+        let adds = try OracleJournal.adds([
+            OracleJournal.request(sender: "@bob:fabric.test", alerting: true), OracleJournal.request(sender: "bob", alerting: false),
+            OracleJournal.request(sender: "@bob:fabric.test", alerting: false),
+        ])
+
+        // Act
+        let once = adds.presentOnceWithSilentUpdates(reaching: .revisions(2))
+
+        // Assert
+        #expect(!once)
+    }
+
     /// A message whose row the store no longer holds is judged strictly: a repeated text is a second post.
     @Test func repeatedTextWithoutAStoreRowIsASecondPost() throws {
         // Arrange
