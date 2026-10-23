@@ -152,15 +152,18 @@ struct OwnerParts: Sendable {
         }
     }
 
-    /// The owner's first fenced transaction after the schema steps (PN 1.3.2, EI 1.7, 1.12): the identity gate's
-    /// acquisition step with the boot session converted for the store, then the device bootstrap checklist with the
-    /// drivers of the identity gate, the device keys, cross-signing, the old-sessions offer (its devices read from the
-    /// registry before the transaction) and the held verifications (`CrossSigningReadinessLoop` evaluates the
-    /// cross-signing item again once the own keys are known, and re-checks the held verifications after every trust
-    /// commit). A guest owner (PN 1.3.7) confirms its gate from local evidence and composes the gate and device-key
-    /// drivers only, so it evaluates `identityGateConfirmed` and `deviceKeysPublished` and starts nothing else. A member
-    /// owner whose store still holds an upgrade journal (an upgraded guest's first member lease, EI 1.36 step 6) publishes
-    /// what the guest held (DC 9.10) and deletes the journal in the same transaction.
+    /// The owner's first fenced transaction after the schema steps (PN 1.3.2, EI 1.7, 1.12, 1.27): the identity gate's
+    /// acquisition step with the boot session converted for the store, then the device bootstrap checklist with the drivers
+    /// of the identity gate, the device keys, cross-signing, the old-sessions offer (its devices read from the registry
+    /// before the transaction) and the held verifications (`CrossSigningReadinessLoop` evaluates the cross-signing item
+    /// again once the own keys are known, and re-checks the held verifications after every trust commit), and for a member
+    /// the backup version read every acquisition asks for (`e2ee.readBackupVersion`, one live read however many owners
+    /// asked), so uploads and restores start from the server's current version rather than the one an earlier lease last
+    /// read. A guest owner (PN 1.3.7) confirms its gate from local evidence and composes the gate and device-key drivers
+    /// only, so it evaluates `identityGateConfirmed` and `deviceKeysPublished` and starts nothing else (no backup read: a
+    /// guest has no backup, EI 1.36). A member owner whose store still holds an upgrade journal (an upgraded guest's first
+    /// member lease, EI 1.36 step 6) publishes what the guest held (DC 9.10) and deletes the journal in the same
+    /// transaction.
     private static func firstTransaction(
         context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly, retired: RetiredStores
     ) async throws(AccountStartFailure) {
@@ -186,6 +189,7 @@ struct OwnerParts: Sendable {
         }
         let profile = context.access
         let held = HeldStatePublication(kinds: assembly.kinds)
+        let backupReads = BackupVersionReads(creator: IntentCreator(kinds: assembly.kinds))
         do {
             _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext(environment.time)) { txn throws(StoreFailure) in
                 _ = try gate.onAcquire(bootSession: boot, evidence: evidence, in: &txn)
@@ -194,6 +198,9 @@ struct OwnerParts: Sendable {
                     try GuestUpgradeRecord.delete(in: &txn)
                 }
                 _ = try DeviceBootstrap.evaluate(with: drivers, in: &txn)
+                if case .member = profile {
+                    try backupReads.request(in: &txn)
+                }
             }
         } catch {
             throw .store(error)

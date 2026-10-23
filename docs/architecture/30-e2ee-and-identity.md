@@ -2746,7 +2746,7 @@ package enum BackupTrust: Sendable, Equatable {
 
 | Operation | Mechanism |
 |-----------|-----------|
-| Reading the version | `e2ee.readBackupVersion` (`GET /room_keys/version`, lane `.independent`, idempotency key `readBackupVersion`, never behind a parked intent) at acquisition, on `M_WRONG_ROOM_KEYS_VERSION`, and when `m.key_backup` changes. A new version changes `backup_state` atomically and bumps `generation` (C73, matrix-js-sdk#4534). |
+| Reading the version | `e2ee.readBackupVersion` (`GET /room_keys/version`, lane `.independent`, idempotency key `readBackupVersion`, never behind a parked intent) at acquisition (requested in the owner's first fenced transaction, in either role, CR-W8-11), on `M_WRONG_ROOM_KEYS_VERSION`, and when `m.key_backup` changes. A new version changes `backup_state` atomically and bumps `generation` (C73, matrix-js-sdk#4534). |
 | What needs upload | `inbound_megolm.backed_up_gen IS NULL OR backed_up_gen < generation` (index `inbound_megolm_by_backup`). A version change is the O(1) `generation + 1`; there is no per-session flag to rewrite (C72, element-web#26892). Every stored session is eligible, whatever path delivered it, including sessions received by the agent (backup report mode 7). |
 | Upload | Deferred job `e2ee.backupUpload` (`anyOwner`, profile `maintenance`, triggered by newly stored sessions and version changes, never by a timer): take up to 100 eligible sessions from a reader snapshot, encrypt `session_data` in a `@concurrent` function, `PUT /room_keys/keys?version=v` (with `first_message_index`, `forwarded_count`, `is_verified` true only for direct sessions from devices of verified users), then a chunk transaction under 50 ms sets `backed_up_gen = generation` for the sessions whose `row_version` did not change. Logs carry counts only. The job yields to sync and sends (backbone 6.6). |
 | Upload rejected with `M_WRONG_ROOM_KEYS_VERSION` | Re-read the version; uploads pause until trust is evaluated for the new version. Fabric never creates a version in response (C73). |
@@ -2928,6 +2928,29 @@ them show "keys shared by U". Otherwise the row waits for a later
 invite-and-join from U (the spec's DoS rule). A download failure because the
 media expired marks the row `expired` and the affected events keep their UTD
 reason (`sentBeforeJoin`).
+
+DC forgets U once the join replaces the invite, so EI records each join DC
+reports (`HistoryBundles.joined`) for 24 hours itself: durable work marks of
+`e2ee.importBundle` (`BundleJoinWindows`, one per room and inviter, the join's
+server time as the mark's priority, a later join replacing an earlier one),
+which a bundle arriving later is checked against and which the import job
+removes once their 24 hours are over (CR-W8-11).
+
+A bundle names each session's creating device, never its owner, and 1.21
+stores a session only with an owner (`SessionAttribution`). Right after a
+join the owners' devices are often not stored yet: the room's members, U
+among them, are queried only once the join's state is applied. So the import
+never marks a bundle `imported` while a session it cannot attribute could
+still get an owner. It waits while R's state is not applied (its encryption
+unknown), while U's device list is not followed (the job starts following it
+and asks for the query) or not queried, and while any followed list waits for
+a query (`failing` counts as known, C31). Meanwhile it stores the sessions it
+can attribute and keeps the bundle `importing` with its decoded sessions
+held in memory (downloaded again by the next owner after a restart), and
+the drain, which plans again after every commit, merges them once the wait is
+over. The wait ends at the latest 48 hours after the bundle arrived. What is
+still unattributed then (devices no followed user owns and no stored event
+names) is not stored.
 
 ### 1.31 Key export and import
 
