@@ -15,12 +15,16 @@ struct ReconcilerLoopTests {
     /// A direct room.
     static let room = try! RoomId("!dm:example.org")
 
-    /// A decision committed while the loop runs is added once the change feed's wakeup has been coalesced for 50 ms.
+    /// A decision committed while the loop runs is added once the change feed's wakeup has been coalesced for 50 ms,
+    /// and the loop records the add. The loop is cancelled only once its record is committed: cancelled right after
+    /// the add, as the test once did, its pass stops before the record (a yielding owner's last pass records it),
+    /// and the row read pending at random.
     @Test func runLoopPresentsACommittedDecisionWithoutAnExplicitPass() async throws {
         // Arrange
         let fixture = try await PosterFixture.make()
         try await fixture.createRoom(Self.room, members: [Self.bob])
         let reconciler = fixture.reconciler
+        let commits = fixture.feed.subscribeToEveryCommit()
         let loop = Task { try await reconciler.run() }
         _ = await fixture.time.waitForSleepers(1, on: .suspending)
 
@@ -28,16 +32,98 @@ struct ReconcilerLoopTests {
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         _ = await fixture.time.waitForSleepers(1, on: .continuous)
         fixture.time.continuous.advance(by: PresentationReconciler.coalescing)
-        await fixture.presenter.addsReached(1)
+        let recorded = try await Self.reconcilerRecord(on: commits)
         loop.cancel()
         _ = await loop.result
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
         let state = try fixture.center.state()
 
         // Assert
+        #expect(recorded)
         #expect(state.adds.map(\.request.identifier) == [identifier])
         #expect(state.adds.first?.request.sound == .standard)
         #expect(try await fixture.row(identifier)?.state == .delivered)
+        await fixture.release()
+    }
+
+    /// Waits, woken by each commit `subscription` delivers, until one is the reconciler's record of a pass
+    /// (`PresentationReconciler.job`); `false` when the feed ends first. The deadline only guards against a hang.
+    private static func reconcilerRecord(on subscription: ChangeSubscription) async throws -> Bool {
+        try await Deadline.await(.seconds(30), "the loop records its pass") {
+            for await _ in subscription.wakeups {
+                let records = subscription.drain()
+                if records.contains(where: { record in
+                    guard case .job(let job, _) = record.origin else {
+                        return false
+                    }
+                    return job == PresentationReconciler.job
+                }) {
+                    return true
+                }
+            }
+            return false
+        }
+    }
+
+    /// A wake that lands while a pass runs schedules one more pass, so the end of the running pass leaves the loop
+    /// working (coalescing for the next one), and only once that pass ended and the loop waits for a signal again is it
+    /// settled, its safety pass ahead (PN 4.4 `reconciler` line). PN-S4 once took the end of a pass begun after its mark
+    /// for that point while a later signal had already scheduled the next pass, which then added every row before the
+    /// yield's last pass.
+    @Test func wakeDuringAPassKeepsTheLoopWorkingUntilThePassItSchedulesEnds() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        let reconciler = fixture.reconciler
+        let loop = Task { try await reconciler.run() }
+        _ = await fixture.time.waitForSleepers(1, on: .suspending)
+        let parked = await reconciler.settlement()
+        let hold = await fixture.presenter.holdNextListing()
+        reconciler.wake(.wake)
+        _ = await fixture.time.waitForSleepers(1, on: .continuous)
+        fixture.time.continuous.advance(by: PresentationReconciler.coalescing)
+        await hold.reached()
+
+        // Act
+        reconciler.wake(.wake)
+        hold.release()
+        _ = await fixture.time.waitForSleepers(1, on: .continuous)
+        let afterThePass = await reconciler.settlement()
+        fixture.time.continuous.advance(by: PresentationReconciler.coalescing)
+        _ = await fixture.time.waitForSleepers(1, on: .suspending)
+        let afterTheNext = await reconciler.settlement()
+        loop.cancel()
+        _ = await loop.result
+
+        // Assert
+        #expect(parked == .settled(timedPassIn: PresentationReconciler.safetyInterval))
+        #expect(afterThePass == .working)
+        #expect(afterTheNext == .settled(timedPassIn: PresentationReconciler.safetyInterval))
+        await fixture.release()
+    }
+
+    /// A ledger commit the change feed delivered and no one took yet makes the signal not quiet whether or not the
+    /// reconciler's feed task ran since: the check takes the records and advances the generation as the task would, so
+    /// a settled answer never hides a commit whose pass is still to come. A wakeup the feed buffered for records already
+    /// taken then advances nothing, so it costs no pass after a settled answer.
+    @Test func deliveredLedgerCommitIsAbsorbedOnceAndKeepsTheSignalFromBeingQuiet() async throws {
+        // Arrange
+        let fixture = try await PosterFixture.make()
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        let signal = ReconcileSignal()
+        let subscription = fixture.feed.subscribe([.notificationLedger])
+
+        // Act
+        try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
+        let quietWithTheCommit = signal.isQuiet(since: 0, absorbing: subscription)
+        let quietAfterwards = signal.isQuiet(since: 1, absorbing: subscription)
+        signal.absorb(subscription)
+        let generation = signal.generation
+
+        // Assert
+        #expect(!quietWithTheCommit)
+        #expect(quietAfterwards)
+        #expect(generation == 1)
         await fixture.release()
     }
 

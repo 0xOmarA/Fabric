@@ -284,11 +284,16 @@ enum PipelineCrash: String, Sendable, CaseIterable, CustomTestStringConvertible 
     /// What makes the armed point reachable once the messages are sent. For the last pass: the messages are placed,
     /// so their rows are committed and wait under the withheld permission. The agent's network then goes (`Offline`,
     /// flushed by a message of bob's), so no sync response, key query or receipt can commit and wake another pass,
-    /// and the agent is woken and its reconciler pass run to its end (`HostActivity`), so no pass signalled earlier is
-    /// still to come: every pass that could add before the yield has read the withheld permission. Only then does the
-    /// permission come back, and the agent's awake clock is jumped past twice the authorization monitor's reading
-    /// interval (PN 1.8.1: a read before adds is reused for one second, on that clock), so the last pass reads it
-    /// afresh; then an app launches. The app quits only once it owns the account: it can acquire only after the
+    /// and the agent's reconciler is waited for until it is settled (the `reconciler` line, PN 4.4): every commit so
+    /// far, the flush's included, was handled by a pass that has ended, and no pass runs, coalesces or is due, so
+    /// every pass that could add before the yield has read the withheld permission. The end of one pass begun after a
+    /// mark is no such point: the flush's commit can begin it while a later signal, landing during it, schedules one
+    /// more that waits out its coalescing on the host clock the jump below moves, and that pass then adds every row
+    /// before the yield. No wake is sent: its signal reaches the reconciler asynchronously, after the wait
+    /// could have seen it settled. Only then does the permission come back, and the agent's awake clock is jumped past
+    /// twice the authorization monitor's reading interval (PN 1.8.1: a read before adds is reused for one second, on
+    /// that clock), so the last pass reads it afresh; the settled reconciler's timed pass lies beyond that jump, so the
+    /// jump starts no pass. Then an app launches. The app quits only once it owns the account: it can acquire only after the
     /// agent's lease ended, so by then the agent was asked to yield and its last pass ran (PN 1.3.2, 1.8.3), dying at
     /// the point or not; an app that quit at once could end before it asked the agent to yield, and no last pass would
     /// run. The network comes back for the owner that recovers.
@@ -300,9 +305,7 @@ enum PipelineCrash: String, Sendable, CaseIterable, CustomTestStringConvertible 
         let offline = try await Offline.begin(target.scenario, account: target.account, through: target.agent) {
             try await target.bob.sendText("flush-s4", to: target.room)
         }
-        let mark = target.agent.activityMark()
-        try await target.agent.command("wake")
-        try await target.agent.waitForReconcilerPass(after: mark)
+        try await target.agent.waitForSettledReconciler(of: target.account.key, clear: SystemHost.permissionReadingJump)
         try target.center.setAuthorization(.authorized)
         try await target.agent.outlastPermissionReading()
         let app = try await target.scenario.launch(.app)

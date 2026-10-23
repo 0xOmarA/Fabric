@@ -70,6 +70,8 @@ package actor PresentationReconciler {
     private var passing = false
     /// Passes waiting for the running one.
     private var passWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Where the loop of `run()` is: waiting for a signal, or anywhere else.
+    private var parking = LoopParking.elsewhere
 
     /// A reconciler over `parts`, timing on `time`.
     package init(parts: ReconcilerParts, time: TimeSource) {
@@ -101,6 +103,24 @@ package actor PresentationReconciler {
         signal.notify()
     }
 
+    /// Whether the loop of `run()` has nothing to do until a new trigger or its timed pass (PN 4.4 `reconciler` line):
+    /// it waits for a signal, no pass runs, no trigger advanced the signal since the pass before that wait read it, and
+    /// the change feed holds no ledger commit for it (one it holds is absorbed here, as the feed task would). So every
+    /// trigger and commit before the call was handled by a pass that has ended, and no pass is running, coalescing,
+    /// retrying or due at once. A test that changes what the next pass would do (PN-S4 gives the permission back so that only the
+    /// yield's last pass adds) waits for this instead of the end of some pass, which an earlier trigger may have
+    /// begun while a later one still schedules another.
+    package func settlement() -> ReconcilerSettlement {
+        guard case .awaitingSignal(let since, let feed, let timedPass) = parking, !passing, signal.isQuiet(since: since, absorbing: feed) else {
+            return .working
+        }
+        let left = timedPass - awake.elapsed()
+        guard left > .zero else {
+            return .working
+        }
+        return .settled(timedPassIn: left)
+    }
+
     /// Runs passes until the calling task is cancelled (the lease ends); throws when the store fails, `fenced`
     /// included, so the runtime treats it like its other owner loops.
     package func run() async throws(StoreFailure) {
@@ -109,13 +129,12 @@ package actor PresentationReconciler {
         let end = await withTaskGroup(of: LoopEnd.self) { group in
             group.addTask {
                 for await _ in subscription.wakeups {
-                    _ = subscription.drain()
-                    signal.notify()
+                    signal.absorb(subscription)
                 }
                 return .stopped
             }
             group.addTask {
-                await self.loop()
+                await self.loop(feed: subscription)
             }
             let first = await group.next() ?? .stopped
             group.cancelAll()
@@ -361,12 +380,12 @@ package actor PresentationReconciler {
         passWaiters.removeFirst().resume()
     }
 
-    /// Passes and waits until cancelled or the store fails.
-    private func loop() async -> LoopEnd {
+    /// Passes and waits until cancelled or the store fails; `feed` is the subscription whose commits signal it.
+    private func loop(feed: ChangeSubscription) async -> LoopEnd {
         var next = NextPass.immediately
         var generation = signal.generation
         while !Task.isCancelled {
-            await wait(for: next, since: generation)
+            await wait(for: next, since: generation, feed: feed)
             guard !Task.isCancelled else {
                 break
             }
@@ -382,22 +401,27 @@ package actor PresentationReconciler {
         return .stopped
     }
 
-    /// Waits as `next` says, then coalesces commits for 50 ms when a signal ended the wait.
-    private func wait(for next: NextPass, since generation: Int) async {
+    /// Waits as `next` says, then coalesces commits for 50 ms when a signal ended the wait. While it waits for a
+    /// signal, `parking` says so (`settlement()`).
+    private func wait(for next: NextPass, since generation: Int, feed: ChangeSubscription) async {
         let signal = signal
         let continuous = time.continuous
         let suspending = time.suspending
+        let timeout: Duration
         switch next {
         case .immediately:
             return
         case .onSignal:
-            await Self.race(signal: signal, since: generation, clock: suspending, timeout: Self.safetyInterval)
+            timeout = Self.safetyInterval
         case .at(let instant):
-            await Self.race(signal: signal, since: generation, clock: suspending, timeout: max(instant - awake.elapsed(), .zero))
+            timeout = max(instant - awake.elapsed(), .zero)
         case .retry(let delay):
             try? await continuous.sleep(for: delay)
             return
         }
+        parking = .awaitingSignal(since: generation, feed: feed, timedPass: awake.elapsed() + timeout)
+        await Self.race(signal: signal, since: generation, clock: suspending, timeout: timeout)
+        parking = .elsewhere
         try? await continuous.sleep(for: Self.coalescing)
     }
 
@@ -410,6 +434,25 @@ package actor PresentationReconciler {
             group.cancelAll()
         }
     }
+}
+
+/// Whether the reconciler's loop has work before a new trigger (`PresentationReconciler.settlement()`).
+package enum ReconcilerSettlement: Sendable, Equatable {
+    /// A pass runs or is due: the loop is passing, coalescing, retrying or about to pass again, a trigger or a
+    /// commit arrived since its last pass read the signal, its timed pass is due, another caller's pass runs, or the
+    /// loop does not run at all.
+    case working
+    /// The loop waits for a trigger, none arrived, and its timed pass (the safety pass, or the moment a waiting row
+    /// becomes stale) is this much awake time away.
+    case settled(timedPassIn: Duration)
+}
+
+/// Where the reconciler's loop is.
+private enum LoopParking: Sendable {
+    /// Anywhere but its wait for a signal.
+    case elsewhere
+    /// In its wait for a signal past `since`, fed by `feed`, until the awake instant `timedPass` of the instance.
+    case awaitingSignal(since: Int, feed: ChangeSubscription, timedPass: Duration)
 }
 
 /// Whether the inherited set is fixed.

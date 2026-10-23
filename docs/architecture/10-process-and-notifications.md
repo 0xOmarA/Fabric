@@ -1929,7 +1929,8 @@ before its writer closes (1.3.2; never for `loggingOut`, 1.8.5), so in a normal 
 the new owner's start and every notification keeps its sound.
 
 Triggers: the in-process change feed when `notificationLedger` is dirty
-(coalesced to 50 ms), component start, `didWake`, activation (UI role), the
+(coalesced to 50 ms; a feed wakeup whose records an earlier wakeup already
+took triggers nothing, CR-W13-9), component start, `didWake`, activation (UI role), the
 5-minute safety pass, and a presenter error (retried under the backbone
 `RetryPolicy`; `posterStalled` after 5 minutes without progress). A request
 the presenter refuses as invalid becomes `rejected(.presenterRejected)` with an
@@ -3177,6 +3178,7 @@ while it runs:
 | `prune` (`account`, `retainedDecisions`, `retainedCommits`; *owner*) | `notify.prune` (1.7.1) run until drained at lowered retention (PN-S12a) |
 | `evict` (`account`, `budgetBytes`, optional `keptNewestEvents` (5,000), optional `everyRoom` (false); *owner*) | one run of DC 16's `compaction` job with the store budget lowered to `budgetBytes`, the newest `keptNewestEvents` events of a room kept and, with `everyRoom`, rooms opened recently evictable too, built by the runtime's `AccountCompaction` over the real participants; answers `chunks` and `rows` (PN-S47) |
 | `storageSettings` (`account`, `budgetBytes`, `keepAllEncryptedHistory`) | the Storage pane's settings (DC 16): `sync.setStorageSettings` in the inbox, imported by the owner; the owner's own compaction trigger then decides when the job runs (W13.1's `overLimitCompactionDoesNotRetrigger`, BB CR-W13-3) |
+| `reconciler` (`account`; *owner*) | nothing a user does: whether the owner's reconciler has nothing to do until a new trigger (`ReconcilerSettlement`): `settled` with `timedPassInMilliseconds`, the awake time to its timed pass (the safety pass or a waiting row's staleness), when its loop waits for a signal, no pass runs, no trigger arrived since the last pass read the signal and the change feed holds no ledger commit for it; `working` otherwise. A test that changes what the next pass would do (PN-S4's `midLastPass` gives the permission back so only the yield's last pass adds) waits for `settled` with the timed pass beyond its next clock jump, since the end of one pass does not show that a trigger landing during it scheduled no other (CR-W13-9) |
 | `logCanary` (`text`) | nothing a user does: one `debug` entry with the text as `.private` data, the control canary of backbone 7.6's secrets audit (BB-A17), which the audit must find to show its run persisted debug entries and private data (BB CR-W13-3) |
 | `--ignore-yields true\|false` | an owner whose loop never handles `yieldRequested`: the host drops those signals, and its owner never yields at its own boundaries either (the `app.lock` check at every commit and before every sync request, backbone 3.3's stand-in for a lost signal; `RuntimeEnvironment.boundaryYield` `never`, CR-W9-11), so only the requester's escalation ends its ownership however much the owner still commits (1.3.3; PN-S34) |
 | `--machine-slept <milliseconds>` | a machine that slept that long before this host started: its continuous clock starts that far ahead, as a night moves the continuous clock of every process, so a host launched after a simulated night sees a window from the receipt the previous owner stored (DC 6.3 step 4) that spans the night (CR-W13-4; PN-S43, PN-S55) |

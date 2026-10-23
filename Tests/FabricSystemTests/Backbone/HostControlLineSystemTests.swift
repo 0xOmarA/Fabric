@@ -206,6 +206,39 @@ struct HostControlLineSystemTests {
         }
     }
 
+    /// `reconciler`: while every add fails, the owner's reconciler retries a decided message and the line answers
+    /// `working` (a retry is a pass due on the host clock, so no change made then is safe from it); once adds succeed
+    /// and the retried pass posted the message, the line answers `settled` with the safety pass ahead (PN 4.4).
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
+    func reconcilerLineIsWorkingWhileAPassRetriesAndSettledOnceItPosted() async throws {
+        try await SystemScenario.with { scenario in
+            // Arrange
+            let agent = try await scenario.launch(.agent)
+            let account = try await scenario.signedIn("reconcilerline", through: agent)
+            let bob = try await scenario.peer("bob")
+            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
+            let center = CenterRecords(file: scenario.center)
+            try await agent.command("presenterFailure", ["adds": "unavailable"])
+            let failing = try await bob.sendText("retrying-line", to: room)
+            try await scenario.waitForPlaced([failing], account: account, through: agent)
+            _ = try await eventuallyFinds("an add fails", timeout: .seconds(60), interval: .milliseconds(100)) {
+                agent.channel.events(named: "presenter").first { (try? $0.data.decode(String.self, at: "call")) == "addFailed" }
+            }
+
+            // Act
+            let whileRetrying = try await agent.command("reconciler", ["account": .string(account.key.rawValue)]).decode(String.self, at: "state")
+            try await agent.command("presenterFailure", ["adds": "none"])
+            try await agent.advanceAwake(by: .seconds(600), step: .seconds(60))
+            let posted = try await center.waitForEvents(["retrying-line"], timeout: .seconds(120))
+            let timedPass = try await agent.waitForSettledReconciler(of: account.key, clear: .zero)
+
+            // Assert
+            #expect(whileRetrying == "working")
+            #expect(posted["retrying-line"]?.count == 1)
+            #expect(timedPass > .zero && timedPass <= PresentationReconciler.safetyInterval)
+        }
+    }
+
     /// `repair`: DC's `sync.repairRoom` runs for the room, which re-reads its state at the server (a `/state` request
     /// for that room after the line).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
