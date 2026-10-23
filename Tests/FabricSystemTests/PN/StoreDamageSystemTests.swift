@@ -70,8 +70,10 @@ struct StoreDamageSystemTests {
     /// before the restore is not posted again: one notification, no later add of it alerts, and each later add carries
     /// new text. The agent that advances the watermark syncs from the same store, and behind a lazy server
     /// (`lazy-everywhere`) the sender's display name can reach it after the first post; it then updates that
-    /// notification silently (PN 1.7.8, 1.7.10), which posts nothing new, while the same revision added again, loudly or
-    /// quietly, is a second post.
+    /// notification silently (PN 1.7.8, 1.7.10), which posts nothing new; an update whose add a quit cut off before its
+    /// record is added again quietly and in place by the next owner (PN 1.8.3 step 5, CR-W7-12), which shows nothing new
+    /// either, while revision 1 added again, loudly or quietly, is a second post. The oracle reads the row's revision
+    /// from the store the last owner left, before the restore replaces it (CR-W13-8).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
     func storeIntegrityProblemIsShownInBothRolesAndRepeatsNothing() async throws {
         try await SystemScenario.with { scenario in
@@ -97,6 +99,7 @@ struct StoreDamageSystemTests {
                 try await scenario.proxy.log().filter { $0.path == "/_matrix/client/v3/keys/upload" && $0.status == 200 }.count > uploadsBefore
             }
             try await advancing.quit()
+            let revisions = try StoreRows(account, in: scenario).presentedRevisions()
             try FileManager.default.removeItem(at: directory)
             try FileManager.default.copyItem(at: snapshot, to: directory)
 
@@ -115,7 +118,9 @@ struct StoreDamageSystemTests {
             // Assert
             #expect(owned.isEmpty)
             #expect(noticeAdds.alerting.count == 1)
-            #expect(earlier.presentOnceWithSilentUpdates, "adds of the earlier message: \(earlier.map { "\($0.request.identifier) by \($0.presenter), sound \($0.request.sound), \($0.request.interruption), \($0.request.content)" })")
+            #expect(
+                earlier.presentOnceWithSilentUpdates(in: revisions),
+                "adds of the earlier message: \(earlier.map { "\($0.request.identifier) at \(revisions.reach(of: $0.request.identifier)) by \($0.presenter), sound \($0.request.sound), \($0.request.interruption), \($0.request.content)" })")
         }
     }
 }
