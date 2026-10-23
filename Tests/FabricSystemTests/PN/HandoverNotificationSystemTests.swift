@@ -96,7 +96,9 @@ struct HandoverNotificationSystemTests {
     /// delivered list and recorded, never added twice), and the withdrawn notification is gone. A presentation may be
     /// followed by silent updates that change its text: under a lazy server (the sweep's `lazy-everywhere`) the sender's
     /// name arrives after the first add labelled the sender by user ID, and the ledger updates the row silently
-    /// (PN 1.7.8, 1.7.10), which `presentOnceWithSilentUpdates` tells apart from a second post.
+    /// (PN 1.7.8, 1.7.10). A row updated so before an add the crash or a cut pass left unrecorded is added again
+    /// quietly and in place with the same text (PN 1.8.3 step 5, CR-W7-12). `presentOnceWithSilentUpdates(in:)`,
+    /// reading each row's revision from the store after the adds, tells both apart from a second post (CR-W13-8).
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)), arguments: PipelineCrash.allCases)
     func killAtEveryLedgerAndReconcilerCrashPointPostsEachMessageOnce(crash: PipelineCrash) async throws {
         try await SystemScenario.with { scenario in
@@ -129,13 +131,19 @@ struct HandoverNotificationSystemTests {
             let crashed = try await agent.waitForCrashPoint(timeout: .seconds(90))
             let next = try await scenario.launch(crash.recoveringRole)
             try await next.waitForOwning(account.key)
-            let posted = try await center.waitForEvents(texts, timeout: .seconds(120))
+            try await center.waitForEvents(texts, timeout: .seconds(120))
             try await center.waitUntilGone(containing: "earlier-s4")
+            let store = StoreRows(account, in: scenario)
+            try await store.waitUntilPresented()
+            let posted = try center.eventAdds(byText: texts)
+            let revisions = try store.presentedRevisions()
 
             // Assert
             #expect(crashed)
             #expect(posted.count == 20)
-            #expect(posted.values.allSatisfy { $0.presentOnceWithSilentUpdates }, "the adds by message: \(posted.mapValues { $0.map(\.alerts) })")
+            #expect(
+                posted.values.allSatisfy { $0.presentOnceWithSilentUpdates(in: revisions) },
+                "the adds by message: \(posted.mapValues { adds in adds.map { "\($0.request.identifier) r\(revisions.reach(of: $0.request.identifier)) by \($0.presenter) alerts \($0.alerts)" } })")
         }
     }
 

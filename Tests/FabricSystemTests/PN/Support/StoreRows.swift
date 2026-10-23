@@ -147,6 +147,22 @@ struct StoreRows: Sendable {
         return states
     }
 
+    /// The revision each presented row reached (`notify_presented.revision`, raised by every present or update
+    /// decision, PN 1.8.2), by identifier: what PN-S4's oracle needs to tell PN 1.8.3 step 5's quiet re-add of an
+    /// unrecorded later revision from a second post of revision 1. Read it after the adds it judges: revisions only
+    /// grow, so a later read never shows a revision below the one an add carried.
+    func presentedRevisions() throws -> PresentedRevisions {
+        var revisions: [String: Int64] = [:]
+        for line in try values("SELECT identifier || '|' || revision FROM notify_presented") {
+            let fields = line.split(separator: "|")
+            guard fields.count == 2, let revision = Int64(fields[1]) else {
+                throw HarnessFailure.malformed(what: "a notify_presented row", reason: line)
+            }
+            revisions[String(fields[0])] = revision
+        }
+        return PresentedRevisions(byIdentifier: revisions)
+    }
+
     /// The identifiers of the presented rows still `pending`: decided by the ledger, not yet given to the presenter.
     /// A decision commits its candidate state and its `pending` row together; the reconciler adds later, on its own
     /// executor (coalesced to 50 ms, PN 1.8.3), and records `delivered` (or `rejected`) only after the presenter's add
