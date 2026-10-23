@@ -17,10 +17,15 @@ import Foundation
 import Synchronization
 
 /// A Keychain in memory: the sealing items the scene places, read and written by `KeyCustodian` as the system Keychain
-/// would be, so no test touches the login keychain.
+/// would be, so no test touches the login keychain. A test can hold the reads of one item (`holdReads(of:)`), as a
+/// Keychain that answers late under load or behind its dialog does, and let them answer when it chooses.
 final class MemoryKeychain: KeychainBackend {
     /// The items.
     private let items = Mutex<[KeychainItemName: [UInt8]]>([:])
+    /// The items whose reads wait for `openReads(of:)`.
+    private let heldReads = Mutex<Set<KeychainItemName>>([])
+    /// Where held reads wait.
+    private let readsOpened = NSCondition()
 
     /// An empty keychain.
     init() {}
@@ -30,9 +35,29 @@ final class MemoryKeychain: KeychainBackend {
         items.withLock { $0[item] = bytes }
     }
 
-    /// Reads.
+    /// Holds every later read of `item` on its calling thread until `openReads(of:)`.
+    func holdReads(of item: KeychainItemName) {
+        readsOpened.lock()
+        _ = heldReads.withLock { $0.insert(item) }
+        readsOpened.unlock()
+    }
+
+    /// Lets the held and later reads of `item` answer.
+    func openReads(of item: KeychainItemName) {
+        readsOpened.lock()
+        _ = heldReads.withLock { $0.remove(item) }
+        readsOpened.broadcast()
+        readsOpened.unlock()
+    }
+
+    /// Reads, after waiting while the item's reads are held.
     func read(_ item: KeychainItemName) -> KeychainRead {
-        items.withLock { items in items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound) }
+        readsOpened.lock()
+        while heldReads.withLock({ $0.contains(item) }) {
+            readsOpened.wait()
+        }
+        readsOpened.unlock()
+        return items.withLock { items in items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound) }
     }
 
     /// Adds without replacing.
