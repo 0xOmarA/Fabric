@@ -89,14 +89,25 @@ package enum GalleryRenderer {
     /// Draws `view` into a bitmap at the window's backing scale (2 on this Mac's Retina display) and converts it to
     /// sRGB.
     private static func snapshot(_ view: NSView) throws(GalleryRenderError) -> RenderedBitmap {
-        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
-            throw .bitmap
-        }
-        view.cacheDisplay(in: view.bounds, to: rep)
-        guard let srgb = rep.converting(to: .sRGB, renderingIntent: .default), let png = srgb.representation(using: .png, properties: [:]) else {
+        let srgb = try bitmap(of: view)
+        guard let png = srgb.representation(using: .png, properties: [:]) else {
             throw .bitmap
         }
         return RenderedBitmap(rep: srgb, png: png)
+    }
+
+    /// `view` cached into a bitmap at its window's backing scale and converted to sRGB, with AppKit's labels made ready
+    /// first so their text draws once (`OffscreenLabels`, DESIGN.md 5.4).
+    package static func bitmap(of view: NSView) throws(GalleryRenderError) -> NSBitmapImageRep {
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            throw .bitmap
+        }
+        OffscreenLabels.prepareForCaching(view)
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let srgb = rep.converting(to: .sRGB, renderingIntent: .default) else {
+            throw .bitmap
+        }
+        return srgb
     }
 }
 

@@ -18,11 +18,11 @@ nonisolated package enum GalleryBubble: String, CaseIterable, Sendable {
     /// An emoji-only message.
     case bare
 
-    /// The sample text.
+    /// The sample text (a file card's name; a photo has none).
     package var text: String {
         switch self {
         case .sent, .plain: "See you at the crit."
-        case .received: "Bring the extra rope for the second pitch"
+        case .received: "Bring the extra rope for the second pitch, and the small cams too."
         case .stroked: "Which route?"
         case .media: ""
         case .card: "Route notes.pdf"
@@ -30,17 +30,24 @@ nonisolated package enum GalleryBubble: String, CaseIterable, Sendable {
         }
     }
 
-    /// The bubble's side.
-    package var side: BubbleSide {
+    /// The sides the variant appears on: the gradients are one's own, the grey fill another's, and the outline, photo,
+    /// card and bare variants either.
+    package var sides: [BubbleSide] {
         switch self {
-        case .sent, .plain, .media, .bare: .sent
-        case .received, .stroked, .card: .received
+        case .sent, .plain: [.sent]
+        case .received: [.received]
+        case .stroked, .media, .card, .bare: BubbleSide.allCases
         }
     }
 
-    /// The style at `position`, `scale` and `appearance`; own bubbles take the gradient at the middle of a visible
-    /// transcript.
-    package func style(position: RunPosition, scale: TranscriptScale, appearance: DesignAppearance) -> BubbleStyle {
+    /// The gallery's name for the bubble on `side` at `position`: the side is named only for variants that take both.
+    package func state(side: BubbleSide, position: RunPosition) -> String {
+        sides.count > 1 ? "\(rawValue)-\(side)-\(position)" : "\(rawValue)-\(position)"
+    }
+
+    /// The style on `side` at `position`, `scale` and `appearance`; own bubbles take the gradient at the middle of a
+    /// visible transcript.
+    package func style(side: BubbleSide, position: RunPosition, scale: TranscriptScale, appearance: DesignAppearance) -> BubbleStyle {
         let middle: (OwnBubbleKind) -> BubbleStops = { kind in
             BubblePalette.stops(frameMinY: 340, frameMaxY: 372, visibleTop: 0, visibleHeight: 720, kind: kind, appearance: appearance)
         }
@@ -110,55 +117,120 @@ nonisolated package enum GalleryCard: String, CaseIterable, Sendable {
     }
 }
 
-/// A sample settings form for the C18 renders.
+/// A sample form for the C18 renders, written as each layout's forms are: in columns, labels end in colons and the
+/// explanation is secondary text under its control; in a grouped sheet, labels have no colons and the explanation is
+/// the section's footer.
 struct GallerySampleForm: View {
+    /// The layout the form is written for.
+    let layout: FormLayout
+
     /// The form.
     var body: some View {
         Form {
             Toggle("Show message previews", isOn: .constant(true))
-            Picker("Keep messages:", selection: .constant(0)) {
+            Picker(label("Keep messages"), selection: .constant(0)) {
                 Text("Forever").tag(0)
                 Text("One Year").tag(1)
             }
-            Section {
-                LabeledContent("Server:", value: "example.org")
-                Button("Export Logs…") {}
-            } footer: {
-                Text("Logs never include message text.")
+            switch layout {
+            case .settingsColumns:
+                Section {
+                    LabeledContent(label("Server"), value: "example.org")
+                    Button("Export Logs…") {}
+                    FormExplanation("Logs never include message text.")
+                }
+            case .groupedSheet:
+                Section {
+                    LabeledContent(label("Server"), value: "example.org")
+                    Button("Export Logs…") {}
+                } footer: {
+                    Text("Logs never include message text.")
+                }
             }
         }
         .padding(16)
     }
+
+    /// A row's label: ending in a colon in columns, bare in a grouped sheet.
+    private func label(_ words: String) -> String {
+        switch layout {
+        case .settingsColumns: words + ":"
+        case .groupedSheet: words
+        }
+    }
 }
 
-/// One bubble with its text, laid out as the transcript does: text plus insets, the tail below the body.
+/// Whether a gallery bubble shows the keyboard focus ring.
+nonisolated package enum GalleryFocus: Sendable, Hashable {
+    /// No focus.
+    case unfocused
+    /// The bubble has keyboard focus: the system focus ring around its path (C5 Selection).
+    case focused
+}
+
+/// One bubble with its content, laid out as the transcript does: the text measured at the widest it may be, the body
+/// the widest laid-out line plus the insets, the tail below the body.
 package final class GalleryBubbleView: NSView {
     /// The bubble's layers.
     package let bubble = BubbleLayer()
-    /// The bubble's text.
-    package let label: NSTextField
+    /// The bubble's text; a photo has none.
+    package let label: NSTextField?
+    /// A file card's sample content: its document picture and its kind and size.
+    private let card: GalleryCardContent?
     /// The style drawn.
     package let style: BubbleStyle
+    /// Whether the focus ring shows.
+    package let focus: GalleryFocus
     /// The display options the bubble follows.
     private let options: DisplayOptions
+    /// The body's size, from the measured text.
+    package let bodySize: CGSize
 
-    /// The width of the cell the bubble sits in.
-    package static let cellWidth: CGFloat = 300
+    /// The width of the transcript the gallery's bubbles stand in, at the default scale.
+    package static let transcriptWidth: CGFloat = 400
+    /// The room left for the focus ring around the bubble.
+    private static let ringRoom: CGFloat = 4
 
-    /// A bubble of `style` holding `text`.
-    package init(bubble style: BubbleStyle, text: String, options: DisplayOptions) {
+    /// A bubble of `style` holding `text`, with the focus ring when `focus` says so.
+    package init(bubble style: BubbleStyle, text: String, options: DisplayOptions, focus: GalleryFocus = .unfocused) {
         self.style = style
         self.options = options
-        label = NSTextField(labelWithString: text)
+        self.focus = focus
+        let font = FabricFont.font(style.variant == .bare ? .bubbleEmojiOnly : .bubbleBody, scale: style.scale)
+        let transcript = Self.transcriptWidth * style.scale.factor
+        let limit = BubbleGeometry.textWidthLimit(transcriptWidth: transcript, scale: style.scale)
+        switch style.variant {
+        case .media:
+            label = nil
+            card = nil
+            let width = FabricMetric.mediaBubbleWidth(maxBubbleWidth: FabricMetric.maxBubbleWidth(transcriptWidth: transcript), scale: style.scale)
+            bodySize = CGSize(width: width, height: (width * 0.7).rounded())
+        case .card:
+            let content = GalleryCardContent(name: text, scale: style.scale)
+            label = nil
+            card = content
+            bodySize = BubbleGeometry.bodySize(text: content.size, transcriptWidth: transcript, scale: style.scale)
+        case .bare:
+            let field = Self.field(text, font: font, limit: limit)
+            label = field
+            card = nil
+            bodySize = Self.measure(text, font: font, limit: limit)
+        case .own, .received, .stroked:
+            let field = Self.field(text, font: font, limit: limit)
+            label = field
+            card = nil
+            bodySize = BubbleGeometry.bodySize(text: Self.measure(text, font: font, limit: limit), transcriptWidth: transcript, scale: style.scale)
+        }
         super.init(frame: .zero)
         wantsLayer = true
         layer?.addSublayer(bubble)
-        label.font = FabricFont.font(style.variant == .bare ? .bubbleEmojiOnly : .bubbleBody, scale: style.scale)
-        label.maximumNumberOfLines = 0
-        label.lineBreakMode = .byWordWrapping
-        label.preferredMaxLayoutWidth = maximumTextWidth
-        addSubview(label)
-        frame = CGRect(origin: .zero, size: CGSize(width: Self.cellWidth * style.scale.factor, height: bodySize.height + tailRoom + 4))
+        if let label {
+            addSubview(label)
+        }
+        if let card {
+            addSubview(card)
+        }
+        frame = CGRect(origin: .zero, size: CGSize(width: transcript + 2 * Self.ringRoom, height: bodySize.height + tailRoom + 2 * Self.ringRoom))
     }
 
     /// Gallery bubbles are never decoded from archives.
@@ -171,51 +243,61 @@ package final class GalleryBubbleView: NSView {
         true
     }
 
-    /// The widest the text may be.
-    private var maximumTextWidth: CGFloat {
-        Self.cellWidth * style.scale.factor * 0.85 - 2 * FabricMetric[.bubbleInsetH, scale: style.scale]
-    }
-
     /// The room the tail hangs into below the body.
     private var tailRoom: CGFloat {
         FabricMetric[.tailDrop, scale: style.scale] + 1
     }
 
-    /// The body's size: the text plus insets (a photo's own size; no bubble for emoji), at least as wide as tall.
-    package var bodySize: CGSize {
-        let s = style.scale.factor
-        switch style.variant {
-        case .media:
-            return CGSize(width: 160 * s, height: 120 * s)
-        case .bare:
-            return label.fittingSize
-        default:
-            let text = label.fittingSize
-            let height = text.height + 2 * FabricMetric[.bubbleInsetV, scale: style.scale]
-            return CGSize(width: max(height, text.width + 2 * FabricMetric[.bubbleInsetH, scale: style.scale]), height: height)
-        }
+    /// The text's laid-out size at `limit`: its widest line without the spaces a wrapped line ends in, and its lines'
+    /// height, rounded up to whole points, which is what a bubble is sized from (C5 Size). The space where a line wraps
+    /// takes no room on screen, so counting it would leave the trailing padding wider than the leading one.
+    package static func measure(_ text: String, font: NSFont, limit: CGFloat) -> CGSize {
+        let string = NSAttributedString(string: text, attributes: [.font: font])
+        let used = string.boundingRect(with: CGSize(width: limit, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
+        let framesetter = CTFramesetterCreateWithAttributedString(string)
+        let area = CGMutablePath()
+        area.addRect(CGRect(x: 0, y: 0, width: limit, height: 1_000_000))
+        let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), area, nil)
+        let lines = CTFrameGetLines(frame) as? [CTLine] ?? []
+        let widest = lines.map { CTLineGetBoundsWithOptions($0, []).width - CTLineGetTrailingWhitespaceWidth($0) }.max() ?? 0
+        return CGSize(width: widest.rounded(.up), height: used.height.rounded(.up))
+    }
+
+    /// A wrapping label of `text` in `font`, laid out at most `limit` wide.
+    private static func field(_ text: String, font: NSFont, limit: CGFloat) -> NSTextField {
+        let field = NSTextField(wrappingLabelWithString: text)
+        field.font = font
+        field.maximumNumberOfLines = 0
+        field.lineBreakMode = .byWordWrapping
+        field.preferredMaxLayoutWidth = limit
+        field.isSelectable = false
+        return field
+    }
+
+    /// The body's frame in the view.
+    package var bodyFrame: CGRect {
+        let size = bodySize
+        let room = Self.ringRoom
+        let leading = style.side == .sent ? bounds.width - room - size.width : room
+        let x = style.direction == .rightToLeft ? bounds.width - leading - size.width : leading
+        return CGRect(x: x, y: room, width: size.width, height: size.height)
     }
 
     /// Places the body at its side and applies the style.
     override package func layout() {
         super.layout()
-        let size = bodySize
-        let leading = style.side == .sent ? bounds.width - size.width - 2 : 2
-        let x = style.direction == .rightToLeft ? bounds.width - leading - size.width : leading
-        let body = CGRect(x: x, y: 2, width: size.width, height: size.height)
+        let body = bodyFrame
         bubble.frame = body
         bubble.isHidden = style.variant == .bare
         bubble.apply(style, appearance: DesignAppearance(effectiveAppearance, contrast: options.contrast), options: options)
         if style.variant == .media {
             bubble.setMediaImage(GallerySamplePicture.image)
         }
-        let text = label.fittingSize
-        label.frame = style.variant == .bare
-            ? body
-            : CGRect(
-                x: body.minX + FabricMetric[.bubbleInsetH, scale: style.scale], y: body.minY + FabricMetric[.bubbleInsetV, scale: style.scale],
-                width: text.width, height: text.height)
-        label.textColor = FabricColor.color(textRole)
+        let insets = CGSize(width: FabricMetric[.bubbleInsetH, scale: style.scale], height: FabricMetric[.bubbleInsetV, scale: style.scale])
+        let content = style.variant == .bare ? body : body.insetBy(dx: insets.width, dy: insets.height)
+        label?.frame = TextFieldPadding.frame(around: content)
+        label?.textColor = FabricColor.color(textRole)
+        card?.frame = content
     }
 
     /// Re-applies the style in a new appearance.
@@ -224,12 +306,108 @@ package final class GalleryBubbleView: NSView {
         needsLayout = true
     }
 
+    /// The focus ring follows the bubble's path, tail included (C5 Selection).
+    override package var focusRingMaskBounds: NSRect {
+        BubbleFocusRing.maskBounds(body: bodyFrame, style: style)
+    }
+
+    /// Draws the bubble's path as the focus ring's mask.
+    override package func drawFocusRingMask() {
+        BubbleFocusRing.drawMask(body: bodyFrame, style: style)
+    }
+
+    /// An offscreen window is never key, so the system never draws the ring there: a focused gallery bubble draws it
+    /// itself, through the same mask, in the system's focus ring style (DESIGN.md 5.4).
+    override package func draw(_ dirtyRect: NSRect) {
+        guard focus == .focused else {
+            return
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSFocusRingPlacement.only.set()
+        drawFocusRingMask()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
     /// The text's colour role.
     private var textRole: ColourRole {
         switch style.variant {
         case .own: .bubbleTextSent
         case .stroked: style.side == .sent ? .replyQuoteTextOwn : .replyQuoteTextOther
         case .received, .card, .media, .bare: .bubbleTextReceived
+        }
+    }
+}
+
+/// A file card's sample content in the gallery (the card's real content is C6, W14.5): a document picture, the file's
+/// name in `cardTitle` and its kind and size in `cardSubtitle` secondary text, so the card reads as a card [M 29b].
+private final class GalleryCardContent: NSView {
+    /// The file's name.
+    private let name: NSTextField
+    /// The file's kind and size.
+    private let detail: NSTextField
+    /// The document picture.
+    private let picture: GalleryDocumentPicture
+    /// The content's size.
+    let size: CGSize
+
+    /// The space between the picture and the words.
+    private static let gap: CGFloat = 10
+
+    /// Content naming `name` at `scale`.
+    init(name text: String, scale: TranscriptScale) {
+        name = NSTextField(labelWithString: text)
+        detail = NSTextField(labelWithString: "PDF Document · 2.4 MB")
+        let s = scale.factor
+        picture = GalleryDocumentPicture(frame: CGRect(x: 0, y: 0, width: 30 * s, height: 38 * s))
+        name.font = FabricFont.font(.cardTitle, scale: scale)
+        detail.font = FabricFont.font(.cardSubtitle, scale: scale)
+        name.textColor = FabricColor.color(.bubbleTextReceived)
+        detail.textColor = FabricColor.color(.secondaryLabel)
+        let words = CGSize(
+            width: (max(name.fittingSize.width, detail.fittingSize.width) - 2 * TextFieldPadding.horizontal).rounded(.up),
+            height: name.fittingSize.height + detail.fittingSize.height)
+        size = CGSize(width: picture.frame.width + Self.gap * s + words.width, height: max(picture.frame.height, words.height))
+        super.init(frame: CGRect(origin: .zero, size: size))
+        addSubview(picture)
+        addSubview(name)
+        addSubview(detail)
+    }
+
+    /// Card contents are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Lays out top to bottom.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// The picture leading, the name over the detail beside it, centred as a block; the fields reach their padding past
+    /// the words, so the words start `gap` after the picture and end at the content's edge.
+    override func layout() {
+        super.layout()
+        let s = picture.frame.width / 30
+        picture.setFrameOrigin(CGPoint(x: 0, y: ((bounds.height - picture.frame.height) / 2).rounded()))
+        let x = picture.frame.maxX + Self.gap * s
+        let nameSize = name.fittingSize, detailSize = detail.fittingSize
+        let top = ((bounds.height - nameSize.height - detailSize.height) / 2).rounded()
+        name.frame = TextFieldPadding.frame(around: CGRect(x: x, y: top, width: bounds.width - x, height: nameSize.height))
+        detail.frame = TextFieldPadding.frame(around: CGRect(x: x, y: top + nameSize.height, width: bounds.width - x, height: detailSize.height))
+    }
+}
+
+/// A plain document page drawn in code for the sample card: a white sheet with a folded corner and a few grey lines.
+private final class GalleryDocumentPicture: NSView {
+    /// Draws the page.
+    override func draw(_ dirtyRect: NSRect) {
+        let s = bounds.width / 30
+        let page = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 3 * s, yRadius: 3 * s)
+        SRGBValue(hex: 0xFAFAFA).color.setFill()
+        page.fill()
+        SRGBValue(hex: 0xBDBDBD).color.setFill()
+        for row in 0..<5 {
+            CGRect(x: 5 * s, y: bounds.height - (9 + CGFloat(row) * 5) * s, width: (row == 4 ? 12 : 20) * s, height: 1.5 * s).fill()
         }
     }
 }
@@ -271,7 +449,8 @@ package final class GradientColumnView: NSView {
     }
 }
 
-/// A tapback glyph on a 28 pt badge: grey for another's reaction, blue for one's own.
+/// A tapback glyph on a plain 28 pt disc, grey for another's reaction and blue for one's own, to show the glyphs of
+/// 2.8. It is not the badge: `tapbackBadge`'s shape with its two-circle thought tail is C9's, built by W14.6.
 package final class TapbackBadgeSample: NSView {
     /// The glyph.
     package let glyph: ClassicTapback

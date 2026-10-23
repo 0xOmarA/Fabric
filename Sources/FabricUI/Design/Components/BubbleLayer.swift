@@ -214,19 +214,28 @@ nonisolated package final class BubbleLayer: CALayer {
     }
 
     /// The edge of `style`: the stroke of a stroked bubble, and under Increase Contrast the `bubbleReceivedEdge` of
-    /// received bubbles and cards.
+    /// received bubbles (a received photo included) and cards, whoever sent them; own bubbles and own photos never take
+    /// it (C5 Fill).
     private func applyEdge(_ style: BubbleStyle, appearance: DesignAppearance, options: DisplayOptions) {
         switch style.variant {
         case .stroked:
             let role: ColourRole = style.side == .sent ? .replyQuoteStrokeOwn : .replyQuoteStrokeOther
             edge.strokeColor = FabricColor.resolved(role, in: appearance).color.cgColor
             edge.isHidden = false
-        case .received, .card, .media:
-            edge.strokeColor = FabricColor.resolved(.separator, in: appearance).color.cgColor
-            edge.isHidden = options.contrast == .standard && !appearance.isHighContrast
-        case .own, .bare:
+        case .received, .card:
+            showContrastEdge(appearance: appearance, options: options)
+        case .media where style.side == .received:
+            showContrastEdge(appearance: appearance, options: options)
+        case .media, .own, .bare:
             edge.isHidden = true
         }
+    }
+
+    /// Shows the `bubbleReceivedEdge` stroke under Increase Contrast (from the options, or from a high-contrast
+    /// appearance) and hides it otherwise.
+    private func showContrastEdge(appearance: DesignAppearance, options: DisplayOptions) {
+        edge.strokeColor = FabricColor.resolved(.separator, in: appearance).color.cgColor
+        edge.isHidden = options.contrast == .standard && !appearance.isHighContrast
     }
 }
 

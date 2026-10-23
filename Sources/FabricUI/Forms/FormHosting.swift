@@ -139,6 +139,29 @@ extension View {
     }
 }
 
+/// An explanation in a columns form (DESIGN.md C18): secondary text in the control column, under the control it
+/// explains. Grouped forms put their explanations in section footers, which the system already draws as secondary
+/// text.
+///
+/// ```swift
+/// Toggle(L10n.settingsSendReadReceipts(), isOn: $model.sendsReceipts)
+/// FormExplanation(L10n.settingsReadReceiptsExplanation())
+/// ```
+package struct FormExplanation: View {
+    /// The explanation's words.
+    private let text: String
+
+    /// An explanation reading `text`.
+    package init(_ text: String) {
+        self.text = text
+    }
+
+    /// The words in the secondary label colour.
+    package var body: some View {
+        Text(verbatim: text).foregroundStyle(.secondary)
+    }
+}
+
 extension FormHosting {
     /// Hosts a form in an `NSHostingController` whose preferred content size follows the form (DESIGN.md C18, ES
     /// 1.8.1), with the C18 wrapper of `layout` applied, so a pane or sheet takes the size its form needs.

@@ -115,8 +115,39 @@ struct AvatarTests {
         #expect(single == [view.bounds])
         #expect(pair.count == 2)
         #expect(abs(pair[0].width - 22) < 0.001 && abs(pair[1].width - 13.2) < 0.001)
-        #expect(pair[0].minX == 0 && pair[0].maxY == 40)
-        #expect(pair[1].maxX == 40 && pair[1].minY == 0)
+        #expect(pair[0].midX < pair[1].midX && pair[0].midY > pair[1].midY)
+    }
+
+    /// The composite's members sit as in 50b: the large circle's centre 0.38 of the diameter in from the top leading
+    /// corner, the small one about 0.69 in, the two touching so the small one's ring overlaps the large circle by the
+    /// ring's width, and both circles inside the backing disc at every size; right to left mirrors them.
+    @Test func compositeMembersOverlapInsideTheDisc() {
+        // Arrange
+        let faces: [AvatarFace] = [.monogram(.initials("A"), .person), .monogram(.initials("B"), .person)]
+        let diameters: [CGFloat] = [22, 35, 40, 50, 72]
+
+        // Act
+        let layouts = diameters.map { diameter -> [CGRect] in
+            let view = CompositeAvatarView(diameter: diameter, backing: .faint)
+            view.show(members: faces)
+            return view.memberFrames
+        }
+        let mirrored = CompositeAvatarView(diameter: 72, backing: .faint)
+        mirrored.userInterfaceLayoutDirection = .rightToLeft
+        mirrored.show(members: faces)
+
+        // Assert
+        for (diameter, frames) in zip(diameters, layouts) {
+            let large = frames[0], small = frames[1]
+            let gap = hypot(small.midX - large.midX, small.midY - large.midY) - (large.width + small.width) / 2
+            let reach = frames.map { hypot($0.midX - diameter / 2, $0.midY - diameter / 2) + $0.width / 2 }
+            #expect(abs(large.midX / diameter - 0.38) < 0.005 && abs(1 - large.midY / diameter - 0.38) < 0.005, "\(diameter)")
+            #expect(abs(small.midX / diameter - 0.70) < 0.015 && abs(1 - small.midY / diameter - 0.70) < 0.015, "\(diameter)")
+            #expect(abs(gap) < 0.001, "\(diameter): gap \(gap)")
+            #expect(reach.allSatisfy { $0 <= diameter / 2 }, "\(diameter): \(reach)")
+        }
+        #expect(abs(mirrored.memberFrames[0].midX - (72 - layouts[4][0].midX)) < 0.001)
+        #expect(abs(mirrored.memberFrames[1].midX - (72 - layouts[4][1].midX)) < 0.001)
     }
 
     /// Avatars up to 40 pt ask for the 32 or 96 crop; from 48 pt they ask for the 320 × 240 scaled thumbnail

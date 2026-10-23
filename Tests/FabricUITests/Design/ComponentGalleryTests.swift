@@ -12,8 +12,9 @@ import Testing
 struct ComponentGalleryTests {
     /// Every sheet renders in light, dark, high-contrast light and high-contrast dark: a 2x sRGB PNG and a sidecar whose
     /// cells are exactly the states the component's enumerations define, each cell drawing something (more than one
-    /// colour inside the component's frame), the appearances differing, Increase Contrast adding the received bubble's
-    /// edge, own bubbles carrying their gradient stops, and no window ever shown.
+    /// colour inside the component's frame), the appearances differing, every two-sided bubble variant drawn on both
+    /// sides, Increase Contrast adding the edge to received bubbles, received photos and cards and to nothing of one's
+    /// own, own bubbles carrying their gradient stops, and no window ever shown.
     @Test func componentGalleryRendersEveryStateInFourAppearances() throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "gallery")
@@ -34,11 +35,136 @@ struct ComponentGalleryTests {
             #expect(Set(colours.prefix(2)).count == 2, "\(sheet): light and dark draw alike")
         }
         for render in renders where render.sheet == .bubbles {
-            let flags = render.sidecar.cells.filter { $0.state.hasPrefix("received-") }.compactMap { $0.views.first?.bubble?.edge }
-            #expect(!flags.isEmpty && flags.allSatisfy { $0 == render.appearance.isHighContrast }, "\(render.appearance)")
+            let edged = ["received-", "card-", "media-received-"], never = ["sent-", "plain-", "media-sent-", "bare-"]
+            let flags = render.sidecar.cells.filter { cell in edged.contains { cell.state.hasPrefix($0) } }.compactMap { $0.views.first?.bubble?.edge }
+            let plain = render.sidecar.cells.filter { cell in never.contains { cell.state.hasPrefix($0) } }.compactMap { $0.views.first?.bubble?.edge }
+            #expect(flags.count == 4 * 4 && flags.allSatisfy { $0 == render.appearance.isHighContrast }, "\(render.appearance)")
+            #expect(plain.count == 5 * 4 && plain.allSatisfy { !$0 }, "\(render.appearance)")
+            let sides = Set(render.sidecar.cells.compactMap { cell in cell.views.first?.bubble.map { "\(cell.state.prefix { $0 != "-" }) \($0.side)" } })
+            #expect(sides.isSuperset(of: ["stroked sent", "stroked received", "media sent", "media received", "card sent", "card received", "bare sent", "bare received"]))
             let stops = render.sidecar.cells.filter { $0.state.hasPrefix("sent-") }.compactMap { $0.views.first?.bubble?.fillStops }
             #expect(!stops.isEmpty && stops.allSatisfy { $0.count == 2 }, "\(render.appearance)")
         }
+    }
+
+    /// A render draws an AppKit label's translucent colour role once over its background, as the screen does: secondary
+    /// and primary label text in dark and light read the role composited over the window background (within 2 ΔE),
+    /// not the near-opaque colour of text drawn twice (DESIGN.md 5.4, M67).
+    @Test func renderedLabelsDrawTheirRoleColourOnce() throws {
+        // Arrange
+        let cases = [
+            LabelCase(appearance: .dark, role: .secondaryLabel), LabelCase(appearance: .dark, role: .label),
+            LabelCase(appearance: .light, role: .secondaryLabel), LabelCase(appearance: .light, role: .label),
+        ]
+
+        // Act
+        let readings = try cases.map { labelCase -> LabelReading in
+            let appearance = labelCase.appearance, role = labelCase.role
+            let sheet = SolidSheet(frame: CGRect(x: 0, y: 0, width: 200, height: 60))
+            let window = NSWindow(contentRect: sheet.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.appearance = appearance.appearance
+            window.contentView = sheet
+            let field = NSTextField(labelWithString: "\u{2588}\u{2588}\u{2588}\u{2588}")
+            field.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize(for: .regular) * 2)
+            field.textColor = FabricColor.color(role)
+            field.frame = CGRect(x: 10, y: 10, width: 180, height: 40)
+            sheet.addSubview(field)
+            window.layoutIfNeeded()
+            sheet.layoutSubtreeIfNeeded()
+            let bitmap = try GalleryRenderer.bitmap(of: sheet)
+            let scale = bitmap.pixelsWide / 200
+            let pixel = try #require(bitmap.colorAt(x: 40 * scale, y: 30 * scale))
+            window.close()
+            let expected = FabricColor.resolved(role, in: appearance).over(FabricColor.resolved(.overlayOpaque, in: appearance))
+            return LabelReading(drawn: SRGBValue(red: pixel.redComponent, green: pixel.greenComponent, blue: pixel.blueComponent), expected: expected)
+        }
+
+        // Assert
+        for (labelCase, reading) in zip(cases, readings) {
+            #expect(
+                reading.drawn.deltaE(to: reading.expected) < 2,
+                "\(labelCase): drew #\(String(reading.drawn.hex, radix: 16)), expected #\(String(reading.expected.hex, radix: 16))")
+        }
+    }
+
+    /// The text a render draws in place of AppKit's label fast path lands where the fast path puts it: with an opaque
+    /// colour, whose double drawing does not show, the ink of a one-line, a centred, a truncated and a wrapped label at
+    /// its fitting width, and of a one-line label at its intrinsic width, covers the same pixels within one pixel either
+    /// way (DESIGN.md 5.4).
+    @Test func offscreenLabelTextDrawsWhereTheFastPathDraws() throws {
+        // Arrange
+        let words = "Bring the extra rope for the second pitch, and the small cams too."
+        let makers: [() -> NSTextField] = [
+            { NSTextField(labelWithString: "No Conversation Selected") },
+            {
+                let field = NSTextField(labelWithString: "Messages you receive appear here.")
+                field.alignment = .center
+                return field
+            },
+            {
+                let field = NSTextField(labelWithString: words)
+                field.lineBreakMode = .byTruncatingTail
+                return field
+            },
+            {
+                let field = NSTextField(wrappingLabelWithString: words)
+                field.preferredMaxLayoutWidth = 200
+                return field
+            },
+        ]
+        let widths: [LabelWidth] = [.fitting, .fitting, .fitting, .fitting, .intrinsic]
+
+        // Act
+        let pairs = try zip(makers + [makers[0]], widths).map { make, width -> [InkBox] in
+            try [false, true].map { replaced in
+                let sheet = SolidSheet(frame: CGRect(x: 0, y: 0, width: 260, height: 90))
+                let window = NSWindow(contentRect: sheet.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+                window.isReleasedWhenClosed = false
+                window.appearance = DesignAppearance.dark.appearance
+                window.contentView = sheet
+                let field = make()
+                field.font = FabricFont.font(.bubbleBody)
+                field.textColor = SRGBValue(hex: 0xFFFFFF).color
+                let size = width == .fitting ? field.fittingSize : field.intrinsicContentSize
+                field.frame = CGRect(x: 10, y: 10, width: min(size.width, 200), height: size.height)
+                sheet.addSubview(field)
+                window.layoutIfNeeded()
+                sheet.layoutSubtreeIfNeeded()
+                if replaced {
+                    #expect(OffscreenLabels.prepareForCaching(sheet) == 1)
+                }
+                guard let rep = sheet.bitmapImageRepForCachingDisplay(in: sheet.bounds) else {
+                    throw GalleryRenderError.bitmap
+                }
+                sheet.cacheDisplay(in: sheet.bounds, to: rep)
+                window.close()
+                return Self.inkBox(in: rep)
+            }
+        }
+
+        // Assert
+        for (index, pair) in pairs.enumerated() {
+            let fastPath = pair[0], replaced = pair[1]
+            #expect(fastPath.maxX > fastPath.minX && fastPath.maxY > fastPath.minY, "\(index): no ink")
+            #expect(
+                abs(fastPath.minX - replaced.minX) <= 1 && abs(fastPath.maxX - replaced.maxX) <= 1 && abs(fastPath.minY - replaced.minY) <= 1
+                    && abs(fastPath.maxY - replaced.maxY) <= 1, "\(index): \(fastPath) vs \(replaced)")
+        }
+    }
+
+    /// The pixel box of every pixel brighter than the dark window background by more than a quarter.
+    static func inkBox(in bitmap: NSBitmapImageRep) -> InkBox {
+        var box = InkBox(minX: Int.max, minY: Int.max, maxX: Int.min, maxY: Int.min)
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide {
+                guard let colour = bitmap.colorAt(x: x, y: y), colour.redComponent > 0.4 else {
+                    continue
+                }
+                box = InkBox(minX: min(box.minX, x), minY: min(box.minY, y), maxX: max(box.maxX, x), maxY: max(box.maxY, y))
+            }
+        }
+        return box
     }
 
     /// One render's files: the PNG exists, is sRGB at the sidecar's scale, the sidecar on disk equals the one returned,
@@ -129,4 +255,59 @@ struct UnreadMarkTests {
         #expect(mark.inkColour(in: .dark) == SRGBValue(red: 1, green: 1, blue: 1))
         #expect(ratios.allSatisfy { $0 >= 3 }, "\(ratios)")
     }
+}
+
+/// An opaque sheet in the window background colour, for render probes.
+private final class SolidSheet: NSView {
+    /// Lays out top to bottom, as the gallery's sheets do.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// Fills the window background.
+    override func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.overlayOpaque).setFill()
+        dirtyRect.fill()
+    }
+}
+
+/// A label probe's appearance and colour role.
+private struct LabelCase {
+    /// The appearance rendered.
+    let appearance: DesignAppearance
+    /// The label's colour role.
+    let role: ColourRole
+}
+
+/// What a label probe drew and what the screen would show.
+private struct LabelReading {
+    /// The rendered pixel.
+    let drawn: SRGBValue
+    /// The role composited once over the background.
+    let expected: SRGBValue
+}
+
+/// The pixel bounds of a render's ink.
+struct InkBox: CustomStringConvertible {
+    /// The leftmost inked column.
+    let minX: Int
+    /// The topmost inked row.
+    let minY: Int
+    /// The rightmost inked column.
+    let maxX: Int
+    /// The lowest inked row.
+    let maxY: Int
+
+    /// The box for test messages.
+    var description: String {
+        "x \(minX)...\(maxX) y \(minY)...\(maxY)"
+    }
+}
+
+/// The width a label probe gives its field.
+enum LabelWidth {
+    /// `fittingSize`, as Auto Layout and `sizeToFit` give it.
+    case fitting
+    /// `intrinsicContentSize`, as the gallery's hand layouts give it.
+    case intrinsic
 }

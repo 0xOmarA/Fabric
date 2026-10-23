@@ -269,6 +269,9 @@ package final class CompositeAvatarView: NSView {
     package static let smallShare: CGFloat = 0.33
     /// The ring around each member circle.
     package static let ringWidth: CGFloat = 1.5
+    /// How far the large circle's centre sits from the top and leading edges, as a share of the diameter: inset from
+    /// the disc's edge, so both members sit inside a backing disc [M 50b].
+    package static let largeCentreShare: CGFloat = 0.38
 
     /// A composite of `diameter` points.
     package init(diameter: CGFloat, backing: CompositeBacking) {
@@ -289,22 +292,29 @@ package final class CompositeAvatarView: NSView {
         needsDisplay = true
     }
 
-    /// The frames of the member circles, large first, in view coordinates (not flipped).
+    /// The frames of the member circles, large first, in view coordinates (not flipped). The large circle's centre is
+    /// `largeCentreShare` of the diameter in from the top leading corner; the small one sits down the diagonal toward
+    /// the bottom trailing corner with the circles touching, so its ring overlaps the large circle by the ring's width
+    /// [M 50b]. Both stay inside the disc, whatever the diameter.
     package var memberFrames: [CGRect] {
         switch members.count {
         case 0: return []
         case 1: return [bounds]
         default:
-            let large = diameter * Self.largeShare
-            let small = diameter * Self.smallShare
+            let largeRadius = diameter * Self.largeShare / 2
+            let smallRadius = diameter * Self.smallShare / 2
+            let largeInset = diameter * Self.largeCentreShare
+            let smallInset = largeInset + (largeRadius + smallRadius) / CGFloat(2).squareRoot()
             let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
-            let largeX = rightToLeft ? bounds.maxX - large : bounds.minX
-            let smallX = rightToLeft ? bounds.minX : bounds.maxX - small
-            return [
-                CGRect(x: largeX, y: bounds.maxY - large, width: large, height: large),
-                CGRect(x: smallX, y: bounds.minY, width: small, height: small),
-            ]
+            let largeCentre = CGPoint(x: rightToLeft ? bounds.maxX - largeInset : bounds.minX + largeInset, y: bounds.maxY - largeInset)
+            let smallCentre = CGPoint(x: rightToLeft ? bounds.maxX - smallInset : bounds.minX + smallInset, y: bounds.maxY - smallInset)
+            return [Self.circle(centre: largeCentre, radius: largeRadius), Self.circle(centre: smallCentre, radius: smallRadius)]
         }
+    }
+
+    /// The square holding a circle of `radius` around `centre`.
+    private static func circle(centre: CGPoint, radius: CGFloat) -> CGRect {
+        CGRect(x: centre.x - radius, y: centre.y - radius, width: 2 * radius, height: 2 * radius)
     }
 
     /// Draws the backing disc and the members.
@@ -313,14 +323,21 @@ package final class CompositeAvatarView: NSView {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance)
-        if let role = backing.role, members.count > 1 {
-            FabricColor.resolved(role, in: appearance).color.setFill()
+        let disc = members.count > 1 ? backing.role.map { FabricColor.resolved($0, in: appearance).color } : nil
+        if let disc {
+            disc.setFill()
             NSBezierPath(ovalIn: bounds).fill()
         }
         for (frame, face) in zip(memberFrames, members) {
             if members.count > 1 {
+                // The ring is the background the composite sits on, seen through the disc where one shows [M 50b].
+                let ring = NSBezierPath(ovalIn: frame.insetBy(dx: -Self.ringWidth, dy: -Self.ringWidth))
                 ringColour.setFill()
-                NSBezierPath(ovalIn: frame.insetBy(dx: -Self.ringWidth, dy: -Self.ringWidth)).fill()
+                ring.fill()
+                if let disc {
+                    disc.setFill()
+                    ring.fill()
+                }
             }
             context.saveGState()
             context.addEllipse(in: frame)

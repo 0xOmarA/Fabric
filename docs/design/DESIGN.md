@@ -10815,6 +10815,16 @@ worktree). The critic is told these and never fails a render for them:
   dark; `controlAccentColor` resolves to #007AFF offscreen.
 - The app icon renders flat from the PNG; renders add a rim and sheen to stand
   in for the system's treatment of a layered `.icon` (3.22).
+- AppKit labels draw their text twice: a plain `NSTextField` label draws
+  through a private fast-path subview (`NSTextFieldSimpleLabel`) whose text
+  lands in a `cacheDisplay` bitmap twice, so a translucent role composites
+  twice (`secondaryLabelColor` #D2D2D2 instead of #9A9A9A on the dark
+  window, #404040 instead of #808080 in light; `labelColor` near-opaque).
+  Subclassed fields, text views, drawn strings and SwiftUI text draw once.
+  Renders take the fast-path subviews out just before caching
+  (`OffscreenLabels.prepareForCaching`, W14.1's probe, 2026-10-23;
+  CR-W14-31), so the field draws through its cell; live windows keep the
+  fast path.
 - Font smoothing: renders turn it off (`AppleFontSmoothing = 0` in the
   process's volatile argument domain, nothing written to preferences), as
   layer-backed text on screen has none.

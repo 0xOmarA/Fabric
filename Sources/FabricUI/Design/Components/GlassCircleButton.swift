@@ -91,39 +91,60 @@ nonisolated package enum FloatingJump: Sendable, Hashable {
 }
 
 /// The "12 New Messages" glass capsule centred 8 pt above the composer (DESIGN.md C15), replacing ES's "new messages"
-/// pill: an `NSGlassEffectView` capsule whose content is a borderless button with the count and `arrow.down`.
+/// pill: an `NSGlassEffectView` capsule holding the count and `arrow.down`, laid out by the capsule itself with even
+/// padding on both sides, under a borderless button that takes the click, the keyboard focus and the accessibility
+/// label. The capsule is as wide as its words, the arrow and the padding, so nothing reaches the glass rim.
 ///
 /// ```swift
 /// let capsule = NewMessagesCapsule(count: 12)
 /// capsule.button.action = #selector(Controller.jumpToLatest(_:))
 /// ```
 package final class NewMessagesCapsule: NSGlassEffectView {
-    /// The button inside the glass.
+    /// The button over the capsule's content: it takes the click, focus and VoiceOver.
     package let button: NSButton
+    /// The count's words.
+    package let title: NSTextField
+    /// The `arrow.down` after the words.
+    package let arrow: NSImageView
     /// The count shown.
     package private(set) var count: Int
+    /// The glass's content view, which lays the words, the arrow and the button out.
+    private let content: NewMessagesContent
 
     /// The capsule's height.
     package static let height: CGFloat = 32
     /// The space between the composer's top and the capsule.
     package static let gapAboveComposer: CGFloat = 8
-    /// The horizontal padding inside the capsule.
+    /// The horizontal padding inside the capsule, the same on both sides.
     package static let padding: CGFloat = 14
+    /// The space between the words and the arrow.
+    package static let arrowSpacing: CGFloat = 4
 
     /// A capsule showing `count` new messages.
     package init(count: Int) {
         self.count = count
         button = NSButton(title: "", target: nil, action: nil)
+        title = NSTextField(labelWithString: "")
+        arrow = NSImageView(image: FabricSymbol.image(.jumpToLatest, pointSize: 11, weight: .semibold) ?? NSImage())
+        content = NewMessagesContent(title: title, arrow: arrow, button: button)
         super.init(frame: CGRect(x: 0, y: 0, width: 160, height: Self.height))
         cornerRadius = Self.height / 2
         if #available(macOS 27.0, *) {
             effectIsInteractive = true
         }
+        // The system control font, as a glass push button draws its title: the capsule stands in for one at a height
+        // the system button does not take.
+        title.font = NSFont.systemFont(ofSize: NSFont.systemFontSize(for: .regular))
+        title.textColor = FabricColor.color(.label)
+        title.setAccessibilityElement(false)
+        arrow.contentTintColor = FabricColor.color(.label)
+        arrow.setAccessibilityElement(false)
         button.isBordered = false
-        button.imagePosition = .imageTrailing
-        button.image = FabricSymbol.image(.jumpToLatest, pointSize: 11, weight: .semibold)
-        button.contentTintColor = FabricColor.color(.label)
-        contentView = button
+        button.isTransparent = true
+        button.refusesFirstResponder = false
+        content.frame = bounds
+        content.autoresizingMask = [.width, .height]
+        contentView = content
         update(count: count)
     }
 
@@ -136,16 +157,69 @@ package final class NewMessagesCapsule: NSGlassEffectView {
     package func update(count: Int) {
         self.count = count
         let label = FloatingJump.newMessages(count: count).label
-        button.attributedTitle = NSAttributedString(
-            string: label, attributes: [.font: FabricFont.font(.statusLine), .foregroundColor: FabricColor.color(.label)])
+        title.stringValue = label
         button.setAccessibilityLabel(label)
-        button.sizeToFit()
-        let width = button.fittingSize.width + 2 * Self.padding
-        setFrameSize(NSSize(width: width, height: Self.height))
+        button.toolTip = label
+        setFrameSize(intrinsicContentSize)
+        content.needsLayout = true
     }
 
-    /// The capsule's natural size.
+    /// The capsule's natural size: the words, the spacing and the arrow, with the padding on both sides.
     override package var intrinsicContentSize: NSSize {
-        NSSize(width: button.fittingSize.width + 2 * Self.padding, height: Self.height)
+        NSSize(width: content.contentWidth + 2 * Self.padding, height: Self.height)
+    }
+}
+
+/// The content of the new-messages capsule: the words and the arrow centred as one line between even padding, the
+/// button over them all.
+private final class NewMessagesContent: NSView {
+    /// The words.
+    private let title: NSTextField
+    /// The arrow.
+    private let arrow: NSImageView
+    /// The button over both.
+    private let button: NSButton
+
+    /// Content holding `title`, `arrow` and `button`.
+    init(title: NSTextField, arrow: NSImageView, button: NSButton) {
+        self.title = title
+        self.arrow = arrow
+        self.button = button
+        super.init(frame: .zero)
+        addSubview(title)
+        addSubview(arrow)
+        addSubview(button)
+    }
+
+    /// Content views are never decoded from archives.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The width of the words, the spacing and the arrow, rounded up to whole points.
+    var contentWidth: CGFloat {
+        textSize.width + NewMessagesCapsule.arrowSpacing + arrow.intrinsicContentSize.width
+    }
+
+    /// The words' own size, without the field's padding, rounded up to whole points.
+    private var textSize: CGSize {
+        let size = title.fittingSize
+        return CGSize(width: (size.width - 2 * TextFieldPadding.horizontal).rounded(.up), height: size.height.rounded(.up))
+    }
+
+    /// Centres the words and the arrow as one line and lays the button over the whole capsule; the title's frame
+    /// reaches the field's padding past the words, so the words themselves sit at the even padding.
+    override func layout() {
+        super.layout()
+        let words = textSize
+        let arrowSize = arrow.intrinsicContentSize
+        let leading = ((bounds.width - contentWidth) / 2).rounded(.down)
+        let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
+        let textX = rightToLeft ? bounds.maxX - leading - words.width : bounds.minX + leading
+        let arrowX = rightToLeft ? textX - NewMessagesCapsule.arrowSpacing - arrowSize.width : textX + words.width + NewMessagesCapsule.arrowSpacing
+        title.frame = TextFieldPadding.frame(
+            around: CGRect(x: textX, y: ((bounds.height - words.height) / 2).rounded(), width: words.width, height: words.height))
+        arrow.frame = CGRect(x: arrowX, y: ((bounds.height - arrowSize.height) / 2).rounded(), width: arrowSize.width, height: arrowSize.height)
+        button.frame = bounds
     }
 }

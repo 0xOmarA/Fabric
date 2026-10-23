@@ -16,7 +16,7 @@ nonisolated package enum GallerySheet: String, CaseIterable, Sendable {
     case bubbles = "C5-bubbles"
     /// C5: the same at scale 2.0 (26 pt text).
     case bubblesLarge = "C5-bubbles-scale-2"
-    /// C5: selected, pending, right to left and the sent gradient down the visible transcript.
+    /// C5: selected, pending and focused on both sides, right to left and the sent gradient down the visible transcript.
     case bubbleStates = "C5-bubble-states"
     /// 2.8: the six tapback glyphs on others' and own badges.
     case tapbackGlyphs = "tapback-glyphs"
@@ -103,10 +103,15 @@ package enum ComponentGallery {
         case .unreadMarks:
             UnreadMark.allCases.flatMap { mark in MarkEmphasis.allCases.map { "\(mark)-\($0)" } }
         case .bubbles, .bubblesLarge:
-            GalleryBubble.allCases.flatMap { bubble in RunPosition.allCases.map { "\(bubble.rawValue)-\($0)" } }
+            GalleryBubble.allCases.flatMap { bubble in
+                bubble.sides.flatMap { side in RunPosition.allCases.map { bubble.state(side: side, position: $0) } }
+            }
         case .bubbleStates:
-            BubbleSelection.allCases.flatMap { selection in BubbleWaiting.allCases.map { "\(selection)-\($0)" } }
-                + BubbleSide.allCases.map { "rtl-\($0)" } + GradientSample.allCases.map { "gradient-\($0.rawValue)" }
+            BubbleSide.allCases.flatMap { side in
+                BubbleSelection.allCases.flatMap { selection in BubbleWaiting.allCases.map { "\(side)-\(selection)-\($0)" } }
+            }
+                + BubbleSide.allCases.map { "focus-\($0)" } + BubbleSide.allCases.map { "rtl-\($0)" }
+                + GradientSample.allCases.map { "gradient-\($0.rawValue)" }
                 + OwnBubbleKind.allCases.map { "gradient-column-\($0)" }
         case .tapbackGlyphs:
             ClassicTapback.allCases.flatMap { glyph in TapbackOwnership.allCases.map { "\(glyph.rawValue)-\($0)" } }
@@ -192,39 +197,53 @@ package enum ComponentGallery {
         }
     }
 
-    /// Every bubble variant and side at every run position.
+    /// Every bubble variant on each side it appears on, at every run position.
     private static func bubbleCells(scale: TranscriptScale, appearance: DesignAppearance, options: DisplayOptions) -> [GalleryCell] {
         GalleryBubble.allCases.flatMap { bubble in
-            RunPosition.allCases.map { position in
-                let view = GalleryBubbleView(
-                    bubble: bubble.style(position: position, scale: scale, appearance: appearance), text: bubble.text, options: options)
-                return GalleryCell(state: "\(bubble.rawValue)-\(position)", view: view, background: .transcript)
+            bubble.sides.flatMap { side in
+                RunPosition.allCases.map { position in
+                    let view = GalleryBubbleView(
+                        bubble: bubble.style(side: side, position: position, scale: scale, appearance: appearance), text: bubble.text, options: options)
+                    return GalleryCell(state: bubble.state(side: side, position: position), view: view, background: .transcript)
+                }
             }
         }
     }
 
-    /// Selected and pending bubbles, right-to-left tails, and the sent gradient down a visible transcript.
+    /// Selected, pending and focused bubbles on both sides, right-to-left tails, and the sent gradient down a visible
+    /// transcript.
     private static func bubbleStateCells(appearance: DesignAppearance, options: DisplayOptions) -> [GalleryCell] {
         var cells: [GalleryCell] = []
-        for selection in BubbleSelection.allCases {
-            for waiting in BubbleWaiting.allCases {
-                var style = GalleryBubble.sent.style(position: .single, scale: .standard, appearance: appearance)
-                style.selection = selection
-                style.waiting = waiting
-                cells.append(
-                    GalleryCell(
-                        state: "\(selection)-\(waiting)", view: GalleryBubbleView(bubble: style, text: GalleryBubble.sent.text, options: options),
-                        background: .transcript))
+        for side in BubbleSide.allCases {
+            let bubble: GalleryBubble = side == .sent ? .sent : .received
+            for selection in BubbleSelection.allCases {
+                for waiting in BubbleWaiting.allCases {
+                    var style = bubble.style(side: side, position: .single, scale: .standard, appearance: appearance)
+                    style.selection = selection
+                    style.waiting = waiting
+                    cells.append(
+                        GalleryCell(
+                            state: "\(side)-\(selection)-\(waiting)", view: GalleryBubbleView(bubble: style, text: bubble.text, options: options),
+                            background: .transcript))
+                }
             }
         }
         for side in BubbleSide.allCases {
             let bubble: GalleryBubble = side == .sent ? .sent : .received
-            var style = bubble.style(position: .single, scale: .standard, appearance: appearance)
+            let style = bubble.style(side: side, position: .single, scale: .standard, appearance: appearance)
+            cells.append(
+                GalleryCell(
+                    state: "focus-\(side)", view: GalleryBubbleView(bubble: style, text: bubble.text, options: options, focus: .focused),
+                    background: .transcript))
+        }
+        for side in BubbleSide.allCases {
+            let bubble: GalleryBubble = side == .sent ? .sent : .received
+            var style = bubble.style(side: side, position: .single, scale: .standard, appearance: appearance)
             style.direction = .rightToLeft
             cells.append(GalleryCell(state: "rtl-\(side)", view: GalleryBubbleView(bubble: style, text: bubble.text, options: options), background: .transcript))
         }
         for sample in GradientSample.allCases {
-            var style = GalleryBubble.sent.style(position: .single, scale: .standard, appearance: appearance)
+            var style = GalleryBubble.sent.style(side: .sent, position: .single, scale: .standard, appearance: appearance)
             let stops = BubblePalette.stops(
                 frameMinY: sample.fraction * 700, frameMaxY: sample.fraction * 700 + 32, visibleTop: 0, visibleHeight: 732, kind: .sent,
                 appearance: appearance)
@@ -267,14 +286,21 @@ package enum ComponentGallery {
         return cells
     }
 
-    /// A sample form in each C18 layout.
+    /// A sample form in each C18 layout, hosted as the forms packages host theirs (`FormHosting.host`) and shown at the
+    /// preferred content size its controller reports, so the form takes its own height and never scrolls.
     private static func formCells() -> [GalleryCell] {
         FormLayout.allCases.map { layout in
-            let host = NSHostingView(rootView: GallerySampleForm().fabricForm(layout))
-            host.frame = CGRect(x: 0, y: 0, width: 460, height: layout == .settingsColumns ? 150 : 230)
-            return GalleryCell(state: "\(layout)", view: host, background: .window)
+            let controller = FormHosting.host(GallerySampleForm(layout: layout), layout: layout)
+            let view = controller.view
+            view.frame = CGRect(x: 0, y: 0, width: formWidth, height: 1)
+            view.layoutSubtreeIfNeeded()
+            view.frame = CGRect(x: 0, y: 0, width: formWidth, height: controller.preferredContentSize.height.rounded(.up))
+            return GalleryCell(state: "\(layout)", view: view, background: .window)
         }
     }
+
+    /// The width the sample forms are shown at.
+    private static let formWidth: CGFloat = 460
 
     /// The content cards of C20's uses.
     private static func cardCells(options: DisplayOptions) -> [GalleryCell] {
