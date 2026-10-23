@@ -215,12 +215,14 @@ enum HealthScene {
             try await scene.waitForStore("the room before the disk fills") { snapshot throws(StoreFailure) in
                 try snapshot.query(DesignRoomCountQuery.summarised, NoBindings()).first.map { $0.value >= 1 } ?? false
             }
-            _ = try disk.exhaustSpace()
-            let remainder = try DiskRemainder.fill(disk.mountPoint)
+            let remainder = try DiskRemainder.reserve(on: disk.mountPoint)
+            let remainderFile = remainder.file
             defer {
                 try? disk.releaseSpace()
-                try? FileManager.default.removeItem(at: remainder)
+                try? FileManager.default.removeItem(at: remainderFile)
             }
+            _ = try disk.exhaustSpace()
+            remainder.fill()
             for _ in 0..<messages {
                 let path = "/_matrix/client/v3/rooms/\(escapedRoom)/send/m.room.message/\(UUID().uuidString)"
                 _ = try await scene.instance.request(
@@ -233,21 +235,58 @@ enum HealthScene {
     }
 }
 
-/// Fills what a disk image's `exhaustSpace` leaves (its 256 KB writes stop at the first one that does not fit), so the
-/// next write of the store fails too.
-enum DiskRemainder {
-    /// Fills the rest of the volume at `volume` with 4 KB writes until one fails with no space left, and returns the
-    /// file it wrote.
-    static func fill(_ volume: URL) throws -> URL {
+/// The file that takes what a disk image's `exhaustSpace` leaves (its 256 KB writes stop at the first one that does not
+/// fit), so the store's next write fails too.
+///
+/// It is created and opened by `reserve` while the volume still has room, before `exhaustSpace` runs, and only written
+/// by `fill` afterwards: creating a file on a volume that is already full fails, and whether any room is left once
+/// `exhaustSpace` returns depends on what the running app has just written. Writing to a file that is already open
+/// needs no new directory entry, so `fill` cannot fail that way; a volume the app already filled leaves it nothing to
+/// write, which is the full volume it exists to reach. Noncopyable, so a reservation is filled at most once and its
+/// handle closed when it is.
+struct DiskRemainder: ~Copyable {
+    /// The remainder file on the volume; the caller removes it once the disk may have room again.
+    let file: URL
+    /// The handle `fill` writes through, open since `reserve`.
+    private let handle: FileHandle
+
+    /// Creates the empty remainder file on the volume at `volume` and opens it for writing. Call it before the
+    /// volume is exhausted.
+    static func reserve(on volume: URL) throws(HarnessFailure) -> DiskRemainder {
         let file = volume.appending(path: ".ballast-remainder", directoryHint: .notDirectory)
         guard FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil) else {
-            throw HarnessFailure.diskImage(command: "create remainder ballast", reason: file.path(percentEncoded: false))
+            throw .diskImage(command: "create remainder ballast", reason: file.path(percentEncoded: false))
         }
-        let handle = try FileHandle(forWritingTo: file)
-        defer { try? handle.close() }
+        do {
+            return DiskRemainder(file: file, handle: try FileHandle(forWritingTo: file))
+        } catch {
+            /* FileHandle only throws Cocoa errors; their text is the reason. */
+            throw .diskImage(command: "open remainder ballast", reason: "\(error)")
+        }
+    }
+
+    /// Private, so a remainder only exists as `reserve` made it: created and open.
+    private init(file: URL, handle: FileHandle) {
+        self.file = file
+        self.handle = handle
+    }
+
+    /// Writes 4 KB chunks into the reserved file until one fails with no space left, and returns how many bytes it
+    /// wrote (none when something else already took every byte).
+    @discardableResult
+    consuming func fill() -> Int {
         let chunk = Data(count: 4_096)
-        while (try? handle.write(contentsOf: chunk)) != nil {}
-        return file
+        var written = 0
+        /* The first failed write is the full volume this method exists to reach. */
+        while (try? handle.write(contentsOf: chunk)) != nil {
+            written += chunk.count
+        }
+        return written
+    }
+
+    /// Closes the handle, whether or not the reservation was filled.
+    deinit {
+        try? handle.close()
     }
 
     /// `length` random letters and digits, so neither the server nor the store can compress them away.
