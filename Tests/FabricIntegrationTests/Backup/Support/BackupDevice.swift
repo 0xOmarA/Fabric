@@ -15,8 +15,8 @@ import Synchronization
 /// that applies each response's head sections to the ingest in one transaction, as DC's batch applier will.
 ///
 /// The decryption sources are detached except for the key backup's status, so waiting events stay marked and
-/// backup reasons come from `KeyBackupStatus`; history bundles reach `RoomKeyBundleConsumer`, whose joins a
-/// test records through `joins`.
+/// backup reasons come from `KeyBackupStatus`; history bundles reach `RoomKeyBundleConsumer`, and a test reports
+/// the joins DC would report through `HistoryBundles.joined`.
 final class BackupDevice: Sendable {
     /// The device.
     let own: OwnDevice
@@ -34,8 +34,6 @@ final class BackupDevice: Sendable {
     let sender: any RequestSender
     /// The homeserver clock fed by every sync.
     let clock: ObservedHomeserverClock
-    /// The joins DC would report.
-    let joins: RecordedJoins
     /// The user's key export requests.
     let exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>
     /// The user's key import requests.
@@ -53,7 +51,6 @@ final class BackupDevice: Sendable {
         jobs = parts.jobs
         sender = parts.sender
         clock = parts.clock
-        joins = parts.joins
         exports = parts.exports
         imports = parts.imports
     }
@@ -67,7 +64,6 @@ final class BackupDevice: Sendable {
         let store = try await E2EEStore.create(account: account)
         let custody = ImmediateCustody()
         let clock = ObservedHomeserverClock(continuous: ContinuousClock())
-        let joins = RecordedJoins()
         var kinds = IntentKindRegistry()
         try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(QueryKeysKind(device: own, sender: sender))
@@ -80,7 +76,7 @@ final class BackupDevice: Sendable {
         let sources = DecryptionSources(
             events: DecryptionSources.detached.events, membership: DecryptionSources.detached.membership,
             relevance: DecryptionSources.detached.relevance, backup: KeyBackupStatus())
-        let ingest = CryptoIngest(device: own, creator: base, sources: sources, consumers: [RoomKeyBundleConsumer(clock: clock, joins: joins)])
+        let ingest = CryptoIngest(device: own, creator: base, sources: sources, consumers: [RoomKeyBundleConsumer(clock: clock)])
         try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: ingest.decryption))
         try kinds.register(
             ShareHistoryKind(
@@ -92,12 +88,12 @@ final class BackupDevice: Sendable {
         var jobs = DeferredJobRegistry()
         try jobs.register(BackupUploadJob(device: own, sender: sender, creator: creator))
         try jobs.register(BackupRestoreJob(device: own, sender: sender, decryption: ingest.decryption, creator: creator))
-        try jobs.register(ImportBundleJob(device: own, sender: sender, decryption: ingest.decryption))
+        try jobs.register(ImportBundleJob(device: own, sender: sender, decryption: ingest.decryption, facts: facts, creator: creator, clock: clock))
         try jobs.register(ExportKeysJob(exports: exports, rounds: 1_000))
         try jobs.register(ImportKeysJob(imports: imports, decryption: ingest.decryption))
         let created = BackupDevice(
             parts: BackupDeviceParts(
-                own: own, store: store, kinds: kinds, creator: creator, ingest: ingest, jobs: jobs, sender: sender, clock: clock, joins: joins,
+                own: own, store: store, kinds: kinds, creator: creator, ingest: ingest, jobs: jobs, sender: sender, clock: clock,
                 exports: exports, imports: imports))
         let keys = KeyMaintenance(creator: creator)
         _ = try await store.write { txn throws(StoreFailure) in try keys.createAccount(for: own, in: &txn) }
@@ -211,40 +207,29 @@ private struct BackupDeviceParts {
     let sender: any RequestSender
     /// The homeserver clock.
     let clock: ObservedHomeserverClock
-    /// The joins.
-    let joins: RecordedJoins
     /// The export requests.
     let exports: KeyTransfers<KeyExportRequest, KeyExportOutcome>
     /// The import requests.
     let imports: KeyTransfers<KeyImportRequest, KeyImportOutcome>
 }
 
-/// The joins DC would report, recorded by the test.
-final class RecordedJoins: OwnJoinSource {
-    /// The latest join per room.
-    private let joins = Mutex<[RoomId: OwnJoin]>([:])
-
-    /// An empty record.
-    init() {}
-
-    /// Records that this account joined `room` from `inviter`'s invite at `at`.
-    func record(_ room: RoomId, inviter: UserId, at: ServerInstant) {
-        joins.withLock { $0[room] = OwnJoin(inviter: inviter, at: at) }
-    }
-
-    /// The recorded join of `room`.
-    func latestJoin(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnJoin> {
-        joins.withLock { $0[room] }.map { .known($0) } ?? .confirmedAbsent
-    }
-}
-
-/// Room facts of rooms whose history visibility is `shared`, the only fact a history share reads; the others
-/// are not known, which no backup or history path asks for.
+/// Room facts of rooms whose history visibility is `shared`, the only fact a history share reads, and whose
+/// encryption is `roomEncryption` (unknown unless a test says otherwise: the room's state not applied yet, which a
+/// bundle import waiting for its sessions' owners reads); the others are not known, which no backup or history
+/// path asks for.
 struct SharedHistoryFacts: RoomFactsSource {
-    /// Not known.
-    func encryption(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomEncryptionFact { .unknown }
-    /// Not known.
-    func encryption(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomEncryptionFact { .unknown }
+    /// The encryption every room reads as.
+    let roomEncryption: RoomEncryptionFact
+
+    /// Facts whose rooms read as `roomEncryption`.
+    init(roomEncryption: RoomEncryptionFact = .unknown) {
+        self.roomEncryption = roomEncryption
+    }
+
+    /// `roomEncryption`.
+    func encryption(of room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomEncryptionFact { roomEncryption }
+    /// `roomEncryption`.
+    func encryption(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RoomEncryptionFact { roomEncryption }
     /// Not known.
     func recipients(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<ShareRecipients> {
         .unknown(.notYetLoaded)

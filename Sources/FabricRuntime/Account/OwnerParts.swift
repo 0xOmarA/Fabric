@@ -136,10 +136,12 @@ struct OwnerParts: Sendable {
             processConditions: conditions, crashLoop: crashLoop)
     }
 
-    /// The owner's first fenced transaction after the schema steps (PN 1.3.2, EI 1.7, 1.12): the identity gate's
+    /// The owner's first fenced transaction after the schema steps (PN 1.3.2, EI 1.7, 1.12, 1.27): the identity gate's
     /// acquisition step with the boot session converted for the store, then the device bootstrap checklist with the
     /// drivers of the identity gate, the device keys and cross-signing (`CrossSigningReadinessLoop` evaluates the
-    /// cross-signing item again once the own keys are known).
+    /// cross-signing item again once the own keys are known), and the backup version read every acquisition asks for
+    /// (`e2ee.readBackupVersion`, one live read however many owners asked), so uploads and restores start from the
+    /// server's current version rather than the one an earlier lease last read.
     private static func firstTransaction(
         context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly
     ) async throws(AccountStartFailure) {
@@ -154,10 +156,12 @@ struct OwnerParts: Sendable {
             IdentityGateDriver(gate: gate), DeviceKeysDriver(keys: assembly.services.keys),
             CrossSigningDriver(own: context.own, operations: IdentityOperations(kinds: assembly.kinds), material: .generate()),
         ])
+        let backupReads = BackupVersionReads(creator: IntentCreator(kinds: assembly.kinds))
         do {
             _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext(environment.time)) { txn throws(StoreFailure) in
                 _ = try gate.onAcquire(bootSession: boot, in: &txn)
                 _ = try DeviceBootstrap.evaluate(with: drivers, in: &txn)
+                try backupReads.request(in: &txn)
             }
         } catch {
             throw .store(error)

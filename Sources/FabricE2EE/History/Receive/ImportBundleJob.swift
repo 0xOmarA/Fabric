@@ -1,5 +1,5 @@
 package import FabricAPI
-internal import FabricCore
+package import FabricCore
 internal import FabricCrypto
 internal import FabricJSON
 internal import FabricProtocol
@@ -16,8 +16,18 @@ internal import os
 /// events keep their reason (`sentBeforeJoin`). It runs only in the app (`appOnly`), and a killed import
 /// resumes from the row, which stays `importing` until its transaction commits.
 ///
+/// A session is stored only with the owner of its creating device (`SessionAttribution`), which right after a join
+/// is often not known yet. While some sessions have no owner and their owners may still become known
+/// (`BundleAttributionCheck`: the room's state, the inviter's list and every followed list queried), the import
+/// stores the sessions it can attribute, keeps the bundle `importing` with every decoded session held in memory
+/// (`BundleHeldCopies`), and starts following the inviter when nobody does; the drain plans again after every
+/// commit, and once the wait is over the held sessions are merged again (idempotently) and the bundle is marked
+/// `imported`. So sessions are never dropped only because their owner's devices had not been queried yet.
+///
+/// The job also closes the join windows of `BundleJoinWindows` 24 hours after their join, by the homeserver's clock.
+///
 /// ```swift
-/// try jobs.register(ImportBundleJob(device: own, sender: coordinator, decryption: ingest.decryption))
+/// try jobs.register(ImportBundleJob(device: own, sender: coordinator, decryption: ingest.decryption, facts: facts, creator: creator, clock: clock))
 /// ```
 package struct ImportBundleJob: DeferredJob {
     /// `e2ee.importBundle`.
@@ -33,24 +43,64 @@ package struct ImportBundleJob: DeferredJob {
     private let sender: any RequestSender
     /// The inbound merge and late keys.
     private let decryption: DecryptionService
+    /// Whether unattributed sessions may still get owners.
+    private let attribution: BundleAttributionCheck
+    /// Starts following an inviter nobody follows.
+    private let tracker: DeviceTracker
+    /// The homeserver's clock, for the end of a wait and of a join window.
+    private let clock: any HomeserverClock
+    /// The sessions of bundles waiting for their owners.
+    private let held = BundleHeldCopies()
 
-    /// A job downloading for `device` through `sender`, merging through `decryption`.
-    package init(device: OwnDevice, sender: any RequestSender, decryption: DecryptionService) {
+    /// A job downloading for `device` through `sender`, merging through `decryption`, reading the room's state from
+    /// `facts`, following inviters through intents of `creator` and reading the homeserver's time from `clock`.
+    package init(
+        device: OwnDevice, sender: any RequestSender, decryption: DecryptionService, facts: any RoomFactsSource, creator: IntentCreator,
+        clock: any HomeserverClock
+    ) {
         self.device = device
         self.sender = sender
         self.decryption = decryption
+        attribution = BundleAttributionCheck(facts: facts)
+        tracker = DeviceTracker(creator: creator)
+        self.clock = clock
     }
 
-    /// The oldest bundle accepted for import.
-    package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<PendingBundle> {
-        guard let bundle = try PendingBundleStore.nextImporting(in: snapshot) else {
-            return .drained
+    /// The oldest bundle that can make progress: one not downloaded yet, one whose wait for its sessions' owners is
+    /// over, or one whose inviter nobody follows any more (its commit follows the inviter again); then the join windows
+    /// that closed.
+    package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<BundleWork> {
+        let now = clock.now()
+        for bundle in try PendingBundleStore.importing(in: snapshot) {
+            guard let copies = held.copies(for: bundle) else {
+                return .chunk(.download(bundle))
+            }
+            switch try attribution.readiness(of: bundle, now: now, in: snapshot) {
+            case .settled, .waiting(.inviterNotFollowed): return .chunk(.held(copies))
+            case .waiting(.roomState), .waiting(.deviceLists): continue
+            }
         }
-        return .chunk(bundle)
+        if case .known(let instant) = now {
+            let cutoff = instant.advanced(by: .zero - HistoryBundles.window)
+            if try BundleJoinWindows.hasClosed(before: cutoff, in: snapshot) {
+                return .chunk(.closeJoinWindows(before: cutoff))
+            }
+        }
+        return .drained
     }
 
-    /// Downloads, checks and decrypts the bundle, and decodes the sessions of its room.
-    package func compute(_ bundle: PendingBundle) async throws(JobFailure) -> BundleImportOutput {
+    /// Downloads, checks and decrypts a bundle, and decodes the sessions of its room; held sessions and closed join
+    /// windows need nothing off the writer.
+    package func compute(_ work: BundleWork) async throws(JobFailure) -> BundleImportOutput {
+        switch work {
+        case .download(let bundle): try await download(bundle)
+        case .held(let copies): .copies(copies)
+        case .closeJoinWindows(let cutoff): .closeJoinWindows(before: cutoff)
+        }
+    }
+
+    /// Downloads, checks and decrypts `bundle`, and decodes the sessions of its room.
+    private func download(_ bundle: PendingBundle) async throws(JobFailure) -> BundleImportOutput {
         guard let document = try? JSONDocument.parse(bundle.file), let file = try? EncryptedFile(json: document.root),
             let encryption = try? EncryptedFileCoding.encryption(of: file)
         else {
@@ -90,7 +140,7 @@ package struct ImportBundleJob: DeferredJob {
         return .copies(BundleCopies(bundle: bundle, copies: copies, undecodable: undecodable))
     }
 
-    /// Merges the sessions and settles the row.
+    /// Merges the sessions and settles the row, or keeps it waiting for its sessions' owners; or closes join windows.
     package func commit(_ output: BundleImportOutput, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         switch output {
         case .unusable(let bundle, let reason):
@@ -98,36 +148,60 @@ package struct ImportBundleJob: DeferredJob {
                 return .discardedStale
             }
             try PendingBundleStore.setState(.expired, room: bundle.room, inviter: bundle.inviter, in: &txn)
+            held.drop(bundle)
             Log.crypto.notice("history bundle unusable (\(String(describing: reason), privacy: .public)); marked expired")
             return .progressed(processed: 0)
         case .copies(let result):
             guard try isStillImporting(result.bundle, in: txn) else {
+                held.drop(result.bundle)
                 return .discardedStale
             }
-            var waiting = WaitingSessions()
-            var attribution = SessionAttribution()
-            var imported = 0
-            var unattributable = 0
-            for decoded in result.copies {
-                guard
-                    let copy = try attribution.inboundCopy(
-                        decoded.copy, room: result.bundle.room, provenance: .historyBundle(inviter: result.bundle.inviterId), in: txn)
-                else {
-                    unattributable += 1
-                    continue
-                }
-                switch try decryption.merge(copy, waiting: &waiting, in: &txn) {
-                case .stored, .improved, .authenticated: imported += 1
-                case .unchanged, .rejected: break
-                }
-            }
-            _ = try decryption.decryptWaiting(waiting, in: &txn)
-            try PendingBundleStore.setState(.imported, room: result.bundle.room, inviter: result.bundle.inviter, in: &txn)
-            Log.crypto.info(
-                "history bundle imported: \(imported, privacy: .public) of \(result.copies.count, privacy: .public) sessions, \(result.undecodable, privacy: .public) undecodable, \(unattributable, privacy: .public) without a known sender"
-            )
-            return .progressed(processed: result.copies.count)
+            return try merge(result, in: &txn)
+        case .closeJoinWindows(let cutoff):
+            let closed = try BundleJoinWindows.removeClosed(before: cutoff, in: &txn)
+            return closed == 0 ? .discardedStale : .progressed(processed: closed)
         }
+    }
+
+    /// Merges every session of `result` whose owner is known; marks the bundle `imported` unless some have none and
+    /// their owners may still become known, in which case the bundle keeps waiting with its sessions held.
+    private func merge(_ result: BundleCopies, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
+        let bundle = result.bundle
+        var waiting = WaitingSessions()
+        var attribution = SessionAttribution()
+        var imported = 0
+        var unattributable = 0
+        for decoded in result.copies {
+            guard
+                let copy = try attribution.inboundCopy(
+                    decoded.copy, room: bundle.room, provenance: .historyBundle(inviter: bundle.inviterId), in: txn)
+            else {
+                unattributable += 1
+                continue
+            }
+            switch try decryption.merge(copy, waiting: &waiting, in: &txn) {
+            case .stored, .improved, .authenticated: imported += 1
+            case .unchanged, .rejected: break
+            }
+        }
+        _ = try decryption.decryptWaiting(waiting, in: &txn)
+        if unattributable > 0, case .waiting(let wait) = try self.attribution.readiness(of: bundle, now: clock.now(), in: txn) {
+            if case .inviterNotFollowed = wait {
+                _ = try tracker.track([bundle.inviterId], in: &txn)
+                try tracker.requestQueries(in: &txn)
+            }
+            held.keep(result)
+            Log.crypto.info(
+                "history bundle waits for its senders (\(String(describing: wait), privacy: .public)): \(imported, privacy: .public) of \(result.copies.count, privacy: .public) sessions stored so far, \(unattributable, privacy: .public) without a known sender"
+            )
+            return .progressed(processed: imported)
+        }
+        try PendingBundleStore.setState(.imported, room: bundle.room, inviter: bundle.inviter, in: &txn)
+        held.drop(bundle)
+        Log.crypto.info(
+            "history bundle imported: \(imported, privacy: .public) of \(result.copies.count, privacy: .public) sessions, \(result.undecodable, privacy: .public) undecodable, \(unattributable, privacy: .public) without a known sender"
+        )
+        return .progressed(processed: result.copies.count)
     }
 
     /// Whether the bundle is still waiting for this import (a newer bundle from the same inviter replaced it
@@ -140,12 +214,24 @@ package struct ImportBundleJob: DeferredJob {
     }
 }
 
-/// What one bundle import produced.
+/// What one chunk of the import job does (EI 1.30).
+package enum BundleWork: Sendable {
+    /// Downloads and imports a bundle.
+    case download(PendingBundle)
+    /// Merges again the held sessions of a bundle whose wait for their owners is over.
+    case held(BundleCopies)
+    /// Removes the join windows recorded before this time.
+    case closeJoinWindows(before: ServerInstant)
+}
+
+/// What one chunk of the import job produced.
 package enum BundleImportOutput: Sendable {
     /// The decoded sessions of the bundle's room.
     case copies(BundleCopies)
     /// The bundle cannot be used.
     case unusable(PendingBundle, BundleUnusable)
+    /// The join windows recorded before this time are to be removed.
+    case closeJoinWindows(before: ServerInstant)
 }
 
 /// The decoded sessions of one bundle. Unloggable: it holds ratchets.
