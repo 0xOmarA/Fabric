@@ -263,6 +263,12 @@ enum QuarantineRun: String, Sendable, CaseIterable, CustomTestStringConvertible 
             }
             try await scenario.waitForPlaced(events + mentions, account: account, through: agent, timeout: .seconds(120))
             let posted = try await center.waitForEvents((0..<5).map { BurstText.text("racing-s46", $0) })
+            // Gap work is deleted in the ledger pass of the transaction that closes its gap (PN 1.7.7). When the long poll or
+            // the repair placed a gap's events first, the gap stays open until one more page closes it, so every event being
+            // placed does not mean the work has ended: the run waits for it, as the other runs do.
+            try await eventually("the gap work ends", timeout: .seconds(120), interval: .milliseconds(200)) {
+                try store.gapWorkCount() == 0
+            }
             let candidates = try store.candidateCount(of: mentions)
             return QuarantineOutcome(
                 alerts: 0, notifiedOnce: posted.values.allSatisfy { $0.identifiers.count == 1 } && candidates == 5, readNotified: 0,

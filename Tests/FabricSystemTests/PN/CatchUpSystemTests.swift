@@ -66,6 +66,7 @@ struct CatchUpSystemTests {
             try await eventually("every message is decided", timeout: .seconds(60), interval: .milliseconds(200)) {
                 try store.notifiedCount(of: sends.map(\.event)) == 20
             }
+            try await store.waitUntilPresented()
             let byText = try CenterRecords(file: scenario.center).eventAdds(byText: sends.map(\.text))
             let shift: Duration? =
                 switch HarnessEnvironment.current.profileSweep.age {
@@ -390,13 +391,15 @@ struct NightSends: Sendable {
         return NightSends(scenario: scenario, account: account, events: events, texts: texts)
     }
 
-    /// Waits until every message is placed, has a candidate, and no gap work or episode is left.
+    /// Waits until every message is placed, has a candidate, no gap work or episode is left, and the reconciler has
+    /// given the presenter every decided row, so the center's journal holds every add the decisions call for.
     func waitUntilSettled(through host: SystemHost, store: StoreRows, timeout: Duration = .seconds(180)) async throws {
         let all = events.flatMap { $0 }
         try await scenario.waitForPlaced(all, account: account, through: host, timeout: timeout)
         try await eventually("the catch-up settles", timeout: timeout, interval: .milliseconds(500)) {
             try store.candidateCount(of: all) == all.count && store.gapWorkCount() == 0 && store.episodeCount() == 0
         }
+        try await store.waitUntilPresented()
     }
 }
 
