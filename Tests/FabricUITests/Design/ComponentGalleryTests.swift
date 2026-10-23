@@ -15,7 +15,9 @@ struct ComponentGalleryTests {
     /// cells are exactly the states the component's enumerations define, each cell drawing something (more than one
     /// colour inside the component's frame), the appearances differing, every two-sided bubble variant drawn on both
     /// sides, Increase Contrast adding the edge to received bubbles, received photos and cards and to nothing of one's
-    /// own, own bubbles carrying their gradient stops, and no window ever shown.
+    /// own, own bubbles carrying their gradient stops, the state sheet's bubbles recording their selection and waiting
+    /// state with a waiting bubble faded as a whole, every colour swatch naming the role it paints with its resolved
+    /// colour (5.4 step 6), and no window ever shown.
     @Test func componentGalleryRendersEveryStateInFourAppearances() throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "gallery")
@@ -45,6 +47,25 @@ struct ComponentGalleryTests {
             #expect(sides.isSuperset(of: ["stroked sent", "stroked received", "media sent", "media received", "card sent", "card received", "bare sent", "bare received"]))
             let stops = render.sidecar.cells.filter { $0.state.hasPrefix("sent-") }.compactMap { $0.views.first?.bubble?.fillStops }
             #expect(!stops.isEmpty && stops.allSatisfy { $0.count == 2 }, "\(render.appearance)")
+        }
+        for render in renders where render.sheet == .bubbleStates {
+            let pending = render.appearance.isHighContrast ? 0.8 : 0.6
+            let states = render.sidecar.cells.filter { $0.state.hasSuffix("-pending") || $0.state.hasSuffix("-settled") }
+            #expect(states.count == 8, "\(render.appearance)")
+            for cell in states {
+                let view = try #require(cell.views.first, "\(cell.state)")
+                let bubble = try #require(view.bubble, "\(cell.state)")
+                #expect(cell.state.hasSuffix("-\(bubble.selection)-\(bubble.waiting)"), "\(cell.state)")
+                #expect(abs(view.alpha - (bubble.waiting == "pending" ? pending : 1)) < 0.001, "\(cell.state) \(render.appearance)")
+            }
+        }
+        for render in renders where render.sheet == .colours {
+            for cell in render.sidecar.cells {
+                let colours = try #require(cell.views.first?.colours, "\(cell.state)")
+                let role = try #require(ColourRole(rawValue: cell.state), "\(cell.state)")
+                let hex = Self.hex(FabricColor.resolved(role, in: render.appearance))
+                #expect(colours.contains("fill \(cell.state) \(hex)"), "\(cell.state) \(render.appearance): \(colours)")
+            }
         }
     }
 
@@ -209,6 +230,13 @@ struct ComponentGalleryTests {
                 abs(fastPath.minX - replaced.minX) <= 1 && abs(fastPath.maxX - replaced.maxX) <= 1 && abs(fastPath.minY - replaced.minY) <= 1
                     && abs(fastPath.maxY - replaced.maxY) <= 1, "\(index): \(fastPath) vs \(replaced)")
         }
+    }
+
+    /// `RRGGBBAA` of a value, as the sidecar writes it.
+    static func hex(_ value: SRGBValue) -> String {
+        let rgb = String(value.hex, radix: 16, uppercase: true)
+        let alpha = String(Int((max(0, min(1, value.alpha)) * 255).rounded()), radix: 16, uppercase: true)
+        return String(repeating: "0", count: max(0, 6 - rgb.count)) + rgb + String(repeating: "0", count: max(0, 2 - alpha.count)) + alpha
     }
 
     /// The pixel box of every pixel brighter than the dark window background by more than a quarter.

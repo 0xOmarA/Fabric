@@ -289,7 +289,11 @@ package final class GalleryBubbleView: NSView {
         let body = bodyFrame
         bubble.frame = body
         bubble.isHidden = style.variant == .bare
-        bubble.apply(style, appearance: DesignAppearance(effectiveAppearance, contrast: options.contrast), options: options)
+        let appearance = DesignAppearance(effectiveAppearance, contrast: options.contrast)
+        bubble.apply(style, appearance: appearance, options: options)
+        // A waiting bubble fades as a whole, text included (2.6 `bubblePending`): one group opacity on this view.
+        layer?.allowsGroupOpacity = true
+        alphaValue = style.groupOpacity(in: appearance)
         if style.variant == .media {
             bubble.setMediaImage(GallerySamplePicture.image)
         }
@@ -338,8 +342,11 @@ package final class GalleryBubbleView: NSView {
     }
 }
 
-/// A file card's sample content in the gallery (the card's real content is C6, W14.5): a document picture, the file's
-/// name in `cardTitle` and its kind and size in `cardSubtitle` secondary text, so the card reads as a card [M 29b].
+/// A file card's sample content in the gallery (the card's real content is C6, W14.5) at the measured size [M 29b,
+/// M63]: a `fileCardThumbnail` (59 pt) square document picture at the bubble's 12 pt inset, the file's name in
+/// `cardTitle` and its kind and size in `cardSubtitle` secondary text beside it, and the content as tall as a
+/// `fileCardHeight` (89 pt) card less the bubble's vertical insets, so the card variant's corners and tail show on a
+/// real card's body.
 private final class GalleryCardContent: NSView {
     /// The file's name.
     private let name: NSTextField
@@ -358,7 +365,8 @@ private final class GalleryCardContent: NSView {
         name = NSTextField(labelWithString: text)
         detail = NSTextField(labelWithString: "PDF Document · 2.4 MB")
         let s = scale.factor
-        picture = GalleryDocumentPicture(frame: CGRect(x: 0, y: 0, width: 30 * s, height: 38 * s))
+        let thumbnail = FabricMetric[.fileCardThumbnail] * s
+        picture = GalleryDocumentPicture(frame: CGRect(x: 0, y: 0, width: thumbnail, height: thumbnail))
         name.font = FabricFont.font(.cardTitle, scale: scale)
         detail.font = FabricFont.font(.cardSubtitle, scale: scale)
         name.textColor = FabricColor.color(.bubbleTextReceived)
@@ -366,7 +374,8 @@ private final class GalleryCardContent: NSView {
         let words = CGSize(
             width: (max(name.fittingSize.width, detail.fittingSize.width) - 2 * TextFieldPadding.horizontal).rounded(.up),
             height: name.fittingSize.height + detail.fittingSize.height)
-        size = CGSize(width: picture.frame.width + Self.gap * s + words.width, height: max(picture.frame.height, words.height))
+        let height = (FabricMetric[.fileCardHeight] - 2 * FabricMetric[.bubbleInsetV]) * s
+        size = CGSize(width: picture.frame.width + Self.gap * s + words.width, height: max(height, picture.frame.height, words.height))
         super.init(frame: CGRect(origin: .zero, size: size))
         addSubview(picture)
         addSubview(name)
@@ -387,13 +396,60 @@ private final class GalleryCardContent: NSView {
     /// the words, so the words start `gap` after the picture and end at the content's edge.
     override func layout() {
         super.layout()
-        let s = picture.frame.width / 30
+        let s = picture.frame.width / FabricMetric[.fileCardThumbnail]
         picture.setFrameOrigin(CGPoint(x: 0, y: ((bounds.height - picture.frame.height) / 2).rounded()))
         let x = picture.frame.maxX + Self.gap * s
         let nameSize = name.fittingSize, detailSize = detail.fittingSize
         let top = ((bounds.height - nameSize.height - detailSize.height) / 2).rounded()
         name.frame = TextFieldPadding.frame(around: CGRect(x: x, y: top, width: bounds.width - x, height: nameSize.height))
         detail.frame = TextFieldPadding.frame(around: CGRect(x: x, y: top + nameSize.height, width: bounds.width - x, height: detailSize.height))
+    }
+}
+
+/// The leading part of a conversation row for the unread marks' gallery cells (DESIGN.md C3): the row's leading edge
+/// drawn as a `separator` line, the selection from `rowSelectionInset` when the row is selected (flat `systemBlue`, as
+/// the selection material renders offscreen, 5.4), the mark placed by `UnreadMarkView.frame(rowHeight:rowWidth:
+/// layoutDirection:)` and the row's avatar at `rowAvatarLeading`, so the mark's centre can be read against all three.
+package final class UnreadRowSampleView: NSView {
+    /// The mark, placed as a row places it.
+    package let markView: UnreadMarkView
+    /// The row's avatar.
+    private let avatar = AvatarView(size: .size40)
+    /// Whether the row is selected.
+    private let emphasis: MarkEmphasis
+
+    /// How much of the row the sample shows past the avatar.
+    private static let trailingRoom: CGFloat = 12
+
+    /// The leading part of a row showing `mark` with `emphasis`.
+    package init(mark: UnreadMark, emphasis: MarkEmphasis) {
+        self.emphasis = emphasis
+        markView = UnreadMarkView(mark: mark)
+        markView.emphasis = emphasis
+        let height = FabricMetric[.rowHeight]
+        let width = FabricMetric[.rowAvatarLeading] + FabricMetric[.rowAvatar] + Self.trailingRoom
+        super.init(frame: CGRect(x: 0, y: 0, width: width, height: height))
+        markView.frame = UnreadMarkView.frame(rowHeight: height, rowWidth: width, layoutDirection: .leftToRight)
+        avatar.setFrameOrigin(CGPoint(x: FabricMetric[.rowAvatarLeading], y: (height - FabricMetric[.rowAvatar]) / 2))
+        avatar.show(.monogram(.initials("AC"), .person))
+        addSubview(avatar)
+        addSubview(markView)
+    }
+
+    /// Samples are never decoded from archives.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Draws the row's leading edge and, when selected, the selection.
+    override package func draw(_ dirtyRect: NSRect) {
+        let appearance = DesignAppearance(effectiveAppearance)
+        if emphasis == .selected {
+            FabricColor.resolved(.appKit(.systemBlue), in: appearance).color.setFill()
+            CGRect(x: FabricMetric[.rowSelectionInset], y: 0, width: bounds.width - FabricMetric[.rowSelectionInset], height: bounds.height).fill()
+        }
+        FabricColor.resolved(.separator, in: appearance).color.setFill()
+        CGRect(x: 0, y: 0, width: 1, height: bounds.height).fill()
     }
 }
 
@@ -488,7 +544,7 @@ package final class TapbackBadgeSample: NSView {
 }
 
 /// A swatch of one colour role over the window background, half over a checker so alpha shows.
-package final class ColourSwatchView: NSView {
+package final class ColourSwatchView: NSView, GalleryDrawnColours {
     /// The role shown.
     package let role: ColourRole
     /// The appearance it resolves in.
@@ -504,6 +560,11 @@ package final class ColourSwatchView: NSView {
     /// Swatches are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The checks behind the swatch in `separator`, the role over them and the `separator` outline.
+    package var drawnColours: [GalleryDrawnColour] {
+        [GalleryDrawnColour(property: .fill, role: .separator), GalleryDrawnColour(property: .fill, role: role), GalleryDrawnColour(property: .stroke, role: .separator)]
     }
 
     /// Draws the swatch.

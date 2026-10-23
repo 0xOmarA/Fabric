@@ -31,6 +31,16 @@ nonisolated package struct BubbleStyle: Sendable, Hashable {
         self.scale = scale
         self.direction = direction
     }
+
+    /// The opacity of the bubble as a whole, its text and content included (`bubblePending`: 60 percent, 80 under
+    /// Increase Contrast, after 2 s of waiting; else opaque). The view holding the bubble layer and the text above it
+    /// sets it on its own layer as one group, so the text fades with the fill instead of standing opaque over it.
+    package func groupOpacity(in appearance: DesignAppearance) -> CGFloat {
+        switch waiting {
+        case .settled: 1
+        case .pending: OpacityRole.bubblePending.opacity(ContrastLevel(appearance))
+        }
+    }
 }
 
 /// How a bubble is filled (DESIGN.md C5 variants).
@@ -67,7 +77,8 @@ nonisolated package enum BubbleWaiting: Sendable, Hashable, CaseIterable {
 
 /// The layers of one bubble (DESIGN.md C5): a `CAGradientLayer` fill masked by a `CAShapeLayer` of the bubble's
 /// path, an edge stroke under Increase Contrast, a selection overlay, and the image of a media bubble. The text view
-/// sits above it. Paths are cached by size, side, tail and scale.
+/// sits above it, so the waiting state's opacity is not the layer's own: the view holding both applies
+/// `BubbleStyle.groupOpacity(in:)` to them together. Paths are cached by size, side, tail and scale.
 ///
 /// ```swift
 /// let bubble = BubbleLayer()
@@ -145,7 +156,6 @@ nonisolated package final class BubbleLayer: CALayer {
         applyEdge(style, appearance: appearance, options: options)
         selectionOverlay.fillColor = FabricColor.resolved(.bubbleSelected, in: appearance).color.cgColor
         selectionOverlay.isHidden = style.selection == .unselected || style.variant == .bare
-        opacity = Float(style.waiting == .pending ? OpacityRole.bubblePending.opacity(ContrastLevel(appearance)) : 1)
     }
 
     /// Shows `image` in a media bubble.

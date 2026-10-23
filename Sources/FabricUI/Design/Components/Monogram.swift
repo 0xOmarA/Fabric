@@ -104,14 +104,13 @@ nonisolated package enum MonogramInitials {
 
 /// Draws monograms (DESIGN.md C1): a person's vertical gradient from `monogramTop` to `monogramBottom` (the measured
 /// violet-grey in dark, the system grey in light, D35) or a room's flat palette hue, with white initials in the
-/// `monogram` type, an emoji, or the placeholder symbol in white at 55 percent of the diameter, bottom-aligned.
+/// `monogram` type, an emoji, or the placeholder symbol in white, placed by its ink as Messages' generic contact
+/// [M 09]: `PlaceholderGeometry`.
 ///
 /// ```swift
 /// let image = MonogramRenderer.image(.initials("AC"), subject: .person, diameter: 40, appearance: .dark)
 /// ```
 nonisolated package enum MonogramRenderer {
-    /// The placeholder symbol's size as a share of the diameter.
-    package static let placeholderShare: CGFloat = 0.55
 
     /// The monogram as an image of `diameter` points (its representations draw at any backing scale).
     package static func image(_ content: MonogramContent, subject: MonogramSubject, diameter: CGFloat, appearance: DesignAppearance) -> NSImage {
@@ -138,9 +137,9 @@ nonisolated package enum MonogramRenderer {
         case .initials(let text), .emoji(let text):
             drawText(text, in: rect, context: context)
         case .person:
-            drawPlaceholder(.personPlaceholder, in: rect)
+            drawPlaceholder(.person, in: rect, context: context)
         case .room:
-            drawPlaceholder(.roomPlaceholder, in: rect)
+            drawPlaceholder(.room, in: rect, context: context)
         }
     }
 
@@ -171,10 +170,12 @@ nonisolated package enum MonogramRenderer {
         context.restoreGState()
     }
 
-    /// The placeholder symbol in white at 55 percent of the diameter, bottom-aligned as Messages' generic contact.
-    private static func drawPlaceholder(_ role: SymbolRole, in rect: CGRect) {
-        let side = rect.width * placeholderShare
-        guard let symbol = FabricSymbol.image(role, pointSize: side, weight: .regular) else {
+    /// The placeholder symbol in white, its ink placed by `PlaceholderGeometry` and its body cut by the inner circle.
+    private static func drawPlaceholder(_ figure: PlaceholderFigure, in rect: CGRect, context: CGContext) {
+        let geometry = PlaceholderGeometry(figure)
+        guard let symbol = FabricSymbol.image(figure.symbol, pointSize: PlaceholderGeometry.measuredPointSize, weight: .regular),
+            let ink = geometry.ink
+        else {
             return
         }
         let tinted = NSImage(size: symbol.size, flipped: false) { bounds in
@@ -183,8 +184,88 @@ nonisolated package enum MonogramRenderer {
             bounds.fill(using: .sourceAtop)
             return true
         }
-        let scaleDown = min(side / max(tinted.size.width, 1), side / max(tinted.size.height, 1))
-        let size = CGSize(width: tinted.size.width * scaleDown, height: tinted.size.height * scaleDown)
-        tinted.draw(in: CGRect(x: rect.midX - size.width / 2, y: rect.minY, width: size.width, height: size.height))
+        let placed = geometry.inkFrame(in: rect)
+        let scale = placed.width / max(ink.width, 0.001)
+        let drawn = CGRect(
+            x: placed.minX - ink.minX * scale, y: placed.minY - ink.minY * scale, width: symbol.size.width * scale, height: symbol.size.height * scale)
+        context.saveGState()
+        context.addEllipse(in: geometry.clip(in: rect))
+        context.clip()
+        tinted.draw(in: drawn)
+        context.restoreGState()
+    }
+}
+
+/// Where a placeholder symbol's ink sits in a monogram (DESIGN.md C1), measured from Messages' generic contact
+/// [M 09]: `person.fill` bottom-aligned, its ink 0.745 of the diameter wide and its lowest ink on the avatar's bottom
+/// edge, which puts the head (0.35 of the diameter wide) 0.225 down and the shoulders' top 0.70 down, and a circle
+/// concentric with the avatar, 0.445 of the diameter in radius, cutting the body, so the shoulders end in an arc just
+/// inside the edge and show about 0.63 of the diameter wide. The room's `person.2.fill` is two figures side by side,
+/// so its ink is 0.90 of the diameter wide on the same bottom and cut, its top 0.41 down.
+///
+/// ```swift
+/// let frame = PlaceholderGeometry(.person).inkFrame(in: avatarRect)   // y up
+/// ```
+nonisolated package struct PlaceholderGeometry: Sendable, Equatable {
+    /// The ink's width as a share of the diameter.
+    package let inkWidthShare: CGFloat
+    /// The ink's lowest point below the avatar's top, as a share of the diameter.
+    package static let inkBottomShare: CGFloat = 1
+    /// The radius of the circle that cuts the body, as a share of the diameter.
+    package static let clipRadiusShare: CGFloat = 0.445
+    /// The point size the symbols are drawn and measured at; they are vectors, so they scale to any avatar from it.
+    package static let measuredPointSize: CGFloat = 100
+    /// The symbol's ink in its own image at `measuredPointSize`.
+    package let ink: CGRect?
+
+    /// The geometry of `figure`'s placeholder.
+    package init(_ figure: PlaceholderFigure) {
+        switch figure {
+        case .person:
+            inkWidthShare = 0.745
+            ink = Self.personInk
+        case .room:
+            inkWidthShare = 0.90
+            ink = Self.roomInk
+        }
+    }
+
+    /// Where the ink goes in `rect` (unflipped): centred across, its bottom `inkBottomShare` down, its height the
+    /// symbol's own for the width.
+    package func inkFrame(in rect: CGRect) -> CGRect {
+        CGRect(
+            x: rect.midX - rect.width * inkWidthShare / 2, y: rect.maxY - rect.height * Self.inkBottomShare, width: rect.width * inkWidthShare,
+            height: rect.width * inkWidthShare * aspect)
+    }
+
+    /// The circle that cuts the body in `rect`.
+    package func clip(in rect: CGRect) -> CGRect {
+        CGRect(x: rect.midX, y: rect.midY, width: 0, height: 0).insetBy(dx: -rect.width * Self.clipRadiusShare, dy: -rect.width * Self.clipRadiusShare)
+    }
+
+    /// The ink's height over its width, which keeps the symbol's proportions (1 when the ink could not be measured).
+    private var aspect: CGFloat {
+        ink.map { $0.height / max($0.width, 0.001) } ?? 1
+    }
+
+    /// `person.fill`'s ink, measured once.
+    private static let personInk = FabricSymbol.image(.personPlaceholder, pointSize: measuredPointSize).flatMap(SymbolInk.bounds)
+    /// `person.2.fill`'s ink, measured once.
+    private static let roomInk = FabricSymbol.image(.roomPlaceholder, pointSize: measuredPointSize).flatMap(SymbolInk.bounds)
+}
+
+/// Which placeholder a monogram without initials shows (DESIGN.md C1).
+nonisolated package enum PlaceholderFigure: Sendable, Hashable, CaseIterable {
+    /// A person without a name: `person.fill`.
+    case person
+    /// A room without a name: `person.2.fill`.
+    case room
+
+    /// The figure's symbol.
+    package var symbol: SymbolRole {
+        switch self {
+        case .person: .personPlaceholder
+        case .room: .roomPlaceholder
+        }
     }
 }

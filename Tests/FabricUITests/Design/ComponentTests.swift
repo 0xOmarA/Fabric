@@ -59,6 +59,136 @@ struct ComponentTests {
         #expect(capsules[2].arrow.frame.maxX < capsules[2].title.frame.minX)
     }
 
+    /// The capsule's arrow takes its words' size (2.8: a symbol's size and weight match the text beside it): the words
+    /// are 13 pt regular, the arrow is framed at its own image size, so nothing squeezes it into its alignment
+    /// rectangle, and its drawn ink is at least 0.85 of the words' point size high (`arrow.down`'s ink is 0.92 of its
+    /// point size: an 11 pt arrow, or one scaled into its alignment rectangle, falls short); it is tinted as the words.
+    @Test func newMessagesArrowMatchesItsWords() throws {
+        // Arrange
+        let capsule = NewMessagesCapsule(count: 12)
+
+        // Act
+        capsule.layoutSubtreeIfNeeded()
+        let image = try #require(capsule.arrow.image)
+        let ink = try #require(SymbolInk.bounds(of: image))
+        let drawnHeight = ink.height * capsule.arrow.frame.height / image.size.height
+        let font = try #require(capsule.title.font)
+
+        // Assert
+        #expect(font.pointSize == 13)
+        #expect(NewMessagesCapsule.weight == .regular)
+        #expect(capsule.arrow.frame.size == image.size)
+        #expect(drawnHeight >= 0.85 * font.pointSize, "\(drawnHeight)")
+        #expect(capsule.arrow.contentTintColor == capsule.title.textColor)
+    }
+
+    /// A waiting bubble fades as a whole (2.6 `bubblePending`, "the bubble at 60% opacity"): the view holding the fill
+    /// and the text takes 0.6, or 0.8 under Increase Contrast, as one group, the bubble layer itself stays opaque so the
+    /// fill is not faded twice, and the text is inside the faded view; a settled bubble is opaque.
+    @Test func pendingBubbleFadesWithItsText() throws {
+        // Arrange
+        let stops = BubbleStops(top: SRGBValue(hex: 0x409CFF), bottom: SRGBValue(hex: 0x0091FF))
+        let pending = BubbleStyle(side: .sent, tail: .curled, variant: .own(.sent, stops), waiting: .pending)
+        var settled = pending
+        settled.waiting = .settled
+        let views = [
+            GalleryBubbleView(bubble: pending, text: "On my way", options: .standard),
+            GalleryBubbleView(bubble: pending, text: "On my way", options: DisplayOptions(contrast: .increased)),
+            GalleryBubbleView(bubble: settled, text: "On my way", options: .standard),
+        ]
+
+        // Act
+        for view in views {
+            view.layoutSubtreeIfNeeded()
+        }
+
+        // Assert
+        #expect(abs(views[0].alphaValue - 0.6) < 0.001)
+        #expect(abs(views[1].alphaValue - 0.8) < 0.001)
+        #expect(views[2].alphaValue == 1)
+        #expect(views.allSatisfy { $0.bubble.opacity == 1 })
+        #expect(views.allSatisfy { view in view.subviews.contains { subview in view.label.map { subview === $0 } == true } })
+    }
+
+    /// The sidebar's search empty state draws as 40 [M 40, M66]: three bands of ink, the symbol 51 pt high and about
+    /// 50 wide in `tertiaryLabelColor`, the title "No Results" 86 pt wide (17 bold, no query after it) at label
+    /// strength, and the text 203 pt wide (11 regular; 13 regular is 234) in `secondaryLabelColor`, 18.5 pt of ink under the symbol and 12
+    /// under the title; `ContentUnavailableView`'s own styling (secondary title, 15 to 17 pt text, a 35 pt symbol)
+    /// fails it.
+    @Test func searchEmptyStateDrawsAsMessages() throws {
+        // Arrange
+        let backdrop = OpaqueBackdrop(frame: CGRect(x: 0, y: 0, width: 420, height: 260))
+        let host = FabricUnavailableView.hosting(.search)
+        host.frame = backdrop.bounds
+        backdrop.addSubview(host)
+        let window = NSWindow(contentRect: backdrop.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = DesignAppearance.dark.appearance
+        window.contentView = backdrop
+        window.layoutIfNeeded()
+        backdrop.layoutSubtreeIfNeeded()
+        backdrop.displayIfNeeded()
+
+        // Act
+        let bitmap = try GalleryRenderer.bitmap(of: backdrop)
+        let bands = Self.inkBands(in: bitmap, scale: CGFloat(bitmap.pixelsWide) / backdrop.bounds.width, background: FabricColor.resolved(.overlayOpaque, in: .dark))
+        window.contentView = nil
+        window.close()
+        let label = FabricColor.resolved(.label, in: .dark).over(FabricColor.resolved(.overlayOpaque, in: .dark))
+        let secondary = FabricColor.resolved(.secondaryLabel, in: .dark).over(FabricColor.resolved(.overlayOpaque, in: .dark))
+        let tertiary = FabricColor.resolved(.tertiaryLabel, in: .dark).over(FabricColor.resolved(.overlayOpaque, in: .dark))
+
+        // Assert
+        try #require(bands.count == 3, "\(bands)")
+        let symbol = bands[0], title = bands[1], text = bands[2]
+        #expect(abs(symbol.height - 51) <= 1.5 && abs(symbol.width - 50) <= 2, "\(symbol)")
+        #expect(abs(title.width - 86) <= 3, "\(title)")
+        #expect(abs(text.width - 203) <= 8, "\(text)")
+        #expect(abs(title.top - symbol.bottom - 18.5) <= 1.5, "\(bands)")
+        #expect(abs(text.top - title.bottom - 12) <= 1.5, "\(bands)")
+        #expect(title.peak.deltaE(to: label) <= 6, "\(title.peak.hex)")
+        #expect(text.peak.deltaE(to: secondary) <= 6, "\(text.peak.hex)")
+        #expect(symbol.peak.deltaE(to: tertiary) <= 6, "\(symbol.peak.hex)")
+    }
+
+    /// The horizontal bands of a render whose pixels differ from `background`, top first, in points (y down) at `scale`
+    /// pixels per point, with the colour of each band's brightest pixel.
+    static func inkBands(in bitmap: NSBitmapImageRep, scale: CGFloat, background: SRGBValue) -> [InkBand] {
+        var bands: [InkBand] = []
+        var open: InkBand?
+        for y in 0...bitmap.pixelsHigh {
+            var row: InkBand?
+            if y < bitmap.pixelsHigh {
+                for x in 0..<bitmap.pixelsWide {
+                    guard let colour = bitmap.colorAt(x: x, y: y) else {
+                        continue
+                    }
+                    let value = SRGBValue(red: colour.redComponent, green: colour.greenComponent, blue: colour.blueComponent)
+                    guard abs(value.red - background.red) > 0.08 || abs(value.green - background.green) > 0.08 || abs(value.blue - background.blue) > 0.08 else {
+                        continue
+                    }
+                    let point = CGFloat(x) / scale, top = CGFloat(y) / scale
+                    let brighter = row.map { value.red > $0.peak.red } ?? true
+                    row = InkBand(
+                        top: top, bottom: top + 1 / scale, minX: min(row?.minX ?? point, point), maxX: max(row?.maxX ?? point, point + 1 / scale),
+                        peak: brighter ? value : row?.peak ?? value)
+                }
+            }
+            switch (open, row) {
+            case (nil, let row?): open = row
+            case (let band?, let row?):
+                open = InkBand(
+                    top: band.top, bottom: row.bottom, minX: min(band.minX, row.minX), maxX: max(band.maxX, row.maxX),
+                    peak: row.peak.red > band.peak.red ? row.peak : band.peak)
+            case (let band?, nil):
+                bands.append(band)
+                open = nil
+            case (nil, nil): break
+            }
+        }
+        return bands
+    }
+
     /// A bubble whose text wraps is as wide as its widest laid-out line plus the two insets, not as wide as the wrap
     /// limit, so its trailing padding equals its leading one (C5 Size, M26); its words start at the inset, and the label
     /// draws them in as many lines as were measured, so a one-line bubble's words stay on one line; a photo bubble holds no
@@ -185,5 +315,48 @@ struct ComponentTests {
         // Assert
         #expect(reading == DisplayOptions.reading(NSWorkspace.shared))
         #expect(shared.options == reading)
+    }
+}
+
+/// A horizontal band of ink in a render, in points (y down).
+struct InkBand: CustomStringConvertible {
+    /// The band's top.
+    let top: CGFloat
+    /// The band's bottom.
+    let bottom: CGFloat
+    /// The leftmost ink.
+    let minX: CGFloat
+    /// The rightmost ink.
+    let maxX: CGFloat
+    /// The brightest pixel's colour.
+    let peak: SRGBValue
+
+    /// The band's height.
+    var height: CGFloat {
+        bottom - top
+    }
+
+    /// The band's width.
+    var width: CGFloat {
+        maxX - minX
+    }
+
+    /// The band for test messages.
+    var description: String {
+        "y \(top)...\(bottom) x \(minX)...\(maxX) peak \(String(peak.hex, radix: 16))"
+    }
+}
+
+/// An opaque backdrop in the window background colour, for render probes of views that draw no background.
+final class OpaqueBackdrop: NSView {
+    /// Lays out top to bottom.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// Fills the window background.
+    override func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.overlayOpaque).setFill()
+        dirtyRect.fill()
     }
 }

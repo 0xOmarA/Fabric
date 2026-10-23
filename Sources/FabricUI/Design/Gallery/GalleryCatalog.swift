@@ -186,13 +186,12 @@ package enum ComponentGallery {
         }
     }
 
-    /// The three unread marks, on an unselected row and on the selection.
+    /// The three unread marks, on an unselected row and on the selection, each in the leading part of a row so its
+    /// 19 pt centre (M12) shows against the row's edge, the selection's edge and the avatar.
     private static func unreadCells() -> [GalleryCell] {
         UnreadMark.allCases.flatMap { mark in
             MarkEmphasis.allCases.map { emphasis in
-                let view = UnreadMarkView(mark: mark)
-                view.emphasis = emphasis
-                return GalleryCell(state: "\(mark)-\(emphasis)", view: view, background: emphasis == .selected ? .selection : .window)
+                GalleryCell(state: "\(mark)-\(emphasis)", view: UnreadRowSampleView(mark: mark, emphasis: emphasis), background: .window)
             }
         }
     }
@@ -318,7 +317,7 @@ package enum ComponentGallery {
             ("text-title", TextOnlyEmptyStateView(title: "No Conversation Selected", body: nil, buttons: [])),
             ("text-title-body", TextOnlyEmptyStateView(title: "No Messages", body: "Messages you receive appear here.", buttons: [])),
             ("text-title-body-buttons", TextOnlyEmptyStateView(title: "Conversation Unavailable", body: "This conversation can't be shown.", buttons: buttons)),
-            ("symbol-search", FabricUnavailableView.hosting(.search(text: "climbing"))),
+            ("symbol-search", FabricUnavailableView.hosting(.search)),
             ("symbol-empty-list", FabricUnavailableView.hosting(.empty(title: "No Mentions", symbol: .mention, description: "Messages that mention you appear here."))),
         ]
         return states.map { state, view in

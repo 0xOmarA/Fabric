@@ -63,6 +63,10 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case emptyTitle
     /// A text-only empty state's body.
     case emptyBody
+    /// A sidebar symbol empty state's title ("No Results").
+    case unavailableTitle
+    /// A sidebar symbol empty state's text ("Check the spelling or try a new search.").
+    case unavailableBody
     /// A link or file card's title.
     case cardTitle
     /// A link or file card's subtitle.
@@ -114,6 +118,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .searchMeta: TextStyle(11, .regular)
         case .emptyTitle: TextStyle(26, .bold)
         case .emptyBody: TextStyle(13, .regular)
+        case .unavailableTitle: TextStyle(17, .bold)
+        case .unavailableBody: TextStyle(11, .regular)
         case .cardTitle: TextStyle(11, .semibold, scaling: .transcript)
         case .cardSubtitle: TextStyle(10, .regular, scaling: .transcript)
         case .pollOption: TextStyle(13, .semibold, scaling: .transcript)

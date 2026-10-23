@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "0e10f80a8a865f26c5880f8f68d8c39f3daf7d2ccadc6814ca9f72b6ec6825f3"
+    package static let baseDigest = "b372ec4aeeb08e950924eed7d4bb3e9e6c6e55dd395e8fe11deab3f3ea93606b"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -895,6 +895,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The transcript's glass capsule above the composer when one new message is below the visible part.
     case designNewMessageOne
+
+    /// Title of the sidebar's empty state when a search finds nothing, as Messages shows it.
+    case designSearchNoResultsTitle
+
+    /// Text under the title of the sidebar's empty state when a search finds nothing, as Messages shows it.
+    case designSearchNoResultsBody
 
     /// The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages").
     case designNewMessagesCount
@@ -2155,6 +2161,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .designNewMessageOne:
             L10nTemplate(segments: [
                 .literal("1 New Message"),
+            ])
+        case .designSearchNoResultsTitle:
+            L10nTemplate(segments: [
+                .literal("No Results"),
+            ])
+        case .designSearchNoResultsBody:
+            L10nTemplate(segments: [
+                .literal("Check the spelling or try a new search."),
             ])
         case .designNewMessagesCount:
             L10nTemplate(segments: [
@@ -4591,6 +4605,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func designNewMessageOne(resolver: L10nResolver = .main) -> String {
         resolver.render(.designNewMessageOne, arguments: [])
+    }
+
+    /// Title of the sidebar's empty state when a search finds nothing, as Messages shows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designSearchNoResultsTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designSearchNoResultsTitle, arguments: [])
+    }
+
+    /// Text under the title of the sidebar's empty state when a search finds nothing, as Messages shows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designSearchNoResultsBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designSearchNoResultsBody, arguments: [])
     }
 
     /// The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages").

@@ -217,6 +217,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case fileCardHeight
     /// A file card's Quick Look thumbnail.
     case fileCardThumbnail
+    /// The ink height of a sidebar symbol empty state's symbol.
+    case unavailableSymbol
     /// The "To:" capsule of a new message.
     case toFieldHeight
     /// The "To:" capsule's plus circle.
@@ -333,6 +335,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .linkCardFooter: .fixed(41)
         case .fileCardHeight: .fixed(89)
         case .fileCardThumbnail: .fixed(59)
+        case .unavailableSymbol: .fixed(51)
         case .toFieldHeight: .fixed(36)
         case .toFieldPlus: .fixed(22)
         case .callControl: .fixed(44)

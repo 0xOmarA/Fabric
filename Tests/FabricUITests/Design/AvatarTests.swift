@@ -197,6 +197,65 @@ struct AvatarTests {
         #expect(light.top.deltaE(to: dark.top) > 10)
     }
 
+    /// A nameless person's placeholder draws as Messages' generic contact [M 09], by its ink: `person.fill`'s white is
+    /// 0.58 to 0.68 of the diameter wide (09: 0.625), the head's top 0.19 to 0.26 down (09: 0.225), and the circle that
+    /// cuts the body leaves its lowest white row 0.91 to 0.96 down (09: 0.94) and under half as wide as the shoulders;
+    /// a nameless room's `person.2.fill` is at least 0.6 wide, its top 0.36 to 0.46 down, on the same cut. At 40 and
+    /// 72 pt in dark, where white stands out from the fill by more than half.
+    @Test func placeholderGlyphIsSizedAndCutAsTheGenericContact() throws {
+        // Arrange
+        let diameters: [CGFloat] = [40, 72]
+
+        // Act
+        let people = try diameters.map { diameter in
+            try Self.whiteInk(MonogramRenderer.image(.person, subject: .person, diameter: diameter, appearance: .dark), side: diameter)
+        }
+        let rooms = try diameters.map { diameter in
+            try Self.whiteInk(MonogramRenderer.image(.room, subject: .person, diameter: diameter, appearance: .dark), side: diameter)
+        }
+
+        // Assert
+        for ink in people {
+            #expect((0.58...0.68).contains(ink.width), "\(ink)")
+            #expect((0.19...0.26).contains(ink.top), "\(ink)")
+            #expect((0.91...0.96).contains(ink.bottom), "\(ink)")
+            #expect(ink.lowestRowWidth < ink.width / 2, "\(ink)")
+        }
+        for ink in rooms {
+            #expect(ink.width >= 0.6, "\(ink)")
+            #expect((0.36...0.46).contains(ink.top), "\(ink)")
+            #expect((0.91...0.96).contains(ink.bottom), "\(ink)")
+        }
+    }
+
+    /// The near-white pixels of a drawn monogram, as shares of its side.
+    static func whiteInk(_ image: NSImage, side: CGFloat) throws -> WhiteInk {
+        // Drawn four times over, so the geometry is read at a quarter point whatever the backing scale.
+        let magnified = NSImage(size: CGSize(width: side * 4, height: side * 4), flipped: false) { rect in
+            image.draw(in: rect)
+            return true
+        }
+        let rep = try #require(magnified.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+        let srgb = try #require(rep.converting(to: .sRGB, renderingIntent: .default))
+        var rows: [Int: ClosedRange<Int>] = [:]
+        for y in 0..<srgb.pixelsHigh {
+            for x in 0..<srgb.pixelsWide {
+                // The dark fill's brightest stop is under 0.48, so above 0.74 a pixel is more than half white.
+                guard let colour = srgb.colorAt(x: x, y: y), min(colour.redComponent, colour.greenComponent, colour.blueComponent) > 0.74 else {
+                    continue
+                }
+                rows[y] = rows[y].map { min($0.lowerBound, x)...max($0.upperBound, x) } ?? x...x
+            }
+        }
+        let pixels = CGFloat(srgb.pixelsHigh)
+        let top = try #require(rows.keys.min()), bottom = try #require(rows.keys.max())
+        let left = try #require(rows.values.map(\.lowerBound).min()), right = try #require(rows.values.map(\.upperBound).max())
+        let lowest = try #require(rows[bottom])
+        return WhiteInk(
+            width: CGFloat(right - left + 1) / pixels, top: CGFloat(top) / pixels, bottom: CGFloat(bottom + 1) / pixels,
+            lowestRowWidth: CGFloat(lowest.upperBound - lowest.lowerBound + 1) / pixels)
+    }
+
     /// The colours a drawn monogram shows 3 pt inside its top and bottom edges, on its vertical centre line.
     static func edgeColours(_ image: NSImage, side: CGFloat) throws -> BubbleStops {
         let rep = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
@@ -207,5 +266,22 @@ struct AvatarTests {
         return BubbleStops(
             top: SRGBValue(red: top.redComponent, green: top.greenComponent, blue: top.blueComponent),
             bottom: SRGBValue(red: bottom.redComponent, green: bottom.greenComponent, blue: bottom.blueComponent))
+    }
+}
+
+/// Where a monogram's white placeholder ink lies, as shares of the monogram's side (y down).
+struct WhiteInk: CustomStringConvertible {
+    /// The ink's width.
+    let width: CGFloat
+    /// The ink's top below the monogram's top.
+    let top: CGFloat
+    /// The ink's lowest point below the monogram's top.
+    let bottom: CGFloat
+    /// The width of the lowest inked row.
+    let lowestRowWidth: CGFloat
+
+    /// The shares for test messages.
+    var description: String {
+        "width \(width) top \(top) bottom \(bottom) lowest row \(lowestRowWidth)"
     }
 }

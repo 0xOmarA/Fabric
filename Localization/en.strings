@@ -962,6 +962,12 @@
 /* The transcript's glass capsule above the composer when one new message is below the visible part. */
 "designNewMessageOne" = "1 New Message";
 
+/* Title of the sidebar's empty state when a search finds nothing, as Messages shows it. */
+"designSearchNoResultsTitle" = "No Results";
+
+/* Text under the title of the sidebar's empty state when a search finds nothing, as Messages shows it. */
+"designSearchNoResultsBody" = "Check the spelling or try a new search.";
+
 /* The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages"). */
 /* @args count:int */
 "designNewMessagesCount" = "%1$d New Messages";

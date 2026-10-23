@@ -2,7 +2,8 @@ package import AppKit
 
 /// The sidecar JSON beside a gallery render (DESIGN.md 5.4 step 6): the sheet's size, appearance, display options and
 /// scale, and for every cell its state and frame and every view in it with its class, frame, visibility, alpha, glass,
-/// layer colours in sRGB, text runs, accessibility role and label, and for bubbles the tail and fill stops.
+/// layer colours in sRGB (and the colours a view draws itself, with their roles), text runs, accessibility role and
+/// label, and for bubbles the tail, selection, waiting state and fill stops.
 nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
     /// The sheet's name.
     package let sheet: String
@@ -123,6 +124,10 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
         package let side: String
         /// The tail.
         package let tail: String
+        /// Whether it is selected or pressed (`bubbleSelected`).
+        package let selection: String
+        /// Whether it is waiting (`bubblePending`); the view's `alpha` gives the opacity the waiting state applies.
+        package let waiting: String
         /// The fill stops, top first, `RRGGBBAA` in sRGB.
         package let fillStops: [String]
         /// Whether the edge stroke shows.
@@ -145,13 +150,16 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
             guard let style = layer.appliedStyle else {
                 return nil
             }
-            return Bubble(side: "\(style.side)", tail: "\(style.tail)", fillStops: layer.fillStops.map { hex($0) }, edge: !layer.edge.isHidden)
+            return Bubble(
+                side: "\(style.side)", tail: "\(style.tail)", selection: "\(style.selection)", waiting: "\(style.waiting)",
+                fillStops: layer.fillStops.map { hex($0) }, edge: !layer.edge.isHidden)
         }
         found.append(
             View(
                 className: String(describing: type(of: view)), frame: Frame(view.convert(view.bounds, to: root)),
                 hidden: view.isHiddenOrHasHiddenAncestor, alpha: Double(view.alphaValue),
-                glass: (view as? NSGlassEffectView).map { "\($0.style)" }, colours: layers.flatMap { colours(of: $0, appearance: appearance) },
+                glass: (view as? NSGlassEffectView).map { "\($0.style)" },
+                colours: layers.flatMap { colours(of: $0, appearance: appearance) } + drawnColours(of: view, appearance: appearance),
                 text: textRun(of: view, appearance: appearance), accessibilityRole: view.accessibilityRole()?.rawValue,
                 accessibilityLabel: view.accessibilityLabel(), bubble: bubble))
         for subview in view.subviews {
@@ -178,6 +186,18 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
             }
         }
         return named
+    }
+
+    /// The colours a view paints in `draw(_:)` rather than through its layers, each with the property and the role
+    /// that produced it ("fill searchFlash FFFF0073").
+    @MainActor
+    private static func drawnColours(of view: NSView, appearance: DesignAppearance) -> [String] {
+        guard let source = view as? any GalleryDrawnColours else {
+            return []
+        }
+        return source.drawnColours.map { drawn in
+            "\(drawn.property) \(drawn.role.rawValue) " + hex(FabricColor.resolved(drawn.role, in: appearance))
+        }
     }
 
     /// The text of a text field.
@@ -207,4 +227,28 @@ nonisolated package struct GallerySidecar: Sendable, Codable, Equatable {
         let alphaHex = String(alpha, radix: 16, uppercase: true)
         return String(repeating: "0", count: max(0, 6 &- rgb.count)) + rgb + String(repeating: "0", count: max(0, 2 &- alphaHex.count)) + alphaHex
     }
+}
+
+/// A gallery view that paints colour roles in `draw(_:)`, where the sidecar cannot read them from layers, and names
+/// them for it (DESIGN.md 5.4 step 6: resolved colours with the role that produced them).
+@MainActor
+package protocol GalleryDrawnColours {
+    /// The roles the view paints, each with the property it paints.
+    var drawnColours: [GalleryDrawnColour] { get }
+}
+
+/// One colour a view paints: what it paints with it and the role.
+nonisolated package struct GalleryDrawnColour: Sendable, Hashable {
+    /// What the colour paints.
+    package let property: GalleryPaintedProperty
+    /// The role resolved.
+    package let role: ColourRole
+}
+
+/// What a drawn colour paints.
+nonisolated package enum GalleryPaintedProperty: String, Sendable, Hashable {
+    /// An area's fill.
+    case fill
+    /// An outline.
+    case stroke
 }

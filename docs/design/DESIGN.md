@@ -481,7 +481,7 @@ unless the owner overturns them.
 | D30 | Received avatars and sender names appear only in group conversations [M 09, 50a]. | Measured. | |
 | D31 | Consecutive images from one sender, sent within 60 s of each other with nothing between them, form one photo stack [C25]: two to four as a fanned stack, five or more as a pile with an "N Photos" label. | Messages' look for a Fabric feature (images); Matrix sends one event per image, so Fabric groups by sender and time. The 60 s window is `TranscriptRules.photoStackWindow`. | CP2 |
 | D32 | The conversation header is two centred 10 pt medium lines (lighter than the semibold date line) above the first date line: the room address or the person's user ID, then `lock.fill` "Encrypted" or `lock.open` "Not Encrypted" [M 09]. The full room intro [C23] appears only in an empty conversation and in previews. | Messages' compact header names the service; Fabric names the address. | |
-| D33 | Empty states come in two kinds [M 40, 44]: inside the sidebar, `ContentUnavailableView` with a symbol (search no results); in the transcript pane, text only (a 26 pt bold title in secondary colour, body text, small buttons). | Both appear in the captures. | |
+| D33 | Empty states come in two kinds [M 40, 44]: inside the sidebar, a symbol state laid out as `ContentUnavailableView` (search no results, [C21]); in the transcript pane, text only (a 26 pt bold title in secondary colour, body text, small buttons). | Both appear in the captures. | |
 | D34 | Light mode uses only system definitions (OWNER-RULES 4). Light renders are judged on structure and on system colour use, not on matching a Messages light look (section 5.6). | No light captures will come. | |
 | D35 | Monograms (owner decision 6): dark mode uses the measured violet-grey gradient #6B6779 to #433B60 [M 09, 50a]; light mode uses the system's standard grey monogram, a vertical gradient from `systemGray` blended 35 percent toward white to `systemGray` (#8E8E93 in light), with white initials. The dark gradient is never reused in light mode. | The owner's decision; the light treatment is built from a system colour, so no light value is invented. | Settled |
 | D36 | Transcript text size has Messages' seven steps [M 45a], default the middle one: body 10, 11, 12, **13**, 16, 20 and 26 pt (scale 0.77 to 2.0). ⌘+ and ⌘− step it. | Messages' slider has seven ticks with the thumb in the middle; its sizes are not visible, so Fabric's steps reach 200 percent (WCAG 1.4.4). | CP2 |
@@ -573,6 +573,8 @@ bold, Body 13, Callout 12, Subheadline 11, Footnote 10, Caption 10
 | `searchMeta` (conversation and time above a result) | 11 regular | no | `secondaryLabelColor` | [M 39] |
 | `emptyTitle` (text-only empty state) | 26 bold | no | `secondaryLabelColor` | [M 44] |
 | `emptyBody` | 13 regular | no | `secondaryLabelColor` | [M 44] |
+| `unavailableTitle` (sidebar symbol empty state, C21) | 17 bold | no | `labelColor` | [M 40] M66: "No Results" at label strength, ink peak #DEDEDE |
+| `unavailableBody` | 11 regular | no | `secondaryLabelColor` | [M 40]: "Check the spelling or try a new search." is 203 pt of ink and 10.5 pt from capitals to descenders; 11 regular draws it 203 pt wide, 13 regular 234 |
 | `cardTitle` / `cardSubtitle` (link and file cards) | 11 semibold / 10 regular | yes | card text roles | [M 29b, 30b]: the footer's title and domain are about 8 and 7 pt of cap height |
 | `pollOption` | 13 semibold | yes | `pollUnvotedText` on unvoted, `pollVotedText` on voted | [M 24a, 49c] |
 | `introName` (room intro) | 17 semibold | no | `labelColor` | [R] |
@@ -724,6 +726,7 @@ column changes. The probe `spec_check5.swift` typechecks exactly this code.
 | `pollOptionHeight` / `pollOptionGap` | 32 / 14 | | [M 24a] |
 | `linkCardWidth` | `min(maxBubbleWidth, 348)`; footer 41 | | [M 30b, 10a] |
 | `fileCardHeight` | 89; 59 pt Quick Look thumbnail at a 12 pt inset | | [M 29b] |
+| `unavailableSymbol` | 51, the ink height of a sidebar symbol empty state's symbol in `tertiaryLabelColor`; 18.5 pt of ink from it to the title's capitals and 12 pt from the title's baseline to the text's capitals | | [M 40]: `magnifyingglass` ink 50 × 51 |
 | `toFieldHeight` | 36, full transcript width minus 8 on each side; trailing 22 pt `plus` circle | | [M 03] |
 | `callControl` | 44 | | [R] |
 | `callSelfView` | 200 × 125 | | [R] |
@@ -912,7 +915,7 @@ too.
 | Location | `location.fill` | location card | |
 | Members Add | `plus` on a grey circle | details member grid | [M 50b] |
 | Details Photos filter | `line.3.horizontal.decrease` in a glass circle | Photos and Documents tabs | [M 34a, 34b] |
-| Empty search | `magnifyingglass` (from `ContentUnavailableView.search`) | sidebar | [M 40] |
+| Empty search | `magnifyingglass` (the [C21] symbol state) | sidebar | [M 40] |
 | Store unavailable | `externaldrive.badge.exclamationmark` | empty state | |
 | Offline | `wifi.slash` | footer | |
 | Devices | `laptopcomputer`, `desktopcomputer`, `iphone` | device list | |
@@ -1037,9 +1040,17 @@ unchanged.
 - Monogram: a vertical gradient from `monogramTop` to `monogramBottom`
   [M 09, 50a] in dark, the system grey monogram in light (D35), with white
   initials in `monogram` type. A person without a name
-  or initials shows `person.fill` in white at 55 percent of the diameter,
-  bottom-aligned as in Messages' generic contact [M 09]; a room without a name
-  shows `person.2.fill`.
+  or initials shows `person.fill` in white, bottom-aligned and placed by its
+  drawn ink as Messages' generic contact [M 09]: the ink 74.5 percent of the
+  diameter wide with its lowest point on the avatar's bottom edge, which puts
+  the head (35 percent wide) 22.5 percent down and the shoulders' top 70
+  percent down, and the body cut by a concentric circle of radius 44.5
+  percent of the diameter, so the shoulders end in an arc just inside the
+  edge and show about 63 percent of the diameter wide (the earlier "55
+  percent" read as the symbol's point size gave 42 percent of ink, set too
+  low). A room without a name shows `person.2.fill` on the same bottom and
+  cut, its ink 90 percent of the diameter wide. Initials never move for a
+  badge: the badge covers what it covers.
 - Initials: `PersonNameComponentsFormatter` with `style = .abbreviated` on the
   display name; when it returns nothing (a bare user ID, a name that is not a
   person's name), the first letter of each of the first two words, skipping
@@ -3050,10 +3061,20 @@ Additions of CR-W14-22:
   two lines of `emptyBody`, then at most two small push buttons
   (`controlSize = .small`), a destructive one with red text. Used for No
   Conversation Selected and every other transcript-pane empty state.
-- Symbol empty state for the sidebar [M 40]: `ContentUnavailableView.search
-  (text:)` for search with no results ("No Results", "Check the spelling or
-  try a new search."), and `ContentUnavailableView(_:systemImage:description:)`
-  for an empty list or filter, hosted in AppKit.
+- Symbol empty state for the sidebar [M 40] (`FabricUnavailableView`, a
+  SwiftUI view hosted in AppKit), for search with no results ("No Results",
+  "Check the spelling or try a new search.", `magnifyingglass`, without the
+  query) and for an empty list or filter, laid out as
+  `ContentUnavailableView` lays its parts out and drawn as 40 is: the symbol
+  `unavailableSymbol` (51 pt of ink) in `tertiaryLabelColor`, the title in
+  `unavailableTitle` (17 bold), the text in `unavailableBody` (11 regular),
+  18.5 pt of ink from the
+  symbol to the title's capitals and 12 pt from the title's baseline to the
+  text's capitals. `ContentUnavailableView` itself (`.search`,
+  `.search(text:)` and the builder forms) draws the title secondary, the text
+  at 15 to 17 pt and the symbol at 35 pt, and sets the fonts of everything in
+  its label and description over the ones given (checked by rendering), so it
+  cannot take 40's look; the strings are Fabric's own.
 - Skeletons: rows of a grey avatar circle and two bars (60 and 40 percent
   wide, 8 pt high, 4 pt radius) in `skeleton`; bubbles as grey capsules of
   three widths. They appear only if loading takes longer than 150 ms and never
@@ -4022,7 +4043,7 @@ References: 38, 39, 40.
   2027”", "Alice changed the topic to “Q3 planning”") in place of a mini
   bubble; opening it opens the transcript at that event with `searchFlash`.
 
-States: no results (`ContentUnavailableView.search(text:)`: "No Results",
+States: no results (the [C21] symbol state: "No Results",
 "Check the spelling or try a new search." [M 40], then the coverage note and,
 where it is offered, the server search row); offline (local results only, the
 note adds "Server results appear when you're back online."); indexing (the

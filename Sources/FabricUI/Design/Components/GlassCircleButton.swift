@@ -119,25 +119,29 @@ package final class NewMessagesCapsule: NSGlassEffectView {
     package static let padding: CGFloat = 14
     /// The space between the words and the arrow.
     package static let arrowSpacing: CGFloat = 4
+    /// The weight of the words and of the arrow beside them.
+    package static let weight: FontWeight = .regular
 
     /// A capsule showing `count` new messages.
     package init(count: Int) {
         self.count = count
         button = NSButton(title: "", target: nil, action: nil)
         title = NSTextField(labelWithString: "")
-        arrow = NSImageView(image: FabricSymbol.image(.jumpToLatest, pointSize: 11, weight: .semibold) ?? NSImage())
+        // The system control font, as a glass push button draws its title: the capsule stands in for one at a height
+        // the system button does not take. The arrow takes the words' size and weight (DESIGN.md 2.8 rendering rules).
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize(for: .regular), weight: Self.weight.appKit)
+        arrow = NSImageView(image: FabricSymbol.image(.jumpToLatest, pointSize: font.pointSize, weight: Self.weight) ?? NSImage())
         content = NewMessagesContent(title: title, arrow: arrow, button: button)
         super.init(frame: CGRect(x: 0, y: 0, width: 160, height: Self.height))
         cornerRadius = Self.height / 2
         if #available(macOS 27.0, *) {
             effectIsInteractive = true
         }
-        // The system control font, as a glass push button draws its title: the capsule stands in for one at a height
-        // the system button does not take.
-        title.font = NSFont.systemFont(ofSize: NSFont.systemFontSize(for: .regular))
+        title.font = font
         title.textColor = FabricColor.color(.label)
         title.setAccessibilityElement(false)
         arrow.contentTintColor = FabricColor.color(.label)
+        arrow.imageScaling = .scaleNone
         arrow.setAccessibilityElement(false)
         button.isBordered = false
         button.isTransparent = true
@@ -198,7 +202,14 @@ private final class NewMessagesContent: NSView {
 
     /// The width of the words, the spacing and the arrow, rounded up to whole points.
     var contentWidth: CGFloat {
-        textSize.width + NewMessagesCapsule.arrowSpacing + arrow.intrinsicContentSize.width
+        textSize.width + NewMessagesCapsule.arrowSpacing + arrowSize.width
+    }
+
+    /// The arrow's full image size. An image view's intrinsic size is a symbol's alignment rectangle, which is shorter
+    /// than the symbol, and the view scales the image down into it; framed at the image's own size the arrow draws at
+    /// the words' point size.
+    private var arrowSize: CGSize {
+        arrow.image?.size ?? arrow.intrinsicContentSize
     }
 
     /// The words' own size, without the field's padding, rounded up to whole points.
@@ -212,7 +223,6 @@ private final class NewMessagesContent: NSView {
     override func layout() {
         super.layout()
         let words = textSize
-        let arrowSize = arrow.intrinsicContentSize
         let leading = ((bounds.width - contentWidth) / 2).rounded(.down)
         let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
         let textX = rightToLeft ? bounds.maxX - leading - words.width : bounds.minX + leading

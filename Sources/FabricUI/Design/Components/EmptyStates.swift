@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricStrings
 package import SwiftUI
 
 /// The transcript pane's text-only empty state (DESIGN.md C21, [M 44]): centred, a title in `emptyTitle` (26 bold,
@@ -107,35 +108,111 @@ package final class TextOnlyEmptyStateView: NSView {
 
 /// What a sidebar empty state shows (DESIGN.md C21, [M 40]).
 package enum UnavailableContent {
-    /// A search with no results: the system's "No Results" and "Check the spelling or try a new search.".
-    case search(text: String)
+    /// A search with no results: "No Results" over "Check the spelling or try a new search." with `magnifyingglass`,
+    /// the words of Messages' state [M 40], without the query.
+    case search
     /// An empty list or filter: a title, a symbol and a description.
     case empty(title: String, symbol: SymbolRole, description: String)
+
+    /// The title.
+    var title: String {
+        switch self {
+        case .search: L10n.designSearchNoResultsTitle()
+        case .empty(let title, _, _): title
+        }
+    }
+
+    /// The text under the title.
+    var description: String {
+        switch self {
+        case .search: L10n.designSearchNoResultsBody()
+        case .empty(_, _, let description): description
+        }
+    }
+
+    /// The symbol over the title.
+    var symbol: SymbolRole {
+        switch self {
+        case .search: .search
+        case .empty(_, let symbol, _): symbol
+        }
+    }
 }
 
-/// The SwiftUI wrapper over `ContentUnavailableView` for the sidebar's empty states (DESIGN.md C21), hosted in AppKit
-/// with `FabricUnavailableView.hosting(_:)`.
+/// The sidebar's empty states (DESIGN.md C21): a SwiftUI view hosted in AppKit with `FabricUnavailableView.hosting(_:)`,
+/// laid out as `ContentUnavailableView` lays its parts out (centred, the symbol over the title over the text) and drawn
+/// as Messages draws its search state [M 40]: the symbol 51 pt of ink high (`unavailableSymbol`) in
+/// `tertiaryLabelColor`, the title in `unavailableTitle` (17 bold, `labelColor`) 18.5 pt of ink below it, and the text in
+/// `unavailableBody` (11 regular, `secondaryLabelColor`) 12 pt of ink under the title. The system view itself draws its
+/// title secondary, its text at 15 to 17 pt and its symbol at 35 pt, and sets the fonts of everything in its label and
+/// description over the ones given (checked by rendering), so it cannot take Messages' look.
 ///
 /// ```swift
-/// let host = FabricUnavailableView.hosting(.search(text: query))
+/// let host = FabricUnavailableView.hosting(.search)
 /// ```
 package struct FabricUnavailableView: View {
     /// What the view shows.
     package let content: UnavailableContent
+
+    /// The ink gap between the symbol's lowest point and the title's capitals [M 40].
+    package static let symbolToTitleInk: CGFloat = 18.5
+    /// The ink gap between the title's baseline and the text's capitals [M 40].
+    package static let titleToBodyInk: CGFloat = 12
 
     /// A view showing `content`.
     package init(_ content: UnavailableContent) {
         self.content = content
     }
 
-    /// The system's unavailable view.
+    /// The symbol, the title and the text, centred in the space the view is given.
     package var body: some View {
-        switch content {
-        case .search(let text):
-            ContentUnavailableView.search(text: text)
-        case .empty(let title, let symbol, let description):
-            ContentUnavailableView(title, systemImage: FabricSymbol.name(symbol), description: Text(description))
+        let title = FabricFont.font(.unavailableTitle)
+        let text = FabricFont.font(.unavailableBody)
+        VStack(spacing: 0) {
+            Image(nsImage: Self.inkImage(content.symbol))
+                .renderingMode(.template)
+                .foregroundStyle(Color(nsColor: FabricColor.color(.tertiaryLabel)))
+                .accessibilityHidden(true)
+            Text(content.title)
+                .font(Font(title))
+                .foregroundStyle(Color(nsColor: FabricColor.color(.label)))
+                .padding(.top, max(0, Self.symbolToTitleInk - Self.capitalsInset(of: title)))
+            Text(content.description)
+                .font(Font(text))
+                .foregroundStyle(Color(nsColor: FabricColor.color(.secondaryLabel)))
+                .multilineTextAlignment(.center)
+                .padding(.top, max(0, Self.titleToBodyInk + title.descender - Self.capitalsInset(of: text)))
         }
+        .padding(.horizontal, Self.horizontalPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The room kept on either side of the text, as `ContentUnavailableView` keeps it.
+    private static let horizontalPadding: CGFloat = 16
+
+    /// `symbol` as a template image exactly as large as its ink, `unavailableSymbol` high: a symbol image is larger
+    /// than its ink by padding that differs from symbol to symbol, so the ink gap to the title is set on the ink itself.
+    /// The symbol is a vector, so the image draws sharp at any backing scale.
+    private static func inkImage(_ symbol: SymbolRole) -> NSImage {
+        guard let image = FabricSymbol.image(symbol, pointSize: measuredPointSize), let ink = SymbolInk.bounds(of: image), ink.height > 0 else {
+            return NSImage()
+        }
+        let scale = FabricMetric[.unavailableSymbol] / ink.height
+        let cropped = NSImage(size: CGSize(width: ink.width * scale, height: ink.height * scale), flipped: false) { _ in
+            image.draw(in: CGRect(x: -ink.minX * scale, y: -ink.minY * scale, width: image.size.width * scale, height: image.size.height * scale))
+            return true
+        }
+        cropped.isTemplate = true
+        return cropped
+    }
+
+    /// The point size a symbol's ink is measured at.
+    private static let measuredPointSize: CGFloat = 100
+
+    /// How far below the top of a line of `font` its capitals start.
+    private static func capitalsInset(of font: NSFont) -> CGFloat {
+        font.ascender - font.capHeight
     }
 
     /// The view in an AppKit hosting view.
