@@ -11,6 +11,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
+import FabricVoIP
 import Foundation
 import Testing
 
@@ -322,6 +323,34 @@ struct GuestWindowCompositionTests {
         #expect(told.isEmpty)
     }
 
+    /// Room › Start Voice Call in a room of the account's user and Alice places a call from the production window, its
+    /// invite going out as `sync.sendRoomEvent` (`PUT /send`, on `guest_access.md`'s list). A guest's call uses direct
+    /// paths only and asks no TURN credentials (`GET /voip/turnServer` is not on the list, ES 1.4.7); a member's call asks
+    /// for them before its invite. The calls' policy says so too, since the coordinator's guest refusal would keep a
+    /// guest's request off the wire even if the calls asked. This is the guest's one offered action the system host cannot
+    /// reach (`everyActionAGuestIsOfferedWorksBehindGuestStrict`).
+    @Test(arguments: [WindowAccess.member, .guest])
+    func aCallPlacedFromTheWindowAsksForTURNOnlyForAMember(_ access: WindowAccess) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: access.token)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.scene.settle { open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) }
+        let offered = open.window.canPerform(.startVoiceCall)
+
+        // Act
+        open.window.perform(.startVoiceCall)
+        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
+        await open.scene.settle { open.session.calls.live[open.rooms[0]] != nil }
+        let turnAsks = open.scene.transport.count(.get, "/_matrix/client/v3/voip/turnServer")
+        let policy = open.session.calls.turnRequests
+        await open.close()
+
+        // Assert
+        #expect(offered)
+        #expect(policy == (access.expectations.asksTurn ? TurnRequests.asked : .never))
+        #expect((turnAsks > 0) == access.expectations.asksTurn, "\(turnAsks) TURN requests")
+    }
+
     /// An own text message of the scene's first room.
     static func own(_ id: String, body: String) -> SceneMessage {
         SceneMessage.ownText(id, in: try! RoomId("!room0:fabric.test"), body: body, at: 1_700_000_100_000)
@@ -361,13 +390,13 @@ struct WindowAccess: Sendable, CustomTestStringConvertible {
         case .member:
             WindowExpectations(
                 deletes: true, personPrompts: 1, forms: 1, told: [], roomInfo: [.invite, .gallery, .report], profile: [.message, .verify, .report],
-                attachments: 1, toldForPaste: [], ownLeaveLine: "You left this conversation.", profileName: "@alice:fabric.test")
+                attachments: 1, toldForPaste: [], ownLeaveLine: "You left this conversation.", profileName: "@alice:fabric.test", asksTurn: true)
         case .guest:
             WindowExpectations(
                 deletes: false, personPrompts: 0, forms: 0,
                 told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [.invite, .gallery],
                 profile: [.verify], attachments: 0, toldForPaste: ["Guest accounts can't send photos or files."],
-                ownLeaveLine: "This room no longer allows guests.", profileName: "Alice Liddell")
+                ownLeaveLine: "This room no longer allows guests.", profileName: "Alice Liddell", asksTurn: false)
         }
     }
 }
@@ -394,6 +423,8 @@ struct WindowExpectations {
     let ownLeaveLine: String
     /// What a profile card names a user whose profile the server will not read without a token.
     let profileName: String
+    /// Whether placing a call asks the server for TURN credentials.
+    let asksTurn: Bool
 }
 
 extension OpenWindow {

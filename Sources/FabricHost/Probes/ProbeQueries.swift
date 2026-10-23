@@ -229,6 +229,8 @@ enum RoomCountProbe: StoreQuery {
     /// `server_hint.joined_count`: the server's `m.joined_member_count`, when it sent one, which counts the members a
     /// lazy server withholds.
     case serverJoined
+    /// `room_unread.marked_unread` of the main timeline's row.
+    case markedUnread
 
     /// The room ID.
     typealias Bindings = String
@@ -245,6 +247,8 @@ enum RoomCountProbe: StoreQuery {
         case .own: "SELECT m.own_membership FROM room_meta AS m JOIN room_ref AS r ON r.room_nid = m.room_nid WHERE r.room_id = ?1"
         case .serverJoined:
             "SELECT h.joined_count FROM server_hint AS h JOIN room_ref AS r ON r.room_nid = h.room_nid WHERE r.room_id = ?1 AND h.joined_count IS NOT NULL"
+        case .markedUnread:
+            "SELECT u.marked_unread FROM room_unread AS u JOIN room_ref AS r ON r.room_nid = u.room_nid WHERE r.room_id = ?1 AND u.thread = 2"
         }
     }
     /// `sync`.

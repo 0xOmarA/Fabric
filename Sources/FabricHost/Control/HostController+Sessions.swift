@@ -17,6 +17,7 @@ internal import Foundation
 /// | `sessions` | `account` | `{"sessions": [{"device", "current", "old", "serverListsIt"}]}`: the list the pane shows |
 /// | `signOutSessions` | `account`, `devices`, `password` | the pane's sign-out of `devices`, its password stage answered with `password` |
 /// | `answerOldSessions` | `account`, `answer` (`removed`, `declined`) | the answer to the old-sessions offer (`edge.deviceManagement`) |
+/// | `renameSession` | `account`, `device`, `name` | the pane's rename of `device` (`account.renameDevice`), answered with its outcome |
 extension HostController {
     /// The account's sessions as the pane lists them.
     func sessions(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
@@ -65,6 +66,15 @@ extension HostController {
         default: throw .badRequest("answerOldSessions answer is removed or declined")
         }
         let outcome = await (try await deviceSessions(of: account, password: nil)).answerOldSessions(answer)
+        return ["outcome": .string(String(describing: outcome))]
+    }
+
+    /// Renames `device` as the pane does; answers the outcome's description.
+    func renameSession(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
+        let account = try arguments.required(AccountKey.self, "account", of: "renameSession")
+        let device = try arguments.required(DeviceId.self, "device", of: "renameSession")
+        let name = try arguments.required(String.self, "name", of: "renameSession")
+        let outcome = await (try await deviceSessions(of: account, password: nil)).rename(device, to: name)
         return ["outcome": .string(String(describing: outcome))]
     }
 

@@ -401,13 +401,16 @@ extension SystemHost {
     }
 
     /// Writes the production membership command of `action` (`join`, `leave`, `invite`, `kick`, `ban`, `unban`) for
-    /// `room` into `account`'s inbox.
-    func submitMembership(_ action: String, room: RoomId, user: UserId? = nil, account: AccountKey) async throws {
+    /// `room` into `account`'s inbox; a join goes through the servers of `via` when given.
+    func submitMembership(_ action: String, room: RoomId, user: UserId? = nil, via: [String] = [], account: AccountKey) async throws {
         var membership: [JSONObject.Member] = [
             JSONObject.Member(key: "room", value: .string(room.rawValue)), JSONObject.Member(key: "action", value: .string(action)),
         ]
         if let user {
             membership.append(JSONObject.Member(key: "user", value: .string(user.rawValue)))
+        }
+        if !via.isEmpty {
+            membership.append(JSONObject.Member(key: "via", value: .array(via.map { .string($0) })))
         }
         try await command("submit", ["account": .string(account.rawValue), "membership": .object(JSONObject(members: membership))])
     }

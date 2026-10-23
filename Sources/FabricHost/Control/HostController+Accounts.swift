@@ -47,8 +47,8 @@ extension HostController {
     /// Writes one command to the account's inbox (backbone 4.3: any process submits; the owner imports): `send` (a
     /// text message, `{"room", "body", "transaction", "commandKind"}`, where `commandKind` writes the same payload under
     /// another command kind, such as the one only `--registrations next` knows, BB-A30), `createRoom` (`{"name",
-    /// "invite"}`), `membership` (the production `sync.membership` command, `{"room", "action", "user"}`: a join goes by
-    /// room ID, as a guest's does), `event` (a `sync.sendRoomEvent` of any kind a composer or room action sends, see
+    /// "invite"}`), `membership` (the production `sync.membership` command, `{"room", "action", "user", "via"}`: a join
+    /// goes by room ID, as a guest's does), `event` (a `sync.sendRoomEvent` of any kind a composer or room action sends, see
     /// `roomEvent`), `redact` (the production `sync.redact` of an event, `{"room", "event"}`) or `raw` (any kind, for commands this build does not know: `{"kind", "payloadVersion", "room",
     /// "payload"}`). Answers the command's id, the send's transaction ID and where the inbox put it.
     func submit(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
@@ -210,12 +210,13 @@ private struct SubmittedCommand {
         return SendRoomEventCommand(room: room, transaction: .generate(), eventType: type, content: content, kind: kind, target: target, thread: thread)
     }
 
-    /// The action of a `membership` form: `{"action": "join"}` (by room ID, no `via`), `leave`, `knock` (no `via`),
+    /// The action of a `membership` form: `{"action": "join"}` (by room ID, through the servers of `via` when given, as
+    /// a link, an alias or a directory entry names them), `leave`, `knock` (no `via`),
     /// `forget`, or `invite`, `kick`, `ban` and `unban` with `user`.
     private static func membershipAction(_ membership: JSONView) throws(ControlFailure) -> MembershipAction {
         let action = try membership.required(String.self, "action", of: "submit membership")
         switch action {
-        case "join": return .join(via: [])
+        case "join": return .join(via: try membership.optional([ServerName].self, "via", of: "submit membership") ?? [])
         case "leave": return .leave
         case "invite": return .invite(try membership.required(UserId.self, "user", of: "submit membership"))
         case "kick": return .kick(try membership.required(UserId.self, "user", of: "submit membership"))

@@ -38,6 +38,9 @@ package final class AccountCalls {
     package let coordinator: CallSurfaceCoordinator
     /// The camera the next call uses.
     package let devices = CallDeviceChoice()
+    /// Whether the account's calls ask for TURN credentials: a guest's never do (ES 1.4.7), so its calls use direct paths
+    /// only and its token never meets the coordinator's guest refusal for `/voip/turnServer`.
+    package let turnRequests: TurnRequests
     /// The live sessions by room, as the registry last reported them.
     package private(set) var live: [RoomId: CallSessionSnapshot] = [:]
     /// The account's user.
@@ -58,7 +61,7 @@ package final class AccountCalls {
         user = surface.account.userId
         readers = surface.readers
         self.recording = recording
-        let turnRequests: TurnRequests =
+        turnRequests =
             switch surface.account.access {
             case .member: .asked
             case .guest, .unknown: .never
