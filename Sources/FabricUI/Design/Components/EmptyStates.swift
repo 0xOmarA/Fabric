@@ -3,8 +3,9 @@ internal import FabricStrings
 package import SwiftUI
 
 /// The transcript pane's text-only empty state (DESIGN.md C21, [M 44]): centred, a title in `emptyTitle` (26 bold,
-/// secondary), one or two lines of `emptyBody`, then at most two small push buttons, a destructive one with red text.
-/// Used for No Conversation Selected and every other transcript-pane empty state.
+/// secondary), one or two lines of `emptyBody` whose capitals start `emptyTitleToBody` (23 pt) below the title's
+/// baseline, then at most two small push buttons, a destructive one with red text. Used for No Conversation Selected
+/// and every other transcript-pane empty state.
 ///
 /// ```swift
 /// let empty = TextOnlyEmptyStateView(title: title, body: body, buttons: [])
@@ -22,7 +23,7 @@ package final class TextOnlyEmptyStateView: NSView {
 
     /// The most buttons an empty state shows.
     package static let maximumButtons = 2
-    /// The space between the title and the body, and between the body and the buttons.
+    /// The space between the buttons, and half the space between the text and the buttons.
     package static let gap: CGFloat = 8
     /// The widest the text column grows.
     package static let maximumTextWidth: CGFloat = 420
@@ -80,12 +81,13 @@ package final class TextOnlyEmptyStateView: NSView {
         let buttonSizes = buttonViews.map(\.fittingSize)
         let buttonsWidth = buttonSizes.map(\.width).reduce(0, +) + CGFloat(max(0, buttonSizes.count &- 1)) * Self.gap
         let buttonsHeight = buttonSizes.map(\.height).max() ?? 0
-        let total = titleSize.height + (bodyField == nil ? 0 : Self.gap + bodySize.height) + (buttonViews.isEmpty ? 0 : Self.gap * 2 + buttonsHeight)
+        let bodyGap = bodyField.map(titleToBodyFrameGap(body:)) ?? 0
+        let total = titleSize.height + (bodyField == nil ? 0 : bodyGap + bodySize.height) + (buttonViews.isEmpty ? 0 : Self.gap * 2 + buttonsHeight)
         var top = (bounds.height + total) / 2
         titleField.frame = CGRect(x: (bounds.width - titleSize.width) / 2, y: top - titleSize.height, width: titleSize.width, height: titleSize.height)
         top -= titleSize.height
         if let bodyField {
-            top -= Self.gap
+            top -= bodyGap
             bodyField.frame = CGRect(x: (bounds.width - width) / 2, y: top - bodySize.height, width: width, height: bodySize.height)
             top -= bodySize.height
         }
@@ -95,6 +97,14 @@ package final class TextOnlyEmptyStateView: NSView {
             view.frame = CGRect(x: x, y: top - size.height, width: size.width, height: size.height)
             x += size.width + Self.gap
         }
+    }
+
+    /// The space between the title's frame and the body's frame that puts the body's capitals `emptyTitleToBody` below
+    /// the title's baseline [M 44]: the gap is measured on the ink, so it holds whatever padding the fields draw with.
+    private func titleToBodyFrameGap(body: NSTextField) -> CGFloat {
+        let titleBelowBaseline = titleField.fittingSize.height - titleField.firstBaselineOffsetFromTop
+        let capitalsInset = body.firstBaselineOffsetFromTop - (body.font?.capHeight ?? 0)
+        return max(0, FabricMetric[.emptyTitleToBody] - titleBelowBaseline - capitalsInset)
     }
 
     /// Runs the action of the pressed button.

@@ -121,6 +121,57 @@ struct ComponentGalleryTests {
         }
     }
 
+    /// A columns form's section break is a separator across the pane, 20 pt in from each side [M 45a], not a divider in
+    /// the control column: the sample Settings pane, `formWidth` (600) wide, draws one row of ink from 20 to 580 pt.
+    @Test func columnsSectionBreakSpansThePane() throws {
+        // Arrange
+        let columns = try #require(
+            ComponentGallery.cells(of: .forms, appearance: .dark, options: .standard).first { $0.state == "\(FormLayout.settingsColumns)" })
+        let sheet = SolidSheet(frame: CGRect(origin: .zero, size: columns.view.frame.size))
+        let window = NSWindow(contentRect: sheet.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = DesignAppearance.dark.appearance
+        window.contentView = sheet
+        sheet.addSubview(columns.view)
+        window.layoutIfNeeded()
+        sheet.layoutSubtreeIfNeeded()
+        sheet.displayIfNeeded()
+
+        // Act
+        let bitmap = try GalleryRenderer.bitmap(of: sheet)
+        window.contentView = nil
+        window.close()
+        let scale = bitmap.pixelsWide / max(1, Int(sheet.bounds.width))
+        let background = Self.colour(in: bitmap, x: 1, y: 1)
+        let widest = (0..<bitmap.pixelsHigh).map { y in
+            Self.longestRun(in: bitmap, y: y, differingFrom: background)
+        }.max { $0.count < $1.count }
+
+        // Assert
+        #expect(sheet.bounds.width == FabricMetric[.formWidth])
+        let line = try #require(widest)
+        #expect(abs(CGFloat(line.lowerBound) / CGFloat(scale) - FormSectionBreak.inset) <= 1, "\(line)")
+        #expect(abs(CGFloat(line.upperBound + 1) / CGFloat(scale) - (sheet.bounds.width - FormSectionBreak.inset)) <= 1, "\(line)")
+    }
+
+    /// The longest run of pixels in row `y` whose colour is not `background`.
+    static func longestRun(in bitmap: NSBitmapImageRep, y: Int, differingFrom background: UInt32) -> ClosedRange<Int> {
+        var best = 0...0, start: Int?
+        for x in 0...bitmap.pixelsWide {
+            let differs = x < bitmap.pixelsWide && colour(in: bitmap, x: x, y: y) != background
+            switch (differs, start) {
+            case (true, nil): start = x
+            case (false, let first?):
+                if x - first > best.count {
+                    best = first...(x - 1)
+                }
+                start = nil
+            default: break
+            }
+        }
+        return best
+    }
+
     /// Every view under `root`, `root` first.
     static func descendants(of root: NSView) -> [NSView] {
         [root] + root.subviews.flatMap { descendants(of: $0) }

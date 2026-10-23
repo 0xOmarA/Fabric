@@ -7,7 +7,7 @@ nonisolated package enum AvatarSize: Int, CaseIterable, Sendable {
     case size16 = 16
     /// 20 pt.
     case size20 = 20
-    /// 22 pt (the title chip's composite).
+    /// 22 pt.
     case size22 = 22
     /// 28 pt (transcript).
     case size28 = 28
@@ -189,17 +189,19 @@ package final class AvatarView: NSView {
         }
     }
 
-    /// Applies the pinned shadow or none.
+    /// Applies the pinned shadow or none, as the view's `NSShadow` (DESIGN.md C1). AppKit owns the shadow properties of
+    /// a layer-backed view's layer and sets them from `shadow` whenever it updates the layer, so a shadow written to the
+    /// layer directly can be reset to none (the light renders drew none, W14.1's probe of 2026-10-23).
     private func applyShadow() {
         switch pinnedShadow {
         case .none:
-            layer?.shadowOpacity = 0
+            shadow = nil
         case .pinned:
-            layer?.shadowColor = CGColor(gray: 0, alpha: 1)
-            layer?.shadowOpacity = Float(Self.pinnedShadowAlpha)
-            layer?.shadowRadius = Self.pinnedShadowBlur / 2
-            layer?.shadowOffset = CGSize(width: 0, height: isFlipped ? Self.pinnedShadowOffset : -Self.pinnedShadowOffset)
-            layer?.shadowPath = NSBezierPath(ovalIn: bounds).cgPath
+            let pinned = NSShadow()
+            pinned.shadowColor = NSColor(white: 0, alpha: Self.pinnedShadowAlpha)
+            pinned.shadowBlurRadius = Self.pinnedShadowBlur
+            pinned.shadowOffset = CGSize(width: 0, height: -Self.pinnedShadowOffset)
+            shadow = pinned
         }
     }
 

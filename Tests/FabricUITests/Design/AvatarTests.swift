@@ -228,6 +228,72 @@ struct AvatarTests {
         }
     }
 
+    /// The initials are 47 percent of the diameter [M 09, M73]: "AC" on a 72 pt avatar draws 24 pt of capitals (40
+    /// percent gives about 20.5), and on a 40 pt one about 13.
+    @Test func monogramInitialsTakeTheMeasuredSize() throws {
+        // Arrange
+        let diameters: [CGFloat] = [72, 40]
+
+        // Act
+        let inks = try diameters.map { diameter in
+            try Self.whiteInk(MonogramRenderer.image(.initials("AC"), subject: .person, diameter: diameter, appearance: .dark), side: diameter)
+        }
+
+        // Assert
+        #expect(abs((inks[0].bottom - inks[0].top) * 72 - 24) <= 1, "\(inks[0])")
+        #expect(abs((inks[1].bottom - inks[1].top) * 40 - 13.3) <= 1, "\(inks[1])")
+    }
+
+    /// A pinned avatar casts C1's shadow (black 30 percent, blur 8, 3 pt down) in light as in dark, so the two differ
+    /// only in colour (5.6 G12): 3 pt under the pinned avatar the backdrop is at least 8 percent darker, and darker
+    /// than 3 pt above it, while under an unpinned avatar it keeps its colour.
+    @Test func pinnedAvatarCastsItsShadowInEveryAppearance() throws {
+        // Arrange
+        let appearances: [DesignAppearance] = [.light, .dark]
+
+        // Act
+        let readings = try appearances.map { appearance in try Self.shadowReading(in: appearance) }
+
+        // Assert
+        for (appearance, reading) in zip(appearances, readings) {
+            #expect(reading.belowPinned.red <= reading.background.red * 0.92, "\(appearance): \(reading)")
+            #expect(reading.belowPinned.red <= reading.abovePinned.red * 0.97, "\(appearance): \(reading)")
+            #expect(abs(reading.background.red - reading.belowPlain.red) < 0.005, "\(appearance): \(reading)")
+        }
+    }
+
+    /// The backdrop's colour beside, 3 pt below and 3 pt above a pinned 72 pt avatar, and 3 pt below an unpinned one,
+    /// rendered offscreen in `appearance`.
+    static func shadowReading(in appearance: DesignAppearance) throws -> ShadowReading {
+        let backdrop = OpaqueBackdrop(frame: CGRect(x: 0, y: 0, width: 240, height: 120))
+        let pinned = AvatarView(size: .size72)
+        pinned.show(.monogram(.initials("AC"), .person))
+        pinned.pinnedShadow = .pinned
+        pinned.frame = CGRect(x: 24, y: 24, width: 72, height: 72)
+        let plain = AvatarView(size: .size72)
+        plain.show(.monogram(.initials("AC"), .person))
+        plain.frame = CGRect(x: 144, y: 24, width: 72, height: 72)
+        backdrop.addSubview(pinned)
+        backdrop.addSubview(plain)
+        let window = NSWindow(contentRect: backdrop.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = appearance.appearance
+        window.contentView = backdrop
+        window.layoutIfNeeded()
+        backdrop.layoutSubtreeIfNeeded()
+        backdrop.displayIfNeeded()
+        let bitmap = try GalleryRenderer.bitmap(of: backdrop)
+        window.contentView = nil
+        window.close()
+        let scale = CGFloat(bitmap.pixelsWide) / backdrop.bounds.width
+        func colour(_ x: CGFloat, _ y: CGFloat) throws -> SRGBValue {
+            let pixel = try #require(bitmap.colorAt(x: Int(x * scale), y: Int(y * scale)))
+            return SRGBValue(red: pixel.redComponent, green: pixel.greenComponent, blue: pixel.blueComponent)
+        }
+        return try ShadowReading(
+            background: colour(120, 4), belowPinned: colour(60, 99), abovePinned: colour(60, 21), belowPlain: colour(180, 99))
+    }
+
     /// The near-white pixels of a drawn monogram, as shares of its side.
     static func whiteInk(_ image: NSImage, side: CGFloat) throws -> WhiteInk {
         // Drawn four times over, so the geometry is read at a quarter point whatever the backing scale.
@@ -283,5 +349,22 @@ struct WhiteInk: CustomStringConvertible {
     /// The shares for test messages.
     var description: String {
         "width \(width) top \(top) bottom \(bottom) lowest row \(lowestRowWidth)"
+    }
+}
+
+/// The backdrop's colour around a pinned and an unpinned avatar.
+struct ShadowReading: CustomStringConvertible {
+    /// Away from both avatars.
+    let background: SRGBValue
+    /// 3 pt below the pinned avatar's bottom.
+    let belowPinned: SRGBValue
+    /// 3 pt above the pinned avatar's top.
+    let abovePinned: SRGBValue
+    /// 3 pt below the unpinned avatar's bottom.
+    let belowPlain: SRGBValue
+
+    /// The colours for test messages.
+    var description: String {
+        "background \(String(background.hex, radix: 16)) below \(String(belowPinned.hex, radix: 16)) above \(String(abovePinned.hex, radix: 16)) plain \(String(belowPlain.hex, radix: 16))"
     }
 }

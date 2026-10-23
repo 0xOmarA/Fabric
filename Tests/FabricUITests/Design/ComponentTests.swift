@@ -293,13 +293,104 @@ struct ComponentTests {
 
         // Assert
         #expect(size.width == 520)
-        #expect(card.buttonViews[1].keyEquivalent == "\r")
+        #expect(card.buttonViews.allSatisfy { $0.keyEquivalent.isEmpty })
         #expect(card.buttonViews[0].hasDestructiveAction)
         #expect(pressed == ["retry"])
         #expect(card.subviews.allSatisfy { !($0 is NSGlassEffectView) })
         #expect(empty.buttonViews.count == 2)
         #expect(empty.buttonViews.allSatisfy { $0.controlSize == .small })
         #expect(SkeletonView.delay == .milliseconds(150))
+    }
+
+    /// The text-only empty state draws as 44 [M 44, M72]: two bands of ink, the body's capitals 23 pt below the title's
+    /// baseline (an 8 pt gap between the fields gives about 16), each in `secondaryLabelColor`.
+    @Test func textOnlyEmptyStateSpacesItsBodyAsMessages() throws {
+        // Arrange
+        let backdrop = OpaqueBackdrop(frame: CGRect(x: 0, y: 0, width: 480, height: 200))
+        let empty = TextOnlyEmptyStateView(title: "No Conversation Selected", body: "Messages you receive appear here.", buttons: [])
+        empty.frame = backdrop.bounds
+        backdrop.addSubview(empty)
+        let window = NSWindow(contentRect: backdrop.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = DesignAppearance.dark.appearance
+        window.contentView = backdrop
+        window.layoutIfNeeded()
+        backdrop.layoutSubtreeIfNeeded()
+        backdrop.displayIfNeeded()
+
+        // Act
+        let bitmap = try GalleryRenderer.bitmap(of: backdrop)
+        let background = FabricColor.resolved(.overlayOpaque, in: .dark)
+        let bands = Self.inkBands(in: bitmap, scale: CGFloat(bitmap.pixelsWide) / backdrop.bounds.width, background: background)
+        window.contentView = nil
+        window.close()
+        let secondary = FabricColor.resolved(.secondaryLabel, in: .dark).over(background)
+
+        // Assert
+        try #require(bands.count == 2, "\(bands)")
+        let title = bands[0], text = bands[1]
+        #expect(abs(text.top - title.bottom - FabricMetric[.emptyTitleToBody]) <= 1, "\(bands)")
+        #expect(FabricMetric[.emptyTitleToBody] == 23)
+        #expect(title.peak.deltaE(to: secondary) <= 6, "\(title.peak.hex)")
+        #expect(text.peak.deltaE(to: secondary) <= 6, "\(text.peak.hex)")
+    }
+
+    /// Renders draw label roles on glass at full opacity (DESIGN.md 5.4): a glass circle's `labelColor` symbol, #DCDCDC
+    /// at the role's alpha offscreen, draws white in dark, while the live button keeps the role until a render.
+    @Test func glassLabelsDrawOpaqueInRenders() throws {
+        // Arrange
+        let backdrop = OpaqueBackdrop(frame: CGRect(x: 0, y: 0, width: 60, height: 60))
+        let circle = GlassCircleButton(size: .size30, symbol: .add, label: "Add")
+        circle.frame = CGRect(x: 15, y: 15, width: 30, height: 30)
+        backdrop.addSubview(circle)
+        let window = NSWindow(contentRect: backdrop.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = DesignAppearance.dark.appearance
+        window.contentView = backdrop
+        window.layoutIfNeeded()
+        backdrop.layoutSubtreeIfNeeded()
+        let liveTint = circle.button.contentTintColor
+
+        // Act
+        let bitmap = try GalleryRenderer.bitmap(of: backdrop)
+        let bands = Self.inkBands(in: bitmap, scale: CGFloat(bitmap.pixelsWide) / backdrop.bounds.width, background: SRGBValue(hex: 0x000000))
+        window.contentView = nil
+        window.close()
+
+        // Assert
+        #expect(liveTint == FabricColor.color(.label))
+        let brightest = try #require(bands.map(\.peak).max { $0.red < $1.red })
+        #expect(min(brightest.red, brightest.green, brightest.blue) >= 0.98, "\(brightest.hex)")
+    }
+
+    /// The gallery's content cards carry the words, symbols and buttons the spec gives each use (3.14, 3.20), so the
+    /// packages that copy them copy the spec: the identity change with the warning triangle, its sentence, Not Now and
+    /// Verify Alice…; another person's request as its title alone with Verify… and not the verified seal; a server
+    /// notice titled with its server and Show Notice trailing; no card takes Return.
+    @Test func galleryCardsSayWhatTheSpecSays() throws {
+        // Arrange
+        let spec = try SpecTables.design().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+
+        // Act
+        let identity = GalleryCard.identityChange.content
+        let request = GalleryCard.verificationRequest.content
+        let notice = GalleryCard.serverNotice.content
+
+        // Assert
+        #expect(identity.symbol == .warning)
+        #expect(spec.contains("title \"\(identity.title)\""))
+        #expect(spec.contains("body \"\(identity.body ?? "")\""))
+        #expect(identity.buttons.map(\.title) == ["Not Now", "Verify Alice…"] && identity.buttons.last?.role == .primary)
+        #expect(spec.contains("buttons Not Now and Verify Alice…"))
+        #expect(request.symbol == .verificationRequest && request.symbol != .verified)
+        #expect(spec.contains("\"\(request.title)\"") && request.body == nil)
+        #expect(request.buttons.last?.title == "Verify…" && request.buttons.last?.role == .primary)
+        #expect(spec.contains("the title \"\(notice.title)\""))
+        #expect(spec.contains("text reads \"\(notice.body ?? "")\""))
+        #expect(notice.buttons.last?.title == "Show Notice" && notice.buttons.last?.role == .primary)
+        for card in GalleryCard.allCases {
+            #expect(ContentCardView(content: card.content, options: .standard).buttonViews.allSatisfy { $0.keyEquivalent.isEmpty }, "\(card)")
+        }
     }
 
     /// The process's shared source is the system source over `NSWorkspace.shared`: it reads the Mac's settings and

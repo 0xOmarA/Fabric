@@ -18,7 +18,7 @@ nonisolated package enum GallerySheet: String, CaseIterable, Sendable {
     case bubblesLarge = "C5-bubbles-scale-2"
     /// C5: selected, pending and focused on both sides, right to left and the sent gradient down the visible transcript.
     case bubbleStates = "C5-bubble-states"
-    /// 2.8: the six tapback glyphs on others' and own badges.
+    /// 2.8: the six tapback glyphs in others' and own badge colours, on stand-in tiles (the badge's shape is C9's).
     case tapbackGlyphs = "tapback-glyphs"
     /// C15: glass circles of every size and the new-messages capsule.
     case glassControls = "C15-glass-controls"
@@ -97,7 +97,7 @@ package enum ComponentGallery {
             AvatarSize.allCases.flatMap { size in GalleryFace.allCases.map { "\(size.rawValue)-\($0.rawValue)" } }
                 + ["40-badge-face", "40-badge-symbol", "72-pinned-shadow"]
         case .composites:
-            CompositeBacking.allCases.flatMap { backing in [22, 40, 50, 72].map { "\($0)-\(backing)" } } + ["40-single-member"]
+            CompositeBacking.allCases.flatMap { backing in compositeDiameters.map { "\(Int($0))-\(backing)" } } + ["40-single-member"]
         case .roomMonograms:
             FabricColor.roomMonogramPalette.map(\.rawValue)
         case .unreadMarks:
@@ -126,7 +126,7 @@ package enum ComponentGallery {
         case .skeletons:
             SkeletonKind.allCases.map { "\($0)" }
         case .typography:
-            TextRole.allCases.map(\.rawValue)
+            TextRole.allCases.map(\.rawValue) + [monogramState]
         case .colours:
             ColourRole.allCases.map(\.rawValue)
         case .symbols:
@@ -159,16 +159,22 @@ package enum ComponentGallery {
         return cells
     }
 
+    /// The diameters composites appear at: compact and standard rows, the title chip (40, whose large member circle is
+    /// 22 [M 9]), the details header and the pinned grid.
+    private static let compositeDiameters: [CGFloat] = [
+        FabricMetric[.rowAvatarCompact], FabricMetric[.titleChipComposite], FabricMetric[.detailsComposite], FabricMetric[.pinnedAvatar],
+    ]
+
     /// Composites at the sizes they appear at, in every backing, and the single-member case.
     private static func compositeCells() -> [GalleryCell] {
         var cells: [GalleryCell] = []
         for backing in CompositeBacking.allCases {
-            for diameter in [22, 40, 50, 72] {
-                let composite = CompositeAvatarView(diameter: CGFloat(diameter), backing: backing)
+            for diameter in compositeDiameters {
+                let composite = CompositeAvatarView(diameter: diameter, backing: backing)
                 composite.show(members: [GalleryFace.initials.face(diameter: 40), GalleryFace.secondInitials.face(diameter: 40)])
                 let background: GalleryBackground = backing == .selectedPin ? .selection : .window
                 composite.ringColour = background.colour
-                cells.append(GalleryCell(state: "\(diameter)-\(backing)", view: composite, background: background))
+                cells.append(GalleryCell(state: "\(Int(diameter))-\(backing)", view: composite, background: background))
             }
         }
         let single = CompositeAvatarView(diameter: 40, backing: .none)
@@ -266,7 +272,7 @@ package enum ComponentGallery {
         ClassicTapback.allCases.flatMap { glyph in
             TapbackOwnership.allCases.map { ownership in
                 GalleryCell(
-                    state: "\(glyph.rawValue)-\(ownership)", view: TapbackBadgeSample(glyph: glyph, ownership: ownership, appearance: appearance),
+                    state: "\(glyph.rawValue)-\(ownership)", view: TapbackGlyphSample(glyph: glyph, ownership: ownership, appearance: appearance),
                     background: .transcript)
             }
         }
@@ -291,15 +297,21 @@ package enum ComponentGallery {
         FormLayout.allCases.map { layout in
             let controller = FormHosting.host(GallerySampleForm(layout: layout), layout: layout)
             let view = controller.view
-            view.frame = CGRect(x: 0, y: 0, width: formWidth, height: 1)
+            let width = formWidth(layout)
+            view.frame = CGRect(x: 0, y: 0, width: width, height: 1)
             view.layoutSubtreeIfNeeded()
-            view.frame = CGRect(x: 0, y: 0, width: formWidth, height: controller.preferredContentSize.height.rounded(.up))
+            view.frame = CGRect(x: 0, y: 0, width: width, height: controller.preferredContentSize.height.rounded(.up))
             return GalleryCell(state: "\(layout)", view: view, background: .window)
         }
     }
 
-    /// The width the sample forms are shown at.
-    private static let formWidth: CGFloat = 460
+    /// The width a sample form is shown at: a Settings pane's `formWidth`, or a sheet's.
+    private static func formWidth(_ layout: FormLayout) -> CGFloat {
+        switch layout {
+        case .settingsColumns: FabricMetric[.formWidth]
+        case .groupedSheet: 460
+        }
+    }
 
     /// The content cards of C20's uses.
     private static func cardCells(options: DisplayOptions) -> [GalleryCell] {
@@ -335,17 +347,24 @@ package enum ComponentGallery {
         }
     }
 
-    /// Every text role, set in its own font.
+    /// Every text role, set in its own font and colour role, and the monogram's initials on a 72 pt avatar (the
+    /// monogram's size is a share of the avatar's, so it is shown on one).
     private static func typographyCells() -> [GalleryCell] {
-        TextRole.allCases.map { role in
+        let roles = TextRole.allCases.map { role in
             let style = role.style
             let field = NSTextField(labelWithString: "\(role.rawValue) \(Int(style.pointSize)) \(style.weight.rawValue)")
             field.font = FabricFont.font(role)
-            field.textColor = FabricColor.color(.label)
+            field.textColor = FabricColor.color(role.colour)
             field.sizeToFit()
             return GalleryCell(state: role.rawValue, view: field, background: .window)
         }
+        let monogram = AvatarView(size: .size72)
+        monogram.show(GalleryFace.initials.face(diameter: 72))
+        return roles + [GalleryCell(state: monogramState, view: monogram, background: .window)]
     }
+
+    /// The typography sheet's monogram cell.
+    private static let monogramState = "monogram"
 
     /// A swatch of every colour role.
     private static func colourCells(appearance: DesignAppearance) -> [GalleryCell] {

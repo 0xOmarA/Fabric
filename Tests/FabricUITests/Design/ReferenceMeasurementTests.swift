@@ -11,7 +11,7 @@ import Testing
 @MainActor
 @Suite
 struct ReferenceMeasurementTests {
-    /// Every check of the 71 rows holds: metrics and sizes within their tolerance in points, text roles at the
+    /// Every check of the 73 rows holds: metrics and sizes within their tolerance in points, text roles at the
     /// measured size and weight, colour roles within their ΔE, the named system roles and materials, symbols, the
     /// values Fabric derives from its tokens (a one-line bubble, the tail's lowest point, the card footer, the photo
     /// width, the text size steps, the glyph lift) and the sent gradient's model at the sampled points.
@@ -23,7 +23,7 @@ struct ReferenceMeasurementTests {
         let failures = table.rows.flatMap { row in row.checks.compactMap { ReferenceFixture.failure(of: $0, in: row) } }
 
         // Assert
-        #expect(table.rows.map(\.id) == (1...71).map { "M\($0)" })
+        #expect(table.rows.map(\.id) == (1...73).map { "M\($0)" })
         #expect(failures.isEmpty, "\(failures)")
     }
 
@@ -135,6 +135,8 @@ enum ReferenceFixture {
         case "transcriptScaleSteps": Double(TranscriptScale.allCases.count)
         case "transcriptScaleDefaultStep": TranscriptScale.allCases.firstIndex(of: .standard).map { Double($0 + 1) }
         case "tapbackGlyphLift": Double(TapbackGlyphRenderer.glyphLift)
+        case "titleChipCompositeLargeMember": Double(FabricMetric[.titleChipComposite] * CompositeAvatarView.largeShare)
+        case "monogramShare": Double(FabricFont.monogramShare)
         default: nil
         }
     }

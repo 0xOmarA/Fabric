@@ -132,11 +132,79 @@ extension View {
     package func fabricForm(_ layout: FormLayout) -> some View {
         switch layout {
         case .settingsColumns:
-            formStyle(.columns).toggleStyle(.checkbox).pickerStyle(.menu)
+            ColumnsFormFrame(content: formStyle(.columns).toggleStyle(.checkbox).pickerStyle(.menu))
         case .groupedSheet:
             formStyle(.grouped).toggleStyle(.switch).pickerStyle(.menu)
         }
     }
+}
+
+/// A section break in a columns form (DESIGN.md C18, [M 45a]): a separator across the whole pane, `inset` from its
+/// sides, where a plain `Divider` in a columns form would sit in the control column only. It reads the pane's width and
+/// its own place in the pane from the `fabricForm(.settingsColumns)` wrapper, so it works only inside one; elsewhere it
+/// draws the plain divider.
+///
+/// ```swift
+/// Toggle(L10n.settingsSendReadReceipts(), isOn: $model.sendsReceipts)
+/// FormSectionBreak()
+/// Picker(L10n.settingsKeepMessages(), selection: $model.keep) { … }
+/// ```
+package struct FormSectionBreak: View {
+    /// The pane's width, from the wrapper.
+    @Environment(\.columnsFormWidth) private var paneWidth
+
+    /// The separator's distance from each side of the pane [M 45a: 20 to 580 pt in the 600 pt window].
+    package static let inset: CGFloat = 20
+
+    /// A section break.
+    package init() {}
+
+    /// The separator, moved from the control column to the pane's leading inset and as wide as the pane allows.
+    package var body: some View {
+        GeometryReader { proxy in
+            if let paneWidth {
+                let leading = proxy.frame(in: .named(ColumnsFormFrame<EmptyView>.space)).minX
+                Divider()
+                    .frame(width: max(0, paneWidth - 2 * Self.inset))
+                    .offset(x: Self.inset - leading)
+            } else {
+                Divider()
+            }
+        }
+        .frame(height: 1)
+    }
+}
+
+/// The pane around a columns form: it names the coordinate space a `FormSectionBreak` places itself in and hands the
+/// pane's width down to it.
+private struct ColumnsFormFrame<Content: View>: View {
+    /// The name of the pane's coordinate space.
+    static var space: String {
+        "FabricColumnsForm"
+    }
+
+    /// The form.
+    let content: Content
+    /// The pane's width once laid out.
+    @State private var width: CGFloat?
+
+    /// The form in its named space, with its width in the environment.
+    var body: some View {
+        content
+            .environment(\.columnsFormWidth, width)
+            .coordinateSpace(.named(Self.space))
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.width
+            } action: { newWidth in
+                width = newWidth
+            }
+    }
+}
+
+/// The environment value a `FormSectionBreak` reads.
+extension EnvironmentValues {
+    /// The width of the columns form pane a view is in, while it is in one.
+    @Entry var columnsFormWidth: CGFloat? = nil
 }
 
 /// An explanation in a columns form (DESIGN.md C18): secondary text in the control column, under the control it

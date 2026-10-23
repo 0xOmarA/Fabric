@@ -95,6 +95,8 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case actionGap
     /// Settings window content width.
     case formWidth
+    /// A text-only empty state's title baseline to the top of its body's capitals.
+    case emptyTitleToBody
     /// The bubble radius before the half-height cap (`bubbleRadius(height:scale:)`).
     case bubbleRadius
     /// The composer field and the edit field.
@@ -274,6 +276,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .memberGap: .fixed(25.5)
         case .actionGap: .fixed(16)
         case .formWidth: .fixed(600)
+        case .emptyTitleToBody: .fixed(23)
         case .bubbleRadius: .scaled(16)
         case .glassFieldRadius: .fixed(16)
         case .draftPreviewRadius: .fixed(12)
@@ -309,7 +312,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .transcriptAvatar: .fixed(28)
         case .titleChipAvatar: .fixed(40)
         case .titleChipCapsule: .fixed(29)
-        case .titleChipComposite: .fixed(22)
+        case .titleChipComposite: .fixed(40)
         case .detailsAvatar: .fixed(60)
         case .detailsComposite: .fixed(50)
         case .detailsActionCircle: .fixed(36)

@@ -131,6 +131,25 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .recoveryKey: TextStyle(15, .regular, design: .monospaced)
         }
     }
+
+    /// The colour role 2.2's table gives the role: where it names two by context (a bubble's side, a quote's owner, a
+    /// poll option's vote) the one of a received bubble, someone else's quote or an unvoted option; card text takes
+    /// the label roles that `cardText` resolves over its footer.
+    package var colour: ColourRole {
+        switch self {
+        case .bubbleBody, .bubbleCode: .bubbleTextReceived
+        case .quoteText: .replyQuoteTextOther
+        case .statusLine: .statusText
+        case .replyCount, .photoCount: .statusInteractive
+        case .pollOption: .pollUnvotedText
+        case .senderName, .timeLine, .headerLine, .systemEvent, .rowPreview, .rowTime, .pinnedName, .scopeCaption, .detailsSubtitle,
+            .detailsTab, .searchMeta, .emptyTitle, .emptyBody, .unavailableBody, .cardSubtitle, .introBody, .setupBody, .sasEmojiName:
+            .secondaryLabel
+        case .bubbleEmojiOnly, .tapbackCount, .composerText, .rowName, .titleChipName, .detailsTitle, .detailsTabSelected, .boxRow,
+            .memberName, .searchSection, .unavailableTitle, .cardTitle, .introName, .setupTitle, .recoveryKey:
+            .label
+        }
+    }
 }
 
 /// A role's size, weight, design, scaling and line limit.
@@ -238,13 +257,13 @@ nonisolated package enum FabricFont {
         return font(size: style.pointSize(at: scale), weight: style.weight, design: style.design)
     }
 
-    /// The monogram's font for an avatar of `diameter` points: 40 percent of the diameter, semibold (DESIGN.md 2.2).
+    /// The monogram's font for an avatar of `diameter` points: 47 percent of the diameter, semibold (DESIGN.md 2.2).
     package static func monogram(diameter: CGFloat) -> NSFont {
         font(size: diameter * monogramShare, weight: .semibold, design: .standard)
     }
 
-    /// The monogram's size as a share of the avatar's diameter.
-    package static let monogramShare: CGFloat = 0.4
+    /// The monogram's size as a share of the avatar's diameter: 24 pt capitals on a 72 pt pin [M 09, M73].
+    package static let monogramShare: CGFloat = 0.47
 
     /// The "HA HA" tapback glyph's font: 7 pt SF Pro Rounded heavy (DESIGN.md 2.8).
     package static var tapbackLaugh: NSFont {

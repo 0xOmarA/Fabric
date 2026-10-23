@@ -99,6 +99,9 @@ nonisolated package enum SymbolRole: String, CaseIterable, Sendable {
     case undecryptable
     /// Authenticity warning beside a bubble.
     case authenticityWarning
+    /// Another person's request to verify, on its card: a person and a shield, not the verified seal the person has not
+    /// earned yet.
+    case verificationRequest
     /// Tapback: heart.
     case tapbackHeart
     /// Tapback: thumbs up.
@@ -225,6 +228,7 @@ nonisolated package enum SymbolRole: String, CaseIterable, Sendable {
         case .waitingForKeys: "lock.circle.dotted"
         case .undecryptable: "lock.slash"
         case .authenticityWarning: "exclamationmark.shield"
+        case .verificationRequest: "person.badge.shield.checkmark"
         case .tapbackHeart: "heart.fill"
         case .tapbackThumbsUp: "hand.thumbsup.fill"
         case .tapbackThumbsDown: "hand.thumbsdown.fill"

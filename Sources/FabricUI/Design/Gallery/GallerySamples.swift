@@ -84,15 +84,16 @@ nonisolated package enum GradientSample: String, CaseIterable, Sendable {
     }
 }
 
-/// The content cards the gallery shows, one per use of C20.
+/// The content cards the gallery shows, one per use of C20, each in the words, symbol and buttons its section of
+/// DESIGN.md gives it, so the packages that draw these cards can copy them.
 nonisolated package enum GalleryCard: String, CaseIterable, Sendable {
     /// The tier-3 health card.
     case health
-    /// The identity-change notice.
+    /// The identity-change notice (3.14).
     case identityChange = "identity-change"
-    /// An incoming verification request.
+    /// An incoming verification request from another person (3.14).
     case verificationRequest = "verification-request"
-    /// A server notice.
+    /// A server notice of a reached usage limit (3.20).
     case serverNotice = "server-notice"
 
     /// The card's content.
@@ -105,21 +106,25 @@ nonisolated package enum GalleryCard: String, CaseIterable, Sendable {
                 buttons: [CardButton(title: "Details", role: .secondary) {}, CardButton(title: "Try Again", role: .primary) {}])
         case .identityChange:
             ContentCardContent(
-                symbol: .authenticityWarning, title: "Priya's identity changed", body: "Confirm it's still Priya before you send.",
-                buttons: [CardButton(title: "Confirm", role: .primary) {}])
+                symbol: .warning, title: "Alice's identity changed",
+                body: "This can happen when Alice resets their account or signs in on a new device. Verify Alice again to be sure.",
+                buttons: [CardButton(title: "Not Now", role: .secondary) {}, CardButton(title: "Verify Alice…", role: .primary) {}])
         case .verificationRequest:
             ContentCardContent(
-                symbol: .verified, title: "Alice wants to verify", body: "Compare emoji on both devices.",
-                buttons: [CardButton(title: "Ignore", role: .secondary) {}, CardButton(title: "Verify", role: .primary) {}])
+                symbol: .verificationRequest, title: "Alice wants to verify.", body: nil,
+                buttons: [CardButton(title: "Ignore", role: .secondary) {}, CardButton(title: "Verify…", role: .primary) {}])
         case .serverNotice:
-            ContentCardContent(symbol: .verified, title: "Server notice", body: "Maintenance tonight from 22:00 for an hour.", buttons: [])
+            ContentCardContent(
+                symbol: .warning, title: "Message from example.org",
+                body: "example.org has reached its limit of monthly users. New connections are refused until an administrator raises it.",
+                buttons: [CardButton(title: "Show Notice", role: .primary) {}])
         }
     }
 }
 
-/// A sample form for the C18 renders, written as each layout's forms are: in columns, labels end in colons and the
-/// explanation is secondary text under its control; in a grouped sheet, labels have no colons and the explanation is
-/// the section's footer.
+/// A sample form for the C18 renders, written as each layout's forms are: in columns, labels end in colons, a section
+/// break is a separator across the pane and the explanation is secondary text under its control; in a grouped sheet,
+/// labels have no colons and the explanation is the section's footer.
 struct GallerySampleForm: View {
     /// The layout the form is written for.
     let layout: FormLayout
@@ -134,6 +139,7 @@ struct GallerySampleForm: View {
             }
             switch layout {
             case .settingsColumns:
+                FormSectionBreak()
                 Section {
                     LabeledContent(label("Server"), value: "example.org")
                     Button("Export Logs…") {}
@@ -505,17 +511,18 @@ package final class GradientColumnView: NSView {
     }
 }
 
-/// A tapback glyph on a plain 28 pt disc, grey for another's reaction and blue for one's own, to show the glyphs of
-/// 2.8. It is not the badge: `tapbackBadge`'s shape with its two-circle thought tail is C9's, built by W14.6.
-package final class TapbackBadgeSample: NSView {
+/// A tapback glyph on a square tile of the badge's fill, grey for another's reaction and blue for one's own, to show the
+/// glyphs of 2.8 in the colours they sit on. The tile is a stand-in that does not look like a badge: `tapbackBadge`'s
+/// circle with its two-circle thought tail is C9's, built by W14.6, and a plain circle here would read as that badge.
+package final class TapbackGlyphSample: NSView {
     /// The glyph.
     package let glyph: ClassicTapback
     /// Whose reaction it is.
     package let ownership: TapbackOwnership
-    /// The appearance the badge resolves in (high contrast included, which no offscreen appearance carries).
+    /// The appearance the tile and glyph resolve in (high contrast included, which no offscreen appearance carries).
     private let badgeAppearance: DesignAppearance
 
-    /// A badge of `glyph`.
+    /// A tile showing `glyph`.
     package init(glyph: ClassicTapback, ownership: TapbackOwnership, appearance: DesignAppearance) {
         self.glyph = glyph
         self.ownership = ownership
@@ -524,19 +531,22 @@ package final class TapbackBadgeSample: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
     }
 
-    /// Badges are never decoded from archives.
+    /// Tiles are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
     }
 
-    /// Draws the badge and the glyph.
+    /// The stand-in tile's corner radius: small, so the tile reads as a swatch and not as a badge.
+    package static let tileRadius: CGFloat = 4
+
+    /// Draws the tile and the glyph.
     override package func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else {
             return
         }
         let appearance = badgeAppearance
         FabricColor.resolved(ownership == .own ? .tapbackOwn : .tapbackOther, in: appearance).color.setFill()
-        NSBezierPath(ovalIn: bounds).fill()
+        NSBezierPath(roundedRect: bounds, xRadius: Self.tileRadius, yRadius: Self.tileRadius).fill()
         let side = TapbackGlyphRenderer.glyphSide
         let rect = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
         TapbackGlyphRenderer.draw(glyph, ownership: ownership, appearance: appearance, in: rect, context: context)

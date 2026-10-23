@@ -20,7 +20,8 @@ package struct CardButton {
 
 /// The role of a card's or empty state's button.
 nonisolated package enum CardButtonRole: Sendable, Hashable, CaseIterable {
-    /// The primary action: the trailing button, the default button.
+    /// The primary action: the trailing button. It takes no key equivalent: an inline card never takes Return from the
+    /// composer (DESIGN.md 3.20).
     case primary
     /// An ordinary action.
     case secondary
@@ -35,13 +36,13 @@ package struct ContentCardContent {
     package let symbol: SymbolRole
     /// The title.
     package let title: String
-    /// The secondary body.
-    package let body: String
+    /// The secondary body, when the card says more than its title (a verification request's card is its title alone).
+    package let body: String?
     /// The buttons, leading to trailing; the primary one is the trailing one.
     package let buttons: [CardButton]
 
     /// A card's content.
-    package init(symbol: SymbolRole, title: String, body: String, buttons: [CardButton]) {
+    package init(symbol: SymbolRole, title: String, body: String?, buttons: [CardButton]) {
         self.symbol = symbol
         self.title = title
         self.body = body
@@ -64,8 +65,8 @@ package final class ContentCardView: NSView {
     package let symbolView = NSImageView()
     /// The title.
     package let titleField: NSTextField
-    /// The body.
-    package let bodyField: NSTextField
+    /// The body, when there is one.
+    package let bodyField: NSTextField?
     /// The buttons, in order.
     package let buttonViews: [NSButton]
     /// The actions of the buttons, by index.
@@ -92,14 +93,11 @@ package final class ContentCardView: NSView {
     package init(content: ContentCardContent, options: DisplayOptions = DisplayOptionsSource.shared.options) {
         self.options = options
         titleField = NSTextField(wrappingLabelWithString: content.title)
-        bodyField = NSTextField(wrappingLabelWithString: content.body)
+        bodyField = content.body.map(NSTextField.init(wrappingLabelWithString:))
         buttonViews = content.buttons.map { button in
             let view = NSButton(title: button.title, target: nil, action: nil)
             view.bezelStyle = .push
             view.controlSize = .regular
-            if button.role == .primary {
-                view.keyEquivalent = "\r"
-            }
             if button.role == .destructive {
                 view.hasDestructiveAction = true
             }
@@ -114,9 +112,9 @@ package final class ContentCardView: NSView {
         symbolView.contentTintColor = FabricColor.color(.secondaryLabel)
         titleField.font = Self.titleFont
         titleField.textColor = FabricColor.color(.label)
-        bodyField.font = FabricFont.font(.rowPreview)
-        bodyField.textColor = FabricColor.color(.secondaryLabel)
-        for view in [symbolView, titleField, bodyField] as [NSView] + buttonViews {
+        bodyField?.font = FabricFont.font(.rowPreview)
+        bodyField?.textColor = FabricColor.color(.secondaryLabel)
+        for view in [symbolView, titleField] + [bodyField].compactMap(\.self) + buttonViews {
             addSubview(view)
         }
         for (index, view) in buttonViews.enumerated() {
@@ -152,9 +150,9 @@ package final class ContentCardView: NSView {
         let cardWidth = min(width, FabricMetric.contentCardMaximumWidth)
         let textWidth = textColumnWidth(cardWidth: cardWidth)
         titleField.preferredMaxLayoutWidth = textWidth
-        bodyField.preferredMaxLayoutWidth = textWidth
+        bodyField?.preferredMaxLayoutWidth = textWidth
         let buttonsHeight = buttonViews.map(\.fittingSize.height).max() ?? 0
-        let textHeight = titleField.fittingSize.height + Self.titleToBody + bodyField.fittingSize.height
+        let textHeight = titleField.fittingSize.height + (bodyField.map { Self.titleToBody + $0.fittingSize.height } ?? 0)
         let height = Self.paddingV * 2 + max(textHeight, Self.symbolPointSize, buttonsHeight)
         return CGSize(width: cardWidth, height: height)
     }
@@ -180,7 +178,7 @@ package final class ContentCardView: NSView {
             height: Self.symbolPointSize + 2)
         let textX = symbolFrame.maxX + Self.gap
         let titleHeight = titleField.fittingSize.height
-        let bodyHeight = bodyField.fittingSize.height
+        let bodyHeight = bodyField?.fittingSize.height ?? 0
         let titleFrame = CGRect(x: textX, y: bounds.height - Self.paddingV - titleHeight, width: textWidth, height: titleHeight)
         let bodyFrame = CGRect(x: textX, y: titleFrame.minY - Self.titleToBody - bodyHeight, width: textWidth, height: bodyHeight)
         let mirror: (CGRect) -> CGRect = { frame in
@@ -188,7 +186,7 @@ package final class ContentCardView: NSView {
         }
         symbolView.frame = mirror(symbolFrame)
         titleField.frame = mirror(titleFrame)
-        bodyField.frame = mirror(bodyFrame)
+        bodyField?.frame = mirror(bodyFrame)
         for (view, frame) in zip(buttonViews, buttonFrames) {
             view.frame = mirror(frame)
         }

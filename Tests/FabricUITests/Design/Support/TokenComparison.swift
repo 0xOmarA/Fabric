@@ -17,7 +17,7 @@ enum TokenComparison {
             }
             if first == "monogram" {
                 seen.insert(first)
-                if FabricFont.monogramShare != 0.4 || !row[1].contains("40 percent") || !row[1].contains("semibold") {
+                if FabricFont.monogramShare != 0.47 || !row[1].contains("47 percent") || !row[1].contains("semibold") {
                     mismatches.append("monogram: \(row[1])")
                 }
                 continue
@@ -31,16 +31,40 @@ enum TokenComparison {
                 }
                 let cell = index < parts.count ? parts[index] : row[1]
                 mismatches += compare(role, cell: cell, scaled: row[2] == "yes")
+                if row.count >= 4 {
+                    mismatches += compareColour(role, cell: row[3])
+                }
             }
             if first == "detailsTab", let selected = row[1].components(separatedBy: "the selected tab ").last {
                 seen.insert(TextRole.detailsTabSelected.rawValue)
                 mismatches += compare(.detailsTabSelected, cell: selected, scaled: row[2] == "yes")
+                if row.count >= 4, let selectedColour = row[3].components(separatedBy: "selected ").last {
+                    mismatches += compareColour(.detailsTabSelected, cell: selectedColour)
+                }
             }
         }
         for role in TextRole.allCases where !seen.contains(role.rawValue) {
             mismatches.append("\(role.rawValue): in code, not in the table")
         }
         return mismatches
+    }
+
+    /// A role's colour against its colour cell: the cell's first backticked role, or, where the cell names two by
+    /// context ("x or y"), one of them; a cell naming no role in backticks (the card text roles, emoji) is not checked.
+    private static func compareColour(_ role: TextRole, cell: String) -> [String] {
+        let spelling: String
+        switch role.colour {
+        case .label: spelling = "labelColor"
+        case .secondaryLabel: spelling = "secondaryLabelColor"
+        case .tertiaryLabel: spelling = "tertiaryLabelColor"
+        default: spelling = role.colour.rawValue
+        }
+        let named = SpecTables.backticked(cell.components(separatedBy: ";").first ?? cell)
+        guard let first = named.first else {
+            return []
+        }
+        let allowed = cell.contains(" or ") ? named : [first]
+        return allowed.contains(spelling) ? [] : ["\(role.rawValue): colour \(spelling) against \(cell)"]
     }
 
     /// One role against its cell.

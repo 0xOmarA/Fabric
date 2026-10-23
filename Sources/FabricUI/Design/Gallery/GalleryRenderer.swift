@@ -97,12 +97,14 @@ package enum GalleryRenderer {
     }
 
     /// `view` cached into a bitmap at its window's backing scale and converted to sRGB, with AppKit's labels made ready
-    /// first so their text draws once (`OffscreenLabels`, DESIGN.md 5.4).
+    /// first so their text draws once (`OffscreenLabels`) and label roles on glass drawn at full opacity
+    /// (`OffscreenGlass`), as DESIGN.md 5.4 makes every render.
     package static func bitmap(of view: NSView) throws(GalleryRenderError) -> NSBitmapImageRep {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
             throw .bitmap
         }
         OffscreenLabels.prepareForCaching(view)
+        OffscreenGlass.prepareForCaching(view)
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let srgb = rep.converting(to: .sRGB, renderingIntent: .default) else {
             throw .bitmap

@@ -454,7 +454,7 @@ unless the owner overturns them.
 | D3 | Own messages in a room without end-to-end encryption use ChatKit's green bubble pair. Other people's bubbles stay grey. | Green already means "not end-to-end encrypted" to every Messages user. | Approved by the owner, 2026-10-09 |
 | D4 | Composer placeholder: "Message" in encrypted conversations, "Unencrypted Message" in others, "Reply" in the reply overlay [M 17]. | Messages names the channel ("iMessage" [M 09]); Fabric names the one fact that differs. | Stands: no change asked at checkpoint 1 (2026-10-09) |
 | D5 | Conversation rows are 86 pt with a 40 pt avatar and a two-line preview [M 08, 09]. View > Use Compact Rows gives 52 pt rows (ES 1.8.4). | Measured pitch and selection height. | |
-| D6 | The title chip is a 40 pt avatar above a 29 pt glass capsule with the name and a faint `chevron.right`, overlapping by about 3.5 pt, spanning 7.5 to 73 pt from the window top [M 09]. Groups show a 35 pt member composite on its faint disc, 9 to 44 pt, resting on the capsule's top edge, above "N People ›" [M 50a]. P1 tried a centred toolbar item view first, then a centred overlay in the content layer; the 28 pt single-row capsule was the last fallback. | Messages' chip clearly overhangs the toolbar row. | Settled by P1 (W14.0, 2026-10-22): the toolbar item view, 52 pt tall by Auto Layout, with the window routing clicks in the overhang (C16) |
+| D6 | The title chip is a 40 pt avatar above a 29 pt glass capsule with the name and a faint `chevron.right`, overlapping by about 3.5 pt, spanning 7.5 to 73 pt from the window top [M 09]. Groups show a 40 pt member composite on its faint disc (main member 22 pt), 8 to 48 pt, resting on the capsule's top edge, above "N People ›" [M 50a]. P1 tried a centred toolbar item view first, then a centred overlay in the content layer; the 28 pt single-row capsule was the last fallback. | Messages' chip clearly overhangs the toolbar row. | Settled by P1 (W14.0, 2026-10-22): the toolbar item view, 52 pt tall by Auto Layout, with the window routing clicks in the overhang (C16) |
 | D7 | Details is a 300 pt trailing inspector column that resizes the transcript; the chip re-centres on the narrower transcript and Video Call moves to its trailing edge [M 33, 50b]. It opens from the chip, ⌥⌘I and View > Show Details. There is no Details toolbar button. | Measured; `automaticallyAdjustsSafeAreaInsets` stays false. | |
 | D8 | Spaces are scopes in the Filter menu. No rail. | MAP §5; the Filter menu is Messages' list switcher [M 41a]. | Approved by the owner, 2026-10-09 |
 | D9 | Unread is a 10 pt dot centred 19 pt from the sidebar edge; a mention is "@"; unread with Hide Alerts on is a hollow dot. | [M 08]; MAP §4. | |
@@ -581,7 +581,7 @@ bold, Body 13, Callout 12, Subheadline 11, Footnote 10, Caption 10
 | `introBody` | 12 regular, centred, three lines | no | `secondaryLabelColor` | [R] |
 | `setupTitle` | 26 bold | no | `labelColor` | [R] |
 | `setupBody` | 13 regular, centred | no | `secondaryLabelColor` | [R] |
-| `monogram` | 40 percent of the avatar diameter, semibold | no | white | [M 09] |
+| `monogram` | 47 percent of the avatar diameter, semibold | no | white | [M 09] M73: capitals 24 pt high on the 72 pt pin, 13 pt on a composite's 40 pt member [M 50a] |
 | `sasEmojiName` | 11 regular | no | `secondaryLabelColor` | [R] |
 | `recoveryKey` | 15 regular monospaced | no | `labelColor` | [R] |
 
@@ -633,6 +633,7 @@ Tokens marked × s scale with `TranscriptScale`.
 | `memberGap` | 25.5 | no | between member grid avatars; the grid is centred | [M 50b] |
 | `actionGap` | 16 | no | between details action circles | [M 33] |
 | `formWidth` | 600 | no | settings window content width | [M 45a] |
+| `emptyTitleToBody` | 23 | no | text-only empty state: the title's baseline to the top of the body's capitals | [M 44] M72 |
 
 Bubble edges at s = 1:
 
@@ -708,7 +709,7 @@ column changes. The probe `spec_check5.swift` typechecks exactly this code.
 | `pinnedMax` | 9 | Messages' limit; further favourites list as rows with `pin.fill` | [R] |
 | `transcriptAvatar` | 28 | group conversations only [D30] | [M 50a] |
 | `titleChipAvatar` / `titleChipCapsule` | 40 / 29; the capsule's top is 3.5 pt above the avatar's bottom | [D6] | [M 09] |
-| `titleChipComposite` | 22 | group composite above the capsule | [M 50a] |
+| `titleChipComposite` | 40, its large member circle 22 (55 percent of it) | group composite on its faint disc, in the avatar's place above the capsule | [M 50a] M9 |
 | `detailsAvatar` | 60 person; 50 group composite | | [M 33, 50b] |
 | `detailsActionCircle` | 36 | | [M 33] |
 | `detailsTabHeight` | 28 | selected pill | [M 33] |
@@ -907,6 +908,7 @@ too.
 | Encrypted, unencrypted | `lock.fill`, `lock.open` | conversation header, details | [M 09] |
 | Waiting for keys, undecryptable | `lock.circle.dotted`, `lock.slash` | decryption bubbles | |
 | Authenticity warning | `exclamationmark.shield` | beside a bubble | |
+| Verification request | `person.badge.shield.checkmark` | another person's request card [C20] (3.14): not the verified seal, which the person has not earned yet | [R] |
 | Tapbacks | `heart.fill`, `hand.thumbsup.fill`, `hand.thumbsdown.fill`, `exclamationmark.2`, `questionmark`; "HA HA" is two lines of SF Pro Rounded heavy | badges, palette, picker | [M 12, 13] |
 | Photo pile label | `square.grid.2x2.fill` | above a pile | [M 10a] |
 | Photo grid | `chevron.left` (back), `arrowshape.turn.up.left` (Reply), `square.and.arrow.down` (Save) | in-transcript grid | [M 27e] |
@@ -2864,10 +2866,10 @@ Additions of CR-W14-22:
   centred at 26 pt in a 52 pt row, so the chip overhangs the row by about 21
   pt and floats over the transcript's top scroll edge. It is centred on the
   transcript (the content item), and re-centres when Details opens [M 33].
-- Groups [M 50a]: a 35 pt member composite on its faint `compositeBacking`
-  disc (main member about 20 pt) instead of the avatar, 9 to 44 pt, resting on
+- Groups [M 50a]: a 40 pt member composite (`titleChipComposite`) on its faint
+  `compositeBacking` disc (main member 22 pt, M9) instead of the avatar, 8 to 48 pt, resting on
   the capsule's top edge, and "N People" (or the room name when it has one) in
-  the capsule. A room shown by a room monogram uses a 35 pt monogram in the same
+  the capsule. A room shown by a room monogram uses a 40 pt monogram in the same
   place.
 - Name: one line, tail-truncated at 260 pt. A verified person's name ends with
   `checkmark.seal.fill` at 11 pt in `controlAccentColor`. When threads in the
@@ -3014,7 +3016,9 @@ Additions of CR-W14-22:
   "Text size:"), controls in the second column; checkboxes
   (`.toggleStyle(.checkbox)`) for on and off; pop-up `Picker`s
   (`.pickerStyle(.menu)`) for choices; push buttons for actions; section
-  breaks as a full-width separator [M 45a]. Hosted in `NSHostingController`
+  breaks as a separator across the pane, 20 pt in from its sides
+  (`FormSectionBreak`; a plain `Divider` sits in the control column only)
+  [M 45a]. Hosted in `NSHostingController`
   with `sizingOptions = [.preferredContentSize]` (ES 1.8.1).
 - The D13 alternative and every sheet form (New Group, Room Settings,
   verification): `.formStyle(.grouped)` with `Section` headers and footers,
@@ -3046,8 +3050,10 @@ Additions of CR-W14-22:
 - A content-layer card: `boxFill`-like `quaternarySystemFill`, 12 pt
   continuous corners, at most 520 pt wide, centred, 20 pt from the transcript
   sides, padding 12 vertical and 16 horizontal; a 17 pt symbol leading, a
-  13 semibold title, 12 regular secondary body, then buttons trailing (regular
-  push buttons; the primary one is the trailing one).
+  13 semibold title, 12 regular secondary body when the card has one (a
+  verification request's card is its title alone), then buttons trailing
+  (regular push buttons; the primary one is the trailing one, with no key
+  equivalent: an inline card never takes Return from the composer, 3.20).
 - Uses: tier-3 health card (in a top-aligned accessory of the content item,
   above the scrolling transcript), identity-change notice (in the transcript at
   the point of change), verification request, server notice. A room upgrade
@@ -3058,7 +3064,8 @@ Additions of CR-W14-22:
 
 - Text-only empty state (`TextOnlyEmptyStateView`, AppKit) for the transcript
   pane [M 44]: centred, a title in `emptyTitle` (26 bold, secondary), one or
-  two lines of `emptyBody`, then at most two small push buttons
+  two lines of `emptyBody` whose capitals start `emptyTitleToBody` (23 pt)
+  below the title's baseline [M 44], then at most two small push buttons
   (`controlSize = .small`), a destructive one with red text. Used for No
   Conversation Selected and every other transcript-pane empty state.
 - Symbol empty state for the sidebar [M 40] (`FabricUnavailableView`, a
@@ -3336,7 +3343,7 @@ row cannot hide.
 | M6 | `toolbarRow` | circles centred at 26 | 09 | circle y 16 to 88 | | 0.5 |
 | M7 | `titleChipAvatar` | 40, from 7.5 to 47.5 | 09 | x 2010 to 2089, y 15 to 95 | monogram #686476 top | 1 |
 | M8 | `titleChipCapsule` | 29, from 44 to 73; centre x = transcript centre | 09 | capsule y 88 to 146 at x 1900; chip centre x 2049 vs transcript centre 2048 | #3D3D3D to #444444 rendered | 1 |
-| M9 | `titleChipComposite` | about 22, capsule 29 | 50a | composite y 91 to 134, capsule y 154 to 213 at x 2000 | | 2 |
+| M9 | `titleChipComposite` | 40 (its large member circle 22), capsule 29 | 50a | faint disc x 2010 to 2089 at y 120, top y 82 (8 pt below the window top); large member circle x 2020 to 2064, y 91 to 134; capsule y 154 to 213 at x 2000 | | 2 |
 | M10 | `rowHeight`, `rowSelectionInset` | 86; 10 | 08 | selection x 21 to 618, y 520 to 692 | #0091FF | 1 |
 | M11 | `rowAvatarLeading`, `rowAvatar` | 28; 40 | 08 | avatar x 56 to 135 at y 606 | | 1 |
 | M12 | `unreadDot`, `unreadCentreX` | 10 (9 to 10); 19 (18.75) | 08 | dot x 29 to 46, y 597 to 614 | #FFFFFF on the selected row | 0.5 |
@@ -3399,6 +3406,8 @@ row cannot hide.
 | M69 | Sent bubble edge vs status | status ink ends 16 inside the body edge | 09 | body edge x 3415, "Delivered" ink end x 3382 | | 1 |
 | M70 | Date line spacing | 18 above, 6 below | 09 | header bottom y 238, date line y 274 to 293, first bubble top y 305 | | 1 |
 | M71 | `tapbackGlyphLift` | 0.146 (0.091 to 0.181) | 13 | ink of the thumbs-down, "!!" and "?" glyphs in the picker, centres x 2760, 2910, 2987, rows 560 to 622, saturated pixels only | mean colour of the top sixth of each glyph's ink against the bottom sixth, as a blend toward white: 0.091, 0.146, 0.181; median taken (P7) | 0.05 |
+| M72 | `emptyTitleToBody` | 23 | 44 | title ink ends at y 1157 (baseline 1158), body ink starts at y 1204, x 1756 to 2337; edges at x 1766 | | 1 |
+| M73 | `monogram` | 0.47 of the diameter | 09, 50a | first pin's initials ink y 283 to 330 (24 pt of capitals on 72 pt); 24 / 0.705 (SF semibold cap height) / 72 = 0.47; 50a's 40 pt member about 13 pt of capitals (0.46) | | 0.02 |
 
 Known differences between these measurements and Fabric's offscreen renders
 are listed in section 5.4 (glass and materials draw as opaque fallbacks, no
@@ -5665,7 +5674,8 @@ The rule table of MAP §14.1 is binding. Visuals:
     verification, so they were all stopped. Try again from one device."
   - Timeout and a cancel by the other side keep their sentences.
 - An incoming request from another person appears as a [C20] card in the
-  conversation ("Alice wants to verify. Verify…"); one from another of the
+  conversation (`person.badge.shield.checkmark`, "Alice wants to verify.",
+  Ignore and Verify…); one from another of the
   user's own devices, which arrives as to-device messages and has no
   conversation, appears as a footer line (the own-device bullet below).
   Both also arrive as a notification; neither is ever an unsolicited sheet.
@@ -10828,9 +10838,13 @@ worktree). The critic is told these and never fails a render for them:
   faint inactive style; renders bring each part (symbol, label) to full
   strength separately and recolour it: `labelColor` in the main toolbar,
   `secondaryLabelColor` for unselected panes, the accent for the selected one.
+  Controls draw in the inactive window's style too: a checked checkbox and an
+  on switch are grey with no accent (W14.1's C18 renders, 2026-10-23). Renders
+  leave them so; the critic does not fail a render for it.
 - No vibrancy on glass: text on glass renders at its role's alpha (the chip's
   name #E2E2E2 instead of #FFFFFF). Renders draw label roles on glass at full
-  opacity.
+  opacity (`OffscreenGlass`: every `labelColor` tint and text colour inside an
+  `NSGlassEffectView` becomes opaque just before caching).
 - The selection material renders flat: both the source list's selection and
   the pinned tile draw `systemBlue`, which equals the captures' #0091FF in
   dark; `controlAccentColor` resolves to #007AFF offscreen.

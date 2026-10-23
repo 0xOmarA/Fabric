@@ -170,8 +170,14 @@
     {
      "kind": "metric",
      "token": "titleChipComposite",
-     "measured": 22,
+     "measured": 40,
      "tolerance": 2
+    },
+    {
+     "kind": "derived",
+     "name": "titleChipCompositeLargeMember",
+     "measured": 22,
+     "tolerance": 1
     },
     {
      "kind": "metric",
@@ -1325,6 +1331,40 @@
      "name": "tapbackGlyphLift",
      "measured": 0.146,
      "tolerance": 0.05
+    }
+   ]
+  },
+  {
+   "id": "M72",
+   "file": "44",
+   "checks": [
+    {
+     "kind": "metric",
+     "token": "emptyTitleToBody",
+     "measured": 23,
+     "tolerance": 1
+    }
+   ],
+   "spans": [
+    {
+     "axis": "y",
+     "from": 1158,
+     "to": 1204,
+     "at": 1766,
+     "points": 23,
+     "tolerance": 1
+    }
+   ]
+  },
+  {
+   "id": "M73",
+   "file": "09",
+   "checks": [
+    {
+     "kind": "derived",
+     "name": "monogramShare",
+     "measured": 0.47,
+     "tolerance": 0.02
     }
    ]
   }
