@@ -66,7 +66,7 @@ package struct OwnerAssembly: Sendable {
         let verification = VerificationService(device: context.own, creator: creator, clock: context.homeserverClock, room: room, release: release)
         let consumers: [any ToDeviceConsumer] = [
             VerificationToDeviceConsumer(service: verification, receipt: SecretReceipt(device: context.own, creator: creator)),
-            RoomKeyBundleConsumer(clock: context.homeserverClock, joins: UnrecordedJoins()),
+            RoomKeyBundleConsumer(clock: context.homeserverClock),
         ]
         return CryptoServices(
             facts: facts, decryption: decryption, verification: verification,
@@ -195,7 +195,10 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(RedecryptJob(decryption: services.decryption))
             try jobs.register(BackupUploadJob(device: context.own, sender: context.sender, creator: creator))
             try jobs.register(BackupRestoreJob(device: context.own, sender: context.sender, decryption: services.decryption, creator: creator))
-            try jobs.register(ImportBundleJob(device: context.own, sender: context.sender, decryption: services.decryption))
+            try jobs.register(
+                ImportBundleJob(
+                    device: context.own, sender: context.sender, decryption: services.decryption, facts: services.facts, creator: creator,
+                    clock: context.homeserverClock))
             try jobs.register(ExportKeysJob(exports: context.exports))
             try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption))
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
@@ -271,17 +274,4 @@ package struct CryptoServices: Sendable {
     package let gate: IdentityGate
     /// Key maintenance.
     package let keys: KeyMaintenance
-}
-
-/// Own joins with their inviters, which DC does not record yet (EI 1.30's `OwnJoinSource`): every join is unknown,
-/// so a received history bundle is never imported on a guess and waits until the join can be shown (EI 1.30: only
-/// a bundle from the inviter of the join it follows is imported).
-package struct UnrecordedJoins: OwnJoinSource {
-    /// The source.
-    package init() {}
-
-    /// Unknown.
-    package func latestJoin(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnJoin> {
-        .unknown(.notYetLoaded)
-    }
 }

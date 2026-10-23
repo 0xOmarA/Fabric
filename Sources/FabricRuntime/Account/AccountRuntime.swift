@@ -1,7 +1,7 @@
 package import FabricAccount
 package import FabricCore
 package import FabricE2EE
-internal import FabricNotify
+package import FabricNotify
 package import FabricStore
 internal import FabricSync
 package import FabricWork
@@ -202,6 +202,12 @@ package actor AccountRuntime {
     /// The UI role was activated: the reconciler passes at once (PN 1.8.3).
     package nonisolated func activated() {
         owner.reconciler.wake(.activation)
+    }
+
+    /// Whether the lease's reconciler has nothing to do until a new trigger (`PresentationReconciler.settlement()`):
+    /// the host's `reconciler` line answers it (PN 4.4), so a test knows every pass an earlier trigger caused has ended.
+    package nonisolated func reconcilerSettlement() async -> ReconcilerSettlement {
+        await owner.reconciler.settlement()
     }
 
     /// Requests the teardown; the first request wins, except that `loggingOut` and `fenced` replace a weaker one,

@@ -17,6 +17,7 @@ internal import Foundation
 /// | `attention` | `window`, `session`, `lastInputMilliseconds`, `timeline` | publishes attention facts (instants are offsets from now) |
 /// | `idle` | `seconds`, `growWithClock` | the system-wide input idle time |
 /// | `advanceClock` | `milliseconds`, `asleep` | a jump of the host's clocks (awake time, or machine sleep) |
+/// | `reconciler` | `account` | whether the owner's reconciler has nothing to do until a new trigger, and when its timed pass falls (owner) |
 /// | `sleep`, `wake`, `displaysAsleep`, `displaysAwake`, `lock`, `unlock`, `path` | | an operating-system event |
 /// | `setAuthorization` | `value` | the shared permission |
 /// | `dismiss` | `identifier` | the user removes a delivered notification |
@@ -78,6 +79,7 @@ struct HostController: Sendable {
         case "attention": return try await attention(arguments)
         case "idle": return try idle(arguments)
         case "advanceClock": return try advanceClock(arguments)
+        case "reconciler": return try await reconciler(arguments)
         case "sleep": return deliver(.willSleep)
         case "wake": return deliver(.didWake)
         case "displaysAsleep": return deliver(.displaysAsleep)

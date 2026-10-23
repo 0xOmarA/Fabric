@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import FabricAPI
 import FabricCore
 import FabricMedia
@@ -6,7 +7,6 @@ import FabricNet
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
-import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -20,32 +20,79 @@ import Testing
 /// the same ciphertext from FixtureHTTP at the authenticated download path: a weaker oracle for that half
 /// (an HTTP server, not a Matrix server; ES 4.2), still independent of Fabric. Every copy is deleted as soon
 /// as the next stage holds the bytes, so the disk peak is about 8 GB.
-@Suite(.scratchDirectory)
+///
+/// Measured in a `FootprintChild`: the other long suites of the target (`KeyImportFootprintLongTests`) share this
+/// process, and the key import's setup once added about 9.5 MiB to the transfer's growth (67.06 MiB, while the
+/// transfer alone grows by 57 to 59 MiB).
 struct MediaTransferLongTests {
+    /// The largest footprint growth allowed (ES-B15).
+    static let footprintBudget: UInt64 = 64 << 20
+
+    /// The file round-trips byte for byte (its SHA-256 equals the source's) while the physical footprint of the
+    /// child process that runs it, sampled every half second, never grows by 64 MB or more over its value before
+    /// the transfer (MEM-05: every stage streams in chunks). The child starts its own server, so the test takes no
+    /// slot of this process's pool.
+    @Test(.timeLimit(.minutes(60)))
+    func encryptedFourGigabyteFileRoundTripsWithinFootprintLong() async throws {
+        // Arrange
+        let workload = FootprintWorkload.mediaTransfer4G
+
+        // Act
+        let report = try await FootprintChild.measure(workload)
+
+        // Assert
+        guard case .measured(let measurement) = report else {
+            Issue.record("the transfer child measured nothing: \(report)")
+            return
+        }
+        guard case .transferred(let source, let result) = measurement.outcome else {
+            Issue.record("the transfer child reported \(measurement.outcome)")
+            return
+        }
+        #expect(measurement.process != getpid())
+        #expect(result == .hashed(source))
+        #expect(
+            measurement.peak < measurement.baseline + Self.footprintBudget,
+            "the footprint grew by \(measurement.growth) bytes over a baseline of \(measurement.baseline)")
+    }
+}
+
+/// The 4 GB round trip, run in a `FootprintChild`: it prepares the file, uploads it to tuwunel, downloads it from
+/// FixtureHTTP through the media repository, and measures all of that with a `FootprintSampler`.
+enum MediaTransferWorkload {
+    /// The server name of the child's tuwunel: the child builds its own template database, and a name of its own
+    /// keeps that template apart from the parent's under the run folder both processes share.
+    static let serverName = "transfer.test"
     /// The size of the transferred file.
     static let transferBytes = 4_000_000_000
     /// The write and hash chunk.
     static let chunk = 8_000_000
-    /// The largest footprint growth allowed (ES-B15).
-    static let footprintBudget: UInt64 = 64 << 20
 
-    /// The file round-trips byte for byte (its SHA-256 equals the source's) while the test process's
-    /// physical footprint, sampled every half second, never grows by 64 MB or more over its value before the
-    /// transfer (MEM-05: every stage streams in chunks).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(60)))
-    func encryptedFourGigabyteFileRoundTripsWithinFootprintLong() async throws {
+    /// Runs the round trip and returns its footprint with the source's hash and what the download produced.
+    static func run() async throws -> FootprintMeasurement {
+        try await withScratchDirectory(named: "media-4g") { scratch in
+            try await roundTrip(in: scratch)
+        }
+    }
+
+    /// The round trip with every file in `scratch`.
+    private static func roundTrip(in scratch: URL) async throws -> FootprintMeasurement {
         let instance = try await TuwunelInstance.start(
-            InstanceVariant(suite: "media-4g", media: .uploadLimit(bytes: Self.transferBytes + (64 << 20))))
-        let scratch = try TestScratch.newFolder(named: "4g")
+            InstanceVariant(suite: "media-4g", serverName: serverName, media: .uploadLimit(bytes: transferBytes + (64 << 20))))
         let site = scratch.appending(path: "site", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
-        let server = try await FixtureHTTP.serve(site)
+        let server: FixtureHTTP
         do {
-            // Arrange
+            try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+            server = try await FixtureHTTP.serve(site)
+        } catch {
+            await instance.stop(retaining: .keep)
+            throw error
+        }
+        do {
             let alice = try await instance.registerUser(prefix: "alice")
             let account = try AccountKey("00112233445566778899aabbccddeeff")
-            let uploads = try Self.coordinator(account, homeserver: instance.baseURL.absoluteString, token: alice.accessToken)
-            let downloads = try Self.coordinator(account, homeserver: "http://127.0.0.1:\(server.port)", token: alice.accessToken)
+            let uploads = try coordinator(account, homeserver: instance.baseURL.absoluteString, token: alice.accessToken)
+            let downloads = try coordinator(account, homeserver: "http://127.0.0.1:\(server.port)", token: alice.accessToken)
             let area = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 1)
             let repository = MediaRepository(
                 MediaDependencies(
@@ -53,12 +100,10 @@ struct MediaTransferLongTests {
                     transfers: downloads, cache: DiskMediaCache(directory: scratch.appending(path: "Caches/media")),
                     decoded: DecodedImageCache(), gate: DecodeGate(), outgoing: NothingStaged(), temporary: area, time: .system))
             let source = scratch.appending(path: "source.bin")
-            let sourceHash = try Self.writeSource(to: source)
+            let sourceHash = try writeSource(to: source)
             let preparer = MediaPreparer(staging: scratch.appending(path: "staging"), temporary: area, mediaConfig: .unknown(.notYetLoaded))
             let probe = FootprintSampler()
             let baseline = try probe.physicalFootprint()
-
-            // Act
             let peak = try await probe.peak(during: {
                 let plan = try await preparer.prepare(source, name: "big.bin")
                 try FileManager.default.removeItem(at: source)
@@ -74,13 +119,11 @@ struct MediaTransferLongTests {
                 try FileManager.default.moveItem(at: plan.content.file.url, to: served)
                 let key = try MediaResourceKey(
                     source: .encrypted(EncryptedFileRef(uri: receipt.uri, encryption: plan.content.encryption)), variant: .original)
-                return try await Self.downloadedHash(of: key, with: repository, servedAt: served)
+                return try await downloadedHash(of: key, with: repository, servedAt: served)
             })
             await server.stop()
-
-            // Assert
-            #expect(peak.result == .hashed(sourceHash))
-            #expect(peak.footprint < baseline + Self.footprintBudget)
+            return FootprintMeasurement(
+                baseline: baseline, peak: peak.footprint, outcome: .transferred(source: sourceHash, result: peak.result))
         } catch {
             await server.stop()
             await instance.stop(retaining: .keep)
@@ -169,66 +212,9 @@ struct MediaTransferLongTests {
 }
 
 /// What the round trip produced.
-enum TransferResult: Equatable, Sendable {
+enum TransferResult: Codable, Equatable, Sendable {
     /// The SHA-256 of the decrypted file.
     case hashed(Data)
     /// The download ended without a file, in this state.
     case notDownloaded(String)
-}
-
-/// The largest footprint seen while some work ran, and the work's result.
-struct FootprintPeak<Value: Sendable>: Sendable {
-    /// What the work returned.
-    let result: Value
-    /// The largest physical footprint sampled, in bytes.
-    let footprint: UInt64
-}
-
-/// Reads this test process's physical footprint in-process (`ProcessFootprint`, `proc_pid_rusage` on its own
-/// pid, so no tool inspects the process from outside), and samples it while work runs.
-struct FootprintSampler: Sendable {
-    /// The interval between samples.
-    static let interval = Duration.milliseconds(500)
-
-    /// Runs `work` and samples the footprint until it returns.
-    func peak<Value: Sendable>(during work: @escaping @Sendable () async throws -> Value) async throws -> FootprintPeak<Value> {
-        try await withThrowingTaskGroup(of: FootprintSample<Value>.self) { group in
-            group.addTask { .finished(try await work()) }
-            group.addTask {
-                var largest: UInt64 = 0
-                while !Task.isCancelled {
-                    largest = max(largest, (try? physicalFootprint()) ?? 0)
-                    try? await Task.sleep(for: Self.interval)
-                }
-                return .sampled(largest)
-            }
-            guard case .finished(let value) = try await group.next() else {
-                throw FootprintFailure.workDidNotFinish
-            }
-            group.cancelAll()
-            guard case .sampled(let largest) = try await group.next() else {
-                throw FootprintFailure.workDidNotFinish
-            }
-            return FootprintPeak(result: value, footprint: max(largest, try physicalFootprint()))
-        }
-    }
-
-    /// The current physical footprint of this process in bytes, read in-process (`ProcessFootprint`).
-    func physicalFootprint() throws(ProcessFootprintFailure) -> UInt64 {
-        try ProcessFootprint.read().current
-    }
-}
-
-/// One finished child of the sampler's group.
-private enum FootprintSample<Value: Sendable>: Sendable {
-    /// The work returned.
-    case finished(Value)
-    /// The sampler stopped with this peak.
-    case sampled(UInt64)
-}
-
-/// Why the footprint could not be measured.
-enum FootprintFailure: Error {
-    /// The sampler ended before the work.
-    case workDidNotFinish
 }

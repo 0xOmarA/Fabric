@@ -6,8 +6,8 @@ internal import FabricStore
 internal import os
 
 /// One process's runtime, the same code in both roles and in the test host (`ProcessRuntime(role:)`, backbone 1.1;
-/// PN 1.2.5): it runs the ownership of every account the registry lists, the logout journal, the cross-process
-/// signals, the operating-system events, the safety pass, the permission monitor, the launch-time prefix sweep, and
+/// PN 1.2.5): it runs the ownership of every account the registry lists, the logout journal, the custody retry on
+/// late Keychain answers (EI 1.6), the cross-process signals, the operating-system events, the safety pass, the permission monitor, the launch-time prefix sweep, and
 /// in the agent the status rows of `agent.sqlite` and the health notices shown while the app is closed (PN 1.10.3).
 ///
 /// The role decides only priority (the app owns every account while it runs, the agent only while no app holds
@@ -125,9 +125,11 @@ package actor ProcessRuntime {
     /// `run()` starts any account (`AccountReports`), so nothing the runtime reports first is missed.
     private func helpers() async -> [@Sendable () async -> Void] {
         let environment = environment
+        let lateAnswers = environment.custodian.lateAnswers()
         var helpers: [@Sendable () async -> Void] = [
             { await environment.authorization.run() },
             { [journal] in await journal.run() },
+            { [coordinator] in await Self.retryOnLateAnswers(lateAnswers, coordinator: coordinator) },
             { [self] in await self.handleSignals() },
             { [self] in await self.handleSystemEvents() },
             { [self] in await self.safetyPasses() },
@@ -145,6 +147,17 @@ package actor ProcessRuntime {
             helpers.append { await noticer.run(ownership: ownership) }
         }
         return helpers
+    }
+
+    /// Wakes the ownership loop of every account whose sealing-key read answered after a caller's deadline (EI 1.6:
+    /// a waiting account retries "when the outstanding call returns"), so an account blocked on custody because the
+    /// launch read missed its deadline runs its custody check again without waiting for another process's signal, a
+    /// wake or the safety pass. `answers` is subscribed before any account's loop starts, so no answer is missed.
+    private static func retryOnLateAnswers(_ answers: AsyncStream<AccountKey>, coordinator: OwnershipCoordinator) async {
+        for await account in answers {
+            Log.ownership.info("a late Keychain answer wakes an account's ownership loop")
+            await coordinator.changed(account)
+        }
     }
 
     /// Handles the cross-process signals (backbone 2.5, 3.3; PN 1.3.2).
