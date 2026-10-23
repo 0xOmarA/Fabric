@@ -45,10 +45,12 @@ final class GuestScenario: Sendable {
     let environment: RuntimeEnvironment
 
     /// Runs `body` against a fresh server of `variant`, a proxy whose `guest_strict` rule is on, and an environment whose
-    /// Mac is `host`, and tears everything down.
+    /// Mac is `host`, and tears everything down. A timed test without `reservedServerSlots` fails at once
+    /// (`ServerSlotFailure`) instead of waiting for a server slot inside its limit (ES 1.13.1).
     static func with<Result: Sendable>(
         _ variant: InstanceVariant, host: any HostIdentitySource = LogoutHost(), _ body: @Sendable (GuestScenario) async throws -> Result
     ) async throws -> Result {
+        try ReservedServerSlots.requireReservationWhenTimed()
         let instance = try await TuwunelInstance.start(variant)
         let proxy: FaultProxy
         do {

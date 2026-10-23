@@ -13,7 +13,7 @@ import Testing
 
 /// A guest's identity gate (EI 1.7, 1.36): confirmed from local evidence while it is a guest, run once against the server
 /// marker after the upgrade.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
 struct GuestGateIntegrationTests {
     /// A guest that sent an encrypted message is relaunched after the Mac's boot session changed: its acquisition
     /// records the new boot session, marks every outbound session retiring, jumps the key counter to the next epoch and

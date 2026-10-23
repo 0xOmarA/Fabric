@@ -104,9 +104,11 @@ struct DestructionFreeRecoveryTests {
         try await LogoutScenario.with { scenario in
             let device = try await scenario.signIn("c59-\(fault)")
             let item = scenario.namespace.sealingKeyItem(device.account)
+            // One past the version this build writes, so the store is newer than the build whatever version is current.
+            let newerVersion = try AccountModule.currentVersion.next()
             switch fault {
             case .newerSchema:
-                try PlainStore.execute("UPDATE schema_module SET version = 2 WHERE module = 'account'", on: device.store)
+                try PlainStore.execute("UPDATE schema_module SET version = \(newerVersion.value) WHERE module = 'account'", on: device.store)
             case .keychainUnavailable:
                 scenario.keychain.set(.locked)
             case .allServerErrors:
@@ -130,7 +132,7 @@ struct DestructionFreeRecoveryTests {
             let evidence: RecoveryEvidence =
                 switch fault {
                 case .newerSchema:
-                    await Self.attemptOwnership(of: device.store) == .refused(.schemaTooNew(try SchemaVersion(2)))
+                    await Self.attemptOwnership(of: device.store) == .refused(.schemaTooNew(newerVersion))
                         ? .ownershipRefusedAsTooNew : .unexpected("ownership")
                 case .keychainUnavailable:
                     custody == .waitingForKey(.interactionRequired) ? .custodyWaitsForKey : .unexpected("\(custody)")

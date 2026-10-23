@@ -25,7 +25,7 @@ import Testing
 /// commands are the window's own (`MembershipCommand` with the window's or a notification's origin) through the owner's
 /// submitter, and the reasons are read by the presentation readers the window builds on (`RoomStandingModel`,
 /// `JoinRefusals`, `RoomDepartures`, `DirectoryReaderPreviews`) and worded by FabricUI's `GuestCopy`.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
 struct GuestWordingIntegrationTests {
     /// A public room without `m.room.guest_access` refuses the guest's join with 403 and reads "This room doesn't allow
     /// guests."; a member invites the guest to such a room (its stripped state names no guest access), the window's
@@ -33,7 +33,8 @@ struct GuestWordingIntegrationTests {
     /// leaves (the member reads `leave`) although the refused join stood first in the room's lane; a notification's
     /// Accept of a second such invite presents `responseNotSent` with the sentence. A 403 the proxy gives to a room whose
     /// preview said `can_join` and whose join rule is public reads "<server> can't reach this room from a guest account.",
-    /// as does a join the proxy answers 404. An alias join resolves the alias and joins by room ID: no `/join/{alias}`.
+    /// as does a join the proxy answers 404 and one it answers 502 with tuwunel's "No server available to assist in
+    /// joining." (the server had no one to ask), which ends at once instead of being retried. An alias join resolves the alias and joins by room ID: no `/join/{alias}`.
     @Test func guestJoinFailuresAreWordedByCause() async throws {
         try await GuestScenario.with(InstanceVariant(suite: "guests", guests: .allowed)) { scenario in
             // Arrange
@@ -47,9 +48,15 @@ struct GuestWordingIntegrationTests {
             let notified = try await steps.createRoom(guests: .absent, joinRule: "invite")
             let unreachable = try await steps.createRoom(guests: .canJoin, joinRule: "public", history: "world_readable")
             let missing = try await steps.createRoom(guests: .canJoin, joinRule: "public")
+            let noOneToAsk = try await steps.createRoom(guests: .canJoin, joinRule: "public")
             let aliased = try await steps.createRoom(guests: .canJoin, joinRule: "public", alias: "guests-\(UUID().uuidString.prefix(6).lowercased())")
             _ = try await scenario.proxy.addRule(steps.joinMatch(unreachable), .replace(ReplacementResponse(status: 403, body: .json(["errcode": "M_FORBIDDEN"])), forward: .never))
             _ = try await scenario.proxy.addRule(steps.joinMatch(missing), .replace(ReplacementResponse(status: 404, body: .json(["errcode": "M_NOT_FOUND"])), forward: .never))
+            _ = try await scenario.proxy.addRule(
+                steps.joinMatch(noOneToAsk),
+                .replace(
+                    ReplacementResponse(status: 502, body: .json(["errcode": "M_UNKNOWN", "error": "No server available to assist in joining."])),
+                    forward: .never))
             try await steps.invite(to: invited)
             try await steps.invite(to: notified)
             try await GuestRooms.waitForRooms([invited, notified], of: run)
@@ -67,6 +74,7 @@ struct GuestWordingIntegrationTests {
             let preview = try await DirectoryReader(device: steps.device, sender: scenario.coordinator).previewSummary(of: .room(unreachable), via: [])
             let unreachableRefusal = try await steps.refusalOfJoin(unreachable, origin: .ui, known: preview.guestsCanJoin ? .canJoin : .otherOrUnknown)
             let missingRefusal = try await steps.refusalOfJoin(missing, origin: .ui, known: .otherOrUnknown)
+            let noOneToAskRefusal = try await steps.refusalOfJoin(noOneToAsk, origin: .ui, known: .otherOrUnknown)
             let resolved = try await DirectoryReader(device: steps.device, sender: scenario.coordinator).resolve(try RoomAlias("#\(aliased.alias):fabric.test"))
             try await steps.submit(MembershipCommand(room: resolved.room, action: .join(via: [])), origin: .ui)
             try await GuestRooms.waitForRooms([aliased.room], of: run)
@@ -86,6 +94,9 @@ struct GuestWordingIntegrationTests {
             #expect(unreachableRefusal.guest == .unreachableFromGuest(try ServerName("fabric.test")))
             #expect(GuestCopy.joinRefusal(unreachableRefusal) == "fabric.test can't reach this room from a guest account.")
             #expect(missingRefusal.guest == .unreachableFromGuest(try ServerName("fabric.test")))
+            #expect(noOneToAskRefusal.guest == .unreachableFromGuest(try ServerName("fabric.test")))
+            #expect(GuestCopy.joinRefusal(noOneToAskRefusal) == "fabric.test can't reach this room from a guest account.")
+            #expect(log.filter { ($0.path.removingPercentEncoding ?? $0.path).hasSuffix("/rooms/\(noOneToAsk.rawValue)/join") }.count == 1)
             #expect(resolved.room == aliased.room)
             #expect(!log.contains { ($0.path.removingPercentEncoding ?? $0.path).contains("/join/") })
             #expect(log.contains { ($0.path.removingPercentEncoding ?? $0.path).hasSuffix("/rooms/\(aliased.room.rawValue)/join") })

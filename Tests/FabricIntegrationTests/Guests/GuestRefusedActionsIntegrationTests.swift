@@ -18,7 +18,7 @@ import Testing
 
 /// Actions a guest is not offered (ES 1.4.7, DC 9.10): submitted anyway through the production paths, each ends with
 /// its kind's typed failure and sends nothing, while commands on other lanes still run.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
 struct GuestRefusedActionsIntegrationTests {
     /// Generated over every `AccountAction`: `AccountCapabilities` of a guest on a server advertising v1.19 answers
     /// `needsFullAccount` for exactly the actions ES 1.4.7's table puts in its right-hand column, and each one is

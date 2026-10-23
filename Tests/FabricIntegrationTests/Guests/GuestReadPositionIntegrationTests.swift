@@ -12,7 +12,7 @@ import Foundation
 import Testing
 
 /// A guest's read positions (DC 9.10, 11.5): held on the Mac while it is a guest, published once it is a member.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
 struct GuestReadPositionIntegrationTests {
     /// The guest reads two rooms and marks one unread through the production submitter: its counts drop, its outbox holds
     /// the positions with no `sync.publishMarker` intent (DC 9.10: none is created, so the coordinator's guest rule is
@@ -53,8 +53,9 @@ struct GuestReadPositionIntegrationTests {
             let upgradeMark = try await scenario.proxy.logMark()
             let outcome = await relaunched.upgrade.attempt(
                 relaunched.account, password: Passphrase("chosen-pw"), responder: UpgradeResponder(token: scenario.instance.registrationToken))
-            let receipts = try await GuestPositions.waitForReceipts(count: rooms.count, since: upgradeMark, in: scenario)
+            try await GuestPositions.waitUntilPublished(in: try scenario.readers(of: relaunched.account))
             await relaunched.stop()
+            let receipts = try await GuestPositions.receipts(since: upgradeMark, in: scenario)
 
             // Assert
             #expect(held.count == rooms.count)
@@ -128,19 +129,38 @@ enum GuestPositions {
         return try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(OutboxProbe.rows, NoBindings()) }.value
     }
 
-    /// Waits until `count` receipt requests follow `mark` and returns them.
-    static func waitForReceipts(count: Int, since mark: Int, in scenario: GuestScenario) async throws -> [ProxyLogEntry] {
-        let proxy = scenario.proxy
-        _ = try await eventuallyFinds("the member owner published the held receipts", timeout: .seconds(90)) {
-            let found = try await proxy.log(since: mark).filter(isFinishedReceipt)
-            return found.count >= count ? found : nil
+    /// Waits until the member store `readers` read has nothing left to publish: every `sync.publishMarker` intent has
+    /// ended and every outbox row is sent at its desired position. Nothing then asks for another receipt, so once the
+    /// runtime stops the proxy log holds every receipt the store published, a duplicate included.
+    static func waitUntilPublished(in readers: ReaderPool) async throws {
+        _ = try await eventuallyFinds("the member owner published the held positions", timeout: .seconds(90)) {
+            let pending = try await readers.read { snapshot throws(StoreFailure) in
+                let live = try snapshot.query(PublishingProbe.live, NoBindings()).first ?? 0
+                let unsent = try snapshot.query(UnsentOutboxProbe.count, NoBindings()).first ?? 0
+                return live + unsent
+            }.value
+            return pending == 0 ? true : nil
         }
-        try await Task.sleep(for: .seconds(3))
-        return try await proxy.log(since: mark).filter(isFinishedReceipt)
+    }
+
+    /// Waits until the member store `readers` read recorded `source` in `carried_from` (DC 9.10): `sync.carryHeld` applied
+    /// the retired guest store's held values, so their publishing intents exist.
+    static func waitUntilCarried(from source: AccountKey, in readers: ReaderPool) async throws {
+        _ = try await eventuallyFinds("the member store carried the guest's held values", timeout: .seconds(90)) {
+            let carried = try await readers.read { snapshot throws(StoreFailure) in
+                try snapshot.query(CarriedProbe.ofKey, source.rawValue).first ?? 0
+            }.value
+            return carried > 0 ? true : nil
+        }
+    }
+
+    /// The answered receipt requests after `mark`.
+    static func receipts(since mark: Int, in scenario: GuestScenario) async throws -> [ProxyLogEntry] {
+        try await scenario.proxy.log(since: mark).filter(isFinishedReceipt)
     }
 
     /// Whether a logged request is an answered receipt.
-    private static func isFinishedReceipt(_ entry: ProxyLogEntry) -> Bool {
+    static func isFinishedReceipt(_ entry: ProxyLogEntry) -> Bool {
         entry.method == "POST" && entry.path.contains("/receipt/") && entry.progress == .finished
     }
 }
@@ -190,8 +210,10 @@ private enum PlacedProbe: StoreQuery {
 
 /// The guest store's marker intents.
 private enum PublishingProbe: StoreQuery {
-    /// Their number.
+    /// Their number, in any state.
     case count
+    /// The number not yet ended: pending, awaiting observation or parked (`IntentState` 1 to 3).
+    case live
 
     /// No parameters.
     typealias Bindings = NoBindings
@@ -199,7 +221,12 @@ private enum PublishingProbe: StoreQuery {
     typealias Row = Int64
 
     /// The SQL.
-    var sql: StaticString { "SELECT COUNT(*) FROM intent WHERE kind = 'sync.publishMarker'" }
+    var sql: StaticString {
+        switch self {
+        case .count: "SELECT COUNT(*) FROM intent WHERE kind = 'sync.publishMarker'"
+        case .live: "SELECT COUNT(*) FROM intent WHERE kind = 'sync.publishMarker' AND state IN (1, 2, 3)"
+        }
+    }
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
 }
@@ -221,6 +248,38 @@ private enum OutboxProbe: StoreQuery {
         JOIN event_ref AS e ON e.event_nid = o.event_nid WHERE o.kind = 1 ORDER BY r.room_id
         """
     }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The outbox rows whose desired position was not sent yet.
+private enum UnsentOutboxProbe: StoreQuery {
+    /// Their number.
+    case count
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL: the rows `HeldStatePublication` publishes at the upgrade.
+    var sql: StaticString { "SELECT COUNT(*) FROM receipt_outbox WHERE sent_key IS NULL OR desired_key > sent_key" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Whether a member store carried a retired guest store.
+private enum CarriedProbe: StoreQuery {
+    /// By the guest store's account key.
+    case ofKey
+
+    /// The account key.
+    typealias Bindings = String
+    /// The number of rows.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT COUNT(*) FROM carried_from WHERE account_key = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }

@@ -16,7 +16,7 @@ import Testing
 
 /// A guest's list follows the version its server advertises (ES 1.2.7, 1.4.7; EI S13): the entries the module added
 /// later, and redaction through `PUT /send`, are offered only on a server that advertises their version.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
 struct GuestVersionIntegrationTests {
     /// The proxy rewrites `/versions` and `guest_strict` follows the rewritten answer; after each rewrite the guest is
     /// relaunched, so its owner records the facts at acquisition, and the capabilities are read from the facts its store

@@ -12,7 +12,7 @@ import Testing
 /// A guest's thread gaps (DC 9.10 "Thread gaps", 7.4) with a guest token: the guest owner's own pagination controller
 /// (`AccountRuntime.paginationController`, the one the app's timelines keep), whose thread route a guest owner composes
 /// as `roomMessages`, against tuwunel behind `guest_strict` with a nio peer writing the threads.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
 struct GuestThreadGapIntegrationTests {
     /// nio posts 30 thread replies among 250 main messages while the guest is not running, so its next sync is limited.
     /// The guest owner's own notification gap fill (PN 1.7.7) pages `main`'s gap at once, which would hold the thread's

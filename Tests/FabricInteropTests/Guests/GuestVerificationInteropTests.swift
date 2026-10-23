@@ -29,7 +29,10 @@ struct GuestVerificationInteropTests {
     /// member's flow reads it as the methods the guest offered) and both record the other device verified; the guest's
     /// own request to the member goes into that chat too and completes. The guest's log has no `/keys/signatures/upload`
     /// or `/keys/device_signing/upload`, no event of the guest's is sent into the group room, and `guest_strict` refuses
-    /// nothing.
+    /// nothing. Each flow with nio starts only once the guest's store lists nio's device (its key query answered), as a
+    /// SAS can only fix the keys of a device the store knows (C70). The two flows in the direct chat are not run under
+    /// the sweep's `hostile` profile, which moves every timeline timestamp ten years ahead, so EI rightly ignores an
+    /// in-room request as one from the future (EI S9: more than 5 minutes ahead).
     @Test func guestVerifiesAnotherPersonsDeviceBySasWithoutUploadingSignatures() async throws {
         try await GuestPeerScenario.with(InstanceVariant(suite: "guests", guests: .allowed)) { scenario in
             // Arrange
@@ -49,18 +52,10 @@ struct GuestVerificationInteropTests {
             let nioDevice = PeerDevice(user: nioUser.userID, device: nioUser.deviceID)
 
             // Act
-            let incoming = try await GuestSas.nioStarts(with: guest, nio: nio)
+            let incoming = try await GuestSas.nioStarts(with: guest, nio: nio, device: nioDevice)
             let towardNio = try await GuestSas.guestStartsLegacy(to: nioDevice, guest: guest, nio: nio)
             let byMessage = try await GuestSas.fabricFlow(initiator: guest, target: .user(member.row.userId), responder: member)
-            let roomsBefore = try await GuestSas.rooms(of: guest)
-            try await member.submit(OpenDMCommand(user: guest.row.userId), lane: .independent)
-            let direct = try await GuestSas.waitForNewRoom(of: guest, excluding: roomsBefore)
-            try await GuestPeerSteps.join(direct, as: guest)
-            try await GuestPeerSteps.waitForMember(guest.row.userId, joinedIn: direct, of: member)
-            try await GuestPeerSteps.waitForDirect(direct, of: member)
-            try await GuestPeerSteps.waitForDirect(direct, of: guest)
-            let memberRequest = try await GuestSas.fabricFlow(initiator: member, target: .user(guest.row.userId), responder: guest)
-            let guestRequest = try await GuestSas.fabricFlow(initiator: guest, target: .user(member.row.userId), responder: member)
+            let inDirectChat = try await DirectChatSas.ofThisRun(guest: guest, member: member)
             let log = try await scenario.proxy.log(since: start).filter { $0.accessToken == guest.token }
             let forbidden = try await scenario.proxy.guestState().forbidden
             await guest.stop()
@@ -77,17 +72,49 @@ struct GuestVerificationInteropTests {
             #expect(!byMessage.inRoom)
             #expect(byMessage.codesMatch)
             #expect(byMessage.initiatorVerified && byMessage.responderVerified)
-            #expect(memberRequest.inRoom)
-            #expect(memberRequest.readyMethods == [.sasV1])
-            #expect(memberRequest.codesMatch)
-            #expect(memberRequest.initiatorVerified && memberRequest.responderVerified)
-            #expect(guestRequest.inRoom)
-            #expect(guestRequest.codesMatch)
-            #expect(guestRequest.initiatorVerified && guestRequest.responderVerified)
+            switch inDirectChat {
+            case .ran(let memberRequest, let guestRequest):
+                #expect(memberRequest.inRoom)
+                #expect(memberRequest.readyMethods == [.sasV1])
+                #expect(memberRequest.codesMatch)
+                #expect(memberRequest.initiatorVerified && memberRequest.responderVerified)
+                #expect(guestRequest.inRoom)
+                #expect(guestRequest.codesMatch)
+                #expect(guestRequest.initiatorVerified && guestRequest.responderVerified)
+            case .notRunUnderHostile:
+                #expect(HarnessEnvironment.current.profileSweep.runs(.hostile))
+            }
             #expect(log.filter { $0.path.contains("/keys/signatures/upload") || $0.path.contains("/keys/device_signing/upload") }.isEmpty)
             #expect(log.filter { $0.method == "PUT" && ($0.path.removingPercentEncoding ?? $0.path).contains("/rooms/\(group.rawValue)/send/") }.isEmpty)
             #expect(forbidden == 0)
         }
+    }
+}
+
+/// The two flows in a direct chat between the guest and the member, or why this run leaves them out.
+enum DirectChatSas: Sendable {
+    /// Both ran: the member's request to the guest, then the guest's request to the member.
+    case ran(memberRequest: FabricSasEnd, guestRequest: FabricSasEnd)
+    /// The sweep's `hostile` profile moves every timeline timestamp ten years ahead, so EI ignores an in-room request
+    /// as one from the future (EI S9) and neither flow can start.
+    case notRunUnderHostile
+
+    /// The member opens a direct chat with the guest, which the guest joins, and each starts a verification in it; under
+    /// the `hostile` profile nothing.
+    static func ofThisRun(guest: OwnedAccount, member: OwnedAccount) async throws -> DirectChatSas {
+        guard !HarnessEnvironment.current.profileSweep.runs(.hostile) else {
+            return .notRunUnderHostile
+        }
+        let roomsBefore = try await GuestSas.rooms(of: guest)
+        try await member.submit(OpenDMCommand(user: guest.row.userId), lane: .independent)
+        let direct = try await GuestSas.waitForNewRoom(of: guest, excluding: roomsBefore)
+        try await GuestPeerSteps.join(direct, as: guest)
+        try await GuestPeerSteps.waitForMember(guest.row.userId, joinedIn: direct, of: member)
+        try await GuestPeerSteps.waitForDirect(direct, of: member)
+        try await GuestPeerSteps.waitForDirect(direct, of: guest)
+        let memberRequest = try await GuestSas.fabricFlow(initiator: member, target: .user(guest.row.userId), responder: guest)
+        let guestRequest = try await GuestSas.fabricFlow(initiator: guest, target: .user(member.row.userId), responder: member)
+        return .ran(memberRequest: memberRequest, guestRequest: guestRequest)
     }
 }
 
@@ -125,8 +152,10 @@ struct FabricSasEnd: Sendable {
 
 /// The verification steps of the guest scenarios, through each account's production `e2ee.verification` commands.
 enum GuestSas {
-    /// nio starts its legacy to-device SAS with the guest's device; the guest accepts and confirms.
-    static func nioStarts(with guest: OwnedAccount, nio: NioPeer) async throws -> NioSasEnd {
+    /// Once the guest's store lists nio's `device`, nio starts its legacy to-device SAS with the guest's device; the guest
+    /// accepts and confirms.
+    static func nioStarts(with guest: OwnedAccount, nio: NioPeer, device: PeerDevice) async throws -> NioSasEnd {
+        try await waitUntilListed(device, by: guest)
         let txn = try await nio.peer.send(
             "ext_ei_nio_sas_start", ["user": .string(guest.row.userId.rawValue), "device": .string(guest.row.deviceId.rawValue), "duplicate": false]
         ).decode(String.self, at: "txn")
@@ -142,8 +171,10 @@ enum GuestSas {
         return NioSasEnd(codesMatch: decimals(of: comparing) == nioCodes, fabricVerified: isVerified(done), peerVerified: try await nioVerified(txn, nio: nio))
     }
 
-    /// The guest starts a request-less to-device SAS with nio's device (`legacyDevice`); nio accepts and confirms.
+    /// Once the guest's store lists nio's device, the guest starts a request-less to-device SAS with it (`legacyDevice`);
+    /// nio accepts and confirms.
     static func guestStartsLegacy(to peer: PeerDevice, guest: OwnedAccount, nio: NioPeer) async throws -> NioSasEnd {
+        try await waitUntilListed(peer, by: guest)
         let before = try await flows(of: guest).map(\.id)
         try await guest.submit(VerificationCommand.start(.legacyDevice(peer.user, peer.device)), lane: .independent)
         let started = try await waitForNewFlow(of: guest, excluding: before, peer: peer.user)
@@ -200,6 +231,16 @@ enum GuestSas {
             inRoom: Self.isInRoom(started.transport), readyMethods: methods,
             codesMatch: decimals(of: initiatorCodes) != nil && decimals(of: initiatorCodes) == decimals(of: responderCodes),
             initiatorVerified: isVerified(initiatorEnd), responderVerified: isVerified(responderEnd))
+    }
+
+    /// Waits until `owned`'s store lists `peer`'s device (a key query answered it), the only device whose keys a SAS can fix
+    /// (C70): a start that arrives before it ends the flow `peerDeviceUnknown`.
+    static func waitUntilListed(_ peer: PeerDevice, by owned: OwnedAccount) async throws {
+        let readers = try owned.readers()
+        let key = "\(peer.user.rawValue) \(peer.device.rawValue)"
+        _ = try await eventuallyFinds("the store lists \(key)", timeout: .seconds(60)) {
+            try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ListedDeviceProbe.byKey, key) }.value.first
+        }
     }
 
     /// Waits until `owned`'s store holds a room it did not hold before (`excluding`); the room.
@@ -335,6 +376,27 @@ private enum SasEventProbe: StoreQuery {
         SELECT 'stored' || coalesce(' undecryptable ' || u.reason, '') || CASE WHEN d.event_nid IS NULL THEN '' ELSE ' decrypted' END
         FROM event_ref AS e LEFT JOIN undecryptable AS u ON u.event_nid = e.event_nid
         LEFT JOIN decrypted_event AS d ON d.event_nid = e.event_nid WHERE e.event_id = ?1
+        """
+    }
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// A device the store lists.
+private enum ListedDeviceProbe: StoreQuery {
+    /// By `user device`.
+    case byKey
+
+    /// The user ID and device ID, separated by a space.
+    typealias Bindings = String
+    /// The device ID.
+    typealias Row = String
+
+    /// The SQL: listing 1 is a listed device.
+    var sql: StaticString {
+        """
+        SELECT d.device_id FROM device AS d JOIN user_ref AS u ON u.user_nid = d.user_nid
+        WHERE u.user_id || ' ' || d.device_id = ?1 AND d.listing = 1
         """
     }
     /// `e2ee`.

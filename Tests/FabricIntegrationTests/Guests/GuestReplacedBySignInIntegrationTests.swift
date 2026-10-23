@@ -12,7 +12,7 @@ import Foundation
 import Testing
 
 /// A member sign-in of an unfinished guest's user (EI 1.9, 1.36): the new session replaces the guest in one step.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
 struct GuestReplacedBySignInIntegrationTests {
     /// With `guests: .allowedWithOperator` behind `upgrade_emulation(old_token: .revokedAtAnswer)` and the `/register`
     /// answer dropped, after the guest decrypted nio's encrypted message, read two rooms and accepted nio's direct invite,
@@ -68,9 +68,11 @@ struct GuestReplacedBySignInIntegrationTests {
                 await nio.stop()
                 return
             }
-            let receipts = try await GuestPositions.waitForReceipts(count: 2, since: mark, in: scenario)
-            let rows = try await scenario.registry.accounts()
             let newRun = try await GuestSalvage.memberRun(created, of: run)
+            let memberReaders = try scenario.readers(of: created)
+            try await GuestPositions.waitUntilCarried(from: run.account, in: memberReaders)
+            try await GuestPositions.waitUntilPublished(in: memberReaders)
+            let rows = try await scenario.registry.accounts()
             let decryptedInNewStore = try await GuestSalvage.waitForDecryption(secret, readers: try scenario.readers(of: created))
             let listedDirect = try await GuestTombstones.waitForDirect([direct], under: member.userID, run: newRun)
             let sessions = try await GuestSalvage.deviceSessions(of: newRun)
@@ -80,6 +82,7 @@ struct GuestReplacedBySignInIntegrationTests {
             let serverDevices = try await GuestSalvage.serverDevices(of: newRun)
             await run.stop()
             await nio.stop()
+            let receipts = try await GuestPositions.receipts(since: mark, in: scenario)
 
             // Assert
             #expect(decryptedByGuest == "only for the guest's sessions")

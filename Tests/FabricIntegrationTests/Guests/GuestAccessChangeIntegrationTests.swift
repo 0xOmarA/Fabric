@@ -11,7 +11,7 @@ import Testing
 
 /// Re-composition when an owned account's access changes (PN 1.3.2, EI 1.36 step 6): the owner yields with its own
 /// reason and the same process acquires again with the owner built for the new access.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
 struct GuestAccessChangeIntegrationTests {
     /// The in-place upgrade (`upgrade_emulation(old_token: .kept)`, weaker oracle, EI T7) turns the owned guest into a
     /// member: the production `ProcessRuntime` publishes `yielding(accessChanged)`, the reconciler's listing runs while

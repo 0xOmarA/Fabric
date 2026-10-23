@@ -11,7 +11,7 @@ import Testing
 
 /// A guest's upgrade (EI 1.36): the journal checks what the server did, and every attempt that changes nothing ends
 /// typed with the guest as it was.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
 struct GuestUpgradeIntegrationTests {
     /// Plain tuwunel, strong oracle (EI T7): the upgrade's `/register` with `guest_access_token` is answered
     /// `M_USER_IN_USE` before any stage, which gives `notOffered`; the registry, the credentials and the store are

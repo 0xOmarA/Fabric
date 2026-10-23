@@ -11,7 +11,7 @@ import Testing
 
 /// A guest's continuity loss (DC 6.8, 9.10): `/joined_rooms` is not on the module's list, so each room the skeleton
 /// leaves out is settled from the guest's own member state.
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(10)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(10)))
 struct GuestContinuityIntegrationTests {
     /// After a forced continuity loss three rooms are absent from the skeleton (the proxy deletes them from each of its
     /// room sections): one a member removed the guest from (the proxy also deletes it from every later continuation's

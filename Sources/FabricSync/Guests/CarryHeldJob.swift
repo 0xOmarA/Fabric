@@ -62,7 +62,7 @@ package struct CarryHeldJob: DeferredJob {
     /// Reads the source's held values once its previous owner can no longer commit to it.
     package func compute(_ source: AccountKey) async throws(JobFailure) -> CarriedValues {
         guard !(await sources.previousOwnerMayCommit(source)) else {
-            Log.sync.info("a retired guest store's previous owner may still commit; carrying its held values waits")
+            Log.sync.notice("a retired guest store's previous owner may still commit; carrying its held values waits")
             throw .classified(.storageTransient)
         }
         let readers: ReaderPool

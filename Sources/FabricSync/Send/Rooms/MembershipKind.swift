@@ -25,7 +25,11 @@ package import FabricWork
 /// event written through `PUT /rooms/{roomId}/state/m.room.member/{userId}` with the target's new membership (`invite`,
 /// `leave` for a removal or an unban, `ban`) and the reason; the read-back and the echo are the member event's, as for a
 /// member. An accepted direct invite is held locally (`direct_held`). Knock and forget are not offered to a guest; a
-/// command that arrives anyway reaches the coordinator's guest rule.
+/// command that arrives anyway reaches the coordinator's guest rule. A guest's join answered 502 ends at once as the
+/// permanent failure the engine records as `M_UNKNOWN` (ES 1.4.7's row "a 502 or `M_UNKNOWN` answer whose server had no
+/// one to ask"): the guest joins by room ID without `via` servers, so a 502 is its server saying it found no one to join
+/// through (tuwunel's "No server available to assist in joining."), which no retry changes; the window words it
+/// "<server> can't reach this room from a guest account." (`GuestJoinFailure`). A member's 502 is retried as before.
 ///
 /// ```swift
 /// try kinds.register(MembershipKind(device: own, sender: coordinator, kinds: kinds))
@@ -92,8 +96,19 @@ package struct MembershipKind: IntentKind {
             return MembershipAnswer(answeredAt: try await request(payload, trace: trace))
         } catch .rejected(let kind, let status) where kind != .guestAccessForbidden {
             return try await afterRejection(.rejected(kind, status: status), payload, trace: trace)
+        } catch .serverUnavailable(status: 502) where Self.hadNoOneToAsk(route: route, action: payload.action) {
+            throw .classified(.permanent)
         } catch {
             throw RemoteFailure(error)
+        }
+    }
+
+    /// Whether a 502 answer means the server had no one to ask for the room (ES 1.4.7): a guest's join, which goes by
+    /// room ID without `via` servers, so its server could only have answered that it found no server to join through.
+    private static func hadNoOneToAsk(route: MembershipRoute, action: MembershipAction) -> Bool {
+        switch (route, action) {
+        case (.guest, .join): true
+        case (.guest, _), (.member, _): false
         }
     }
 
