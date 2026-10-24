@@ -356,6 +356,8 @@ Sources/FabricCrypto/Primitives/SharedSecretBytes.swift
 Sources/FabricAccount/Keychain/KeychainCalls.swift
 Sources/FabricAccount/Platform/HostIdentity.swift
 Sources/FabricAccount/CodeIdentity/ProcessCodeCalls.swift
+Sources/FabricMCPRelay/Files/PosixRelayFiles.swift
+Sources/FabricMCPBridge/OwnSignature.swift
 Sources/FabricTextLayout/CoreTextBridge.swift
 Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift
 Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift

@@ -428,6 +428,8 @@ package enum MeasurementFailure: Error, Sendable, Hashable {
     case chainTooLong
     /// An application whose parent is not launchd.
     case applicationNotLaunchedByLaunchd
+    /// The connecting code lacks the hardened runtime the helper is signed with (AA-P2).
+    case connectingCodeNotHardened
 }
 
 extension String {

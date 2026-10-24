@@ -135,8 +135,11 @@ final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAgentEnd, S
     /// measured parent's exit then ends the frames.
     func peer(for hello: BridgeHello) async -> PeerMeasurement {
         let table = SystemProcessTable()
-        guard let record = try? table.process(pid) else {
+        guard let record = try? table.process(pid), let code = try? table.code(pid) else {
             return PeerMeasurement(principal: ClientMeasurement.unidentifiable(.unreadable))
+        }
+        guard code.hardenedRuntime else {
+            return PeerMeasurement(principal: ClientMeasurement.unidentifiable(.connectingCodeNotHardened))
         }
         let measurement = ClientMeasurer(table: table, bundles: FileBundleReader()).measure(
             peer: ProcessID(pid: pid, started: record.started), declaredParent: hello.parent)

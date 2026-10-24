@@ -68,6 +68,7 @@ let nodes: [Node] = [
     Node(name: "FabricProtocol", level: 2, kind: .library, deps: []),
     Node(name: "FabricMCP", level: 2, kind: .library, deps: ["FabricMCPRelay"]),
     Node(name: "FabricMCPTesting", level: 3, kind: .testSupport, deps: ["FabricMCP"]),
+    Node(name: "FabricMCPBridge", level: 3, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricMCPRelay"]),
     Node(name: "FabricCrypto", level: 2, kind: .library, deps: []),
     Node(name: "FabricStore", level: 2, kind: .library, deps: ["FabricSQLite"]),
     Node(name: "FabricTestHarness", level: 2, kind: .testSupport, deps: ["FabricTestScratch"]),
