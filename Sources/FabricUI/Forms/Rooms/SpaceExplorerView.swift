@@ -65,7 +65,7 @@ struct SpaceExplorerView: View {
             }
             Spacer()
             if joined {
-                Label(RoomCopy.joined, systemImage: "checkmark")
+                Label(RoomCopy.joined, systemImage: LegacyStyle.joinedSymbol)
             } else if joining {
                 ProgressView()
                     .controlSize(.small)

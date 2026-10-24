@@ -522,7 +522,7 @@ final class StatusLineController: NSViewController {
     override func loadView() {
         let label = NSTextField(wrappingLabelWithString: text)
         label.alignment = .center
-        label.textColor = .secondaryLabelColor
+        label.textColor = FabricColor.color(.secondaryLabel)
         view = label
     }
 }
