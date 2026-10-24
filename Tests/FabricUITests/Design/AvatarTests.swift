@@ -12,17 +12,19 @@ import Testing
 struct AvatarTests {
     /// Thirty names give the initials of C1's rule: the formatter's abbreviation of a person's name, else the first
     /// letter of each of the first two words without punctuation or "@", uppercased in the user's locale; an emoji
-    /// alone; the placeholder for no name (person or room).
+    /// alone; the placeholder for no name (person or room). The CJK names take the formatter's abbreviation when it is
+    /// at most two letters (a Chinese family name, a Korean given name, a spaced Japanese family name), and the first
+    /// letter of each word when it is longer (an unspaced Japanese name, a spaced kana name, a katakana room name).
     @Test func monogramInitialsFollowTheRules() {
         // Arrange
         let locale = Locale(identifier: "en_US")
         let cases: [(String?, MonogramSubject, MonogramContent)] = [
             ("Alice Chen", .person, .initials("AC")),
-            ("Bob Martinez", .person, .initials("BM")),
-            ("Priya Nair", .person, .initials("PN")),
+            ("王小明", .person, .initials("王")),
+            ("欧阳娜娜", .person, .initials("欧阳")),
             ("Sam", .person, .initials("S")),
-            ("Mallory Quinn", .person, .initials("MQ")),
-            ("Release Bot", .person, .initials("RB")),
+            ("김민준", .person, .initials("민준")),
+            ("山田 太郎", .person, .initials("山田")),
             ("@bob:example.org", .person, .initials("B")),
             ("@m01:fabric.test", .person, .initials("M")),
             ("@_irc_bridge:example.org", .person, .initials("I")),
@@ -33,15 +35,15 @@ struct AvatarTests {
             (nil, .person, .person),
             (nil, .room(paletteIndex: 3), .room),
             ("Mary-Jane Watson", .person, .initials("MW")),
-            ("Jean-Luc Picard", .person, .initials("JP")),
+            ("山田太郎", .person, .initials("山")),
             ("O'Brien", .person, .initials("O")),
             ("élodie durand", .person, .initials("ÉD")),
             ("Dr. John Smith", .person, .initials("JS")),
-            ("john", .person, .initials("J")),
             ("#general", .room(paletteIndex: 1), .initials("G")),
             ("123 Club", .room(paletteIndex: 1), .initials("C")),
+            ("ドラえもん", .room(paletteIndex: 5), .initials("ド")),
             ("Weekend Climbing", .room(paletteIndex: 2), .initials("WC")),
-            ("Zoë", .person, .initials("Z")),
+            ("やまだ たろう", .person, .initials("やた")),
             ("Ångström Lab", .room(paletteIndex: 4), .initials("ÅL")),
             ("Иван Петров", .person, .initials("ИП")),
             ("Νίκος Παπαδόπουλος", .person, .initials("ΝΠ")),
@@ -56,6 +58,26 @@ struct AvatarTests {
         #expect(cases.count == 30)
         for (index, item) in cases.enumerated() {
             #expect(results[index] == item.2, "\(item.0 ?? "nil")")
+        }
+    }
+
+    /// CJK names keep their initials whatever the user's locale: in Chinese, Japanese and Korean locales, as in
+    /// English, a Chinese name gives its family name, a Korean name its given name, a spaced Japanese name its family
+    /// name, an unspaced Japanese name its first letter and a spaced kana name the first letter of each word.
+    @Test func monogramInitialsOfCJKNamesHoldInCJKLocales() {
+        // Arrange
+        let locales = ["zh_Hans_CN", "zh_Hant_TW", "ja_JP", "ko_KR"].map { Locale(identifier: $0) }
+        let cases: [(String, MonogramContent)] = [
+            ("王 小明", .initials("王")), ("김 민준", .initials("민준")), ("남궁민수", .initials("민수")), ("山田 太郎", .initials("山田")),
+            ("山田太郎", .initials("山")), ("やまだ たろう", .initials("やた")),
+        ]
+
+        // Act
+        let results = locales.map { locale in cases.map { MonogramInitials.content(of: $0.0, subject: .person, locale: locale) } }
+
+        // Assert
+        for (locale, contents) in zip(locales, results) {
+            #expect(contents == cases.map(\.1), "\(locale.identifier): \(contents)")
         }
     }
 
