@@ -253,6 +253,32 @@ struct SignInFlowsTests {
         #expect(signedIn.tokens.refresh == .notIssued)
     }
 
+    /// The executor asks `.well-known` of the hostname of `@ada:example.org:8448` (anonymously, at
+    /// `https://example.org`), and a 503 from it ends discovery with the prompt, sending no `/versions`; a 404
+    /// instead goes on to `/versions` at the server name with its port. The exact URL on the wire is checked over
+    /// the real coordinator by `SignInCompositionTests`.
+    @Test func discoveryAsksTheHostnameAndPromptsOnServerErrors() async throws {
+        // Arrange
+        let failing = ScriptedSender()
+        failing.script(.getWellknown, .failure(.serverUnavailable(status: 503)))
+        let missing = ScriptedSender()
+        missing.script(.getWellknown, .failure(.rejected(.unrecognized, status: 404)))
+        missing.script(.getVersions, .failure(.connectivity(.refused)))
+        let browser = await ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }
+        let user = try UserId("@ada:example.org:8448")
+
+        // Act
+        let prompted = await Self.flows(sender: failing, browser: browser).discover(.userId(user))
+        let fellBack = await Self.flows(sender: missing, browser: browser).discover(.userId(user))
+
+        // Assert
+        #expect(prompted == .prompt(.wellKnownUnavailable(.serverUnavailable(status: 503))))
+        #expect(failing.requests(.getWellknown).map(\.scope) == [.anonymous(try HomeserverURL(validating: "https://example.org"))])
+        #expect(failing.requests(.getVersions).isEmpty)
+        #expect(fellBack == .failed(.versionsUnreachable(.connectivity(.refused))))
+        #expect(missing.requests(.getVersions).map(\.scope) == [.anonymous(try HomeserverURL(validating: "https://example.org:8448"))])
+    }
+
     /// The executor under test.
     private static func flows(sender: ScriptedSender, browser: ScriptedBrowser, clock: ManualClock = ManualClock()) async -> SignInFlows {
         SignInFlows(

@@ -17,10 +17,25 @@ extension DirectoryReader {
         return (response.pushers ?? []).map(PusherSummary.init)
     }
 
-    /// Who to ask for help on the user's homeserver (`/.well-known/matrix/support`). A server without one answers
-    /// 404, which is the server's `M_NOT_FOUND`.
+    /// Who to ask for help on the user's homeserver (`/.well-known/matrix/support`).
+    ///
+    /// The spec reaches the document "with the hostname of the homeserver's server name" (`support.yaml`), so it is
+    /// asked of `https://<hostname of the user's server name>`, port dropped, not of the client API base URL, which a
+    /// delegated server (server name `matrix.org`, base URL `https://matrix-client.matrix.org`) puts on another host
+    /// and may give a path prefix. The document is public and that host may not be the homeserver, so the read is
+    /// anonymous: the account's token never goes with it. A server without one answers 404, thrown as
+    /// `.rejected(_, status: 404)` (`.notFound` when the server names `M_NOT_FOUND`), which means "no support
+    /// information".
     package func supportContacts(trace: TraceID = .random()) async throws(NetworkFailure) -> ServerSupport {
-        let response = try await sender.read(GetWellknownSupport(), scope: device.scope, options: Self.options(trace: trace, remote: nil, caching: .off)).value
+        let host: HomeserverURL
+        do {
+            host = try HomeserverURL(validating: "https://\(device.user.server.hostname)")
+        } catch {
+            throw .localFault(.unbuildableRequest(.invalidURL))
+        }
+        let response = try await sender.read(
+            GetWellknownSupport(), scope: .anonymous(host), options: Self.options(trace: trace, remote: nil, caching: .off)
+        ).value
         return ServerSupport(response)
     }
 
