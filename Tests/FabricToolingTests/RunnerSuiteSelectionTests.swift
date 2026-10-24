@@ -228,6 +228,35 @@ struct RunnerSuiteSelectionTests {
         #expect([kept, callsSuite].filter(selection.selects) == expected)
     }
 
+    /// The design suite (DESIGN.md 4.4, CR-W14-14) runs the tests of the design target and leaves its Budget suites to
+    /// `bench`; no test of another target runs in it.
+    @Test func designSuiteRunsTheDesignTargetAndLeavesItsBudgetSuitesToBench() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let candidates = SampleTests.design + [SampleTests.integrationPlain] + SampleTests.library
+
+        // Act
+        let selection = try repository.selection(of: "design")
+
+        // Assert
+        #expect(candidates.filter(selection.selects) == [SampleTests.designRender])
+    }
+
+    /// The design target's renders take minutes and need tuwunel, so `unit` (and with it `all`) leaves the whole
+    /// target to `design` and keeps the library tests.
+    @Test func unitSuiteLeavesTheDesignTargetToTheDesignSuite() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+
+        // Act
+        let selection = try repository.selection(of: "unit")
+
+        // Assert
+        #expect((SampleTests.design + SampleTests.library).filter(selection.selects) == SampleTests.library)
+    }
+
     /// A filter naming one test narrows `calls` to that test of the calls suites, although the suite's own pattern
     /// matches the calls suite's ID and the caller's matches only the test's.
     @Test func filterAfterSeparatorNarrowsTheCallsSuiteToOneTest() throws {
@@ -345,6 +374,18 @@ enum SampleTests {
 
     /// Tests of the calls suite against aiortc, which only `calls` runs.
     static let callsSuite = [aiortcTwoWayVideo, aiortcReceiveOnlyVideo]
+
+    /// W14.2's render test in FabricDesignTests, which only `design` runs.
+    static let designRender = TestID(
+        module: "FabricDesignTests", suites: ["DesignSceneTests"],
+        function: "renderOfTodaysWindowIsNotBlank()", file: "DesignSceneTests.swift")
+    /// A wall-clock suite of the design target, which `bench` runs instead of `design`.
+    static let designBudget = TestID(
+        module: "FabricDesignTests", suites: ["RenderPassBudgetTests"],
+        function: "renderPassStaysWithinItsBudget()", file: "RenderPassBudgetTests.swift")
+
+    /// The design samples.
+    static let design = [designRender, designBudget]
 
     /// Library tests whose names mention `Long`, which belong to `unit`.
     static let library = [
