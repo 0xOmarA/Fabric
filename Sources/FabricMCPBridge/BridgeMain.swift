@@ -27,8 +27,9 @@ enum BridgeMain {
             exit(RelayExit.finished.status)
         }
         Log.agentAccess.info("bridge started")
-        let service = BuildIdentity.bundleIdentifier + ".mcp"
-        let upstream = XPCRelayUpstream(service: service, requirement: Self.requirement(on: BuildIdentity.bundleIdentifier))
+        let bundleIdentifier = Self.enclosingBundleIdentifier() ?? BuildIdentity.bundleIdentifier
+        let service = bundleIdentifier + ".mcp"
+        let upstream = XPCRelayUpstream(service: service, requirement: Self.requirement(on: bundleIdentifier))
         let pump = RelayPump(
             upstream: upstream, terminal: terminal, files: PosixRelayFiles(), clock: SystemRelayClock(), limits: .standard,
             mode: mode, parent: parent, relay: RelayIdentity.random())
@@ -47,6 +48,24 @@ enum BridgeMain {
         exit(status)
     }
 
+    /// The identifier of the app bundle the bridge is installed in (`<App>.app/Contents/Helpers/fabric-mcp`), read
+    /// from that bundle's sealed `Info.plist`, so a development or scratch bundle's bridge reaches its own agent; `nil`
+    /// outside a bundle, where the generated constant applies.
+    static func enclosingBundleIdentifier() -> String? {
+        guard let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() else {
+            return nil
+        }
+        let helpers = executable.deletingLastPathComponent()
+        let contents = helpers.deletingLastPathComponent()
+        guard helpers.lastPathComponent == "Helpers", contents.lastPathComponent == "Contents",
+            let data = try? Data(contentsOf: contents.appending(path: "Info.plist")),
+            let info = try? PropertyListDecoder().decode(EnclosingInfo.self, from: data)
+        else {
+            return nil
+        }
+        return info.CFBundleIdentifier
+    }
+
     /// The bridge's requirement on the agent: Fabric's identifier under Apple's anchor, signed by the bridge's own
     /// team when the bridge has one (agent access 3.2; AA-P2 records what the system accepts).
     static func requirement(on bundleIdentifier: String) -> String {
@@ -55,6 +74,12 @@ enum BridgeMain {
         }
         return "identifier \"\(bundleIdentifier)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(team)\""
     }
+}
+
+/// The member of the enclosing bundle's `Info.plist` the bridge reads.
+private struct EnclosingInfo: Decodable {
+    /// The app's bundle identifier.
+    let CFBundleIdentifier: String
 }
 
 /// `SIGINT`, `SIGTERM` and the parent's exit, as one stream; the sources' handlers only yield (BB 6.4).
