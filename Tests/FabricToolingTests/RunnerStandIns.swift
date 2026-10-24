@@ -98,7 +98,8 @@ struct RunnerStandIns {
             "#!/bin/sh\necho \"$*\" >> \"$BUNDLE_LOG\"\necho \"/stand-in/Fabric Test Driver.app\"\n",
             to: scripts.appending(path: "bundle-test-driver.sh"))
         try writeExecutable("#!/bin/sh\nexit 0\n", to: bin.appending(path: "tuwunel"))
-        try writeExecutable("#!/bin/sh\nexit 0\n", to: bin.appending(path: "python"))
+        try writeExecutable(
+            "#!/bin/sh\ncase \"$*\" in *importlib.metadata*) echo 2.3.0 ;; esac\nexit 0\n", to: bin.appending(path: "python"))
         try writeExecutable(
             """
             #!/bin/bash
