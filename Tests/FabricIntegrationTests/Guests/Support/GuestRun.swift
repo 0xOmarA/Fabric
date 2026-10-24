@@ -60,11 +60,32 @@ struct GuestRun: Sendable {
         return run
     }
 
-    /// Waits until an answered `/sync` carrying `since` follows the proxy log position `mark` (the account keeps syncing).
-    func waitForSync(after mark: Int = 0) async throws {
+    /// The server timeout of the sync engine's long poll, `RequestTiming.pollTimeout` (FabricSync keeps it internal), so
+    /// the sync waits here follow the poll cycle the guest is actually in.
+    static let pollTimeout = Duration.seconds(30)
+
+    /// How long `waitForSync(after:)` waits: two long polls, each given its whole first-byte deadline. A guest without
+    /// rooms has every long poll held for the full server timeout, and the wait counts only a `/sync` that reached the
+    /// proxy at or after its mark, so a mark taken just after a poll began must outlast the rest of that poll and the
+    /// whole next one; a bound of two server timeouts would leave pass or fail to milliseconds at that phase.
+    static let syncWait = TimeoutProfile.longPoll(serverTimeout: pollTimeout, attempt: 0).firstByteDeadline * 2
+
+    /// The path of `/sync`.
+    static let syncPath = "/_matrix/client/v3/sync"
+
+    /// Waits until a `/sync` of this guest that reached the proxy at or after log position `mark` was answered 200, and
+    /// returns it: the account keeps syncing, with its token accepted, after whatever came before the mark. A poll that
+    /// was already in flight at the mark never counts, since the server checked its token and the engine planned it
+    /// before; the bound `syncWait` covers the next poll wherever in its cycle the mark fell. Only the guest's own token
+    /// counts, so another account of the same runtime cannot stand in for it.
+    @discardableResult
+    func waitForSync(after mark: Int = 0) async throws -> ProxyLogEntry {
         let proxy = scenario.proxy
-        _ = try await eventuallyFinds("an answered /sync", timeout: .seconds(60)) {
-            try await proxy.log(since: mark).first { $0.path == "/_matrix/client/v3/sync" && $0.status == 200 && $0.progress == .finished }
+        let token = tokenText
+        return try await eventuallyFinds("an answered /sync", timeout: Self.syncWait) {
+            try await proxy.log(since: mark).first {
+                $0.path == Self.syncPath && $0.accessToken == token && $0.status == 200 && $0.progress == .finished
+            }
         }
     }
 
