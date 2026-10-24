@@ -12,7 +12,7 @@ enum RelayHost {
     static func run(_ options: RelayHostOptions) async -> Int32 {
         let upstream = LoopbackRelayUpstream(port: options.port, preamble: HostRelayPreamble(clientName: options.clientName))
         let pump = RelayPump(
-            upstream: upstream, terminal: StandardStreams(), files: RefusingRelayFiles(), clock: SystemRelayClock(),
+            upstream: upstream, terminal: StandardStreams(), files: PosixRelayFiles(), clock: SystemRelayClock(),
             limits: .standard, mode: options.mode, parent: getppid(), relay: RelayIdentity.random())
         Log.agentAccess.info("test relay started")
         let exit = await pump.run()
@@ -29,21 +29,4 @@ struct RelayHostOptions: Sendable, Hashable {
     let clientName: String
     /// The configured entry.
     let mode: RelayMode
-}
-
-/// File access of the test relay until file transfers are wired (W12.7's `fixture_upload` drives them): every stat and
-/// read is refused as not permitted.
-struct RefusingRelayFiles: RelayFiles {
-    /// Refuses.
-    func stat(_ path: String) -> FileStatAnswer {
-        .refused(.notPermitted)
-    }
-
-    /// Refuses.
-    func read(_ path: String, expected: FileStat, maxBytes: Int64, chunkBytes: Int) -> AsyncStream<FileReadPart> {
-        AsyncStream { continuation in
-            continuation.yield(.refused(.notPermitted))
-            continuation.finish()
-        }
-    }
 }
