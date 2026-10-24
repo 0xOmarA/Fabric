@@ -324,14 +324,14 @@ private enum TextDecorationStyle {
     /// The system colour of a decoration for the current appearance.
     static func color(of kind: DecorationKind) -> NSColor {
         switch kind {
-        case .pill: NSColor.controlAccentColor.withAlphaComponent(0.18)
-        case .spoiler: NSColor.labelColor
-        case .inlineCode, .codeBlock: NSColor.quaternaryLabelColor
+        case .pill: LegacyStyle.timelinePillFill
+        case .spoiler: FabricColor.color(.label)
+        case .inlineCode, .codeBlock: LegacyStyle.codeDecoration
         case .highlight(let color):
             NSColor(srgbRed: CGFloat(color.red) / 255, green: CGFloat(color.green) / 255, blue: CGFloat(color.blue) / 255, alpha: 1)
-        case .strikethrough: NSColor.labelColor
-        case .inlineImage: NSColor.tertiaryLabelColor
-        case .quoteBar, .rule: NSColor.separatorColor
+        case .strikethrough: FabricColor.color(.label)
+        case .inlineImage: FabricColor.color(.tertiaryLabel)
+        case .quoteBar, .rule: FabricColor.color(.separator)
         }
     }
 }

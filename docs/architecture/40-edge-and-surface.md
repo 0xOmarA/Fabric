@@ -69,7 +69,7 @@ the backbone are not repeated.
 | E12 | tuwunel refresh tokens: `access_token_ttl` (default 604800 s) applies to refresh-capable clients; `refresh_token_reuse_grace` (default 15 s) gives a fresh access token for a spent refresh token presented again inside the window; outside it, reuse revokes the device when `refresh_token_reuse_revoke = true` (default); `refresh_token_hard_logout = false` answers an expired refresh token with `soft_logout: true`. | `src/core/config/mod.rs` | The spec says the old refresh token stays valid until the new pair is used; tuwunel narrows this to 15 s. Fabric's ordering (persist before use) and tests account for both (1.4.4). |
 | E13 | tuwunel dynamic client registration: `client_uri` must be `https` with a host; a native private-use redirect must be the reverse DNS of the `client_uri` host with no authority; loopback `http` without a port is allowed for native clients. `/authorize` defaults `response_mode` to `query` and accepts `query` or `fragment`. | `src/api/oidc/registration.rs`, `authorize.rs` | Fabric registers `client_uri = https://mac.fabric.app`, redirect `app.fabric.mac:/oauth/callback`, and sends `response_mode=query` (1.4.3). |
 | E14 | Spec counts: `data/api/client-server` holds 72 OpenAPI files with 166 operations (counted with the system Ruby); `content/client-server-api/modules` holds 44 module files plus `index.md`. `m.call.invite.lifetime` is in milliseconds; `Retry-After` is preferred over `retry_after_ms` since v1.10; the HTML allowlist and recommended thumbnail sizes (32x32 crop, 96x96 crop, 320x240, 640x480, 800x600 scale) are in `instant_messaging.md` and `content_repo.md`; the device authorisation grant (RFC 8628) is part of the v1.19 OAuth API. | `ruby -ryaml`, `grep` | Section 3 maps every file; constants below come from these sources. |
-| E15 | `iconutil`, `sips`, `codesign`, `plutil` exist under `/usr/bin`. The venv has aiortc 1.15, PyAV 17.1, aiohttp 3.14, matrix-nio 0.26, vodozemac 0.10, jsonschema 4.26; it has no numpy. | `which`, `pip` metadata | The bundle script needs no Xcode tool; the fault proxy uses aiohttp; peers use only installed packages. |
+| E15 | `codesign`, `plutil` exist under `/usr/bin`, and Xcode's `actool` answers `xcrun --find actool` (Xcode 27; CR-W14-32). The venv has aiortc 1.15, PyAV 17.1, aiohttp 3.14, matrix-nio 0.26, vodozemac 0.10, jsonschema 4.26; it has no numpy. | `which`, `xcrun --find`, `pip` metadata | The bundle script needs Xcode's `actool` for the icon (no Command Line Tools-only build); the fault proxy uses aiohttp; peers use only installed packages. |
 | E16 | Every package linking WebRTC prints the linker warning "search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found"; `.treatAllWarnings(as: .error)` does not turn it into an error. | `edge/rtc` builds | `scripts/test.sh` must not fail on that line when scanning output. |
 | E17 | The owner installed Xcode for signing: `xcodebuild`, `xctrace` (Instruments) and XCTest (UI testing included) are available; the owner's Apple Development identity signs bundles whose designated requirement has no per-build hash; one bundle serves both roles (EI K10 to K12). | REQUIREMENTS, "Signing and secrets" and "Verified platform behaviour" | Signing and layout of 1.12; the optional Instruments and UI-automation layer of 1.10.1. SwiftPM stays the build system. |
 
@@ -709,6 +709,13 @@ package enum ThumbnailAnimation: Sendable, Hashable {
 the transport strips `Authorization` on any redirect to another origin
 (1.3.3). Media URLs with tokens never leave the process: Quick Look, drag-out
 and "Open With" receive local files written by FabricMedia (C92, C63).
+
+Avatars pick their bucket by the size they are drawn at (CR-W14-9, DESIGN.md
+C1): up to 40 pt the `crop32` (when the drawn pixels fit in 32) or `crop96`
+crop; from 48 pt the `scale320x240` thumbnail, which the avatar centre-crops
+to its circle, because a 96 pixel crop is visibly soft at 60 or 72 pt on a 2x
+display. FabricUI's `AvatarImageRequest` builds the request (role `avatar`,
+downloaded without asking, MEDIA-05).
 
 #### 1.2.7 Guest admission
 
@@ -1787,7 +1794,7 @@ CREATE TABLE media_meta (
 
 | Pool | Budget (default) | Evicted when | Purpose |
 |------|------------------|--------------|---------|
-| avatars (crop32, crop96) | 256 MiB | own pool over budget | Room list, member list and notification avatars available offline (MEDIA-12) |
+| avatars (crop32, crop96; scale320x240 for avatars of 48 pt and more, CR-W14-9) | 256 MiB | own pool over budget | Room list, member list and notification avatars available offline (MEDIA-12) |
 | thumbnails and sender thumbnails | 1 GiB | own pool over budget | Timeline display |
 | originals | 1 GiB | own pool over budget | Opened images, files, video, audio |
 | previews | 128 MiB | own pool over budget | URL preview images |
@@ -3506,14 +3513,22 @@ permission.
    `LSUIElement`) from `Packaging/Identity.plist` (bundle ID, display name,
    version) and the app template with `plutil -replace`, render the launch-agent plist from `Packaging/agent.plist.template`
    (backbone 1.4.1), then `plutil -lint` both.
-4. ES: icon from the checked-in master `Packaging/AppIcon-1024.png`, scaled
-   with `sips -z` to 16, 32, 128, 256, 512 at 1x and 2x into
-   `AppIcon.iconset`, compiled with `iconutil -c icns` into
-   `Contents/Resources/AppIcon.icns` (E15). The same icon labels the app, its
-   notifications and its Login Items entry.
+4. ES: icon from the Icon Composer document `Packaging/AppIcon.icon`
+   (DESIGN.md owner decision 14), compiled with Xcode's `xcrun actool
+   AppIcon.icon --compile Contents/Resources --platform macosx
+   --minimum-deployment-target <Package.swift's macOS version> --app-icon
+   AppIcon --standalone-icon-behavior all --output-partial-info-plist ...`
+   into `Contents/Resources/Assets.car` (the `AppIcon` image stacks of the
+   default, dark and tinted appearances, which macOS 27 draws with its own
+   rim and highlights) and the static `Contents/Resources/AppIcon.icns` with
+   every size from 16 to 1024 pixels, the fallback for anything that reads
+   only `CFBundleIconFile`; `CFBundleIconName` and `CFBundleIconFile` are
+   both `AppIcon`, taken from actool's partial `Info.plist` (E15,
+   CR-W14-32). An actool error or warning fails the step. The same icon
+   labels the app, its notifications and its Login Items entry.
 5. Layout (backbone 1.4, PN 1.2.1): `Contents/MacOS/Fabric`,
    `Contents/Frameworks/WebRTC.framework` (ES, from the build products),
-   `Contents/Resources/AppIcon.icns`,
+   `Contents/Resources/Assets.car` and `Contents/Resources/AppIcon.icns`,
    `Contents/Resources/<lang>.lproj/Localizable.strings` (ES, 1.8.13),
    `Contents/Resources/Sounds/fabric-ring.caf` (PN),
    `Contents/Library/LaunchAgents/<bundle id>.agent.plist` (PN: `BundleProgram`
@@ -3568,7 +3583,7 @@ App `Info.plist` keys:
 
 | Key | Value | Why |
 |-----|-------|-----|
-| `CFBundleIdentifier`, `CFBundleName`, `CFBundleExecutable`, `CFBundleShortVersionString`, `CFBundleVersion`, `CFBundleIconFile` | from `Identity.plist` | identity, logging subsystem (backbone 7.1) |
+| `CFBundleIdentifier`, `CFBundleName`, `CFBundleExecutable`, `CFBundleShortVersionString`, `CFBundleVersion`, `CFBundleIconFile`, `CFBundleIconName` | from `Identity.plist` | identity, logging subsystem (backbone 7.1) |
 | `LSMinimumSystemVersion` | `26.0` | matches `platforms: [.macOS(.v26)]` (DESKTOP-11) |
 | `NSPrincipalClass` | `NSApplication` | |
 | `LSUIElement` | absent | the UI role is a regular application; the agent role sets `.prohibited` before `finishLaunching` and selects its role before `NSApplication` exists, so it never shows a Dock tile, menu bar or switcher entry; PN 0.3 W0-8 confirms this with the owner present and names the branch if it does not hold |

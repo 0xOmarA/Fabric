@@ -3,6 +3,7 @@ internal import FabricCore
 internal import FabricPresentation
 package import FabricStore
 internal import os
+internal import FabricUI
 
 /// The deferred data migrations of the shown account as the window renders them (DC 2.6, ES C84): data transforms run
 /// as resumable jobs after the first frame, one bounded chunk per fenced transaction, in whichever process owns the
@@ -98,7 +99,7 @@ package final class MigrationBannerView: NSView {
         bar.minValue = 0
         bar.maxValue = 1
         bar.style = .bar
-        label.textColor = .secondaryLabelColor
+        label.textColor = FabricColor.color(.secondaryLabel)
         addSubview(label)
         addSubview(bar)
         setAccessibilityElement(true)

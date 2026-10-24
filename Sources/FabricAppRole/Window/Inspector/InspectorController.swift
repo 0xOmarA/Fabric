@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricUI
 
 /// The inspector of the main window (ES 1.8.2): the right-hand split item that shows one of the shown room's members,
 /// its threads, its information, or the results of Search All Rooms. View › Toggle Inspector shows and hides it; the
@@ -30,7 +31,7 @@ package final class InspectorController: NSViewController {
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
         status.alignment = .center
-        status.textColor = .secondaryLabelColor
+        status.textColor = FabricColor.color(.secondaryLabel)
         status.setAccessibilityRole(.staticText)
         container.addSubview(status)
         view = container

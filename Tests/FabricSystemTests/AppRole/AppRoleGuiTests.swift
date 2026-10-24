@@ -190,7 +190,8 @@ struct AppRoleGuiTests {
         #expect((try? line?.decode(String.self, at: "outcome")) == "passed")
     }
 
-    /// ES-S3: the bundle's `Info.plist` carries the keys of ES 1.12 and no `OSLogPreferences`, the icon is there,
+    /// ES-S3: the bundle's `Info.plist` carries the keys of ES 1.12 and no `OSLogPreferences`, the icon is there (the
+    /// compiled asset catalog with the default and dark appearances, and the static `AppIcon.icns`, CR-W14-32),
     /// `codesign --verify --deep --strict` passes, the designated requirement names the identifier and `anchor apple
     /// generic` and no `cdhash`, and no nested bundle exists.
     @Test func bundleCarriesItsKeysIconAndSignatureAndNoNestedBundle() throws {
@@ -202,7 +203,7 @@ struct AppRoleGuiTests {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         // Act
-        let keys = try ["CFBundleExecutable", "CFBundleIconFile", "CFBundleURLTypes", "NSPrincipalClass", "FabricBuildID", "LSMinimumSystemVersion"].map {
+        let keys = try ["CFBundleExecutable", "CFBundleIconFile", "CFBundleIconName", "CFBundleURLTypes", "NSPrincipalClass", "FabricBuildID", "LSMinimumSystemVersion"].map {
             try ToolRun.run("/usr/bin/plutil", ["-extract", $0, "raw", "-o", "-", plist]).status
         }
         let logPreferences = try ToolRun.run("/usr/bin/plutil", ["-extract", "OSLogPreferences", "raw", "-o", "-", plist]).status
@@ -211,7 +212,11 @@ struct AppRoleGuiTests {
         let designated = requirement.standardOutput + requirement.standardError
         let nested = try FileManager.default.subpathsOfDirectory(atPath: bundle.app.appending(path: "Contents").path(percentEncoded: false))
             .filter { $0.hasSuffix(".app") }
-        let icon = FileManager.default.fileExists(atPath: bundle.app.appending(path: "Contents/Resources/AppIcon.icns").path(percentEncoded: false))
+        let icon = ["Assets.car", "AppIcon.icns"].allSatisfy {
+            FileManager.default.fileExists(atPath: bundle.app.appending(path: "Contents/Resources/\($0)").path(percentEncoded: false))
+        }
+        let catalog = try ToolRun.run("/usr/bin/xcrun", ["assetutil", "--info", bundle.app.appending(path: "Contents/Resources/Assets.car").path(percentEncoded: false)])
+        let darkAndLight = ["NSAppearanceNameAqua", "NSAppearanceNameDarkAqua"].allSatisfy { catalog.standardOutput.contains("\"\($0)\"") }
 
         // Assert
         #expect(keys.allSatisfy { $0 == 0 })
@@ -222,6 +227,7 @@ struct AppRoleGuiTests {
         #expect(!designated.contains("cdhash"))
         #expect(nested.isEmpty)
         #expect(icon)
+        #expect(catalog.status == 0 && darkAndLight)
     }
 }
 

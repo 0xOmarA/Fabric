@@ -33,7 +33,7 @@ struct SecurityActionStatusView: View {
             Text(SecurityCopy.confirmationTitle(action))
                 .font(.headline)
             ForEach(Array(action.consequences.enumerated()), id: \.offset) { _, consequence in
-                Label(SecurityCopy.consequence(consequence), systemImage: "exclamationmark.triangle")
+                Label(SecurityCopy.consequence(consequence), systemImage: LegacyStyle.formNoticeSymbol)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
