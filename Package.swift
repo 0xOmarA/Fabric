@@ -64,6 +64,7 @@ let nodes: [Node] = [
     Node(name: "FabricTestScratch", level: 0, kind: .testSupport, deps: []),
     Node(name: "FabricTestScratchTesting", level: 1, kind: .testSupport, deps: ["FabricTestScratch"]),
     Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON"]),
+    Node(name: "FabricMCPRelay", level: 1, kind: .library, deps: []),
     Node(name: "FabricProtocol", level: 2, kind: .library, deps: []),
     Node(name: "FabricCrypto", level: 2, kind: .library, deps: []),
     Node(name: "FabricStore", level: 2, kind: .library, deps: ["FabricSQLite"]),
