@@ -27,19 +27,18 @@ package enum FrameCodec {
     }
 }
 
-/// Collects bytes from a stream and cuts them into frames.
-package struct FrameReader<Frame: Decodable>: Sendable {
-    /// Bytes received and not yet decoded.
+/// Collects bytes from a stream and cuts them into frame bodies, whatever their type.
+package struct FrameBodies: Sendable {
+    /// Bytes received and not yet cut.
     private var buffer = Data()
 
-    /// An empty reader.
+    /// An empty cutter.
     package init() {}
 
-    /// Adds received bytes and answers every frame they complete, in order.
-    package mutating func consume(_ bytes: Data) throws(FrameCodecFault) -> [Frame] {
+    /// Adds received bytes and answers every body they complete, in order.
+    package mutating func consume(_ bytes: Data) throws(FrameCodecFault) -> [Data] {
         buffer.append(bytes)
-        var frames: [Frame] = []
-        let decoder = PropertyListDecoder()
+        var bodies: [Data] = []
         while buffer.count >= 4 {
             let start = buffer.startIndex
             let length = Int(buffer[start]) << 24 | Int(buffer[start + 1]) << 16 | Int(buffer[start + 2]) << 8
@@ -50,15 +49,39 @@ package struct FrameReader<Frame: Decodable>: Sendable {
             guard buffer.count >= 4 + length else {
                 break
             }
-            let body = buffer[(start + 4)..<(start + 4 + length)]
-            do {
-                frames.append(try decoder.decode(Frame.self, from: Data(body)))
-            } catch {
-                throw .undecodable
-            }
+            bodies.append(Data(buffer[(start + 4)..<(start + 4 + length)]))
             buffer = Data(buffer[(start + 4 + length)...])
         }
+        return bodies
+    }
+}
+
+/// Collects bytes from a stream and cuts them into frames of one type.
+package struct FrameReader<Frame: Decodable>: Sendable {
+    /// The body cutter.
+    private var bodies = FrameBodies()
+
+    /// An empty reader.
+    package init() {}
+
+    /// Adds received bytes and answers every frame they complete, in order.
+    package mutating func consume(_ bytes: Data) throws(FrameCodecFault) -> [Frame] {
+        var frames: [Frame] = []
+        for body in try bodies.consume(bytes) {
+            frames.append(try FrameCodec.decode(Frame.self, from: body))
+        }
         return frames
+    }
+}
+
+extension FrameCodec {
+    /// Decodes one frame body.
+    package static func decode<Frame: Decodable>(_ type: Frame.Type, from body: Data) throws(FrameCodecFault) -> Frame {
+        do {
+            return try PropertyListDecoder().decode(type, from: body)
+        } catch {
+            throw .undecodable
+        }
     }
 }
 
