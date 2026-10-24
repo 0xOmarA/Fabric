@@ -4,10 +4,13 @@ internal import FabricUI
 internal import FabricVoIP
 internal import os
 
-/// The Room menu's call commands and Window › Call Window (ES 1.6.1, 1.6.7, 1.8.8).
+/// The Conversation menu's call items, the toolbar's Call menu [D26] and Window › Call Window (DESIGN.md 3.29, ES 1.6.1,
+/// 1.6.7).
 ///
-/// Start Voice Call and Start Video Call are enabled in a shown room with exactly the account's user and one other
-/// joined, while no call is placed, answered or held on the account; Call Window while the account has a live call.
+/// Start Video Call, Start Voice Call and Share My Screen… are drawn where 3.29's placing fact holds and enabled while
+/// no call of the account rings, connects or is live (`ConversationMenuRules`); Call Window while the account has a
+/// live call. Share My Screen… needs the A105 repair's `AccountCalls` screen-share entry point (R064), which has not
+/// landed: until it does the item is a disabled stub.
 extension MainWindowController {
     /// Whether the call command `command` applies now.
     func canPerformCall(_ command: MenuCommand) -> Bool {
@@ -16,10 +19,9 @@ extension MainWindowController {
         }
         switch command {
         case .startVoiceCall, .startVideoCall:
-            guard let room = session.shownRoom, case .known(room, .user) = session.callPeer else {
-                return false
-            }
-            return session.calls.live[room] == nil && !session.calls.hasActiveCall
+            return menuRules.isEnabled(command) && !session.calls.hasActiveCall
+        case .shareMyScreen:
+            return false
         case .showCallWindow:
             return !session.calls.live.isEmpty
         default:

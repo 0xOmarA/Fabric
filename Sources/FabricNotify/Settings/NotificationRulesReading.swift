@@ -39,6 +39,13 @@ package enum NotificationRulesReading {
         NotificationSettingsEditor.edits(for: choice, rules: try rules(of: account, in: snapshot))
     }
 
+    /// `room`'s notification setting as `account`'s stored push rules say it (Conversation › Hide Alerts, DESIGN.md 3.29).
+    package static func roomSetting(of room: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> RoomNotificationSetting
+    {
+        NotificationSettingsEditor.roomSetting(of: room, rules: try rules(of: account, in: snapshot))
+    }
+
     /// The push rules of `account`'s user in `snapshot`.
     static func rules(of account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PushRuleset {
         try snapshot.query(GlobalAccountDataQuery.ofType, "m.push_rules").first

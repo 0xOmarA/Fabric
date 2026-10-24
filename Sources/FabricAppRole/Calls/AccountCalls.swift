@@ -43,6 +43,8 @@ package final class AccountCalls {
     package let turnRequests: TurnRequests
     /// The live sessions by room, as the registry last reported them.
     package private(set) var live: [RoomId: CallSessionSnapshot] = [:]
+    /// Called after every session change, so the window's call items follow the calls (DESIGN.md 3.29).
+    package var changed: () -> Void = {}
     /// The account's user.
     private let user: UserId
     /// The account's reader pool.
@@ -177,6 +179,7 @@ package final class AccountCalls {
         if before != name {
             recording.record(.callPhase(room: room, phase: name))
         }
+        changed()
     }
 }
 

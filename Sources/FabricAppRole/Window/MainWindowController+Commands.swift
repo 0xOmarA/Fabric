@@ -16,7 +16,7 @@ internal import os
 ///
 /// | Command | Enabled when | Effect |
 /// |---------|--------------|--------|
-/// | New Message, New Room, Join Room, Search All Rooms, Quick Switcher, Toggle Inspector | an account is shown | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
+/// | New Message, New Group or Room, Browse Public Rooms, Search, Show Details | an account is shown (and not locked, but for Details) | the person prompt and `sync.openDM`; the create-room and directory forms; the search pane; the switcher; the inspector shown or hidden |
 /// | Threads, Members, Room Info, Mark as Read, Leave, Jump to First Unread | a room is shown | the inspector's thread list, member list or room settings; `sync.markRoomRead`; `sync.membership` leave after confirming; the timeline at the first unread event |
 /// | Reply, Reply in Thread, React | the selected timeline row offers it | the composer's reply; a reaction chosen from the quick reactions |
 /// | Back, Forward | the history has a room that way | the room shown before or after |
@@ -35,7 +35,11 @@ extension MainWindowController: MenuCommandHandling {
             true
         case .jumpToLatest:
             timeline.model != nil
-        case .newMessage, .newRoom, .joinRoom, .searchAllRooms, .quickSwitcher, .toggleInspector:
+        case .newMessage, .newRoom, .joinRoom:
+            session != nil && lockedSlots.state == .active
+        case .searchAllRooms, .search:
+            session != nil && lockedSlots.state == .active
+        case .toggleInspector:
             session != nil
         case .threads, .members, .roomInfo, .markAsRead, .leaveRoom, .jumpToFirstUnread:
             session?.shownRoom != nil
@@ -65,8 +69,10 @@ extension MainWindowController: MenuCommandHandling {
             selectedRowOffers(.replyInThread)
         case .react:
             selectedRowOffers(.react)
-        case .startVoiceCall, .startVideoCall, .showCallWindow:
+        case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow:
             canPerformCall(command)
+        case .togglePin, .toggleLowPriority, .toggleAlerts:
+            menuRules.isEnabled(command)
         }
     }
 
@@ -85,8 +91,11 @@ extension MainWindowController: MenuCommandHandling {
         case .newRoom: presentCreateRoom()
         case .joinRoom: presentDirectory()
         case .searchAllRooms: showSearch()
-        case .quickSwitcher: showQuickSwitcher()
-        case .toggleInspector: inspectorItem.isCollapsed.toggle()
+        case .search: focus.focus(.searchField)
+        case .toggleInspector: toggleDetails()
+        case .togglePin: togglePin()
+        case .toggleLowPriority: toggleLowPriority()
+        case .toggleAlerts: toggleAlerts()
         case .threads: showThreads()
         case .members: showMembers()
         case .roomInfo: showRoomInfo()
@@ -107,7 +116,7 @@ extension MainWindowController: MenuCommandHandling {
         case .replyInThread: timeline.replyInThread(nil)
         case .react: timeline.reactToMessage(nil)
         case .help: openHelp()
-        case .startVoiceCall, .startVideoCall, .showCallWindow: performCall(command)
+        case .startVoiceCall, .startVideoCall, .shareMyScreen, .showCallWindow: performCall(command)
         }
     }
 
@@ -150,20 +159,6 @@ extension MainWindowController: MenuCommandHandling {
             }
             session.show(room, anchor: .around(event), thread: .main)
             self?.parts.recording.record(.navigated(.event(session.surface.key, room, event)))
-        }
-    }
-
-    /// Go › Quick Switcher: the switcher over the account's rooms, shown with focus in its field.
-    private func showQuickSwitcher() {
-        guard let session else {
-            return
-        }
-        let switcher = QuickSwitcherController(
-            source: QuickSwitchRooms(readers: session.surface.readers, directory: session.surface.searches.directory, listed: session.list.displayed.map(\.id), locale: parts.locale))
-        switcher.delegate = self
-        quickSwitcher = switcher
-        if case .onScreen = parts.presentation {
-            switcher.show(focus: focus)
         }
     }
 
@@ -321,7 +316,7 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Room › Room Info: the shown room's settings form, read from the store, below the room's other forms.
-    private func showRoomInfo() {
+    func showRoomInfo() {
         guard let session, let room = session.shownRoom else {
             return
         }
@@ -464,15 +459,6 @@ extension MainWindowController: MenuCommandHandling {
         if case .onScreen = parts.presentation {
             controller.showWindow(nil)
         }
-    }
-}
-
-/// The quick switcher's choice opens the room.
-extension MainWindowController: QuickSwitcherDelegate {
-    /// Shows `item`'s room, focus in its composer as after a pointer click in the list.
-    package func quickSwitcher(_ switcher: QuickSwitcherController, didChoose item: QuickSwitcherItem) {
-        quickSwitcher = nil
-        session?.open(item.room, origin: .pointer)
     }
 }
 

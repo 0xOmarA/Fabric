@@ -1,23 +1,25 @@
-internal import AppKit
-internal import FabricStrings
+package import AppKit
+package import FabricStrings
 
-/// The main menu as data (ES 1.8.8): every menu, item, key equivalent and action, in order.
+/// The menu bar as data (DESIGN.md 3.29, ES 1.8.8 as CR-W14-6 changes it): every menu, item, key equivalent, action and
+/// trace row, in Messages' order (Fabric, File, Edit, View, Conversation, Format, Window, Help).
 ///
-/// Fabric's own commands use `performFabricCommand(_:)`; the text system's and the application's commands keep their
-/// standard actions (bold and italic are `addFontTrait:` sent to the font manager, the find items are
-/// `performTextFinderAction:` with the finder action as tag), so the standard shortcuts reach the standard behaviour;
-/// the composer's formatting commands use the composer's own actions.
-nonisolated enum MenuLayout {
+/// Fabric's own items send a `FabricMenuActions` selector; the text system's and the application's items keep their
+/// standard actions (bold and italic are `addFontTrait:` sent to the font manager, Find Next and Find Previous are
+/// `performTextFinderAction:` with the finder action as tag), except ⌘F, which is Search, and ⌘E, which is Edit Last
+/// Message. Each item names the row of DESIGN.md 1.5's feature trace it draws, or `.platform` for a standard item of
+/// the system's menus.
+nonisolated package enum MenuLayout {
     /// The top-level menus.
-    static let menus: [MenuSpec] = [application, file, edit, format, view, go, room, window, help]
+    package static let menus: [MenuSpec] = [application, file, edit, view, conversation, format, window, help]
 
     /// Fabric.
     static let application = MenuSpec(
-        title: .menuFabric,
+        title: .menuFabric, role: .application,
         entries: [
             .item(.standard(.menuAbout, "orderFrontStandardAboutPanel:", key: nil)),
             .separator,
-            .item(MenuItemSpec(title: .key(.menuSettings), key: MenuKeyEquivalent(",", [.command]), action: .fabric(.settings))),
+            .item(.fabric(.menuSettings, .openSettings, MenuKeyEquivalent(",", [.command]), trace: .windowAndNavigation)),
             .separator,
             .services,
             .separator,
@@ -30,18 +32,20 @@ nonisolated enum MenuLayout {
 
     /// File.
     static let file = MenuSpec(
-        title: .menuFile,
+        title: .menuFile, role: .file,
         entries: [
-            .item(.fabric(.menuNewMessage, .newMessage, MenuKeyEquivalent("n", [.command]))),
-            .item(.fabric(.menuNewRoom, .newRoom, MenuKeyEquivalent("n", [.command, .shift]))),
-            .item(.fabric(.menuJoinRoom, .joinRoom, MenuKeyEquivalent("j", [.command]))),
+            .item(.fabric(.menuNewMessage, .newMessage, MenuKeyEquivalent("n", [.command]), trace: .feature("Direct messages, New Message"))),
+            .item(.fabric(.menuNewGroupOrRoom, .newGroupOrRoom, MenuKeyEquivalent("n", [.command, .shift]), trace: .feature("Room creation"))),
+            .item(.fabric(.menuCreateSpace, .createSpace, nil, trace: .feature("Managing a space's conversations"))),
+            .item(.fabric(.menuBrowsePublicRooms, .browsePublicRooms, MenuKeyEquivalent("j", [.command]), trace: .feature("Directory and aliases"))),
             .separator,
             .item(.standard(.menuCloseWindow, "performClose:", key: MenuKeyEquivalent("w", [.command]))),
+            .item(.standard(.menuPrint, "print:", key: MenuKeyEquivalent("p", [.command]))),
         ])
 
     /// Edit.
     static let edit = MenuSpec(
-        title: .menuEdit,
+        title: .menuEdit, role: .edit,
         entries: [
             .item(.standard(.menuUndo, "undo:", key: MenuKeyEquivalent("z", [.command]))),
             .item(.standard(.menuRedo, "redo:", key: MenuKeyEquivalent("z", [.command, .shift]))),
@@ -50,22 +54,26 @@ nonisolated enum MenuLayout {
             .item(.standard(.menuCopy, "copy:", key: MenuKeyEquivalent("c", [.command]))),
             .item(.standard(.menuPaste, "paste:", key: MenuKeyEquivalent("v", [.command]))),
             .item(.standard(.menuPasteAndMatchStyle, "pasteAsPlainText:", key: MenuKeyEquivalent("v", [.command, .option, .shift]))),
-            .item(MenuItemSpec(title: .key(.menuPasteAsMarkdown), key: nil, action: .composer("pasteAsFormattedMarkdown:"))),
+            .item(.fabric(.menuPasteAsMarkdown, .pasteAsFormattedMarkdown, nil, trace: .feature("Text, emote, notice messages"))),
+            .item(.standard(.menuDelete, "delete:", key: nil)),
             .item(.standard(.menuSelectAll, "selectAll:", key: MenuKeyEquivalent("a", [.command]))),
             .separator,
             .submenu(
                 MenuSpec(
-                    title: .menuFind,
+                    title: .menuFind, role: .find,
                     entries: [
-                        .item(.finder(.menuFindInRoom, .showFindInterface, MenuKeyEquivalent("f", [.command]))),
+                        .item(.fabric(.menuSearch, .searchConversations, MenuKeyEquivalent("f", [.command]), trace: .feature("Search (local and server)"))),
+                        .item(
+                            .fabric(
+                                .menuFindInConversation, .findInConversation, MenuKeyEquivalent("f", [.command, .option]),
+                                trace: .feature("Search (local and server)"))),
                         .item(.finder(.menuFindNext, .nextMatch, MenuKeyEquivalent("g", [.command]))),
                         .item(.finder(.menuFindPrevious, .previousMatch, MenuKeyEquivalent("g", [.command, .shift]))),
-                        .item(.finder(.menuUseSelectionForFind, .setSearchString, MenuKeyEquivalent("e", [.command]))),
+                        .item(.finder(.menuUseSelectionForFind, .setSearchString, nil)),
                     ])),
-            .item(.fabric(.menuSearchAllRooms, .searchAllRooms, MenuKeyEquivalent("f", [.command, .shift]))),
             .submenu(
                 MenuSpec(
-                    title: .menuSpellingAndGrammar,
+                    title: .menuSpellingAndGrammar, role: .other,
                     entries: [
                         .item(.standard(.menuShowSpelling, "showGuessPanel:", key: MenuKeyEquivalent(":", [.command]))),
                         .item(.standard(.menuCheckDocument, "checkSpelling:", key: MenuKeyEquivalent(";", [.command]))),
@@ -76,7 +84,7 @@ nonisolated enum MenuLayout {
                     ])),
             .submenu(
                 MenuSpec(
-                    title: .menuSubstitutions,
+                    title: .menuSubstitutions, role: .other,
                     entries: [
                         .item(.standard(.menuShowSubstitutions, "orderFrontSubstitutionsPanel:", key: nil)),
                         .separator,
@@ -88,175 +96,270 @@ nonisolated enum MenuLayout {
                     ])),
             .submenu(
                 MenuSpec(
-                    title: .menuSpeech,
+                    title: .menuSpeech, role: .other,
                     entries: [
                         .item(.standard(.menuStartSpeaking, "startSpeaking:", key: nil)),
                         .item(.standard(.menuStopSpeaking, "stopSpeaking:", key: nil)),
                     ])),
-        ])
-
-    /// Format.
-    static let format = MenuSpec(
-        title: .menuFormat,
-        entries: [
-            .item(MenuItemSpec(title: .key(.menuBold), key: MenuKeyEquivalent("b", [.command]), action: .fontTrait(.boldFontMask))),
-            .item(MenuItemSpec(title: .key(.menuItalic), key: MenuKeyEquivalent("i", [.command]), action: .fontTrait(.italicFontMask))),
-            .item(.standard(.menuUnderline, "underline:", key: MenuKeyEquivalent("u", [.command]))),
-            .item(.composer(.menuStrikethrough, "toggleComposerStrikethrough:", MenuKeyEquivalent("x", [.command, .shift]))),
-            .item(.composer(.menuLink, "insertComposerLink:", MenuKeyEquivalent("k", [.command, .shift]))),
-            .item(.composer(.menuInlineCode, "toggleComposerInlineCode:", MenuKeyEquivalent("k", [.command, .option]))),
-            .separator,
-            .item(.composer(.menuQuote, "toggleComposerQuote:", nil)),
-            .item(.composer(.menuBulletedList, "toggleComposerBulletedList:", nil)),
-            .item(.composer(.menuNumberedList, "toggleComposerNumberedList:", nil)),
-            .item(.composer(.menuCodeBlock, "toggleComposerCodeBlock:", nil)),
+            .item(.standard(.menuEmojiAndSymbols, "orderFrontCharacterPalette:", key: MenuKeyEquivalent(" ", [.command, .control]))),
         ])
 
     /// View.
     static let view = MenuSpec(
-        title: .menuView,
+        title: .menuView, role: .view,
         entries: [
-            .item(.fabric(.menuToggleSidebar, .toggleSidebar, MenuKeyEquivalent("s", [.command, .control]))),
-            .item(.fabric(.menuToggleInspector, .toggleInspector, MenuKeyEquivalent("0", [.command, .option]))),
+            .item(.standard(.menuShowSidebar, "toggleSidebar:", key: MenuKeyEquivalent("s", [.command, .control]))),
+            .item(.fabric(.menuShowDetails, .toggleDetails, MenuKeyEquivalent("i", [.command, .option]), trace: .windowAndNavigation)),
             .separator,
-            .item(.fabric(.menuThreads, .threads, MenuKeyEquivalent("t", [.command, .shift]))),
-            .item(.fabric(.menuMembers, .members, MenuKeyEquivalent("m", [.command, .shift]))),
+            .item(.fabric(.menuMessagesScope, .showMessagesScope, MenuKeyEquivalent("1", [.command, .control]), trace: .feature("Spaces"))),
+        ] + SpaceSlot.allCases.map { space in
+            .item(MenuItemSpec(title: .space(space), key: MenuKeyEquivalent(String(space.key), [.command, .control]), action: .fabric(.showSpace, tag: space.rawValue), trace: .feature("Spaces")))
+        } + [
+            .item(.fabric(.menuUnreadFilter, .showUnread, MenuKeyEquivalent("7", [.command, .control]), trace: .feature("Mark as Unread"))),
+            .item(.fabric(.menuPeopleFilter, .showPeople, MenuKeyEquivalent("8", [.command, .control]), trace: .feature("Direct messages, New Message"))),
+            .item(.fabric(.menuMentionsFilter, .showMentions, MenuKeyEquivalent("9", [.command, .control]), trace: .feature("Mentions list"))),
             .separator,
-            .item(.fabric(.menuBigger, .bigger, MenuKeyEquivalent("+", [.command]))),
-            .item(.fabric(.menuSmaller, .smaller, MenuKeyEquivalent("-", [.command]))),
-            .item(.fabric(.menuActualSize, .actualSize, MenuKeyEquivalent("0", [.command]))),
+            .item(.fabric(.menuUseCompactRows, .toggleCompactRows, nil, trace: .feature("Display density"))),
+            .item(.fabric(.menuShowTimes, .toggleShowTimes, nil, trace: .feature("Message times"))),
+            .item(.fabric(.menuShowJoinsAndLeaves, .toggleJoinsAndLeaves, nil, trace: .feature("System lines for membership changes"))),
+            .separator,
+            .item(.fabric(.menuBigger, .makeTextBigger, MenuKeyEquivalent("+", [.command]), trace: .feature("Transcript text size"))),
+            .item(.fabric(.menuSmaller, .makeTextSmaller, MenuKeyEquivalent("-", [.command]), trace: .feature("Transcript text size"))),
+            .item(.fabric(.menuActualSize, .makeTextActualSize, nil, trace: .feature("Transcript text size"))),
+            .separator,
+            .item(.standard(.menuEnterFullScreen, "toggleFullScreen:", key: MenuKeyEquivalent("f", [.command, .control]))),
         ])
 
-    /// Go.
-    static let go = MenuSpec(
-        title: .menuGo,
+    /// Conversation.
+    static let conversation = MenuSpec(
+        title: .menuConversation, role: .conversation,
         entries: [
-            .item(.fabric(.menuQuickSwitcher, .quickSwitcher, MenuKeyEquivalent("k", [.command]))),
+            .item(.fabric(.menuReplyEllipsis, .reply, MenuKeyEquivalent("r", [.command]), trace: .feature("Rich replies of every content kind"))),
+            .item(.fabric(.menuReplyInThreadEllipsis, .replyInThread, MenuKeyEquivalent("r", [.command, .shift]), trace: .feature("Threads and the thread list"))),
+            .item(.fabric(.menuTapback, .tapback, MenuKeyEquivalent("t", [.command]), trace: .feature("Reactions, and taking one back"))),
+            .item(.fabric(.menuEditLastMessage, .editLastMessage, MenuKeyEquivalent("e", [.command]), trace: .feature("Edits and edit history"))),
             .separator,
-            .item(.fabric(.menuBack, .back, MenuKeyEquivalent("[", [.command]))),
-            .item(.fabric(.menuForward, .forward, MenuKeyEquivalent("]", [.command]))),
+            .item(.fabric(.menuMarkAsRead, .toggleRead, MenuKeyEquivalent("u", [.command, .shift]), trace: .feature("Mark as Unread"))),
+            .item(.fabric(.menuHideAlerts, .toggleAlerts, MenuKeyEquivalent("m", [.command, .option]), trace: .feature("Hide Alerts for any conversation"))),
+            .item(.fabric(.menuPin, .togglePin, nil, trace: .feature("Favourites and low priority"))),
+            .item(.fabric(.menuMoveToLowPriority, .toggleLowPriority, nil, trace: .feature("Move to Low Priority and back"))),
+            .tags,
+            .item(.fabric(.menuCopyConversationLink, .copyConversationLink, nil, trace: .feature("Copy Link to Conversation"))),
             .separator,
-            .item(.fabric(.menuPreviousRoom, .previousRoom, MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option]))),
-            .item(.fabric(.menuNextRoom, .nextRoom, MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option]))),
-            .item(.fabric(.menuPreviousUnread, .previousUnread, MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option, .shift]))),
-            .item(.fabric(.menuNextUnread, .nextUnread, MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option, .shift]))),
+            .item(.fabric(.menuStartVideoCall, .startVideoCall, nil, trace: .feature("Calls (voice and video)"))),
+            .item(.fabric(.menuStartVoiceCall, .startVoiceCall, nil, trace: .feature("Calls (voice and video)"))),
+            .item(.fabric(.menuShareMyScreen, .shareMyScreen, nil, trace: .feature("Share My Screen"))),
             .separator,
-            .item(.fabric(.menuJumpToLatest, .jumpToLatest, MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.command]))),
-            .item(.fabric(.menuJumpToFirstUnread, .jumpToFirstUnread, MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift]))),
+            .item(.fabric(.menuNextConversation, .nextConversation, MenuKeyEquivalent("\t", [.control]), trace: .windowAndNavigation)),
+            .item(.fabric(.menuPreviousConversation, .previousConversation, MenuKeyEquivalent("\t", [.control, .shift]), trace: .windowAndNavigation)),
+            .item(
+                .fabric(
+                    .menuNextUnread, .nextUnreadConversation, MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.option, .shift]), trace: .windowAndNavigation)),
+            .item(
+                .fabric(
+                    .menuPreviousUnread, .previousUnreadConversation, MenuKeyEquivalent(MenuKeyEquivalent.upArrow, [.option, .shift]),
+                    trace: .windowAndNavigation)),
+        ] + PinnedShortcut.allCases.map { pin in
+            .item(MenuItemSpec(title: .pinned(pin), key: MenuKeyEquivalent(String(pin.rawValue), [.command]), action: .fabric(.goToPinned, tag: pin.rawValue), trace: .feature("Favourites and low priority")))
+        } + [
+            .item(.fabric(.menuFirstUnpinned, .goToFirstUnpinned, MenuKeyEquivalent("1", [.command, .option]), trace: .feature("Favourites and low priority"))),
             .separator,
-        ] + SpaceSlot.allCases.map { slot in
-            .item(MenuItemSpec(title: .space(slot), key: MenuKeyEquivalent(String(slot.rawValue), [.command]), action: .fabric(.space(slot))))
-        })
+            .item(.fabric(.menuJumpToLatest, .jumpToLatest, MenuKeyEquivalent(MenuKeyEquivalent.downArrow, [.command]), trace: .windowAndNavigation)),
+            .item(.fabric(.menuJumpToFirstUnread, .jumpToFirstUnread, MenuKeyEquivalent(MenuKeyEquivalent.pageUp, [.shift]), trace: .feature("Read marker"))),
+            .item(.fabric(.menuJumpToDate, .jumpToDate, MenuKeyEquivalent("t", [.command, .shift]), trace: .feature("Jump to date"))),
+            .separator,
+            .item(.fabric(.menuBack, .goBack, MenuKeyEquivalent("[", [.command]), trace: .windowAndNavigation)),
+            .item(.fabric(.menuForward, .goForward, MenuKeyEquivalent("]", [.command]), trace: .windowAndNavigation)),
+            .separator,
+            .item(.fabric(.menuVerify, .verifyPerson, nil, trace: .feature("Encryption, verification, recovery, devices"))),
+            .item(.fabric(.menuLeaveConversation, .leaveConversation, nil, trace: .feature("Room creation, invites, knocks, previews, upgrades"))),
+            .item(.fabric(.menuForgetConversation, .forgetConversation, nil, trace: .feature("Forget a conversation the account left"))),
+            .item(.fabric(.menuRemoveFromList, .removeFromList, nil, trace: .feature("Forget a conversation the account left"))),
+        ])
 
-    /// Room.
-    static let room = MenuSpec(
-        title: .menuRoom,
+    /// Format.
+    static let format = MenuSpec(
+        title: .menuFormat, role: .format,
         entries: [
-            .item(.fabric(.menuReply, .reply, MenuKeyEquivalent("r", [.command]))),
-            .item(.fabric(.menuReplyInThread, .replyInThread, MenuKeyEquivalent("r", [.command, .shift]))),
-            .item(.fabric(.menuReact, .react, MenuKeyEquivalent("r", [.command, .option]))),
+            .item(MenuItemSpec(title: .key(.menuBold), key: MenuKeyEquivalent("b", [.command]), action: .fontTrait(.boldFontMask), trace: .platform)),
+            .item(MenuItemSpec(title: .key(.menuItalic), key: MenuKeyEquivalent("i", [.command]), action: .fontTrait(.italicFontMask), trace: .platform)),
+            .item(.standard(.menuUnderline, "underline:", key: MenuKeyEquivalent("u", [.command]))),
+            .item(.composer(.menuStrikethrough, .toggleComposerStrikethrough, MenuKeyEquivalent("x", [.command, .shift]))),
+            .item(.composer(.menuAddLink, .insertComposerLink, MenuKeyEquivalent("k", [.command]))),
+            .item(.composer(.menuInlineCode, .toggleComposerInlineCode, MenuKeyEquivalent("k", [.command, .option]))),
             .separator,
-            .item(.fabric(.menuMarkAsRead, .markAsRead, MenuKeyEquivalent("u", [.command, .shift]))),
-            .item(.fabric(.menuRoomInfo, .roomInfo, MenuKeyEquivalent("i", [.command, .option]))),
-            .separator,
-            .item(.fabric(.menuStartVoiceCall, .startVoiceCall, nil)),
-            .item(.fabric(.menuStartVideoCall, .startVideoCall, nil)),
-            .separator,
-            .item(.fabric(.menuLeaveRoom, .leaveRoom, nil)),
+            .item(.composer(.menuQuote, .toggleComposerQuote, nil)),
+            .item(.composer(.menuBulletedList, .toggleComposerBulletedList, nil)),
+            .item(.composer(.menuNumberedList, .toggleComposerNumberedList, nil)),
+            .item(.composer(.menuCodeBlock, .toggleComposerCodeBlock, nil)),
         ])
 
     /// Window.
     static let window = MenuSpec(
-        title: .menuWindow,
+        title: .menuWindow, role: .window,
         entries: [
             .item(.standard(.menuMinimize, "performMiniaturize:", key: MenuKeyEquivalent("m", [.command]))),
             .item(.standard(.menuZoom, "performZoom:", key: nil)),
             .separator,
-            .item(.fabric(.menuMainWindow, .showMainWindow, nil)),
-            .item(.fabric(.menuCallWindow, .showCallWindow, nil)),
+            .item(.fabric(.menuFabricWindow, .showMainWindow, MenuKeyEquivalent("0", [.command]), trace: .windowAndNavigation)),
+            .item(.fabric(.menuCallWindow, .showCallWindow, nil, trace: .feature("Calls (voice and video)"))),
             .separator,
-            .item(MenuItemSpec(title: .key(.menuBringAllToFront), key: nil, action: .application("arrangeInFront:"))),
+            .item(MenuItemSpec(title: .key(.menuBringAllToFront), key: nil, action: .application("arrangeInFront:"), trace: .platform)),
         ])
 
     /// Help.
     static let help = MenuSpec(
-        title: .menuHelp,
+        title: .menuHelp, role: .help,
         entries: [
-            .item(.fabric(.menuFabricHelp, .help, nil)),
+            .item(.fabric(.menuFabricHelp, .showFabricHelp, nil, trace: .windowAndNavigation)),
             .separator,
-            .item(.fabric(.menuExportLogs, .exportLogs, nil)),
-            .item(.fabric(.menuReportProblem, .reportProblem, nil)),
+            .item(.fabric(.menuExportLogs, .exportLogs, nil, trace: .feature("Health tiers, quit sheet, export logs"))),
+            .item(.fabric(.menuReportProblem, .reportProblem, nil, trace: .feature("Health tiers, quit sheet, export logs"))),
+            .item(.fabric(.menuContactServerSupport, .contactServerSupport, nil, trace: .feature("Contact Server Support"))),
         ])
 }
 
-/// One menu: its title and entries.
-nonisolated struct MenuSpec: Sendable {
+/// One menu: its title, its role and its entries.
+nonisolated package struct MenuSpec: Sendable {
     /// The title's string key.
-    let title: L10nKey
+    package let title: L10nKey
+    /// Which menu of the bar it is, for the menus the shell updates itself.
+    package let role: MenuRole
     /// The entries in order.
-    let entries: [MenuEntry]
+    package let entries: [MenuEntry]
+}
+
+/// Which menu a built menu is, so the shell finds the ones it updates (Conversation, Help) and the ones AppKit must know
+/// (Window, Help, Services).
+nonisolated package enum MenuRole: Sendable, Hashable {
+    /// The application menu.
+    case application
+    /// File.
+    case file
+    /// Edit.
+    case edit
+    /// Edit › Find.
+    case find
+    /// View.
+    case view
+    /// Conversation.
+    case conversation
+    /// Format.
+    case format
+    /// Window.
+    case window
+    /// Help.
+    case help
+    /// A submenu the shell does not update.
+    case other
 }
 
 /// One entry of a menu.
-nonisolated indirect enum MenuEntry: Sendable {
+nonisolated package indirect enum MenuEntry: Sendable {
     /// An item.
     case item(MenuItemSpec)
     /// A submenu.
     case submenu(MenuSpec)
     /// The system's Services submenu.
     case services
+    /// Conversation › Tags ›, whose items W14.4 fills when the submenu opens.
+    case tags
     /// A separator.
     case separator
 }
 
 /// One menu item.
-nonisolated struct MenuItemSpec: Sendable {
+nonisolated package struct MenuItemSpec: Sendable {
     /// Its title.
-    let title: MenuTitle
+    package let title: MenuTitle
     /// Its key equivalent, if any.
-    let key: MenuKeyEquivalent?
+    package let key: MenuKeyEquivalent?
     /// What it does.
-    let action: MenuItemAction
+    package let action: MenuItemAction
+    /// The feature trace row it draws.
+    package let trace: MenuTrace
 
     /// A standard action sent along the responder chain.
     static func standard(_ title: L10nKey, _ selector: String, key: MenuKeyEquivalent?) -> MenuItemSpec {
-        MenuItemSpec(title: .key(title), key: key, action: .responderChain(selector, tag: 0))
+        MenuItemSpec(title: .key(title), key: key, action: .responderChain(selector, tag: 0), trace: .platform)
     }
 
     /// A find command: `performTextFinderAction:` with the finder action as tag.
-    static func finder(_ title: L10nKey, _ action: NSTextFinder.Action, _ key: MenuKeyEquivalent) -> MenuItemSpec {
-        MenuItemSpec(title: .key(title), key: key, action: .responderChain("performTextFinderAction:", tag: action.rawValue))
+    static func finder(_ title: L10nKey, _ action: NSTextFinder.Action, _ key: MenuKeyEquivalent?) -> MenuItemSpec {
+        MenuItemSpec(title: .key(title), key: key, action: .responderChain("performTextFinderAction:", tag: action.rawValue), trace: .platform)
     }
 
-    /// A Fabric command.
-    static func fabric(_ title: L10nKey, _ command: MenuCommand, _ key: MenuKeyEquivalent?) -> MenuItemSpec {
-        MenuItemSpec(title: .key(title), key: key, action: .fabric(command))
+    /// A Fabric action.
+    static func fabric(_ title: L10nKey, _ action: FabricMenuAction, _ key: MenuKeyEquivalent?, trace: MenuTrace) -> MenuItemSpec {
+        MenuItemSpec(title: .key(title), key: key, action: .fabric(action, tag: 0), trace: trace)
     }
 
-    /// A composer formatting action.
-    static func composer(_ title: L10nKey, _ selector: String, _ key: MenuKeyEquivalent?) -> MenuItemSpec {
-        MenuItemSpec(title: .key(title), key: key, action: .composer(selector))
+    /// A composer formatting action, which the focused composer carries through the responder chain.
+    static func composer(_ title: L10nKey, _ action: FabricMenuAction, _ key: MenuKeyEquivalent?) -> MenuItemSpec {
+        MenuItemSpec(title: .key(title), key: key, action: .fabric(action, tag: 0), trace: .feature("Text, emote, notice messages"))
     }
 }
 
 /// A menu item's title.
-nonisolated enum MenuTitle: Sendable {
+nonisolated package enum MenuTitle: Sendable {
     /// A string of the strings table.
     case key(L10nKey)
-    /// "Space n".
+    /// One of the View menu's spaces, until the Filter menu names it.
     case space(SpaceSlot)
+    /// Go to Pinned n.
+    case pinned(PinnedShortcut)
 }
 
 /// What a menu item does.
-nonisolated enum MenuItemAction: Sendable {
-    /// A Fabric command, through `performFabricCommand(_:)`.
-    case fabric(MenuCommand)
+nonisolated package enum MenuItemAction: Sendable {
+    /// A `FabricMenuActions` action, with the tag it reads (a space's or a pin's place).
+    case fabric(FabricMenuAction, tag: Int)
     /// A standard action along the responder chain, with the tag it reads.
     case responderChain(String, tag: Int)
-    /// A composer action along the responder chain (the composer implements it while it has focus).
-    case composer(String)
     /// The font manager's `addFontTrait:` with a trait as tag.
     case fontTrait(NSFontTraitMask)
     /// An action of the application object.
     case application(String)
+}
+
+/// The row of DESIGN.md 1.5 a menu item draws.
+nonisolated package enum MenuTrace: Sendable, Hashable {
+    /// The row whose feature cell starts with these words.
+    case feature(String)
+    /// A standard item of the system's menus (the application, text editing, window and spelling items), which draws no
+    /// Fabric feature.
+    case platform
+
+    /// The window and navigation row (CR-W14-1, CR-W14-6).
+    static let windowAndNavigation = MenuTrace.feature("Window and navigation")
+}
+
+/// The View menu's keys of the Filter menu's spaces.
+nonisolated extension SpaceSlot {
+    /// The number key, ⌃⌘2 to ⌃⌘6: the place plus one, since ⌃⌘1 is Messages.
+    package var key: Int {
+        rawValue + 1
+    }
+}
+
+/// Go to Pinned 1 to 9, ⌘1 to ⌘9.
+nonisolated package enum PinnedShortcut: Int, Sendable, Hashable, CaseIterable {
+    /// ⌘1.
+    case one = 1
+    /// ⌘2.
+    case two
+    /// ⌘3.
+    case three
+    /// ⌘4.
+    case four
+    /// ⌘5.
+    case five
+    /// ⌘6.
+    case six
+    /// ⌘7.
+    case seven
+    /// ⌘8.
+    case eight
+    /// ⌘9.
+    case nine
 }

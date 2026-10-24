@@ -1,6 +1,7 @@
 package import FabricCore
 internal import FabricJSON
 internal import FabricNotify
+internal import FabricProtocol
 package import FabricStore
 package import FabricSync
 package import FabricWork
@@ -62,6 +63,59 @@ nonisolated package struct RoomActions: Sendable {
     /// names the chat once the server made it.
     package func openDirectMessage(with user: UserId) async throws(CommandSubmitFailure) -> IntentID {
         IntentID(try await commands.submit(try RoomCommands.command(OpenDMCommand(user: user), lane: .independent)).id)
+    }
+
+    /// Conversation › Pin: tags the room `m.favourite`, first taking `m.lowpriority` off a Low Priority conversation, so a
+    /// later Unpin returns it to the main list, not to Low Priority (DESIGN.md 3.29). Each tag edit is its own
+    /// `PUT` or `DELETE /user/{userId}/rooms/{roomId}/tags/{tag}` (`tags.yaml`), queued on the room's tags lane in order,
+    /// so it works offline.
+    package func pin(_ room: RoomId) async throws(CommandSubmitFailure) {
+        let tags = await storedTags(of: room)
+        if tags.contains(.lowPriority) {
+            try await editTags(of: room, .remove(.lowPriority))
+        }
+        try await editTags(of: room, .add(.favourite, nil))
+    }
+
+    /// Conversation › Unpin: takes `m.favourite` off the room.
+    package func unpin(_ room: RoomId) async throws(CommandSubmitFailure) {
+        try await editTags(of: room, .remove(.favourite))
+    }
+
+    /// Conversation › Move to Low Priority: tags the room `m.lowpriority`, first taking `m.favourite` off a pinned
+    /// conversation, because favourites take precedence in the list (DC 10.5).
+    package func moveToLowPriority(_ room: RoomId) async throws(CommandSubmitFailure) {
+        let tags = await storedTags(of: room)
+        if tags.contains(.favourite) {
+            try await editTags(of: room, .remove(.favourite))
+        }
+        try await editTags(of: room, .add(.lowPriority, nil))
+    }
+
+    /// Conversation › Remove from Low Priority: takes `m.lowpriority` off the room.
+    package func removeFromLowPriority(_ room: RoomId) async throws(CommandSubmitFailure) {
+        try await editTags(of: room, .remove(.lowPriority))
+    }
+
+    /// The room's stored tags; none when they cannot be read (the edit then only adds or removes its own tag).
+    package func storedTags(of room: RoomId) async -> StoredRoomTags {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try ConversationMenuReads.tags(of: room, in: snapshot) }.value
+        } catch {
+            Log.ui.error("a room's tags could not be read: \(String(describing: error), privacy: .public)")
+            return StoredRoomTags(names: [])
+        }
+    }
+
+    /// Records one tag edit of `room` (`sync.sharedDocumentEdit` over `.roomTags`, DC 13.3) on the room's tags lane.
+    private func editTags(of room: RoomId, _ patch: TagPatch) async throws(CommandSubmitFailure) {
+        let keyed: KeyedDocumentEdit
+        do {
+            keyed = try KeyedDocumentEdit(.roomTags(room, patch))
+        } catch {
+            throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "a room tag edit has no document key")))
+        }
+        _ = try await commands.submit(try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane))
     }
 
     /// Room › React: annotates `event` with `key`.

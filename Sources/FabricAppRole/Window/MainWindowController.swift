@@ -47,16 +47,36 @@ package final class MainWindowController: NSWindowController {
     package let sidebar = SidebarController()
     /// The inspector: members, threads, room information or search results.
     package let inspector = InspectorController()
-    /// The inspector's split item, collapsed until a command shows it.
-    package let inspectorItem: NSSplitViewItem
-    /// The split view of sidebar, content and inspector.
-    package let split = NSSplitViewController()
+    /// The sidebar, the conversation and the details panel (DESIGN.md 3.3).
+    package let split: MainSplitViewController
+    /// The details panel's split item, collapsed until Details opens.
+    package var inspectorItem: NSSplitViewItem {
+        split.inspectorItem
+    }
+    /// The title chip [C16].
+    package let chip = TitleChipView()
+    /// The toolbar of 3.3.
+    package let toolbar: MainToolbar
+    /// Hands the menu bar's actions to their registered responders (the window's delegate).
+    package let router = FabricMenuRouter()
+    /// The menu bar, whose Conversation and Help menus ask this window what to show.
+    package let menuBar = MainMenuBuilder.build()
+    /// The conversation pane's slots, which later packages fill.
+    package let slots: ContentPaneSlots
+    /// The stand-ins of a locked account.
+    package let lockedSlots: LockedAccountSlots
+    /// The sidebar's search field.
+    package let search = SidebarSearchAccessory()
+    /// The shown conversation's facts, as the menu and the toolbar read them.
+    package internal(set) var conversation = MenuConversation.none
+    /// Follows the shown conversation's facts.
+    var conversationWatch: ConversationWatch?
+    /// Follows the sidebar's collapse for the toolbar's Show Sidebar.
+    private var sidebarObservation: NSKeyValueObservation?
     /// The timeline's text layout, restyled by the text size commands.
     package let textLayout: TimelineTextLayout
     /// The rooms the window showed, for Go › Back and Forward.
     package internal(set) var history = NavigationHistory()
-    /// The quick switcher, once opened.
-    package internal(set) var quickSwitcher: QuickSwitcherController?
     /// The form sheet shown (New Room, Join Room), if any.
     package internal(set) var form: PresentedForm?
     /// The Help window, once opened.
@@ -71,7 +91,7 @@ package final class MainWindowController: NSWindowController {
     package let mediaInterest = WindowMediaInterest()
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
-    /// Performs and validates Fabric's menu commands.
+    /// The shell's own responder of the menu bar.
     package private(set) var commands: MenuCommandResponder?
     /// The shown account's session.
     package private(set) var session: AccountSession?
@@ -111,9 +131,7 @@ package final class MainWindowController: NSWindowController {
     package init(parts: InterfaceParts) {
         self.parts = parts
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: Self.initialSize), styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered, defer: false)
+        let window = ShellWindow(size: Self.initialSize)
         window.title = AppCopy.windowTitle
         window.backgroundColor = LegacyStyle.windowBackground
         window.minSize = NSSize(width: 760, height: 480)
@@ -131,7 +149,6 @@ package final class MainWindowController: NSWindowController {
             heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
             style: StyleSheet(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance))
         textLayout = layout
-        inspectorItem = NSSplitViewItem(inspectorWithViewController: inspector)
         let actions = TimelineActionRelay()
         let media = mediaInterest
         timeline = TimelineViewController(
@@ -141,21 +158,43 @@ package final class MainWindowController: NSWindowController {
                 actions: actions, media: TimelineMediaInterest(source: media), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }))
         pane = RoomPaneController(timeline: timeline)
+        split = MainSplitViewController(sidebar: sidebar, content: pane, inspector: inspector)
+        toolbar = MainToolbar(chip: chip)
+        slots = ContentPaneSlots(item: split.contentItem)
+        lockedSlots = LockedAccountSlots(sidebarHost: sidebar.view, paneHost: pane.view)
         actions.target = pane
         let publisher = publisher
         input = InputActivityMonitor { publisher.recordInput() }
         super.init(window: window)
         pane.hostWindow = window
-        split.addSplitViewItem(NSSplitViewItem(sidebarWithViewController: sidebar))
-        split.addSplitViewItem(NSSplitViewItem(viewController: pane))
-        split.addSplitViewItem(inspectorItem)
-        inspectorItem.isCollapsed = true
-        split.splitView.autosaveName = "FabricMainSplit"
+        split.sidebarItem.addTopAlignedAccessoryViewController(search)
         window.contentViewController = split
+        window.toolbar = toolbar.toolbar
+        window.chip = chip
         window.setContentSize(Self.initialSize)
+        split.splitView.setPosition(MainSplitViewController.sidebarWidth, ofDividerAt: 0)
         let responder = MenuCommandResponder(handler: self)
         commands = responder
-        window.delegate = responder
+        router.register(responder, for: MenuCommandResponder.answered)
+        window.delegate = router
+        menuBar.facts = self
+        focus.register(search.field, as: .searchField, in: window)
+        chip.onActivate = { [weak self] in
+            self?.perform(.toggleInspector)
+        }
+        toolbar.onJoin = { [weak self] in
+            self?.pressJoin()
+        }
+        window.keyEquivalents = { [weak self] event in
+            self?.answerHiddenKey(event) ?? .notHandled
+        }
+        sidebarObservation = split.sidebarItem.observe(\.isCollapsed, options: [.new]) { [weak self] item, _ in
+            let collapsed = item.isCollapsed
+            MainActor.assumeIsolated {
+                self?.toolbar.sidebarChanged(collapsed ? .collapsed : .shown)
+            }
+        }
+        refreshShell()
         sidebar.showStatus(AppCopy.loadingRooms)
         pane.showStatus(AppCopy.noRoomSelected)
         pane.navigate = { [weak self] resolution in
@@ -217,6 +256,15 @@ package final class MainWindowController: NSWindowController {
     /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
     package func show(session: AccountSession) {
         self.session = session
+        session.shownChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.followShownConversation()
+        }
+        session.calls.changed = { [weak self] in
+            self?.refreshShell()
+        }
         mediaInterest.use(session.mediaInterest)
         sidebar.show(session.sidebar)
         inspector.clear()
@@ -228,6 +276,7 @@ package final class MainWindowController: NSWindowController {
         session.showNoRoom()
         presentVerifications(of: session)
         statistics.sessionsShown += 1
+        followShownConversation()
     }
 
     /// Shows `text` in place of an account (no account signed in, an unreadable store, a failed start).
@@ -237,6 +286,13 @@ package final class MainWindowController: NSWindowController {
         inspector.clear()
         sidebar.showStatus(text)
         pane.showStatus(text)
+        followShownConversation()
+    }
+
+    /// Shows the full-window state of a store that cannot open ([S31]): the toolbar is hidden.
+    package func showStoreUnavailable(_ text: String) {
+        showStatus(text)
+        toolbar.apply(.hidden)
     }
 
     /// Shows `controller` (the sign-in form) in place of an account.
@@ -246,6 +302,7 @@ package final class MainWindowController: NSWindowController {
         sidebar.showStatus("")
         sidebar.show(controller)
         pane.showStatus("")
+        followShownConversation()
     }
 
     /// Whether the window shows its launch content (`FirstFrameGate`).
@@ -497,4 +554,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var slashCommands = 0
     /// Explanations that an action needs a full account (ES 1.4.7).
     package var fullAccountExplanations = 0
+    /// Readings of the shown conversation's menu facts that changed what the menu shows.
+    package var conversationReads = 0
+    /// Keys answered with a beep because their item is hidden or disabled (DESIGN.md 3.29).
+    package var beeps = 0
 }

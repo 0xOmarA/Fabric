@@ -4,7 +4,7 @@ import FabricUI
 import Testing
 
 /// Keyboard focus (ES 1.8.7, DESKTOP-05): synchronous first responder changes, transient surfaces, typing forwarded
-/// from the timeline, and the quick switcher taking every key from the one after ⌘K.
+/// from the timeline, the sidebar's search field taking every key from the one after ⌘F, and the overlay composer.
 @MainActor
 @Suite(.serialized)
 struct FocusCoordinatorTests {
@@ -44,44 +44,25 @@ struct FocusCoordinatorTests {
         override var acceptsFirstResponder: Bool { true }
     }
 
-    /// Rooms from a fixed list.
-    final class FixedRooms: QuickSwitcherSource {
-        /// The rooms.
-        let rooms: [QuickSwitcherItem]
-
-        /// A source of `rooms`.
-        init(rooms: [QuickSwitcherItem]) {
-            self.rooms = rooms
-        }
-
-        /// The rooms whose title contains the query.
-        @concurrent func rooms(matching query: String, limit: Int) async -> [QuickSwitcherItem] {
-            Array(rooms.filter { query.isEmpty || $0.title.localizedStandardContains(query) }.prefix(limit))
-        }
-    }
-
-    /// Carries out the quick switcher command.
+    /// The shell's commands of this fixture: Search focuses the sidebar's search field; nothing else applies.
     @MainActor
-    final class SwitcherCommands: MenuCommandHandling {
-        /// The switcher.
-        let switcher: QuickSwitcherController
+    final class SearchCommands: MenuCommandHandling {
         /// The coordinator.
         let focus: FocusCoordinator
 
-        /// Commands for `switcher` over `focus`.
-        init(switcher: QuickSwitcherController, focus: FocusCoordinator) {
-            self.switcher = switcher
+        /// Commands over `focus`.
+        init(focus: FocusCoordinator) {
             self.focus = focus
         }
 
-        /// Only the quick switcher applies.
+        /// Only Search applies.
         func canPerform(_ command: MenuCommand) -> Bool {
-            command == .quickSwitcher
+            command == .search
         }
 
-        /// Shows the switcher.
+        /// Focuses the search field.
         func perform(_ command: MenuCommand) {
-            switcher.show(focus: focus)
+            focus.focus(.searchField)
         }
     }
 
@@ -92,11 +73,11 @@ struct FocusCoordinatorTests {
             charactersIgnoringModifiers: character, isARepeat: false, keyCode: 0)
     }
 
-    /// The ⌘K item of the built main menu.
-    static func quickSwitcherItem() -> NSMenuItem? {
+    /// The ⌘F item of the built menu bar.
+    static func searchItem() -> NSMenuItem? {
         var pending = MainMenuBuilder.build().menu.items
         while let item = pending.popLast() {
-            if MenuCommandResponder.command(of: item) == .quickSwitcher {
+            if item.action == FabricMenuAction.searchConversations.selector {
                 return item
             }
             pending += item.submenu?.items ?? []
@@ -104,51 +85,69 @@ struct FocusCoordinatorTests {
         return nil
     }
 
-    /// The twenty keys typed right after the ⌘K handler returns all reach the switcher's field, in order, and none
-    /// reaches the composer that had focus.
-    @Test func twentyFastKeysAfterQuickSwitcherAllReachIt() throws {
+    /// ⌘F makes the sidebar's search field first responder inside the shortcut's handler (DESIGN.md 3.6, CR-W14-5), so the
+    /// twenty keys typed right after it all reach the field, in order, and none reaches the composer that had focus.
+    @Test func commandFFocusesSidebarSearchInsideTheShortcut() throws {
         // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
+        let search = SidebarSearchAccessory()
+        fixture.window.contentView?.addSubview(search.view)
+        fixture.focus.register(search.field, as: .searchField, in: fixture.window)
         fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
-        let switcher = QuickSwitcherController(source: FixedRooms(rooms: []))
-        defer { switcher.close() }
-        let commands = SwitcherCommands(switcher: switcher, focus: fixture.focus)
-        let responder = MenuCommandResponder(handler: commands)
-        let item = try #require(Self.quickSwitcherItem())
+        let commands = SearchCommands(focus: fixture.focus)
+        let shell = MenuCommandResponder(handler: commands)
+        let router = FabricMenuRouter()
+        router.register(shell, for: MenuCommandResponder.answered)
+        let item = try #require(Self.searchItem())
         let typed = "abcdefghijklmnopqrst"
 
         // Act
-        responder.performFabricCommand(item)
+        let delivery = router.perform(.searchConversations, sender: item)
+        let ownerAfterShortcut = fixture.focus.current
         for character in typed {
-            if let event = Self.key(String(character), in: switcher.panel) {
-                switcher.panel.sendEvent(event)
+            if let event = Self.key(String(character), in: fixture.window) {
+                fixture.window.sendEvent(event)
             }
         }
 
         // Assert
-        #expect(switcher.query == typed)
+        #expect(item.keyEquivalent == "f")
+        #expect(item.keyEquivalentModifierMask == .command)
+        #expect(delivery == .delivered)
+        #expect(ownerAfterShortcut == .searchField)
+        #expect(search.field.stringValue == typed)
         #expect(fixture.composer.text.isEmpty)
-        #expect(fixture.focus.current == .quickSwitcher)
     }
 
-    /// Escape in the switcher closes it and gives focus back to the composer that had it.
-    @Test func escapeInTheSwitcherReturnsFocusToTheComposer() throws {
+    /// The reply overlay's composer takes focus over the main composer; closing the overlay gives the main composer its
+    /// focus back (CR-W14-5's `.overlayComposer`), and closing an overlay that no longer holds focus leaves focus alone.
+    @Test func overlayComposerFocusIsRestoredOnClose() throws {
         // Arrange
         let fixture = FocusWindow()
         defer { fixture.close() }
+        let overlay = FocusableView()
+        fixture.window.contentView?.addSubview(overlay)
+        let root = try EventId("$root:fabric.test")
+        let owner = FocusOwner.overlayComposer(ComposerFixture.room, root: root)
+        fixture.focus.register(overlay, as: owner, in: fixture.window)
         fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
-        let switcher = QuickSwitcherController(source: FixedRooms(rooms: []))
-        switcher.show(focus: fixture.focus)
-        let editor = try #require(switcher.field.currentEditor() as? NSTextView)
 
         // Act
-        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        fixture.focus.push(owner)
+        let during = fixture.window.firstResponder
+        let closed = fixture.focus.close(owner)
+        let after = fixture.window.firstResponder
+        let closedAgain = fixture.focus.close(owner)
 
         // Assert
+        #expect(owner.isComposer)
+        #expect(during === overlay)
+        #expect(closed == .focused)
+        #expect(after === fixture.composer.view)
         #expect(fixture.focus.current == .mainComposer(ComposerFixture.room))
+        #expect(closedAgain == .notRegistered)
         #expect(fixture.window.firstResponder === fixture.composer.view)
-        #expect(!switcher.panel.isVisible)
     }
 
     /// A pointer click opens the room into its composer; Return on a row keeps focus in the list.

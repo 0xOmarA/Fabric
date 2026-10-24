@@ -1,0 +1,288 @@
+internal import AppKit
+internal import FabricAccount
+internal import FabricCore
+internal import FabricNotify
+internal import FabricPresentation
+internal import FabricProtocol
+internal import FabricRuntime
+internal import FabricStore
+internal import FabricStrings
+internal import FabricSync
+package import FabricUI
+internal import FabricVoIP
+internal import os
+
+/// The window shell's state (DESIGN.md 3.3, 3.29, CR-W14-24): the title, the chip and the toolbar follow the shown
+/// conversation, and the Conversation and Help menus ask the window, as they open, which gated items to draw.
+///
+/// The shown conversation's facts (the account's membership, the room's tags, the placing fact, the notification
+/// setting) are read from the store when a conversation is shown and again at every commit of the account's feed while
+/// it stays shown, so a tag set on another device or a member joining flips the items after the sync that brings it.
+extension MainWindowController: MenuBarFacts {
+    /// How `item` appears, by the rules of 3.29 over the window's facts and the registered responders' answers.
+    package func appearance(of item: MenuBarItem) -> MenuItemAppearance {
+        let router = router
+        return menuRules.appearance(of: item) { action in router.presence(of: action) }
+    }
+
+    /// The rules over the window's facts now.
+    package var menuRules: ConversationMenuRules {
+        ConversationMenuRules(facts: menuFacts)
+    }
+
+    /// The window's facts now.
+    package var menuFacts: WindowMenuFacts {
+        let router = router
+        return WindowMenuFacts(
+            capabilities: session?.capabilities.current ?? .member, conversation: conversation, calls: callActivity, connection: .online,
+            registered: { action in router.isRegistered(action) })
+    }
+
+    /// The account's calls as 3.29's call states read them.
+    package var callActivity: AccountCallActivity {
+        guard let session else {
+            return .none
+        }
+        let shown = session.shownRoom
+        if let room = shown, let call = session.calls.live[room] {
+            switch call.phase.activity {
+            case .waiting: return .inThisConversation(.ringingForUser(.mayAnswer))
+            case .active: return .inThisConversation(.underWay)
+            case .finished: break
+            }
+        }
+        let elsewhere = session.calls.live.contains { room, snapshot in room != shown && snapshot.phase.activity != .finished }
+        return elsewhere ? .elsewhere : .none
+    }
+
+    /// Starts following the shown conversation's facts (or stops, with none shown), and brings the shell up to date.
+    func followShownConversation() {
+        conversationWatch = nil
+        guard let session, let room = session.shownRoom else {
+            conversation = .none
+            refreshShell()
+            return
+        }
+        conversation = .none
+        conversationWatch = ConversationWatch(session: session, room: room) { [weak self, weak session] facts in
+            guard let self, let session, self.session === session, session.shownRoom == room else {
+                return
+            }
+            self.conversation = facts
+            self.statistics.conversationReads += 1
+            self.refreshShell()
+        }
+        refreshShell()
+    }
+
+    /// The window's title, the chip and the toolbar for what the window shows now.
+    func refreshShell() {
+        guard let window else {
+            return
+        }
+        guard let session, let room = session.shownRoom else {
+            window.title = AppCopy.windowTitle
+            toolbar.apply(.noConversation(compose: lockedSlots.state == .locked ? .disabled : .enabled))
+            return
+        }
+        let name = conversationName(of: room, in: session)
+        window.title = name
+        let monogram = MonogramInitials.content(of: name, subject: .room(paletteIndex: 0), locale: parts.locale)
+        let subject = MonogramSubject.room(paletteIndex: MonogramInitials.paletteIndex(roomID: room.rawValue))
+        chip.show(TitleChipContent(name: name, avatar: .face(.monogram(monogram, subject)), verification: .notVerified, threads: .noUnreadReplies))
+        toolbar.item(MainToolbar.titleChip)?.label = name
+        toolbar.apply(.conversation(compose: lockedSlots.state == .locked ? .disabled : .enabled, call: menuRules.callItem))
+    }
+
+    /// The name the list shows for `room`, or its ID until the list has it.
+    private func conversationName(of room: RoomId, in session: AccountSession) -> String {
+        guard let item = session.list.displayed.first(where: { $0.id == room }) else {
+            return room.rawValue
+        }
+        return RoomListText.title(item.title, locale: parts.locale)
+    }
+
+    /// The answers of keys whose item is hidden or disabled (3.29): ⌥⌘M for a guest with a joined conversation shown
+    /// explains that guest accounts can't change alerts and sends nothing; every other such key beeps.
+    func answerHiddenKey(_ event: NSEvent) -> KeyEquivalentAnswer {
+        guard let action = Self.gatedAction(of: event) else {
+            return .notHandled
+        }
+        let rules = menuRules
+        let shown = appearance(of: .action(action)) != .absent
+        let command = MenuCommandResponder.command(for: action, sender: nil)
+        if shown, let command, canPerform(command) {
+            return .notHandled
+        }
+        if shown, command == nil, router.isRegistered(action) {
+            return .notHandled
+        }
+        if action == .toggleAlerts, !shown, case .joined = rules.facts.conversation,
+            rules.facts.capabilities.availability(of: .setRoomNotificationLevel) == .needsFullAccount
+        {
+            explainNeedsFullAccount(.setRoomNotificationLevel)
+            return .handled
+        }
+        statistics.beeps += 1
+        if case .onScreen = parts.presentation {
+            NSSound.beep()
+        }
+        return .handled
+    }
+
+    /// The gated action whose key `event` is: ⌥⌘M (Hide Alerts) or ⇧⌘T (Jump to Date…).
+    private static func gatedAction(of event: NSEvent) -> FabricMenuAction? {
+        guard event.type == .keyDown, let characters = event.charactersIgnoringModifiers?.lowercased() else {
+            return nil
+        }
+        let modifiers = MenuModifiers(event.modifierFlags)
+        switch (characters, modifiers) {
+        case ("m", [.command, .option]): return .toggleAlerts
+        case ("t", [.command, .shift]): return .jumpToDate
+        default: return nil
+        }
+    }
+
+    /// The toolbar's Join: answers the call ringing for the user, or brings the call window forward.
+    func pressJoin() {
+        guard let session, let room = session.shownRoom, let call = session.calls.live[room] else {
+            return
+        }
+        switch menuRules.callItem {
+        case .join(let join) where join.enablement == .enabled:
+            let calls = session.calls
+            switch join.purpose {
+            case .answer:
+                tasks.spawn {
+                    await calls.handle(.answer, call: call.call.call, in: room)
+                }
+            case .showCall:
+                calls.reopenWindow(preferring: room)
+            }
+        case .join, .menu, .hidden:
+            return
+        }
+    }
+
+    /// Conversation › Pin or Unpin on the shown conversation.
+    func togglePin() {
+        guard let session, let room = session.shownRoom, case .joined(let facts) = conversation else {
+            return
+        }
+        let actions = session.actions
+        let pinned = facts.tags.contains(.favourite)
+        tasks.spawn {
+            do {
+                if pinned {
+                    try await actions.unpin(room)
+                } else {
+                    try await actions.pin(room)
+                }
+            } catch {
+                Log.ui.error("a pin could not be recorded: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Conversation › Move to Low Priority or Remove from Low Priority on the shown conversation.
+    func toggleLowPriority() {
+        guard let session, let room = session.shownRoom, case .joined(let facts) = conversation else {
+            return
+        }
+        let actions = session.actions
+        let low = facts.tags.contains(.lowPriority)
+        tasks.spawn {
+            do {
+                if low {
+                    try await actions.removeFromLowPriority(room)
+                } else {
+                    try await actions.moveToLowPriority(room)
+                }
+            } catch {
+                Log.ui.error("a low priority change could not be recorded: \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+
+    /// Conversation › Hide Alerts or Show Alerts on the shown conversation, through the per-room notification edit.
+    func toggleAlerts() {
+        guard let session, let room = session.shownRoom, case .joined(let facts) = conversation, case .read(let setting) = facts.alerts else {
+            return
+        }
+        let alerts = session.alerts
+        let choice: RoomNotificationSetting =
+            switch setting {
+            case .muted: .defaultSetting
+            case .alerting: .mute
+            }
+        tasks.spawn {
+            if case .failed(let failure) = await alerts.apply(.rule(.room(room, choice))) {
+                Log.ui.error("an alerts change could not be recorded: \(String(describing: failure), privacy: .public)")
+            }
+        }
+    }
+
+    /// View › Show Details and the chip: opens or closes the details panel over the shown conversation.
+    func toggleDetails() {
+        let shown = !split.isInspectorShown
+        if shown, session?.shownRoom != nil, inspector.content.room == nil {
+            showRoomInfo()
+            return
+        }
+        split.showInspector(shown)
+    }
+}
+
+/// Follows one conversation's menu facts while it is shown: reads them once and again at every commit of the account's
+/// feed, handing each reading that differs from the last to `changed`.
+@MainActor
+final class ConversationWatch {
+    /// The reads.
+    private let tasks = ModelTasks()
+
+    /// Follows `room` of `session`.
+    init(session: AccountSession, room: RoomId, changed: @escaping @MainActor (MenuConversation) -> Void) {
+        let commits = session.surface.feed.subscribeToEveryCommit()
+        let readers = session.surface.readers
+        let user = session.surface.account.userId
+        tasks.spawn {
+            var last: MenuConversation?
+            repeat {
+                _ = commits.drain()
+                let facts = await Self.read(room, of: user, readers: readers)
+                if facts != last {
+                    last = facts
+                    changed(facts)
+                }
+            } while await Self.next(commits)
+        }
+    }
+
+    /// Waits for the next commit; false once the feed ends.
+    private static func next(_ subscription: ChangeSubscription) async -> Bool {
+        var iterator = subscription.wakeups.makeAsyncIterator()
+        return await iterator.next() != nil
+    }
+
+    /// The conversation's facts in one snapshot; an unreadable store reads as no conversation.
+    nonisolated static func read(_ room: RoomId, of user: UserId, readers: ReaderPool) async -> MenuConversation {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> MenuConversation in
+                let membership = try RoomFacts(account: user).ownMembership(of: room, in: snapshot)
+                switch membership {
+                case .known(.invited): return .invited
+                case .known(.left), .known(.banned): return .held
+                case .known(.joined): break
+                default: return .none
+                }
+                let tags = try ConversationMenuReads.tags(of: room, in: snapshot)
+                let placing = try ConversationMenuReads.callPlacing(by: user, in: room, in: snapshot)
+                let setting: AlertsSetting = try NotificationRulesReading.roomSetting(of: room, account: user, in: snapshot) == .mute ? .muted : .alerting
+                return .joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting)))
+            }.value
+        } catch {
+            Log.ui.error("the shown conversation's facts could not be read: \(String(describing: error), privacy: .public)")
+            return .none
+        }
+    }
+}
