@@ -25,12 +25,15 @@ package enum BridgeFrame: Sendable, Hashable, Codable {
 
 /// What the agent sends the bridge (agent access 3.2, 3.3).
 package enum AgentFrame: Sendable, Hashable, Codable {
-    /// A whole outbound line of at most 256 KiB, written to stdout followed by a newline.
-    case line(bytes: Data)
+    /// A whole outbound line of at most 256 KiB, written to stdout followed by a newline. When it answers request
+    /// `settles`, the drop answer of that request is discarded in the same step, so a drop can never leave the request
+    /// answered twice or not at all.
+    case line(bytes: Data, settles: LineSequence?)
     /// Part of a longer outbound line, written to stdout as it arrives.
     case lineChunk(bytes: Data)
-    /// The end of a chunked outbound line: the bridge writes the newline.
-    case lineEnd
+    /// The end of a chunked outbound line: the bridge writes the newline and, as for `line`, settles the request it
+    /// answers.
+    case lineEnd(settles: LineSequence?)
     /// Inbound line `seq` was parsed and needs nothing kept: a notification, a response, or a line answered at once.
     case received(seq: LineSequence)
     /// Keep inbound line `seq` (its bytes sent back, since the bridge kept only chunks) to replay after a reconnect.
@@ -41,7 +44,7 @@ package enum AgentFrame: Sendable, Hashable, Codable {
     case onDrop(seq: LineSequence, bytes: Data)
     /// The answer to write for retained request `seq` if the bridge exits without a new session.
     case onGiveUp(seq: LineSequence, bytes: Data)
-    /// Request `seq` was answered: discard its drop answer.
+    /// Request `seq` needs no answer any more (the client cancelled it): discard its drop answer.
     case settled(seq: LineSequence)
     /// Stat `path` for a `FileInput` of an approved client's call (7.7).
     case statFile(transfer: TransferID, path: String)

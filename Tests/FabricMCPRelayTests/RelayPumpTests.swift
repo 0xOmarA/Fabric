@@ -36,7 +36,7 @@ extension FabricMCPRelaySuite {
             let frames = await sentUntil(&sent) { $0 == .lineEnd(seq: LineSequence(UInt64(lines.count))) }
             for (index, reply) in replies.enumerated() {
                 if index.isMultiple(of: 2) {
-                    session.push(.line(bytes: reply))
+                    session.push(.line(bytes: reply, settles: nil))
                 } else {
                     var cut = reply.startIndex
                     while cut < reply.endIndex {
@@ -44,7 +44,7 @@ extension FabricMCPRelaySuite {
                         session.push(.lineChunk(bytes: reply[cut..<end]))
                         cut = end
                     }
-                    session.push(.lineEnd)
+                    session.push(.lineEnd(settles: nil))
                 }
             }
             await outputReaches(terminal, &written, count: expectedOutput.count)
@@ -68,7 +68,8 @@ extension FabricMCPRelaySuite {
         }
 
         /// At a drop the pump writes every unsettled drop answer once, before any new session exists, and writes none
-        /// of them again at a later drop; a settled request gets none.
+        /// of them again at a later drop; a request answered by a line that settles it, or settled after a cancel,
+        /// gets none, so no id is answered twice.
         @Test func dropAnswersAreWrittenOnceAtTheDropForUnsettledRequestsOnly() async throws {
             // Arrange
             let first = FakeSession()
@@ -89,11 +90,10 @@ extension FabricMCPRelaySuite {
             for (index, answer) in answers.enumerated() {
                 first.push(.onDrop(seq: LineSequence(UInt64(index + 1)), bytes: answer))
             }
-            first.push(.line(bytes: bytes(#"{"jsonrpc":"2.0","id":2,"result":{}}"#)))
-            first.push(.settled(seq: LineSequence(2)))
+            first.push(.line(bytes: bytes(#"{"jsonrpc":"2.0","id":2,"result":{}}"#), settles: LineSequence(2)))
+            first.push(.settled(seq: LineSequence(3)))
             first.drop()
             let expectedAtDrop = bytes(#"{"jsonrpc":"2.0","id":2,"result":{}}"#) + Data([0x0A]) + answers[0] + Data([0x0A])
-                + answers[2] + Data([0x0A])
             await outputReaches(terminal, &written, count: expectedAtDrop.count)
             let outputBeforeReconnect = terminal.output
             gate.open()

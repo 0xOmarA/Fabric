@@ -139,15 +139,21 @@ package actor RelayPump {
     /// Applies one agent frame; answers an exit when the agent closed the session.
     private func handle(_ frame: AgentFrame) -> RelayExit? {
         switch frame {
-        case .line(let bytes):
+        case .line(let bytes, let settles):
             terminal.writeOutput(bytes + Self.newline)
             outbound = .betweenLines
+            if let settles {
+                journal.settle(settles)
+            }
         case .lineChunk(let bytes):
             terminal.writeOutput(bytes)
             outbound = .partWritten
-        case .lineEnd:
+        case .lineEnd(let settles):
             terminal.writeOutput(Self.newline)
             outbound = .betweenLines
+            if let settles {
+                journal.settle(settles)
+            }
         case .received(let seq):
             journal.acknowledge(seq)
         case .retain(let seq, let bytes, let note):
