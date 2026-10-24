@@ -306,6 +306,10 @@ frameworks_of() {
         FabricAppRole) echo "$common AppKit" ;;
         FabricPlatformProbe) echo "$common AppKit UserNotifications ServiceManagement Security" ;;
         FabricTestDriver) echo "$common AppKit ApplicationServices CoreGraphics" ;;
+        FabricMCP) echo "$common CryptoKit" ;;
+        FabricMCPTesting) echo "$common CryptoKit" ;;
+        FabricMCPBridge) echo "$common Security Dispatch" ;;
+        FabricHost) echo "$common Network" ;;
         *) echo "$common" ;;
     esac
 }

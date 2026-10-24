@@ -432,6 +432,7 @@ package enum MeasurementFailure: Error, Sendable, Hashable {
     case connectingCodeNotHardened
 }
 
+/// Path trimming for bundle facts.
 extension String {
     /// The string without one trailing `suffix`.
     fileprivate func trimmingSuffix(_ suffix: String) -> String {

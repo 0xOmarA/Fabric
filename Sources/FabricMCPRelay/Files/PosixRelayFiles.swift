@@ -1,4 +1,3 @@
-internal import Darwin
 import Foundation
 
 /// The bridge's file access for `FileInput` transfers (agent access 3.2 step 6, 7.7): `open` with `O_NOFOLLOW` (a

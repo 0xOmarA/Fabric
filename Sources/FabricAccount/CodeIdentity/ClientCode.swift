@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricJSON
-import CryptoKit
+import FabricCrypto
 
 /// The client app a connection belongs to, measured by Fabric from the kernel, never declared by the client (agent
 /// access 3.5). Only Developer ID and Apple-distributed code is named by its signer; any other code, team-signed or
@@ -51,7 +51,7 @@ package enum ClientCode: Sendable, Hashable, JSONCodable {
     /// The client key: the first 16 bytes of SHA-256 over the canonical JSON (agent access 3.5).
     package var key: ClientKey {
         let canonical = (try? CanonicalJSON.encode(jsonValue())) ?? jsonValue().encoded()
-        return ClientKey(sha256Digest: SHA256.hash(data: canonical))
+        return ClientKey(sha256Digest: SHA256Digest.hash(canonical))
     }
 }
 

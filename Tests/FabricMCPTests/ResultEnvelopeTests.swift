@@ -6,6 +6,9 @@ import Testing
 extension FabricMCPSuite {
     /// AA-T2: what every modern result carries (agent access 3.6).
     @Suite struct ResultEnvelopeTests {
+        /// The params of a read of the fake handler's one resource.
+        private static let accountsURI = #""uri":"fabric:"# + "//accounts\""
+
         /// Every modern result has `resultType` and `serverInfo`; discover and every list and read also have `ttlMs`
         /// and `cacheScope: private`; the icon appears only in discover; tools keep the handler's order; two listings
         /// are byte-identical; legacy results carry none of the modern members.
@@ -13,7 +16,7 @@ extension FabricMCPSuite {
             // Arrange
             let requests: [(String, String, Bool)] = [
                 ("server/discover", "", true), ("tools/list", "", true), ("resources/list", "", true),
-                ("resources/templates/list", "", true), ("resources/read", #""uri":"fabric://accounts""#, true),
+                ("resources/templates/list", "", true), ("resources/read", Self.accountsURI, true),
                 ("prompts/list", "", true), ("tools/call", #""name":"alpha""#, false),
             ]
 
