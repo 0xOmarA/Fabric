@@ -42,6 +42,8 @@ nonisolated package enum SignInWork: Sendable, Equatable {
     case oauth(AuthorizationIntent)
     /// Waiting for the device grant to be approved.
     case deviceGrant
+    /// A guest registration (`POST /register?kind=guest`, EI 1.36).
+    case guest
     /// The server accepted; the account and its store are being created.
     case creatingAccount
 }

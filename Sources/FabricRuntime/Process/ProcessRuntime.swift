@@ -63,8 +63,11 @@ package actor ProcessRuntime {
         notices = parts.notices
     }
 
-    /// Runs until `quit` was called and every account's lease ended.
+    /// Runs until `quit` was called and every account's lease ended. In the app role it first finishes or undoes every
+    /// account creation an earlier process left `creating` (EI 1.9 `CreationRecovery`, PN 1.3.3), before the
+    /// coordinator acquires anything.
     package func run() async {
+        await recoverCreations()
         let helpers = await helpers()
         await prefixSweep()
         _ = await environment.authorization.read(.processStart)
@@ -102,6 +105,20 @@ package actor ProcessRuntime {
             }
             group.cancelAll()
         }
+    }
+
+    /// The app's creation recovery at launch (EI 1.9): local only, no request; a row whose store cannot be read stays for
+    /// the next launch, and a creation this process started before its runtime (a sign-in through a held runtime) is
+    /// skipped. The agent never creates accounts and never runs it.
+    private func recoverCreations() async {
+        guard case .app = environment.role.behaviour else {
+            return
+        }
+        let resolutions = await environment.creationRecovery.recoverInterrupted()
+        if !resolutions.isEmpty {
+            Log.ownership.notice("creation recovery resolved \(resolutions.count, privacy: .public) interrupted creations")
+        }
+        await environment.creationRecoveries.recovered(resolutions)
     }
 
     /// The UI role became active (PN 1.8.1, 1.8.3): the permission is read for the activation, which asks for it while
@@ -142,6 +159,10 @@ package actor ProcessRuntime {
             let writer = AgentAccountWriter(store: store, coordinator: coordinator, board: environment.board)
             helpers.append { await reports.run(into: writer) }
         }
+        if case .app = environment.role.behaviour {
+            let ownership = coordinator.stateChanges()
+            helpers.append { [self] in await self.recoverGuestUpgrades(ownership) }
+        }
         if case .agent(let noticer) = notices {
             let ownership = coordinator.stateChanges()
             helpers.append { await noticer.run(ownership: ownership) }
@@ -160,6 +181,35 @@ package actor ProcessRuntime {
         }
     }
 
+    /// The upgrade of this process's guests (EI 1.36): the app's Accounts pane and upgrade sheet reach it here, through
+    /// the process runtime that owns the guests, opening browser stages through `authenticator`.
+    package nonisolated func guestUpgrade(authenticator: any WebAuthenticator) -> GuestUpgrade {
+        GuestUpgrade(environment: environment, coordinator: coordinator, authenticator: authenticator)
+    }
+
+    /// The removal of this process's guests (EI 1.36): the Accounts pane's model and FabricHost's `removeAccount` line
+    /// reach it here, over the process's logout journal.
+    package nonisolated func guestRemoval() -> GuestRemoval {
+        GuestRemoval(environment: environment, journal: journal)
+    }
+
+    /// Checks the upgrade journal of every guest the app acquires (EI 1.36 "Recovery"): the app checks it whenever it
+    /// acquires the account, in the guest's queue, so never while an attempt of that guest runs.
+    private func recoverGuestUpgrades(_ ownership: AsyncStream<OwnershipChange>) async {
+        let upgrade = GuestUpgrade(environment: environment, coordinator: coordinator, authenticator: NoRecoveryBrowser())
+        for await change in ownership {
+            guard case .owning = change.state, case .found(let row) = try? await environment.registry.account(change.account),
+                case .guest = row.access
+            else {
+                continue
+            }
+            let outcome = await upgrade.recover(change.account)
+            if outcome != .nothingToDo {
+                Log.ownership.notice("a guest's upgrade journal was recovered at acquisition")
+            }
+        }
+    }
+
     /// Handles the cross-process signals (backbone 2.5, 3.3; PN 1.3.2).
     private func handleSignals() async {
         for await signal in environment.signals.incoming() {
@@ -174,7 +224,7 @@ package actor ProcessRuntime {
                     await coordinator.yield(account, reason: .requested)
                 }
             case .accountsChanged:
-                await yieldLoggingOutAccounts()
+                await yieldUnownableAccounts()
                 await coordinator.changedAll()
                 accountsChanged.notify()
             case .agentStatusChanged, .activationRequested, .sealingAccessRequested, .logExportRequested:
@@ -185,14 +235,27 @@ package actor ProcessRuntime {
 
     /// Yields at once every owned account whose stage became `loggingOut` (EI 1.11 `stoppingOwners`, PN 1.3.2): its
     /// `/sync` work is cancelled, no reconciler last pass runs, the custody mirror finishes and the lock is released.
-    private func yieldLoggingOutAccounts() async {
+    /// An owned account the registry retired (a revoked device, EI 1.11) yields with `retired`: a response receiving
+    /// bytes is finished first, and the stage re-check keeps every process from owning it again. An owned account whose
+    /// access changed (a guest's upgrade, EI 1.36 step 6) yields with `accessChanged` and is acquired again at once with
+    /// the owner built for its new access; running work is never re-composed in place.
+    private func yieldUnownableAccounts() async {
         guard let rows = try? await environment.registry.accounts() else {
             return
         }
         for row in rows {
-            if case .loggingOut = row.stage {
+            switch row.stage {
+            case .loggingOut:
                 await coordinator.yield(row.key, reason: .loggingOut)
                 await accounts.forget(row.key)
+            case .retired:
+                await coordinator.yield(row.key, reason: .retired)
+            case .active, .softLoggedOut:
+                if let runtime = await coordinator.runtime(of: row.key), runtime.composedAccess != AccessProfile(row.access) {
+                    await coordinator.yield(row.key, reason: .accessChanged)
+                }
+            case .creating, .unknown:
+                break
             }
         }
     }
@@ -289,16 +352,17 @@ package actor ProcessRuntime {
         }
     }
 
-    /// The accounts this process may start owning: `active` or `softLoggedOut` in the registry; none from a failed
-    /// read, which never stops an ownership already running.
+    /// The accounts this process may start owning: `active` or `softLoggedOut` in the registry with an access this build
+    /// knows (EI 1.36: an access a newer build wrote is not loadable); none from a failed read, which never stops an
+    /// ownership already running.
     private static func ownable(_ read: AccountSetRead) -> [RegisteredAccount] {
         guard case .read(let rows) = read else {
             return []
         }
         return rows.filter { row in
-            switch row.stage {
-            case .active, .softLoggedOut: true
-            case .creating, .retired, .loggingOut, .unknown: false
+            switch (row.stage, row.access) {
+            case (.active, .member), (.active, .guest), (.softLoggedOut, .member), (.softLoggedOut, .guest): true
+            case (.creating, _), (.retired, _), (.loggingOut, _), (.unknown, _), (_, .unknown): false
             }
         }
     }
@@ -360,4 +424,12 @@ private enum ProcessChild: Sendable {
     case helper
     /// An account's ownership loop.
     case account(AccountKey)
+}
+
+/// The recovery of an upgrade sends no UIA request, so it opens no browser sheet.
+struct NoRecoveryBrowser: WebAuthenticator {
+    /// No sheet is ever opened.
+    func authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult {
+        throw .presentationUnavailable
+    }
 }

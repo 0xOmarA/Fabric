@@ -172,10 +172,10 @@ extension MainWindowController: MenuCommandHandling {
     /// Whether the keyboard-selected timeline row offers `action`.
     private func selectedRowOffers(_ action: TimelineRowAction) -> Bool {
         let row = timeline.table.selectedRow
-        guard timeline.model != nil, timeline.displayed.indices.contains(row) else {
+        guard let model = timeline.model, timeline.displayed.indices.contains(row) else {
             return false
         }
-        return TimelineRowAction.available(for: timeline.displayed[row]).contains(action)
+        return TimelineRowAction.available(for: timeline.displayed[row], capabilities: model.capabilities.current).contains(action)
     }
 
     /// Room › React (and the row's React action): asks for the reaction, then sends it as an annotation.
@@ -249,7 +249,7 @@ extension MainWindowController: MenuCommandHandling {
 
     /// File › New Message: asks for the person, then writes to them.
     private func askForNewMessage() {
-        guard let session else {
+        guard let session, offered(.startDirectChat, in: session) else {
             return
         }
         parts.prompts.askForPerson(on: window) { [weak self, weak session] answer in
@@ -263,6 +263,9 @@ extension MainWindowController: MenuCommandHandling {
     /// Records `sync.openDM` with `user` and shows the chat once the server made it, unless the user moved to another room
     /// meanwhile (File › New Message, a profile's Send Message).
     func openDirectMessage(with user: UserId, in session: AccountSession) {
+        guard offered(.startDirectChat, in: session) else {
+            return
+        }
         let shownBefore = session.shownRoom
         let follower = IntentFollower(readers: session.surface.readers, feed: session.surface.feed)
         let actions = session.actions
@@ -332,13 +335,15 @@ extension MainWindowController: MenuCommandHandling {
             }
             let form: NSViewController =
                 switch reading {
-                case .settings(let settings): FormHosting.roomSettings(RoomSettingsModel(room: room, settings: settings, editor: forms.settings))
+                case .settings(let settings):
+                    FormHosting.roomSettings(RoomSettingsModel(room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities))
                 case .unavailable: StatusLineController(text: AppCopy.roomInfoUnavailable)
                 }
             let actions = RoomInfoActions(
                 invite: { [weak self] room in self?.presentInvite(to: room) }, gallery: { [weak self] room in self?.showGallery(of: room) },
                 report: { [weak self] room in self?.presentReport(.room(room)) }, explore: { [weak self] space in self?.presentSpaceExplorer(of: space) })
-            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, isSpace: isSpace, form: form, actions: actions))
+            let buttons = RoomInfoButton.offered(by: session.capabilities.current, isSpace: isSpace)
+            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, form: form, actions: actions))
         }
     }
 
@@ -356,8 +361,12 @@ extension MainWindowController: MenuCommandHandling {
             self?.navigate(to: destination)
         }
         let readers = session.surface.readers
-        let server = ServerSearchSession(readers: readers, source: session.surface.serverSearch)
-        let model = SearchModel(session: session.surface.searches.messageSession(), server: .available(server))
+        let server: SearchServerSide =
+            switch session.capabilities.availability(of: .serverSearch) {
+            case .offered: .available(ServerSearchSession(readers: readers, source: session.surface.serverSearch))
+            case .needsFullAccount: .localOnly
+            }
+        let model = SearchModel(session: session.surface.searches.messageSession(), server: server)
         let pane = SearchPaneController(model: model, results: results)
         inspect(.search, controller: pane)
         pane.focusField(in: window)
@@ -367,7 +376,7 @@ extension MainWindowController: MenuCommandHandling {
 
     /// File › New Room: the create-room form in its own window; a created room closes it and is shown.
     private func presentCreateRoom() {
-        guard let session else {
+        guard let session, offered(.createRoom, in: session) else {
             return
         }
         let model = CreateRoomModel(creator: session.surface.forms.creator)
@@ -380,7 +389,7 @@ extension MainWindowController: MenuCommandHandling {
         guard let session else {
             return
         }
-        let model = DirectoryModel(directory: session.surface.forms.rooms)
+        let model = DirectoryModel(directory: session.surface.forms.rooms(access: session.capabilities.current.tokenAccess), capabilities: session.capabilities)
         present(.directory(model), controller: FormHosting.directory(model))
     }
 

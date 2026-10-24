@@ -1,5 +1,6 @@
 internal import FabricCore
 internal import FabricCrypto
+internal import FabricProtocol
 internal import FabricStore
 
 /// Reads the context of one transition from the store inside the transaction that applies it (EI 1.24): this
@@ -8,7 +9,7 @@ internal import FabricStore
 enum FlowContextBuilder {
     /// The context of `identity`, or `nil` when the store holds no Olm account (a store before bootstrap).
     static func context(
-        for identity: FlowIdentity, secrets: FlowSecrets, own: OwnDevice, in txn: borrowing WriteTransaction
+        for identity: FlowIdentity, secrets: FlowSecrets, own: OwnDevice, methods: [VerificationMethod], in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> VerificationContext? {
         guard case .found(let account) = try OlmAccountStore.account(in: txn) else {
             return nil
@@ -16,7 +17,7 @@ enum FlowContextBuilder {
         return VerificationContext(
             flow: identity, own: OwnParty(user: own.user, device: own.device, deviceKey: account.secrets.signingKey.publicKey),
             peer: try peer(identity.peerUser, in: txn), standing: try standing(of: own, in: txn), secrets: secrets,
-            supportedMethods: VerificationMachine.supportedMethods)
+            supportedMethods: methods)
     }
 
     /// What the store holds about `user`: listed devices with their first keys, the valid master key, and every

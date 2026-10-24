@@ -24,22 +24,35 @@ package enum IdentityBindingRecord {
         return rows.first.map { .bound($0.binding) } ?? .unbound
     }
 
-    /// Writes the row of a new store at watermark 0, in the boot session of its creation with the identity gate
-    /// pending, so the device bootstrap checklist confirms the server marker before the first outbound crypto
-    /// (EI 1.7, 1.12). Login calls it in the transaction that binds the store.
+    /// Writes the row of a new store at watermark 0, in the boot session of its creation. A member's gate is pending, so
+    /// the device bootstrap checklist confirms the server marker before the first outbound crypto (EI 1.7, 1.12); a
+    /// guest's gate is confirmed from local evidence (basis `localEvidence`), since a guest has no account data to hold a
+    /// marker and never creates `e2ee.confirmIdentity` (EI 1.36). Login calls it in the transaction that binds the store.
     package static func create(_ binding: NewIdentityBinding, in txn: inout WriteTransaction) throws(StoreFailure) {
         let user = try txn.intern(binding.userId)
+        let gate: Int64
+        let basis: GateBasis
+        switch binding.gate {
+        case .pendingServerMarker:
+            gate = pendingGateCode
+            basis = .serverMarker
+        case .confirmedFromLocalEvidence:
+            gate = confirmedGateCode
+            basis = .localEvidence
+        }
         try txn.execute(
             CreationStatement.insert,
             Parameters(
                 binding.storeID.bytes, user, binding.deviceId.rawValue, binding.hostUUID.bytes, binding.keyCheck.bytes,
-                binding.bootSession.bytes, pendingGateCode, binding.build.value),
+                binding.bootSession.bytes, gate, binding.build.value, basis),
             effect: .changes([.trust: [.account]]))
     }
 
     /// The code of `IdentityGateState.pending` (FabricE2EE, which FabricAccount cannot import; both sit at
     /// layer 4). The value is persisted and never renumbered.
     static let pendingGateCode: Int64 = 1
+    /// The code of `IdentityGateState.confirmed`, persisted and never renumbered.
+    static let confirmedGateCode: Int64 = 2
 }
 
 /// What a snapshot holds of the binding.
@@ -86,11 +99,23 @@ package struct NewIdentityBinding: Sendable {
     package let bootSession: BootSessionUUID
     /// The creating build.
     package let build: BuildNumber
+    /// How the identity gate starts.
+    package let gate: InitialGate
 
-    /// A binding from its parts.
+    /// A member store's binding, whose gate starts pending.
     package init(
         storeID: StoreID, userId: UserId, deviceId: DeviceId, hostUUID: HostUUID, keyCheck: KeyCheck,
         bootSession: BootSessionUUID, build: BuildNumber
+    ) {
+        self.init(
+            storeID: storeID, userId: userId, deviceId: deviceId, hostUUID: hostUUID, keyCheck: keyCheck, bootSession: bootSession,
+            build: build, gate: .pendingServerMarker)
+    }
+
+    /// A binding from all its parts.
+    package init(
+        storeID: StoreID, userId: UserId, deviceId: DeviceId, hostUUID: HostUUID, keyCheck: KeyCheck,
+        bootSession: BootSessionUUID, build: BuildNumber, gate: InitialGate
     ) {
         self.storeID = storeID
         self.userId = userId
@@ -99,7 +124,16 @@ package struct NewIdentityBinding: Sendable {
         self.keyCheck = keyCheck
         self.bootSession = bootSession
         self.build = build
+        self.gate = gate
     }
+}
+
+/// How a new store's identity gate starts (EI 1.7, 1.36).
+package enum InitialGate: Sendable, Equatable {
+    /// Pending until `e2ee.confirmIdentity` reads the server marker back: every full account.
+    case pendingServerMarker
+    /// Confirmed from local evidence: a guest, which may not read or write account data.
+    case confirmedFromLocalEvidence
 }
 
 /// One row's custody columns.
@@ -152,16 +186,16 @@ private enum CreationStatement: StoreStatement {
     /// The row at watermark 0 with no first-sync instant yet.
     case insert
 
-    /// Store ID, user, device, host, key check, boot session, gate code, build.
-    typealias Bindings = Parameters<[UInt8], UserNid, String, [UInt8], [UInt8], [UInt8], Int64, Int64>
+    /// Store ID, user, device, host, key check, boot session, gate code, build, gate basis.
+    typealias Bindings = Parameters<[UInt8], UserNid, String, [UInt8], [UInt8], [UInt8], Int64, Int64, GateBasis>
 
     /// The SQL.
     var sql: StaticString {
         """
         INSERT INTO identity_binding
           (id, store_id, user_nid, device_id, host_uuid, key_check, watermark, watermark_commit, boot_session, gate,
-           device_since, created_build)
-        VALUES (1, ?, ?, ?, ?, ?, 0, NULL, ?, ?, NULL, ?)
+           device_since, created_build, gate_basis)
+        VALUES (1, ?, ?, ?, ?, ?, 0, NULL, ?, ?, NULL, ?, ?)
         """
     }
 

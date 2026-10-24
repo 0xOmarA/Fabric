@@ -1,3 +1,4 @@
+internal import FabricPresentation
 internal import FabricE2EE
 internal import FabricCore
 
@@ -126,6 +127,7 @@ nonisolated package enum SecurityCopy {
         case .peerUnknown: "Fabric does not know that device yet. Try again in a moment."
         case .keyFileRejected: "That file is not a key export, or the passphrase is wrong."
         case .noIdentity: "Your account has no identity yet."
+        case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         }
     }
 

@@ -12,10 +12,15 @@ internal import Synchronization
 /// suite. Each operation takes an exclusive `flock` on `<file>.lock`, reads the whole file, and replaces it with a
 /// rename, so a host killed in the middle leaves either the old or the new file. A host can also lock its own view
 /// (`lock()`), which answers `errSecInteractionNotAllowed` like a locked login keychain, for the unavailable-key
-/// scenarios. Values are secrets: this file is on the reveal allowlist (lint L5) because it stores them.
+/// scenarios, or make its reads wait for the user (`awaitingUser`), as a login keychain does while its access dialog is
+/// shown: every read then blocks on its item's own thread, after a `keychain` event `{"waiting": <account>}`, until the
+/// view is unlocked (the read answers) or locked (it answers `errSecInteractionNotAllowed`). A read with an unbounded
+/// deadline (a creation's custody check, EI 1.9) is held there, so a test can hold a sign-in right after its binding
+/// transaction (PLAN W12.5 build note a). Values are secrets: this file is on the reveal allowlist (lint L5) because it
+/// stores them.
 ///
 /// ```swift
-/// let keychain = HostKeychain(file: root.appending(path: "host-keychain.json"))
+/// let keychain = HostKeychain(file: root.appending(path: "host-keychain.json"), output: output)
 /// let custodian = KeyCustodian(backend: keychain, namespace: .testRun("host"), time: .system)
 /// ```
 final class HostKeychain: KeychainBackend {
@@ -23,25 +28,55 @@ final class HostKeychain: KeychainBackend {
     private let file: URL
     /// The lock file beside it.
     private let lockFile: URL
-    /// Whether this process's view is locked.
-    private let state = Mutex(KeychainLockState.unlocked)
+    /// Whether this process's view answers, and the reads waiting for the user.
+    private let state = Mutex(KeychainView(lock: .unlocked, waiting: []))
+    /// Where a read that starts waiting is reported.
+    private let output: HostOutput
 
-    /// A keychain over `file`, created on the first write.
-    init(file: URL) {
+    /// A keychain over `file`, created on the first write, reporting waiting reads to `output`.
+    init(file: URL, output: HostOutput) {
         self.file = file
         lockFile = file.appendingPathExtension("lock")
+        self.output = output
     }
 
-    /// Locks or unlocks this process's view.
+    /// Locks, unlocks or holds this process's view; every read waiting for the user re-reads the new state.
     func set(_ lock: KeychainLockState) {
-        state.withLock { $0 = lock }
+        let released = state.withLock { view in
+            view.lock = lock
+            let waiting = view.waiting
+            view.waiting = []
+            return waiting
+        }
+        for read in released {
+            read.signal()
+        }
     }
 
-    /// Reads.
+    /// Reads, waiting while the view waits for the user.
     func read(_ item: KeychainItemName) -> KeychainRead {
-        guard case .unlocked = state.withLock({ $0 }) else {
-            return .failed(.interactionNotAllowed)
+        while true {
+            let gate = DispatchSemaphore(value: 0)
+            let lock = state.withLock { view in
+                if case .awaitingUser = view.lock {
+                    view.waiting.append(gate)
+                }
+                return view.lock
+            }
+            switch lock {
+            case .unlocked:
+                return answer(item)
+            case .locked:
+                return .failed(.interactionNotAllowed)
+            case .awaitingUser:
+                output.event("keychain", JSONObject(members: [JSONObject.Member(key: "waiting", value: .string(item.account))]))
+                gate.wait()
+            }
         }
+    }
+
+    /// Reads the item from the file.
+    private func answer(_ item: KeychainItemName) -> KeychainRead {
         let outcome: LockedOutcome<KeychainRead> = locked { items in
             guard let value = items[ItemKey(item)] else {
                 return .keep(.failed(.itemNotFound))
@@ -94,11 +129,17 @@ final class HostKeychain: KeychainBackend {
         }
     }
 
-    /// Runs a mutation under this view's lock state and the file lock.
+    /// Runs a mutation under this view's lock state and the file lock; a view waiting for the user still writes, as a
+    /// login keychain whose read dialog is shown still takes the items its owner adds and deletes.
     private func mutate(_ body: (inout [ItemKey: [UInt8]]) -> KeychainEdit<KeychainStatus>) -> KeychainStatus {
-        guard case .unlocked = state.withLock({ $0 }) else {
-            return .interactionNotAllowed
+        switch state.withLock({ $0.lock }) {
+        case .unlocked, .awaitingUser: return written(body)
+        case .locked: return .interactionNotAllowed
         }
+    }
+
+    /// Runs a mutation under the file lock.
+    private func written(_ body: (inout [ItemKey: [UInt8]]) -> KeychainEdit<KeychainStatus>) -> KeychainStatus {
         switch locked(body) {
         case .answered(let status): return status
         case .unreadable: return .notAvailable
@@ -144,6 +185,16 @@ enum KeychainLockState: Sendable, Equatable {
     case unlocked
     /// Answers `errSecInteractionNotAllowed`, like a locked login keychain.
     case locked
+    /// Reads wait, like a login keychain whose access dialog waits for the user; writes answer.
+    case awaitingUser
+}
+
+/// A host's view of the keychain: its state and the reads waiting for the user to answer.
+private struct KeychainView: Sendable {
+    /// The state.
+    var lock: KeychainLockState
+    /// One gate per waiting read, signalled when the state changes.
+    var waiting: [DispatchSemaphore]
 }
 
 /// What one operation does to the file.

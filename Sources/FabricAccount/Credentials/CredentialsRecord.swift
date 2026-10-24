@@ -39,15 +39,28 @@ package enum CredentialsRecord {
         return .found(
             CredentialsSnapshot(
                 generation: row.generation, api: api, access: AccessToken(String(decoding: access, as: UTF8.self)),
-                refresh: RefreshTokenGrant(refresh), refreshState: row.state, schedule: row.schedule))
+                refresh: RefreshTokenGrant(refresh), refreshState: row.state, schedule: row.schedule, tokenAccess: row.tokenAccess))
+    }
+
+    /// Whether `snapshot` holds the row: the commit point of an account's creation (EI 1.9), read without the key by
+    /// `CreationRecovery` through a reader that opens nothing sealed.
+    package static func exists(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> CredentialsPresence {
+        try snapshot.query(CredentialsCount.rows, NoBindings()).first == 0 ? .notWritten : .written
     }
 
     /// Writes the first row of a new store: `generation` 0, `refresh_state = idle`, the schedule of `credentials`
-    /// tokens (EI 1.9, the creation transaction).
+    /// tokens and their access (EI 1.9, the creation transaction; a guest's token is stored with access `guest`, EI 1.36).
     package static func create(_ credentials: NewCredentials, in txn: inout WriteTransaction) throws(StoreFailure) {
         try write(
             .insert, generation: .initial, api: credentials.api, access: credentials.tokens.access,
             refresh: credentials.tokens.refresh, state: .idle, schedule: credentials.schedule, in: &txn)
+        try setAccess(credentials.access, in: &txn)
+    }
+
+    /// Sets the stored token's access (EI 1.36): in the creation transaction, and in the upgrade's transaction that commits
+    /// the upgraded token as a member's. A refresh or re-authentication keeps the access the row holds.
+    static func setAccess(_ access: TokenAccess, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(CredentialsAccessUpdate.access, TokenAccessCode.code(of: access), effect: .bookkeeping)
     }
 
     /// Commits that a refresh request with the stored refresh token may reach the server (EI 1.10 step 2): the
@@ -106,11 +119,19 @@ package struct NewCredentials: Sendable, Equatable {
     package let api: CredentialAPI
     /// The tokens, with the answer's `Date` header or the process's estimate as their issue instant.
     package let tokens: IssuedTokens
+    /// Which operations the token may carry (EI 1.36).
+    package let access: TokenAccess
 
-    /// Credentials of a sign-in.
+    /// Credentials of a full account's sign-in.
     package init(api: CredentialAPI, tokens: IssuedTokens) {
+        self.init(api: api, tokens: tokens, access: .member)
+    }
+
+    /// Credentials of a sign-in whose token has `access`.
+    package init(api: CredentialAPI, tokens: IssuedTokens, access: TokenAccess) {
         self.api = api
         self.tokens = tokens
+        self.access = access
     }
 
     /// The schedule the row starts with.
@@ -133,6 +154,8 @@ package struct CredentialsSnapshot: Sendable, Equatable {
     package let refreshState: RefreshState
     /// The persisted schedule.
     package let schedule: TokenSchedule
+    /// Which operations the token may carry (EI 1.36).
+    package let tokenAccess: TokenAccess
 }
 
 /// Whether the store holds credentials yet.
@@ -159,8 +182,10 @@ private struct CredentialsRow: SQLRowDecodable, Sendable {
     let state: RefreshState
     /// `refresh_due_at` and `expires_at`.
     let schedule: TokenSchedule
+    /// `access`; a code this build does not know reads as a guest's.
+    let tokenAccess: TokenAccess
 
-    /// Decodes the eight columns; a negative generation or an unknown code is `corruptRow`.
+    /// Decodes the nine columns; a negative generation or an unknown API or refresh code is `corruptRow`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let rawGeneration = try row.int64(0)
         api = try row.code(AuthAPI.self, 1)
@@ -169,6 +194,7 @@ private struct CredentialsRow: SQLRowDecodable, Sendable {
         session = try row.optionalBlob(4).map(SealedBlob.init(bytes:))
         state = try row.code(RefreshState.self, 5)
         schedule = TokenSchedule(dueAtMilliseconds: try row.optionalInt64(6), expiresAtMilliseconds: try row.optionalInt64(7))
+        tokenAccess = TokenAccessCode.access(of: try row.int64(8))
         guard let generation = try? CredentialGeneration(rawGeneration) else {
             throw row.failure(0, .outOfRange)
         }
@@ -189,7 +215,8 @@ private enum CredentialsRead: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at
+        SELECT generation, auth_api, access_token, refresh_token, oauth_session, refresh_state, refresh_due_at, expires_at,
+          access
         FROM credentials WHERE id = 1
         """
     }
@@ -242,4 +269,44 @@ private enum CredentialsStateUpdate: StoreStatement {
 
     /// `account`.
     var module: SchemaModuleID { .account }
+}
+
+/// Sets `access`.
+private enum CredentialsAccessUpdate: StoreStatement {
+    /// The access column.
+    case access
+
+    /// The access code.
+    typealias Bindings = Int64
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE credentials SET access = ? WHERE id = 1" }
+
+    /// `account`.
+    var module: SchemaModuleID { .account }
+}
+
+/// Counts the row without opening a sealed column.
+private enum CredentialsCount: StoreQuery {
+    /// The number of rows: 0 or 1.
+    case rows
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM credentials WHERE id = 1" }
+
+    /// `account`.
+    var module: SchemaModuleID { .account }
+}
+
+/// Whether a store holds its `credentials` row.
+package enum CredentialsPresence: Sendable, Equatable {
+    /// The creation transaction committed it.
+    case written
+    /// No row: the creation transaction never committed.
+    case notWritten
 }

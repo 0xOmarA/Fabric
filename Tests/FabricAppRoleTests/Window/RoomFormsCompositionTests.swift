@@ -172,7 +172,7 @@ struct RoomFormsCompositionTests {
         await open.close()
 
         // Assert
-        #expect(info.isSpace)
+        #expect(info.buttons.contains(.explore))
         #expect(state.notice == nil)
         #expect(state.children.map(\.id) == [open.rooms[0], try RoomId("!other:fabric.test")])
         #expect(state.children.map(\.joined) == [true, false])

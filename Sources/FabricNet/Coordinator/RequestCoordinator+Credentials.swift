@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+internal import os
 
 /// Credentials at the edge (ES 1.3.7, 1.4.4): which token a request carries, and what a rejected token
 /// leads to. The coordinator never refreshes and never deletes; it asks EI's `CredentialSource` and acts on
@@ -25,6 +26,9 @@ extension RequestCoordinator {
     /// prompt (C56, C99); an account that cannot sign requests fails with `.authentication(.notSignedIn)`.
     /// A provisional token is attached as given and reported as no generation, so its rejection classifies as
     /// `rejected` for the caller and never starts a credential recovery (backbone 10.5 change record of W4.3).
+    /// A guest token follows `GuestAdmission` (ES 1.3.7), read from the same credential read: a listed operation carries
+    /// it, an operation that needs no token goes without `Authorization`, and any other fails here, before any exchange,
+    /// with `rejected(M_GUEST_ACCESS_FORBIDDEN)` and a `fault` record.
     func authorization(for request: PreparedRequest) async throws(NetworkFailure) -> GrantedAuthorization {
         let account: AccountKey
         switch request.scope {
@@ -43,14 +47,27 @@ extension RequestCoordinator {
             return GrantedAuthorization(header: .none, used: .none)
         case .optionalToken:
             switch await configuration.credentials.current(for: account) {
-            case .token(let token, let generation):
+            case .token(let token, let generation, .member):
                 return GrantedAuthorization(header: .bearer(token), used: .token(generation))
+            case .token(let token, let generation, .guest):
+                switch request.guestAdmission {
+                case .listed: return GrantedAuthorization(header: .bearer(token), used: .token(generation))
+                case .anonymous: return GrantedAuthorization(header: .none, used: .none)
+                case .refused: throw Self.refusedForGuest(request)
+                }
             case .unavailable, .notSignedIn:
                 return GrantedAuthorization(header: .none, used: .none)
             }
         case .accessToken:
-            return try await requiredToken(of: account)
+            return try await requiredToken(of: account, for: request)
         }
+    }
+
+    /// The answer a server that enforces the module gives, so every caller already handles it; logged at `fault`,
+    /// because a guest profile that reaches it is a defect (PN 1.3.7).
+    private static func refusedForGuest(_ request: PreparedRequest) -> NetworkFailure {
+        Log.network.fault("guest token: \(request.operation.rawValue, privacy: .public) is not on guest_access.md's list; refused before sending")
+        return .rejected(.guestAccessForbidden, status: 403)
     }
 
     /// The account's token, waiting through unavailability.
@@ -60,12 +77,20 @@ extension RequestCoordinator {
     /// at most one read. A source that replays the generation it last saw, or repeats an unchanged one, can
     /// therefore never make the wait spin while the Keychain stays locked (ES 1.3.9); the request goes out
     /// on the first element after which the token reads, including the same-generation signal of an unlock.
-    private func requiredToken(of account: AccountKey) async throws(NetworkFailure) -> GrantedAuthorization {
+    private func requiredToken(of account: AccountKey, for request: PreparedRequest) async throws(NetworkFailure)
+        -> GrantedAuthorization
+    {
         var changes = configuration.credentials.generationChanges(account).makeAsyncIterator()
         while true {
             switch await configuration.credentials.current(for: account) {
-            case .token(let token, let generation):
+            case .token(let token, let generation, .member):
                 return GrantedAuthorization(header: .bearer(token), used: .token(generation))
+            case .token(let token, let generation, .guest):
+                switch request.guestAdmission {
+                case .listed: return GrantedAuthorization(header: .bearer(token), used: .token(generation))
+                case .anonymous: return GrantedAuthorization(header: .none, used: .none)
+                case .refused: throw Self.refusedForGuest(request)
+                }
             case .notSignedIn:
                 throw .authentication(.notSignedIn)
             case .unavailable:

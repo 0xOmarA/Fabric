@@ -22,7 +22,10 @@ internal import Foundation
 /// | `setAuthorization` | `value` | the shared permission |
 /// | `dismiss` | `identifier` | the user removes a delivered notification |
 /// | `crashAt`, `disarm` | `rule`, `name` | arms or disarms crash points in this process |
-/// | `keychain` | `state` | locks or unlocks this host's view of the shared keychain |
+/// | `keychain` | `state` | locks, unlocks or holds (`awaitingUser`: reads wait) this host's view of the shared keychain |
+/// | `sessions`, `signOutSessions`, `answerOldSessions`, `renameSession` | `account` (and `devices`, `password`, `answer`, `device`, `name`) | Settings › Accounts' sessions through the production `DeviceSessions` (owner) |
+/// | `preview`, `directory`, `resolveAlias`, `profile`, `searchMessages`, `jump`, `joinSuccessor`, `exportKeys`, `importKeys` | see `HostController+Window` | the window's reads and actions through the components its panes use |
+/// | `signIn` | `homeserver`, `user`, `password` | the user's password sign-in through the production sign-in model (`SignInComposition`), answered with the created account |
 /// | `yield` | `account` | asks this host's owner of the account to yield, as a `yieldRequested` does |
 /// | `leases` | | the lease census: every watched lease, whether it ended and which owner components of it are alive |
 /// | `quit` | | yields every account and exits once every lease ended |
@@ -74,6 +77,7 @@ struct HostController: Sendable {
         case "status": return await status()
         case "provision": return try await provision(arguments)
         case "submit": return try await submit(arguments)
+        case "compose": return try await compose(arguments)
         case "probe": return try await probe(arguments)
         case "respond": return try await respond(arguments)
         case "attention": return try await attention(arguments)
@@ -92,6 +96,14 @@ struct HostController: Sendable {
         case "crashAt": return try crashAt(arguments)
         case "disarm": return try disarm(arguments)
         case "keychain": return try keychain(arguments)
+        case "signIn": return try await signIn(arguments)
+        case "guestSignIn": return try await guestSignIn(arguments)
+        case "upgradeGuest": return try await upgradeGuest(arguments)
+        case "finishGuestUpgrade": return try await finishGuestUpgrade(arguments)
+        case "removeAccount": return try await removeAccount(arguments)
+        case "sessions": return try await sessions(arguments)
+        case "signOutSessions": return try await signOutSessions(arguments)
+        case "answerOldSessions": return try await answerOldSessions(arguments)
         case "yield": return try await yield(arguments)
         case "leases": return leases()
         case "footprint": return try footprint()
@@ -110,6 +122,16 @@ struct HostController: Sendable {
         case "prune": return try await prune(arguments)
         case "evict": return try await evict(arguments)
         case "storageSettings": return try await storageSettings(arguments)
+        case "renameSession": return try await renameSession(arguments)
+        case "preview": return try await preview(arguments)
+        case "directory": return try await directory(arguments)
+        case "resolveAlias": return try await resolveAlias(arguments)
+        case "profile": return try await profile(arguments)
+        case "searchMessages": return try await searchMessages(arguments)
+        case "jump": return try await jump(arguments)
+        case "joinSuccessor": return try await joinSuccessor(arguments)
+        case "exportKeys": return try await exportKeys(arguments)
+        case "importKeys": return try await importKeys(arguments)
         case "logCanary": return try logCanary(arguments)
         default: throw .unknownCommand(request.command)
         }

@@ -1,4 +1,4 @@
-internal import FabricRuntime
+
 package import FabricAccount
 package import FabricAPI
 internal import FabricCore
@@ -30,7 +30,7 @@ internal import os
 /// let end = await OwnerOperations(owner: surface.owner, readers: surface.readers, feed: surface.feed, context: uia)
 ///     .run(DeleteDevicesOperation(devices: [old]), responder: sheet)
 /// ```
-nonisolated package struct OwnerOperations: AccountOperationRunner {
+package struct OwnerOperations: AccountOperationRunner {
     /// The account's owner.
     private let owner: OwnerAccess
     /// The account's UI reader pool.
@@ -260,7 +260,7 @@ nonisolated package struct OwnerOperations: AccountOperationRunner {
 
 /// What the user last replied to a followed intent's authentication: a cancelled intent's row may be deleted with its
 /// cancellation, so a row that is gone after the user cancelled means cancelled, not succeeded.
-nonisolated private enum InteractiveAuthReplyRecord: Sendable, Equatable {
+private enum InteractiveAuthReplyRecord: Sendable, Equatable {
     /// No cancellation was replied.
     case none
     /// The user cancelled.
@@ -268,7 +268,7 @@ nonisolated private enum InteractiveAuthReplyRecord: Sendable, Equatable {
 }
 
 /// Where a followed intent stands.
-nonisolated private enum IntentReading: Sendable, Equatable {
+private enum IntentReading: Sendable, Equatable {
     /// It runs.
     case running
     /// It waits for the user's answer to this challenge.

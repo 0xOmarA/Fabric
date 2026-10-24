@@ -42,7 +42,8 @@ package struct AccountComposition: Sendable {
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
                 account: context.user, accountKey: context.key, plaintext: plaintext,
-                homeserverClock: LedgerHomeserverClock(clock: context.homeserverClock), vocabulary: context.vocabulary))
+                homeserverClock: LedgerHomeserverClock(clock: context.homeserverClock), vocabulary: context.vocabulary,
+                profile: context.access.dataCore))
         self.ledger = ledger
         projections = [
             RelationsIndex(ownUser: context.user, plaintext: plaintext),

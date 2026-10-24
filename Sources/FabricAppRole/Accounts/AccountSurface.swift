@@ -57,6 +57,8 @@ nonisolated package struct AccountSurface: Sendable {
     package let searches: AccountSearches
     /// Where the searches report FTS5 damage: the rebuild request written through the account's owner (DC 14.8).
     package let searchDamage: AccountSearchDamage
+    /// The server facts the store held when the surface opened: the first capabilities read their versions (ES 1.4.7).
+    package let serverFacts: StoredServerFacts
 
     /// The account's key.
     package var key: AccountKey {
@@ -112,7 +114,7 @@ nonisolated package struct AccountSurface: Sendable {
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
                 links: links, media: AccountMedia(account: account, environment: environment, readers: readers, feed: feed, facts: facts, shared: process.media),
                 admin: admin,
-                owner: owner, searches: searches, searchDamage: searchDamage))
+                owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts))
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already

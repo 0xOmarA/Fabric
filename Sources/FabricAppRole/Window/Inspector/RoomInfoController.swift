@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+package import FabricPresentation
 
 /// Room › Room Info in the inspector (ES 1.8.1, 1.8.2): the room's settings form (or the line saying they cannot be
 /// read) below the room's other forms, one standard button each: Invite People (FabricUI's invite form), Media and Files
@@ -8,14 +9,15 @@ package import FabricCore
 /// VoiceOver through Room Info.
 ///
 /// ```swift
-/// let info = RoomInfoController(room: room, isSpace: false, form: FormHosting.roomSettings(model), actions: actions)
+/// let info = RoomInfoController(room: room, buttons: [.invite, .gallery, .report], form: FormHosting.roomSettings(model), actions: actions)
 /// inspector.show(.roomInfo(room), controller: info)
 /// ```
 package final class RoomInfoController: NSViewController {
     /// The room.
     package let room: RoomId
-    /// Whether the room is a space.
-    package let isSpace: Bool
+    /// The buttons offered: Explore Space for a space, and what the account may do (ES 1.4.7: a guest has no Report Room
+    /// and no Explore Space).
+    package let buttons: Set<RoomInfoButton>
     /// The settings form, or the line in its place.
     private let form: NSViewController
     /// What the buttons do.
@@ -29,10 +31,10 @@ package final class RoomInfoController: NSViewController {
     /// Explore Space, shown for spaces only.
     package let exploreButton = NSButton(title: AppCopy.exploreSpace, target: nil, action: nil)
 
-    /// The information of `room` with `form` below its buttons, which do `actions`.
-    package init(room: RoomId, isSpace: Bool, form: NSViewController, actions: RoomInfoActions) {
+    /// The information of `room` with `form` below the offered `buttons`, which do `actions`.
+    package init(room: RoomId, buttons: Set<RoomInfoButton>, form: NSViewController, actions: RoomInfoActions) {
         self.room = room
-        self.isSpace = isSpace
+        self.buttons = buttons
         self.form = form
         self.actions = actions
         super.init(nibName: nil, bundle: nil)
@@ -46,14 +48,17 @@ package final class RoomInfoController: NSViewController {
     /// The buttons in a column at the top, the form below them.
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
-        let buttons = [inviteButton, galleryButton, reportButton] + (isSpace ? [exploreButton] : [])
-        let selectors: [Selector] = [#selector(invite(_:)), #selector(showGallery(_:)), #selector(report(_:)), #selector(explore(_:))]
-        for (button, selector) in zip(buttons, selectors) {
+        let all: [(RoomInfoButton, NSButton, Selector)] = [
+            (.invite, inviteButton, #selector(invite(_:))), (.gallery, galleryButton, #selector(showGallery(_:))),
+            (.report, reportButton, #selector(report(_:))), (.explore, exploreButton, #selector(explore(_:))),
+        ]
+        let shown = all.filter { buttons.contains($0.0) }
+        for (_, button, selector) in shown {
             button.target = self
             button.action = selector
             button.setAccessibilityLabel(button.title)
         }
-        let stack = NSStackView(views: buttons)
+        let stack = NSStackView(views: shown.map(\.1))
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 6
@@ -114,5 +119,30 @@ package struct RoomInfoActions {
         self.gallery = gallery
         self.report = report
         self.explore = explore
+    }
+}
+
+/// A button of Room Info.
+package enum RoomInfoButton: Hashable, CaseIterable {
+    /// Invite People.
+    case invite
+    /// Media and Files.
+    case gallery
+    /// Report Room.
+    case report
+    /// Explore Space.
+    case explore
+
+    /// The buttons Room Info offers an account of `capabilities` for a room that is a space when `isSpace`.
+    package static func offered(by capabilities: AccountCapabilities, isSpace: Bool) -> Set<RoomInfoButton> {
+        Set(
+            allCases.filter { button in
+                switch button {
+                case .invite: capabilities.availability(of: .invite) == .offered
+                case .gallery: true
+                case .report: capabilities.availability(of: .report) == .offered
+                case .explore: isSpace && capabilities.availability(of: .browseSpace) == .offered
+                }
+            })
     }
 }

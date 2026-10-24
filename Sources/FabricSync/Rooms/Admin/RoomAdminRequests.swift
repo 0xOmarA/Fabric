@@ -99,9 +99,10 @@ struct RoomAdminRequests: Sendable {
     }
 
     /// Settles a failed request: a definitive rejection of an alias request whose effect already holds is done;
-    /// anything else is the failure it was.
+    /// anything else is the failure it was. A refusal of a guest's token (`M_GUEST_ACCESS_FORBIDDEN`, the request coordinator's
+    /// own before sending or a server's) means no effect can exist, so nothing is read back (ES 1.3.7, 1.4.7).
     private func settle(rejection failure: NetworkFailure, of action: RoomAdminAction, trace: TraceID) async throws(RemoteFailure) -> RoomAdminAnswer {
-        guard case .rejected = failure else {
+        guard case .rejected(let kind, _) = failure, kind != .guestAccessForbidden else {
             throw RemoteFailure(failure)
         }
         switch action {
@@ -167,7 +168,10 @@ struct RoomAdminRequests: Sendable {
 
     /// Reads the room's tombstone event: the room that replaced it, when it has been replaced, and whether the
     /// user sent it. Only the user's own tombstone leads to the user's join of the replacement; one that another
-    /// user sent (or whose sender is not stated) is answered as `replacedByOther`.
+    /// user sent (or whose sender is not stated) is answered as `replacedByOther`. No tombstone (404), or none this
+    /// account may read (403, as tuwunel answers a guest's read of the missing state), means the upgrade did not happen
+    /// as far as the account can tell, so the request goes out and its own answer decides; a 403 used to leave the
+    /// intent failed with no code and without ever sending the request (CR-W12-61).
     private func tombstone(of room: RoomId, options: ReadOptions) async -> VerificationOutcome<RoomAdminAnswer> {
         guard let type = try? EventType("m.room.tombstone") else {
             return .indeterminate(.localFault)
@@ -176,7 +180,7 @@ struct RoomAdminRequests: Sendable {
         do {
             received = try await sender.read(
                 GetRoomStateWithKey(roomId: room, eventType: type, stateKey: StateKey(""), format: .event), scope: device.scope, options: options)
-        } catch .rejected(_, status: 404) {
+        } catch .rejected(_, status: 404), .rejected(_, status: 403) {
             return .absent
         } catch {
             return .indeterminate(error.failureClass ?? .outcomeUnknown)

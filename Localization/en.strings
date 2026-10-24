@@ -98,6 +98,9 @@
 /* Body of the notification that tells the user a reply sent from a notification is waiting in the app. */
 "responseNotSent" = "Your reply was not sent. Open Fabric to send it again.";
 
+/* Body of the notification that tells a guest account the invitation it accepted from a notification failed because the room does not allow guests. */
+"responseNotSentGuestsNotAllowed" = "This room doesn't allow guests.";
+
 /* Body of the notification for activity in a room whose latest update is being repaired. */
 "quarantinedActivity" = "New activity. Fabric is repairing this room.";
 

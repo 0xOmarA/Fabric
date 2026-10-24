@@ -1,3 +1,4 @@
+package import FabricPresentation
 package import FabricCore
 package import FabricE2EE
 
@@ -37,6 +38,8 @@ nonisolated package enum SecurityRefusal: Sendable, Equatable {
     case keyFileRejected
     /// The account has no cross-signing identity, which the action needs.
     case noIdentity
+    /// The account is not offered the action (a guest's cross-signing, recovery and backup, ES 1.4.7); nothing ran.
+    case needsFullAccount(AccountAction)
 }
 
 /// Why an action failed after it was accepted.

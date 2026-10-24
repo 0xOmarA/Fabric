@@ -225,6 +225,8 @@ enum ValidMasterLookup: Sendable, Equatable {
 package protocol TrustSource: CryptoStateSource, ~Copyable {
     /// Whether the user ID is interned.
     func lookup(_ user: UserId) throws(StoreFailure) -> InternLookup<UserNid>
+    /// The user ID an interned number stands for.
+    func identifier(of user: UserNid) throws(StoreFailure) -> InternLookup<UserId>
 }
 
 /// A reader snapshot serves trust reads in any process.

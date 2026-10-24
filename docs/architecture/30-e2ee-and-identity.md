@@ -99,7 +99,7 @@ Spec facts this design depends on (v1.19 source):
 | S11 | Backup `session_data` MAC is HMAC-SHA-256 over the empty string, truncated to 8 bytes (libolm compatibility). | lines 1447 to 1458 |
 | S12 | A guest may call only the operations `guest_access.md` lists under "Client behaviour": room state, context, event, state by key, messages, members (since v1.1), `initialSync`, `/sync`, `/events` for previews, authenticated media download and thumbnail (since v1.12); join by room ID, leave, send (any event type since v1.2), state (since v1.2), send-to-device; the display name (set, and delete since v1.16; no other profile field), the device list, one device, its rename, `whoami` (since v1.2); key upload, query and claim. A guest registration ignores every body field except `initial_device_display_name` and the server picks the device ID. `whoami.is_guest` (v1.2) is the only way to learn that a token is a guest's: "When `true`, the user is a Guest User. When not present or `false`, the user is presumed to be a non-guest user." An upgrade is "the ordinary `register` flow" with `guest_access_token` and `username` set to the guest's localpart; `guest_access_token` is in the module's prose only, not in `registration.yaml`'s schema, and nothing says what an upgrade keeps. Joining is listed only as `POST /rooms/{roomId}/join`, which has no `via` parameter (`joining.yaml`). The state write is listed for every event type, `m.room.member` included, which `room_state.yaml` documents through that endpoint (its example body is a membership, and since v1.18 its 403 names `M_INVITE_BLOCKED` "if the `eventType` is `m.room.member` and the `membership` is `invite`"), so a guest may invite, remove, ban and unban through it as the room's power levels allow; the dedicated `/invite`, `/kick`, `/ban` and `/unban` routes are not listed. | `modules/guest_access.md`; `registration.yaml`; `whoami.yaml`; `joining.yaml`; `room_state.yaml` |
 | S13 | Since v1.18 a homeserver MUST accept `m.room.redaction` through `PUT /rooms/{roomId}/send/{eventType}/{txnId}` for every room version. | `room_send.yaml` |
-| S14 | An OAuth 2.0 aware client MUST NOT use `/register` when the server offers `m.login.sso` with `oauth_aware_preferred: true` (v1.18), and the OAuth 2.0 API has no way to obtain a guest. | `registration.yaml` warning; `_index.md` "OAuth 2.0 aware clients" |
+| S14 | An OAuth 2.0 aware client MUST NOT use `/register` when the server offers `m.login.sso` with `oauth_aware_preferred: true` (v1.18), and MUST offer only that flow then; the OAuth 2.0 API has no way to obtain a guest. Fabric honours the flag whatever `/versions` lists and offers only the OAuth path there (ES 1.4.3, CR-W12-45). | `registration.yaml` warning; `_index.md` "OAuth 2.0 aware clients"; `definitions/sso_login_flow.yaml` |
 
 ---
 
@@ -1326,7 +1326,13 @@ that creation's files; after a failed creation it resolves that creation's
 row only. Absence is read one way throughout: only `ENOENT` means absent (the
 "not committed" row, the undo's "already gone" checks and
 `SealingKeyCreator.abandon`), and any other error is unknown. It sends no
-request. This is what
+request. A row at `creating(creatingKey)` is read like any other: its store
+step never began in production, so its store answers `ENOENT` and it is undone,
+but a store that is there is never deleted unread (CR-W12-30). The live
+creations are one `LiveCreations` set per process (`RuntimeEnvironment.creations`),
+which `AccountCreation` fills from before its row until `create` returns; a
+creation that fails after its creation transaction committed is finished at
+once and `create` returns the account. This is what
 production's own comments promise ("the next launch completes or undoes",
 AccountCreation.swift:118-119, AppStoreCreation.swift:24-26) and what nothing
 in production performs today: `AccountRegistry.remove(_:expected:)` has no
@@ -1494,6 +1500,16 @@ it before W12.5: `RetiredStores` (FabricAccount) exists without a caller,
 no job of that name is registered, and `ImportSource.retiredStore` has no
 producer. W12.5 builds it as follows, for every account.
 
+- Previous owners. An account the registry retires while a process owns it (a
+  revoked device) is yielded with `YieldReason.retired` (PN 1.3.2): a response
+  that is receiving bytes is finished, so the room keys only the old device
+  received reach the retired store, and the stage re-check keeps every process
+  from owning it again. Whether a process may still commit to a source is read
+  with a non-blocking exclusive `flock` of its `owner.lock`
+  (`RoleLock.probeOwnerLock`, which creates nothing) before the last chunk's
+  rows: while it is held the last chunk commits what it read and leaves the
+  source `running`, and a chunk with nothing new fails as transient and waits
+  out the maintenance backoff (CR-W12-30).
 - Sources. A member owner reads its user's retired accounts from the registry
   before its first transaction (`RetiredStores.of(user:on:in:paths:)`), the
   same read that gives `retiredSessionsOffered` its devices (1.12). The
@@ -1651,7 +1667,7 @@ A7).
 | `identityGateConfirmed` | `gate = confirmed` | `e2ee.confirmIdentity` |
 | `crossSigningReady` | own identity is `verified`, or `noIdentity` was bootstrapped silently (1.28), or the user deferred verification | `e2ee.identityOperation(.bootstrapCrossSigning)` or the verification prompt |
 | `backupDecided` | backup trusted and enabled, or declined by the user, honouring `m.key_backup` (S8) | none until the user acts, unless `m.key_backup.enabled` is true and the key is obtainable |
-| `retiredSessionsOffered` | no retired store of the user on this Mac has a device other than this one, or the user answered the offer of those old devices: removed them (`account.deleteDevices` with UIA; deleting a device the server no longer lists succeeds, as `device_management.yaml` lists only 200 and 401 and tuwunel removes an unknown device without error, T9; a server that answers 404 counts as removed) or declined it. The driver is `RetiredSessionsDriver` over `RetiredStores.devices(except:)`, read from the registry before the transaction (1.11) and composed in member owners by W12.5 (production composed only the gate, device-key and cross-signing drivers, OwnerParts.swift:152-155). With devices to offer it waits for the user (`awaitingUser`): Settings › Accounts lists them among the account's sessions as old sessions of this Mac (`DeviceSessions`), and the answer goes through `edge.deviceManagement`'s `answerOldSessions` action (`removed` after the deletion succeeded, or `declined`), whose import records the item through `DeviceBootstrap.record`, its first production caller | `account.deleteDevices` when the user removes them |
+| `retiredSessionsOffered` | no retired store of the user on this Mac has a device other than this one, or the user answered the offer of those old devices: removed them (`account.deleteDevices` with UIA; deleting a device the server no longer lists succeeds, as `device_management.yaml` lists only 200 and 401 and tuwunel removes an unknown device without error, T9; a server that answers 404 counts as removed) or declined it. The driver is `RetiredSessionsDriver` over `RetiredStores.devices(except:)`, read from the registry before the transaction (1.11) and composed in member owners by W12.5 (production composed only the gate, device-key and cross-signing drivers, OwnerParts.swift:152-155). With devices to offer it waits for the user (`awaitingUser`): Settings › Accounts lists them among the account's sessions as old sessions of this Mac (`DeviceSessions`), and the answer goes through `edge.deviceManagement`'s `answerOldSessions` action (`removed` after the deletion succeeded, or `declined`; the pane's `SessionsModel` sends `removed` once a sign-out that included an offered old session succeeded and left none the server still lists, since one it no longer lists counts as removed already, so the user may remove them one by one, and `declined` for Not Now), whose import records the item through `DeviceBootstrap.record`, its first production caller | `account.deleteDevices` when the user removes them |
 | `heldVerificationsSigned` | every `verified` pin of another user (`verifiedThenChanged` pins excluded: a changed key is never signed) has a master key whose stored cross-signing data carries a valid signature by the account's current user-signing key, read back from `/keys/query`. Evaluated only once `crossSigningReady` is done or declined; while this device does not hold the current user-signing key the item waits (`awaitingUser`, with no prompt of its own: the key arrives with the verification of this device or the recovery key, which `crossSigningReady`'s prompt already asks for). A pin the server refused to sign counts as handled: when the pin's upload ends `signatureRejected` (the response's `failures` names it, or a definitive rejection) or `signatureNotVisible` (three read-backs without it), the recording transaction writes `held_signature_refusal` with the pin's master key and our user-signing key, and the condition skips a pin with a refusal for its current master key under the current user-signing key. So a refusal is attempted once per pair of keys: a new master key of the person, or a new user-signing key of ours (an identity reset), meets no refusal and gets one new attempt, and the kind's own retries cover transient failures (`mustSucceed`). Seeded in every store: production's `DeviceBootstrap.evaluate` inserts a missing item as pending, so a store from before this release gets it at its next acquisition. Unlike the other items it is re-checked after it is done (below) | `e2ee.uploadSignatures` per pin (1.24 step 1), with a held-pin payload (the pin's user and master key instead of a flow) |
 | `agentRegistered`, `notificationPermission` | reported by PN | PN's intents |
 
@@ -1707,7 +1723,18 @@ only for guests (decided under owner decision 13's delegation), so W12.5
 builds the item, its refusal record and the held-pin payload with the salvage
 whose pins it signs, and W12.4 adds only the guest's side (a guest store holds
 the item from its creation and its member owner evaluates it after the
-upgrade). Re-checking
+upgrade). A refused or invisible upload, a flow's or a held pin's, ends its
+intent succeeded once its flow learnt of it or the refusal is recorded (a failed
+head would hold every later upload of `.serial(.signatureUploads)`, another
+flow's and an identity reset's re-signing included). A held pin whose signing
+became moot before its turn on the lane (the peer's master key or pin changed,
+or our user-signing key did) ends succeeded without an upload, since the item
+starts a new upload for the keys current then, and one whose stored object
+cannot be signed records its refusal and ends succeeded too. A
+confirmed one is merged into the stored master key object
+(`CrossSigningKeys.adoptSigned`) in its recording transaction, so a trust
+commit that comes before the user's keys are read back never starts a second
+upload for it (CR-W12-30). Re-checking
 a done item never repeats an upload the server refused: a refused pin stays
 handled until one of its two keys changes (the table row), so the own and
 peer key queries that commit trust inputs often cannot start a new
@@ -2615,7 +2642,12 @@ notification.
 Answering secret requests: an `m.secret.request` from an own device
 cross-signed by the current self-signing key is answered with an
 Olm-encrypted `m.secret.send` by the owner (app or agent); any other
-requester is refused and logged (C70).
+requester is refused and logged (C70). A request is decided only once the own
+device list is fresh and no verification flow of this device with the
+requester is open: a new device asks for the secrets as soon as its MACs pass,
+while the verifying device is still uploading its signature of the new device
+and has not read it back, and deciding then would refuse the device it is
+verifying (CR-W12-30).
 
 ### 1.25 Secret storage and recovery
 
@@ -2886,7 +2918,9 @@ future members when the room's outbound session has `shared_history` set.
 Receive side: an `m.room_key_bundle` from user U for room R creates
 `pending_bundle(R, U)`. When DC reports our membership in R changing from
 invite (sent by U) to join within 24 hours of server time after
-`received_at`, or when the bundle arrives within 24 hours after such a join,
+`received_at` (DC's `InviteJoins`, from the join intent's recording and from
+the sync applier, each dated by the server's `Date`; CR-W12-61), or when the
+bundle arrives within 24 hours after such a join,
 the deferred job `e2ee.importBundle` (`appOnly`) downloads, verifies the
 hash, decrypts, and imports only R's sessions with provenance
 `historyBundle(inviter: U)`, merged through 1.21; messages decrypted with

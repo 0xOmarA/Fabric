@@ -41,10 +41,29 @@ package enum IdentityBindingStore {
             effect: .changes([.trust: [.account]]))
     }
 
-    /// Confirms the identity gate for this boot session after the server marker advanced (EI 1.7).
+    /// Confirms the identity gate for this boot session after the server marker advanced (EI 1.7): the basis becomes
+    /// `serverMarker`, which for a store that was always a member's rewrites the default and for an upgraded guest ends
+    /// the gate's local evidence (EI 1.36).
     package static func confirmGate(in txn: inout WriteTransaction) throws(StoreFailure) {
+        try setGate(.confirmed, basis: .serverMarker, in: &txn)
+    }
+
+    /// Confirms a guest's gate from local evidence (basis `localEvidence`, EI 1.7, 1.36): a guest may not read or write
+    /// account data, so it has no server marker.
+    package static func confirmGateLocally(in txn: inout WriteTransaction) throws(StoreFailure) {
+        try setGate(.confirmed, basis: .localEvidence, in: &txn)
+    }
+
+    /// Makes the gate pending, keeping its basis (an upgraded guest's first member acquisition, EI 1.7).
+    package static func makeGatePending(in txn: inout WriteTransaction) throws(StoreFailure) {
         try requireBinding(in: txn)
-        try txn.execute(GateStatement.set, IdentityGateState.confirmed, effect: .changes([.trust: [.account]]))
+        try txn.execute(GateStatement.set, IdentityGateState.pending, effect: .changes([.trust: [.account]]))
+    }
+
+    /// Writes the gate and its basis.
+    private static func setGate(_ gate: IdentityGateState, basis: IdentityGateBasis, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try requireBinding(in: txn)
+        try txn.execute(GateWithBasisStatement.set, Parameters(gate, basis), effect: .changes([.trust: [.account]]))
     }
 
     /// Advances the custody watermark once in this transaction and returns its value (EI 1.7).
@@ -95,6 +114,8 @@ package struct CryptoBinding: Sendable, Equatable {
     package let bootSession: BootSessionID
     /// The identity gate.
     package let gate: IdentityGateState
+    /// What the gate was last confirmed with (EI 1.7, 1.36).
+    package let basis: IdentityGateBasis
 }
 
 /// Which commit last advanced the custody watermark (`identity_binding.watermark_commit`).
@@ -124,13 +145,14 @@ private struct BindingRow: SQLRowDecodable, Sendable {
     /// The decoded columns.
     let binding: CryptoBinding
 
-    /// Decodes `watermark, watermark_commit, boot_session, gate`; a negative counter or a wrong-length boot
-    /// session is `corruptRow`.
+    /// Decodes `watermark, watermark_commit, boot_session, gate, gate_basis`; a negative counter, a wrong-length boot
+    /// session or an unknown code is `corruptRow`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let rawWatermark = try row.int64(0)
         let rawCommit = try row.optionalInt64(1)
         let rawBootSession = try row.blob(2)
         let gate = try row.code(IdentityGateState.self, 3)
+        let basis = try row.code(IdentityGateBasis.self, 4)
         let watermark: CustodyWatermark
         let lastAdvance: WatermarkAdvance
         let bootSession: BootSessionID
@@ -149,7 +171,7 @@ private struct BindingRow: SQLRowDecodable, Sendable {
         } catch {
             throw row.failure(2, .outOfRange)
         }
-        binding = CryptoBinding(watermark: watermark, lastAdvance: lastAdvance, bootSession: bootSession, gate: gate)
+        binding = CryptoBinding(watermark: watermark, lastAdvance: lastAdvance, bootSession: bootSession, gate: gate, basis: basis)
     }
 }
 
@@ -165,7 +187,7 @@ private enum BindingQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT watermark, watermark_commit, boot_session, gate FROM identity_binding WHERE id = 1"
+        "SELECT watermark, watermark_commit, boot_session, gate, gate_basis FROM identity_binding WHERE id = 1"
     }
 
     /// `account`, the owner of `identity_binding`.
@@ -220,6 +242,21 @@ private enum GateStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE identity_binding SET gate = ? WHERE id = 1" }
+
+    /// `account`, the owner of `identity_binding`.
+    var module: SchemaModuleID { IdentityBindingStore.accountModule }
+}
+
+/// Sets the identity gate with its basis.
+private enum GateWithBasisStatement: StoreStatement {
+    /// The new gate and basis.
+    case set
+
+    /// The gate and basis codes.
+    typealias Bindings = Parameters<IdentityGateState, IdentityGateBasis>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE identity_binding SET gate = ?, gate_basis = ? WHERE id = 1" }
 
     /// `account`, the owner of `identity_binding`.
     var module: SchemaModuleID { IdentityBindingStore.accountModule }

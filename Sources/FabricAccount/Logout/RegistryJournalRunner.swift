@@ -77,6 +77,48 @@ package actor RegistryJournalRunner {
         }
     }
 
+    /// Enters a guest's journal (app only, EI 1.11, 1.36): as `beginLogout`, with one `pending_guest_leave` row per room
+    /// of `leaves` in the same compare-and-set, the leaves the guest's `serverLogout` sends after the wipe ("Leave
+    /// conversations"); no rows means no server step. The steps are stored under the guest codes, which an older build
+    /// never advances.
+    package func beginGuestLogout(_ account: AccountKey, consent: DestructiveConsent, leaves: [RoomId]) async throws(LogoutStartFailure)
+        -> RegisteredAccount
+    {
+        guard consent.subject == .account(account) else {
+            throw .consentForAnotherSubject
+        }
+        while true {
+            let row: RegisteredAccount
+            do throws(RegistryFailure) {
+                guard case .found(let found) = try await parts.registry.account(account) else {
+                    throw .accountNotFound(account)
+                }
+                row = found
+            } catch {
+                throw .registry(error)
+            }
+            switch row.stage {
+            case .loggingOut:
+                return row
+            case .creating, .unknown:
+                throw .notSignedIn(row.stage)
+            case .active, .softLoggedOut, .retired:
+                break
+            }
+            do throws(RegistryFailure) {
+                switch try await parts.registry.beginGuestLogout(account, from: row.sequence, leaves: leaves) {
+                case .applied(let entered):
+                    Log.identity.notice("a guest's removal confirmed; journal entered with \(leaves.count, privacy: .public) leaves")
+                    return entered
+                case .lostRace:
+                    continue
+                }
+            } catch {
+                throw .registry(error)
+            }
+        }
+    }
+
     /// Runs one account's journal as far as it can go now: to its completion, or to the step that has to wait
     /// (an unavailable keychain, a lease not obtainable yet, a cancelled task).
     package func resume(_ account: AccountKey) async -> JournalProgress {

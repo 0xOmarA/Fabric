@@ -33,6 +33,9 @@ package enum RoomTransportOutcome: Sendable, Equatable {
     case queued
     /// In-room verification is not available in this composition.
     case unavailable
+    /// The account has no joined direct chat with the user and may not create one (a guest, EI 1.36): the service
+    /// sends a to-device request to the user's devices instead.
+    case noDirectChat
 }
 
 /// The transport of a composition without DC's send pipeline (EI's own unit and integration compositions; every

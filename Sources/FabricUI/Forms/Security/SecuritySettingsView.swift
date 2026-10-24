@@ -74,6 +74,7 @@ struct SecuritySettingsView: View {
         case .noIdentity:
             Text(SecurityPaneCopy.noIdentity)
             button(SecurityPaneCopy.createIdentity) { actions.begin(.bootstrapCrossSigning) }
+                .gated(actions.availability(of: .bootstrapCrossSigning), .crossSigning)
         case .thisDeviceUnverified(let options):
             Text(SecurityPaneCopy.unverified)
             if !options.verifiers.isEmpty {
@@ -99,20 +100,26 @@ struct SecuritySettingsView: View {
     /// The recovery buttons the state calls for.
     @ViewBuilder private var recoveryButtons: some View {
         if case .loaded(let loaded) = overview.content, case .loaded(let setup) = loaded.recovery {
-            switch setup {
-            case .notConfigured:
-                button(SecurityCopy.setUpRecovery) { sheet = .setUpRecovery }
-            case .configured:
-                button(SecurityCopy.changeRecoveryKey) { sheet = .changeRecoveryKey }
-                button(SecurityCopy.enterRecovery) { sheet = .enterRecovery }
+            Group {
+                switch setup {
+                case .notConfigured:
+                    button(SecurityCopy.setUpRecovery) { sheet = .setUpRecovery }
+                case .configured:
+                    button(SecurityCopy.changeRecoveryKey) { sheet = .changeRecoveryKey }
+                    button(SecurityCopy.enterRecovery) { sheet = .enterRecovery }
+                }
             }
+            .gated(actions.availability(of: .enableBackup), .recoveryAndBackup)
         }
     }
 
     /// The backup buttons.
     @ViewBuilder private var backupButtons: some View {
-        button(SecurityCopy.enableBackup) { actions.begin(.enableBackup) }
-        button(SecurityCopy.resetBackup) { actions.begin(.resetBackup) }
+        Group {
+            button(SecurityCopy.enableBackup) { actions.begin(.enableBackup) }
+            button(SecurityCopy.resetBackup) { actions.begin(.resetBackup) }
+        }
+        .gated(actions.availability(of: .enableBackup), .recoveryAndBackup)
     }
 
     /// A button with a text label.

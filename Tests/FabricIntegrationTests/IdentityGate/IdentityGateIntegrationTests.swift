@@ -90,7 +90,7 @@ struct IdentityGateIntegrationTests {
             let mark = try await scenario.logMark()
 
             // Act
-            let outcome = try await scenario.device.owner.run(until: change.confirmation)
+            let outcome = try await scenario.device.owner.run(until: try #require(change.confirmation.intent))
 
             // Assert
             let markerRequests = try await scenario.markerRequests(since: mark)
@@ -163,7 +163,7 @@ struct IdentityGateIntegrationTests {
             }
 
             // Act
-            let confirmation = try await scenario.device.owner.run(until: change.confirmation)
+            let confirmation = try await scenario.device.owner.run(until: try #require(change.confirmation.intent))
             let after = try await scenario.send("behind a parked account operation", to: room)
 
             // Assert

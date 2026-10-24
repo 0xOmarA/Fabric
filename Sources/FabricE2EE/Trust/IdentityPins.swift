@@ -75,6 +75,25 @@ package enum IdentityPins {
         return .written
     }
 
+    /// Copies a verification a retired store of this Mac made (EI 1.11 `e2ee.salvageRetired`): `master` becomes
+    /// `verified` for `user` when this store pins the same key or none, so a pin of another key (evidence about an older
+    /// key) is left alone and this store's own pins are never weakened. Unlike `markVerified` it does not need the key
+    /// stored yet: a later `/keys/query` that lists another key turns the copied pin `verifiedThenChanged`.
+    @discardableResult
+    package static func adoptVerified(_ user: UserId, master: [UInt8], in txn: inout WriteTransaction) throws(StoreFailure) -> PinUpdate {
+        let nid = try txn.intern(user)
+        switch try pin(of: nid, in: txn) {
+        case .confirmedAbsent:
+            break
+        case .found(let held) where held.masterKey == master && held.state == .pinned:
+            break
+        case .found:
+            return .refused
+        }
+        try write(StoredPin(masterKey: master, state: .verified, previousKey: nil), user: user, nid: nid, in: &txn)
+        return .written
+    }
+
     /// The user accepted the identity the server publishes now: a changed pin becomes `pinned` on the current
     /// key (a verified identity that changed loses its verification, which the new key has not earned).
     @discardableResult

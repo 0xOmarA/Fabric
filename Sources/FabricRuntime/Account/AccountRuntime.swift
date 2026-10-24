@@ -46,6 +46,9 @@ package actor AccountRuntime {
     package nonisolated let generation: OwnershipGeneration
     /// The account's context.
     let context: AccountContext
+    /// The profile this lease's owner was composed for (PN 1.3.7), compared with the registry's access on every
+    /// `accountsChanged`.
+    package nonisolated let composedAccess: AccessProfile
     /// The process's environment.
     let environment: RuntimeEnvironment
     /// The composition.
@@ -98,6 +101,7 @@ package actor AccountRuntime {
     private init(context: AccountContext, environment: RuntimeEnvironment, composition: AccountComposition, owner: OwnerParts, generation: OwnershipGeneration) {
         account = context.key
         self.context = context
+        composedAccess = context.access
         self.environment = environment
         self.composition = composition
         self.owner = owner
@@ -316,8 +320,9 @@ package actor AccountRuntime {
             attachments.end()
             await notice(.yielding(request.reason))
             await announce(.yielding(request.reason))
-            if request.reason == .requested {
-                _ = await environment.network.control.cancelByteLessSync(of: account)
+            switch request.reason {
+            case .requested, .retired, .accessChanged: _ = await environment.network.control.cancelByteLessSync(of: account)
+            case .terminating, .fenced, .loggingOut: break
             }
             while !syncEnded, let end = await group.next() {
                 switch end {

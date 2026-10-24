@@ -33,6 +33,8 @@ package final class TimelineModel: Observable {
     package let room: RoomId
     /// The main timeline or a thread.
     package let thread: ThreadSelection
+    /// What the account may do, which decides the actions each row offers (ES 1.4.7).
+    package let capabilities: LiveCapabilities
     /// The window's live query.
     private let query: LiveQuery<TimelineDefinition>
     /// Where history is asked for.
@@ -73,6 +75,7 @@ package final class TimelineModel: Observable {
         account = context.account
         self.room = room
         self.thread = thread
+        capabilities = context.capabilities
         pagination = context.pagination
         events = context.events
         echoSource = context.echoes
@@ -427,13 +430,16 @@ package struct TimelineContext {
     package let warm: WarmTimelines
     /// The formatter of times and days.
     package let formatter: TimeFormatter
+    /// What the account may do (ES 1.4.7): the rows offer only the actions it allows.
+    package let capabilities: LiveCapabilities
 
-    /// A context from its parts.
+    /// A context from its parts; a full account's unless `capabilities` says otherwise.
     package init(
         account: AccountKey, ownUser: UserId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
         pagination: any PaginationRequesting, events: any EventFetching, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines,
-        formatter: TimeFormatter
+        formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member)
     ) {
+        self.capabilities = capabilities
         self.account = account
         self.ownUser = ownUser
         self.reader = reader

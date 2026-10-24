@@ -1,5 +1,5 @@
 package import FabricCore
-package import FabricRuntime
+
 package import FabricStore
 
 /// Where an account's owner runs, if this process owns the account (backbone 3.3: the app owns every account while it
@@ -17,7 +17,7 @@ package import FabricStore
 /// guard let runtime = await owner.runtime() else { return .failed(.storage) }
 /// let id = try await owner.write { txn throws(StoreFailure) in try operations.start(prepared, in: &txn) }
 /// ```
-nonisolated package struct OwnerAccess: Sendable {
+package struct OwnerAccess: Sendable {
     /// The account.
     private let account: AccountKey
     /// The process's ownership coordinator.
@@ -83,7 +83,7 @@ nonisolated package struct OwnerAccess: Sendable {
 }
 
 /// Why a write in the owner did not happen.
-nonisolated package enum OwnerWriteFailure: Error, Sendable, Equatable {
+package enum OwnerWriteFailure: Error, Sendable, Equatable {
     /// Another process owns the account now (or nobody does yet).
     case notOwned
     /// The owner's transaction failed.

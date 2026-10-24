@@ -1,0 +1,137 @@
+package import FabricAccount
+package import FabricAPI
+package import FabricCore
+package import FabricE2EE
+package import FabricRuntime
+internal import FabricStore
+package import FabricWork
+internal import Foundation
+
+/// Settings › Accounts' sessions (ES 1.8.11, EI 1.12, 1.34) as `DeviceManaging`: the list is `GET /devices`, a read
+/// through the request coordinator, with the devices of the user's retired stores on this Mac marked as old sessions
+/// while `retiredSessionsOffered` waits for the user (a revoked device the server no longer lists is added as one); a
+/// rename and a sign-out are EI's `account.renameDevice` and `account.deleteDevices` intents, run in the account's
+/// owner, a sign-out's interactive authentication asked through the sheet the sessions pane passes in; and the answer to
+/// the old-sessions offer is `edge.deviceManagement`'s `answerOldSessions` command in the account's inbox, whose import
+/// records the item.
+///
+/// It lives in FabricUI, beside the model it serves, so the test host's `sessions` lines drive the same component the
+/// window does (PLAN section 0: capability tests through the production composition).
+///
+/// ```swift
+/// let sessions = SessionsModel(
+///     manager: DeviceSessions(device: own, sender: sender, operations: operations, offer: offer, commands: surface.commands),
+///     stages: UIAStageModel())
+/// ```
+nonisolated package struct DeviceSessions: DeviceManaging {
+    /// This device.
+    private let device: OwnDevice
+    /// The request coordinator.
+    private let sender: any RequestSender
+    /// The account's operations in its owner.
+    private let operations: any AccountOperationRunner
+    /// The old sessions of this Mac offered now.
+    private let offer: OldSessionsOffer
+    /// The account's inbox.
+    private let commands: any CommandSubmitter
+
+    /// The sessions of `device`'s account, listed through `sender` with `offer`'s old sessions, changed through
+    /// `operations`, answered through `commands`.
+    package init(
+        device: OwnDevice, sender: any RequestSender, operations: any AccountOperationRunner, offer: OldSessionsOffer, commands: any CommandSubmitter
+    ) {
+        self.device = device
+        self.sender = sender
+        self.operations = operations
+        self.offer = offer
+        self.commands = commands
+    }
+
+    /// The account's sessions, this device first, then the most recently seen, with the old sessions of this Mac marked.
+    package func list() async -> DeviceListing {
+        let old = await offer.devices()
+        do throws(NetworkFailure) {
+            let response = try await sender.read(
+                GetDevices(), scope: .account(device.account), options: ReadOptions(base: SendOptions(trace: .random())))
+            return .listed(Self.sessions(of: response.value.devices ?? [], current: device.device, old: old))
+        } catch {
+            return .failed(ConnectionNotice(error))
+        }
+    }
+
+    /// The pane's sessions of the server's `devices` and the old sessions `old`: this device first, then the most recently
+    /// seen, then the old sessions the server no longer lists.
+    static func sessions(of devices: [ClientDevice], current: DeviceId, old: [DeviceId]) -> [DeviceSession] {
+        /// The server's devices, this one first, then by last activity.
+        let listed = devices.map { listed in
+            DeviceSession(
+                id: listed.deviceId, name: listed.displayName.map(UserText.init),
+                lastSeen: listed.lastSeenTs.map { Date(timeIntervalSince1970: TimeInterval($0) / 1_000) }, isCurrent: listed.deviceId == current,
+                origin: old.contains(listed.deviceId) ? .oldSessionOfThisMac(serverListsIt: true) : .listed)
+        }
+        .sorted { first, second in
+            if first.isCurrent != second.isCurrent {
+                return first.isCurrent
+            }
+            return (first.lastSeen ?? .distantPast) > (second.lastSeen ?? .distantPast)
+        }
+        /// The old sessions the server no longer lists.
+        let unlisted = old.filter { id in !devices.contains { $0.deviceId == id } }.map { id in
+            DeviceSession(id: id, name: nil, lastSeen: nil, isCurrent: false, origin: .oldSessionOfThisMac(serverListsIt: false))
+        }
+        return listed + unlisted
+    }
+
+    /// Renames `device` (`account.renameDevice`, which needs no authentication).
+    package func rename(_ device: DeviceId, to name: String) async -> DeviceManagementOutcome {
+        Self.outcome(of: await operations.run(RenameDeviceOperation(device: device, name: name), responder: NoAuthentication()))
+    }
+
+    /// Signs `devices` out (`account.deleteDevices`), answering its authentication through `responder`; a device the
+    /// server already removed counts as removed (EI 1.12, T9).
+    package func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome {
+        Self.outcome(of: await operations.run(DeleteDevicesOperation(devices: devices), responder: responder))
+    }
+
+    /// Writes `edge.deviceManagement`'s `answerOldSessions` to the account's inbox; its import records the item.
+    package func answerOldSessions(_ answer: OldSessionsAnswer) async -> DeviceManagementOutcome {
+        do {
+            _ = try await commands.submit(try Command(DeviceManagementCommand.answerOldSessions(answer), lane: .independent, origin: .ui))
+            return .done
+        } catch {
+            return .failed(.internalFault)
+        }
+    }
+
+    /// The pane's outcome of an operation's end.
+    static func outcome(of end: OwnerOperationEnd) -> DeviceManagementOutcome {
+        switch end {
+        case .ended(.succeeded): .done
+        case .ended(.cancelled), .interrupted: .cancelledByUser
+        case .ended(.failed(let reason)): .failed(ConnectionNotice(reason))
+        case .ended(.parked): .failed(.sessionNeedsAttention)
+        case .notOwned, .storeUnreadable: .failed(.internalFault)
+        }
+    }
+}
+
+/// The responder of an operation that never asks: a rename authenticates with the access token alone.
+nonisolated private struct NoAuthentication: UIAResponder {
+    /// Cancels: a stage asked of an access-token operation is a server's mistake, never something to answer.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        .cancel
+    }
+}
+
+/// The pane's notice of a failed account operation.
+nonisolated extension ConnectionNotice {
+    /// What a failed intent's terminal reason tells the user: the server's refusal keeps its code.
+    package init(_ reason: TerminalReason) {
+        switch reason {
+        case .rejected(let code): self = .refused(MatrixErrorKind.payloadFree(code: code.rawValue) ?? .unrecognizedCode(code))
+        case .gaveUp: self = .noAnswer
+        case .cancelled: self = .cancelled
+        case .localFault, .concurrentEditing, .preconditionFailed: self = .internalFault
+        }
+    }
+}

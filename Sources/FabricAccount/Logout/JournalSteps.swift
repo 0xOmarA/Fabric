@@ -30,6 +30,13 @@ extension JournalParts {
     /// `savingServerLogout`: copies what the server logout needs into the pending-logout item and records the
     /// owed logout in the registry, or records that none is possible.
     private func saveServerLogout(_ row: RegisteredAccount, consent: DestructiveConsent) async -> StepOutcome {
+        if case .guest = row.access {
+            switch await guestServerStep(of: row) {
+            case .leaves: break
+            case .none: return await recordNoServerStep(row, consent: consent)
+            case .notNow(let wait): return .settled(.waiting(wait))
+            }
+        }
         switch await planner.plan(for: row) {
         case .notNow(let delay):
             return .settled(.waiting(.credentials(delay)))
@@ -60,6 +67,45 @@ extension JournalParts {
             if LogoutCrashPoint.afterPendingRowSaved.stops {
                 return .settled(.interrupted(.afterPendingRowSaved))
             }
+        }
+        return await moveOn(row, from: .savingServerLogout)
+    }
+
+    /// A guest's journal has a server step only when "Leave conversations" stayed on (EI 1.11): its `pending_guest_leave`
+    /// rows, completed with the rooms the stopped store holds as joined or invited that they lack (a join the owner's
+    /// last segment committed). A guest never sends `/logout`.
+    private func guestServerStep(of row: RegisteredAccount) async -> GuestServerStep {
+        let owed: [RoomId]
+        do throws(RegistryFailure) {
+            owed = try await registry.pendingGuestLeaves(row.key)
+        } catch {
+            return .notNow(.registry(error))
+        }
+        guard !owed.isEmpty else {
+            return .none
+        }
+        if let held = try? await GuestStoreReads(paths: paths, profile: .agent).joinedOrInvitedRooms(of: row.key) {
+            let missing = held.filter { !owed.contains($0) }
+            if !missing.isEmpty {
+                do throws(RegistryFailure) {
+                    try await registry.addPendingGuestLeaves(row.key, rooms: missing)
+                } catch {
+                    return .notNow(.registry(error))
+                }
+            }
+        }
+        return .leaves
+    }
+
+    /// Records that no server step follows (dead credentials, or a guest without leaves) and moves on.
+    private func recordNoServerStep(_ row: RegisteredAccount, consent: DestructiveConsent) async -> StepOutcome {
+        if case .settled(let progress) = await deletePendingItem(of: row, at: .savingServerLogout, consent: consent) {
+            return .settled(progress)
+        }
+        do throws(StoreFailure) {
+            try await logouts.discard(row.key)
+        } catch {
+            return .settled(.waiting(.pendingRows(error)))
         }
         return await moveOn(row, from: .savingServerLogout)
     }
@@ -175,7 +221,12 @@ extension JournalParts {
         case .cancelled:
             return .settled(.waiting(.cancelled))
         case .present(let record):
-            switch await endSession(record, of: row) {
+            let ending: SessionEnding =
+                switch row.access {
+                case .member: await endSession(record, of: row)
+                case .guest, .unknown: await leaveRooms(record, of: row)
+                }
+            switch ending {
             case .ended(let ended): result = ended
             case .stopped(let progress): return .settled(progress)
             }
@@ -227,6 +278,70 @@ extension JournalParts {
                     Log.identity.fault("logout: the server logout cannot succeed: \(failureClass.name.rawValue, privacy: .public)")
                     return .ended(.notPossible)
                 }
+            }
+        }
+    }
+
+    /// A guest's server step (EI 1.11): one leave per `pending_guest_leave` row with the saved token, deleting a row on
+    /// 2xx, 403 or 404 and ending the whole step on 401 (nothing can renew a guest's token); transient failures wait out
+    /// the central policy's delays as the member's logout does. Never `/logout`.
+    private func leaveRooms(_ record: PendingLogoutRecord, of row: RegisteredAccount) async -> SessionEnding {
+        let token: AccessToken
+        switch record.session {
+        case .legacy(let access): token = access
+        case .oauth(let ending): token = ending.access
+        }
+        let scope = RequestScope.provisional(ProvisionalCredential(homeserver: record.homeserver, token: token))
+        let trace = TraceID.random()
+        while true {
+            let rooms: [RoomId]
+            do throws(RegistryFailure) {
+                rooms = try await registry.pendingGuestLeaves(row.key)
+            } catch {
+                return .stopped(.waiting(.registry(error)))
+            }
+            guard let room = rooms.first else {
+                Log.identity.notice("logout: the removed guest left its rooms")
+                return .ended(.sessionEnded)
+            }
+            do throws(NetworkFailure) {
+                _ = try await sender.send(
+                    LeaveRoom(roomId: room, request: LeaveRoomRequest()), scope: scope, options: SendOptions(priority: .userInitiated, trace: trace))
+            } catch {
+                switch error {
+                case .rejected(_, status: 403), .rejected(_, status: 404):
+                    break
+                case .authentication(.tokenRejected), .rejected(_, status: 401):
+                    Log.identity.notice("logout: the removed guest's token is dead; its remaining leaves cannot be sent")
+                    return .ended(.sessionEnded)
+                case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired, .rejected,
+                    .protocolViolation, .cancelled, .localFault:
+                    guard let failureClass = error.failureClass else {
+                        return .stopped(.waiting(.cancelled))
+                    }
+                    let attempt: RetryAttempt
+                    do throws(StoreFailure) {
+                        attempt = try await logouts.recordFailure(row.key, failureClass)
+                    } catch {
+                        return .stopped(.waiting(.pendingRows(error)))
+                    }
+                    switch Self.delay(after: failureClass, attempt: attempt, jitter: jitter.factor) {
+                    case .wait(let delay):
+                        do {
+                            try await time.continuous.sleep(for: delay)
+                        } catch {
+                            return .stopped(.waiting(.cancelled))
+                        }
+                        continue
+                    case .refused:
+                        return .ended(.notPossible)
+                    }
+                }
+            }
+            do throws(RegistryFailure) {
+                try await registry.removePendingGuestLeave(row.key, room: room)
+            } catch {
+                return .stopped(.waiting(.registry(error)))
             }
         }
     }
@@ -315,6 +430,16 @@ private enum SessionEnding: Sendable {
     case ended(ServerLogoutResult)
     /// The drive stops, the step stays.
     case stopped(JournalProgress)
+}
+
+/// Whether a guest's journal has a server step.
+private enum GuestServerStep: Sendable {
+    /// Leaves are owed.
+    case leaves
+    /// None: "Leave conversations" was off, or the upgrade was unresolved.
+    case none
+    /// The rows cannot be read now.
+    case notNow(JournalWait)
 }
 
 /// What follows a failed server logout attempt.

@@ -1,7 +1,6 @@
 package import FabricAPI
 package import FabricCore
-internal import FabricStore
-internal import Foundation
+package import FabricStore
 
 /// The retired stores of a user that a new device can still use (EI 1.11, 1.12): the stores whose inbound Megolm
 /// sessions the new store salvages (`e2ee.salvageRetired`, imported with provenance `imported` so history stays
@@ -22,6 +21,11 @@ package struct RetiredStores: Sendable, Equatable {
     /// The user's retired accounts on the homeserver, in registry order.
     package let accounts: [RetiredAccount]
 
+    /// The retired stores `accounts` (none when the registry could not be read).
+    package init(accounts: [RetiredAccount]) {
+        self.accounts = accounts
+    }
+
     /// The retired accounts of `user` on `homeserver`.
     package static func of(
         user: UserId, on homeserver: HomeserverURL, in registry: AccountRegistry, paths: FabricPaths
@@ -31,22 +35,40 @@ package struct RetiredStores: Sendable, Equatable {
             guard row.userId == user, row.homeserver == homeserver, case .retired(let reason) = row.stage else {
                 return nil
             }
-            let present = FileManager.default.fileExists(
-                atPath: StoreLocation(root: paths, account: row.key).paths.store.path(percentEncoded: false))
-            return RetiredAccount(row: row, reason: reason, store: present ? .present : .absent)
+            let presence: RetiredStorePresence =
+                switch FilePresence.of(StoreLocation(root: paths, account: row.key).paths.store) {
+                case .present: .present
+                case .absent: .absent
+                case .unknown(let failure): .unknown(failure)
+                }
+            return RetiredAccount(row: row, reason: reason, store: presence)
         }
         return RetiredStores(accounts: retired)
     }
 
-    /// The stores whose inbound sessions a new store of the user salvages.
+    /// The stores whose inbound sessions a new store of the user salvages: every one whose file was not found absent
+    /// (a store that could not be looked for now stays a source, and the salvage reads it again, EI 1.11), the guest a
+    /// full account on this Mac replaced (`replacedAtUpgrade`, EI 1.36) included.
     package var salvageSources: [RetiredAccount] {
         accounts.filter { account in
-            guard case .present = account.store else {
-                return false
+            switch account.store {
+            case .present, .unknown: break
+            case .absent: return false
             }
             switch account.reason {
-            case .copiedFromAnotherMac, .rolledBack, .deviceRevoked, .storeIdentityConflict: return true
+            case .copiedFromAnotherMac, .rolledBack, .deviceRevoked, .storeIdentityConflict, .replacedAtUpgrade: return true
             case .sealingKeyLost, .storeMissing: return false
+            }
+        }
+    }
+
+    /// The retired guest stores of the user whose held values a new store carries over (`sync.carryHeld`, DC 9.10): every
+    /// retired row whose access is `guest`, whatever its retirement reason, whose file was not found absent.
+    package var heldValueSources: [RetiredAccount] {
+        accounts.filter { account in
+            switch (account.row.access, account.store) {
+            case (.guest, .present), (.guest, .unknown): true
+            case (.guest, .absent), (.member, _), (.unknown, _): false
             }
         }
     }
@@ -67,10 +89,12 @@ package struct RetiredAccount: Sendable, Equatable {
     package let store: RetiredStorePresence
 }
 
-/// Whether a retired account's store file exists.
+/// Whether a retired account's store file exists (`FilePresence`: only `ENOENT` is absence).
 package enum RetiredStorePresence: Sendable, Equatable {
     /// `store.sqlite` exists.
     case present
-    /// It does not.
+    /// Looking for it answered `ENOENT`.
     case absent
+    /// Looking for it failed otherwise.
+    case unknown(StoreFailure)
 }

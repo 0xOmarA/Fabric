@@ -44,10 +44,16 @@ extension VerificationService {
             return try legacyStart(user: user, device: peerDevice, id: id, now: now, in: &txn)
         case .user(let user):
             try tracker.track([user], in: &txn)
-            let request = InRoomVerificationRequest(fromDevice: device.device, methods: VerificationMachine.supportedMethods, to: user)
-            switch try room.request(request, to: user, in: &txn) {
+            let inRoom = InRoomVerificationRequest(fromDevice: device.device, methods: policy.methods, to: user)
+            switch try room.request(inRoom, to: user, in: &txn) {
             case .queued: return .requestedInRoom
             case .unavailable: return .refused(.inRoomUnavailable)
+            case .noDirectChat:
+                let devices = try FlowContextBuilder.peer(user, in: txn).devices.keys.sorted { $0.rawValue < $1.rawValue }
+                guard !devices.isEmpty else {
+                    return .refused(.peerDeviceUnknown)
+                }
+                return .started(try request(devices, of: user, id: id, now: now, in: &txn))
             }
         }
     }
@@ -64,7 +70,7 @@ extension VerificationService {
         }
         let expiresAt = now.advanced(by: Self.flowLifetime)
         let request = RequestInfo(
-            ourMethods: VerificationMachine.supportedMethods, theirMethods: [], targets: [], origin: .sentByUs, buffered: [])
+            ourMethods: policy.methods, theirMethods: [], targets: [], origin: .sentByUs, buffered: [])
         switch try VerificationFlowStore.flow(id, own: device, in: txn) {
         case .found(let placeholder):
             guard case .requested(let held) = placeholder.state.phase, case .awaitingOwnRequest = held.origin else {
@@ -117,13 +123,21 @@ extension VerificationService {
         try create(flow, effects: [], in: &txn)
     }
 
-    /// A to-device request to `targets` (a fan-out when several).
+    /// A to-device request to `targets` of the own user (a fan-out when several).
     private func request(_ targets: [DeviceId], id: FlowID, now: ServerInstant, in txn: inout WriteTransaction) throws(StoreFailure)
         -> FlowID
     {
-        let methods = VerificationMachine.supportedMethods
+        try request(targets, of: device.user, id: id, now: now, in: &txn)
+    }
+
+    /// A to-device request to `targets` of `user`: the own user's devices, or (a guest without a joined direct chat with
+    /// `user`, EI 1.24, 1.36) another user's devices, never a request posted in a group room.
+    private func request(_ targets: [DeviceId], of user: UserId, id: FlowID, now: ServerInstant, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> FlowID
+    {
+        let methods = policy.methods
         let flow = StoredFlow(
-            identity: FlowIdentity(id: id, transport: .toDevice, role: .initiator, peerUser: device.user, peerDevice: nil, pinned: nil),
+            identity: FlowIdentity(id: id, transport: .toDevice, role: .initiator, peerUser: user, peerDevice: nil, pinned: nil),
             state: VerificationFlowState(
                 phase: .requested(RequestInfo(ourMethods: methods, theirMethods: [], targets: targets, origin: .sentByUs, buffered: [])),
                 seen: []),
@@ -147,7 +161,7 @@ extension VerificationService {
             RequestInfo(ourMethods: [.sasV1], theirMethods: [.sasV1], targets: [], origin: .sentByUs, buffered: []))
         let identity = FlowIdentity(id: flowID, transport: .toDevice, role: .initiator, peerUser: user, peerDevice: id, pinned: nil)
         let secrets = try Self.freshSecrets()
-        guard let context = try FlowContextBuilder.context(for: identity, secrets: secrets, own: device, in: txn) else {
+        guard let context = try FlowContextBuilder.context(for: identity, secrets: secrets, own: device, methods: policy.methods, in: txn) else {
             return .refused(.accountMissing)
         }
         let transition = VerificationMachine.sendingStart(to: id, in: requested, context: context)

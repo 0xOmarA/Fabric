@@ -43,6 +43,8 @@ enum BackendCall: Equatable {
     case oauth(AuthorizationIntent)
     /// A device grant.
     case deviceGrant
+    /// A guest registration.
+    case guest
     /// A registration of this name.
     case register(String)
     /// An availability check of this name.
@@ -65,6 +67,8 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var oauth: @Sendable () async throws(OAuthFailure) -> SignedInSession = { throw .cancelled }
         /// The device grant, with the presenter it shows its prompt through.
         var deviceGrant: @Sendable (any DeviceGrantPresenter) async throws(OAuthFailure) -> SignedInSession = { _ in throw .cancelled }
+        /// The guest registration.
+        var guest: @Sendable () async throws(SignInFailure) -> GuestSession = { throw .methodNotOffered }
         /// The registration, with the responder that answers its stages.
         var register: @Sendable (any UIAResponder) async throws(SignInFailure) -> SignedInSession = { _ in throw .cancelled }
         /// The availability check.
@@ -129,6 +133,12 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         return try await script.deviceGrant(presenter)
     }
 
+    /// Records and answers a guest registration.
+    func signInAsGuest(on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> GuestSession {
+        log.withLock { $0.append(.guest) }
+        return try await script.guest()
+    }
+
     /// Records and answers a registration.
     func register(username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
         async throws(SignInFailure) -> SignedInSession
@@ -165,8 +175,8 @@ final class ScriptedAccountCompletion: AccountCompleting, Sendable {
     private let result: Result<AccountKey, AccountCreationFailure>
     /// The gate every completion waits at after being recorded, when the test holds completions back.
     private let gate: Gate?
-    /// The sessions completed so far.
-    private let completed = Mutex<[SignedInSession]>([])
+    /// The grants completed so far.
+    private let completed = Mutex<[AccountGrant]>([])
 
     /// A completion answering `result`, once `gate` (when given) is open.
     init(_ result: Result<AccountKey, AccountCreationFailure>, holdingAt gate: Gate? = nil) {
@@ -174,14 +184,26 @@ final class ScriptedAccountCompletion: AccountCompleting, Sendable {
         self.gate = gate
     }
 
-    /// The sessions completed so far.
+    /// The member sessions completed so far.
     var sessions: [SignedInSession] {
+        completed.withLock { grants in
+            grants.compactMap { grant in
+                guard case .member(let session) = grant else {
+                    return nil
+                }
+                return session
+            }
+        }
+    }
+
+    /// Every grant completed so far.
+    var grants: [AccountGrant] {
         completed.withLock { $0 }
     }
 
-    /// Records the session, waits at the gate and answers.
-    func complete(_ session: SignedInSession) async throws(AccountCreationFailure) -> AccountKey {
-        completed.withLock { $0.append(session) }
+    /// Records the grant, waits at the gate and answers.
+    func complete(_ grant: AccountGrant) async throws(AccountCreationFailure) -> AccountKey {
+        completed.withLock { $0.append(grant) }
         await gate?.wait()
         return try result.get()
     }

@@ -59,24 +59,35 @@ package struct AccountOperationHandler<Operation: AccountOperation>: CommandHand
     }
 }
 
-/// `edge.deviceManagement` (ES 3.x): Settings → Sessions renames or removes devices. One code path per
-/// operation (Law 18): the command becomes EI's `account.renameDevice` or `account.deleteDevices` intent.
+/// `edge.deviceManagement` (ES 3.x, 1.8.11): Settings → Sessions renames or removes devices, and answers the offer of
+/// the old sessions of this Mac's retired stores (EI 1.12 `retiredSessionsOffered`). One code path per operation
+/// (Law 18): a rename or removal becomes EI's `account.renameDevice` or `account.deleteDevices` intent, and the answer
+/// is recorded on the checklist item in the import transaction (`DeviceBootstrap.record`).
 package enum DeviceManagementCommand: CommandPayload {
     /// `edge.deviceManagement`.
     package static let kind = CommandKindID("edge.deviceManagement")
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds `answerOldSessions`; version 1 payloads still decode.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
     /// Renames a device.
     case rename(RenameDeviceOperation)
     /// Deletes devices.
     case delete(DeleteDevicesOperation)
+    /// The user answered the offer of the old sessions: removed them (after the deletion succeeded) or declined it.
+    case answerOldSessions(OldSessionsAnswer)
 
-    /// Decodes `{"action": "rename" | "delete", "operation": {...}}`.
+    /// Decodes `{"action": "rename" | "delete", "operation": {...}}` or `{"action": "answerOldSessions", "answer":
+    /// "removed" | "declined"}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         switch try json.decode(String.self, at: "action") {
         case "rename": self = .rename(try json.decode(RenameDeviceOperation.self, at: "operation"))
         case "delete": self = .delete(try json.decode(DeleteDevicesOperation.self, at: "operation"))
+        case "answerOldSessions":
+            switch try json.decode(String.self, at: "answer") {
+            case "removed": self = .answerOldSessions(.removed)
+            case "declined": self = .answerOldSessions(.declined)
+            default: throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "edge.deviceManagement.answer")))
+            }
         default: throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "edge.deviceManagement.action")))
         }
     }
@@ -86,8 +97,18 @@ package enum DeviceManagementCommand: CommandPayload {
         switch self {
         case .rename(let operation): ["action": "rename", "operation": operation.jsonValue()]
         case .delete(let operation): ["action": "delete", "operation": operation.jsonValue()]
+        case .answerOldSessions(.removed): ["action": "answerOldSessions", "answer": "removed"]
+        case .answerOldSessions(.declined): ["action": "answerOldSessions", "answer": "declined"]
         }
     }
+}
+
+/// The user's answer to the offer of the old sessions of this Mac (EI 1.12).
+package enum OldSessionsAnswer: Sendable, Equatable {
+    /// The old devices were removed (`account.deleteDevices` succeeded): the item is done.
+    case removed
+    /// The user declined: the item is declined and never offered again.
+    case declined
 }
 
 /// Imports `edge.deviceManagement` as the matching account operation's intent.
@@ -100,7 +121,7 @@ package struct DeviceManagementHandler: CommandHandler {
         self.creator = creator
     }
 
-    /// Inserts `account.renameDevice` or `account.deleteDevices`.
+    /// Inserts `account.renameDevice` or `account.deleteDevices`, or records the answer to the old-sessions offer.
     package func handle(_ command: ImportedCommand<DeviceManagementCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         switch command.payload {
         case .rename(let operation):
@@ -111,6 +132,10 @@ package struct DeviceManagementHandler: CommandHandler {
             _ = try creator.insert(
                 NewIntent<AccountOperationKind<DeleteDevicesOperation>>(command: command.context, payload: AccountOperationPayload(operation)),
                 in: &txn)
+        case .answerOldSessions(.removed):
+            try DeviceBootstrap.record(.retiredSessionsOffered, as: .done, in: &txn)
+        case .answerOldSessions(.declined):
+            try DeviceBootstrap.record(.retiredSessionsOffered, as: .declined, in: &txn)
         }
     }
 }
