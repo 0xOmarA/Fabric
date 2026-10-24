@@ -1,3 +1,4 @@
+internal import FabricPresentation
 internal import FabricCore
 internal import FabricNotify
 internal import FabricRuntime
@@ -30,15 +31,19 @@ struct NotificationSettingsView: View {
                 if snapshot.everythingOff {
                     NoticeRow(text: NotificationCopy.everythingOff)
                     button(NotificationCopy.turnEverythingBackOn) { model.apply(.rule(.disableEverythingOff)) }
+                        .gated(model.availability(of: .pushRules), .pushRules)
                 }
             }
             Section {
                 toggle(NotificationCopy.onThisMac, isOn: snapshot.deviceDelivery == .on) { model.apply(.deviceDelivery($0 ? .on : .off)) }
                 privacyPicker(snapshot)
-                groupPicker(snapshot)
-                toggle(NotificationCopy.directChats, isOn: snapshot.directChats == .on) { model.apply(.rule(.directChats($0 ? .on : .off))) }
-                toggle(NotificationCopy.calls, isOn: snapshot.calls == .on) { model.apply(.rule(.calls($0 ? .on : .off))) }
-                toggle(NotificationCopy.invites, isOn: snapshot.invites == .on) { model.apply(.rule(.invites($0 ? .on : .off))) }
+                Group {
+                    groupPicker(snapshot)
+                    toggle(NotificationCopy.directChats, isOn: snapshot.directChats == .on) { model.apply(.rule(.directChats($0 ? .on : .off))) }
+                    toggle(NotificationCopy.calls, isOn: snapshot.calls == .on) { model.apply(.rule(.calls($0 ? .on : .off))) }
+                    toggle(NotificationCopy.invites, isOn: snapshot.invites == .on) { model.apply(.rule(.invites($0 ? .on : .off))) }
+                }
+                .gated(model.availability(of: .pushRules), .pushRules)
             }
             Section {
                 toggle(NotificationCopy.background, isOn: snapshot.background == .on) { model.apply(.backgroundDelivery($0 ? .on : .off)) }
@@ -50,6 +55,7 @@ struct NotificationSettingsView: View {
             }
             Section {
                 keywordRows(snapshot.keywords)
+                    .gated(model.availability(of: .pushRules), .pushRules)
             } header: {
                 Text(NotificationCopy.keywords)
             }
@@ -58,6 +64,7 @@ struct NotificationSettingsView: View {
                     ForEach(snapshot.roomRules, id: \.room) { entry in
                         roomRow(entry)
                     }
+                    .gated(model.availability(of: .setRoomNotificationLevel), .setRoomNotificationLevel)
                 } header: {
                     Text(NotificationCopy.rooms)
                 }

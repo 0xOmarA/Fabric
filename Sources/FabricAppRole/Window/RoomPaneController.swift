@@ -33,6 +33,10 @@ package final class RoomPaneController: NSViewController {
     private let composerScroll = NSScrollView()
     /// The status line shown instead of a room.
     private let status = NSTextField(wrappingLabelWithString: "")
+    /// The bar shown in the composer's place while the account cannot send in the shown room (an invite, a left room).
+    package private(set) var standingBar: RoomStandingBar?
+    /// What the shown room's bottom area shows.
+    package private(set) var standing = PaneStanding.composer
     /// The window the pane is in, set by the window controller (a view's own `window` is an unowned reference).
     package weak var hostWindow: NSWindow?
     /// Opens destinations a link or pill names.
@@ -50,6 +54,8 @@ package final class RoomPaneController: NSViewController {
     /// Carries out a composer's room command (`/invite`, `/topic`, `/join`, `/leave`, `/ban`, `/kick`, `/myroomnick`; ES 1.8.6
     /// rule 10) for the room that composer writes to: the composer has already emptied itself, so the window does it.
     package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
+    /// Explains that an action needs a full account (ES 1.4.7's explanation sheet).
+    package var needsFullAccount: (AccountAction) -> Void = { _ in }
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
 
@@ -103,6 +109,14 @@ package final class RoomPaneController: NSViewController {
         }
         switch content {
         case .room(let composer):
+            if case .bar = standing, let standingBar {
+                standingBar.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.composerHeight)
+                composerScroll.frame = .zero
+                composer.noticeLabel.frame = .zero
+                timeline.view.frame = NSRect(x: 0, y: Self.composerHeight, width: bounds.width, height: max(top - Self.composerHeight, 0))
+                status.frame = .zero
+                return
+            }
             let notice = composer.noticeLabel.isHidden ? 0 : Self.noticeHeight
             composerScroll.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.composerHeight)
             composer.noticeLabel.frame = NSRect(x: 12, y: Self.composerHeight, width: max(bounds.width - 24, 0), height: notice)
@@ -115,12 +129,37 @@ package final class RoomPaneController: NSViewController {
         }
     }
 
-    /// Shows a room: its composer below the window's timeline (the session has already shown the room's model there).
-    package func showRoom(composer: ComposerController) {
+    /// Shows a room: its composer below the window's timeline (the session has already shown the room's model there),
+    /// and `bar` for when the account cannot send there, shown once its standing says so.
+    package func showRoom(composer: ComposerController, bar: RoomStandingBar) {
         composer.host = self
         composer.prompts = self
         composer.window = hostWindow
+        standingBar?.removeFromSuperview()
+        standingBar = bar
+        standing = .composer
+        bar.isHidden = true
         apply(.room(composer))
+    }
+
+    /// Shows the composer or the standing bar of the shown room.
+    package func showStanding(_ standing: PaneStanding) {
+        self.standing = standing
+        let showsBar: Bool
+        switch standing {
+        case .composer:
+            showsBar = false
+        case .bar(let content):
+            standingBar?.show(content)
+            showsBar = true
+        }
+        standingBar?.isHidden = !showsBar
+        if case .room = content {
+            composerScroll.isHidden = showsBar
+        }
+        if isViewLoaded {
+            view.needsLayout = true
+        }
     }
 
     /// Shows `text` instead of a room.
@@ -154,10 +193,16 @@ package final class RoomPaneController: NSViewController {
             composer.textView.autoresizingMask = [.width]
             composerScroll.documentView = composer.textView
             view.addSubview(composer.noticeLabel)
+            if let standingBar {
+                view.addSubview(standingBar)
+            }
             timeline.view.isHidden = false
-            composerScroll.isHidden = false
+            composerScroll.isHidden = standingBar.map { !$0.isHidden } ?? false
             status.isHidden = true
         case .status(let text):
+            standingBar?.removeFromSuperview()
+            standingBar = nil
+            standing = .composer
             status.stringValue = text
             status.setAccessibilityLabel(text)
             composerScroll.documentView = nil
@@ -263,9 +308,12 @@ extension RoomPaneController: TimelineActionHandling {
 extension RoomPaneController: ComposerHost {
     /// Up in an empty composer: the newest own text message the timeline shows, loaded for editing.
     package func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
+        guard let model = timeline.model else {
+            return .none
+        }
         for item in timeline.displayed.reversed() {
             guard case .message(let message) = item.content, message.header.authorship == .own,
-                TimelineRowAction.available(for: item).contains(.edit)
+                TimelineRowAction.available(for: item, capabilities: model.capabilities.current).contains(.edit)
             else {
                 continue
             }
@@ -295,6 +343,11 @@ extension RoomPaneController: ComposerHost {
     /// Pasted text the user chose to send as a file is sent as a text file.
     package func composer(_ composer: ComposerController, sendAsFile text: String) {
         sendFiles([.bytes(Data(text.utf8), name: MediaSends.pastedTextName)])
+    }
+
+    /// A guest reached for an upload (a pasted or dropped file): the window explains that it needs a full account.
+    package func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
+        needsFullAccount(action)
     }
 
     /// The composer was sent with attachment chips: each is sent as a media message.

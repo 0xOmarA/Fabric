@@ -219,6 +219,34 @@ package actor TokenRefresher {
         return next
     }
 
+    /// Stores the pair a guest's upgrade obtained (EI 1.36 step 4 and the recovery's same-device sign-in): the next
+    /// generation with access `access`, `refresh_state = idle`, its schedule, and the upgrade journal changed as `journal`
+    /// says, in one fenced transaction, so the credentials become a member's before the registry does. The session is open
+    /// again from here on.
+    package func adoptUpgrade(
+        _ tokens: IssuedTokens, api: CredentialAPI, access: TokenAccess, journal: GuestUpgradeJournalChange
+    ) async throws(StoreFailure) -> CredentialGeneration {
+        let next: CredentialGeneration
+        do {
+            next = try known.generation.next()
+        } catch {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "credential generation exhausted"))
+        }
+        let schedule = TokenSchedule(lifetime: tokens.lifetime, issuedAt: tokens.issuedAt)
+        _ = try await writer.write(.job(Self.jobName, TraceID.random()), context: Self.commitContext(time)) {
+            txn throws(StoreFailure) in
+            try CredentialsRecord.rotate(to: tokens, keeping: .notIssued, generation: next, api: api, schedule: schedule, in: &txn)
+            try CredentialsRecord.setAccess(access, in: &txn)
+            switch journal {
+            case .write(let step): try GuestUpgradeRecord.write(step, in: &txn)
+            case .delete: try GuestUpgradeRecord.delete(in: &txn)
+            }
+        }
+        record(KnownCredentials(generation: next, tokens: tokens, schedule: schedule))
+        standing = .open
+        return next
+    }
+
     /// Runs `trigger` as the account's one refresh, or joins the one already running. A joiner whose leader was
     /// cancelled (its caller went away) and that is itself still wanted starts the refresh again.
     func singleFlight(_ trigger: RefreshTrigger) async -> RefreshOutcome {

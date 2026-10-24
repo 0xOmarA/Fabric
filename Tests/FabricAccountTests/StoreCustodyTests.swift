@@ -105,7 +105,7 @@ struct StoreCustodyTests {
             return
         }
         #expect(identity.storeID == fixture.storeID)
-        guard case .token(let token, let generation) = readAfter else {
+        guard case .token(let token, let generation, _) = readAfter else {
             Issue.record("expected the stored token, got \(readAfter)")
             return
         }

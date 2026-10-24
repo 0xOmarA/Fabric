@@ -121,7 +121,8 @@ extension HostController {
         switch try arguments.required(String.self, "state", of: "keychain") {
         case "locked": environment.keychain.set(.locked)
         case "unlocked": environment.keychain.set(.unlocked)
-        default: throw .badRequest("keychain state is locked or unlocked")
+        case "awaitingUser": environment.keychain.set(.awaitingUser)
+        default: throw .badRequest("keychain state is locked, unlocked or awaitingUser")
         }
         return [:]
     }

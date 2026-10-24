@@ -18,16 +18,27 @@ package struct RoomAdminPipeline: Sendable {
     private let context: RoomAdminContext
     /// How long the settings migration waits for the user's join of the successor.
     private let successorWait: SuccessorWait
+    /// The variant of the account's access (DC 9.10).
+    private let profile: DataCoreProfile
 
-    /// A pipeline over `context`, whose settings migration gives up waiting for a join after `successorWait`.
+    /// A full account's pipeline over `context`, whose settings migration gives up waiting for a join after
+    /// `successorWait`.
     package init(context: RoomAdminContext, successorWait: SuccessorWait = .standard) {
+        self.init(context: context, successorWait: successorWait, profile: .member)
+    }
+
+    /// A pipeline composed for `profile`.
+    package init(context: RoomAdminContext, successorWait: SuccessorWait, profile: DataCoreProfile) {
         self.context = context
         self.successorWait = successorWait
+        self.profile = profile
     }
 
     /// Registers the kinds, the migration first.
     package func register(into kinds: inout IntentKindRegistry) throws(IntentRegistrationError) {
-        try kinds.register(MigrateRoomSettingsKind(context: context, documents: SharedDocumentImport(kinds: kinds), wait: successorWait))
+        try kinds.register(
+            MigrateRoomSettingsKind(
+                context: context, documents: SharedDocumentImport(kinds: kinds), wait: successorWait, carry: profile.settingsCarry))
         try kinds.register(RoomAdminKind(context: context, creator: IntentCreator(kinds: kinds)))
     }
 

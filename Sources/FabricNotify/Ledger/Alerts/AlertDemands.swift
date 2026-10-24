@@ -1,6 +1,7 @@
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricStore
+internal import FabricSync
 internal import FabricWork
 
 /// Reads which alerts the committed sources call for (PN 1.7.3): the open verification requests this device is the
@@ -14,6 +15,8 @@ struct AlertDemands {
     let device: OwnDevice
     /// The homeserver's time now, which decides whether a request has expired.
     let homeserverNow: Knowledge<ServerInstant>
+    /// The account's variant of DC's work: a guest's refused Accept gets its own reason (PN 1.3.7).
+    let profile: DataCoreProfile
 
     /// The alerts `kinds`' sources call for in `store`, in source order (flows newest deadline first, then intents in
     /// row order).
@@ -50,15 +53,35 @@ struct AlertDemands {
     private func unsentResponses<Store: AlertSourceReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> [AlertDemand] {
         var demands: [AlertDemand] = []
         for bytes in try store.query(StuckIntentsQuery.parkedOrFailed, NoBindings()) {
-            guard let id = try? IntentID(bytes: bytes), case .found(let header) = try store.intentHeader(of: id), let reason = NotSentReason(stuck: header),
+            guard let id = try? IntentID(bytes: bytes), case .found(let header) = try store.intentHeader(of: id), let stuck = NotSentReason(stuck: header),
                 case .serial(let text, _) = header.lane, let lane = try? LaneKey(encoded: text), let roomId = Self.room(of: lane),
                 case .interned(let room) = try store.lookup(roomId), case .found(.command(.notificationResponse)) = try store.intentSource(of: id)
             else {
                 continue
             }
+            let reason = try guestRefusal(of: header, in: roomId, store: store) ?? stuck
             demands.append(AlertDemand(key: .intent(id), origin: .response(StuckResponse(room: room, roomId: roomId, reason: reason))))
         }
         return demands
+    }
+
+    /// A guest's notification Accept the server refused because the room does not allow guests (PN 1.3.7, ES 1.4.7):
+    /// a failed `sync.membership` response in a room the account is still invited to (a decline is never refused for
+    /// `M_FORBIDDEN`, so a refusal there is the acceptance's), worded by DC's reading of the code and the room
+    /// (`GuestJoinFailure`); `nil` for every other response, which keeps its reason.
+    private func guestRefusal<Store: AlertSourceReading & ~Copyable>(
+        of header: IntentHeader, in room: RoomId, store: borrowing Store
+    ) throws(StoreFailure) -> NotSentReason? {
+        guard case .guest = profile, header.kind == MembershipKind.id, header.state == .failed, case .known(let reason) = header.terminalReason,
+            case .known(.invited) = try RoomFacts(account: device.user).ownMembership(of: room, in: store)
+        else {
+            return nil
+        }
+        let knowledge = try GuestJoinKnowledge.read(room, account: device.user, in: store)
+        switch GuestJoinFailure.classify(stored: reason, knowledge: knowledge, server: device.user.server) {
+        case .roomDoesNotAllowGuests: return .guestsNotAllowed
+        case .unreachableFromGuest, .memberRefusal, .notGuestSpecific: return nil
+        }
     }
 
     /// The room of a room, call or verification lane; the other lanes name no room, so a response on them raises no
@@ -110,7 +133,7 @@ struct StuckResponse: Sendable, Equatable {
 }
 
 /// A store the alert sources are read from: the writer's transaction or a reader snapshot.
-protocol AlertSourceReading: TrustSource, ~Copyable {
+protocol AlertSourceReading: TrustSource, RoomStateQuerying, ~Copyable {
     /// Whether the room ID is interned.
     func lookup(_ room: RoomId) throws(StoreFailure) -> InternLookup<RoomNid>
     /// The header of an intent.

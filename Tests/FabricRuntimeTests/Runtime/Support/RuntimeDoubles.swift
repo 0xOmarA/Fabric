@@ -6,7 +6,7 @@ import FabricStore
 import Foundation
 import Synchronization
 
-/// A Keychain in memory with the system's add, update, read and delete semantics, whose updates can be held: while
+/// A Keychain in memory with the system's add, update, read and delete semantics, whose updates (and reads) can be held: while
 /// held, an update waits on its calling thread (the custodian's item thread) until released, as a slow
 /// `SecItemUpdate` does. The writes of one item (adds and updates) can be held the same way.
 final class GatedKeychain: KeychainBackend {
@@ -70,9 +70,51 @@ final class GatedKeychain: KeychainBackend {
         }
     }
 
-    /// Reads.
+    /// Holds every later read until `openReads()`, as a Keychain whose access dialog waits for the user.
+    func holdReads() {
+        state.withLock { $0.readGate = .held(waiting: 0) }
+    }
+
+    /// Lets every held and later read through.
+    func openReads() {
+        gateOpened.lock()
+        state.withLock { $0.readGate = .open }
+        gateOpened.broadcast()
+        gateOpened.unlock()
+    }
+
+    /// Returns once a read waits at the read gate.
+    func waitForHeldRead() async {
+        while !isReadWaiting {
+            let generation = blocked.generation
+            if isReadWaiting {
+                return
+            }
+            await blocked.wait(since: generation)
+            if Task.isCancelled {
+                return
+            }
+        }
+    }
+
+    /// Reads, after waiting while reads are held.
     func read(_ item: KeychainItemName) -> KeychainRead {
-        state.withLock { state in state.items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound) }
+        let mustWait = state.withLock { state -> Bool in
+            guard case .held(let waiting) = state.readGate else {
+                return false
+            }
+            state.readGate = .held(waiting: waiting + 1)
+            return true
+        }
+        if mustWait {
+            blocked.notify()
+            gateOpened.lock()
+            while case .held = state.withLock({ $0.readGate }) {
+                gateOpened.wait()
+            }
+            gateOpened.unlock()
+        }
+        return state.withLock { state in state.items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound) }
     }
 
     /// Adds without replacing, after waiting while the item's writes are held.
@@ -128,6 +170,16 @@ final class GatedKeychain: KeychainBackend {
         gateOpened.unlock()
     }
 
+    /// Whether a read waits at the read gate.
+    private var isReadWaiting: Bool {
+        state.withLock { state in
+            guard case .held(let waiting) = state.readGate else {
+                return false
+            }
+            return waiting > 0
+        }
+    }
+
     /// Whether an update waits at the gate.
     private var isUpdateWaiting: Bool {
         state.withLock { state in
@@ -145,15 +197,17 @@ private struct GatedKeychainState {
     var items: [KeychainItemName: [UInt8]] = [:]
     /// Whether updates pass.
     var gate = KeychainGate.open
+    /// Whether reads pass.
+    var readGate = KeychainGate.open
     /// The items whose adds and updates wait.
     var heldItems: Set<KeychainItemName> = []
 }
 
-/// Whether a `GatedKeychain` lets updates through.
+/// Whether a `GatedKeychain` lets updates (or reads) through.
 private enum KeychainGate: Equatable {
-    /// Updates pass.
+    /// They pass.
     case open
-    /// Updates wait; this many started waiting.
+    /// They wait; this many started waiting.
     case held(waiting: Int)
 }
 

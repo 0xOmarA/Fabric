@@ -88,7 +88,10 @@ final class BackupDevice: Sendable {
         var jobs = DeferredJobRegistry()
         try jobs.register(BackupUploadJob(device: own, sender: sender, creator: creator))
         try jobs.register(BackupRestoreJob(device: own, sender: sender, decryption: ingest.decryption, creator: creator))
-        try jobs.register(ImportBundleJob(device: own, sender: sender, decryption: ingest.decryption, facts: facts, creator: creator, clock: clock))
+        try jobs.register(
+            ImportBundleJob(
+                device: own, media: AuthenticatedBundleMedia(sender: sender, scope: own.scope), decryption: ingest.decryption,
+                facts: facts, creator: creator, clock: clock))
         try jobs.register(ExportKeysJob(exports: exports, rounds: 1_000))
         try jobs.register(ImportKeysJob(imports: imports, decryption: ingest.decryption))
         let created = BackupDevice(
@@ -241,5 +244,26 @@ struct SharedHistoryFacts: RoomFactsSource {
     /// Not known.
     func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
         .unknown(.notYetLoaded)
+    }
+}
+
+/// The bundle media of a test device that has no transfer sender: the authenticated download read through its request
+/// sender, as the account's locator of a v1.11 member gives it.
+struct AuthenticatedBundleMedia: BundleMedia {
+    /// The request sender.
+    let sender: any RequestSender
+    /// The device's scope.
+    let scope: RequestScope
+
+    /// The bytes of `uri`.
+    func ciphertext(of uri: MxcUri, trace: TraceID) async throws(NetworkFailure) -> [UInt8] {
+        let received = try await sender.read(
+            GetContentAuthed(serverName: uri.server, mediaId: uri.mediaId), scope: scope,
+            options: ReadOptions(base: SendOptions(priority: .visible, trace: trace)))
+        do {
+            return try ResponseDecoding.bytes(of: received.value.body)
+        } catch {
+            throw .localFault(.unclassifiedTransportOutcome)
+        }
     }
 }

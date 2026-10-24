@@ -199,7 +199,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let target = observedRows(of: model)
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
-            locale: environment.locale)
+            locale: environment.locale, capabilities: model.capabilities.current)
         guard let width = layoutWidth else {
             return
         }
@@ -232,6 +232,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         withObservationTracking {
             _ = model.backward
             _ = model.freshness
+            _ = model.capabilities.current
             return model.rows
         } onChange: { [weak self] in
             MainActor.assumeIsolated {

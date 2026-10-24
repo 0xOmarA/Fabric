@@ -69,8 +69,9 @@ nonisolated package enum ReauthNotice: Sendable, Equatable {
     case stageChanged
 }
 
-/// The model of the re-authentication sheet (ES 1.4.5): every method the server supports, each constrained to the
-/// account's own user and device by the executor. Nothing is deleted by any outcome, and an attempt always ends in
+/// The model of the re-authentication sheet (ES 1.4.5): every method the sign-in sheet would offer on the server
+/// (`SignInOptions`, so only the OAuth path where `m.login.sso` prefers OAuth), each constrained to the account's own
+/// user and device by the executor. Nothing is deleted by any outcome, and an attempt always ends in
 /// one of the five states.
 ///
 /// ```swift
@@ -101,13 +102,20 @@ package final class ReauthenticationModel: StateModel<ReauthState> {
         tasks.count
     }
 
-    /// Re-authenticates with the account password.
+    /// Re-authenticates with the account password. Does nothing where the options offer no password method, so a
+    /// server that prefers OAuth never gets a legacy `POST /login` (spec v1.18 "OAuth 2.0 aware clients", ES 1.4.5).
     package func reauthenticate(password: String) {
+        guard options.password else {
+            return
+        }
         start(.password(Passphrase(password)))
     }
 
-    /// Re-authenticates through single sign-on.
+    /// Re-authenticates through single sign-on. Does nothing for a choice the options do not offer.
     package func reauthenticate(singleSignOn choice: SingleSignOnChoice) {
+        guard options.singleSignOn.contains(choice) else {
+            return
+        }
         start(.sso(choice.provider))
     }
 

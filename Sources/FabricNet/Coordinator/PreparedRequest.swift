@@ -42,6 +42,8 @@ struct PreparedRequest: Sendable {
     /// Headers the request sends besides `Content-Type` and `Authorization`: a download's range and encoding
     /// headers.
     let extraHeaders: [RequestHeader]
+    /// How the request may go when the account's token is a guest's (ES 1.2.7, 1.3.7).
+    let guestAdmission: GuestAdmission
 
     /// A request for `endpoint`.
     init<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions, negativeKey: NegativeCacheKey?) {
@@ -76,6 +78,7 @@ struct PreparedRequest: Sendable {
         destination = E.rateClass == .sync ? .spillSync : .memory
         transfer = nil
         extraHeaders = []
+        guestAdmission = GuestAdmission.of(endpoint)
     }
 
     /// A download whose body is written as `plan` says, sending `headers`, reporting progress as `transfer`.
@@ -98,6 +101,7 @@ struct PreparedRequest: Sendable {
         destination = .file(plan)
         self.transfer = transfer
         extraHeaders = headers
+        guestAdmission = GuestAdmission.of(operation: operation, auth: auth, effect: .read, profileField: nil)
     }
 
     /// A copy that reports progress as `transfer` (uploads).
@@ -178,6 +182,7 @@ struct PreparedRequest: Sendable {
         destination = other.destination
         self.transfer = transfer
         extraHeaders = other.extraHeaders
+        guestAdmission = other.guestAdmission
     }
 }
 

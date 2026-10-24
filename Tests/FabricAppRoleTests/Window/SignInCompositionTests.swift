@@ -161,6 +161,59 @@ struct SignInCompositionTests {
         #expect(end == .quit)
     }
 
+    /// On a server that answers discovery as matrix.org does (OAuth metadata, and legacy flows whose `m.login.sso` sets
+    /// `oauth_aware_preferred`), the window's sign-in form offers only the OAuth path: the controls its methods screen
+    /// shows are Continue in Browser, one Create Account (the sign-up page) and Sign In with Another Device, with no
+    /// password fields, no legacy Create Account and no single sign-on. The legacy entry points send nothing, and Create Account opens the authorisation server's sign-up
+    /// page (`prompt=create`); no `POST /register` or `POST /login` is ever sent (spec v1.18, EI S14).
+    @Test func serverThatPrefersOAuthOffersOnlyTheOAuthPathAndNeverRegisters() async throws {
+        // Arrange
+        let scene = try AppScene()
+        Self.scriptMatrixOrg(on: scene.transport)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let signIn = try #require(composition.signIn)
+        signIn.model.submitServer("matrix.org")
+        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        let methods = signIn.model.state
+
+        // Act
+        signIn.model.signIn(user: "me", password: "secret")
+        signIn.model.signIn(singleSignOn: .homeserverChoice)
+        signIn.model.requestRegistration()
+        signIn.model.continueAsGuest(name: "Me")
+        let afterLegacy = signIn.model.state
+        signIn.model.signInWithOAuth(.signUp)
+        await scene.settle { !scene.browser.requests.isEmpty || composition.signIn.map { Self.hasStopped($0.model.state) } == true }
+        let opened = try #require(scene.browser.requests.first?.url, "\(scene.transport.paths)")
+        let query = URLComponents(url: opened, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        guard case .choosing(let options, nil) = methods else {
+            Issue.record("the methods are not shown: \(methods)")
+            return
+        }
+        #expect(options.oauth?.metadata.issuer == "https://account.matrix.org/")
+        #expect(options.accountCreation == .oauth)
+        #expect(options.oauth?.signsInWithAnotherDevice == true)
+        #expect(!options.password)
+        #expect(options.singleSignOn.isEmpty)
+        #expect(!options.guest)
+        #expect(options.controls == [.browser, .oauthSignUp, .anotherDevice])
+        #expect(afterLegacy == methods)
+        #expect(signIn.registration == nil)
+        #expect(opened.host() == "account.matrix.org")
+        #expect(opened.path() == "/authorize")
+        #expect(query.first { $0.name == "prompt" }?.value == "create")
+        #expect(scene.transport.count(.post, "/_matrix/client/v3/register") == 0)
+        #expect(scene.transport.count(.post, "/_matrix/client/v3/login") == 0)
+        #expect(scene.transport.paths.allSatisfy { !$0.hasSuffix("/register") })
+        #expect(end == .quit)
+    }
+
     /// The server the tests type.
     static let server = "https://offline.invalid"
 
@@ -175,6 +228,16 @@ struct SignInCompositionTests {
         transport.answer(
             .post, "/_matrix/client/v3/login", status: 200,
             body: #"{"user_id":"@me:fabric.test","access_token":"issued-token","device_id":"NEWDEVICE"}"#)
+    }
+
+    /// Answers discovery with matrix.org's own answers (`MatrixOrgAnswers`) and dynamic client registration at its
+    /// authorisation server; any other request fails as not connected.
+    static func scriptMatrixOrg(on transport: CountingTransport) {
+        transport.answer(.get, "/.well-known/matrix/client", status: 200, body: MatrixOrgAnswers.wellKnown)
+        transport.answer(.get, "/_matrix/client/versions", status: 200, body: MatrixOrgAnswers.versions)
+        transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 200, body: MatrixOrgAnswers.authMetadata)
+        transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: MatrixOrgAnswers.loginFlows)
+        transport.answer(.post, "/oauth2/registration", status: 201, body: #"{"client_id":"fabric-client"}"#)
     }
 
     /// Whether the form offers the server's methods.

@@ -1,6 +1,5 @@
 internal import FabricCore
 package import FabricStore
-internal import Foundation
 
 /// Where the custody check reads a store's binding, before and without ownership (EI 1.7).
 ///
@@ -14,7 +13,7 @@ package protocol BindingSource: Sendable {
 
 /// What reading a store's binding found.
 package enum BindingRead: Sendable, Equatable {
-    /// No store file exists at the location.
+    /// No store file exists at the location: looking for it answered `ENOENT`.
     case storeMissing
     /// The binding row's custody columns.
     case bound(CustodyBinding)
@@ -46,10 +45,14 @@ package struct StoreBindingReader: BindingSource {
         self.profile = profile
     }
 
-    /// The binding as the store file shows it now.
+    /// The binding as the store file shows it now. Only `ENOENT` from looking for the store file is `storeMissing`;
+    /// a lookup that fails otherwise (a folder without search permission, an I/O error) is a failed read, so nothing
+    /// retires a store it could not look at (EI 1.9, `FilePresence`).
     package func binding(of store: StoreLocation) async -> BindingRead {
-        guard FileManager.default.fileExists(atPath: store.paths.store.path(percentEncoded: false)) else {
-            return .storeMissing
+        switch FilePresence.of(store.paths.store) {
+        case .present: break
+        case .absent: return .storeMissing
+        case .unknown(let failure): return .failed(.store(failure))
         }
         do throws(StoreFailure) {
             // The agent's reader count is one connection, all a single read needs.
@@ -69,7 +72,7 @@ package struct StoreBindingReader: BindingSource {
 
 /// The provider of a reader that reads only unsealed columns: every seal and unseal fails, so a sealed column
 /// can never be read by mistake before the key is known.
-private struct NoSealingKey: SealingKeyProvider {
+struct NoSealingKey: SealingKeyProvider {
     /// No key in this reader.
     func currentSealingKey() -> SealingKeyRead {
         .unavailable(.interactionRequired)

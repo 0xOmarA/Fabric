@@ -214,6 +214,7 @@ extension StoreIntegrityProblem {
         case .retired(.sealingKeyLost): "sealingKeyLost"
         case .retired(.storeMissing): "storeMissing"
         case .retired(.storeIdentityConflict): "storeIdentityConflict"
+        case .retired(.replacedAtUpgrade): "replacedAtUpgrade"
         case .keyMissing: "keyMissing"
         }
     }

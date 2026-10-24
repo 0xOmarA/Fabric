@@ -15,10 +15,13 @@ internal import os
 /// happened, so whichever of the two applies the join queues it once; another device doing the same adds an entry
 /// the merge already holds (DC 13).
 ///
+/// A guest may not write `m.direct` (DC 9.10): its acceptance is held locally in `direct_held` instead
+/// (`DirectAcceptance.heldLocally`), in the same transaction, and directness counts the held row.
+///
 /// ```swift
 /// let listing = try AcceptedDirectInvites.pendingListing(of: room, account: me, in: txn)
 /// let decision = try ingest.applyOwnMembership(.joined, room: room, in: &txn)
-/// try AcceptedDirectInvites.list(listing, after: decision, documents: documents, trace: trace, in: &txn)
+/// try AcceptedDirectInvites.list(listing, after: decision, acceptance: .listedInAccountData, documents: documents, trace: trace, in: &txn)
 /// ```
 enum AcceptedDirectInvites {
     /// The `m.direct` entry `room` needs once joined: its inviter when the user is invited, the invite's own member
@@ -31,18 +34,30 @@ enum AcceptedDirectInvites {
             return .notNeeded
         }
         let own = StrippedState(bytes: invite.stripped).content(type: StateTypes.member, stateKey: account.rawValue)
-        guard let own, (try? MemberContent(json: own))?.isDirect == true, try txn.query(DirectEntryQuery.forRoom, room.rawValue).isEmpty else {
+        guard let own, (try? MemberContent(json: own))?.isDirect == true, try txn.query(DirectEntryQuery.forRoom, room.rawValue).isEmpty,
+            try !HeldDirectChats.isHeld(nid, in: txn)
+        else {
             return .notNeeded
         }
-        return .under(inviter, room: room)
+        return .under(inviter, inviterNid: inviterNid, room: room, roomNid: nid)
     }
 
-    /// Queues the `m.direct` edit of `listing` when `decision` moved the user into `joined`; a decision that left the
-    /// membership alone (the other path already applied the join) queues nothing.
+    /// Queues the `m.direct` edit of `listing` (or, for a guest, holds the chat locally) when `decision` moved the user
+    /// into `joined`; a decision that left the membership alone (the other path already applied the join) does nothing.
     static func list(
-        _ listing: DirectListing, after decision: OwnMembershipDecision, documents: SharedDocumentImport, trace: TraceID, in txn: inout WriteTransaction
+        _ listing: DirectListing, after decision: OwnMembershipDecision, acceptance: DirectAcceptance, documents: SharedDocumentImport,
+        trace: TraceID, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        guard case .under(let inviter, let room) = listing, case .transition(let transition) = decision, transition.entersJoined else {
+        guard case .under(let inviter, let inviterNid, let room, let roomNid) = listing, case .transition(let transition) = decision,
+            transition.entersJoined
+        else {
+            return
+        }
+        switch acceptance {
+        case .listedInAccountData:
+            break
+        case .heldLocally:
+            try HeldDirectChats.hold(room: roomNid, roomId: room, inviter: inviterNid, in: &txn)
             return
         }
         let edit: KeyedDocumentEdit
@@ -58,8 +73,16 @@ enum AcceptedDirectInvites {
 
 /// The `m.direct` entry an accepted invite needs.
 enum DirectListing: Sendable, Equatable {
-    /// None: not a direct invite, or one `m.direct` already names.
+    /// None: not a direct invite, or one `m.direct` (or a held row) already names.
     case notNeeded
-    /// The room, listed under its inviter.
-    case under(UserId, room: RoomId)
+    /// The room, listed under its inviter, with both integers.
+    case under(UserId, inviterNid: UserNid, room: RoomId, roomNid: RoomNid)
+}
+
+/// How an accepted direct invite stays direct (DC 9.5, 9.10).
+package enum DirectAcceptance: Sendable, Equatable {
+    /// Listed in `m.direct` through a shared-document edit: a full account.
+    case listedInAccountData
+    /// Held locally in `direct_held`: a guest.
+    case heldLocally
 }

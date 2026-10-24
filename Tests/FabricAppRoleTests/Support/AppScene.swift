@@ -163,8 +163,9 @@ final class AppScene {
         try await SelectionStore(database: state.database).select(room, of: account)
     }
 
-    /// A signed-in account as login leaves it.
-    func signIn() async throws -> RegisteredAccount {
+    /// A signed-in account as login leaves it; a guest's (ES 1.4.7, EI 1.36) when `access` says so, its registry row and
+    /// its credentials both of that access, as `AccountCreation` writes a guest.
+    func signIn(access: TokenAccess = .member) async throws -> RegisteredAccount {
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let device = try DeviceId("APPROLEDEV")
         let store = StoreLocation(root: paths, account: account)
@@ -191,12 +192,18 @@ final class AppScene {
         }
         try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
             _ = try keys.createAccount(for: own, in: &txn)
-            try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
+            try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens, access: access), in: &txn)
             try txn.setLifecycle(.initialized)
         }
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: LocalOnlySignals())
         let homeserver = try HomeserverURL(validating: "https://offline.invalid")
-        let row = try await registry.create(NewRegistration(key: account, userId: Self.me, deviceId: device, homeserver: homeserver))
+        let rowAccess: AccountAccess =
+            switch access {
+            case .member: .member
+            case .guest: .guest
+            }
+        let row = try await registry.create(
+            NewRegistration(key: account, userId: Self.me, deviceId: device, homeserver: homeserver, access: rowAccess, replaces: .original))
         guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
             case .applied(let active) = try await registry.transition(account, from: creating.sequence, to: .active)
         else {
@@ -208,6 +215,72 @@ final class AppScene {
     /// Joins every room of `rooms` in one commit, as one segment of a skeleton sync.
     func join(_ rooms: [SceneRoom], in account: AccountKey) async throws {
         let deltas = try rooms.map { try Self.delta(for: $0) }
+        let ingest = RoomStateIngest(account: Self.me)
+        try await writeAsOwner(of: account, projections: true) { txn throws(StoreFailure) in
+            for delta in deltas {
+                _ = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
+                    try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                }
+            }
+        }
+    }
+
+    /// Stores an invite of the account to `room` from Alice, whose stripped state holds the room's name, its join rule
+    /// and the account's own invite member event, and `extra` stripped events (JSON texts), as a sync's `invite` section
+    /// leaves it.
+    func invite(to room: RoomId, name: String, extra: [String] = [], in account: AccountKey) async throws {
+        let stripped = [
+            #"{"type":"m.room.name","state_key":"","sender":"@alice:fabric.test","content":{"name":"\#(name)"}}"#,
+            #"{"type":"m.room.join_rules","state_key":"","sender":"@alice:fabric.test","content":{"join_rule":"invite"}}"#,
+            #"{"type":"m.room.member","state_key":"\#(Self.me.rawValue)","sender":"@alice:fabric.test","content":{"membership":"invite"}}"#,
+        ] + extra
+        let events = try stripped.map { text in Decoded<StrippedStateEvent>.decode(from: try JSONDocument.parse(Array(text.utf8)).root) }
+        let delta = RoomDelta(
+            room: room, section: .invite(StrippedRoomState(events: events)), state: .after(StateBlock(events: []), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            accountData: [], hints: .none)
+        try await apply([delta], in: account)
+    }
+
+    /// Ends the account's membership of the joined `room` as a sync's `leave` section does: the room's state gains
+    /// `state` (`(type, content)` pairs sent by Alice) and the account's own member event `leave`, sent by `sender` with
+    /// `reason`.
+    func leave(_ room: RoomId, sender: UserId, reason: String?, state: [SceneState] = [], in account: AccountKey) async throws {
+        let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
+        var events: [Decoded<TimelineEvent>] = []
+        for (index, extra) in state.enumerated() {
+            events.append(
+                try Self.event(
+                    #"{"event_id":"$\#(local)-left-state\#(index)","type":"\#(extra.type)","state_key":"","sender":"@alice:fabric.test","origin_server_ts":1700000200000,"content":\#(extra.content)}"#,
+                    in: room))
+        }
+        let reasonMember = reason.map { #","reason":"\#($0)""# } ?? ""
+        events.append(
+            try Self.event(
+                #"{"event_id":"$\#(local)-leave","type":"m.room.member","state_key":"\#(Self.me.rawValue)","sender":"\#(sender.rawValue)","origin_server_ts":1700000300000,"content":{"membership":"leave"\#(reasonMember)}}"#,
+                in: room))
+        let delta = RoomDelta(
+            room: room, section: .leave, state: .after(StateBlock(events: events), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            accountData: [], hints: .none)
+        try await apply([delta], in: account)
+    }
+
+    /// Gives `user`'s member event in the joined `room` the display name `name`, as a sync's `join` section does.
+    func name(_ user: UserId, _ name: String, in room: RoomId, of account: AccountKey) async throws {
+        let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
+        let member = try Self.event(
+            #"{"event_id":"$\#(local)-named","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000400000,"content":{"membership":"join","displayname":"\#(name)"}}"#,
+            in: room)
+        let delta = RoomDelta(
+            room: room, section: .join, state: .after(StateBlock(events: [member]), scope: .delta),
+            timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+            accountData: [], hints: .none)
+        try await apply([delta], in: account)
+    }
+
+    /// Applies `deltas` in one commit with the room-list projections, each in its room's isolation.
+    private func apply(_ deltas: [RoomDelta], in account: AccountKey) async throws {
         let ingest = RoomStateIngest(account: Self.me)
         try await writeAsOwner(of: account, projections: true) { txn throws(StoreFailure) in
             for delta in deltas {

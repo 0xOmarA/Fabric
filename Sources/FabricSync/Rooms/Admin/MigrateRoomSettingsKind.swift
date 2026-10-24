@@ -21,6 +21,11 @@ package import FabricWork
 /// once. Submit the command the moment the user starts the join (the upgrade intent and the "join the new
 /// room" action both do), because the intent is what waits for it.
 ///
+/// A guest's variant (`SettingsCarry.heldDirectChats`, DC 9.10) composes no shared-document edit, since a guest has no
+/// tags or push rules of its own and its direct chats are held: `copy` copies the predecessor's `direct_held` row to the
+/// successor with the same inviter, in its transaction, so the successor reads as direct and the upgrade publishes both
+/// rooms.
+///
 /// ```swift
 /// try kinds.register(MigrateRoomSettingsKind(context: context, documents: SharedDocumentImport(kinds: kinds)))
 /// ```
@@ -44,13 +49,21 @@ package struct MigrateRoomSettingsKind: IntentKind {
     private let documents: SharedDocumentImport
     /// How long and how often the wait looks before it gives up.
     private let wait: SuccessorWait
+    /// What `copy` carries over.
+    private let carry: SettingsCarry
 
-    /// A kind reading and waiting through `context` and queuing its edits through `documents`, giving up after
-    /// `wait`.
+    /// A full account's kind reading and waiting through `context` and queuing its edits through `documents`, giving up
+    /// after `wait`.
     package init(context: RoomAdminContext, documents: SharedDocumentImport, wait: SuccessorWait = .standard) {
+        self.init(context: context, documents: documents, wait: wait, carry: .sharedDocuments)
+    }
+
+    /// A kind whose `copy` carries what `carry` says.
+    package init(context: RoomAdminContext, documents: SharedDocumentImport, wait: SuccessorWait, carry: SettingsCarry) {
         self.context = context
         self.documents = documents
         self.wait = wait
+        self.carry = carry
     }
 
     /// The key of the migration from `predecessor` to `successor`: one live migration per pair.
@@ -88,9 +101,14 @@ package struct MigrateRoomSettingsKind: IntentKind {
                 return .next(.awaitSuccessor, next)
             }
         case .copy:
-            let edits = try RoomSettingsToCarry.read(from: payload.predecessor, to: payload.successor, in: txn)
-            for edit in edits {
-                _ = try documents.enqueue(edit, intent: NewEditIntent(id: IntentID.random(), source: .internalWork, trace: TraceID.random()), in: &txn)
+            switch carry {
+            case .sharedDocuments:
+                let edits = try RoomSettingsToCarry.read(from: payload.predecessor, to: payload.successor, in: txn)
+                for edit in edits {
+                    _ = try documents.enqueue(edit, intent: NewEditIntent(id: IntentID.random(), source: .internalWork, trace: TraceID.random()), in: &txn)
+                }
+            case .heldDirectChats:
+                try copyHeldDirectChat(from: payload.predecessor, to: payload.successor, in: &txn)
             }
             return .succeeded
         }
@@ -160,6 +178,24 @@ package struct MigrateRoomSettingsKind: IntentKind {
             await SendRace.never()
         }
     }
+}
+
+extension MigrateRoomSettingsKind {
+    /// Copies the predecessor's held direct chat, if any, to the successor with the same inviter (DC 9.10).
+    private func copyHeldDirectChat(from predecessor: RoomId, to successor: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .interned(let old) = try txn.lookup(predecessor), let inviter = try HeldDirectChats.inviter(of: old, in: txn) else {
+            return
+        }
+        try HeldDirectChats.hold(room: try txn.intern(successor), roomId: successor, inviter: inviter, in: &txn)
+    }
+}
+
+/// What the settings migration carries to a successor (DC 9.8, 9.10).
+package enum SettingsCarry: Sendable, Equatable {
+    /// Tags, room push rules and `m.direct` entries through shared-document edits: a full account.
+    case sharedDocuments
+    /// The predecessor's `direct_held` row only: a guest.
+    case heldDirectChats
 }
 
 /// The steps of `sync.migrateRoomSettings`.

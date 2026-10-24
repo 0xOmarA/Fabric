@@ -43,11 +43,19 @@ package struct QueryKeysKind: IntentKind {
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender
+    /// How a stream restart's changed users are learned.
+    private let changes: KeyChangeSource
 
-    /// A kind querying for `device` through `sender`.
+    /// A full account's kind querying for `device` through `sender`, asking `/keys/changes` after a stream restart.
     package init(device: OwnDevice, sender: any RequestSender) {
+        self.init(device: device, sender: sender, changes: .serverChanges)
+    }
+
+    /// A kind querying for `device` through `sender`, learning a stream restart's changes from `changes`.
+    package init(device: OwnDevice, sender: any RequestSender, changes: KeyChangeSource) {
         self.device = device
         self.sender = sender
+        self.changes = changes
     }
 
     /// `prepare` is local; the requests are reads.
@@ -85,6 +93,9 @@ package struct QueryKeysKind: IntentKind {
         let options = SendOptions(priority: .userInitiated, trace: trace)
         switch (step, payload.phase) {
         case (.fetchChanges, .changesSince(let from, let to)):
+            guard case .serverChanges = changes else {
+                return .changesUnavailable
+            }
             do {
                 let received = try await sender.send(GetKeysChanges(from: from, to: to), scope: device.scope, options: options)
                 return .changes(changed: received.value.changed ?? [], left: received.value.left ?? [])
@@ -176,4 +187,12 @@ package enum DeviceListResponse: Sendable {
     case changesUnavailable
     /// `/keys/query`: the per-item result and the homeserver's time of the answer.
     case devices(DeviceKeysQueryResult, ListValidation)
+}
+
+/// How the query loop learns which users changed across a stream restart (EI 1.14, 1.36).
+package enum KeyChangeSource: Sendable, Equatable {
+    /// `GET /keys/changes`, falling back to marking every tracked list dirty: a full account.
+    case serverChanges
+    /// Every tracked list is marked dirty without a request: a guest, whose list does not include `/keys/changes`.
+    case markEveryListDirty
 }

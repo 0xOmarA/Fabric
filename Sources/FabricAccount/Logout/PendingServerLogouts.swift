@@ -95,6 +95,7 @@ package actor PendingServerLogouts {
             }
             try txn.execute(PendingLogoutDelete.byKey, account.rawValue)
             try txn.execute(RegistryRemoveStatement.remove, Parameters(account.rawValue, expected.value))
+            try txn.execute(PendingGuestLeaveClear.all, account.rawValue)
             return .removed
         }
     }

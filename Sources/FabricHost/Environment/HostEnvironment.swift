@@ -1,5 +1,6 @@
 internal import FabricAccount
 internal import FabricCore
+internal import FabricJSON
 internal import FabricNet
 internal import FabricNotify
 internal import FabricRichText
@@ -84,7 +85,7 @@ struct HostEnvironment: Sendable {
         } catch {
             throw .root(String(describing: error))
         }
-        let keychain = HostKeychain(file: keychainFile(of: paths))
+        let keychain = HostKeychain(file: keychainFile(of: paths), output: output)
         let namespace = KeychainNamespace.testRun("host")
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
         let platformSignals = HostSignals(root: paths, yieldRequests: options.yieldRequests)
@@ -146,7 +147,8 @@ struct HostEnvironment: Sendable {
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden spoiler", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: paths.root.appending(path: "host-plaintext", directoryHint: .isDirectory)),
             uploadLimit: UnknownUploadLimit(), deliveredList: options.deliveredList, probe: options.role.holderProbe(output: output),
-            registrations: options.registrations, activity: HostActivity(output: output), boundaryYield: options.yieldRequests.boundaryYield)
+            registrations: options.registrations, activity: HostActivity(output: output), boundaryYield: options.yieldRequests.boundaryYield,
+            creationRecoveries: HostCreationRecoveries(output: output))
         return HostEnvironment(
             options: options, paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, signals: signals,
             platformSignals: platformSignals, preferences: preferences, registry: registry, logouts: logouts, coordinator: coordinator,
@@ -203,6 +205,30 @@ extension HostRole {
         case .app: .interface
         case .agent: .headless
         }
+    }
+}
+
+/// Reports the app host's launch recovery (EI 1.9) as one `creationRecovery` event: `{"resolutions": [{"account",
+/// "outcome"}]}`, `outcome` being `finished`, `undone`, `leftRunning`, `leftUnreadable`, `notCreating` or `failed`.
+struct HostCreationRecoveries: CreationRecoveryObserver {
+    /// Where the event goes.
+    let output: HostOutput
+
+    /// Reports `resolutions`.
+    func recovered(_ resolutions: [CreationResolution]) async {
+        let entries: [JSONValue] = resolutions.map { resolution in
+            let outcome: String =
+                switch resolution.outcome {
+                case .finished: "finished"
+                case .undone: "undone"
+                case .left(.running): "leftRunning"
+                case .left(.storeUnreadable): "leftUnreadable"
+                case .notCreating: "notCreating"
+                case .failed: "failed"
+                }
+            return ["account": .string(resolution.account.rawValue), "outcome": .string(outcome)]
+        }
+        output.event("creationRecovery", JSONObject(members: [JSONObject.Member(key: "resolutions", value: .array(entries))]))
     }
 }
 

@@ -1314,13 +1314,40 @@ Discovery (spec algorithm, `RateClass.authentication`, `TimeoutProfile.discovery
 Only the user's homeserver, its declared identity server and its declared
 authorisation server are ever contacted (A9, STARTUP-04).
 
+Which methods the sheet offers follows from the profile (`SignInOptions`,
+CR-W12-45). Fabric is an OAuth 2.0 aware client (spec v1.18 "OAuth 2.0 aware
+clients", EI S14):
+
+- `GET /login`'s `m.login.sso` sets `oauth_aware_preferred: true` and
+  `/auth_metadata` answered (Matrix Authentication Service in compatibility
+  mode; matrix.org): only the OAuth path is offered: Continue in Browser,
+  Create Account through `prompt=create` when `prompt_values_supported` lists
+  `create`, and Sign in with another device when the metadata has a
+  `device_authorization_endpoint`. No password form, legacy single sign-on,
+  `POST /register` or guest. The flag is honoured whatever `/versions`
+  advertises (matrix.org sends it while listing up to v1.17).
+- The flag set and no OAuth metadata: only that `m.login.sso` flow, as the
+  spec asks; no password form, `POST /register` or guest, and no way to create
+  an account.
+- OAuth metadata and legacy flows without the flag: the methods of both APIs,
+  since the spec lets a client use either and the session then keeps to the
+  API that issued its token, and one way to create an account: the sign-up
+  page when the metadata supports `prompt=create`, otherwise the legacy form
+  beside the password method.
+- Legacy flows only, without the flag: password, single sign-on and the legacy
+  form beside the password method.
+
+The sheet renders `SignInOptions.controls`, and the model's entry points check
+the same options, so a method the sheet does not show sends nothing; the
+re-authentication sheet (1.4.5) uses the same options.
+
 | Method | Sequence |
 |--------|----------|
 | Password (legacy) | `POST /login` `{type: m.login.password, identifier: {type: m.id.user, user}, password, refresh_token: false, initial_device_display_name}` (legacy logins take no refresh token, EI 1.9). Response: `access_token`, `expires_in_ms` (optional), `device_id`. |
 | OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 (registration cached per issuer in the registry by EI). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
 | OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
 | Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3); the callback's `loginToken` goes to `POST /login {type: m.login.token}`. |
-| Registration | OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
+| Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
 | Guest | Offered on the method page beside registration when the server's legacy registration may be used (no `m.login.sso` with `oauth_aware_preferred`, EI S14) and the server advertises v1.2 or later (EI 1.36). `POST /register?kind=guest` with only `initial_device_display_name` (`SignInFlows.signInAsGuest`, CR-W12-16); a refusal (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) is `methodNotOffered` and the page says the server does not allow guests. The `GuestSession` becomes a stored guest account (`AccountGrant.guest`, EI 1.36); an optional name typed on the page is queued in the store's creation transaction as an `edge.profileEdit` intent (`set` of `displayname`, the account-security lane's existing profile writer, 3.2) and set as the display name once the account's owner runs. The headless parts are W12.4's and the pages W14.11's: `SignInOptions.guest` (from the discovery profile's versions and flows) decides whether the method page offers it, `SignInModel.continueAsGuest(name:)` runs it as `SignInWork.guest` and ends in `signedIn` like any method, `SignInBackend` gains `signInAsGuest(on:deviceName:)` (`SignInFlows` conforms already) and `AccountCompleting` takes an `AccountGrant`; a member sign-in whose user and homeserver are those of a stored `active` or `softLoggedOut` guest completes as `replacingGuest`, which retires that guest when the new row becomes `active` (EI 1.9). |
 | Guest upgrade | From the guest account (1.4.7): `POST /register` with `guest_access_token`, `username` = the guest's localpart, the new password and `device_id` = the guest's device, through the same UIA planner as registration; EI's `GuestUpgrade` runs it as its journal and returns a `GuestUpgradeOutcome` (EI 1.36). |
 
@@ -1386,7 +1413,9 @@ hold; the session and the device ID are unchanged (C58 test).
 #### 1.4.5 Soft logout, restriction, UIA, account management
 
 - `softLoggedOut`: sync and intents park (`ParkReason.signedOut`); the banner
-  and the sheet offer every method the server supports (password, OAuth, SSO),
+  and the sheet offer the methods the sign-in sheet would offer on the server
+  (`SignInOptions` of a fresh discovery, 1.4.3: password, OAuth, SSO, and only
+  OAuth where `m.login.sso` sets `oauth_aware_preferred`, CR-W12-45),
   each constrained to the same user ID and device ID (legacy: `/login` with
   `device_id`; OAuth: the scope token `urn:matrix:client:device:<same id>`).
   Store, Olm account and sync position are reused, so old messages keep
@@ -1610,6 +1639,17 @@ shows what the room's member event holds, without the error; a room preview
 uses the listed state reads instead (DC 9.10). A default tuwunel refuses the
 token-less directory (EI T6), so this sentence is what a guest there sees in
 place of the directory list; links, aliases and previews still join.
+
+As built (CR-W12-47). Each account's capabilities are one `LiveCapabilities`
+of its session, replaced at every `serverFacts` mark and `accountsChanged`;
+the models that offer actions read it when they offer or perform one. Until
+W14.11's explanation sheet exists, the window says an action's sentence in its
+informational sheet. The bar that takes the composer's place (DESIGN C14)
+shows an invite's Accept and Decline, a refused Accept's sentence with Decline
+only, and a left room's line; DC 10.5 still leaves left rooms out of the room
+list, so the departure line appears where the room is shown, not as a list
+row. Decline works after a refused Accept because a change of the user's own
+membership dismisses the room's failed membership changes (DC 9.10).
 
 ### 1.5 Media
 
@@ -3103,7 +3143,7 @@ for the owner, woken by the account feed's commits, instead of failing:
 
 | Surface | Model | Backend |
 |---|---|---|
-| Accounts | `SessionsModel` (with the account-management links of an OAuth account, found by the homeserver's discovery) | `DeviceSessions`: `GET /devices` through the coordinator; rename and sign-out are EI's `account.renameDevice` and `account.deleteDevices` intents inserted by the owner's writer; the devices of the user's retired stores on this Mac are marked as old sessions while `retiredSessionsOffered` waits for the user, and the offer's answer (removed or declined) is `edge.deviceManagement`'s `answerOldSessions` action, which records the item (EI 1.12; W12.5) |
+| Accounts | `SessionsModel` (with the account-management links of an OAuth account, found by the homeserver's discovery) | `DeviceSessions`: `GET /devices` through the coordinator; rename and sign-out are EI's `account.renameDevice` and `account.deleteDevices` intents inserted by the owner's writer; the devices of the user's retired stores on this Mac are marked as old sessions while `retiredSessionsOffered` waits for the user (`DeviceSession.origin` `.oldSessionOfThisMac`, an old device the server no longer lists added to the list, read through FabricRuntime's `OldSessionsOffer`), and the offer's answer (removed or declined) is `edge.deviceManagement`'s `answerOldSessions` action, which records the item (EI 1.12; W12.5). `SessionsModel` gives it: `removed` once a sign-out that included an old session the list offers succeeded and left none the server still lists (in the same bounded action; one the server no longer lists counts as removed already, EI 1.12 T9, so the old sessions may go one sign-out at a time, as the rows offer them), `declined` for the row's Not Now (`declineOldSessions`, `SessionsActivity.decliningOldSessions`, notice `oldSessionsKept`); once the pane answered, its lists show no old session even before the owner imported the answer (one the server still lists shows as an ordinary session, one it no longer lists is left out). `DeviceSessions` lives in FabricUI over any `AccountOperationRunner` (the app's `OwnerOperations`, now in FabricRuntime), so the test host's session lines drive it too (CR-W12-30) |
 | Notifications | `NotificationSettingsModel`, built at the first read of the account's facts and updated at every commit, health change and agent state | `NotificationSettingsBackend`: push-rule choices become `NotificationSettingsEditor`'s minimal `sync.editSharedDocument` commands over the stored rules (PN's `NotificationRulesReading`); "Notifications on this Mac", privacy and receipts are `LedgerPreferences` writes in the owner; background delivery is `DevicePreferences`, whose `agentStatusChanged` lets the registrar reconcile |
 | Security | `SecurityModel`, `SecurityActionModel` | `SecurityGateway`: EI's identity operations (`IdentityOperations.start` with the prepared material in one owner transaction, followed to the journal's end), recovery entry checked with `RecoveryValidator` then `adoptIdentity`, the entered key kept in memory for the backup actions, key export and import through the lease's key transfers (`AccountRuntime.exportKeys`/`importKeys`), verification through the account's flows, withdrawal and acceptance as `e2ee.pin` |
 | Appearance | the text size pop-up | the window's text size (View › Bigger) |
@@ -3616,6 +3656,7 @@ log_colors = false
 | `turn: .configured(ttl:)` | `turn_uris` (one valid, one `stun:host:3478?transport=udp`), `turn_secret`, `turn_ttl` | TURN suite (E11, V8) |
 | `media: .uploadLimit(bytes)` | `max_request_size` | C91 size check |
 | `media: .createRateLimited` | `media_rc_create_per_second = 1`, `media_rc_create_burst_count = 1` | real 429 with retry delay (E11) |
+| `media: .legacyReadsAllowed` | `allow_legacy_media = true` in place of the base `false` | a guest on a server advertising less than v1.12 reads media through the legacy reads, which carry no token (1.2.7): the history bundle of `guestListFollowsTheAdvertisedVersion` |
 | `previews: .localFixtures` | `ip_range_denylist = []`, `url_preview_domain_explicit_allowlist = ["127.0.0.1"]` | URL preview suite |
 | `bundling: .editsAndReferences` | `bundle_edit_relations`, `bundle_reference_relations` | relations (DC) |
 | `guests: .allowed` | `allow_guest_registration = true` | guest sign-in (`guestSignInBehavesAgainstTuwunel`) and the guest suites of PLAN W12.4 (EI 1.36) |

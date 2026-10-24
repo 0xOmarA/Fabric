@@ -6,7 +6,8 @@ internal import FabricWork
 /// must have done before it is fully set up, persisted so that setup interrupted by a kill, a 500 or a quit
 /// resumes at the next launch instead of being forgotten (auth report A7).
 ///
-/// The creation transaction seeds every item as `pending` (`seed`). On every acquisition and after every login
+/// The creation transaction seeds every item as `pending` (`seed`), and every evaluation seeds an item a store from
+/// before it existed lacks (`heldVerificationsSigned`, PLAN W12.5). On every acquisition and after every login
 /// the owner calls `evaluate` in one fenced transaction with the drivers its runtime registered: a pending item
 /// whose condition now holds becomes `done`; one whose recorded intent is still live keeps it; any other pending
 /// item gets its driver's work started (an intent, or a prompt the user answers) and the intent's ID recorded,
@@ -31,7 +32,13 @@ package enum DeviceBootstrap {
         try snapshot.query(BootstrapQuery.all, NoBindings())
     }
 
-    /// Records `state` for `item` (the user declined it, or PN reports its own item done) and forgets its intent.
+    /// The checklist as the owner's transaction sees it (its own writes included).
+    package static func rows(in txn: borrowing WriteTransaction) throws(StoreFailure) -> [BootstrapRow] {
+        try txn.query(BootstrapQuery.all, NoBindings())
+    }
+
+    /// Records `state` for `item` (the user declined it, PN reports its own item done, the old-sessions offer was
+    /// answered, or a done item whose condition no longer holds returns to `pending`) and forgets its intent.
     package static func record(_ item: BootstrapItem, as state: BootstrapState, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(BootstrapSeed.pending, item, effect: .bookkeeping)
         try txn.execute(BootstrapUpdate.state, Parameters(state.rawValue, Optional<[UInt8]>.none, item.rawValue), effect: .bookkeeping)

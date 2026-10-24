@@ -65,15 +65,19 @@ enum FileOperation: String, Sendable, Equatable {
     case lock
     /// Moving a store into place or a damaged file aside.
     case rename
+    /// Looking for a file or folder (`lstat`) where only `ENOENT` means absent (`FilePresence`).
+    case lookUp
 
     /// The SQLite extended code SQLite's own VFS reports for the same kind of failure, so `io(code:)` always
     /// holds a genuine SQLite code: writes to a directory or its entries are `SQLITE_IOERR_WRITE` (778), an
-    /// open is `SQLITE_CANTOPEN` (14) and a lock is `SQLITE_IOERR_LOCK` (3850).
+    /// open is `SQLITE_CANTOPEN` (14), a lock is `SQLITE_IOERR_LOCK` (3850) and a lookup is `SQLITE_IOERR_ACCESS`
+    /// (3338), the code of SQLite's own existence check.
     var sqliteExtendedCode: Int32 {
         switch self {
         case .createDirectory, .excludeFromBackup, .createFile, .rename: 778
         case .openFile: 14
         case .lock: 3850
+        case .lookUp: 3338
         }
     }
 }

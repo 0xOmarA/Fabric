@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "643acc12e48cc172d9308a3e3b215477ee7e6809d4aca9140bfac9de37f89200"
+    package static let baseDigest = "8bfb2a1e599b968163f8004379a88594d4e8b5eb9865a86fcd6c43bd2a6db381"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -82,6 +82,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Body of the notification that tells the user a reply sent from a notification is waiting in the app.
     case responseNotSent
+
+    /// Body of the notification that tells a guest account the invitation it accepted from a notification failed because the room does not allow guests.
+    case responseNotSentGuestsNotAllowed
 
     /// Body of the notification for activity in a room whose latest update is being repaired.
     case quarantinedActivity
@@ -993,6 +996,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .responseNotSent:
             L10nTemplate(segments: [
                 .literal("Your reply was not sent. Open Fabric to send it again."),
+            ])
+        case .responseNotSentGuestsNotAllowed:
+            L10nTemplate(segments: [
+                .literal("This room doesn't allow guests."),
             ])
         case .quarantinedActivity:
             L10nTemplate(segments: [
@@ -2334,6 +2341,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func responseNotSent(resolver: L10nResolver = .main) -> String {
         resolver.render(.responseNotSent, arguments: [])
+    }
+
+    /// Body of the notification that tells a guest account the invitation it accepted from a notification failed because the room does not allow guests.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func responseNotSentGuestsNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.responseNotSentGuestsNotAllowed, arguments: [])
     }
 
     /// Body of the notification for activity in a room whose latest update is being repaired.

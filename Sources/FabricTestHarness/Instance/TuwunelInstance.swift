@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricJSON
 package import Foundation
 
 /// A running tuwunel process (FabricTestHarness; imports nothing above FabricCore).
@@ -34,8 +35,8 @@ package actor TuwunelInstance {
     private let variant: InstanceVariant
     /// The HTTP client for raw requests.
     private let http: HarnessHTTP
-    /// The token users register with.
-    let registrationToken: String
+    /// The token users register with (a guest upgrade's emulated UIA stage asks for it too).
+    package nonisolated let registrationToken: String
     /// The pool slot and where it goes back on stop.
     private let slot: SlotLease
     /// The client registration and callback relay of a legacy SSO variant; `nil` for every other variant.
@@ -169,6 +170,28 @@ package actor TuwunelInstance {
             return first
         }
         return try await registerUser(prefix: "admin")
+    }
+
+    /// Runs `command` in the admin room as the admin user (the operator of a `GuestAccounts.allowedWithOperator` variant),
+    /// for example `users force-leave-room @guest:fabric.test !room:fabric.test` (EI T6): tuwunel executes admin-room
+    /// messages that start with `!admin`.
+    package func operatorCommand(_ command: String) async throws(HarnessFailure) {
+        let admin = try await admin()
+        let alias = "#admins:\(variant.serverName)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        let path = "/_matrix/client/v3/directory/room/\(alias)"
+        let resolved = try await http.send(RawAdminRequest(method: .get, path: path), bearer: admin.accessToken)
+            .requiring(status: 200..<300, path: path)
+        let room: String
+        do {
+            room = try resolved.document().root.decode(String.self, at: "room_id")
+        } catch {
+            throw .malformed(what: "the admin room's alias", reason: String(describing: error))
+        }
+        let encoded = room.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? room
+        let body: JSONValue = ["msgtype": "m.text", "body": .string("!admin \(command)")]
+        _ = try await http.send(
+            RawAdminRequest(method: .put, path: "/_matrix/client/v3/rooms/\(encoded)/send/m.room.message/op-\(UUID().uuidString)", body: body),
+            bearer: admin.accessToken)
     }
 
     /// Raw admin request as the admin user.

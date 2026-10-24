@@ -19,10 +19,18 @@ package import FabricWork
 package struct SendPipeline: Sendable {
     /// The kinds' dependencies.
     private let context: SendContext
+    /// The variant of the account's access (DC 9.10).
+    private let profile: DataCoreProfile
 
-    /// A pipeline over `context`.
+    /// A full account's pipeline over `context`.
     package init(context: SendContext) {
+        self.init(context: context, profile: .member)
+    }
+
+    /// A pipeline over `context` composed for `profile`.
+    package init(context: SendContext, profile: DataCoreProfile) {
         self.context = context
+        self.profile = profile
     }
 
     /// Registers the kinds; `sync.stagedMedia` first, so the send's recording can create its holds, and
@@ -31,9 +39,9 @@ package struct SendPipeline: Sendable {
     package func register(into kinds: inout IntentKindRegistry) throws(IntentRegistrationError) {
         try kinds.register(StagedMediaKind(staging: context.staging))
         try kinds.register(SendRoomEventKind(context: context, creator: IntentCreator(kinds: kinds)))
-        try kinds.register(RedactKind(device: context.device, sender: context.sender))
+        try kinds.register(RedactKind(device: context.device, sender: context.sender, route: profile.redaction))
         try kinds.register(SetStateKind(device: context.device, sender: context.sender))
-        try kinds.register(MembershipKind(device: context.device, sender: context.sender, kinds: kinds))
+        try kinds.register(MembershipKind(device: context.device, sender: context.sender, kinds: kinds, route: profile.membership))
         try kinds.register(CreateRoomKind(device: context.device, sender: context.sender, kinds: kinds))
         try kinds.register(OpenDMKind(device: context.device, sender: context.sender, kinds: kinds, verification: context.verification))
     }
@@ -42,13 +50,14 @@ package struct SendPipeline: Sendable {
     package func register(into handlers: inout CommandHandlerRegistry, kinds: IntentKindRegistry) throws(CommandRegistrationError) {
         let creator = IntentCreator(kinds: kinds)
         let queue = QueueEditing(creator: creator, control: IntentControl(kinds: kinds))
-        try handlers.register(SendRoomEventHandler(creator: creator, documents: SharedDocumentImport(kinds: kinds)))
+        try handlers.register(
+            SendRoomEventHandler(creator: creator, documents: SharedDocumentImport(kinds: kinds), recentEmoji: profile.recentEmoji))
         try handlers.register(EditOutgoingHandler(queue: queue))
         try handlers.register(CancelOutgoingHandler(queue: queue))
         try handlers.register(RetryOutgoingHandler(queue: queue))
         try handlers.register(RedactHandler(queue: queue))
         try handlers.register(SetStateHandler(creator: creator))
-        try handlers.register(MembershipHandler(creator: creator))
+        try handlers.register(MembershipHandler(creator: creator, control: IntentControl(kinds: kinds)))
         try handlers.register(CreateRoomHandler(creator: creator))
         try handlers.register(OpenDMHandler(creator: creator))
     }

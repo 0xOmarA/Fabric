@@ -64,7 +64,7 @@ struct TuwunelConfiguration: Sendable, Equatable {
             "registration_token = \(Self.string(registrationToken))",
             "allow_federation = false",
             "allow_encryption = true",
-            "allow_legacy_media = false",
+            "allow_legacy_media = \(variant.media == .legacyReadsAllowed)",
             "create_admin_room = \(variant.adminRoom == .created)",
             "grant_admin_to_first_user = true",
             "admin_room_notices = false",
@@ -86,13 +86,23 @@ struct TuwunelConfiguration: Sendable, Equatable {
     /// The scalar keys of the variant's optional behaviours.
     private func variantLines() throws(HarnessFailure) -> [String] {
         oauthLines + tokenLines + turnLines + (try mediaLines()) + previewLines + bundlingLines + appserviceLines + guestLines
+            + tokenlessLines
     }
 
     /// Guest registration.
     private var guestLines: [String] {
         switch variant.guests {
         case .refused: []
-        case .allowed: ["allow_guest_registration = true"]
+        case .allowed, .allowedWithOperator: ["allow_guest_registration = true"]
+        }
+    }
+
+    /// The token-less reads (EI T6).
+    private var tokenlessLines: [String] {
+        switch variant.tokenlessReads {
+        case .serverDefaults: []
+        case .allowed: ["allow_public_room_directory_without_auth = true"]
+        case .profilesNeedAToken: ["require_auth_for_profile_requests = true"]
         }
     }
 
@@ -169,6 +179,8 @@ struct TuwunelConfiguration: Sendable, Equatable {
             return ["max_request_size = \(bytes)"]
         case .createRateLimited:
             return ["media_rc_create_per_second = 1", "media_rc_create_burst_count = 1"]
+        case .legacyReadsAllowed:
+            return []
         }
     }
 

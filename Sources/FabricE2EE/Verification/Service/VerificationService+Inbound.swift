@@ -135,7 +135,7 @@ extension VerificationService {
             state: VerificationFlowState(
                 phase: .requested(
                     RequestInfo(
-                        ourMethods: VerificationMachine.supportedMethods, theirMethods: theirMethods, targets: [], origin: .received(requestedAt: timestamp),
+                        ourMethods: policy.methods, theirMethods: theirMethods, targets: [], origin: .received(requestedAt: timestamp),
                         buffered: [])),
                 seen: [MessageDigest(message)]),
             expiresAt: min(requested.advanced(by: Self.flowLifetime), now.advanced(by: Self.flowLifetime)), secrets: try Self.freshSecrets())

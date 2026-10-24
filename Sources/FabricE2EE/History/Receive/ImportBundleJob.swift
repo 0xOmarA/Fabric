@@ -1,4 +1,4 @@
-package import FabricAPI
+internal import FabricAPI
 package import FabricCore
 internal import FabricCrypto
 internal import FabricJSON
@@ -27,7 +27,7 @@ internal import os
 /// The job also closes the join windows of `BundleJoinWindows` 24 hours after their join, by the homeserver's clock.
 ///
 /// ```swift
-/// try jobs.register(ImportBundleJob(device: own, sender: coordinator, decryption: ingest.decryption, facts: facts, creator: creator, clock: clock))
+/// try jobs.register(ImportBundleJob(device: own, media: media, decryption: ingest.decryption, facts: facts, creator: creator, clock: clock))
 /// ```
 package struct ImportBundleJob: DeferredJob {
     /// `e2ee.importBundle`.
@@ -39,8 +39,8 @@ package struct ImportBundleJob: DeferredJob {
 
     /// This device.
     private let device: OwnDevice
-    /// The request coordinator.
-    private let sender: any RequestSender
+    /// Where the bundle's bytes come from: the account's media locator.
+    private let media: any BundleMedia
     /// The inbound merge and late keys.
     private let decryption: DecryptionService
     /// Whether unattributed sessions may still get owners.
@@ -52,14 +52,15 @@ package struct ImportBundleJob: DeferredJob {
     /// The sessions of bundles waiting for their owners.
     private let held = BundleHeldCopies()
 
-    /// A job downloading for `device` through `sender`, merging through `decryption`, reading the room's state from
-    /// `facts`, following inviters through intents of `creator` and reading the homeserver's time from `clock`.
+    /// A job downloading for `device` through `media` (the account's `MediaLocator`, EI 1.36), merging through
+    /// `decryption`, reading the room's state from `facts`, following inviters through intents of `creator` and reading
+    /// the homeserver's time from `clock`.
     package init(
-        device: OwnDevice, sender: any RequestSender, decryption: DecryptionService, facts: any RoomFactsSource, creator: IntentCreator,
+        device: OwnDevice, media: any BundleMedia, decryption: DecryptionService, facts: any RoomFactsSource, creator: IntentCreator,
         clock: any HomeserverClock
     ) {
         self.device = device
-        self.sender = sender
+        self.media = media
         self.decryption = decryption
         attribution = BundleAttributionCheck(facts: facts)
         tracker = DeviceTracker(creator: creator)
@@ -107,18 +108,13 @@ package struct ImportBundleJob: DeferredJob {
             return .unusable(bundle, .malformedFile)
         }
         let ciphertext: [UInt8]
-        do {
-            let received = try await sender.read(
-                GetContentAuthed(serverName: file.url.server, mediaId: file.url.mediaId), scope: device.scope,
-                options: ReadOptions(base: SendOptions(priority: .visible, trace: TraceID.random())))
-            ciphertext = try ResponseDecoding.bytes(of: received.value.body)
-        } catch let failure as NetworkFailure {
-            if case .rejected = failure {
+        do throws(NetworkFailure) {
+            ciphertext = try await media.ciphertext(of: file.url, trace: TraceID.random())
+        } catch {
+            if case .rejected = error {
                 return .unusable(bundle, .mediaGone)
             }
-            throw .classified(failure.failureClass ?? .outcomeUnknown)
-        } catch {
-            throw .classified(.storageTransient)
+            throw .classified(error.failureClass ?? .outcomeUnknown)
         }
         var decryptor = AttachmentDecryptor(encryption: encryption, sink: MemoryAttachmentSink())
         do {

@@ -15,6 +15,8 @@ package struct ProxyCounters: Sendable, Equatable {
     package let bytesIn: Int
     /// Response bytes sent to clients.
     package let bytesOut: Int
+    /// Requests carrying a guest token that the `guest_strict` rule refused (`M_GUEST_ACCESS_FORBIDDEN`).
+    package let guestForbidden: Int
 
     /// Decodes the answer of the `counters` command.
     init(_ view: JSONView) throws(JSONDecodingError) {
@@ -30,6 +32,7 @@ package struct ProxyCounters: Sendable, Equatable {
         }
         bytesIn = try view.decode(Int.self, at: "bytes_in")
         bytesOut = try view.decode(Int.self, at: "bytes_out")
+        guestForbidden = try view.decode(Int.self, at: "guest_forbidden")
     }
 
     /// The sync counts of `token` for requests of the given `since` class.

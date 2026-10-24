@@ -20,8 +20,9 @@ import Testing
 @Suite(.scratchDirectory, .timeLimit(.minutes(1)))
 struct CrossSigningReadinessTests {
     /// Another device published a valid master key that has not verified this device and nothing was recorded for the
-    /// item: the loop ends without writing, so no bootstrap ever replaces the existing identity.
-    @Test func existingIdentityEndsTheLoopWithoutABootstrap() async throws {
+    /// item: the loop writes nothing for it (it keeps watching for the held verifications, PLAN W12.5), so no bootstrap
+    /// ever replaces the existing identity.
+    @Test func existingIdentityStartsNoBootstrapInTheLoop() async throws {
         // Arrange
         let unit = try await ReadinessUnit.make()
         try await unit.ownKeysQueried(master: .valid)
@@ -30,7 +31,7 @@ struct CrossSigningReadinessTests {
         let progress = try await unit.runLoop()
 
         // Assert
-        #expect(progress == .ended)
+        #expect(progress == .watching)
         #expect(try await unit.liveBootstraps() == 0)
         #expect(try await unit.recordedWork() == BootstrapWork.none)
     }
@@ -49,7 +50,7 @@ struct CrossSigningReadinessTests {
 
         // Assert
         #expect(standing == .awaitingUser)
-        #expect(progress == .ended)
+        #expect(progress == .watching)
         #expect(try await unit.liveBootstraps() == 0)
     }
 
@@ -88,8 +89,8 @@ struct CrossSigningReadinessTests {
     }
 
     /// The recorded bootstrap ended without publishing (another identity superseded it) and the own keys still read no
-    /// master key: the loop ends for this lease instead of starting a new bootstrap at this and every later trust commit;
-    /// the next acquisition's evaluation is the retry EI 1.12 allows.
+    /// master key: the loop starts no new bootstrap at this or any later trust commit of the lease; the next
+    /// acquisition's evaluation is the retry EI 1.12 allows.
     @Test func endedBootstrapIsNotRestartedByTheLoop() async throws {
         // Arrange
         let unit = try await ReadinessUnit.make()
@@ -102,7 +103,7 @@ struct CrossSigningReadinessTests {
         let standing = try await unit.evaluateChecklist()
 
         // Assert
-        #expect(progress == .ended)
+        #expect(progress == .watching)
         #expect(bootstrapsAfterLoop == 0)
         guard case .inProgress = standing else {
             Issue.record("the acquisition's evaluation should retry the bootstrap, got \(standing)")

@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricJSON
 
 /// Values the authentication form tests build their scenarios from.
 enum AuthFixtures {
@@ -36,4 +37,18 @@ enum AuthFixtures {
         let flows: LegacyFlowsAvailability = legacy.isEmpty ? .none : .flows(LoginFlows(flows: legacy))
         return HomeserverProfile(baseURL: homeserver, identityServer: .none, versions: versions, auth: .oauth(metadata, legacy: flows))
     }
+
+    /// matrix.org's profile, decoded by the production decoders from the answers its servers sent (`MatrixOrgAnswers`):
+    /// OAuth metadata, with legacy flows beside it whose `m.login.sso` sets `oauth_aware_preferred`.
+    static func matrixOrgProfile() throws -> HomeserverProfile {
+        let metadata = try AuthServerMetadata(json: try JSONDocument.parse(Array(MatrixOrgAnswers.authMetadata.utf8)).root)
+        let flows = try LoginFlows(json: try JSONDocument.parse(Array(MatrixOrgAnswers.loginFlows.utf8)).root)
+        let versions = try SupportedVersions(json: try JSONDocument.parse(Array(MatrixOrgAnswers.versions.utf8)).root)
+        return HomeserverProfile(
+            baseURL: try HomeserverURL(validating: "https://matrix-client.matrix.org"), identityServer: .none, versions: versions,
+            auth: .oauth(metadata, legacy: .flows(flows)))
+    }
+
+    /// The `m.login.sso` flow of an OAuth 2.0 aware server, `oauth_aware_preferred` set (spec v1.18).
+    static let ssoPreferringOAuth = LoginFlow(type: .sso, extensions: JSONObject(members: [JSONObject.Member(key: "oauth_aware_preferred", value: .bool(true))]))
 }

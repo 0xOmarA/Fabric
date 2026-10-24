@@ -105,7 +105,7 @@ private struct BenchAccounts: AccountEndpoints {
 private struct BenchCredentials: CredentialSource {
     /// The token.
     func current(for account: AccountKey) async -> CredentialRead {
-        .token(AccessToken("bench-token"), .initial)
+        .token(AccessToken("bench-token"), .initial, .member)
     }
 
     /// Never rejected here.

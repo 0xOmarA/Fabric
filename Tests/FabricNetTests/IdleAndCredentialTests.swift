@@ -51,7 +51,7 @@ struct IdleAndCredentialTests {
         let first = await fixture.transport.next()
 
         // Act
-        fixture.credentials.set(.token(AccessToken("token-1"), generation1))
+        fixture.credentials.set(.token(AccessToken("token-1"), generation1, .member))
         first.respond(status: 401, body: #"{"errcode":"M_UNKNOWN_TOKEN"}"#)
         let second = await fixture.transport.next()
         second.respond(status: 200, body: #"{"capabilities":{}}"#)
@@ -79,7 +79,7 @@ struct IdleAndCredentialTests {
         let sentWhileWaiting = fixture.transport.requests.count
 
         // Act
-        fixture.credentials.set(.token(AccessToken("token-1"), try CredentialGeneration(1)))
+        fixture.credentials.set(.token(AccessToken("token-1"), try CredentialGeneration(1), .member))
         await fixture.transport.next().respond(status: 401, body: #"{"errcode":"M_UNKNOWN_TOKEN","soft_logout":true}"#)
         let failure = await read.failure
 
@@ -102,7 +102,7 @@ struct IdleAndCredentialTests {
         let sentWhileLocked = fixture.transport.requests.count
 
         // Act
-        fixture.credentials.set(.token(AccessToken("token-2"), try CredentialGeneration(2)))
+        fixture.credentials.set(.token(AccessToken("token-2"), try CredentialGeneration(2), .member))
         let exchange = await fixture.transport.next()
         exchange.respond(status: 200, body: #"{"capabilities":{}}"#)
         let failure = await read.failure
@@ -132,7 +132,7 @@ struct IdleAndCredentialTests {
         let sentWhileLocked = fixture.transport.requests.count
 
         // Act
-        credentials.set(.token(AccessToken("token-0"), .initial))
+        credentials.set(.token(AccessToken("token-0"), .initial, .member))
         let exchange = await fixture.transport.next()
         exchange.respond(status: 200, body: #"{"capabilities":{}}"#)
         let failure = await read.failure

@@ -28,11 +28,12 @@ package import FabricStore
 package enum AccountModule: SchemaModule {
     /// `account`.
     package static let id = SchemaModuleID.account
-    /// Version 1.
-    package static let currentVersion = SchemaVersion.first
-    /// Every build reads version 1.
+    /// Version 2: version 1 with `credentials.access`, `identity_binding.gate_basis` and the `guest_upgrade` journal
+    /// (EI 1.36). An older build fails `schemaTooNew` on a store of this version (backbone 3.8), so it never owns a guest.
+    package static let currentVersion = SchemaVersion.second
+    /// Every build that knows version 2 reads it (the account store is fenced: an older build refuses a newer module).
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 1.
+    /// Every build that knows version 2 writes it.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `account`.
     package static let creation: [StaticString] = [
@@ -50,6 +51,7 @@ package enum AccountModule: SchemaModule {
           gate             INTEGER NOT NULL,   -- IdentityGateState: 1 pending, 2 confirmed
           device_since     INTEGER,            -- ServerInstant ms of the first committed sync batch
           created_build    INTEGER NOT NULL,
+          gate_basis       INTEGER NOT NULL DEFAULT 1, -- GateBasis: 1 serverMarker, 2 localEvidence (EI 1.7, 1.36)
           CHECK ((watermark = 0) = (watermark_commit IS NULL))
         ) STRICT
         """,
@@ -64,6 +66,7 @@ package enum AccountModule: SchemaModule {
           refresh_state  INTEGER NOT NULL,   -- RefreshState
           refresh_due_at INTEGER,            -- ServerInstant ms: issue time plus half the lifetime
           expires_at     INTEGER,            -- ServerInstant ms: issue time plus the lifetime
+          access         INTEGER NOT NULL DEFAULT 1, -- TokenAccess: 1 member, 2 guest; an unknown code reads as guest
           CHECK ((refresh_due_at IS NULL) = (expires_at IS NULL))
         ) STRICT
         """,
@@ -74,9 +77,35 @@ package enum AccountModule: SchemaModule {
           intent_id  BLOB                    -- intent driving the item; NULL when none is in flight
         ) STRICT, WITHOUT ROWID
         """,
+        """
+        CREATE TABLE guest_upgrade (
+          id         INTEGER PRIMARY KEY CHECK (id = 1),
+          step       INTEGER NOT NULL,       -- GuestUpgradeStep: 1 requested, 2 credentialsCommitted, 3 answeredOnAnotherDevice
+          device_id  TEXT,                   -- the other device of answeredOnAnotherDevice; NULL otherwise
+          CHECK ((step = 3) = (device_id IS NOT NULL))
+        ) STRICT
+        """,
     ]
-    /// No steps yet.
-    package static let steps: [MigrationStep] = []
+    /// Version 1 to 2: the token's access (an existing row is a member's, the column's default), the gate's basis (an
+    /// existing gate was confirmed with the server marker, the default) and the empty upgrade journal (EI 1.36). Schema
+    /// only.
+    package static let steps: [MigrationStep] = [
+        MigrationStep(
+            from: .first,
+            statements: [
+                "ALTER TABLE identity_binding ADD COLUMN gate_basis INTEGER NOT NULL DEFAULT 1",
+                "ALTER TABLE credentials ADD COLUMN access INTEGER NOT NULL DEFAULT 1",
+                """
+                CREATE TABLE guest_upgrade (
+                  id         INTEGER PRIMARY KEY CHECK (id = 1),
+                  step       INTEGER NOT NULL,
+                  device_id  TEXT,
+                  CHECK ((step = 3) = (device_id IS NOT NULL))
+                ) STRICT
+                """,
+            ],
+            followUp: .schemaOnly)
+    ]
 }
 
 /// The `account` module's identifier, declared with the module.

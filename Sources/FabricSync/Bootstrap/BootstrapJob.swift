@@ -51,7 +51,8 @@ package actor BootstrapJob {
     package init(parts: SyncEngineParts, stop: SyncStopSwitch) {
         self.parts = parts
         self.stop = stop
-        applier = BatchApplier(account: parts.user, crypto: parts.crypto, verification: parts.verification, kinds: parts.kinds)
+        applier = BatchApplier(
+            account: parts.user, crypto: parts.crypto, verification: parts.verification, kinds: parts.kinds, acceptance: parts.directAcceptance)
         clock = SyncClock(parts.time.continuous)
     }
 

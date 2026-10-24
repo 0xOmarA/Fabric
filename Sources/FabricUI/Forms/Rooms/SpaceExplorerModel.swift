@@ -1,3 +1,4 @@
+internal import FabricPresentation
 package import FabricCore
 internal import Foundation
 
@@ -176,6 +177,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
             switch end {
             case .finished(.joined), .finished(.queued): joined.insert(child.id)
             case .finished(.failed(let failure)): notice = .failed(failure)
+            case .finished(.refused(let refusal)): notice = .failed(RoomAdminFailure(refusal.reason))
             case .timedOut: notice = .timedOut
             }
             move(to: copy(joined: joined, activity: .idle, notice: notice))
@@ -213,7 +215,7 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
             case .finished(.queued):
                 report.queued += 1
                 joined.insert(child.id)
-            case .finished(.failed): report.failed.append(child.id)
+            case .finished(.failed), .finished(.refused): report.failed.append(child.id)
             case .timedOut: report.unfinished += 1
             }
             move(to: copy(joined: joined, activity: state.activity, notice: nil))

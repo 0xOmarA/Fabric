@@ -66,7 +66,7 @@ package actor CredentialStore: CredentialSource {
             return .unavailable(.interactionRequired)
         }
         switch await readRecorded(account, in: readers) {
-        case .token(let token, let generation): return .token(token, generation)
+        case .token(let token, let generation, let access): return .token(token, generation, access)
         case .notWritten: return .notSignedIn(.creating)
         case .failed(let failure): return Self.read(after: failure)
         }
@@ -85,7 +85,7 @@ package actor CredentialStore: CredentialSource {
             return .waitForOwner
         }
         switch await readRecorded(rejection.account, in: account.readers) {
-        case .token(_, let generation) where generation > rejection.generation:
+        case .token(_, let generation, _) where generation > rejection.generation:
             return .retry(with: generation)
         case .token, .notWritten, .failed:
             break
@@ -182,7 +182,7 @@ package actor CredentialStore: CredentialSource {
                 }
                 let token = try snapshot.unseal(
                     row.accessToken, column: AccountSealedColumns.accessToken, rowKey: AccountSealedColumns.credentialsRowKey)
-                return .token(AccessToken(String(decoding: token, as: UTF8.self)), row.generation)
+                return .token(AccessToken(String(decoding: token, as: UTF8.self)), row.generation, row.access)
             }.value
         } catch {
             return .failed(error)
@@ -244,8 +244,8 @@ private enum SignInState {
 
 /// What the `credentials` row held.
 private enum StoredCredentials: Sendable {
-    /// The access token and its generation.
-    case token(AccessToken, CredentialGeneration)
+    /// The access token, its generation and its access.
+    case token(AccessToken, CredentialGeneration, TokenAccess)
     /// No row yet: login has not stored tokens.
     case notWritten
     /// The read failed.
@@ -254,7 +254,7 @@ private enum StoredCredentials: Sendable {
     /// What the read tells the followers: a token is readable at its generation, anything else is not.
     var sighting: CredentialSighting {
         switch self {
-        case .token(_, let generation): .readable(generation)
+        case .token(_, let generation, _): .readable(generation)
         case .notWritten, .failed: .unreadable
         }
     }
@@ -266,11 +266,14 @@ private struct CredentialsRow: SQLRowDecodable, Sendable {
     let generation: CredentialGeneration
     /// The sealed access token.
     let accessToken: SealedBlob
+    /// The token's access; a code this build does not know reads as a guest's (EI 1.36).
+    let access: TokenAccess
 
-    /// Decodes `generation, access_token`; a negative generation is `corruptRow`.
+    /// Decodes `generation, access_token, access`; a negative generation is `corruptRow`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let rawGeneration = try row.int64(0)
         accessToken = try row.sealed(1)
+        access = TokenAccessCode.access(of: try row.int64(2))
         guard let generation = try? CredentialGeneration(rawGeneration) else {
             throw row.failure(0, .outOfRange)
         }
@@ -289,7 +292,7 @@ private enum CredentialsQuery: StoreQuery {
     typealias Row = CredentialsRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT generation, access_token FROM credentials WHERE id = 1" }
+    var sql: StaticString { "SELECT generation, access_token, access FROM credentials WHERE id = 1" }
 
     /// `account`.
     var module: SchemaModuleID { .account }
