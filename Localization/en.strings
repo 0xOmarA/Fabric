@@ -567,7 +567,242 @@
 "menuExportLogs" = "Export Logs…";
 
 /* Help menu item that exports the logs with instructions for reporting a problem. */
-"menuReportProblem" = "Report a Problem";
+"menuReportProblem" = "Report a Problem…";
+
+/* File menu item that opens the New Group or Room form. */
+"menuNewGroupOrRoom" = "New Group or Room…";
+
+/* File menu item that opens the form creating a space. */
+"menuCreateSpace" = "Create Space…";
+
+/* File menu item that opens the public room directory. */
+"menuBrowsePublicRooms" = "Browse Public Rooms…";
+
+/* File menu item that prints the shown conversation. */
+"menuPrint" = "Print…";
+
+/* Edit menu item that deletes the selection. */
+"menuDelete" = "Delete";
+
+/* Edit › Find menu item that focuses the sidebar's search field. */
+"menuSearch" = "Search";
+
+/* Edit › Find menu item that searches inside the shown conversation. */
+"menuFindInConversation" = "Find in Conversation";
+
+/* Edit menu item that opens the system's character viewer. */
+"menuEmojiAndSymbols" = "Emoji & Symbols";
+
+/* Format menu item that adds a link to the selected text of the composer. */
+"menuAddLink" = "Add Link…";
+
+/* View menu item that shows or hides the sidebar. */
+"menuShowSidebar" = "Show Sidebar";
+
+/* View menu item that opens the details panel of the shown conversation. */
+"menuShowDetails" = "Show Details";
+
+/* View menu item that closes the details panel. */
+"menuHideDetails" = "Hide Details";
+
+/* View menu item that shows every conversation (the Filter menu's Messages scope). */
+"menuMessagesScope" = "Messages";
+
+/* View menu item that shows only unread conversations. */
+"menuUnreadFilter" = "Unread";
+
+/* View menu item that shows only conversations with one person. */
+"menuPeopleFilter" = "People";
+
+/* View menu item that shows the list of mentions. */
+"menuMentionsFilter" = "Mentions";
+
+/* View menu item that switches the list to compact rows. */
+"menuUseCompactRows" = "Use Compact Rows";
+
+/* View menu item that shows each message's time in the transcript. */
+"menuShowTimes" = "Show Times";
+
+/* View menu item that shows people joining and leaving in the transcript. */
+"menuShowJoinsAndLeaves" = "Show Joins and Leaves";
+
+/* View menu item that puts the window in full screen. */
+"menuEnterFullScreen" = "Enter Full Screen";
+
+/* Title of the Conversation menu. */
+"menuConversation" = "Conversation";
+
+/* Conversation menu item that replies to the selected message. */
+"menuReplyEllipsis" = "Reply…";
+
+/* Conversation menu item that replies to the selected message in its thread. */
+"menuReplyInThreadEllipsis" = "Reply in Thread…";
+
+/* Conversation menu item that opens the tapback picker on the selected message. */
+"menuTapback" = "Tapback…";
+
+/* Conversation menu item that edits the account's last message. */
+"menuEditLastMessage" = "Edit Last Message";
+
+/* Conversation menu item that marks a read conversation as unread. */
+"menuMarkAsUnread" = "Mark as Unread";
+
+/* Conversation menu item that stops alerts for the conversation. */
+"menuHideAlerts" = "Hide Alerts";
+
+/* Conversation menu item that brings back alerts for the conversation. */
+"menuShowAlerts" = "Show Alerts";
+
+/* Conversation menu item that pins the conversation. */
+"menuPin" = "Pin";
+
+/* Conversation menu item that unpins the conversation. */
+"menuUnpin" = "Unpin";
+
+/* Conversation menu item that moves the conversation to Low Priority. */
+"menuMoveToLowPriority" = "Move to Low Priority";
+
+/* Conversation menu item that takes the conversation out of Low Priority. */
+"menuRemoveFromLowPriority" = "Remove from Low Priority";
+
+/* Conversation menu item holding the account's tags. */
+"menuTags" = "Tags";
+
+/* Conversation menu item that copies a link to the conversation. */
+"menuCopyConversationLink" = "Copy Link to Conversation";
+
+/* Conversation menu item and toolbar Call menu item that places a call sharing a screen or window. */
+"menuShareMyScreen" = "Share My Screen…";
+
+/* Conversation menu item that opens the next conversation of the list. */
+"menuNextConversation" = "Next Conversation";
+
+/* Conversation menu item that opens the previous conversation of the list. */
+"menuPreviousConversation" = "Previous Conversation";
+
+/* Conversation menu item that opens the first conversation after the pinned ones. */
+"menuFirstUnpinned" = "First Unpinned";
+
+/* Conversation menu item that asks for a date and shows the conversation there. */
+"menuJumpToDate" = "Jump to Date…";
+
+/* Conversation menu item that verifies the person of the conversation, when no name is known. */
+"menuVerify" = "Verify…";
+
+/* Conversation menu item that leaves the conversation. */
+"menuLeaveConversation" = "Leave Conversation…";
+
+/* Conversation menu item that forgets a conversation the account is no longer in. */
+"menuForgetConversation" = "Forget Conversation…";
+
+/* Conversation menu item that takes a conversation the account was removed from out of the list. */
+"menuRemoveFromList" = "Remove from List…";
+
+/* Window menu item that brings the main window forward. */
+"menuFabricWindow" = "Fabric";
+
+/* Help menu item that shows how to contact the server's support. */
+"menuContactServerSupport" = "Contact Server Support…";
+
+/* Accessibility label of the toolbar's Filter menu. */
+"toolbarFilter" = "Filter";
+
+/* Accessibility label of the toolbar's New Message button. */
+"toolbarNewMessage" = "New Message";
+
+/* Accessibility label of the toolbar's call menu, and its Video Call item. */
+"toolbarVideoCall" = "Video Call";
+
+/* The toolbar Call menu's Voice Call item. */
+"toolbarVoiceCall" = "Voice Call";
+
+/* Title and accessibility label of the toolbar's call item while it joins a call in the shown conversation. */
+"toolbarJoin" = "Join";
+
+/* Accessibility hint of the toolbar's Join item while the call rings for the user. */
+"toolbarJoinAnswersHint" = "Answers the call";
+
+/* Accessibility hint of the toolbar's Join item while the call is under way. */
+"toolbarJoinShowsCallHint" = "Shows the call window";
+
+/* Accessibility label of the toolbar's Show Sidebar button. */
+"toolbarShowSidebar" = "Show Sidebar";
+
+/* Accessibility hint of the title chip, which opens the details panel. */
+"titleChipHint" = "Show details";
+
+/* Placeholder of the sidebar's search field. */
+"sidebarSearchPlaceholder" = "Search";
+
+/* The Cancel button of the sheet a room link with action=join shows. */
+"joinLinkCancel" = "Cancel";
+
+/* The default button of the Join sheet. */
+"joinLinkJoin" = "Join";
+
+/* The default button of the Ask to join sheet. */
+"joinLinkAskToJoin" = "Ask to Join";
+
+/* Placeholder of the Ask to join sheet's message field. */
+"joinLinkMessagePlaceholder" = "Add a message (optional)";
+
+/* Title of the Join sheet for a room with no name or address. */
+"joinLinkTitleUnnamed" = "Join this conversation?";
+
+/* Title of the Ask to join sheet for a room with no name or address. */
+"knockLinkTitleUnnamed" = "Ask to join this conversation?";
+
+/* The Ask to join sheet's last line. */
+"knockLinkManagers" = "The people who manage it decide whether to let you in.";
+
+/* The sentence of the explanation sheet a guest account gets for Hide Alerts. */
+"guestAlertsExplanation" = "Guest accounts can't change alerts.";
+
+/* The sentence of the explanation sheet a guest account gets for a link to a room that asks to join. */
+"guestKnockExplanation" = "Guest accounts can't ask to join conversations.";
+
+/* The button that closes a guest's explanation sheet. */
+"guestNotNow" = "Not Now";
+
+/* The button of a guest's explanation sheet that starts creating a full account. */
+"guestCreateAccount" = "Create Account…";
+
+/* Conversation menu item that opens one of the first nine pinned conversations; the argument is its place. */
+/* @args number:int */
+"menuGoToPinned" = "Go to Pinned %1$d";
+
+/* Conversation menu item that verifies the person of the conversation; the argument is their name. */
+/* @args name:user */
+"menuVerifyPerson" = "Verify %1$@…";
+
+/* Title of the Join sheet; the argument is the room's name or address. */
+/* @args room:user */
+"joinLinkTitle" = "Join “%1$@”?";
+
+/* Title of the Ask to join sheet; the argument is the room's name or address. */
+/* @args room:user */
+"knockLinkTitle" = "Ask to join “%1$@”?";
+
+/* The Join and Ask to join sheets' first line; the arguments are the room's address and member count. */
+/* @args address:text, count:int */
+"joinLinkAddressAndCount" = "%1$@ · %2$d people";
+
+/* The Join and Ask to join sheets' first line when the member count is not known; the argument is the room's address. */
+/* @args address:text */
+"joinLinkAddress" = "%1$@";
+
+/* The Join and Ask to join sheets' first line when the room has no address; the argument is its member count. */
+/* @args count:int */
+"joinLinkCount" = "%1$d people";
+
+/* The Join sheet's line with several accounts signed in; the argument is the account's user ID. */
+/* @args user:text */
+"joinLinkJoiningAs" = "You're joining as %1$@.";
+
+/* The Ask to join sheet's line with several accounts signed in; the argument is the account's user ID. */
+/* @args user:text */
+"knockLinkAskingAs" = "You're asking as %1$@.";
+
 
 /* Notice above the composer when a send could not be recorded because the disk is full. */
 "composerSendFailedDiskFull" = "Your message wasn't sent because the disk is full. It's back in the composer.";
