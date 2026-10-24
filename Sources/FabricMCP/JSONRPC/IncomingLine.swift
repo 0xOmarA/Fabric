@@ -29,10 +29,10 @@ package enum IncomingLine: Sendable {
         case .null, .boolean, .number, .string:
             return .refused(LineRefusal(id: nil, reason: .notAnObject))
         }
-        guard Self.depth(of: root, limit: limits.nesting) <= limits.nesting else {
-            return .refused(LineRefusal(id: nil, reason: .tooDeep))
-        }
         let id = root["id"].flatMap(RPCID.init(json:))
+        guard Self.depth(of: root, limit: limits.nesting) <= limits.nesting else {
+            return .refused(LineRefusal(id: id, reason: .tooDeep))
+        }
         guard case .some("2.0") = try? root["jsonrpc"]?.string() else {
             return .refused(LineRefusal(id: id, reason: .invalid))
         }
