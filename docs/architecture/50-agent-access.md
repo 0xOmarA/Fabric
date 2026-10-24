@@ -4,7 +4,8 @@ Status: subsystem design, builds on `00-backbone.md` (binding). Owner: **AA** (a
 `FabricMCP`, `FabricMCPRelay`, `FabricMCPBridge` (the bundled helper executable `fabric-mcp`), `FabricAgentAccess`
 and `FabricAgentAccessFixtures`, and the folders `Sources/FabricRuntime/AgentAccess/` and
 `Sources/FabricPlatform/AgentAccess/`. Where this document needs another document to change, it says so in section 20;
-every change is a change record in BB 10.6 (CR-W12-48 to CR-W12-57, CR-W12-59, CR-W12-60, CR-W14-28 to CR-W14-30).
+every change is a change record in BB 10.6 (CR-W12-48 to CR-W12-57, CR-W12-59, CR-W12-60, CR-W12-65, CR-W12-66,
+CR-W14-28 to CR-W14-30).
 The hardened runtime for the main `Fabric` executable, which an earlier draft tied to agent access, is its own record
 (CR-W12-58) and package (PLAN W12.9); agent access does not depend on it (0.5).
 
@@ -182,6 +183,8 @@ until a later `platform` run on a machine with the client records an answer. AA-
 session, which the probe drives unattended through a pseudo-terminal (Python's `pty`, as the peer kit already spawns
 processes), with a fixture server whose one tool answers with a URL elicitation; it records what Claude Code shows,
 opens or refuses, from the pseudo-terminal's output and Launch Services' open log.
+
+Run the platform checks with an isolated account. Report unavailable clients and checks requiring sign-in separately.
 
 | # | Probe | Pass | If it fails |
 |---|-------|------|-------------|
@@ -806,6 +809,16 @@ connection carries its audit token for the measurement of 3.5 and nothing is gra
 there is no thread and no wakeup: launchd holds the port (AA-P4). While agent access is off, the listener accepts and
 sends `close(.accessOff)`, so the bridge can say why. Frames are three small `Codable` enums, because the Swift XPC API
 encodes `Codable`; the lines inside are opaque `Data`, parsed only by FabricMCP with FabricJSON.
+
+As built (CR-W12-65): the public XPC session API names no peer process, so the listener is
+`NSXPCListener(machServiceName:)` and the bridge an `NSXPCConnection(machServiceName:)`, each with
+`setCodeSigningRequirement`; the listener reads the peer's `processIdentifier` when it accepts and refuses connecting code
+without the hardened runtime after reading its signature. The interface `AgentAccessAgentEnd` has `deliver(frame)`,
+`ping(reply:)` and `receive(reply:)`: the bridge's first call is the ping (a missing service is `unavailable`, a failed
+requirement `unverified`), then it keeps one `receive` outstanding, which the agent answers with the frames queued for it.
+`AgentFrame.line` and `.lineEnd` name the request they answer (`settles`), so the answer and the discarding of its drop
+answer are one step, and the bridge takes its service name from the bundle it is installed in. A process is named by
+its pid and kernel start time, re-read after every code read in the walk of 3.5 (CR-W12-66).
 
 `Packaging/agent.plist.template` gains `MachServices = { "@AGENT_ACCESS_SERVICE@" = true; }`. `bundle.sh` renders the
 name from `Identity.plist` and fails unless the rendered dictionary equals the template's, as it does for
