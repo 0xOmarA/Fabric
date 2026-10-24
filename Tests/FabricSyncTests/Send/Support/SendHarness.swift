@@ -43,8 +43,8 @@ struct SendHarness {
     /// The account's staging folder.
     let staging: URL
 
-    /// A harness whose room is joined, its writer maintaining `projections`.
-    static func make(projections: SendProjections = .relations) async throws -> SendHarness {
+    /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`.
+    static func make(projections: SendProjections = .relations, profile: DataCoreProfile = .member) async throws -> SendHarness {
         let schema = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "send"), modules: try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self]))
         let plaintexts = TestPlaintexts()
@@ -78,7 +78,7 @@ struct SendHarness {
             device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
             readers: readers, feed: feed,
             staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: UnknownUploadLimit())
-        let pipeline = SendPipeline(context: context)
+        let pipeline = SendPipeline(context: context, profile: profile)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
@@ -172,9 +172,9 @@ struct SendHarness {
         _ = await task.result
     }
 
-    /// Runs `body` while the intent engine runs, then stops the engine.
-    func withEngine<Value: Sendable>(_ body: () async throws -> Value) async throws -> Value {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+    /// Runs `body` while the intent engine runs on `time`'s clocks, then stops the engine.
+    func withEngine<Value: Sendable>(time: TimeSource = .system, _ body: () async throws -> Value) async throws -> Value {
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time, jitter: .none)
         let task = Task { try await engine.run() }
         let result: Result<Value, any Error>
         do {
