@@ -160,6 +160,37 @@ struct TimelineActionsTests {
         #expect(actions.contains(TimelineRowAction.reply.title))
     }
 
+    /// Delete follows a power-levels change while the room stays shown: once the account's sync runs incrementally,
+    /// sync delivers an `m.room.power_levels` that raises the `m.room.redaction` level above the account (Delete leaves
+    /// the shown row) or lowers it to the account's level (Delete joins it), with no timeline event, so the rows stay as
+    /// they are and only the reconfiguration of every row on a changed room capability (ES 1.8.5) brings the own row's
+    /// actions up to date.
+    @Test(arguments: [
+        PowerChange(stored: #"{"events":{"m.room.redaction":0}}"#, synced: #"{"events":{"m.room.redaction":50}}"#, offeredBefore: true),
+        PowerChange(stored: #"{"events":{"m.room.redaction":50}}"#, synced: #"{"events":{"m.room.redaction":0}}"#, offeredBefore: false),
+    ])
+    func deleteOnAShownOwnMessageFollowsAPowerLevelsChange(_ change: PowerChange) async throws {
+        // Arrange
+        let power = SceneState(type: "m.room.power_levels", content: change.stored)
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "mine")], state: [0: [power]]) { scene, _ in
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+        }
+        try await open.showRoomWithRows(open.rooms[0])
+        let before = open.rowActions { Self.isOwnMessage($0) }
+        await open.scene.settle { open.scene.transport.requests(.get, Self.syncPath).contains { $0.query("since") == "s1" } }
+
+        // Act
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.powerLevelsResponse(change.synced, in: open.rooms[0]))
+        await open.scene.settle { Self.ownRedactionAllowed(open.window.timeline.shownRoomCapabilities) == !change.offeredBefore }
+        let after = open.rowActions { Self.isOwnMessage($0) }
+        await open.close()
+
+        // Assert
+        #expect(before.contains(TimelineRowAction.delete.title) == change.offeredBefore)
+        #expect(after.contains(TimelineRowAction.delete.title) == !change.offeredBefore)
+        #expect(after.contains(TimelineRowAction.reply.title))
+    }
+
     /// A moderator (power 50, the default `redact` level) may remove another member's message: the room's capabilities
     /// say so, `RoomActions.redact` with a reason queues `sync.redact` carrying it, and the request the owner sends is
     /// `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` with that `reason` in its body (`redaction.yaml`).
@@ -315,6 +346,47 @@ struct TimelineActionsTests {
             return false
         }
         return message.header.authorship == .own
+    }
+
+    /// The path of every `/sync` request, as the wire sees it.
+    static let syncPath = "/_matrix/client/v3/sync"
+
+    /// A `/sync` answer whose `room` state gains an `m.room.power_levels` from Alice with `content` (JSON text), and
+    /// whose timeline is empty, so no row of the shown timeline changes.
+    static func powerLevelsResponse(_ content: String, in room: RoomId) -> String {
+        let power =
+            #"{"event_id":"$power-change:fabric.test","type":"m.room.power_levels","state_key":"","sender":"\#(AppScene.alice.rawValue)","origin_server_ts":1700000500000,"content":\#(content)}"#
+        return #"{"next_batch":"s2","rooms":{"join":{"\#(room.rawValue)":{"state":{"events":[\#(power)]},"timeline":{"events":[],"limited":false}}}}}"#
+    }
+
+    /// Whether the shown rows' room capabilities let the account redact its own events: `nil` until the room's rules
+    /// are read or while the answer is not known.
+    static func ownRedactionAllowed(_ room: RowRoomCapabilities) -> Bool? {
+        guard case .read(let capabilities) = room else {
+            return nil
+        }
+        switch capabilities.redact(.own) {
+        case .allowed: return true
+        case .denied: return false
+        case .unknown: return nil
+        }
+    }
+}
+
+/// A power-levels change a shown room receives: the `m.room.power_levels` content stored at launch, the one sync
+/// delivers while the room is shown, and whether Delete is offered on an own message before the change (it is offered
+/// the other way after it).
+struct PowerChange: Sendable, CustomTestStringConvertible {
+    /// The stored content, as JSON text.
+    let stored: String
+    /// The synced content, as JSON text.
+    let synced: String
+    /// Whether the stored content lets the account delete its own messages.
+    let offeredBefore: Bool
+
+    /// The direction of the change, for the test's name.
+    var testDescription: String {
+        offeredBefore ? "redaction level raised above the account" : "redaction level lowered to the account"
     }
 }
 

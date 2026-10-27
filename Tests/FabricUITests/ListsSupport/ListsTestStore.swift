@@ -81,6 +81,14 @@ struct ListsStore: Sendable {
         try await merge(messages, edges: Self.edges)
     }
 
+    /// Sets the state events `state` and places `messages` at the live ends of their rooms in one live sync commit, as
+    /// one sync response carrying a room's state change and new events does: the state goes through `RoomStateIngest`
+    /// as a delta, the events through `TimelineMerge`.
+    @discardableResult
+    func sync(_ messages: [ListsMessage], state: [ListsMessage]) async throws -> CommitRecord {
+        try await merge(messages, edges: Self.edges, state: state)
+    }
+
     /// Places `messages` as a limited sync timeline whose `prev_batch` is `prevBatch`, so DC records a gap before them.
     @discardableResult
     func syncLimited(_ messages: [ListsMessage], prevBatch: String) async throws -> CommitRecord {
@@ -96,7 +104,7 @@ struct ListsStore: Sendable {
 
     /// Merges `messages` at their rooms' live ends in one sync commit with `edges`, settling redactions in the same
     /// transaction as the batch pipeline does (DC 8.7).
-    private func merge(_ messages: [ListsMessage], edges: SyncTimelineEdges) async throws -> CommitRecord {
+    private func merge(_ messages: [ListsMessage], edges: SyncTimelineEdges, state: [ListsMessage] = []) async throws -> CommitRecord {
         var order: [RoomId] = []
         var byRoom: [RoomId: [ListsMessage]] = [:]
         for message in messages {
@@ -108,9 +116,16 @@ struct ListsStore: Sendable {
         let batches = try order.map { room in
             try ServerOrderedBatch(room: room, events: try (byRoom[room] ?? []).map { try $0.batchEvent() }, arrival: .liveSync, edges: .sync(edges))
         }
+        let deltas = try Self.stateDeltas(state)
+        let ingest = RoomStateIngest(account: Self.me)
         let origin = CommitOrigin.syncBatch(
             TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
         return try await writer.write(origin, context: Self.context) { txn throws(StoreFailure) in
+            for delta in deltas {
+                _ = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
+                    try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                }
+            }
             for batch in batches {
                 try txn.isolated(.room(batch.room)) { txn throws(StoreFailure) in
                     let evidence = ContinuityEvidence.ofSync(edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: batch.room, in: txn))
@@ -123,6 +138,24 @@ struct ListsStore: Sendable {
                 }
             }
         }.record
+    }
+
+    /// One state delta per room of `events` (state events), as a sync response's `state` section of a joined room.
+    private static func stateDeltas(_ events: [ListsMessage]) throws -> [RoomDelta] {
+        var order: [RoomId] = []
+        var byRoom: [RoomId: [Decoded<TimelineEvent>]] = [:]
+        for event in events {
+            if byRoom[event.room] == nil {
+                order.append(event.room)
+            }
+            byRoom[event.room, default: []].append(try Self.event(event.json, in: event.room))
+        }
+        return try order.map { room in
+            RoomDelta(
+                room: room, section: .join, state: .after(StateBlock(events: byRoom[room] ?? []), scope: .delta),
+                timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
+                accountData: [], hints: .none)
+        }
     }
 
     /// The state delta that joins `room`.
@@ -253,10 +286,14 @@ struct ListsMessage: Sendable {
         self.stateKey = stateKey
     }
 
+    /// The event's JSON text, as a server sends it.
+    var json: String {
+        let state = stateKey.map { #","state_key":"\#($0)""# } ?? ""
+        return #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp)\#(state),"content":\#(content)}"#
+    }
+
     /// The batch form DC merges.
     func batchEvent() throws -> BatchEvent {
-        let state = stateKey.map { #","state_key":"\#($0)""# } ?? ""
-        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp)\#(state),"content":\#(content)}"#
         guard case .valid(let event, let raw) = try ListsStore.event(json, in: room) else {
             throw ListsStoreError.undecodable(id)
         }

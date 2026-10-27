@@ -53,6 +53,12 @@ package final class RoomCapabilitiesModel: Observable {
         query.statistics
     }
 
+    /// The tasks the query owns: its listener and any running read (tests wait for a read to be handed back before
+    /// they run the frame that applies it).
+    package var runningTasks: Int {
+        query.runningTasks
+    }
+
     /// How many times the power inputs were parsed rather than reused (tests and diagnostics).
     package var powerComputations: Int {
         memo.computations
