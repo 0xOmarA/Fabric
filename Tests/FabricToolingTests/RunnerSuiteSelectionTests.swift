@@ -260,7 +260,7 @@ struct RunnerSuiteSelectionTests {
 
     /// The design suite (DESIGN.md 4.4, CR-W14-14) runs the tests of the design target and leaves its Budget suites to
     /// `bench`; no test of another target runs in it.
-    @Test func designSuiteRunsTheDesignTargetAndLeavesItsBudgetSuitesToBench() throws {
+    @Test func designSuiteRunsTheDesignTargetAndLeavesItsWallClockSuitesToBench() throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
