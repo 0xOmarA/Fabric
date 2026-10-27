@@ -5,8 +5,9 @@ internal import Synchronization
 /// backbone 9.1 names (`phys_footprint`), as the `footprint` control line answers it (PN 4.3; PN-S28c).
 ///
 /// This is the unsafe island of backbone 1.6 for the host: the call fills a `rusage_info_v4` through a pointer rebound
-/// to `rusage_info_t`. Reading the process's own figure keeps every tool that inspects another process out of the
-/// system suites; the values leave the file as plain byte counts, folded by `FootprintHighWater` (PN 4.4).
+/// to `rusage_info_t` (and `OwnHeap` fills a `malloc_statistics_t` through a pointer). Reading the process's own
+/// figure keeps every tool that inspects another process out of the system suites; the values leave the file as plain
+/// byte counts, folded by `FootprintHighWater` (PN 4.4).
 ///
 /// ```swift
 /// let reading = try OwnFootprint.read()      // reading.current, reading.lifetimeMaximum
@@ -72,4 +73,23 @@ struct OwnFootprintReading: Sendable, Equatable {
 enum OwnFootprintFailure: Error, Sendable, Equatable {
     /// `proc_pid_rusage` failed with this `errno`.
     case unreadable(errno: Int32)
+}
+
+/// The bytes the host's malloc zones hold in live allocations, read in-process with `malloc_zone_statistics` over
+/// every zone, as the `footprint` control line answers it (`heapInUse`, PN 4.3; BB CR-W13-14).
+///
+/// The physical footprint lags growth of the live heap while a zone's free space absorbs it, and keeps a peak the
+/// allocator holds on to; the bytes in use follow what the process still references, so a test that drives the host
+/// with many control lines can tell memory each line leaves behind from memory the allocator caches.
+///
+/// ```swift
+/// let before = OwnHeap.bytesInUse()
+/// ```
+enum OwnHeap {
+    /// The bytes in use in every malloc zone of this process now.
+    static func bytesInUse() -> Int {
+        var statistics = malloc_statistics_t()
+        unsafe malloc_zone_statistics(nil, &statistics)
+        return statistics.size_in_use
+    }
 }
