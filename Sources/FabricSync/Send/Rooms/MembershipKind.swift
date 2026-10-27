@@ -11,7 +11,10 @@ package import FabricWork
 /// The requests are effect-idempotent (backbone 4.5): repeated after a lost response they change nothing. The
 /// user's own join, leave and knock are applied to the store as soon as the server answered (Law 16, DC 9.1),
 /// with the epochs and the live-end seal a synced transition has; every change is then confirmed when the store
-/// shows it (`observation(30 s)`), else by reading the member event back (C50). Forget needs no observation. A join
+/// shows it (`observation(30 s)`), else by reading the member event back (C50). Either confirmation also counts a
+/// membership that can only have followed the accepted change (an invited user who already joined), so a target who
+/// moves on before the store shows the change does not send it again into the server's refusal, whose failed head would
+/// hold the room's lane (C54; `MembershipExpectation`). Forget needs no observation. A join
 /// that accepts a direct invite queues the `m.direct` edit that keeps the room direct (`AcceptedDirectInvites`).
 ///
 /// "Already in that membership" (backbone 4.5) is not a code servers send: tuwunel rejects a kick of a user who
@@ -173,9 +176,10 @@ package struct MembershipKind: IntentKind {
         ).serverDate
     }
 
-    /// Settles a definitive rejection (backbone 4.5): the member event already stating the requested membership
-    /// means the effect exists, so the request is done; one that states another membership leaves the server's
-    /// rejection standing. A read-back that fails transiently is retried under the same policy (the request goes
+    /// Settles a definitive rejection (backbone 4.5): the member event already stating the requested membership, or
+    /// one that satisfies the change whatever came before (a removed user now banned), means the effect exists, so the
+    /// request is done; one that states another membership leaves the server's rejection standing, since after a
+    /// refusal it may be where the target always was (`MembershipExpectation`, `.refused`). A read-back that fails transiently is retried under the same policy (the request goes
     /// out again and is answered the same way); one the server refuses leaves the original rejection. Forget has
     /// no membership to read back, so its rejection always stands.
     private func afterRejection(_ failure: NetworkFailure, _ payload: MembershipCommand, trace: TraceID) async throws(RemoteFailure)
@@ -185,7 +189,7 @@ package struct MembershipKind: IntentKind {
         guard MembershipExpectation(payload.action, own: device.user) != nil else {
             throw rejection
         }
-        switch await verify(.request, payload, trace: trace) {
+        switch await readBack(payload, after: .refused, trace: trace) {
         case .present(let answer): return answer
         case .absent, .indeterminate(.permanent): throw rejection
         case .indeterminate(let readBack): throw .classified(readBack)
@@ -225,8 +229,17 @@ package struct MembershipKind: IntentKind {
         .failure
     }
 
-    /// Reads the member event back: present when it states the expected membership.
+    /// Reads the member event back at the observation deadline, after the server accepted the change: present when it
+    /// states a membership that shows the change holding (`MembershipExpectation`), the target having moved on included.
     package func verify(_ step: MembershipStep, _ payload: MembershipCommand, trace: TraceID) async -> VerificationOutcome<MembershipAnswer> {
+        await readBack(payload, after: .accepted, trace: trace)
+    }
+
+    /// Reads the target's member event: present when its membership shows the change holding after `answer`; a missing
+    /// event reads as `leave` (the user never held a membership there).
+    private func readBack(_ payload: MembershipCommand, after answer: MembershipServerAnswer, trace: TraceID) async
+        -> VerificationOutcome<MembershipAnswer>
+    {
         guard let expected = MembershipExpectation(payload.action, own: device.user) else {
             return .present(MembershipAnswer(answeredAt: .unknown(.notReportedByServer)))
         }
@@ -239,17 +252,21 @@ package struct MembershipKind: IntentKind {
                 GetRoomStateWithKey(roomId: payload.room, eventType: type, stateKey: StateKey(expected.user.rawValue), format: nil),
                 scope: device.scope, options: ReadOptions(base: SendOptions(trace: trace)))
         } catch .rejected(_, status: 404) {
-            return expected.membership == .leave ? .present(MembershipAnswer(answeredAt: .unknown(.notReportedByServer))) : .absent
+            return expected.isHeld(by: .leave, after: answer) ? .present(MembershipAnswer(answeredAt: .unknown(.notReportedByServer))) : .absent
         } catch {
             return .indeterminate(error.failureClass ?? .outcomeUnknown)
         }
-        guard case .object(let content) = received.value, case .string(let membership) = content["membership"] else {
+        guard case .object(let content) = received.value, case .string(let wire) = content["membership"],
+            let membership = ExpectedMembership(wire: wire), expected.isHeld(by: membership, after: answer)
+        else {
             return .absent
         }
-        return membership == expected.membership.wire ? .present(MembershipAnswer(answeredAt: received.serverDate)) : .absent
+        return .present(MembershipAnswer(answeredAt: received.serverDate))
     }
 
-    /// Observed once the store shows the membership. The user's own membership is read from the room's row, which
+    /// Observed once the store shows a membership that shows the change holding after the server accepted it
+    /// (`MembershipExpectation`: an invited user the store already shows joined counts). The user's own membership is
+    /// read from the room's row, which
     /// `record` already wrote; it never waits for the user to be interned, which happens only when a member event
     /// naming them is stored (a knock on a room never synced stores none).
     package func isObserved(_ step: MembershipStep, _ payload: MembershipCommand, in snapshot: borrowing ReadTransaction)
@@ -262,13 +279,15 @@ package struct MembershipKind: IntentKind {
             return .notYet
         }
         if expected.user == device.user, case .known(let meta) = try RoomMetaStore.presence(of: room, in: snapshot) {
-            return meta.ownMembership == expected.membership.own ? .observed : .notYet
+            return expected.isHeld(by: ExpectedMembership(own: meta.ownMembership), after: .accepted) ? .observed : .notYet
         }
-        guard case .interned(let user) = try snapshot.lookup(expected.user) else {
+        guard case .interned(let user) = try snapshot.lookup(expected.user),
+            let stored = try snapshot.query(MemberMembershipQuery.ofMember, Parameters(room, user)).first?.membership,
+            let membership = ExpectedMembership(stored: stored)
+        else {
             return .notYet
         }
-        let stored = try snapshot.query(MemberMembershipQuery.ofMember, Parameters(room, user)).first?.membership
-        return stored == expected.membership.stored ? .observed : .notYet
+        return expected.isHeld(by: membership, after: .accepted) ? .observed : .notYet
     }
 
     /// The same request again.

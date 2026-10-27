@@ -246,10 +246,18 @@ struct OwnedAccount: Sendable {
         return try await eventuallyFinds("the runtime owns the account", timeout: .seconds(30)) { await runtime.coordinator.runtime(of: account) }
     }
 
-    /// Waits until a `/sync` of the account answered 200 after `mark`.
+    /// The server timeout of the sync engine's long poll, `RequestTiming.pollTimeout` (FabricSync keeps it internal).
+    static let pollTimeout = Duration.seconds(30)
+
+    /// How long `waitForSync(after:proxy:)` waits: two long polls, each given its whole first-byte deadline, since a mark
+    /// taken just after a poll began is followed by the rest of that poll before the first request the wait counts.
+    static let syncWait = TimeoutProfile.longPoll(serverTimeout: pollTimeout, attempt: 0).firstByteDeadline * 2
+
+    /// Waits until a `/sync` of the account that reached the proxy at or after `mark` was answered 200. A poll already in
+    /// flight at the mark never counts, so the wait (`syncWait`) covers the next poll wherever in its cycle the mark fell.
     func waitForSync(after mark: Int, proxy: FaultProxy) async throws {
         let token = token
-        _ = try await eventuallyFinds("an answered /sync", timeout: .seconds(60)) {
+        _ = try await eventuallyFinds("an answered /sync", timeout: Self.syncWait) {
             try await proxy.log(since: mark).first {
                 $0.path == "/_matrix/client/v3/sync" && $0.accessToken == token && $0.status == 200 && $0.progress == .finished
             }

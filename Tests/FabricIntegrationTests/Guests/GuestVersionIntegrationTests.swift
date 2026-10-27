@@ -26,7 +26,8 @@ struct GuestVersionIntegrationTests {
     /// are offered and work: the removal again, and the guest's own message redacted through `PUT /send` with
     /// `m.room.redaction` (never `/redact`), which tuwunel applies. Before those steps, on a server advertising up to
     /// v1.11 (tuwunel serving the legacy media reads), the guest's stored facts give its `MediaLocator` the legacy
-    /// generation, and a history bundle the EI bundle driver (nio, whose devices the guest knows from a room they share)
+    /// generation, and a history bundle the EI bundle driver (nio, whose devices the guest learned by sending an encrypted
+    /// message into a room they share, which holds when the server lazy-loads members)
     /// shares when it invites the guest to an encrypted room is downloaded through the legacy read with no token, its
     /// sessions imported so nio's messages from before the invite decrypt; on v1.12 the next bundle is downloaded through the authenticated read with the guest's token and
     /// imported as well. `guest_strict` refuses nothing in the whole run.
@@ -42,7 +43,7 @@ struct GuestVersionIntegrationTests {
             try await nio.syncOnce()
             let shared = try await GuestGates.encryptedRoom(as: member, in: scenario)
             try await GuestRooms.join(shared, run: first)
-            try await GuestVersions.waitForDevices(of: member.userID, run: first)
+            try await GuestVersions.learnDevices(of: member.userID, sharing: shared, run: first)
             let start = try await scenario.proxy.logMark()
 
             // Act
@@ -174,9 +175,16 @@ enum GuestVersions {
         }
     }
 
-    /// Waits until the guest's store lists `user`'s devices (the guest shares an encrypted room with them), so the
-    /// sessions of a bundle from `user` can be attributed to their device when it is imported (EI 1.30, 1.21).
-    static func waitForDevices(of user: UserId, run: GuestRun) async throws {
+    /// Brings `user`'s devices into the guest's store through a path that holds whatever the server sends of the room's
+    /// members, then waits until the store lists them, so the sessions of a bundle from `user` can be attributed to their
+    /// device when it is imported (EI 1.30, 1.21). Joining `room` alone is not enough: a server that lazy-loads members
+    /// (the `lazy-everywhere` profile) leaves `user`'s membership out of the join, so EI 1.14's tracking never names
+    /// them, and a partial room's members are fetched only before an encrypt step, a member list or a sender lookup
+    /// (DC 9.3). The guest therefore sends an encrypted message into `room` through its production send, whose encrypt
+    /// step completes the members and queries their keys.
+    static func learnDevices(of user: UserId, sharing room: RoomId, run: GuestRun) async throws {
+        try await GuestRooms.waitForRooms([room], of: run)
+        try await GuestGates.sendEncrypted("to learn the host's devices", in: room, run: run)
         let readers = try run.scenario.readers(of: run.account)
         _ = try await eventuallyFinds("the guest knows the inviter's devices", timeout: .seconds(60)) {
             let devices = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(DeviceProbe.ofUser, user.rawValue) }.value

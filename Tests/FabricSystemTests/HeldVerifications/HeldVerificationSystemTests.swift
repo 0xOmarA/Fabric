@@ -123,6 +123,13 @@ struct HeldDevices: Sendable {
     /// Mac; returns once every owner committed its first sync, so its command import runs (a command written at the
     /// instant of acquisition may otherwise wait for the next wakeup), and once A's second device knows B's device
     /// through an encrypted room they share.
+    ///
+    /// A's second device sends an encrypted message into that room, because B sends nothing there: a lazy server (the
+    /// sweep's `lazy-everywhere`) withholds B's member event from the second device's stream, so the join alone may
+    /// never track B (EI 1.14). The send is the path Fabric takes on such a server: its member list is partial after
+    /// the join, so the send fetches the members and tracks every recipient before it shares the room key (DC 9.3,
+    /// C17, EI 1.14), and B's device follows from the query. With every member delivered the send changes nothing the
+    /// tests read: it uploads no signature.
     static func make(in scenario: SystemScenario) async throws -> HeldDevices {
         let alice = try await scenario.instance.registerUser(prefix: "heldalice")
         let bob = try await scenario.instance.registerUser(prefix: "heldbob")
@@ -141,7 +148,9 @@ struct HeldDevices: Sendable {
                 try await host.syncToken(of: account) != nil
             }
         }
-        _ = try await scenario.sharedEncryptedRoom(creator: bob, joiner: alice)
+        let room = try await scenario.sharedEncryptedRoom(creator: bob, joiner: alice)
+        try await scenario.waitForJoined([room], account: secondAccount, through: secondHost)
+        try await secondHost.submitText("A's second device in the shared room", to: room, account: secondAccount.key)
         try await eventually("A's second device knows B's device", timeout: .seconds(90), interval: .milliseconds(200)) {
             try await secondHost.probe("devices", account: secondAccount.key).member("devices").elements().contains { device in
                 (try? device.decode(String.self, at: "device")) == bob.deviceID.rawValue
