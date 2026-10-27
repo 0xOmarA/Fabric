@@ -9,7 +9,7 @@ extension PlatformChecks {
     /// `platform-facts`; a leg whose third-party client would need a signed-in session is recorded skipped with why.
     @Suite struct AgentAccessProbes {
         /// A scratch bundle whose headless role serves the probe listener.
-        private struct Listening {
+        struct Listening {
             /// The bundle.
             let bundle: ScratchBundle
             /// Its running roles.
@@ -17,7 +17,7 @@ extension PlatformChecks {
         }
 
         /// The scratch bundle with the probe listener named, both roles started (the UI role registers the agent).
-        private static func listening() async throws -> Listening {
+        static func listening() async throws -> Listening {
             let bundle = try ScratchBundle.assemble()
             try Data().write(to: bundle.results.appending(path: "access-listener"))
             let roles = try await bundle.startBothRoles()
@@ -55,33 +55,47 @@ extension PlatformChecks {
             #expect(try relaunched.value("ppid") == "1")
         }
 
-        /// AA-P2, AA-P11: an unsigned copy of the bridge and a copy signed without the hardened runtime are refused
-        /// (the first by the listener's requirement, the second by the measurement of the connecting code); a copy
-        /// re-signed with Fabric's identity as `<bundle id>.mcp` (AA-P18) passes and is measured as its own launcher.
+        /// AA-P2, AA-P11: the probe listener requires the helper's identifier and the probe's own team. An unsigned
+        /// copy of the bridge and an ad-hoc copy signed as `<bundle id>.mcp` are refused by that requirement (no
+        /// connection, the bridge says unavailable); a copy signed by the team without the hardened runtime passes it
+        /// and is refused by the measurement of the connecting code, which the bridge sees as the agent closing it as
+        /// unidentifiable; a copy re-signed with Fabric's identity as `<bundle id>.mcp` (AA-P18) is served.
         @Test func peerRequirementsRefuseAnImpostorOnEitherSide() async throws {
             // Arrange
             let bundle = try await Self.listening().bundle
             defer { bundle.tearDown() }
             let facts = try FactRecord("AA-P2")
+            let identity = try ScratchIdentity.standard.signingIdentity()
             let unsigned = try BridgeRun.copy(bundle.helper, named: "fabric-mcp-unsigned")
             _ = try Processes.tool("/usr/bin/codesign", ["--remove-signature", unsigned.path()])
+            let adHoc = try BridgeRun.copy(bundle.helper, named: "fabric-mcp-adhoc")
+            _ = try Processes.tool("/usr/bin/codesign", ["--force", "--sign", "-", "--options", "runtime", "-i", ScratchBundle.identifier + ".mcp", adHoc.path()])
             let soft = try BridgeRun.copy(bundle.helper, named: "fabric-mcp-soft")
-            let identity = try ScratchIdentity.standard.signingIdentity()
             _ = try Processes.tool("/usr/bin/codesign", ["--force", "--sign", identity, "-i", ScratchBundle.identifier + ".mcp", soft.path()])
+            let resigned = try BridgeRun.copy(bundle.helper, named: "fabric-mcp-resigned")
+            _ = try Processes.tool(
+                "/usr/bin/codesign", ["--force", "--sign", identity, "--options", "runtime", "-i", ScratchBundle.identifier + ".mcp", resigned.path()])
 
             // Act
             let refusedUnsigned = try BridgeRun.exchange(helper: unsigned, lines: [Self.toolsList], timeout: .seconds(20))
+            let refusedAdHoc = try BridgeRun.exchange(helper: adHoc, lines: [Self.toolsList], timeout: .seconds(20))
+            let measuredBeforeSoft = try bundle.records().filter { $0.token == "access-connection" }.count
             let refusedSoft = try BridgeRun.exchange(helper: soft, lines: [Self.toolsList], timeout: .seconds(20))
-            let honest = try BridgeRun.exchange(helper: bundle.helper, lines: [Self.toolsList], timeout: .seconds(20))
+            let honest = try BridgeRun.exchange(helper: resigned, lines: [Self.toolsList], timeout: .seconds(20))
             let measured = try bundle.records().filter { $0.token == "access-connection" }.map(\.values)
             try facts.note("unsigned", [String(refusedUnsigned.status), refusedUnsigned.standardError])
-            try facts.note("notHardened", [String(refusedSoft.status), refusedSoft.lines.first ?? ""])
+            try facts.note("adHoc", [String(refusedAdHoc.status), refusedAdHoc.standardError])
+            try facts.note("notHardened", [String(refusedSoft.status), refusedSoft.standardError])
             try facts.note("measurements", measured)
             try facts.finish()
 
             // Assert
             #expect(refusedUnsigned.lines.isEmpty && refusedUnsigned.status == 69)
-            #expect(refusedSoft.lines.first?.contains(#""tools""#) != true || measured.contains { $0["failure"] == "connectingCodeNotHardened" })
+            #expect(refusedAdHoc.lines.isEmpty && refusedAdHoc.status == 69)
+            #expect(measuredBeforeSoft == 0, "a copy the requirement refuses was measured")
+            #expect(refusedSoft.lines.isEmpty && refusedSoft.status == 69)
+            #expect(refusedSoft.standardError.contains("could not identify the app"))
+            #expect(measured.first?["failure"] == "connectingCodeNotHardened")
             #expect(honest.lines.first?.contains(#""tools""#) == true)
         }
 
@@ -105,14 +119,16 @@ extension PlatformChecks {
             #expect(sandboxed.status == 69)
         }
 
-        /// AA-P13 and AA-P7's shell and Python legs: the measurement names the real launcher: a program run under
-        /// `/bin/sh` measures as the shell's parent (one step), and the counterpart Python as itself.
+        /// AA-P13 and AA-P7's shell and Python legs, and the signed probe client: the measurement names the real
+        /// launcher: a program run under `/bin/sh` measures as the shell's parent (one step), the counterpart Python
+        /// as itself, and the launcher the test compiles and signs (AA-P18) as itself, by its pid.
         @Test func parentMeasurementNamesTheRealClient() async throws {
             // Arrange
             let bundle = try await Self.listening().bundle
             defer { bundle.tearDown() }
             let facts = try FactRecord("AA-P13")
             let python = Repository.root.appending(path: ".tools/venv/bin/python")
+            let launcher = try AccessProbePrograms.launcher()
 
             // Act
             _ = try BridgeRun.exchange(
@@ -120,35 +136,193 @@ extension PlatformChecks {
             _ = try BridgeRun.exchange(
                 helper: bundle.helper, lines: [Self.toolsList], timeout: .seconds(20),
                 wrapper: [python.path(), "-I", "-c", "import subprocess, sys; sys.exit(subprocess.call([sys.argv[1]]))"])
+            let probeClient = try BridgeRun.exchange(
+                helper: bundle.helper, lines: [Self.toolsList], timeout: .seconds(20), wrapper: [launcher.path(), "wait"])
             let measured = try bundle.records().filter { $0.token == "access-connection" }.map(\.values)
             try facts.note("measurements", measured)
             try facts.finish()
 
             // Assert
-            #expect(measured.count >= 2)
+            #expect(measured.count == 3)
             #expect(measured.first?["steps"] == "1")
             #expect(measured.allSatisfy { $0["outcome"] == "measured" })
+            #expect(measured.last?["code"]?.contains(launcher.lastPathComponent) == true)
+            #expect(probeClient.lines.first?.contains(#""tools""#) == true)
         }
 
-        /// AA-P4, AA-P16: an agent with the listener and no peer adds no thread and no idle wakeup.
-        @Test func idleListenerCostsNothing() async throws {
+        /// AA-P13's parent legs with the real listener: a client whose parent exited before it was measured (it
+        /// declares the parent it had) is closed as unidentifiable; when the measured parent exits while the client
+        /// stays connected, the listener closes the connection with `clientExited`; a process that spawns the client
+        /// and then `exec`s a signed command-line binary is measured as that binary (the documented limit of 3.5,
+        /// recorded, not a failure); the same with a platform application binary started outside launchd is closed as
+        /// unidentifiable, because an application's parent must be launchd.
+        @Test func listenerFollowsTheMeasuredParent() async throws {
             // Arrange
-            let listening = try await Self.listening()
-            let bundle = listening.bundle
-            let roles = listening.roles
+            let bundle = try await Self.listening().bundle
             defer { bundle.tearDown() }
-            let facts = try FactRecord("AA-P4")
+            let facts = try FactRecord("AA-P13-parent")
+            let service = ScratchBundle.identifier + ".mcp"
+            let forger = try AccessProbePrograms.forgingClient(signedAs: service)
+            let launcher = try AccessProbePrograms.launcher()
+            let ending = ["close ", "ended", "unavailable", "unverified"]
 
             // Act
-            let sample = try Processes.tool("/usr/bin/top", ["-l", "2", "-s", "10", "-pid", String(roles.agent.pid), "-stats", "pid,th,idlew"])
-            let last = sample.standardOutput.split(separator: "\n").last { $0.hasPrefix(String(roles.agent.pid)) }
-            try facts.note("sample", String(last ?? ""))
+            let orphan = try WatchedRun.start(launcher, arguments: ["leave:200", forger.path(), "--service", service, "--parent", "orphaned"])
+            let orphanLine = await orphan.awaitLine(startingWith: ending, timeout: .seconds(30))
+            orphan.stop()
+            let staying = try WatchedRun.start(launcher, arguments: ["leave:3000", forger.path(), "--service", service, "--stay"])
+            let stayingAnswer = await staying.awaitLine(startingWith: ["answer "], timeout: .seconds(30))
+            let stayingClose = await staying.awaitLine(startingWith: ending, timeout: .seconds(30))
+            staying.stop()
+            let commandLine = try WatchedRun.start(
+                launcher, arguments: ["exec", forger.path(), "--service", service, "--after-parent-exec", "--", "/bin/sleep", "10"])
+            let commandLineLine = await commandLine.awaitLine(startingWith: ["answer "] + ending, timeout: .seconds(30))
+            commandLine.stop()
+            let application = try WatchedRun.start(
+                launcher,
+                arguments: ["exec", forger.path(), "--service", service, "--after-parent-exec", "--", AccessProbePrograms.platformApplication.path()])
+            let applicationLine = await application.awaitLine(startingWith: ["answer "] + ending, timeout: .seconds(30))
+            application.stop()
+            let measured = try bundle.records().filter { $0.token == "access-connection" }.map(\.values)
+            try facts.note("orphan", orphanLine ?? "none")
+            try facts.note("stayingClose", stayingClose ?? "none")
+            try facts.note("execCommandLine", commandLineLine ?? "none")
+            try facts.note("execApplication", applicationLine ?? "none")
+            try facts.note("measurements", measured)
             try facts.finish()
 
             // Assert
-            let columns = last?.split(separator: " ").map(String.init) ?? []
-            #expect(columns.count == 3)
-            #expect(Int(columns.last ?? "") == 0)
+            #expect(orphanLine == "close unidentifiable")
+            #expect(stayingAnswer?.contains(#""tools""#) == true)
+            #expect(stayingClose == "close clientExited")
+            #expect(commandLineLine?.hasPrefix("answer ") == true)
+            #expect(measured.contains { $0["outcome"] == "measured" && $0["code"]?.contains("com.apple.sleep") == true })
+            #expect(applicationLine == "close unidentifiable")
+            #expect(measured.contains { $0["failure"] == "applicationNotLaunchedByLaunchd" })
+        }
+
+        /// AA-P11's forged hellos through the real XPC listener, from a probe the test signs with Fabric's identity as
+        /// `<bundle id>.mcp` (AA-P18): claiming the pid of another live process (the parent of a second, honest
+        /// connection) as its parent closes it for the mismatch; with its honest parent it is measured as its own
+        /// launcher, never as the process it claimed; a hello with extra members claiming a test identity is measured
+        /// from the kernel only.
+        @Test func forgedHellosAreMeasuredFromTheKernelOnly() async throws {
+            // Arrange
+            let bundle = try await Self.listening().bundle
+            defer { bundle.tearDown() }
+            let facts = try FactRecord("AA-P11-forged")
+            let service = ScratchBundle.identifier + ".mcp"
+            let forger = try AccessProbePrograms.forgingClient(signedAs: service)
+            let launcher = try AccessProbePrograms.launcher()
+            let honest = try WatchedRun.start(launcher, arguments: ["wait", bundle.helper.path()])
+            defer { honest.stop() }
+            try honest.input.fileHandleForWriting.write(contentsOf: Data((Self.toolsList + "\n").utf8))
+            let honestAnswer = await honest.awaitLine(startingWith: [#"{"jsonrpc""#], timeout: .seconds(30))
+            let claimed = honest.process.processIdentifier
+            let ownPID = ProcessInfo.processInfo.processIdentifier
+
+            // Act
+            let claiming = try Processes.run(forger, arguments: ["--service", service, "--parent", "pid:\(claimed)"], timeout: .seconds(40))
+            let truthful = try Processes.run(forger, arguments: ["--service", service], timeout: .seconds(40))
+            let decorated = try Processes.run(forger, arguments: ["--service", service, "--extra"], timeout: .seconds(40))
+            let measured = try bundle.records().filter { $0.token == "access-connection" }.map(\.values)
+            try facts.note("claiming", claiming.standardOutput)
+            try facts.note("truthful", truthful.standardOutput)
+            try facts.note("decorated", decorated.standardOutput)
+            try facts.note("measurements", measured)
+            try facts.finish()
+
+            // Assert
+            #expect(honestAnswer != nil)
+            #expect(measured.first?["pid"] == String(claimed))
+            #expect(claiming.standardOutput.contains("close unidentifiable"))
+            #expect(measured.contains { $0["failure"] == "parentMismatch" })
+            #expect(truthful.standardOutput.contains("answer "))
+            #expect(decorated.standardOutput.contains("answer "))
+            let forgedMeasurements = measured.dropFirst().filter { $0["outcome"] == "measured" }
+            #expect(forgedMeasurements.count == 2)
+            #expect(forgedMeasurements.allSatisfy { $0["pid"] == String(ownPID) })
+            #expect(measured.allSatisfy { $0["code"]?.contains("TESTTEAM01") != true && $0["code"]?.contains("forged-identity") != true })
+        }
+
+        /// AA-P11's last leg: a listener of another identity on the service is refused by the bridge's requirement on
+        /// Fabric. The scratch app is re-signed under another identifier with the same team, its agent stopped, and the
+        /// bundled bridge's lookup starts the re-signed agent (or finds none): either way no line is forwarded or
+        /// answered and the bridge exits 69 with its fixed line, which is recorded.
+        @Test func bridgeRefusesAListenerOfAnotherIdentity() async throws {
+            // Arrange
+            let listening = try await Self.listening()
+            let bundle = listening.bundle
+            defer { bundle.tearDown() }
+            let facts = try FactRecord("AA-P11-listener")
+            let identity = try ScratchIdentity.standard.signingIdentity()
+            _ = try Processes.tool("/usr/bin/codesign", ["--force", "--sign", identity, "-i", ScratchBundle.identifier + ".impostor", bundle.app.path()])
+            kill(listening.roles.agent.pid, SIGKILL)
+            _ = await Processes.awaitExit(of: listening.roles.agent.pid, within: .seconds(10))
+
+            // Act
+            let refused = try BridgeRun.exchange(helper: bundle.helper, lines: [Self.toolsList], timeout: .seconds(45))
+            try facts.note("status", refused.status)
+            try facts.note("stderr", refused.standardError)
+            try facts.finish()
+
+            // Assert
+            #expect(refused.lines.isEmpty)
+            #expect(refused.status == 69)
+            #expect(refused.standardError.hasPrefix("fabric-mcp: "))
+        }
+
+        /// AA-P4, AA-P16: an agent with the listener and no peer has no idle wakeup, the same number of threads as the
+        /// same agent without the listener, and a footprint within AA-B1's 0.35 MB of it.
+        @Test func idleListenerCostsNothing() async throws {
+            // Arrange
+            let facts = try FactRecord("AA-P4")
+            let listening = try await Self.listening()
+            let sampled = Result { () throws(PlatformCheckError) -> IdleSample in try Self.idleSample(of: listening.roles.agent.pid) }
+            listening.bundle.tearDown()
+            let withListener = try sampled.get()
+            let plain = try ScratchBundle.assemble()
+            defer { plain.tearDown() }
+            let plainRoles = try await plain.startBothRoles()
+
+            // Act
+            let withoutListener = try Self.idleSample(of: plainRoles.agent.pid)
+            try facts.note("withListener", withListener)
+            try facts.note("withoutListener", withoutListener)
+            try facts.finish()
+
+            // Assert
+            #expect(withListener.idleWakeups == 0)
+            #expect(withListener.threads == withoutListener.threads)
+            #expect(abs(withListener.footprintBytes - withoutListener.footprintBytes) <= 350_000)
+        }
+
+        /// The last of two `top` samples ten seconds apart: threads, idle wakeups and footprint (`mem`).
+        private static func idleSample(of pid: Int32) throws(PlatformCheckError) -> IdleSample {
+            let sample = try Processes.tool("/usr/bin/top", ["-l", "2", "-s", "10", "-pid", String(pid), "-stats", "pid,th,idlew,mem"])
+            let line = sample.standardOutput.split(separator: "\n").last { $0.hasPrefix(String(pid)) }
+            let columns = line?.split(separator: " ").map(String.init) ?? []
+            guard columns.count == 4, let threads = Int(columns[1].split(separator: "/").first.map(String.init) ?? ""),
+                let wakeups = Int(columns[2]), let footprint = Self.bytes(columns[3])
+            else {
+                throw .processFailed("top answered an unexpected sample: \(line.map(String.init) ?? sample.standardOutput)")
+            }
+            return IdleSample(threads: threads, idleWakeups: wakeups, footprintBytes: footprint)
+        }
+
+        /// Bytes of a `top` size (`812K`, `12M`, `1.5G`, with an optional `+` or `-`).
+        private static func bytes(_ text: String) -> Int64? {
+            let trimmed = text.trimmingCharacters(in: CharacterSet(charactersIn: "+-"))
+            guard let unit = trimmed.last, let value = Double(trimmed.dropLast()) else {
+                return Int64(trimmed)
+            }
+            switch unit {
+            case "B": return Int64(value)
+            case "K": return Int64(value * 1_024)
+            case "M": return Int64(value * 1_048_576)
+            case "G": return Int64(value * 1_073_741_824)
+            default: return nil
+            }
         }
 
         /// AA-P5: `DYLD_INSERT_LIBRARIES` is ignored by the hardened bridge, and loaded by a copy without the hardened
@@ -203,13 +377,13 @@ extension PlatformChecks {
             #expect(signed.status == 0)
         }
 
-        /// AA-P7's Claude Code and Claude Desktop legs, AA-P9, AA-P17 and AA-P19 are recorded skipped: the first three
-        /// need a signed-in client session, which an unattended run does not start on the owner's account, and AA-P19
-        /// writes the login Keychain, which only the opt-in keychain suite may. Until a run records them, each
-        /// probe's fallback of AA 0.4 applies.
+        /// AA-P7's Claude Code and Claude Desktop legs, AA-P13's `claude -p` leg, AA-P9, AA-P17 and AA-P19 are recorded
+        /// skipped: the first four need a signed-in client session, which an unattended run does not start on the
+        /// owner's account, and AA-P19 writes the login Keychain, which only the opt-in keychain suite may. Until a run
+        /// records them, each probe's fallback of AA 0.4 applies.
         @Test func clientLegsAreRecordedSkipped() throws {
             // Arrange
-            let legs = ["AA-P7-claude", "AA-P9", "AA-P17", "AA-P19"]
+            let legs = ["AA-P7-claude", "AA-P13-claude", "AA-P9", "AA-P17", "AA-P19"]
 
             // Act
             for leg in legs {
@@ -219,9 +393,19 @@ extension PlatformChecks {
             }
 
             // Assert
-            #expect(legs.count == 4)
+            #expect(legs.count == 5)
         }
     }
+}
+
+/// One idle sample of an agent process.
+struct IdleSample: Sendable, Encodable {
+    /// Threads.
+    let threads: Int
+    /// Idle wakeups over the sample.
+    let idleWakeups: Int
+    /// Footprint in bytes.
+    let footprintBytes: Int64
 }
 
 extension ScratchBundle {
@@ -233,15 +417,12 @@ extension ScratchBundle {
 
 extension ScratchIdentity {
     /// The signing identity of the identity plist (its SHA-1).
-    func signingIdentity() throws -> String {
+    func signingIdentity() throws(PlatformCheckError) -> String {
         let plist = try identityPlist()
-        let data = try Data(contentsOf: plist)
-        struct Identity: Decodable {
-            let SigningIdentity: String
-        }
-        return try PropertyListDecoder().decode(Identity.self, from: data).SigningIdentity
+        return try Repository.plistString("SigningIdentity", in: plist)
     }
 }
+
 
 /// Runs the bridge (or a copy) as a client would: lines on its stdin, its stdout read until an answer per line or the
 /// timeout, then stdin closed.
