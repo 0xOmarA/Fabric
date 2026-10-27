@@ -17,7 +17,8 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
 6. **Monograms (D35).** Dark mode uses the measured violet-grey gradient. Light mode uses the system's standard grey monogram treatment.
    The dark gradient is never reused in light mode.
 7. **Schedule.** The redesign is its own phase, W14. It runs after W13.1 (engine and agent hardening). The UI-dependent final gates move to
-   W13.2 after W14. The owner delegated the scheduling, so this split stands as planned.
+   W13.2 after W14. The owner delegated the scheduling, so this split stands as planned. On 2026-10-27 decision 18 lifted the
+   W13.1 gate: wave 14 no longer waits for W13.1, whose checks move into the test overhaul in deterministic form.
 
 8. **Checkpoint 1.** The direction shown in the prototype renders (main window dark and light, a group conversation, Details,
    Settings, sign-in) is approved. The [CP1] defaults of DESIGN.md 1.7 that the owner did not change stand.
@@ -224,8 +225,9 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
        data in every result and never appears in tool descriptions, errors or pushes. Rate limits and daily quotas
        apply per client. Encrypted conversations are read decrypted from the store and sent through the owner's
        encryption, and the approval sheet says that what an app reads goes to its AI service.
-    6. **Same rules as all of Fabric.** Swift with structured concurrency, the performance budgets with Budget tests
-       (no cost while no client is connected beyond the measured costs accepted below: one journal row per event for
+    6. **Same rules as all of Fabric.** Swift with structured concurrency, the performance budgets, verified as decision
+       18 states (deterministic work-count tests gate; wall-clock figures are reports; this replaces the original "with
+       Budget tests", 2026-10-27) (no cost while no client is connected beyond the measured costs accepted below: one journal row per event for
        an account with an approved app, and a resident agent for a user with background delivery off), typed inputs, outputs and errors, `os.Logger` with Fabric's privacy
        rules, the MCP protocol implemented in house with no Swift package added, and tests that drive the server with
        the official MCP Python SDK against tuwunel and nio through the production composition. The client measurement
@@ -236,7 +238,7 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     - **On by default, with on-demand syncing: accepted as designed.** Agent access is on by default. With background
       delivery off and the app closed, the agent owns an account only while agent work needs it, and then syncs and
       executes without posting any notification. Its cost is honest: for a user with background delivery off, it
-      keeps an agent process resident where there was none (AA-B13), within W13.1's agent budgets. Reason: the owner
+      keeps an agent process resident where there was none (AA-B13), within the agent's BB 9.1 census and wakeup counts (decision 18). Reason: the owner
       requires the server to be always running, and quitting the app must never stop it. Design note, not part of the
       answer: the same resident agent also exists before the first sign-in and after the last logout
       (`serving(.noAccounts)`), with less to do; AA-B13 measures it beside the delivery-off case.
@@ -294,3 +296,43 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
       registration of its command kind when no tool has used that kind (invite, kick and ban need none, since
       `sync.membership` is registered; a power-levels tool registers `sync.editSharedDocument`) (AA 4.2, 19.1, 19.3,
       R17).
+
+18. **Tests are deterministic and fast.** `docs/TESTING.md` holds them in full with the mechanisms and lint rules (L17 to L28) that
+    enforce them; REQUIREMENTS carries them under "Test rules".
+    1. **No flaky test exists.** A test that passed and failed on the same tree of develop is deleted the same day and its
+       ID recorded in `scripts/test-verdicts.txt`, so a run that still discovers it fails. Where its behaviour matters, a
+       deterministic replacement is written under a new name. Retries, reruns alone, longer timeouts and load exemptions are
+       not allowed. A flip seen only on a branch blocks that branch until it fixes the cause.
+    2. **No test waits on real time.** Timeouts, intervals, expiries, backoff, debounce and scheduling run on an injected
+       clock the test advances, in the Swift tests and in the Python peers and proxy.
+    3. **Leaks and growth are checked by exact counts** after N operations or N simulated hours. Footprint, heap and slope
+       readings never gate.
+    4. **Performance is checked by deterministic work counts** (statement steps, rows read, requests, decryptions, layout
+       passes, bytes held). Wall-clock figures go only into reports that never fail on a number.
+    5. **Crash safety is checked by in-process fault injection at every write point.** Each store kind (account store,
+       inbox, registry, `agent.sqlite`, `ui.sqlite`) has at most one real-kill test.
+    6. **Time targets.** Each unit test runs well under 1 s (ceiling 10 s); each integration, interop, system, ui, calls or
+       process test under 10 s (ceiling 60 s); the whole `all` run under 10 minutes; lint under 30 s. Per-test times are
+       judged only by the serial `cost` run. A slow test is a work item; it is never marked flaky or deleted for time.
+    7. **Server quirks are test cases.** A test whose behaviour depends on the server is parameterised over the server
+       faces (`asIs`, `specMinimum`, `lazyEverywhere`, `hostile`, `skewedAge`). Whole-suite proxy sweeps
+       (`FABRIC_PROXY_PROFILE`) and the `long` suite do not exist.
+    8. **A rewrite never weakens what a test proves.** A slow test that proves nothing a fast test does not already prove
+       may be deleted, but only after a mutation check shows the fast test catches the same defect.
+
+    Settled by the product owner on 2026-10-27 under the owner's delegation (decision 7 and the product ownership of
+    2026-10-22), to apply decision 18:
+
+    - **W13.1's gate is lifted.** W13.1's engine fixes are on develop (fix rounds 7.3 and 7.4 have nothing left to land).
+      Its soak, budget and sweep checks move into the test overhaul (run 17) in deterministic form, owned by the overhaul's
+      packages; nothing waits for W13.1 any more, so W12.9, W12.10, W12.11, W14.0 and W14.2 no longer depend on it (PLAN W13.1, BB CR-W13-15).
+      Reason: those checks are exactly what decision 18 forbids, and their engine findings are already fixed.
+    - **The machine queue was retuned for gating work** (`.tools/testq/config.json`; the earlier file is kept as
+      `.tools/testq/state/config.before-p0stop.json`). Every queued W13.1 cell and triage job was cancelled. Builds run at
+      most 3 at once (start spacing kept); the W13.1 priority floors are gone; filtered test runs are admitted up to load 28
+      and unit runs up to 24; full integration, interop and ui runs (class `suite`) and system runs (class `system`) up to
+      load 20, at most 2 of each class at once. No gating work uses the quiet class. Reason: the overhaul's many builders need short filtered runs to start
+      at once, and full legacy suites must not crowd them out.
+    - **Every change is checked by tier** (`docs/TESTING.md` section 6 and PLAN section 0, "Checks and merging"): T0 for
+      docs, T1 while building, T2 once per round by the verifier, T3 at landing, with the overhaul's transition rule until
+      it exits. The overhaul exits after 10 green `all` runs on one tree (PLAN section 0, "Overhaul exit").
