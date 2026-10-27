@@ -33,7 +33,7 @@ final class GalleryItem: NSCollectionViewItem {
         picture.setAccessibilityElement(false)
         nameLabel.lineBreakMode = .byTruncatingMiddle
         nameLabel.alignment = .center
-        nameLabel.font = .systemFont(ofSize: 11)
+        nameLabel.font = LegacyStyle.galleryItemNameFont
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
         nameLabel.setAccessibilityElement(false)
         root.addSubview(picture)

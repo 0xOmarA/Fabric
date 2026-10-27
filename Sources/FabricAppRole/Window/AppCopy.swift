@@ -2,6 +2,7 @@ package import FabricCallMedia
 package import FabricMedia
 package import FabricVoIP
 internal import Foundation
+internal import FabricUI
 
 /// The sentences of the app role's own surfaces (window states, the migration banner, the Export Logs sheet's chrome).
 ///
@@ -48,6 +49,22 @@ nonisolated package enum AppCopy {
     package static let leaveDetail = "You will stop receiving its messages. You can join again if the room allows it."
     /// The confirming button of Room › Leave.
     package static let leaveConfirm = "Leave"
+    /// What the server's refusal of a leave or a declined invite (`server_notices.md`) says, in a sheet on the window
+    /// until W14.10's Can't Leave and Can't Decline alerts (DESIGN 3.30) take over: the server notices room explains
+    /// itself; any other refusal says what the room forms say of it.
+    package static func departureRefused(_ refusal: DepartureRefusal, of departure: Departure) -> String {
+        let opening =
+            switch departure {
+            case .leave: "You can't leave this room."
+            case .decline: "You can't decline this invitation."
+            }
+        let reason =
+            switch refusal {
+            case .serverNoticeRoom: "Your server uses this conversation for notices about your account."
+            case .other(let failure): RoomAdminCopy.failure(failure)
+            }
+        return "\(opening) \(reason)"
+    }
     /// The placeholder of the search field of Edit › Search All Rooms.
     package static let searchPlaceholder = "Search all rooms"
     /// The inspector while it shows nothing.

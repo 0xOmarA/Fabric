@@ -115,6 +115,70 @@ struct EndpointEncodingTests {
         #expect(body == .json(EncodedJSON(.object(JSONObject()))))
     }
 
+    /// Every `POST` and `PUT` of the specification sends a body: a JSON object, a form or a staged file. Only
+    /// `logout` and `logout_all` send none, the exceptions client-server-api/_index.md:31-43 lists besides the
+    /// uploads; an operation the spec gives no `requestBody` (`forgetRoom`, `createContent`) still sends `{}`.
+    @Test func postAndPutWithoutSpecBodySendAnEmptyJSONObject() {
+        // Arrange
+        let writes = EndpointCatalog.specEndpoints.filter { $0.method == .post || $0.method == .put }
+
+        // Act
+        let bodiless = writes.map { $0.operation }.filter { EndpointCatalog.bodyKind(of: $0) == .none }
+
+        // Assert
+        #expect(writes.count > 60, "only \(writes.count) writes were found")
+        #expect(bodiless.sorted { $0.rawValue < $1.rawValue } == [.logout, .logoutAll])
+        #expect(EndpointCatalog.bodyKind(of: .forgetRoom) == .json)
+        #expect(EndpointCatalog.bodyKind(of: .createContent) == .json)
+        #expect(EndpointCatalog.bodyKind(of: .uploadContent) == .file)
+    }
+
+    /// The catalog's body kind of an operation is the kind its endpoint type sends, for each kind of body:
+    /// the empty objects of `forgetRoom` and `createContent`, a modelled JSON body, a staged file, a form and
+    /// the bodiless logout pair and reads.
+    @Test func catalogBodyKindIsTheBodyTheEndpointSends() throws {
+        // Arrange
+        let file = StagedFile(url: URL(filePath: "/staged/staged-1"), byteCount: 4, contentType: "image/png")
+        let token = OAuthToken(
+            endpoint: try EndpointURL("https://auth.example.org/oauth2/token"),
+            request: OAuthTokenRequest(clientId: "client", grant: .refreshToken(RefreshToken("r1"))))
+        let samples: [any Endpoint] = [
+            ForgetRoom(roomId: try RoomId("!r:s")), CreateContent(), JoinRoomById(roomId: try RoomId("!r:s")),
+            UploadContent(file: file), token, Logout(), LogoutAll(), GetVersions(),
+        ]
+
+        // Act
+        let mismatches = samples.filter { Self.bodyKindDisagrees($0) }.map { "\(type(of: $0).operation)" }
+
+        // Assert
+        #expect(mismatches.isEmpty, "\(mismatches)")
+        #expect(Set(samples.map { $0.body.kind }) == Set(RequestBodyKind.allCases))
+    }
+
+    /// `forgetRoom`, which the spec gives no request body, sends exactly the bytes `{}` as
+    /// `application/json`.
+    @Test func forgetRoomSendsAnEmptyObject() throws {
+        // Arrange
+        let forget = ForgetRoom(roomId: try RoomId("!r:s"))
+
+        // Act
+        let body = forget.body
+
+        // Assert
+        guard case .json(let encoded) = body else {
+            Issue.record("forgetRoom sends \(body), not JSON")
+            return
+        }
+        #expect(String(decoding: encoded.bytes, as: UTF8.self) == "{}")
+        #expect(body.contentType == .header("application/json"))
+        #expect(CreateContent().body == body)
+    }
+
+    /// Whether the catalog names another body kind than the one `endpoint` sends.
+    private static func bodyKindDisagrees(_ endpoint: some Endpoint) -> Bool {
+        EndpointCatalog.bodyKind(of: type(of: endpoint).operation) != endpoint.body.kind
+    }
+
     /// The URL of a request on a homeserver is the base text, the encoded path and the query, and an
     /// absolute endpoint ignores the homeserver.
     @Test func requestUrlJoinsBaseAndTargetAndAbsoluteEndpointsIgnoreTheBase() throws {

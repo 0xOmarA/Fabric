@@ -285,6 +285,42 @@ struct DirectoryReaderTests {
                 SupportContact(role: .security, user: nil, email: "security@example.org"),
                 SupportContact(role: .other("org.example.press"), user: try UserId("@press:example.org"), email: nil),
             ])
+        #expect(server.scopes(of: GetWellknownSupport.self) == [.anonymous(try HomeserverURL(validating: "https://example.org"))])
+    }
+
+    /// The support document is asked of the hostname of the user's server name (`support.yaml`: "the hostname of the
+    /// homeserver's server name"), under the anonymous scope of that host: never the account's scope, whose base URL
+    /// a delegated server (`matrix.org` served from `https://matrix-client.matrix.org/prefix`) puts on another host
+    /// and under a path prefix, and whose token must not travel to the server name's host. The URL on the wire is
+    /// checked over the real coordinator by `SupportContactsCompositionTests`.
+    @Test func supportIsReadFromTheServerNameHostNotTheBaseURL() async throws {
+        // Arrange
+        let server = AdminServer()
+        server.script(GetWellknownSupport.self, always: .json("{\"support_page\":\"https://matrix.org/support\"}"))
+        let device = OwnDevice(user: try UserId("@a:matrix.org"), device: try DeviceId("READERDEVICE"), account: try AccountKey("00112233445566778899aabbccddeeff"))
+
+        // Act
+        let support = try await DirectoryReader(device: device, sender: server).supportContacts()
+
+        // Assert
+        #expect(support == ServerSupport(contacts: [], page: "https://matrix.org/support"))
+        #expect(server.scopes(of: GetWellknownSupport.self) == [.anonymous(try HomeserverURL(validating: "https://matrix.org"))])
+    }
+
+    /// A server name with a port is asked on its hostname alone, as the spec's `https://hostname/.well-known/...`
+    /// says: the port is usually the federation port.
+    @Test func supportDropsTheServerNamePort() async throws {
+        // Arrange
+        let server = AdminServer()
+        server.script(GetWellknownSupport.self, always: .json("{\"support_page\":\"https://example.org/support\"}"))
+        let device = OwnDevice(
+            user: try UserId("@a:example.org:8448"), device: try DeviceId("READERDEVICE"), account: try AccountKey("00112233445566778899aabbccddeeff"))
+
+        // Act
+        _ = try await DirectoryReader(device: device, sender: server).supportContacts()
+
+        // Assert
+        #expect(server.scopes(of: GetWellknownSupport.self) == [.anonymous(try HomeserverURL(validating: "https://example.org"))])
     }
 
     /// Third-party networks are listed by protocol ID in order, and a location query sends its fields as a map.
@@ -394,6 +430,22 @@ struct DirectoryReaderTests {
             JSONObject.Member(key: "via", value: "policy.example.net"),
             JSONObject.Member(key: "public_keys", value: ["ed25519": "base64key"]),
         ]))
+    }
+
+    /// A policy server named with a port is looked up on its hostname alone (`policy_server.yaml`:
+    /// `https://hostname/.well-known/matrix/policy_server`), while the designation keeps the name the user typed.
+    @Test func policyServerLookupDropsTheServerNamePort() async throws {
+        // Arrange
+        let server = AdminServer()
+        server.script(GetWellknownPolicy.self, always: .json(#"{"public_keys":{"ed25519":"base64key"}}"#))
+        let policy = try ServerName("policy.example.net:8448")
+
+        // Act
+        let offer = try await PolicyServerDiscovery.lookup(policy, sender: server)
+
+        // Assert
+        #expect(offer == PolicyServerOffer(server: policy, ed25519Key: "base64key"))
+        #expect(server.scopes(of: GetWellknownPolicy.self) == [.anonymous(try HomeserverURL(validating: "https://policy.example.net"))])
     }
 
     /// A server that publishes no policy server answers 404, which stays the server's `M_NOT_FOUND`.

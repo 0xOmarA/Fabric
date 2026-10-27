@@ -92,6 +92,7 @@ nonisolated package enum AuthCopy {
     package static func discovery(_ problem: DiscoveryProblem) -> String {
         switch problem {
         case .wellKnownInvalid: "The server published unusable settings. Check the address, or enter the server's address directly."
+        case .wellKnownUnavailable: "The server couldn't share its settings right now. Check the address, or enter the server's address directly."
         case .baseURLInvalid: "The server published an address that is not valid."
         case .versionsUnreachable(let failure): "The server did not answer. \(connection(ConnectionNotice(failure)))"
         case .unsupportedVersions: "This server is too old for Fabric."

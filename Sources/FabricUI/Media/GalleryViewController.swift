@@ -105,7 +105,7 @@ package final class GalleryViewController: NSViewController {
         let scroll = NSScrollView()
         scroll.documentView = grid
         scroll.hasVerticalScroller = true
-        statusLabel.textColor = .secondaryLabelColor
+        statusLabel.textColor = FabricColor.color(.secondaryLabel)
         olderButton.target = self
         olderButton.action = #selector(loadOlder)
         olderButton.isHidden = true
