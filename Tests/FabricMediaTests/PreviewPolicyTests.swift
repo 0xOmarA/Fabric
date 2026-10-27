@@ -11,7 +11,7 @@ struct PreviewPolicyTests {
         let links = [MessageLink(text: "https://example.com/a", placement: .prose)]
 
         // Act
-        let decision = PreviewPolicy.decide(room: room, setting: setting, roomSetting: .allowed, links: links)
+        let decision = PreviewPolicy.decide(room: room, setting: setting, roomSetting: .allowed, access: .member, links: links)
 
         // Assert
         #expect(decision == .skip(room == .encrypted ? .roomEncrypted : .roomEncryptionUnknown))
@@ -27,7 +27,7 @@ struct PreviewPolicyTests {
         ]
 
         // Act
-        let decision = PreviewPolicy.decide(room: .unencrypted, setting: .on, roomSetting: .allowed, links: links)
+        let decision = PreviewPolicy.decide(room: .unencrypted, setting: .on, roomSetting: .allowed, access: .member, links: links)
 
         // Assert
         guard case .request(let permit) = decision else {
@@ -46,10 +46,10 @@ struct PreviewPolicyTests {
         let mail = [MessageLink(text: "mailto:a@example.com", placement: .prose)]
 
         // Act
-        let settingOff = PreviewPolicy.decide(room: .unencrypted, setting: .off, roomSetting: .allowed, links: prose)
-        let roomOff = PreviewPolicy.decide(room: .unencrypted, setting: .on, roomSetting: .turnedOff, links: prose)
-        let inCode = PreviewPolicy.decide(room: .unencrypted, setting: .on, roomSetting: .allowed, links: codeOnly)
-        let notHTTP = PreviewPolicy.decide(room: .unencrypted, setting: .on, roomSetting: .allowed, links: mail)
+        let settingOff = PreviewPolicy.decide(room: .unencrypted, setting: .off, roomSetting: .allowed, access: .member, links: prose)
+        let roomOff = PreviewPolicy.decide(room: .unencrypted, setting: .on, roomSetting: .turnedOff, access: .member, links: prose)
+        let inCode = PreviewPolicy.decide(room: .unencrypted, setting: .on, roomSetting: .allowed, access: .member, links: codeOnly)
+        let notHTTP = PreviewPolicy.decide(room: .unencrypted, setting: .on, roomSetting: .allowed, access: .member, links: mail)
 
         // Assert
         #expect(settingOff == .skip(.settingOff))

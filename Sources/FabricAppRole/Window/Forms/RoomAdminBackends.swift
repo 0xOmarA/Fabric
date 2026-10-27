@@ -2,6 +2,7 @@ package import FabricAPI
 package import FabricCore
 internal import FabricJSON
 package import FabricRuntime
+package import FabricPresentation
 internal import FabricSearch
 package import FabricStore
 internal import FabricSync
@@ -16,7 +17,7 @@ internal import os
 /// owner, and joins on each room's lane).
 ///
 /// ```swift
-/// let invite = InviteModel(room: room, inviter: admin.inviter, people: admin.people)
+/// let invite = InviteModel(room: room, inviter: admin.inviter, people: admin.people(for: capabilities.current))
 /// ```
 nonisolated package struct RoomAdminBackends: Sendable {
     /// The account.
@@ -56,11 +57,16 @@ nonisolated package struct RoomAdminBackends: Sendable {
         CommandInviter(user: user, commands: commands, readers: readers)
     }
 
-    /// Invite's people search: the local people directory first, then the server's user directory, and a typed user
-    /// ID through its profile (DC 14.6, SEARCH-06). Damage the query finds in the local tables requests their rebuild
-    /// through the account's owner (DC 14.8, `AccountSearchDamage`).
-    package var people: any PeopleFinding {
-        searches.people
+    /// Invite's people search for an account of `capabilities`: the local people directory first, then the server's
+    /// user directory, and a typed user ID through its profile (DC 14.6, SEARCH-06). A guest is not offered the user
+    /// directory (`/user_directory/search` is not on `guest_access.md`'s list, ES 1.4.7), so its search asks the
+    /// server for profiles only and never meets the coordinator's guest refusal. Damage the query finds in the local
+    /// tables requests their rebuild through the account's owner (DC 14.8, `AccountSearchDamage`).
+    package func people(for capabilities: AccountCapabilities) -> any PeopleFinding {
+        switch capabilities.availability(of: .searchUsers) {
+        case .offered: searches.people
+        case .needsFullAccount: PeopleSearch(directory: searches.directory, server: ProfilesOnly(profiles: searches.profiles))
+        }
     }
 
     /// The server side of people search, which also reads the profile a profile view shows (ES `profile.yaml`).
@@ -225,5 +231,23 @@ nonisolated private struct HierarchyBrowser: SpaceBrowsing {
             return joined
         }.value
         return joined ?? []
+    }
+}
+
+/// The server side of a guest's people search: profiles only. The user directory is not on the guest's list, so its
+/// search finds no one there without asking (ES 1.4.7); a typed user ID still resolves through its profile, which the
+/// coordinator reads without a token (ES 1.2.7).
+nonisolated private struct ProfilesOnly: PeopleDirectorySource {
+    /// The account's profile reads.
+    let profiles: ServerPeopleDirectory
+
+    /// No one, without a request.
+    func searchDirectory(_ term: UserText, limit: Int) async throws(PeopleDirectoryFailure) -> [DirectoryPerson] {
+        []
+    }
+
+    /// The profile read.
+    func profile(of user: UserId) async -> ProfileLookup {
+        await profiles.profile(of: user)
     }
 }

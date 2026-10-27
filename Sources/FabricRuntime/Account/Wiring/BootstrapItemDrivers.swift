@@ -2,7 +2,7 @@ package import FabricAccount
 internal import FabricCore
 package import FabricE2EE
 package import FabricStore
-internal import FabricWork
+package import FabricWork
 internal import os
 
 /// The `identityGateConfirmed` item of the device bootstrap checklist (EI 1.12; W7.4 request): done once the
@@ -133,6 +133,61 @@ package enum BootstrapMaterial: Sendable {
             return .prepared(try PreparedIdentityOperation.bootstrapCrossSigning())
         } catch {
             return .unavailable(error)
+        }
+    }
+}
+
+/// The `heldVerificationsSigned` item (EI 1.12; PLAN W12.5): done once every `verified` pin of another user carries a
+/// valid signature of the account's current user-signing key, or its refusal is recorded (`HeldVerifications`). It is
+/// evaluated only once `crossSigningReady` is done or declined; while this device does not hold the current
+/// user-signing key it waits (`awaitingUser`, with no prompt of its own: the key arrives with this device's verification
+/// or the recovery key, which `crossSigningReady`'s prompt already asks for). Its work is one `e2ee.uploadSignatures`
+/// with a held-pin payload per unsigned pin; the checklist records the first. `CrossSigningReadinessLoop` re-checks it
+/// after every trust commit even when it is done.
+package struct HeldVerificationsDriver: BootstrapItemDriver {
+    /// This device.
+    private let own: OwnDevice
+    /// Starts the uploads.
+    private let signing: HeldVerifications
+
+    /// A driver for `own`'s account, creating its uploads through `creator`, whose registry holds `UploadSignaturesKind`.
+    package init(own: OwnDevice, creator: IntentCreator) {
+        self.own = own
+        signing = HeldVerifications(own: own, creator: creator)
+    }
+
+    /// `heldVerificationsSigned`.
+    package var item: BootstrapItem { .heldVerificationsSigned }
+
+    /// Met when `crossSigningReady` is settled and every verified pin is signed or refused.
+    package func condition(in txn: borrowing WriteTransaction) throws(StoreFailure) -> BootstrapCondition {
+        guard try Self.crossSigningSettled(in: txn), case .signed = try HeldVerifications.standing(of: own, in: txn) else {
+            return .unmet
+        }
+        return .met
+    }
+
+    /// One upload per unsigned pin; nothing while `crossSigningReady` is open or the user-signing key is not held.
+    package func start(in txn: inout WriteTransaction) throws(StoreFailure) -> BootstrapStart {
+        guard try Self.crossSigningSettled(in: txn) else {
+            return .awaitingUser
+        }
+        switch try HeldVerifications.standing(of: own, in: txn) {
+        case .signed, .keyNotHeld:
+            return .awaitingUser
+        case .unsigned(let pins):
+            return try signing.startSigning(pins, in: &txn).map(BootstrapStart.intent) ?? .awaitingUser
+        }
+    }
+
+    /// Whether `crossSigningReady` is done or declined in `txn`.
+    static func crossSigningSettled(in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard let row = try DeviceBootstrap.rows(in: txn).first(where: { $0.item == .crossSigningReady }) else {
+            return false
+        }
+        switch row.state {
+        case .done, .declined: return true
+        case .pending: return false
         }
     }
 }

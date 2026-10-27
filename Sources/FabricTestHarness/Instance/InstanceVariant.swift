@@ -35,6 +35,8 @@ package struct InstanceVariant: Sendable, Equatable {
     package var appservice: AppserviceSupport
     /// Whether the server registers guests.
     package var guests: GuestAccounts
+    /// Whether the reads that need no token are answered without one (EI T6).
+    package var tokenlessReads: TokenlessReads
 
     /// A variant; every parameter defaults to the plain server.
     package init(
@@ -51,7 +53,8 @@ package struct InstanceVariant: Sendable, Equatable {
         bundling: RelationBundling = .serverDefaults,
         database: DatabaseSource = .freshTemplate,
         appservice: AppserviceSupport = .none,
-        guests: GuestAccounts = .refused
+        guests: GuestAccounts = .refused,
+        tokenlessReads: TokenlessReads = .serverDefaults
     ) {
         self.suite = suite
         self.serverName = serverName
@@ -67,6 +70,7 @@ package struct InstanceVariant: Sendable, Equatable {
         self.database = database
         self.appservice = appservice
         self.guests = guests
+        self.tokenlessReads = tokenlessReads
     }
 
     /// The identity of the template database this variant starts from: only the server name and the admin
@@ -142,6 +146,9 @@ package enum MediaPolicy: Sendable, Equatable {
     case uploadLimit(bytes: Int)
     /// One media creation per second with no burst, so a second creation gets a real 429.
     case createRateLimited
+    /// The legacy unauthenticated media reads (`/_matrix/media/v3/download`) answer too (`allow_legacy_media`), as a
+    /// server before v1.11 serves them: the reads a guest uses on a server advertising less than v1.12 (ES 1.2.7).
+    case legacyReadsAllowed
 }
 
 /// URL previews.
@@ -166,6 +173,20 @@ package enum GuestAccounts: Sendable, Equatable {
     case refused
     /// Guests are registered.
     case allowed
+    /// Guests are registered, and the instance's admin (`TuwunelInstance.admin()`, the admin room's first user) acts as
+    /// the operator: its token runs the upgrade emulation's `reset_password` (EI T8) and its admin-room commands
+    /// (`users force-leave-room`, the leave a compliant server writes in the guest's name, EI T6). Needs the admin room.
+    case allowedWithOperator
+}
+
+/// Whether tuwunel answers the reads that declare no security without a token (EI T6).
+package enum TokenlessReads: Sendable, Equatable {
+    /// tuwunel's defaults: `GET /publicRooms` refused with 401 `M_MISSING_TOKEN`, profiles answered.
+    case serverDefaults
+    /// The directory is answered without a token too (`allow_public_room_directory_without_auth`).
+    case allowed
+    /// Profile reads need a token (`require_auth_for_profile_requests`).
+    case profilesNeedAToken
 }
 
 /// The database a fresh instance starts from.

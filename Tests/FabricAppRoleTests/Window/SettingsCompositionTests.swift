@@ -398,6 +398,100 @@ struct SettingsCompositionTests {
         #expect(names == ["ui.sqlite.corrupt-1"])
     }
 
+    /// An old session of this Mac the server no longer lists (a retired account of the same user on this Mac) is offered in
+    /// the window's sessions pane; signing it out there (the server answers 200 for a device it already removed, T9)
+    /// answers the offer `removed` through the account's inbox, so its owner records `retiredSessionsOffered` done, and the
+    /// list loaded after the sign-out no longer shows the old session.
+    @Test func signingTheOldSessionOutInThePaneRecordsTheOfferDone() async throws {
+        // Arrange
+        let open = try await Self.launchWithAnOldSession()
+        let transport = open.scene.transport
+        transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["APPROLEDEV"]))
+        transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 200, body: "{}")
+        open.window.openSettings(.accounts)
+        let sessions = open.session.settings.sessions
+        await open.scene.settle { if case .listed = sessions.state.listing { true } else { false } }
+        let offered = sessions.state.listing
+
+        // Act
+        sessions.requestSignOut(of: [try DeviceId("OLDLAPTOP")])
+        sessions.confirmSignOut()
+        await open.scene.settle { sessions.state.notice != nil && sessions.state.listing != .loading }
+        let notice = sessions.state.notice
+        let listing = sessions.state.listing
+        let item = try await Self.offerState(settledFrom: .pending, in: open)
+        await open.close()
+
+        // Assert
+        #expect(offered.oldSessions == ["OLDLAPTOP"])
+        #expect(notice == .signedOut(count: 1))
+        #expect(listing.oldSessions.isEmpty)
+        #expect(listing.devices == ["APPROLEDEV"])
+        #expect(item == .done)
+    }
+
+    /// Not Now in the window's sessions pane answers the offer `declined`: the owner records `retiredSessionsOffered`
+    /// declined, nothing is signed out, and the pane stops showing the old session the server no longer lists.
+    @Test func notNowInThePaneRecordsTheOfferDeclined() async throws {
+        // Arrange
+        let open = try await Self.launchWithAnOldSession()
+        let transport = open.scene.transport
+        transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["APPROLEDEV"]))
+        open.window.openSettings(.accounts)
+        let sessions = open.session.settings.sessions
+        await open.scene.settle { if case .listed = sessions.state.listing { true } else { false } }
+        let offered = sessions.state.listing
+
+        // Act
+        sessions.declineOldSessions()
+        await open.scene.settle { sessions.state.notice != nil }
+        let notice = sessions.state.notice
+        let listing = sessions.state.listing
+        let item = try await Self.offerState(settledFrom: .pending, in: open)
+        let deletes = transport.count(.post, "/_matrix/client/v3/delete_devices")
+        await open.close()
+
+        // Assert
+        #expect(offered.oldSessions == ["OLDLAPTOP"])
+        #expect(notice == .oldSessionsKept)
+        #expect(listing.oldSessions.isEmpty)
+        #expect(item == .declined)
+        #expect(deletes == 0)
+    }
+
+    /// Launches the window over an account whose user has a retired account of device `OLDLAPTOP` on this Mac (its store
+    /// gone), and waits until the owner's checklist offers it (`retiredSessionsOffered` pending).
+    static func launchWithAnOldSession() async throws -> OpenWindow {
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            let registry = try await AccountRegistry.open(scene.paths, writer: .app, profile: .host, signals: LocalOnlySignals())
+            let old = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+            let row = try await registry.create(NewRegistration(key: old, userId: account.userId, deviceId: try DeviceId("OLDLAPTOP"), homeserver: account.homeserver))
+            guard case .applied(let creating) = try await registry.transition(old, from: row.sequence, to: .creating(.creatingStore)),
+                case .applied = try await registry.transition(old, from: creating.sequence, to: .active),
+                case .retired = try await AccountRetirement(registry: registry).retire(old, reason: .deviceRevoked(.hardLogout))
+            else {
+                throw OldSessionSetupError.registry
+            }
+        }
+        await open.waitUntilOwned()
+        _ = try await offerState(settledFrom: nil, in: open)
+        return open
+    }
+
+    /// The `retiredSessionsOffered` state of the shown account once it is recorded and differs from `previous`.
+    static func offerState(settledFrom previous: BootstrapState?, in open: OpenWindow) async throws -> BootstrapState? {
+        while !Task.isCancelled {
+            let state = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
+                try DeviceBootstrap.rows(in: snapshot).first { $0.item == .retiredSessionsOffered }?.state
+            }
+            if let state, state != previous {
+                return state
+            }
+            await Task.yield()
+        }
+        return nil
+    }
+
     /// A `GET /devices` answer listing `devices`.
     static func devices(_ devices: [String]) -> String {
         let listed = devices.enumerated().map { #"{"device_id":"\#($0.element)","display_name":"\#($0.element)","last_seen_ts":\#(1_700_000_000_000 + $0.offset)}"# }
@@ -432,5 +526,30 @@ private struct GrantedCapture: CaptureAccessProvider {
     /// Granted without asking.
     func requestAccess(for kind: CaptureKind) async -> AccessAnswer {
         .granted
+    }
+}
+
+/// Why the old-session scene could not be set up.
+enum OldSessionSetupError: Error {
+    /// A registry transition was refused.
+    case registry
+}
+
+/// The sessions a listing shows.
+extension SessionsListing {
+    /// The device IDs, in order; none while it is not listed.
+    var devices: [String] {
+        guard case .listed(let sessions) = self else {
+            return []
+        }
+        return sessions.map(\.id.rawValue)
+    }
+
+    /// The device IDs of the old sessions of this Mac it offers.
+    var oldSessions: [String] {
+        guard case .listed(let sessions) = self else {
+            return []
+        }
+        return sessions.filter { if case .oldSessionOfThisMac = $0.origin { true } else { false } }.map(\.id.rawValue)
     }
 }

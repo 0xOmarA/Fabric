@@ -73,6 +73,15 @@ package struct RuntimeEnvironment: Sendable {
     /// Watches each lease's owner components through weak references (PN 1.15, MP14): one census per environment, so
     /// every copy of the environment shares it.
     package let census = LeaseCensus()
+    /// The account creations running in this process (EI 1.9): every `AccountCreation` the process's sign-in builds
+    /// registers in it, and no `CreationRecovery` run of the process touches one of them. One set per environment, so
+    /// every copy of the environment shares it.
+    package let creations = LiveCreations()
+    /// The queue of work that decides about a stored guest (EI 1.9, 1.36): upgrade attempts, their recovery and member
+    /// sign-ins of a guest's user. One queue per environment, so every copy of the environment shares it.
+    package let guestUpgrades = GuestUpgradeQueue()
+    /// Hears what each creation recovery of the app's launch resolved: the test host reports it, nobody else.
+    package let creationRecoveries: any CreationRecoveryObserver
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
@@ -86,7 +95,8 @@ package struct RuntimeEnvironment: Sendable {
         temporary: TemporaryPlaintextRoot, uploadLimit: any UploadLimitSource, deliveredList: DeliveredListMode, probe: any HolderProbe,
         registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
-        boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry
+        boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
+        creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver()
     ) {
         self.role = role
         self.paths = paths
@@ -116,6 +126,13 @@ package struct RuntimeEnvironment: Sendable {
         self.migrations = migrations
         self.boundaryYield = boundaryYield
         self.accountSet = accountSet
+        self.creationRecoveries = creationRecoveries
+    }
+
+    /// The creation recovery of this process (EI 1.9): the app's registry and Keychain custody, skipping the creations
+    /// running in this process.
+    package var creationRecovery: CreationRecovery {
+        CreationRecovery(registry: registry, custodian: custodian, paths: paths, profile: role.connectionProfile, live: creations)
     }
 
     /// The source the process runtime reads its account set from.
@@ -125,6 +142,21 @@ package struct RuntimeEnvironment: Sendable {
         case .through(let source): source
         }
     }
+}
+
+/// Hears what the launch's creation recovery resolved (EI 1.9), so the test host can report it as an event.
+package protocol CreationRecoveryObserver: Sendable {
+    /// The recovery before the first acquisition resolved `resolutions` (empty on almost every launch).
+    func recovered(_ resolutions: [CreationResolution]) async
+}
+
+/// Nobody listens: every production composition root.
+package struct NoCreationRecoveryObserver: CreationRecoveryObserver {
+    /// The value.
+    package init() {}
+
+    /// Does nothing.
+    package func recovered(_ resolutions: [CreationResolution]) async {}
 }
 
 /// An upload limit nobody has read: sends then rely on the server's own refusal (DC 12.5).

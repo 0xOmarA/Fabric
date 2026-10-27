@@ -7,19 +7,26 @@ package import FabricAPI
 /// | encrypted or unknown | never request: the URL would leak to the homeserver |
 /// | unencrypted | request when the global setting is on and the room has not turned previews off; the first URL outside code only |
 ///
+/// A guest's token never previews (`PreviewSkip.guestAccount`, EI 1.36, ES 1.4.7): `preview_url` is not on
+/// `guest_access.md`'s list, so the decision takes the token's access before anything else.
+///
 /// A request needs a `PreviewPermit`, which only this policy creates, so no code path can fetch a preview
 /// for an encrypted room by forgetting to ask.
 ///
 /// ```swift
-/// if case .request(let permit) = PreviewPolicy.decide(room: .unencrypted, setting: .on, roomSetting: .allowed, links: links) {
+/// if case .request(let permit) = PreviewPolicy.decide(room: .unencrypted, setting: .on, roomSetting: .allowed, access: .member, links: links) {
 ///     let outcome = await repository.linkPreview(permit)
 /// }
 /// ```
 package enum PreviewPolicy {
-    /// The decision for a message with `links` (in order of appearance) in a room with `room` encryption.
+    /// The decision for a message with `links` (in order of appearance) in a room with `room` encryption, for an account
+    /// whose token has `access`.
     package static func decide(
-        room: PreviewRoomEncryption, setting: LinkPreviewSetting, roomSetting: RoomPreviewSetting, links: [MessageLink]
+        room: PreviewRoomEncryption, setting: LinkPreviewSetting, roomSetting: RoomPreviewSetting, access: TokenAccess, links: [MessageLink]
     ) -> PreviewDecision {
+        if case .guest = access {
+            return .skip(.guestAccount)
+        }
         switch (room, setting, roomSetting) {
         case (.encrypted, _, _): return .skip(.roomEncrypted)
         case (.unknown, _, _): return .skip(.roomEncryptionUnknown)
@@ -107,6 +114,8 @@ package struct PreviewPermit: Sendable, Hashable {
 
 /// Why no preview is requested.
 package enum PreviewSkip: Sendable, Hashable {
+    /// The account is a guest's: `preview_url` is not on `guest_access.md`'s list.
+    case guestAccount
     /// The room is encrypted.
     case roomEncrypted
     /// The room's encryption is not known yet.

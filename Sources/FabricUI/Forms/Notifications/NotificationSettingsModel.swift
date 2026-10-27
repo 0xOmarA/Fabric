@@ -1,3 +1,4 @@
+package import FabricPresentation
 package import FabricCore
 package import FabricNotify
 package import FabricRuntime
@@ -139,6 +140,8 @@ nonisolated package enum NotificationSettingsNotice: Sendable, Equatable {
     case failed(NotificationSettingsChange, NotificationSettingsFailure)
     /// No answer in time; the change may still be applied in the background.
     case timedOut(NotificationSettingsChange)
+    /// The account is not offered this change (a guest's push rules and receipts, ES 1.4.7); nothing was done.
+    case needsFullAccount(AccountAction)
 }
 
 /// What the notification pane shows.
@@ -167,10 +170,17 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
     private let controller: any NotificationSettingsControlling
     /// Bounds the change in flight.
     private let runner: AttemptRunner<NotificationSettingsOutcome>
+    /// What the account may do: a guest changes only this Mac's preferences (ES 1.4.7, PN 1.3.7).
+    private let capabilities: LiveCapabilities
 
-    /// A pane showing `snapshot`, applying changes through `controller`.
-    package init(snapshot: NotificationSettingsSnapshot, controller: any NotificationSettingsControlling, clock: any Clock<Duration> = ContinuousClock()) {
+    /// A pane showing `snapshot`, applying changes through `controller`, for an account of `capabilities` (a full
+    /// account's unless said otherwise).
+    package init(
+        snapshot: NotificationSettingsSnapshot, controller: any NotificationSettingsControlling, capabilities: LiveCapabilities = LiveCapabilities(.member),
+        clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.controller = controller
+        self.capabilities = capabilities
         runner = AttemptRunner(clock: clock)
         super.init(NotificationSettingsState(snapshot: snapshot, pending: nil, notice: nil))
     }
@@ -190,9 +200,34 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
         move(to: NotificationSettingsState(snapshot: snapshot, pending: state.pending, notice: state.notice))
     }
 
-    /// Applies `change`, unless another is in flight.
+    /// The account action a change is: push-rule choices are the server's rules, receipts are sent to the server, and
+    /// the rest are this Mac's own preferences.
+    package static func action(of change: NotificationSettingsChange) -> AccountAction {
+        switch change {
+        case .rule(.room): .setRoomNotificationLevel
+        case .rule: .pushRules
+        case .receipts: .receiptsAndTyping
+        case .deviceDelivery, .privacy, .backgroundDelivery: .localNotificationSettings
+        }
+    }
+
+    /// Whether `change` is offered: a row whose change is not is drawn disabled with the reason as help text.
+    package func availability(of change: NotificationSettingsChange) -> ActionAvailability {
+        capabilities.availability(of: Self.action(of: change))
+    }
+
+    /// Whether the account is offered `action` (the rows of one kind share it).
+    package func availability(of action: AccountAction) -> ActionAvailability {
+        capabilities.availability(of: action)
+    }
+
+    /// Applies `change`, unless another is in flight or the account is not offered it.
     package func apply(_ change: NotificationSettingsChange) {
         guard state.pending == nil else {
+            return
+        }
+        guard case .offered = availability(of: change) else {
+            move(to: NotificationSettingsState(snapshot: state.snapshot, pending: nil, notice: .needsFullAccount(Self.action(of: change))))
             return
         }
         move(to: NotificationSettingsState(snapshot: state.snapshot, pending: change, notice: nil))

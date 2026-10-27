@@ -2,7 +2,8 @@ package import FabricCore
 internal import FabricCrypto
 package import FabricStore
 
-/// Creates sealing keys for new stores (EI 1.6). The only capability that adds a sealing-key item.
+/// Creates sealing keys for new stores (EI 1.6), and deletes the item of a creation that never committed (EI 1.9).
+/// The only capability that adds a sealing-key item.
 ///
 /// Its initialiser is internal to FabricAccount, so no other target (the agent role, the runtime) can construct
 /// one, and inside FabricAccount it is constructed only by the app's login flow (`Login/`, PLAN W4.3): the test
@@ -45,6 +46,31 @@ package struct SealingKeyCreator: Sendable {
             case .duplicateItem: throw .duplicateItem
             case .unavailable(let reason): throw .unavailable(reason)
             case .itemNotFound: throw .unavailable(.transient(code: status.code))
+            }
+        case .deadlinePassed:
+            throw .unavailable(.interactionRequired)
+        case .cancelled:
+            throw .cancelled
+        }
+    }
+
+    /// Deletes the item a creation of `account` made, once `CreationRecovery` found that the creation's transaction
+    /// never committed (EI 1.9; backbone 5.4: the undo of an interrupted creation is no destruction, since the store it
+    /// names holds nothing sealed and no token). It takes no consent value: the item protects nothing. An item already
+    /// gone (`errSecItemNotFound`) counts as deleted, and a Keychain that cannot answer now throws, so the undo repeats
+    /// from this step at the next run. Recovery runs before any acquisition, so the call waits at most the background
+    /// deadline and never for a dialog.
+    package func abandon(_ account: AccountKey) async throws(CustodyFailure) {
+        let name = custodian.namespace.sealingKeyItem(account)
+        let wait = await custodian.perform(on: name, account: account, deadline: .background) { backend in
+            backend.delete(name)
+        }
+        switch wait {
+        case .answered(let status):
+            switch status.outcome {
+            case .success, .itemNotFound: return
+            case .unavailable(let reason): throw .unavailable(reason)
+            case .duplicateItem: throw .unavailable(.transient(code: status.code))
             }
         case .deadlinePassed:
             throw .unavailable(.interactionRequired)

@@ -1,5 +1,5 @@
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricStore
 internal import FabricSync
 package import FabricUI
@@ -15,7 +15,7 @@ internal import os
 /// here: EI has no pre-share entry point yet (EI 1.17 shares keys when a message is sent).
 ///
 /// ```swift
-/// let composing = ComposingCommands(commands: surface.commands)
+/// let composing = ComposingCommands(commands: surface.commands, capabilities: capabilities)
 /// composer.signalSink = composing
 /// ```
 package final class ComposingCommands: ComposingSignalSink {
@@ -24,8 +24,12 @@ package final class ComposingCommands: ComposingSignalSink {
     /// The one task that submits them.
     private let tasks = ModelTasks()
 
-    /// A sink submitting through `commands`.
-    package init(commands: any CommandSubmitter) {
+    /// What the account may do: a guest sends no typing notification (ES 1.4.7, DC 9.10).
+    private let capabilities: LiveCapabilities
+
+    /// A sink submitting through `commands` for an account of `capabilities`.
+    package init(commands: any CommandSubmitter, capabilities: LiveCapabilities) {
+        self.capabilities = capabilities
         let (stream, queue) = AsyncStream.makeStream(of: SetTypingCommand.self)
         self.queue = queue
         tasks.spawn {
@@ -39,8 +43,12 @@ package final class ComposingCommands: ComposingSignalSink {
         }
     }
 
-    /// Queues the command of a typing notification; the pre-share hint has no receiver yet.
+    /// Queues the command of a typing notification, unless the account never sends one (a guest); the pre-share hint
+    /// has no receiver yet.
     package func deliver(_ signal: ComposingSignal, in room: RoomId) {
+        guard capabilities.offers(.receiptsAndTyping) else {
+            return
+        }
         switch signal {
         case .typing(.typing):
             queue.yield(SetTypingCommand(room: room, typing: .typing))

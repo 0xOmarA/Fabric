@@ -67,7 +67,7 @@ struct GateUnit {
     /// The gate's step of an acquisition in boot session `boot`, in its own transaction.
     func acquire(in boot: BootSessionID) async throws -> GateAcquisition {
         let gate = self.gate
-        return try await write { txn throws(StoreFailure) in try gate.onAcquire(bootSession: boot, in: &txn) }
+        return try await write { txn throws(StoreFailure) in try gate.onAcquire(bootSession: boot, evidence: .serverMarker, in: &txn) }
     }
 
     /// Runs an intent engine until `id` settles, then stops it.
@@ -177,5 +177,15 @@ private struct StateCount: SQLRowDecodable, Sendable {
     init(row: borrowing RowCursor) throws(StoreFailure) {
         state = try row.code(IntentState.self, 0)
         count = try row.int64(1)
+    }
+}
+
+extension GateConfirmation {
+    /// The confirmation intent of a member's boot-session change, `nil` for a guest's local confirmation.
+    var intent: IntentID? {
+        guard case .intent(let id) = self else {
+            return nil
+        }
+        return id
     }
 }

@@ -9,7 +9,8 @@ internal import FabricWork
 ///
 /// For a whole room or a final part, in order: (a, b) own membership and state (`RoomStateIngest`), with the
 /// anomaly and refresh it asks for and, for a join that accepts a direct invite, the `m.direct` edit that keeps the
-/// room direct (`AcceptedDirectInvites`); (c) the timeline merge at the live end, receipts of placed events resolved,
+/// room direct (`AcceptedDirectInvites`), and for a join that accepts any invite, the report that lets the inviter's
+/// history bundle be imported (`InviteJoins`, EI 1.30); (c) the timeline merge at the live end, receipts of placed events resolved,
 /// bundled events stored, redactions settled; (d) receipts; (e) room account data; (f) hints; (g) EI's member
 /// tracking and the decryption of the room's encrypted events (the timeline's and the events bundled in them, read
 /// back from their stored rows, so an event this delta redacted is never decrypted), with any session the snapshot
@@ -34,6 +35,8 @@ struct RoomIngest {
     let creator: IntentCreator
     /// Queues the `m.direct` edit of a direct invite whose join the stream delivered.
     let documents: SharedDocumentImport
+    /// How such an invite stays direct (a guest holds it locally, DC 9.10).
+    let acceptance: DirectAcceptance
     /// The post-merge writes.
     let settlement: SyncRoomSettlement
 
@@ -46,14 +49,20 @@ struct RoomIngest {
         let delta = unit.delta
         let room = delta.room
         let listing: DirectListing
+        let invite: PendingInvite
         if case .join = delta.section {
             listing = try AcceptedDirectInvites.pendingListing(of: room, account: account, in: txn)
+            invite = try InviteJoins.pendingInvite(of: room, in: txn)
         } else {
             listing = .notNeeded
+            invite = .none
         }
         let state = try RoomStateIngest(account: account).apply(delta, from: delivery.stateDelivery, readBack: readBack, in: &txn)
         try followUp(state, delta: delta, delivery: delivery, in: &txn)
-        try AcceptedDirectInvites.list(listing, after: state.membership, documents: documents, trace: delivery.trace, in: &txn)
+        try AcceptedDirectInvites.list(listing, after: state.membership, acceptance: acceptance, documents: documents, trace: delivery.trace, in: &txn)
+        if case .stream(let response) = delivery {
+            try InviteJoins.report(invite, room: room, after: state.membership, at: response.serverTime, in: &txn)
+        }
         try restoreCoverageBeforeParts(state, delta: delta, delivery: delivery, in: &txn)
         let events = SyncTimelineEvents(delta.timeline.events, room: room)
         let arrival = delivery.arrival

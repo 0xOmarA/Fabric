@@ -67,6 +67,8 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
 
     /// The version every module starts at.
     package static let first = SchemaVersion(validated: 1)
+    /// The version after a module's first migration step (CR-W12-30: `e2ee` reached it first).
+    package static let second = SchemaVersion(validated: 2)
 
     /// The version after this one.
     ///

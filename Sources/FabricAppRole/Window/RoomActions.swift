@@ -47,6 +47,12 @@ nonisolated package struct RoomActions: Sendable {
         _ = try await commands.submit(try RoomCommands.command(mark, lane: .independent))
     }
 
+    /// The standing bar's Accept: joins the room the account is invited to, by room ID (a guest's join can carry no
+    /// `via` servers, DC 9.10), on the room's lane so it works offline.
+    package func accept(_ room: RoomId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room))))
+    }
+
     /// Room › Leave: leaves the room, or rejects its invite.
     package func leave(_ room: RoomId) async throws(CommandSubmitFailure) {
         _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .leave), lane: .serial(.room(room))))

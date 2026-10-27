@@ -1,6 +1,6 @@
+package import FabricPresentation
 package import FabricAccount
 package import FabricCore
-internal import FabricPresentation
 
 /// Where the security pane's one running action stands.
 nonisolated package enum SecurityActionState: Sendable, Equatable {
@@ -39,6 +39,8 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     package let stages: UIAStageModel
     /// Measures the deadlines.
     private let clock: any Clock<Duration>
+    /// What the account may do: an action it is not offered ends refused before anything runs (ES 1.4.7).
+    private let capabilities: LiveCapabilities
     /// Owns the running action.
     private let tasks = ModelTasks()
     /// Owns the deadline of the running action.
@@ -50,8 +52,12 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     package private(set) var discardedResults = 0
 
     /// A model running actions of `account` through `gateway`, with `stages` for authentication prompts.
-    package init(account: AccountKey, gateway: any SecurityOperating, stages: UIAStageModel, clock: any Clock<Duration> = ContinuousClock()) {
+    package init(
+        account: AccountKey, gateway: any SecurityOperating, stages: UIAStageModel, capabilities: LiveCapabilities = LiveCapabilities(.member),
+        clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.account = account
+        self.capabilities = capabilities
         self.gateway = gateway
         self.stages = stages
         self.clock = clock
@@ -72,11 +78,20 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         case .confirming, .running:
             return
         }
+        guard case .offered = availability(of: action) else {
+            move(to: .finished(action, .refused(.needsFullAccount(action.accountAction))))
+            return
+        }
         if action.needsConfirmation {
             move(to: .confirming(action))
         } else {
             run(action, consent: nil)
         }
+    }
+
+    /// Whether `action` is offered: a button whose action is not is drawn disabled with the reason as help text.
+    package func availability(of action: SecurityAction) -> ActionAvailability {
+        capabilities.availability(of: action.accountAction)
     }
 
     /// The user confirmed the action named by the confirmation.

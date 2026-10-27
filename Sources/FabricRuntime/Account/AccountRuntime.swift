@@ -1,7 +1,7 @@
 package import FabricAccount
 package import FabricCore
 package import FabricE2EE
-internal import FabricNotify
+package import FabricNotify
 package import FabricStore
 internal import FabricSync
 package import FabricWork
@@ -46,6 +46,9 @@ package actor AccountRuntime {
     package nonisolated let generation: OwnershipGeneration
     /// The account's context.
     let context: AccountContext
+    /// The profile this lease's owner was composed for (PN 1.3.7), compared with the registry's access on every
+    /// `accountsChanged`.
+    package nonisolated let composedAccess: AccessProfile
     /// The process's environment.
     let environment: RuntimeEnvironment
     /// The composition.
@@ -98,6 +101,7 @@ package actor AccountRuntime {
     private init(context: AccountContext, environment: RuntimeEnvironment, composition: AccountComposition, owner: OwnerParts, generation: OwnershipGeneration) {
         account = context.key
         self.context = context
+        composedAccess = context.access
         self.environment = environment
         self.composition = composition
         self.owner = owner
@@ -202,6 +206,12 @@ package actor AccountRuntime {
     /// The UI role was activated: the reconciler passes at once (PN 1.8.3).
     package nonisolated func activated() {
         owner.reconciler.wake(.activation)
+    }
+
+    /// Whether the lease's reconciler has nothing to do until a new trigger (`PresentationReconciler.settlement()`):
+    /// the host's `reconciler` line answers it (PN 4.4), so a test knows every pass an earlier trigger caused has ended.
+    package nonisolated func reconcilerSettlement() async -> ReconcilerSettlement {
+        await owner.reconciler.settlement()
     }
 
     /// Requests the teardown; the first request wins, except that `loggingOut` and `fenced` replace a weaker one,
@@ -310,8 +320,9 @@ package actor AccountRuntime {
             attachments.end()
             await notice(.yielding(request.reason))
             await announce(.yielding(request.reason))
-            if request.reason == .requested {
-                _ = await environment.network.control.cancelByteLessSync(of: account)
+            switch request.reason {
+            case .requested, .retired, .accessChanged: _ = await environment.network.control.cancelByteLessSync(of: account)
+            case .terminating, .fenced, .loggingOut: break
             }
             while !syncEnded, let end = await group.next() {
                 switch end {

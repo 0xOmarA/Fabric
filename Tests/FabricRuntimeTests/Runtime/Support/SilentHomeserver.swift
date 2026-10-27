@@ -13,7 +13,8 @@ import Synchronization
 ///
 /// A server made with `facts: .answering` makes one exception, so the owner's server facts refresh (ES 1.2.5) can
 /// finish: it answers `/versions` from its script and counts those requests, and refuses the other three facts reads
-/// at once as unreachable, which keeps what was known of them.
+/// at once as unreachable, which keeps what was known of them. It counts the backup version reads it holds
+/// (`GET /room_keys/version`, EI 1.27), so a test can see the owner ask for one.
 final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource, NetworkControl {
     /// The waiting requests and the record.
     private let state = Mutex(SilentState())
@@ -23,6 +24,8 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
     private let left = WakeSignal()
     /// Woken by every `/versions` request.
     private let versionsAsked = WakeSignal()
+    /// Woken by every backup version read.
+    private let backupVersionAsked = WakeSignal()
     /// What the server answers to the server facts reads.
     private let facts: SilentFacts
 
@@ -44,6 +47,22 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
                 return
             }
             await versionsAsked.wait(since: generation)
+        }
+    }
+
+    /// The backup version reads (`GET /room_keys/version`) asked so far; each waits like any other request.
+    var backupVersionReads: Int {
+        state.withLock { $0.backupVersionReads }
+    }
+
+    /// Returns once at least `count` backup version reads were asked, or the calling task is cancelled.
+    func waitForBackupVersionReads(_ count: Int) async {
+        while !Task.isCancelled {
+            let generation = backupVersionAsked.generation
+            if backupVersionReads >= count {
+                return
+            }
+            await backupVersionAsked.wait(since: generation)
         }
     }
 
@@ -87,6 +106,10 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
 
     /// Answers a server facts read when the server is scripted to; waits for cancellation otherwise.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        if endpoint is GetRoomKeysVersionCurrent {
+            state.withLock { $0.backupVersionReads += 1 }
+            backupVersionAsked.notify()
+        }
         guard case .answering(let first, let later) = facts, Self.isServerFact(endpoint) else {
             return try await silence(scope)
         }
@@ -217,6 +240,8 @@ private struct SilentState {
     var cancelledByYield = 0
     /// `/versions` requests answered.
     var versionRequests = 0
+    /// Backup version reads asked.
+    var backupVersionReads = 0
 
     /// A fresh ticket for a starting request.
     mutating func issue() -> Int {

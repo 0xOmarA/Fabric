@@ -29,6 +29,8 @@ internal import Observation
 package final class ComposerModel: Observable {
     /// The room.
     package let room: RoomId
+    /// What the account may do (ES 1.4.7): a guest's composer takes no attachment.
+    package let capabilities: LiveCapabilities
     /// Where sends go.
     private let sender: any MessageSending
     /// Names pills show in the plain body.
@@ -40,9 +42,14 @@ package final class ComposerModel: Observable {
     /// The submission state.
     private var storedPhase = ComposerPhase.editing
 
-    /// A composer of `room` in `mode`, sending through `sender`.
-    package init(room: RoomId, mode: ComposerMode = .new, sender: any MessageSending, names: any MentionNameLookup = NoMentionNames()) {
+    /// A composer of `room` in `mode`, sending through `sender`, for an account of `capabilities` (a full account's
+    /// unless said otherwise).
+    package init(
+        room: RoomId, mode: ComposerMode = .new, sender: any MessageSending, names: any MentionNameLookup = NoMentionNames(),
+        capabilities: LiveCapabilities = LiveCapabilities(.member)
+    ) {
         self.room = room
+        self.capabilities = capabilities
         self.sender = sender
         self.names = names
         storedMode = mode

@@ -59,18 +59,36 @@ extension SystemHost {
     /// host's next pass reads the new permission whatever moment its last pass read the old one; a sleep would only
     /// make that likely.
     func outlastPermissionReading() async throws {
-        try await command("advanceClock", ["milliseconds": .number(JSONNumber(HostDurations.milliseconds(AuthorizationMonitor.passReadInterval * 2)))])
+        try await command("advanceClock", ["milliseconds": .number(JSONNumber(HostDurations.milliseconds(Self.permissionReadingJump)))])
     }
 
-    /// How many `activity` events the host reported so far (`HostActivity`): the mark `waitForReconcilerPass(after:)`
-    /// looks from.
-    func activityMark() -> Int {
-        channel.events(named: "activity").count
+    /// The awake time `outlastPermissionReading()` jumps: twice the authorization monitor's reading interval.
+    static var permissionReadingJump: Duration {
+        AuthorizationMonitor.passReadInterval * 2
     }
 
-    /// Waits until a reconciler pass that began after `mark` has ended. Passes never overlap and a pass reads the
-    /// store after it began, so every commit and wake signalled before that pass began has been handled by its end;
-    /// another pass follows only a later signal.
+    /// Waits until the host's owner of `account` has a settled reconciler whose timed pass is more than `clear` of
+    /// awake time away (the `reconciler` line, PN 4.4): every trigger and ledger commit so far was handled by a pass
+    /// that has ended, and no pass runs, coalesces or is due, so a change made now (the permission) reaches only a pass
+    /// that a later trigger, a clock jump of at least the timed pass's distance or a yield's last pass begins. The end
+    /// of one pass is no such point: an earlier trigger may have begun it while a later one, landing during it,
+    /// already scheduled the next (PN-S4's `midLastPass`). Returns the awake time to the timed pass it found.
+    @discardableResult
+    func waitForSettledReconciler(of account: AccountKey, clear: Duration, timeout: Duration = .seconds(60)) async throws -> Duration {
+        try await eventuallyFinds("\(controller.process.name)'s reconciler settles", timeout: timeout, interval: .milliseconds(20)) {
+            let answer = try await command("reconciler", ["account": .string(account.rawValue)])
+            guard try answer.decode(String.self, at: "state") == "settled" else {
+                return nil
+            }
+            let timedPass = Duration.milliseconds(try answer.decode(Int64.self, at: "timedPassInMilliseconds"))
+            return timedPass > clear ? timedPass : nil
+        }
+    }
+
+    /// Waits until a reconciler pass that began after the first `mark` `activity` events (`HostActivity`) has ended.
+    /// Passes never overlap and a pass reads the store after it began, so every commit and wake signalled before that
+    /// pass began has been handled by its end. A signal that lands while it runs schedules one more pass, so its end
+    /// does not show the reconciler idle: `waitForSettledReconciler(of:clear:)` does.
     func waitForReconcilerPass(after mark: Int, timeout: Duration = .seconds(60)) async throws {
         try await eventually("\(controller.process.name) runs a reconciler pass to its end", timeout: timeout, interval: .milliseconds(20)) {
             let passes = channel.events(named: "activity").dropFirst(mark).filter { (try? $0.data.decode(String.self, at: "work")) == "reconcilerPass" }

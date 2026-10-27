@@ -122,6 +122,10 @@ struct RoomCreationSteps: Sendable {
         let joined: [RoomId]
         do {
             joined = try await sender.read(GetJoinedRooms(), scope: device.scope, options: options).value.joinedRooms
+        } catch .rejected(.guestAccessForbidden, _) {
+            // A guest's coordinator refuses `/joined_rooms` and `/createRoom` alike before sending (DC 9.10), so no
+            // room was created: the create step runs again and ends with its own typed refusal.
+            return .absent
         } catch {
             return .indeterminate(error.failureClass ?? .outcomeUnknown)
         }

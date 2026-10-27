@@ -163,4 +163,7 @@ package enum NotSentReason: String, Sendable, Equatable, CaseIterable {
     case signedOut
     /// The send failed.
     case failed
+    /// A guest's Accept the server refused because the room does not allow guests (PN 1.3.7, ES 1.4.7): the body is
+    /// "This room doesn't allow guests." and the invite stays, so Decline still works.
+    case guestsNotAllowed
 }

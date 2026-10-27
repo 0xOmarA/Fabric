@@ -11,9 +11,9 @@ import Testing
 /// stays untouched (C24, backbone 3.8).
 @Suite(.scratchDirectory)
 struct StoreOpeningTests {
-    /// A store whose `sync` module a newer build moved to version 2 opens read-only: its rows are readable,
-    /// ownership is refused with `schemaTooNew(2)` before anything is written, and the file's SHA-256 is the
-    /// same afterwards (C24).
+    /// A store whose `sync` module a newer build moved to version 3 (this build writes 2) opens read-only: its
+    /// rows are readable, ownership is refused with `schemaTooNew(3)` before anything is written, and the file's
+    /// SHA-256 is the same afterwards (C24).
     @Test func newerSchemaOpensReadOnlyWithUnchangedHash() async throws {
         // Arrange
         let fixture = try SchemaFixture.fresh()
@@ -21,7 +21,7 @@ struct StoreOpeningTests {
         let writer = try await fixture.writer()
         let nid = try await SchemaFixture.write(writer) { txn throws(StoreFailure) in try txn.intern(room) }
         await writer.release()
-        try RawStore.execute("UPDATE schema_module SET version = 2 WHERE module = 'sync'", on: fixture.store)
+        try RawStore.execute("UPDATE schema_module SET version = 3 WHERE module = 'sync'", on: fixture.store)
         let before = try FileBytes.digest(fixture.store.paths.store)
 
         // Act
@@ -34,9 +34,9 @@ struct StoreOpeningTests {
         let after = try FileBytes.digest(fixture.store.paths.store)
 
         // Assert
-        #expect(OpenedStore.summary(outcome) == .readOnly(2))
+        #expect(OpenedStore.summary(outcome) == .readOnly(3))
         #expect(lookup == .interned(nid))
-        #expect(refusal == .schemaTooNew(try SchemaVersion(2)))
+        #expect(refusal == .schemaTooNew(try SchemaVersion(3)))
         #expect(after == before)
     }
 

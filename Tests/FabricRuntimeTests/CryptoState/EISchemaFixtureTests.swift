@@ -53,7 +53,7 @@ struct EISchemaFixtureTests {
         #expect(migrations.count == cases.count)
         for migration in migrations {
             #expect(migration.versionAfter == migration.current.value, "\(migration.fixture)")
-            #expect(migration.outcome == .upToDate || migration.fixture.version < migration.current, "\(migration.fixture)")
+            #expect(migration.outcome == .upToDate || migration.fixture.version < migration.current || migration.behindModules > 0, "\(migration.fixture)")
         }
         #expect(e2ee.olmPlaintext == Array(try Base64.decode(e2eeSidecar.olm.plaintext)))
         #expect(e2ee.megolmPlaintext == Array(try Base64.decode(e2eeSidecar.megolm.plaintext)))
@@ -143,16 +143,22 @@ struct FixtureMigration: Sendable {
     let outcome: MigrationOutcome
     /// The module's catalog version afterwards.
     let versionAfter: Int64
+    /// How many of EI's modules the fixture recorded below this build's version (the `account` fixture of a release
+    /// before `e2ee` reached a later version holds `e2ee` at its first version).
+    let behindModules: Int64
 
     /// Copies the fixture into a fresh root, acquires it and runs every pending schema step.
     static func run(_ fixture: FixtureCase) async throws -> FixtureMigration {
         let store = try CryptoStore.copyOfFixture(fixture.module, fixture.version)
+        let behind = try RawFile.integer(
+            "SELECT count(*) FROM schema_module WHERE (module = 'account' AND version < \(AccountModule.currentVersion.value)) "
+                + "OR (module = 'e2ee' AND version < \(E2EEModule.currentVersion.value))", on: store.store.paths.store)
         let writer = try await store.writer()
         let outcome = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()
         let version = try RawFile.integer(
             "SELECT version FROM schema_module WHERE module = '\(fixture.module.rawValue)'", on: store.store.paths.store)
-        return FixtureMigration(fixture: fixture, current: fixture.current, outcome: outcome, versionAfter: version)
+        return FixtureMigration(fixture: fixture, current: fixture.current, outcome: outcome, versionAfter: version, behindModules: behind)
     }
 }
 

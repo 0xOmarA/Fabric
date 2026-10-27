@@ -1,5 +1,6 @@
 internal import FabricAccount
 internal import FabricCore
+internal import FabricCrypto
 internal import FabricE2EE
 internal import FabricJSON
 internal import FabricStore
@@ -18,13 +19,15 @@ internal import FabricSync
 /// | `imported` | `{"count"}`: the import tombstones |
 /// | `megolmSessions` | `{"sessions": [{"session", "firstIndex"}]}`: every inbound Megolm session EI stored |
 /// | `keyShares` | `{"states": [code]}`: the `ShareState` code of every `key_share` row (EI's key-distribution outbox), so a crash test sees a share left owing its to-device request |
-/// | `room` | `{"members", "joined", "coverage", "health", "own", "serverJoined"}`: the room's member rows, joined members, `member|state` coverage codes, `room_health` state (`null` when healthy), the user's own membership code (`null` without a `room_meta` row) and the server's `m.joined_member_count` (`null` when it sent none) |
+/// | `room` | `{"members", "joined", "coverage", "health", "own", "serverJoined", "markedUnread"}`: the room's member rows, joined members, `member|state` coverage codes, `room_health` state (`null` when healthy), the user's own membership code (`null` without a `room_meta` row), the server's `m.joined_member_count` (`null` when it sent none) and whether the main timeline's `m.marked_unread` flag is set |
+/// | `storage` | `{"budgetBytes", "keepAllEncryptedHistory"}`: the storage settings of the compaction record (DC 16) |
 /// | `bootstrapPlan` | `{"states": [code]}`: the bootstrap plan's rows by priority |
 /// | `deviceBootstrap` | `{"items": [{"item", "state"}]}`: EI 1.12's checklist, each item and its state by case name (`pending`, `done`, `declined`) |
 /// | `events` | `{"events": [{"event", "placements", "body"}]}`: for each listed event, how many main-sequence items hold it and EI's decrypted body (`null` when none), without reading the rest of its room |
+/// | `guest` | `{"journal", "access", "gateBasis", "carriedFrom", "directHeld", "heldMarkers"}`: the `guest_upgrade` step (`none`, `requested`, `credentialsCommitted`, `answeredOnAnotherDevice`), `credentials.access` and `identity_binding.gate_basis` codes, the retired guest stores `sync.carryHeld` recorded, the `direct_held` rows and the receipt-outbox rows not yet sent (EI 1.36, DC 9.10) |
 enum HostProbes {
-    /// The answer of probe `name` with `arguments`, read in `snapshot`.
-    static func answer(_ probe: HostProbe, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+    /// The answer of probe `name` with `arguments`, read in `snapshot` of `own`'s account.
+    static func answer(_ probe: HostProbe, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         switch probe {
         case .position: try position(snapshot)
         case .ownership: try ownership(snapshot)
@@ -38,7 +41,129 @@ enum HostProbes {
         case .bootstrapPlan: ["states": .array(try snapshot.query(PlanProbe.all, NoBindings()).map { .number(JSONNumber($0)) })]
         case .deviceBootstrap: try deviceBootstrap(snapshot)
         case .events(let events): try eventStates(events, snapshot)
+        case .retiredSalvage: try retiredSalvage(snapshot)
+        case .pins: try pins(snapshot)
+        case .heldRefusals: ["count": .number(JSONNumber(try snapshot.query(RefusalProbe.count, NoBindings()).first ?? 0))]
+        case .verificationFlows: try verificationFlows(of: own, snapshot)
+        case .guest: try guest(snapshot)
+        case .storage: try storage(snapshot)
+        case .devices:
+            ["devices": .array(try snapshot.query(DeviceProbe.all, NoBindings()).map { ["user": .string($0.user), "device": .string($0.device)] })]
+        case .ownSecrets:
+            [
+                "requests": .array(
+                    try snapshot.query(OwnSecretRequestProbe.all, NoBindings()).map { ["name": .string($0.name), "state": .number(JSONNumber($0.state))] }),
+                "held": .array(try snapshot.query(HeldKeyProbe.usages, NoBindings()).map { .number(JSONNumber($0)) }),
+            ]
+        case .secretRequests:
+            [
+                "requests": .array(
+                    try snapshot.query(SecretRequestProbe.all, own.user.rawValue).map { row in
+                        [
+                            "requester": .string(row.requester), "state": .number(JSONNumber(row.state)), "ownList": .number(JSONNumber(row.ownList)),
+                            "openFlows": .number(JSONNumber(row.openFlows)),
+                        ]
+                    })
+            ]
         }
+    }
+
+    /// A guest store's access and upgrade state and a member store's carried sources (the `guest` probe).
+    private static func guest(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        let journal: String =
+            switch try GuestUpgradeRecord.read(in: snapshot) {
+            case .none: "none"
+            case .found(.requested): "requested"
+            case .found(.credentialsCommitted): "credentialsCommitted"
+            case .found(.answeredOnAnotherDevice): "answeredOnAnotherDevice"
+            }
+        return [
+            "journal": .string(journal),
+            "access": .number(JSONNumber(try snapshot.query(GuestProbe.access, NoBindings()).first ?? 0)),
+            "gateBasis": .number(JSONNumber(try snapshot.query(GuestProbe.gateBasis, NoBindings()).first ?? 0)),
+            "carriedFrom": .array(try snapshot.query(CarriedProbe.keys, NoBindings()).map { .string($0) }),
+            "directHeld": .number(JSONNumber(try snapshot.query(GuestProbe.directHeld, NoBindings()).first ?? 0)),
+            "heldMarkers": .number(JSONNumber(try snapshot.query(GuestProbe.heldMarkers, NoBindings()).first ?? 0)),
+        ]
+    }
+
+    /// `retired_salvage`: `{"sources": [{"source", "after", "state", "merged"}]}`, `state` by `SalvageState` name.
+    private static func retiredSalvage(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        let rows = try snapshot.query(SalvageProbe.all, NoBindings())
+        return [
+            "sources": .array(
+                rows.map { row in
+                    let state: String =
+                        switch row.state {
+                        case 1: "running"
+                        case 2: "done"
+                        case 3: "unreadable"
+                        default: "unknown"
+                        }
+                    return [
+                        "source": .string(row.source), "after": .number(JSONNumber(row.after)), "state": .string(state),
+                        "merged": .number(JSONNumber(row.merged)),
+                    ]
+                })
+        ]
+    }
+
+    /// The identity pins: `{"pins": [{"user", "state", "master"}]}`, `state` by `PinState` name, `master` in Base64.
+    private static func pins(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        let rows = try snapshot.query(PinProbe.all, NoBindings())
+        return [
+            "pins": .array(
+                rows.map { row in
+                    let state: String =
+                        switch row.state {
+                        case 1: "pinned"
+                        case 2: "verified"
+                        case 3: "changedUnacknowledged"
+                        case 4: "verifiedThenChanged"
+                        default: "unknown"
+                        }
+                    return ["user": .string(row.user), "state": .string(state), "master": .string(Base64.encode(row.masterKey))]
+                })
+        ]
+    }
+
+    /// The verification flows: `{"flows": [{"flow", "peer", "role", "phase", "codes"}]}`, `phase` by case name (and the
+    /// result's case for `done`), `codes` the SAS shown while comparing.
+    private static func verificationFlows(of own: OwnDevice, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        let flows = try VerificationFlowReader(device: own).flows(in: snapshot)
+        return [
+            "flows": .array(
+                flows.map { flow in
+                    let phase: String
+                    var codes: JSONValue = .null
+                    switch flow.phase {
+                    case .requested: phase = "requested"
+                    case .ready: phase = "ready"
+                    case .sasNegotiating: phase = "sasNegotiating"
+                    case .sasComparing(let display):
+                        phase = "sasComparing"
+                        codes = .string(String(describing: display.codes))
+                    case .sasConfirmed: phase = "sasConfirmed"
+                    case .qrExchanging: phase = "qrExchanging"
+                    case .confirmingSignatures: phase = "confirmingSignatures"
+                    case .awaitingSecrets: phase = "awaitingSecrets"
+                    case .done(.verified): phase = "done.verified"
+                    case .done(.verifiedWithoutSecrets): phase = "done.verifiedWithoutSecrets"
+                    case .done(.cancelled): phase = "done.cancelled"
+                    case .done(.timedOut): phase = "done.timedOut"
+                    case .done(.failed): phase = "done.failed"
+                    }
+                    let role: String =
+                        switch flow.role {
+                        case .initiator: "initiator"
+                        case .responder: "responder"
+                        }
+                    return [
+                        "flow": flow.id.jsonValue(), "peer": .string(flow.peerUser.rawValue), "role": .string(role), "phase": .string(phase),
+                        "codes": codes,
+                    ]
+                })
+        ]
     }
 
     /// The stream position, lifecycle and commit counter.
@@ -131,16 +256,36 @@ enum HostProbes {
         let health: JSONValue = try snapshot.query(RoomCountProbe.health, room.rawValue).first.map { .number(JSONNumber($0)) } ?? .null
         let own: JSONValue = try snapshot.query(RoomCountProbe.own, room.rawValue).first.map { .number(JSONNumber($0)) } ?? .null
         let serverJoined: JSONValue = try snapshot.query(RoomCountProbe.serverJoined, room.rawValue).first.map { .number(JSONNumber($0)) } ?? .null
+        let marked = try snapshot.query(RoomCountProbe.markedUnread, room.rawValue).first == MarkedUnread.yes.rawValue
         return [
             "members": .number(JSONNumber(members)), "joined": .number(JSONNumber(joined)), "coverage": coverage, "health": health, "own": own,
-            "serverJoined": serverJoined,
+            "serverJoined": serverJoined, "markedUnread": .bool(marked),
         ]
+    }
+
+    /// The storage settings the compaction record holds.
+    private static func storage(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
+        let settings = try CompactionRecord.read(in: snapshot).settings
+        let keepAll: Bool =
+            switch settings.encryptedHistory {
+            case .keptAll: true
+            case .evictable: false
+            }
+        return ["budgetBytes": .number(JSONNumber(settings.budget.value)), "keepAllEncryptedHistory": .bool(keepAll)]
     }
 
     /// Every inbound Megolm session.
     private static func megolmSessions(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JSONValue {
         let rows = try snapshot.query(InboundSessionProbe.all, NoBindings())
-        return ["sessions": .array(rows.map { row in ["session": .string(row.session), "firstIndex": .number(JSONNumber(row.firstIndex))] })]
+        return [
+            "sessions": .array(
+                rows.map { row in
+                    [
+                        "session": .string(row.session), "firstIndex": .number(JSONNumber(row.firstIndex)), "provenance": .string(row.provenance),
+                        "backedUp": .bool(row.backedUp),
+                    ]
+                })
+        ]
     }
 
     /// The room's send queue.

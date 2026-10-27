@@ -13,7 +13,7 @@ enum RegistryAllQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal
+        SELECT account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces
         FROM account ORDER BY ordinal, account_key
         """
     }
@@ -35,7 +35,7 @@ enum RegistryRowQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal
+        SELECT account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces
         FROM account WHERE account_key = ?
         """
     }
@@ -49,14 +49,14 @@ enum RegistryInsertStatement: StoreStatement {
     /// The row at sequence 0, last in display order.
     case insert
 
-    /// Key, user, device, homeserver, stage code, stage payload.
-    typealias Bindings = Parameters<String, String, String, String, Int64, [UInt8]?>
+    /// Key, user, device, homeserver, stage code, stage payload, access code, replaced guest.
+    typealias Bindings = Parameters<String, String, String, String, Int64, [UInt8]?, Int64, String?>
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO account (account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal)
-        SELECT ?, ?, ?, ?, ?, ?, 0, coalesce(max(ordinal), 0) + 1 FROM account
+        INSERT INTO account (account_key, user_id, device_id, homeserver, stage, stage_detail, stage_seq, ordinal, access, replaces)
+        SELECT ?, ?, ?, ?, ?, ?, 0, coalesce(max(ordinal), 0) + 1, ?, ? FROM account
         """
     }
 
@@ -91,6 +91,109 @@ enum RegistryRemoveStatement: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM account WHERE account_key = ? AND stage_seq = ?" }
+
+    /// `registry`.
+    var module: SchemaModuleID { .accountRegistry }
+}
+
+/// The access compare-and-set of EI 1.36 step 5: `guest → member`, with the stage the same update writes.
+enum RegistryAccessStatement: StoreStatement {
+    /// New access, stage and payload, `stage_seq + 1`, only at the expected sequence and while the row is a guest.
+    case transition
+
+    /// Access code, stage code, stage payload, key, expected sequence.
+    typealias Bindings = Parameters<Int64, Int64, [UInt8]?, String, Int64>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        UPDATE account SET access = ?, stage = ?, stage_detail = ?, stage_seq = stage_seq + 1
+        WHERE account_key = ? AND stage_seq = ? AND access = 2
+        """
+    }
+
+    /// `registry`.
+    var module: SchemaModuleID { .accountRegistry }
+}
+
+/// The retirement half of the joint compare-and-set of EI 1.8: the replaced row retires only while its access is still
+/// `guest` and its stage is `active` or `softLoggedOut`.
+enum RegistryReplacedGuestStatement: StoreStatement {
+    /// `retired(.replacedAtUpgrade)`, `stage_seq + 1`.
+    case retire
+
+    /// Stage code, stage payload, guest key.
+    typealias Bindings = Parameters<Int64, [UInt8]?, String>
+
+    /// The SQL: stage codes 2 (`active`) and 3 (`softLoggedOut`), access 2 (`guest`).
+    var sql: StaticString {
+        """
+        UPDATE account SET stage = ?, stage_detail = ?, stage_seq = stage_seq + 1
+        WHERE account_key = ? AND access = 2 AND stage IN (2, 3)
+        """
+    }
+
+    /// `registry`.
+    var module: SchemaModuleID { .accountRegistry }
+}
+
+/// Inserts one leave a removed guest still owes (EI 1.11).
+enum PendingGuestLeaveInsert: StoreStatement {
+    /// One row; a repeated row changes nothing.
+    case insert
+
+    /// Account key, room ID.
+    typealias Bindings = Parameters<String, String>
+
+    /// The SQL.
+    var sql: StaticString { "INSERT OR IGNORE INTO pending_guest_leave (account_key, room_id) VALUES (?, ?)" }
+
+    /// `registry`.
+    var module: SchemaModuleID { .accountRegistry }
+}
+
+/// The leaves a removed guest still owes, in room order.
+enum PendingGuestLeaveQuery: StoreQuery {
+    /// The rows of one account.
+    case of
+
+    /// The account key.
+    typealias Bindings = String
+    /// The room ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT room_id FROM pending_guest_leave WHERE account_key = ? ORDER BY room_id" }
+
+    /// `registry`.
+    var module: SchemaModuleID { .accountRegistry }
+}
+
+/// Deletes one leave a removed guest owed, after its leave was answered.
+enum PendingGuestLeaveDelete: StoreStatement {
+    /// One row.
+    case one
+
+    /// Account key, room ID.
+    typealias Bindings = Parameters<String, String>
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM pending_guest_leave WHERE account_key = ? AND room_id = ?" }
+
+    /// `registry`.
+    var module: SchemaModuleID { .accountRegistry }
+}
+
+/// Deletes every leave of an account, when its journal ends.
+enum PendingGuestLeaveClear: StoreStatement {
+    /// Every row of the account.
+    case all
+
+    /// The account key.
+    typealias Bindings = String
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM pending_guest_leave WHERE account_key = ?" }
 
     /// `registry`.
     var module: SchemaModuleID { .accountRegistry }

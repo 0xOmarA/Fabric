@@ -75,13 +75,15 @@ struct RoomDescription: Sendable, Equatable {
         }
     }
 
-    /// Direct when a valid `m.direct` entry lists the room, or when the user's invite carried `is_direct` and
-    /// no `m.direct` entry names the room yet (DC 9.5).
+    /// Direct when a valid `m.direct` entry lists the room, when a guest holds the room's accepted direct invite
+    /// (`direct_held`, DC 9.10), or when the user's invite carried `is_direct` and no `m.direct` entry names the room yet
+    /// (DC 9.5).
     private static func directness<Store: SummaryReading & ~Copyable>(
         room: SummaryRoom, invite: InviteRecord?, source: RoomStateSource, in store: borrowing Store
     ) throws(StoreFailure) -> Directness {
         let entries = try store.query(DirectEntryQuery.forRoom, room.id.rawValue)
-        if entries.contains(where: { $0.validity == .valid }) {
+        let held = try HeldDirectChats.isHeld(room.nid, in: store)
+        if held || entries.contains(where: { $0.validity == .valid }) {
             return .direct
         }
         guard entries.isEmpty, invite != nil,

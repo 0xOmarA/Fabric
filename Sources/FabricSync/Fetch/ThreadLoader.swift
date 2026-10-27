@@ -21,27 +21,41 @@ package import FabricStore
 /// The lease's `PaginationController` holds a loader for open thread views' `PaginationDemand.threadGap` (DC 7.4);
 /// the threads panel asks its own lease-scoped loader for the thread list (`AccountRuntime.threadLoader`).
 ///
+/// A guest's loader (`ThreadRoute.roomMessages`, DC 9.10) sends neither `/relations` nor `/threads`, which
+/// `guest_access.md` does not list: it closes a gap from `main`'s stored rows when `main` holds the span, and otherwise
+/// fills it through `/messages` (`ThreadLoader+Guest.swift`); its thread list is the threads the store holds.
+///
 /// ```swift
 /// let filled = try await threads.fill(gap, trace: .random())
 /// let page = try await threads.threadList(of: room, from: nil, trace: .random())
 /// ```
 package struct ThreadLoader: Sendable {
     /// The coordinator.
-    private let sender: any RequestSender
+    let sender: any RequestSender
     /// The account the requests are sent for.
-    private let scope: RequestScope
+    let scope: RequestScope
     /// The store's readers.
-    private let readers: ReaderPool
+    let readers: ReaderPool
     /// The writer of thread pages.
-    private let writer: FencedWriter
+    let writer: FencedWriter
     /// The follow-up writes of stored events.
-    private let settlement: FetchedEventSettlement
+    let settlement: FetchedEventSettlement
     /// The process's clocks: every commit's `now` is their continuous reading (backbone 3.7).
-    private let time: TimeSource
+    let time: TimeSource
+    /// How gaps are filled and the list is read.
+    private let route: ThreadRoute
 
-    /// A loader for `account`'s store, committing on `time`'s continuous clock.
+    /// A full account's loader for `account`'s store, committing on `time`'s continuous clock.
     package init(
         sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement, time: TimeSource
+    ) {
+        self.init(sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time, route: .relations)
+    }
+
+    /// A loader for `account`'s store that fills and lists as `route` says, committing on `time`'s continuous clock.
+    package init(
+        sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement, time: TimeSource,
+        route: ThreadRoute
     ) {
         self.sender = sender
         scope = .account(account)
@@ -49,10 +63,19 @@ package struct ThreadLoader: Sendable {
         self.writer = writer
         self.settlement = settlement
         self.time = time
+        self.route = route
     }
 
     /// Fills one page of a thread gap.
     package func fill(_ gap: ThreadGapID, trace: TraceID) async throws(ThreadFillFailure) -> ThreadFill {
+        switch route {
+        case .relations: return try await fillThroughRelations(gap, trace: trace)
+        case .roomMessages: return try await fillThroughRoomMessages(gap, trace: trace)
+        }
+    }
+
+    /// Fills one page of a thread gap through `/relations`.
+    private func fillThroughRelations(_ gap: ThreadGapID, trace: TraceID) async throws(ThreadFillFailure) -> ThreadFill {
         let target: ThreadGapTarget
         do {
             guard let read = try await readers.read({ snapshot throws(StoreFailure) in try ThreadGapTarget.read(gap, in: snapshot) }).value else {
@@ -87,8 +110,12 @@ package struct ThreadLoader: Sendable {
         }
     }
 
-    /// One page of the room's thread list: the roots, stored with the events bundled in them.
+    /// One page of the room's thread list: the roots, stored with the events bundled in them. A guest's list sends no
+    /// request and adds nothing: the threads panel shows the threads the store holds (DC 9.10).
     package func threadList(of room: RoomId, from token: PaginationToken?, trace: TraceID) async throws(ThreadFillFailure) -> ThreadListPage {
+        guard case .relations = route else {
+            return ThreadListPage(roots: [], next: nil)
+        }
         let received: Received<GetThreadRootsResponse>
         do {
             received = try await sender.read(
@@ -114,6 +141,14 @@ package struct ThreadLoader: Sendable {
     private static let pageSize: Int64 = 50
 }
 
+/// How a loader fills thread gaps and reads the thread list (DC 8.5, 9.10).
+package enum ThreadRoute: Sendable, Equatable {
+    /// `/relations` and `/threads`: a full account.
+    case relations
+    /// `main`'s stored rows or `/messages`, and the stored threads only: a guest.
+    case roomMessages
+}
+
 /// A `thread_gap` row's ID.
 package struct ThreadGapID: Sendable, Hashable, CustomStringConvertible {
     /// The rowid.
@@ -135,6 +170,8 @@ package struct ThreadGapID: Sendable, Hashable, CustomStringConvertible {
 package enum ThreadFill: Sendable, Equatable {
     /// Replies were placed; the gap closed or moved its newer side.
     case placed(replies: Int, gap: ThreadGapAfterFill)
+    /// A guest's gap was closed from `main`'s stored rows, with no request (DC 9.10).
+    case closedFromStoredRows(replies: Int)
     /// The gap no longer exists.
     case gapGone
     /// The gap's tokens changed while the request ran: nothing was written.

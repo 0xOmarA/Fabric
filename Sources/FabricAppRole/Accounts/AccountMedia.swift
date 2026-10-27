@@ -54,12 +54,12 @@ nonisolated package struct AccountMedia: Sendable {
         preparer = MediaPreparer(staging: paths.staging, temporary: temporary, mediaConfig: .unknown(.notYetLoaded))
         let repository = MediaRepository(
             MediaDependencies(
-                scope: .account(account.key), homeserver: account.userId.server, generation: facts.mediaEndpointGeneration,
+                scope: .account(account.key), homeserver: account.userId.server, generation: facts.mediaEndpointGeneration(for: account.access),
                 transfers: environment.network.transfers, cache: cache, decoded: shared.decoded, gate: shared.gate,
                 outgoing: StagedUploads(records: OutgoingMediaRecords(readers: readers, staging: paths.staging), staging: paths.staging),
                 temporary: temporary, time: environment.time))
         self.repository = repository
-        follower = ServerFactsFollower(readers: readers, feed: feed, repository: repository)
+        follower = ServerFactsFollower(readers: readers, feed: feed, repository: repository, access: account.access)
     }
 
     /// Runs the repository's fetches, decodes and cache upkeep, purging decoded images on `memoryPressure`, and follows
@@ -86,12 +86,15 @@ nonisolated struct ServerFactsFollower: Sendable {
     private let feed: ChangeFeed
     /// The repository it keeps current.
     private let repository: MediaRepository
+    /// The account's access, which decides a guest's generation (ES 1.2.7).
+    private let access: AccountAccess
 
-    /// A follower of the facts `readers` read, woken by `feed`, applying them to `repository`.
-    init(readers: ReaderPool, feed: ChangeFeed, repository: MediaRepository) {
+    /// A follower of the facts `readers` read, woken by `feed`, applying them to `repository` for an account of `access`.
+    init(readers: ReaderPool, feed: ChangeFeed, repository: MediaRepository, access: AccountAccess) {
         self.readers = readers
         self.feed = feed
         self.repository = repository
+        self.access = access
     }
 
     /// Applies the stored facts now and after every change to them, until the calling task is cancelled.
@@ -108,7 +111,7 @@ nonisolated struct ServerFactsFollower: Sendable {
     private func apply() async {
         do {
             let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
-            await repository.useEndpointGeneration(stored.mediaEndpointGeneration)
+            await repository.useEndpointGeneration(stored.mediaEndpointGeneration(for: access))
         } catch {
             Log.media.error("stored server facts unreadable for media: \(String(describing: error), privacy: .public)")
         }

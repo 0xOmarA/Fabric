@@ -1,3 +1,4 @@
+internal import FabricPresentation
 internal import SwiftUI
 
 /// The room settings form (ES 1.8.1): name, topic, who can join, who can read earlier messages and encryption, saved as
@@ -34,6 +35,8 @@ struct RoomSettingsView: View {
                     .onChange(of: settings) { _, newer in copy(newer) }
             case .confirmingEncryption:
                 confirmation
+            case .confirmingGuestsOff:
+                guestsOffConfirmation
             case .saving(let done, _):
                 results(done)
                 BusyRow(text: RoomCopy.working, cancelLabel: nil) {}
@@ -98,6 +101,22 @@ struct RoomSettingsView: View {
                 TextButton(title: RoomCopy.saveButton) { model.save(draft) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(draft == current)
+            }
+        }
+    }
+
+    /// A guest's confirmation of keeping guests out (ES 1.4.7): Cancel is the default.
+    private var guestsOffConfirmation: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(GuestCopy.stopAllowingGuestsTitle)
+                .font(.headline)
+            Text(GuestCopy.stopAllowingGuestsBody)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                TextButton(title: RoomCopy.cancel) { model.declineGuestsOff() }
+                    .keyboardShortcut(.defaultAction)
+                Spacer()
+                TextButton(title: GuestCopy.stopAllowingGuestsButton) { model.confirmGuestsOff() }
             }
         }
     }

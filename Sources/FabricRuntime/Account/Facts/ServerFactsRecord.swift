@@ -1,4 +1,5 @@
 package import FabricAPI
+package import FabricAccount
 internal import FabricJSON
 package import FabricNet
 package import FabricStore
@@ -24,6 +25,14 @@ package enum StoredServerFacts: Sendable, Equatable {
         switch self {
         case .neverRecorded: .unknown
         case .recorded(let facts): facts.mediaEndpointGeneration
+        }
+    }
+
+    /// The media endpoints of an account of `access` (ES 1.2.7): a guest's authenticated reads only from v1.12.
+    package func mediaEndpointGeneration(for access: AccountAccess) -> MediaEndpointGeneration {
+        switch self {
+        case .neverRecorded: .unknown
+        case .recorded(let facts): facts.mediaEndpointGeneration(for: access.tokenAccess)
         }
     }
 }

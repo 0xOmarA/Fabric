@@ -141,7 +141,7 @@ struct ConfirmIdentityMergeTests {
         }
 
         // Act
-        let outcome = try await unit.runEngine(until: change.confirmation)
+        let outcome = try await unit.runEngine(until: try #require(change.confirmation.intent))
 
         // Assert
         let gate = try await unit.binding().gate
@@ -187,7 +187,7 @@ struct ConfirmIdentityMergeTests {
         }
 
         // Act
-        let outcome = try await unit.runEngine(until: change.confirmation)
+        let outcome = try await unit.runEngine(until: try #require(change.confirmation.intent))
 
         // Assert
         #expect(outcome == .removed || outcome == .succeeded)

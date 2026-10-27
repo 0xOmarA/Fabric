@@ -30,11 +30,20 @@ package struct VerificationRoomSends: VerificationRoomTransport {
     private let account: UserId
     /// Creates the sends and direct-chat creations; its registry holds `SendRoomEventKind` and `OpenDMKind`.
     private let creator: IntentCreator
+    /// Whether a direct chat is created for a request.
+    private let chats: VerificationChats
 
     /// The transport of `account`, creating intents through `creator`.
     package init(account: UserId, creator: IntentCreator) {
+        self.init(account: account, creator: creator, chats: .createdWhenNeeded)
+    }
+
+    /// Sends whose request with a user without a joined direct chat creates one, or not, as `chats` says (a guest may
+    /// not create rooms, EI 1.36).
+    package init(account: UserId, creator: IntentCreator, chats: VerificationChats) {
         self.account = account
         self.creator = creator
+        self.chats = chats
     }
 
     /// Queues one event of a flow with `peer` on `room`'s verification lane.
@@ -58,6 +67,8 @@ package struct VerificationRoomSends: VerificationRoomTransport {
         switch try DirectRooms.existing(with: user, account: account, presence: .joined, in: txn) {
         case .existing(let room):
             try Self.queue(try Self.requestType, content: content, send: .request(to: user), room: room, creator: creator, in: &txn)
+        case .none where chats == .neverCreated:
+            return .noDirectChat
         case .none:
             let payload = RoomCreationPayload(request: OpenDMKind.request(with: user), purpose: .verificationRequest(to: user, content: content))
             let id = IntentID.random()
@@ -105,4 +116,12 @@ package struct VerificationRoomSends: VerificationRoomTransport {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a verification event type is not an event type"))
         }
     }
+}
+
+/// Whether a verification request with a user creates a direct chat when none is joined (EI 1.24, 1.36).
+package enum VerificationChats: Sendable, Equatable {
+    /// One is created (`sync.openDM`): a full account.
+    case createdWhenNeeded
+    /// None is: a guest, whose request then goes to the user's devices by to-device messages.
+    case neverCreated
 }

@@ -89,6 +89,12 @@ nonisolated package enum AppCopy {
     package static let joinDetail = "You'll see its messages, and its members see that you joined."
     /// The confirming button of joining a linked room.
     package static let joinConfirm = "Join"
+    /// The standing bar's line for an invite (DESIGN C14).
+    package static let invitedLine = "You're invited to this room."
+    /// The standing bar's button that accepts an invite.
+    package static let acceptInvite = "Accept"
+    /// The standing bar's button that declines an invite.
+    package static let declineInvite = "Decline"
     /// `/invite` names someone already in the room or already invited.
     package static let alreadyInRoom = "That person is already in the room or invited."
     /// `/myroomnick` in a room the account is not joined to.

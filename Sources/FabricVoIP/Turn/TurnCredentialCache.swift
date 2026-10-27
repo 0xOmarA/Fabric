@@ -19,6 +19,9 @@ package protocol IceServerSource: Sendable {
 /// `ttl` and otherwise yields no servers; nothing is cached for it, so the next call fetches again. This is an
 /// idempotent read with an in-memory cache, not an intent (ES 6.2 F-6). Concurrent callers share one fetch.
 ///
+/// A guest never asks (`TurnRequests.never`, EI 1.36, ES 1.4.7): `/voip/turnServer` is not on `guest_access.md`'s list, so
+/// a guest's calls use host and reflexive candidates only and connect on direct paths.
+///
 /// ```swift
 /// let cache = TurnCredentialCache(sender: coordinator, account: account, time: .system)
 /// let servers = await cache.iceServers()
@@ -37,22 +40,36 @@ package actor TurnCredentialCache: IceServerSource {
     private var entry: TurnEntry = .empty
     /// Whether a fetch is in flight, and the callers waiting for it.
     private var fetching: FetchProgress = .idle
+    /// Whether the account asks for TURN credentials at all.
+    private let requests: TurnRequests
 
-    /// A cache for `account`, fetching through `sender`.
+    /// A full account's cache for `account`, fetching through `sender`.
     package init(sender: any RequestSender, account: AccountKey, time: TimeSource) {
+        self.init(sender: sender, account: account, time: time, requests: .asked)
+    }
+
+    /// A cache that asks as `requests` says.
+    package init(sender: any RequestSender, account: AccountKey, time: TimeSource, requests: TurnRequests) {
         self.sender = sender
         self.account = account
         clock = CallClock(time)
+        self.requests = requests
     }
 
-    /// The servers for a call being set up, fetching first when the entry is stale.
+    /// The servers for a call being set up, fetching first when the entry is stale; none for a guest.
     package func iceServers() async -> [IceServer] {
+        guard case .asked = requests else {
+            return []
+        }
         await refreshIfStale()
         return entry.servers(at: clock.now)
     }
 
-    /// Refreshes a stale entry when a ring arrives, so the answer does not wait for the fetch.
+    /// Refreshes a stale entry when a ring arrives, so the answer does not wait for the fetch; nothing for a guest.
     package func ringArrived() async {
+        guard case .asked = requests else {
+            return
+        }
         await refreshIfStale()
     }
 
@@ -228,4 +245,12 @@ extension IceURIRejection {
         case .unsupportedQuery: "unsupportedQuery"
         }
     }
+}
+
+/// Whether an account asks for TURN credentials (ES 1.6.4, 1.4.7).
+package enum TurnRequests: Sendable, Equatable {
+    /// `/voip/turnServer` is read: a full account.
+    case asked
+    /// Never: a guest, whose calls connect on direct paths only.
+    case never
 }

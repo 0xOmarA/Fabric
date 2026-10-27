@@ -19,24 +19,42 @@ package import FabricCore
 package struct ServerFactsJob: Sendable {
     /// The coordinator.
     private let sender: any RequestSender
+    /// Which facts the account may read.
+    private let reads: ServerFactReads
 
-    /// A job sending through `sender`.
+    /// A full account's job sending through `sender`: all four documents.
     package init(sender: any RequestSender) {
-        self.sender = sender
+        self.init(sender: sender, reads: .all)
     }
 
-    /// Fetches the four documents for `account` concurrently and merges them into `previous`.
+    /// A job sending through `sender` that reads `reads`.
+    package init(sender: any RequestSender, reads: ServerFactReads) {
+        self.sender = sender
+        self.reads = reads
+    }
+
+    /// Fetches the documents for `account` concurrently and merges them into `previous`. A guest reads `/versions` and
+    /// `/auth_metadata` only (DC 9.10: `/capabilities` and `/media/config` are not on `guest_access.md`'s list), so its
+    /// other facts keep what was known.
     package func refresh(account: AccountKey, previous: ServerFactValues, trace: TraceID) async -> ServerFactsUpdate {
         let scope = RequestScope.account(account)
         let options = ReadOptions(base: SendOptions(priority: .maintenance, trace: trace))
         async let versions = fetch(GetVersions(), scope: scope, options: options)
-        async let capabilities = fetch(GetCapabilities(), scope: scope, options: options)
-        async let mediaConfig = fetch(GetConfigAuthed(), scope: scope, options: options)
         async let authMetadata = fetch(GetAuthMetadata(), scope: scope, options: options)
+        let capabilities: Knowledge<ServerCapabilities>
+        let mediaConfig: Knowledge<MediaConfig>
+        switch reads {
+        case .all:
+            async let fetchedCapabilities = fetch(GetCapabilities(), scope: scope, options: options)
+            async let fetchedMediaConfig = fetch(GetConfigAuthed(), scope: scope, options: options)
+            capabilities = Self.merge(await fetchedCapabilities, into: previous.capabilities)
+            mediaConfig = Self.merge(await fetchedMediaConfig, into: previous.mediaConfig)
+        case .versionsAndAuthMetadata:
+            capabilities = previous.capabilities
+            mediaConfig = previous.mediaConfig
+        }
         let merged = ServerFactValues(
-            versions: Self.merge(await versions, into: previous.versions),
-            capabilities: Self.merge(await capabilities, into: previous.capabilities),
-            mediaConfig: Self.merge(await mediaConfig, into: previous.mediaConfig),
+            versions: Self.merge(await versions, into: previous.versions), capabilities: capabilities, mediaConfig: mediaConfig,
             authMetadata: Self.merge(await authMetadata, into: previous.authMetadata))
         return ServerFactsUpdate(values: merged, change: merged == previous ? .unchanged : .changed)
     }
@@ -64,6 +82,14 @@ package struct ServerFactsJob: Sendable {
             return previous
         }
     }
+}
+
+/// Which server facts an account's refresh reads (ES 1.2.5, DC 9.10).
+package enum ServerFactReads: Sendable, Equatable {
+    /// `/versions`, `/capabilities`, `/media/config` and `/auth_metadata`: a full account.
+    case all
+    /// `/versions` and `/auth_metadata` only: a guest.
+    case versionsAndAuthMetadata
 }
 
 /// The four facts without the commit that recorded them.

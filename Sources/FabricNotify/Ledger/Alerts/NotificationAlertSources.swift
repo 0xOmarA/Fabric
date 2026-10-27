@@ -85,7 +85,7 @@ package struct NotificationAlertSources: Projection {
         guard scope == .account else {
             return AlertPlan.digest(of: [])
         }
-        let demands = try AlertDemands(device: device, homeserverNow: ledger.configuration.homeserverClock.now).read(AlertPlan.sourcedKinds, in: snapshot)
+        let demands = try AlertDemands(device: device, homeserverNow: ledger.configuration.homeserverClock.now, profile: ledger.configuration.profile).read(AlertPlan.sourcedKinds, in: snapshot)
         let rows = try snapshot.query(SourcedAlertsQuery.all, NoBindings())
         return AlertPlan.digest(of: AlertPlan(demands: demands, rows: rows).shownAfter)
     }
@@ -101,7 +101,7 @@ package struct NotificationAlertSources: Projection {
     /// Reads the sources and the alert rows of `kinds`, and applies the raises and withdrawals they call for through
     /// one ledger pass; a transaction with nothing to change builds no pass.
     private func reconcile(_ kinds: Set<AlertKind>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let demands = try AlertDemands(device: device, homeserverNow: ledger.configuration.homeserverClock.now).read(kinds, in: txn)
+        let demands = try AlertDemands(device: device, homeserverNow: ledger.configuration.homeserverClock.now, profile: ledger.configuration.profile).read(kinds, in: txn)
         let rows = try txn.query(SourcedAlertsQuery.all, NoBindings()).filter { kinds.contains($0.key.kind) }
         let plan = AlertPlan(demands: demands, rows: rows)
         guard !plan.isEmpty else {

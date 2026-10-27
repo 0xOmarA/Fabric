@@ -29,6 +29,9 @@ nonisolated package protocol SignInBackend: Sendable {
     func signInWithDeviceGrant(metadata: AuthServerMetadata, on homeserver: HomeserverURL, presenter: any DeviceGrantPresenter) async throws(OAuthFailure)
         -> SignedInSession
 
+    /// Registers a guest (`POST /register?kind=guest` with only the device's display name, EI 1.36).
+    func signInAsGuest(on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> GuestSession
+
     /// Registers a legacy account through the UIA engine, answering its user stages through `responder`.
     func register(username: String, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?, responder: any UIAResponder)
         async throws(SignInFailure) -> SignedInSession
@@ -44,17 +47,18 @@ nonisolated package protocol SignInBackend: Sendable {
 /// The production conformance: every requirement is a method of the same name and shape on the executor.
 extension SignInFlows: SignInBackend {}
 
-/// Turns a session into an account: EI's store creation after the first successful sign-in (ES 1.4.3, backbone
-/// 2.6). `AccountCreation` is the production conformance.
+/// Turns a grant into an account: EI's store creation after the first successful sign-in (ES 1.4.3, backbone 2.6; EI
+/// 1.9, 1.36). The production conformance is the sign-in composition's, which completes a member grant of a stored
+/// guest's user as `replacingGuest` before `AccountCreation` runs.
 nonisolated package protocol AccountCompleting: Sendable {
-    /// Creates the registry row, the sealing key and the store for `session` and returns the account.
-    func complete(_ session: SignedInSession) async throws(AccountCreationFailure) -> AccountKey
+    /// Creates the registry row, the sealing key and the store for `grant` and returns the account.
+    func complete(_ grant: AccountGrant) async throws(AccountCreationFailure) -> AccountKey
 }
 
-/// The production completion.
+/// The plain completion: `create(for:)` as given.
 extension AccountCreation: AccountCompleting {
     /// Forwards to `create(for:)`.
-    package func complete(_ session: SignedInSession) async throws(AccountCreationFailure) -> AccountKey {
-        try await create(for: session)
+    package func complete(_ grant: AccountGrant) async throws(AccountCreationFailure) -> AccountKey {
+        try await create(for: grant)
     }
 }

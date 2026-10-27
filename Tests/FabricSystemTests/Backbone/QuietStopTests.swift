@@ -1,4 +1,5 @@
 import Darwin
+import FabricCore
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
@@ -21,7 +22,7 @@ struct QuietStopTests {
         // Arrange
         let folder = try TestScratch.newFolder(named: "quiet-stop-kept")
         let holder = try await WriteLockHolder.start(in: folder)
-        let locks = HostLocks(databases: [holder.database], roleLock: folder.appending(path: "app.lock", directoryHint: .notDirectory))
+        let locks = HostLocks(databases: [holder.database], fileLocks: [folder.appending(path: "app.lock", directoryHint: .notDirectory)])
 
         // Act
         let stop = await StopAttempt.run { try await QuietStop.stop(holder.controller, holdingNone: locks, timeout: .seconds(2)) }
@@ -42,7 +43,7 @@ struct QuietStopTests {
         // Arrange
         let folder = try TestScratch.newFolder(named: "quiet-stop-released")
         let holder = try await WriteLockHolder.start(in: folder)
-        let locks = HostLocks(databases: [holder.database], roleLock: folder.appending(path: "app.lock", directoryHint: .notDirectory))
+        let locks = HostLocks(databases: [holder.database], fileLocks: [folder.appending(path: "app.lock", directoryHint: .notDirectory)])
         let heldBefore = try DatabaseWriteLock.writeIsRefused(holder.database)
 
         // Act
@@ -90,8 +91,33 @@ struct QuietStopTests {
         let roleLock = folder.appending(path: "app.lock", directoryHint: .notDirectory)
         try Data().write(to: roleLock)
         let handle = try FileHandle(forReadingFrom: roleLock)
-        let locks = HostLocks(databases: [], roleLock: roleLock)
+        let locks = HostLocks(databases: [], fileLocks: [roleLock])
         let locked = flock(handle.fileDescriptor, LOCK_SH | LOCK_NB) == 0
+
+        // Act
+        let freeWhileHeld = try QuietStop.noneHeld(locks)
+        flock(handle.fileDescriptor, LOCK_UN)
+        let freeAfterRelease = try QuietStop.noneHeld(locks)
+        try handle.close()
+
+        // Assert
+        #expect(locked)
+        #expect(!freeWhileHeld)
+        #expect(freeAfterRelease)
+    }
+
+    /// The locks an owner is frozen outside of include the shared host keychain's file lock: an owner frozen inside the
+    /// custody mirror's keychain write would leave the next host's sealing-key read pending for good, so a root whose
+    /// `host-keychain.json.lock` another open holds counts as held, and as free once it is released.
+    @Test
+    func sharedKeychainLockHeldByTheOwnerCountsAsHeld() throws {
+        // Arrange
+        let root = try TestScratch.newFolder(named: "quiet-stop-keychain-lock")
+        let keychainLock = root.appending(path: "host-keychain.json.lock", directoryHint: .notDirectory)
+        try Data().write(to: keychainLock)
+        let handle = try FileHandle(forReadingFrom: keychainLock)
+        let locks = QuietStop.locks(of: try AccountKey("0123456789abcdef0123456789abcdef"), root: root)
+        let locked = flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) == 0
 
         // Act
         let freeWhileHeld = try QuietStop.noneHeld(locks)

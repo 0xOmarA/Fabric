@@ -8,7 +8,8 @@ internal import os
 
 /// The control lines that drive the host's simulated machine: input idle, clock jumps, operating-system events, the
 /// shared permission, user dismissals and the keychain's availability (PN 4.3 rows "Sleep and wake", "Presenter
-/// permission states", "Clock jumps").
+/// permission states", "Clock jumps"), and the reconciler's settlement, which tells a test when such a change can no
+/// longer reach a pass that an earlier trigger began (PN 4.4).
 extension HostController {
     /// Sets the system-wide input idle time: `{"seconds": 30}` fixes it, `{"seconds": 0, "growWithClock": true}` lets it
     /// grow with the host's suspending clock from that value.
@@ -36,6 +37,22 @@ extension HostController {
             environment.time.advanceAwake(by: .milliseconds(milliseconds))
         }
         return ["continuous": .number(JSONNumber(HostDurations.milliseconds(of: environment.time.continuous.now.offset)))]
+    }
+
+    /// Whether the owner's reconciler of `account` has nothing to do until a new trigger (`ReconcilerSettlement`):
+    /// `{"state": "settled", "timedPassInMilliseconds": 297950}` or `{"state": "working"}`. A settled reconciler's
+    /// passes for every earlier trigger and commit have ended, so a test that changes what the next pass would do (the
+    /// permission, PN-S4) knows no pass begun before the change can still act on it; the timed pass (the safety pass,
+    /// or a waiting row's staleness) is the one pass a clock jump of at least that much awake time would start.
+    func reconciler(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
+        let account = try arguments.required(AccountKey.self, "account", of: "reconciler")
+        let owner = try await owned(account, for: "reconciler")
+        switch await owner.reconcilerSettlement() {
+        case .working:
+            return ["state": "working"]
+        case .settled(let timedPassIn):
+            return ["state": "settled", "timedPassInMilliseconds": .number(JSONNumber(HostDurations.milliseconds(of: timedPassIn)))]
+        }
     }
 
     /// The host's own physical footprint, read in-process (`OwnFootprint`): `{"bytes": …, "lifetimeMaximum": …}`, the
@@ -104,7 +121,8 @@ extension HostController {
         switch try arguments.required(String.self, "state", of: "keychain") {
         case "locked": environment.keychain.set(.locked)
         case "unlocked": environment.keychain.set(.unlocked)
-        default: throw .badRequest("keychain state is locked or unlocked")
+        case "awaitingUser": environment.keychain.set(.awaitingUser)
+        default: throw .badRequest("keychain state is locked, unlocked or awaitingUser")
         }
         return [:]
     }

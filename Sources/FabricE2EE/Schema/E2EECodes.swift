@@ -111,3 +111,12 @@ package enum IdentityGateState: Int64, PersistedCode, CaseIterable, Sendable {
     /// The server marker was checked and advanced in this boot session.
     case confirmed = 2
 }
+
+/// `identity_binding.gate_basis` as FabricE2EE reads it (FabricAccount's `GateBasis`, which FabricE2EE cannot import;
+/// the codes are the same and never renumbered): what the identity gate was last confirmed with (EI 1.7, 1.36).
+package enum IdentityGateBasis: Int64, PersistedCode, CaseIterable, Sendable {
+    /// The server's rollback marker, read back by `e2ee.confirmIdentity`.
+    case serverMarker = 1
+    /// Local evidence only: a guest's gate.
+    case localEvidence = 2
+}

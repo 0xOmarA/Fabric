@@ -19,7 +19,9 @@ extension AccountRuntime {
         let exchange = PageExchange(
             sender: sender, account: account, writer: writer, settlement: settlement, anomalies: RoomAnomalies(kinds: kinds), time: time)
         let focus = ContextLoader(sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time)
-        let threads = ThreadLoader(sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time)
+        let threads = ThreadLoader(
+            sender: sender, account: account, readers: readers, writer: writer, settlement: settlement, time: time,
+            route: context.access.dataCore.threads)
         return PaginationController(exchange: exchange, readers: readers, focus: focus, threads: threads)
     }
 }

@@ -10,6 +10,11 @@ internal import os
 /// A typing command for a room the store has never seen changes nothing: the user can only type in a room the
 /// window shows from the store.
 ///
+/// A guest sends neither (DC 9.10: typing and the explicit presence status are not on `guest_access.md`'s list, and
+/// `set_presence` on `/sync` stays): its import drops a typing command, writing nothing, and keeps a presence choice in
+/// `presence_outbox` without an intent, so "Show when I'm online" (ES 1.4.7, offered to a guest) still reaches the server
+/// as `set_presence` on the app's `/sync` (`EphemeralPublication.dropped`).
+///
 /// ```swift
 /// var handlers = CommandHandlerRegistry()
 /// try OwnEphemeralImport(kinds: kinds).register(into: &handlers)
@@ -17,10 +22,19 @@ internal import os
 package struct OwnEphemeralImport: Sendable {
     /// Creates the publishing intents.
     let creator: IntentCreator
+    /// Whether typing and presence are published.
+    let publication: EphemeralPublication
 
-    /// The import creating intents of `kinds` (which must register `PublishTypingKind` and `PublishPresenceKind`).
+    /// A full account's import creating intents of `kinds` (which must register `PublishTypingKind` and
+    /// `PublishPresenceKind`).
     package init(kinds: IntentKindRegistry) {
+        self.init(kinds: kinds, publication: .published)
+    }
+
+    /// The import publishing or dropping as `publication` says.
+    package init(kinds: IntentKindRegistry, publication: EphemeralPublication) {
         creator = IntentCreator(kinds: kinds)
+        self.publication = publication
     }
 
     /// Registers the two handlers.
@@ -31,6 +45,10 @@ package struct OwnEphemeralImport: Sendable {
 
     /// Imports a typing state of `room`.
     func typing(_ typing: OwnTyping, room: RoomId, command: ImportedCommandContext, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .published = publication else {
+            Log.sync.notice("typing command dropped: a guest sends no typing")
+            return
+        }
         guard case .interned(let nid) = try txn.lookup(room) else {
             Log.sync.notice("typing command ignored: the room is not in the store")
             return
@@ -40,13 +58,27 @@ package struct OwnEphemeralImport: Sendable {
         _ = try creator.insert(NewIntent<PublishTypingKind>(command: command, payload: payload, key: payload.key), in: &txn)
     }
 
-    /// Imports a presence choice.
+    /// Imports a presence choice: the app's `/sync` sends it as `set_presence` from the next request on, and a full
+    /// account also publishes it as its explicit status.
     func presence(_ presence: OwnPresence, command: ImportedCommandContext, in txn: inout WriteTransaction) throws(StoreFailure) {
         try PresenceOutbox.desire(presence, in: &txn)
+        guard case .published = publication else {
+            Log.sync.notice("presence choice kept for set_presence only: a guest sends no explicit status")
+            return
+        }
         _ = try creator.insert(
             NewIntent<PublishPresenceKind>(command: command, payload: PublishPresencePayload(request: .notFrozen), key: PublishPresencePayload.key),
             in: &txn)
     }
+}
+
+/// Whether an account's typing and explicit presence are published (DC 12.1, 9.10).
+package enum EphemeralPublication: Sendable, Equatable {
+    /// Each import ensures its intent: a full account.
+    case published
+    /// No intent publishes either: a guest, whose typing commands are dropped and whose presence choice only rides on
+    /// `/sync` as `set_presence`.
+    case dropped
 }
 
 /// Imports `SetTypingCommand`.

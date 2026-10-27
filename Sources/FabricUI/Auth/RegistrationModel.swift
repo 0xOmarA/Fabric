@@ -207,7 +207,7 @@ package final class RegistrationModel: StateModel<RegistrationFormState> {
     /// because the account is active whatever the form shows.
     private func createAccount(for session: SignedInSession, attempt mine: Int) async {
         do throws(AccountCreationFailure) {
-            let account = try await accounts.complete(session)
+            let account = try await accounts.complete(.member(session))
             if mine != attempt {
                 attempt += 1
                 tasks.cancelAll()

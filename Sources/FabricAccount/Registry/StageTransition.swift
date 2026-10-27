@@ -34,12 +34,16 @@ package struct StageChange: Sendable, Equatable {
 /// | `active` / `softLoggedOut` / `retired` `→ loggingOut(.stoppingOwners)` (the user's confirmation) | yes | never |
 /// | `loggingOut(step) → loggingOut(next step)` | yes | yes |
 ///
-/// Every other change, and any change from or to a stage this build does not know, is invalid for both.
+/// Every other change, and any change from or to a stage this build does not know, is invalid for both. So is a change
+/// to `retired(.replacedAtUpgrade)`: only `AccountRegistry.finishReplacement`'s joint compare-and-set writes it, together
+/// with the replacing row's `active` (EI 1.8).
 enum StageTransition {
     /// The rule's verdict for `change`.
     static func judge(_ change: StageChange) -> TransitionPermission {
         let rights: TransitionRights
         switch (change.from, change.to) {
+        case (_, .retired(.replacedAtUpgrade)):
+            return .invalid
         case (.creating(.creatingKey), .creating(.creatingStore)),
             (.creating(.creatingStore), .active),
             (.softLoggedOut, .active),

@@ -19,6 +19,9 @@ package protocol ComposerHost: AnyObject {
     /// The user sent the composer with these attachment chips: the host sends each as a file (ES 1.5.7); the chips are
     /// already gone from the composer.
     func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment])
+    /// The user reached for `action`, which the account is not offered (a guest pasting or dropping a file, ES 1.4.7):
+    /// the host shows the explanation sheet.
+    func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction)
 }
 
 /// The answer to "which message would Up edit".

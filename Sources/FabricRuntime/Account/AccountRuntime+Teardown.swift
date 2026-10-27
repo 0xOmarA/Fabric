@@ -157,10 +157,10 @@ enum FenceStanding: Sendable, Equatable {
 }
 
 extension YieldReason {
-    /// The precedence of reasons: `fenced` over `loggingOut` over `terminating` over `requested`.
+    /// The precedence of reasons: `fenced` over `loggingOut` over `terminating` over `requested` and `retired`.
     var strength: Int {
         switch self {
-        case .requested: 0
+        case .requested, .retired, .accessChanged: 0
         case .terminating: 1
         case .loggingOut: 2
         case .fenced: 3

@@ -69,7 +69,7 @@ final class AlertDevice: Sendable {
         let reporting = VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: clock, room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: encryption, kinds: kinds))
-        try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: reporting))
+        try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: reporting, creator: IntentCreator(kinds: kinds)))
         let creator = IntentCreator(kinds: kinds)
         let service = VerificationService(
             device: own, creator: creator, clock: clock, room: UnavailableRoomTransport(), release: BlockedSendRelease(context: encryption, kinds: kinds))

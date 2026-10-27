@@ -158,6 +158,12 @@ package actor PaginationController {
                 threadAttempts[gap] = attempts
                 threadRetries[gap] = GapRetry(at: exchange.now + Self.backoff(attempts: attempts), failure: .serverTransient)
                 return .paged(tally.report(.noProgress))
+            case .closedFromStoredRows(let replies):
+                tally.placed += replies
+                tally.visible += replies
+                threadRetries[gap] = nil
+                threadAttempts[gap] = nil
+                return .paged(tally.report(.gapClosed))
             case .placed(let replies, let after):
                 tally.requests += 1
                 tally.placed += replies

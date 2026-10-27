@@ -1,3 +1,4 @@
+package import FabricAPI
 package import FabricStore
 
 // Persisted codes of module `account` (EI 1.5). Codes are append-only: a later build adds codes and never
@@ -36,6 +37,10 @@ package enum BootstrapItem: Int64, PersistedCode, CaseIterable, Sendable {
     case agentRegistered = 6
     /// Notification permission decided (reported by PN).
     case notificationPermission = 7
+    /// Every verified pin of another user signed by the current user-signing key, or its refusal recorded (EI 1.12;
+    /// PLAN W12.5). Production's evaluation seeds it in a store from before it existed, and it is re-checked after it is
+    /// done.
+    case heldVerificationsSigned = 8
 }
 
 /// `device_bootstrap.state`: where one checklist item stands (EI 1.12).
@@ -46,4 +51,45 @@ package enum BootstrapState: Int64, PersistedCode, CaseIterable, Sendable {
     case done = 2
     /// Explicitly declined by the user; never retried.
     case declined = 3
+}
+
+/// `credentials.access`: the `TokenAccess` of the stored token (EI 1.36). Unlike the other codes of this module, a code
+/// this build does not know is not corruption: it reads as a guest's, the smaller list, so a newer build's access never
+/// widens what the token may do here.
+package enum TokenAccessCode {
+    /// The code of `member`, the column's default.
+    package static let member: Int64 = 1
+    /// The code of `guest`.
+    package static let guest: Int64 = 2
+
+    /// The stored code of `access`.
+    package static func code(of access: TokenAccess) -> Int64 {
+        switch access {
+        case .member: member
+        case .guest: guest
+        }
+    }
+
+    /// The access a stored code names: `member` for its code, `guest` for every other.
+    package static func access(of code: Int64) -> TokenAccess {
+        code == member ? .member : .guest
+    }
+}
+
+/// `identity_binding.gate_basis`: what the identity gate was last confirmed with (EI 1.7, 1.36).
+package enum GateBasis: Int64, PersistedCode, CaseIterable, Sendable {
+    /// The server's rollback marker, read back by `e2ee.confirmIdentity` (the column's default).
+    case serverMarker = 1
+    /// Local evidence only: a guest's gate, which has no account data to hold a marker.
+    case localEvidence = 2
+}
+
+/// `guest_upgrade.step`: how far an upgrade attempt got (EI 1.36).
+package enum GuestUpgradeStepCode: Int64, PersistedCode, CaseIterable, Sendable {
+    /// Committed before the attempt's first `/register` request.
+    case requested = 1
+    /// The upgraded token is committed with access `member`.
+    case credentialsCommitted = 2
+    /// The server answered for the same user on another device, named in `device_id`.
+    case answeredOnAnotherDevice = 3
 }
