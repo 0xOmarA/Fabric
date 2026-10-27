@@ -34,6 +34,7 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
 LOG = logging.getLogger("mcp-peer")
+SDK_DISCOVER_TIMEOUT_SECONDS = session_module.DISCOVER_TIMEOUT_SECONDS
 
 RESULT_DEFINITIONS = {
     "initialize": ["InitializeResult"],
@@ -196,6 +197,10 @@ class Peer:
             session_module.LATEST_HANDSHAKE_VERSION = "2025-11-25"
             mode = era
         pause = args.get("pause_pid")
+        # Against a paused host the probe's answer cannot arrive before the host continues, and the host continues
+        # only once the fallback `initialize` is written, so a zero budget makes the SDK's own probe timeout path run
+        # at once instead of after its 10 s: the same fallback, the same late answer, no wait on the clock.
+        session_module.DISCOVER_TIMEOUT_SECONDS = 0.0 if pause else SDK_DISCOVER_TIMEOUT_SECONDS
         if pause:
             os.kill(int(pause), signal.SIGSTOP)
 

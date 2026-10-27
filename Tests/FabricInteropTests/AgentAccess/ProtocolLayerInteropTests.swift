@@ -14,8 +14,9 @@ struct ProtocolLayerInteropTests {
     /// The SDK through the relay to the protocol-only host in the modern era (`auto`), the 2025-11-25 handshake and the
     /// 2025-06-18 handshake: every message valid against its revision's schema, a 5 MiB request and a 4 MiB blob
     /// through the chunked relay intact, and, against a paused host, the SDK's `server/discover` probe timing out and
-    /// its fallback `initialize` giving a working legacy session on the same connection.
-    @Test(.timeLimit(.minutes(5)))
+    /// its fallback `initialize` giving a working legacy session on the same connection. The peer gives the paused
+    /// probe a zero budget: the host cannot answer before the fallback continues it, so the timeout path runs at once.
+    @Test
     func sdkSpeaksToTheProtocolLayerInBothEras() async throws {
         // Arrange
         let host = try await ProtocolOnlyHostProcess.start(executable: try FabricHostBinary.url())

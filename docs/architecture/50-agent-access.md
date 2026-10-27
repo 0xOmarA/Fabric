@@ -680,7 +680,8 @@ exception (CR-W12-52), not a reversal.
      call (7.7), opens the path read-only with `O_NOFOLLOW` (a symbolic link as the last component is refused) and
      `O_NONBLOCK` (a FIFO or a device never makes the open wait; the flag is cleared once the descriptor is known to be
      a regular file), reads nothing, and answers `BridgeFrame.fileStat(transfer, FileStat)`: the resolved path
-     (`F_GETPATH` on the open descriptor), device, inode, size and modification time of a regular file, or
+     (the path with its folders' symbolic links resolved, accepted only when it names the open descriptor's device and
+     inode, CR-W12-66), device, inode, size and modification time of a regular file, or
      `fileRefused(transfer, reason)` with a closed reason (`notFound`, `notPermitted`, `notRegular`). On
      `AgentFrame.readFile(transfer, path, expected, maxBytes)`, which the agent sends only after the location check and
      the user's Allow of 7.7, it opens the path the same way, refuses with `changed` unless device, inode, size and
@@ -3181,11 +3182,12 @@ definition (19.5).
   tool. Without more, a send-file tool would be a confused deputy at the policy level. So the framework decides it
   now, for every tool that takes files, before any such tool exists:
 - **Refused locations.** The bridge stats the path first (`statFile`, 3.2: it opens without following a final symbolic
-  link and reads nothing) and returns the resolved path (`F_GETPATH` on the open descriptor) and its device. The
-  framework refuses with `file_not_allowed`, naming the rule but never the path, when the resolved path:
+  link and reads nothing) and returns the resolved path (its folders' symbolic links resolved, accepted only when it
+  names the open descriptor's device and inode, CR-W12-66) and its device. The framework refuses with
+  `file_not_allowed`, naming the rule but never the path, when the resolved path:
   - is outside the user's home folder and outside `/Volumes/`, or is on the boot volume's devices (the system and
-    data volumes, compared by `st_dev`) and outside the home folder, so `/Volumes/Macintosh HD/...`, if `F_GETPATH`
-    ever keeps that form, is judged like the path it names;
+    data volumes, compared by `st_dev`) and outside the home folder, so `/Volumes/Macintosh HD/...`, if the resolved
+    path ever keeps that form, is judged like the path it names;
   - has any component that starts with `.` (`~/.ssh`, `~/.claude`, `.git`, `.env`, `/Volumes/.timemachine`);
   - is under `~/Library`, or anywhere has a `Library` component directly below a `Users/<name>` pair (another Mac's
     home folder on an external disk, a Time Machine "Backups of …" volume, whose snapshots hold
@@ -3193,7 +3195,7 @@ definition (19.5).
   - is under Fabric's data root.
 
   Components are compared after Unicode case folding and NFD normalisation, because APFS is case- and
-  normalisation-insensitive by default and `F_GETPATH` may return the case the caller used: `~/library/Messages/chat.db`,
+  normalisation-insensitive by default and the resolved path keeps the case the caller used: `~/library/Messages/chat.db`,
   `~/LIBRARY/…` and a precomposed or decomposed `Library` all count as under `~/Library`. The rules are one table,
   `FileReadPolicy.swift`; no grant option and no step lifts them in this version. The residual: a hard link to a secret
   placed in an allowed folder resolves to the allowed path and passes; only code running as the user can create one,
@@ -4784,7 +4786,7 @@ every message of both runs is validated against its revision's schema:
 | # | Test | Asserts |
 |---|------|---------|
 | AA-I1 | `jsonRpcEdgesFollowTheSpec` | Parse error, invalid request, batch, unknown method, invalid params, an unknown prompt in `prompts/get`, an unknown resource (`-32602` modern, `-32002` legacy), paged `resources/templates/list`, over-long and non-UTF-8 lines: the codes of 10.1 per era with no `"id": null` anywhere, the session continues (a 2025-06-18 session is closed with its fixed stderr line for an over-long line); raw notifications (`notifications/roots/list_changed`, a vendor notification, `notifications/initialized` on a modern connection) get no answer at all and the session continues. |
-| AA-I2 | `eraNegotiation` | `auto` lands on 2026-07-28; the legacy handshake works at 2025-11-25 and 2025-06-18; a 2025-06-18 session never gets `icons` or a URL-mode elicitation; an unsupported version gets `-32022` with the list; on one normal connection, a `server/discover` whose answer is delayed past the SDK's 10 s probe timeout (the host paused, as an agent restart behind launchd's throttle would) followed by the SDK's fallback `initialize` gives a working legacy session, and the late discover answer is harmless; a modern `_meta` request after `initialize` on that connection is served modern; a modern request whose `_meta` names `2025-11-25` gets `-32022` with `supported: ["2026-07-28"]`; a legacy request before any `initialize` gets `-32600`; a channel connection refuses `server/discover`, refuses a modern `tools/list` and `tools/call` with per-request `_meta` sent before `initialize` with `-32600`, and lands on legacy. |
+| AA-I2 | `eraNegotiation` | `auto` lands on 2026-07-28; the legacy handshake works at 2025-11-25 and 2025-06-18; a 2025-06-18 session never gets `icons` or a URL-mode elicitation; an unsupported version gets `-32022` with the list; on one normal connection, a `server/discover` whose answer is delayed past the SDK's probe timeout (the host paused, as an agent restart behind launchd's throttle would; the peer gives that probe a zero budget, as the paused host cannot answer before the fallback continues it, so no test waits the SDK's 10 s) followed by the SDK's fallback `initialize` gives a working legacy session, and the late discover answer is harmless; a modern `_meta` request after `initialize` on that connection is served modern; a modern request whose `_meta` names `2025-11-25` gets `-32022` with `supported: ["2026-07-28"]`; a legacy request before any `initialize` gets `-32600`; a channel connection refuses `server/discover`, refuses a modern `tools/list` and `tools/call` with per-request `_meta` sent before `initialize` with `-32600`, and lands on legacy. |
 | AA-I3 | `everyMessageValidatesAgainstTheOfficialSchema` | Every message of the interop run validates against its own revision's `schema.json`, 2025-06-18 included. |
 | AA-I4 | `pagingCoversEveryItemOnce` | `fixture_numbers` and a multi-page `tools/list`: every item once, cursors stable across a host restart. |
 | AA-I5 | `interactionRoutesWorkInBothEras` | `fixture_confirm`, `fixture_step` and `fixture_post_step` under every elicitation capability and the Desktop profile: accept, decline, cancel, token fallback; a step answers `input_required` with a URL request only when that request declared URL mode, never both forms in one result; the retry with `requestState` returns the stored step's operation and creates no second step; a dropped call followed by the same call joins the pending step; `decline` and `cancel` both leave the step pending, and the report says it was dismissed in the client; `fixture_post_step` and `fixture_flow` always answer a complete report with their handle, never `input_required`; legacy URL mode carries a fresh `elicitationId` per `elicitation/create`, and `notifications/elicitation/complete` reaches only the session that received that id, not a second session of the same client; a production identity never gets the URL route; no modern message ever carries `elicitationId` or `notifications/elicitation/complete`. |
