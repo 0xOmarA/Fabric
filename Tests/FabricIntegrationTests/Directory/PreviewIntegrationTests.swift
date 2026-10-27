@@ -51,8 +51,9 @@ struct PreviewIntegrationTests {
     }
 
     /// Someone outside a world-readable room reads its events and state through `initialSync` and then follows it
-    /// through `/events` from the token the first read gave; a room that is not world-readable refuses with
-    /// `M_FORBIDDEN` and shows nothing.
+    /// through `/events` from the token the first read gave; the preview pane's model does the same by itself, so a
+    /// message sent while the preview is shown appears below the peeked ones; a room that is not world-readable refuses
+    /// with `M_FORBIDDEN` and shows nothing.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
     func peekingEventsBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-peek") { scenario in
@@ -68,6 +69,9 @@ struct PreviewIntegrationTests {
             let token = try #require(peek.end)
             try await scenario.say("third", in: open, as: scenario.alice)
             let next = try await scenario.bobReader.peekNext(open, after: token, wait: .seconds(10))
+            let followed = try await PreviewFollowing.bodies(of: open, through: scenario.bobReader, waitingFor: "fourth") {
+                try await scenario.say("fourth", in: open, as: scenario.alice)
+            }
             let refused = await DirectoryScenario.failure { () async throws(NetworkFailure) in _ = try await scenario.bobReader.peek(closed) }
 
             // Assert
@@ -76,6 +80,8 @@ struct PreviewIntegrationTests {
             #expect(peek.state.map(Self.type).contains("m.room.name"))
             #expect(next.events.compactMap(Self.body) == ["third"])
             #expect(next.end != nil)
+            #expect(followed.prefix(3) == ["first", "second", "third"])
+            #expect(followed.last == "fourth")
             guard case .rejected(let kind, _)? = refused else {
                 Issue.record("a closed room answered \(String(describing: refused))")
                 return
@@ -180,6 +186,36 @@ struct PreviewIntegrationTests {
             #expect(merged.first == MutualRoom(room: shared, source: .both))
             #expect(merged.last == MutualRoom(room: alsoShared, source: .server))
         }
+    }
+}
+
+/// The preview pane's model over a real reader: it peeks, then follows the room through `/events` by itself.
+@MainActor
+enum PreviewFollowing {
+    /// The message bodies the model shows for `room`, read through `reader`, once `send` (run after the peek is shown)
+    /// made a message saying `expected` arrive; the model is closed before returning and its tasks have ended.
+    static func bodies(
+        of room: RoomId, through reader: DirectoryReader, waitingFor expected: String, after send: @Sendable () async throws -> Void
+    ) async throws -> [String] {
+        let model = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader))
+        model.open(.room(room), via: [])
+        _ = try await eventuallyFinds("the preview shows the peek", timeout: .seconds(30)) { peekedBodies(of: model) }
+        try await send()
+        let shown = try await eventuallyFinds("the preview shows the new message", timeout: .seconds(60)) {
+            let bodies = peekedBodies(of: model)
+            return bodies?.contains(expected) == true ? bodies : nil
+        }
+        model.close()
+        _ = try await eventuallyFinds("the preview's tasks end", timeout: .seconds(45)) { model.runningTasks == 0 ? true : nil }
+        return shown
+    }
+
+    /// The message bodies of the peek `model` shows, or nil while it shows none.
+    private static func peekedBodies(of model: RoomPreviewModel) -> [String]? {
+        guard case .showing(let preview) = model.state, case .peeked(let peek) = preview.content else {
+            return nil
+        }
+        return peek.events.compactMap(PreviewIntegrationTests.body)
     }
 }
 

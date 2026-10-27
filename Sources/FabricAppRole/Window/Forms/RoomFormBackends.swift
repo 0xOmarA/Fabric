@@ -167,11 +167,15 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
     }
 }
 
-/// File › Join Room: the server's public directory through the account's device, and `sync.membership` joins on the
-/// room's lane, so a join made offline completes by itself.
+/// File › Join Room: the server's public directory through the account's device, and `sync.membership` joins and
+/// knocks on the room's lane, so one made offline completes by itself. Each room's join rule decides what is sent
+/// (`DirectoryJoinAction`, the rule the preview pane shares): a join, a knock (`POST /knock/{roomId}` with the user's
+/// message as its `reason`), or nothing for a room that needs an invitation.
 ///
-/// A join is followed for `outcomeWait`: one the server answers in that time ends joined or refused (worded for the
-/// account's access, ES 1.4.7), and one still waiting (offline, retrying) is reported queued.
+/// A join or knock is followed for `outcomeWait`: one the server answers in that time ends joined, knocked or refused
+/// (worded for the account's access, ES 1.4.7), and one still waiting (offline, retrying) is reported queued. A
+/// `knock_restricted` room's join applies its `restricted` rule (`_index.md` "Join rules"); when the server refuses it
+/// with `M_FORBIDDEN` (the user is in none of the allowed rooms), the answer offers the room's `knock` rule instead.
 nonisolated private struct DirectoryRooms: RoomDirectorySearching {
     /// How long a join is followed before it is reported queued.
     static let outcomeWait = Duration.seconds(10)
@@ -198,7 +202,7 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
                     rooms: page.rooms.map { room in
                         PublicRoomSummary(
                             id: room.id, name: room.name, topic: room.topic, alias: room.alias, memberCount: Int(clamping: room.joinedMembers),
-                            worldReadable: room.worldReadable, guestAccess: room.guestsCanJoin ? .canJoin : .otherOrUnknown)
+                            worldReadable: room.worldReadable, joinRule: room.joinRule, guestAccess: room.guestsCanJoin ? .canJoin : .otherOrUnknown)
                     }, nextBatch: page.next))
         } catch {
             if case .guest = access, GuestTokenlessRefusal.refusesTokenlessRead(error) {
@@ -208,24 +212,51 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
         }
     }
 
-    /// Queues the join and follows it for `outcomeWait`; the room appears in the list once a sync carries it.
-    func join(_ room: PublicRoomSummary, via server: ServerName?) async -> JoinAnswer {
-        let receipt: CommandReceipt
-        do {
-            let membership = MembershipCommand(room: room.id, action: .join(via: server.map { [$0] } ?? []))
-            receipt = try await commands.submit(try RoomCommands.command(membership, lane: .serial(.room(room.id))))
-        } catch {
-            Log.ui.error("a join could not be recorded: \(String(describing: error), privacy: .public)")
-            return .failed(.storage)
-        }
+    /// Queues the join or knock `action` gives and follows it for `outcomeWait`; the room appears in the list once a
+    /// sync carries it. A room that needs an invitation sends nothing.
+    func join(_ room: PublicRoomSummary, as action: DirectoryJoinAction, via server: ServerName?, reason: StatedReason) async -> DirectoryJoinAnswer {
+        let via = server.map { [$0] } ?? []
         let joins = joins
-        return await withTaskGroup(of: JoinAnswer.self) { group in
-            group.addTask {
-                switch await joins.end(of: IntentID(receipt.id), in: room.id, known: room.guestAccess) {
+        switch action {
+        case .join, .joinRestricted, .joinRestrictedOrKnock:
+            return await submit(.join(via: via), of: room, reason: reason) { intent in
+                switch await joins.end(of: intent, in: room.id, known: room.guestAccess) {
+                case .joined: .joined
+                case .refused(let refusal): Self.answer(refusal, of: action)
+                case .stoppedWaiting: .queued
+                }
+            }
+        case .knock:
+            return await submit(.knock(via: via), of: room, reason: reason) { intent in
+                switch await joins.knockEnd(of: intent, in: room.id, known: room.guestAccess) {
+                case .knocked: .knocked
                 case .joined: .joined
                 case .refused(let refusal): .refused(refusal)
                 case .stoppedWaiting: .queued
                 }
+            }
+        case .needsInvitation:
+            return .needsInvitation
+        }
+    }
+
+    /// Queues `request` for `room` with `reason` on the room's lane and answers what `follow` makes of its intent, or
+    /// queued once `outcomeWait` passed first.
+    private func submit(
+        _ request: MembershipAction, of room: PublicRoomSummary, reason: StatedReason, follow: @escaping @Sendable (IntentID) async -> DirectoryJoinAnswer
+    ) async -> DirectoryJoinAnswer {
+        let receipt: CommandReceipt
+        do {
+            let membership = MembershipCommand(room: room.id, action: request, reason: reason)
+            receipt = try await commands.submit(try RoomCommands.command(membership, lane: .serial(.room(room.id))))
+        } catch {
+            Log.ui.error("a join or knock could not be recorded: \(String(describing: error), privacy: .public)")
+            return .failed(.storage)
+        }
+        let intent = IntentID(receipt.id)
+        return await withTaskGroup(of: DirectoryJoinAnswer.self) { group in
+            group.addTask {
+                await follow(intent)
             }
             group.addTask {
                 try? await Task.sleep(for: Self.outcomeWait)
@@ -235,6 +266,17 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
             group.cancelAll()
             return first
         }
+    }
+
+    /// The answer to a refused join of a room whose join rule gave `action`: a `knock_restricted` room's restricted join
+    /// refused with `M_FORBIDDEN` leaves its `knock` rule to try, so the answer offers it; any other refusal is the
+    /// refusal.
+    static func answer(_ refusal: JoinRefusal, of action: DirectoryJoinAction) -> DirectoryJoinAnswer {
+        guard case .joinRestrictedOrKnock = action, case .rejected(let code) = refusal.reason, MatrixErrorKind.payloadFree(code: code.rawValue) == .forbidden
+        else {
+            return .refused(refusal)
+        }
+        return .knockOffered(refusal)
     }
 }
 

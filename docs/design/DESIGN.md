@@ -6166,6 +6166,21 @@ Additions (W14.10, CR-W14-19):
   request that fails shows [C14]'s outcome, the [S21] wording under the row
   with Try Again. The account's own membership (a pending knock, a ban, a
   refused knock) comes from Fabric's store, as for the bar.
+  The headless parts exist (CR-W12-69): `DirectoryJoinAction(joinRule:allowedRooms:)`
+  in `Sources/FabricPresentation/Directory/` is the rule both this row and
+  the preview's `RoomPreviewAction` take (`knock_restricted` is
+  `joinRestrictedOrKnock(allowedRooms:)`, both ways in, the bar choosing by
+  [C14]); `PublicRoomSummary.joinRule` carries the chunk's rule;
+  `DirectoryModel.offer(for:)` is the row's outcome for what a chunk tells
+  (Join, Ask to Join, Request sent, the needs-an-invitation caption, the
+  guest caption), `join(_:)` carries out the rule and `knock(_:message:)`
+  sends Ask to Join's request with the message as `reason`; the backend
+  (`RoomDirectorySearching.join(_:as:via:reason:)`) sends nothing for a room
+  that needs an invitation and answers `needsInvitation`. A
+  `knock_restricted` row's Join (where the summary says the user is in an
+  allowed room) that the server refuses with `M_FORBIDDEN` answers
+  `knockOffered`: the row keeps Ask to Join, since the room's `knock` rule
+  still lets the user ask, and the refusal's line says so.
 - The facts for a directory row: the chunk's `join_rule`; a chunk without
   one (a server before v1.1, where the field begins, or the field omitted)
   is `public`, because `public_rooms_chunk.yaml` says such a room "is

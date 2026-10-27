@@ -1,0 +1,168 @@
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricNet
+import FabricNotify
+import FabricRuntime
+import FabricStore
+import FabricTestDoubles
+import FabricTestHarness
+import FabricTestScratch
+import FabricUI
+import Foundation
+
+/// The app role's production composition over tuwunel (PLAN section 0, capability tests): a fresh server behind the fault
+/// proxy, the production `AppProcess` over a scratch data root whose wire is the real URL loading system, an account
+/// signed in through the production sign-in composition, the process's runtime owning it, and the account's
+/// `AccountSurface` opened as the window opens it, its relay running. A test reaches a window backend through the
+/// surface (`surface.forms`, `surface.links`), never by building it, so a backend that is built but not wired fails.
+@MainActor
+final class AppSurfaceScenario {
+    /// The server.
+    let instance: TuwunelInstance
+    /// The proxy every request of the app goes through; its log is the wire the server saw.
+    let proxy: FaultProxy
+    /// The app's process.
+    let process: AppProcess
+    /// The signed-in account's surface.
+    let surface: AccountSurface
+    /// The signed-in user.
+    let user: TestAccount
+    /// The runtime's run.
+    private let running: Task<Void, Never>
+    /// The relay's run.
+    private let relaying: Task<Void, Never>
+
+    /// Runs `body` with `user` of a fresh server of `variant` signed in to the production app composition, and tears
+    /// everything down. A timed test without `reservedServerSlots` fails at once (ES 1.13.1).
+    static func with<Result: Sendable>(
+        _ variant: InstanceVariant, user prefix: String, _ body: @MainActor (AppSurfaceScenario) async throws -> Result
+    ) async throws -> Result {
+        try ReservedServerSlots.requireReservationWhenTimed()
+        let instance = try await TuwunelInstance.start(variant)
+        let proxy: FaultProxy
+        do {
+            proxy = try await FaultProxy.start(upstream: instance.baseURL)
+        } catch {
+            await instance.stop(retaining: .keep)
+            throw error
+        }
+        let result: Swift.Result<Result, any Error>
+        do {
+            let scenario = try await make(instance: instance, proxy: proxy, user: prefix)
+            let outcome: Swift.Result<Result, any Error>
+            do {
+                outcome = .success(try await body(scenario))
+            } catch {
+                outcome = .failure(error)
+            }
+            await scenario.stop()
+            result = outcome
+        } catch {
+            result = .failure(error)
+        }
+        await proxy.stop()
+        switch result {
+        case .success: await instance.stop()
+        case .failure: await instance.stop(retaining: .keep)
+        }
+        return try result.get()
+    }
+
+    /// Opens the process over a scratch root, signs `prefix`'s new user in through the production sign-in sheet,
+    /// waits until the runtime owns the account, and opens its surface.
+    private static func make(instance: TuwunelInstance, proxy: FaultProxy, user prefix: String) async throws -> AppSurfaceScenario {
+        let user = try await instance.registerUser(prefix: prefix)
+        let system = AppSystem(
+            paths: FabricPaths(root: try TestScratch.newFolder(named: "app-surface")), namespace: .testRun("a35-\(UUID().uuidString.prefix(8))"),
+            keychain: MemoryKeychain(), transport: URLSessionTransport(appVersion: "test"),
+            presenter: RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 2]), label: "app"),
+            platformSignals: CountingSignals(), systemEvents: NoSystemEvents(), inputIdle: ScenarioInput(), host: LogoutHost(),
+            build: BuildStamp(bytes: [9, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system)
+        let process = try await AppProcess.open(system)
+        let running = Task { await process.runtime.run() }
+        do {
+            let account = try await signIn(user, at: try HomeserverURL(validating: proxy.url.absoluteString), environment: process.environment)
+            _ = try await eventuallyFinds("the runtime owns the account", timeout: .seconds(30)) {
+                await process.runtime.coordinator.runtime(of: account)
+            }
+            guard let row = await process.ownableAccounts().first(where: { $0.key == account }),
+                case .opened(let surface) = await AccountSurface.open(row, process: process)
+            else {
+                throw AppSurfaceScenarioError.surfaceUnavailable
+            }
+            let relay = surface.relay
+            let relaying = Task { await relay.run() }
+            return AppSurfaceScenario(instance: instance, proxy: proxy, process: process, surface: surface, user: user, running: running, relaying: relaying)
+        } catch {
+            await process.runtime.quit(.terminating)
+            await running.value
+            throw error
+        }
+    }
+
+    /// Signs `user` in with its password through the production sign-in composition of `environment`, failing after
+    /// 90 s instead of hanging; the account it created.
+    private static func signIn(_ user: TestAccount, at homeserver: HomeserverURL, environment: RuntimeEnvironment) async throws -> AccountKey {
+        let state = try await withinDeadline("the sign-in settles", timeout: .seconds(90)) {
+            await passwordSignIn(user, at: homeserver, environment: environment)
+        }
+        guard case .signedIn(let account) = state else {
+            throw AppSurfaceScenarioError.notSignedIn("\(state)")
+        }
+        return account
+    }
+
+    /// The password sign-in on the main actor, where the sheet's model lives.
+    private static func passwordSignIn(_ user: TestAccount, at homeserver: HomeserverURL, environment: RuntimeEnvironment) async -> SignInState {
+        let signIn = SignInComposition(environment: environment, authenticator: NoBrowser(), deviceName: SignInComposition.deviceName, created: { _ in })
+        signIn.model.submitServer(homeserver.baseText)
+        _ = await settled(signIn.model)
+        signIn.model.signIn(user: user.userID.rawValue, password: user.password)
+        return await settled(signIn.model)
+    }
+
+    /// The sign-in model's state once no task of the sheet runs any more.
+    private static func settled(_ model: SignInModel) async -> SignInState {
+        while true {
+            let state = model.state
+            switch state {
+            case .discovering, .working:
+                await model.change(from: state)
+            case .askingServer, .confirmingServer, .choosing, .showingDeviceGrant, .registrationRequested, .signedIn:
+                return state
+            }
+        }
+    }
+
+    /// A scenario of its parts.
+    private init(
+        instance: TuwunelInstance, proxy: FaultProxy, process: AppProcess, surface: AccountSurface, user: TestAccount, running: Task<Void, Never>,
+        relaying: Task<Void, Never>
+    ) {
+        self.instance = instance
+        self.proxy = proxy
+        self.process = process
+        self.surface = surface
+        self.user = user
+        self.running = running
+        self.relaying = relaying
+    }
+
+    /// Stops the relay and the runtime.
+    private func stop() async {
+        relaying.cancel()
+        await relaying.value
+        await process.runtime.quit(.terminating)
+        await running.value
+    }
+}
+
+/// Why the scenario could not be set up.
+enum AppSurfaceScenarioError: Error {
+    /// The sign-in did not end signed in.
+    case notSignedIn(String)
+    /// The account's surface could not be opened.
+    case surfaceUnavailable
+}
