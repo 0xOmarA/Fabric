@@ -10,8 +10,20 @@ struct EvaluatedManifest {
     /// The names of the regular (library) targets, test support included.
     let regularTargets: Set<String>
 
-    /// Evaluates the checked-in `Package.swift`; the caller's suite must carry the `.scratchDirectory` trait.
+    /// The checked-in `Package.swift` as SwiftPM evaluates it. The manifest does not change while a test process
+    /// runs and one evaluation costs a `swift package` run, so the process evaluates it once, in the scratch scope
+    /// of the first test that asks, and every graph test reads that one result; the caller's suite must carry the
+    /// `.scratchDirectory` trait.
     static func checkedIn() throws -> EvaluatedManifest {
+        try checkedInOnce.get()
+    }
+
+    /// The one evaluation of the checked-in manifest per process; Swift runs a static initialiser exactly once,
+    /// whichever test gets there first.
+    private static let checkedInOnce = Result<EvaluatedManifest, any Error> { try evaluateCheckedIn() }
+
+    /// Evaluates the checked-in `Package.swift` with `dump-package` of a copy placed alone in a scratch folder.
+    private static func evaluateCheckedIn() throws -> EvaluatedManifest {
         let scratch = try Tooling.makeScratchDirectory()
         defer { try? FileManager.default.removeItem(at: scratch) }
         let manifest = try String(contentsOf: Tooling.repositoryRoot.appending(path: "Package.swift"), encoding: .utf8)
