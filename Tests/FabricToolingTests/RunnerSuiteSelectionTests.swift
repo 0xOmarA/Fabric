@@ -125,7 +125,7 @@ struct RunnerSuiteSelectionTests {
             function: "encryptedFourGigabyteFileRoundTripsWithinFootprintLong()", file: "MediaTransferTests.swift")
 
         // Act
-        let selection = try repository.selection(of: "long", extra: ["--filter", "encryptedFourGigabyte"])
+        let selection = try repository.calls(of: "long", extra: ["--filter", "encryptedFourGigabyte"])
 
         // Assert
         #expect([SampleTests.transferLong, sibling, namesake].filter(selection.selects) == [SampleTests.transferLong])
@@ -165,10 +165,40 @@ struct RunnerSuiteSelectionTests {
         let candidates = SampleTests.integration + SampleTests.library + [nested]
 
         // Act
-        let selection = try repository.selection(of: "long")
+        let selection = try repository.calls(of: "long")
 
         // Assert
         #expect(candidates.filter(selection.selects) == [SampleTests.transferLong, nested])
+    }
+
+    /// ES-B15's transfer is measured in the system allocator's space-efficient mode, which the allocator reads when a
+    /// process starts, so `long` runs it in a `swift test` call of its own launched with `MallocSpaceEfficient=1`, and
+    /// every other long suite in a call without the variable: a host another long suite starts (PN-S28c's app host)
+    /// inherits the call's environment and has to keep the mode it ships in.
+    @Test func longSuiteRunsTheTransferAloneInTheSpaceEfficientMode() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let others = [
+            TestID(
+                module: "FabricIntegrationTests", suites: ["KeyImportFootprintLongTests"],
+                function: "importOf300MBStaysUnderMemoryCeiling()", file: "KeyImportFootprintLongTests.swift"),
+            TestID(
+                module: "FabricSystemTests", suites: ["HostSoakLongTests"],
+                function: "appAndAgentStayWithinTheirBounds()", file: "HostSoakSystemTests.swift"),
+        ]
+        let candidates = [SampleTests.transferLong] + others
+
+        // Act
+        let selection = try repository.calls(of: "long")
+
+        // Assert
+        let modes = selection.calls.map(\.spaceEfficient)
+        #expect(modes.sorted { ($0 ?? "") < ($1 ?? "") } == [nil, "1"])
+        let efficient = selection.calls.filter { $0.spaceEfficient == "1" }.map { candidates.filter($0.selection.selects) }
+        let standard = selection.calls.filter { $0.spaceEfficient == nil }.map { candidates.filter($0.selection.selects) }
+        #expect(efficient == [[SampleTests.transferLong]])
+        #expect(standard == [others])
     }
 
     /// W12.1's C74 and C83 regression test `firstFrameMakesZeroRequestsAndZeroDecryptCalls` and the other library
@@ -381,17 +411,49 @@ struct SwiftTestingSelection {
     }
 }
 
+/// One `swift test` call of a runner run: what it selects and the `MallocSpaceEfficient` it was launched with.
+struct RunnerTestCall {
+    /// The tests the call runs.
+    let selection: SwiftTestingSelection
+    /// The call's `MallocSpaceEfficient`; `nil` when the variable was unset.
+    let spaceEfficient: String?
+}
+
+/// Every `swift test` call of one runner run; a test runs when any of them selects it.
+struct RunnerSelection {
+    /// The calls, in the order the runner made them.
+    let calls: [RunnerTestCall]
+
+    /// Whether any call runs `test`.
+    func selects(_ test: TestID) -> Bool {
+        calls.contains { $0.selection.selects(test) }
+    }
+}
+
 extension RunnerStandIns {
-    /// Runs `suite` through the runner, with `extra` after `--` when given, and returns the selection of the
+    /// Runs `suite` through the runner, with `extra` after `--` when given, and returns the selection of the one
     /// `swift test` call it made.
     func selection(of suite: String, extra: [String] = []) throws -> SwiftTestingSelection {
+        let calls = try calls(of: suite, extra: extra).calls
+        guard calls.count == 1, let call = calls.first else {
+            throw ToolingError.runnerCallsUnexpected("expected one swift test call, got \(calls.count)")
+        }
+        return call.selection
+    }
+
+    /// Runs `suite` through the runner, with `extra` after `--` when given, and returns every `swift test` call it
+    /// made, read from `allocatorLog`.
+    func calls(of suite: String, extra: [String] = []) throws -> RunnerSelection {
         let arguments = extra.isEmpty ? [suite] : [suite, "--"] + extra
         let result = try Tooling.run(runner, arguments: arguments, environment: environment)
         guard result.status == 0 else { throw ToolingError.runnerCallsUnexpected("runner failed: \(result.standardError)") }
-        let calls = try lines(of: swiftLog).filter { $0.hasPrefix("test ") }
-        guard calls.count == 1, let call = calls.first else {
-            throw ToolingError.runnerCallsUnexpected("expected one swift test call, got \(calls)")
+        let calls = try lines(of: allocatorLog).compactMap { line -> RunnerTestCall? in
+            let fields = line.split(separator: "\t", maxSplits: 1).map(String.init)
+            guard fields.count == 2, fields[1].hasPrefix("test ") else { return nil }
+            return RunnerTestCall(
+                selection: try SwiftTestingSelection(words: fields[1].split(separator: " ").map(String.init)),
+                spaceEfficient: fields[0] == "unset" ? nil : fields[0])
         }
-        return try SwiftTestingSelection(words: call.split(separator: " ").map(String.init))
+        return RunnerSelection(calls: calls)
     }
 }

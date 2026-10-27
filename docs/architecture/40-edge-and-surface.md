@@ -3367,7 +3367,7 @@ R3-PERFORMANCE-05).
 | ES-B12 | Requests in 10 idle minutes (counting proxy) | owner: long polls (at most 21 with 30 s polls) and scheduled token refreshes (one per half token lifetime: none in the scenario, whose tokens outlive the window; 4 per 10 minutes with 5-minute OAuth tokens), nothing else; non-owner: none | `idleProcessesMakeOnlyLongPolls` (2.1) |
 | ES-B13 | App memory, 1,000 rooms, 100,000 cached events, one room open, idle | physical footprint under 200 MB, decoded images extra within their cap | `app.memory` |
 | ES-B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | `app.mediaScroll` |
-| ES-B15 | Upload and download of a 4 GB encrypted file | footprint delta under 64 MB; decrypted file equals the source | `media.transfer4G` (long suite) |
+| ES-B15 | Upload and download of a 4 GB encrypted file | footprint delta under 64 MB, a bound on what the transfer pipeline holds (MEM-05): read in a process that runs only the transfer, launched in the system allocator's space-efficient mode (`MallocSpaceEfficient=1`, PN F-PN33; CR-W13-13), so buffers the pipeline already freed do not count; decrypted file equals the source | `media.transfer4G` (long suite) |
 | ES-B16 | Catch-up of 300 updated rooms | one UI application per frame; no main-thread interval over 50 ms | BB-A8 |
 | ES-B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | Budget suite in `FabricCallMediaTests` (CR-W8-1) |
 | ES-B18 (reporting) | First sign-in to a large account: seeded tuwunel (`seeded(.largeAccount)`, 1.13.1: 3,000 rooms, 200 encrypted rooms of 300 members), loopback | first 60 rooms rendered p95 under 10 s after the token arrives; store `initialized` under 120 s; no main-thread interval over 50 ms | `app.firstSyncLargeAccount` (gui) |
@@ -3841,7 +3841,8 @@ session), `profile` (optional, needs Xcode: `xctrace` recordings of BB 1.5; 1.10
 dispatches to `scripts/profile.sh`),
 `gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5; 1.10.1;
 dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand also runs),
-`long` (4 GB transfers, soak), `bench`, `all` (everything except `keychain`,
+`long` (4 GB transfers, soak; the ES-B15 transfer in a `swift test` process of
+its own launched with `MallocSpaceEfficient=1`), `bench`, `all` (everything except `keychain`,
 `platform`, `gui`, `profile`, `gui-automation`, `long`):
 
 1. Preflight: `.tools/bin/tuwunel` runs; the venv imports `nio`, `vodozemac`,
