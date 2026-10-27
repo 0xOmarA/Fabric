@@ -7,8 +7,8 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Notifications across owner changes, kills and crash points (PN 1.3, 1.7.5, 1.8.3, 1.8.4; PN-S3, PN-S4, PN-S7,
-/// PN-S55, C3): every expected identifier presented once, whichever process decided and whichever added it.
+/// Notifications across an owner killed in the middle of a gap fill (PN 1.7.5, 1.8.4; PN-S7): every expected
+/// identifier presented once, whichever process decided and whichever added it.
 @Suite(.serialized, .scratchDirectory)
 struct HandoverNotificationSystemTests {
     /// PN-S7: thirty messages arrive while Fabric is offline, so the reconnecting batch is limited and its gap holds ten

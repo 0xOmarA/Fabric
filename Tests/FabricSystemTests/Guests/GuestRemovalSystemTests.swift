@@ -6,9 +6,9 @@ import Foundation
 import Testing
 
 /// Removing a guest across processes (EI 1.11, 1.36; ES 1.4.7; PLAN W12.4): through `GuestRemoval`, the production entry
-/// the Accounts pane's model calls, reached by an app host's `removeAccount` line, while an upgrade is unresolved, after
-/// one completed on another device, and with the app killed between the wipe and the leaves. tuwunel with the proxy's
-/// `guest_strict` rule and upgrade emulation, and a nio peer whose user owns the rooms and reads the guest's membership.
+/// the Accounts pane's model calls, reached by an app host's `removeAccount` line, with the app killed between the wipe
+/// and the leaves. tuwunel with the proxy's `guest_strict` rule and upgrade emulation, and a nio peer whose user owns
+/// the rooms and reads the guest's membership.
 /// Each case runs plain and under the `spec-minimum` and `hostile` proxy profiles.
 @Suite(.serialized, .scratchDirectory)
 struct GuestRemovalSystemTests {

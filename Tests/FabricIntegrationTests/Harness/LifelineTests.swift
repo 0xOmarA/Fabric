@@ -4,9 +4,8 @@ import Testing
 
 import FabricTestHarness
 
-/// Acceptance tests of the lifelines (ES 1.13.1): whatever happens to a test (it crashes, it is killed at any
-/// moment, it is cancelled while its server starts), the processes the harness started go with it, and a
-/// server's slot goes back only once the server is gone.
+/// Acceptance tests of the lifelines (ES 1.13.1): whatever happens to a test (it crashes, its lifeline closes
+/// while a server launches, a program it started ignores termination), the processes the harness started go with it.
 struct LifelineTests {
     /// A child test process starts a server, a nio peer and a proxy, reports every process they consist of (the
     /// server, its lifeline reader and the reader's `cat`, the peer, the proxy) and kills itself with `SIGKILL`;

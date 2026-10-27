@@ -7,8 +7,8 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Catch-up episodes, gap fills and their limits (PN 1.3.4, 1.7.5, 1.7.7; PN-S5, PN-S6, PN-S6a, PN-S6b, PN-S6c,
-/// PN-S43, PN-S51, PN-S52; C5, C53): what an owner presents after a time nobody observed, checked against nio's sends
+/// Catch-up episodes, gap fills and their limits (PN 1.3.4, 1.7.5, 1.7.7; PN-S6, PN-S6a, PN-S6b, PN-S6c, PN-S51,
+/// PN-S52; C5, C53): what an owner presents after a time nobody observed, checked against nio's sends
 /// and the ledger's own rows.
 @Suite(.serialized, .scratchDirectory)
 struct CatchUpSystemTests {

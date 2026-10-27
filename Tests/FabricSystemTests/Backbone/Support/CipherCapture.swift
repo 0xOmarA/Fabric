@@ -36,7 +36,6 @@ enum CipherCapture {
 
         import nio
 
-
         def _varint(data, i):
             shift = 0
             value = 0
@@ -47,7 +46,6 @@ enum CipherCapture {
                 if byte < 0x80:
                     return value, i
                 shift += 7
-
 
         def _fields(data):
             fields = {}
@@ -66,15 +64,12 @@ enum CipherCapture {
                 fields[number] = value
             return fields
 
-
         def _unb64(text):
             return base64.b64decode(text + "=" * (-len(text) % 4))
-
 
         def _normal(data):
             fields = _fields(data[:-8])
             return base64.b64encode(fields.get(1, b"")).decode(), fields.get(2)
-
 
         def _describe(ciphertext):
             body = _unb64(ciphertext["body"])
@@ -83,7 +78,6 @@ enum CipherCapture {
             else:
                 ratchet, index = _normal(body)
             return {"type": ciphertext["type"], "ratchet": ratchet, "chain_index": index}
-
 
         async def ext_bb_capture_start(peer, args):
             olm = peer.client.olm
@@ -103,17 +97,14 @@ enum CipherCapture {
                 olm.decrypt_event = wrapped
             return {}
 
-
         async def ext_bb_capture_olm(peer, args):
             return {"messages": list(getattr(peer, "bb_captured", []))}
-
 
         async def ext_bb_devices(peer, args):
             user = args["user_id"]
             peer.client.olm.users_for_key_query.add(user)
             peer.require(await peer.client.keys_query())
             return {"devices": sorted(device.id for device in peer.client.device_store.active_user_devices(user))}
-
 
         def register(peer):
             peer.commands["ext_bb_capture_start"] = ext_bb_capture_start
@@ -126,10 +117,5 @@ extension NioPeer {
     /// The devices of `user` nio knows after querying their keys again.
     func devices(of user: UserId) async throws -> [String] {
         try await peer.send("ext_bb_devices", ["user_id": .string(user.rawValue)]).decode([String].self, at: "devices")
-    }
-
-    /// Starts recording the Olm messages nio decrypts (needs the capture extension).
-    func startCapture() async throws {
-        _ = try await peer.send("ext_bb_capture_start")
     }
 }

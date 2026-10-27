@@ -255,28 +255,6 @@ enum ProcessCPU {
     }
 }
 
-/// The lease census of a host (`leases` control line; PN 1.15, MP14).
-extension SystemHost {
-    /// Every lease the host's census watches.
-    func leases() async throws -> [LeaseReport] {
-        try await command("leases").member("leases").elements().map { element in
-            LeaseReport(
-                generation: try element.decode(Int64.self, at: "generation"), ended: try element.decode(String.self, at: "state") == "ended",
-                alive: try element.decode([String].self, at: "alive"))
-        }
-    }
-}
-
-/// One lease of a host's census.
-struct LeaseReport: Sendable, Equatable {
-    /// The lease's generation.
-    let generation: Int64
-    /// Whether the lease ended.
-    let ended: Bool
-    /// The owner components of the lease still alive.
-    let alive: [String]
-}
-
 /// The faults the bundled agent logs when its safety pass finds owner components that outlived their lease
 /// (`LeaseCensus.audit`), streamed by `/usr/bin/log stream` for as long as the capture runs.
 final class LeaseFaultCapture: Sendable {

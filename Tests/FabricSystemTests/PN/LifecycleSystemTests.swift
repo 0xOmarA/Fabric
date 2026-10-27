@@ -7,8 +7,8 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Processes, sessions and responses across the account's life (PN 1.2, 1.3, 1.8.5, 1.8.7; PN-S33, PN-S34, PN-S41,
-/// PN-S56, PN-S57; C12, C55, C66).
+/// Processes, sessions and responses across the account's life (PN 1.2, 1.3, 1.8.5, 1.8.7; PN-S33, PN-S41, PN-S56,
+/// PN-S57; C12, C55, C66).
 @Suite(.serialized, .scratchDirectory)
 struct LifecycleSystemTests {
     /// PN-S33: with an agent and an app on one root, a second app copy is refused (`app.lock` is held: it exits without

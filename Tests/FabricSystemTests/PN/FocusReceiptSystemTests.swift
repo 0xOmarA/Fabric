@@ -8,7 +8,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Focus suppression and the receipt gate in the app role (PN 1.7.9, 1.11.3; PN-S11, PN-S29, PN-S44, PN-S44b; N18,
+/// Focus suppression and the receipt gate in the app role (PN 1.7.9, 1.11.3; PN-S11, PN-S29, PN-S44; N18,
 /// R1-B2): attention facts published through the app host's `attention` line, system input idle through `idle`, and
 /// the receipts the gate sends observed as host events and at the proxy. A locked session or sleeping displays are
 /// both delivered as the operating-system event and published as an inactive session, which is what ES's attention

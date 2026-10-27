@@ -7,10 +7,9 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The owner's deadline timer for verification flows (EI 1.24, R2-NOTIFICATIONS-13): with no verification
-/// traffic at all, a flow ends at its `expiresAt` on the homeserver clock, a new owner commits a deadline that
-/// passed before it took over as soon as its first response is known, and a self-verification still waiting for
-/// secrets ends `verifiedWithoutSecrets` (C68). Time is a test clock under both the homeserver clock and the
+/// The owner's deadline timer for verification flows (EI 1.24, R2-NOTIFICATIONS-13): a timeout's commit
+/// begins at the injected clock's instant, and a self-verification still waiting for secrets ends
+/// `verifiedWithoutSecrets` (C68). Time is a test clock under both the homeserver clock and the
 /// timer. Weaker oracle: Fabric's own store; no counterpart takes part in a timeout.
 @Suite(.scratchDirectory, .scenarioAudit)
 struct VerificationDeadlinesTests {

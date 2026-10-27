@@ -5,11 +5,6 @@ import Foundation
 
 /// Rooms the system tests build at the server directly.
 extension SystemScenario {
-    /// The state events of `room` as the server answers `/state` to `user`.
-    func roomState(_ room: RoomId, as user: TestAccount) async throws -> [JSONView] {
-        try await instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/rooms/\(room.rawValue)/state"), as: user)
-            .requiring(status: 200..<300, path: "state").document().root.elements()
-    }
 
     /// A room `creator` creates at the server with `invitee` invited.
     func createRoom(named name: String, by creator: TestAccount, inviting invitee: TestAccount) async throws -> RoomId {

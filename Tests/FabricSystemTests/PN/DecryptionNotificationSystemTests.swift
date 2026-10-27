@@ -7,7 +7,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Late keys, placeholders and decryption across owners (PN 1.7.6; PN-S8, PN-S9, PN-S37, PN-S53; C4): nio holds a
+/// Late keys, placeholders and decryption across owners (PN 1.7.6; PN-S37, PN-S53; C4): nio holds a
 /// message's room key back from Fabric's device and releases it later.
 @Suite(.serialized, .scratchDirectory)
 struct DecryptionNotificationSystemTests {

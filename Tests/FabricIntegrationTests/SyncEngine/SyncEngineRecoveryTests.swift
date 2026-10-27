@@ -10,9 +10,8 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The loop has no terminal state while the session is valid (DC 6.3 failure table, 6.9; backbone 2.7; C16) and its
-/// spill file stays bounded across crashes (backbone 2.1; attack R3-PERFORMANCE-09). Counterparts: tuwunel behind
-/// the fault proxy, a small APFS disk image filled to its last byte, and `SIGSTOP` of the server process.
+/// The sync engine's spill file stays bounded across crashes (backbone 2.1; attack R3-PERFORMANCE-09), against
+/// tuwunel behind the fault proxy.
 @Suite(.scratchDirectory)
 struct SyncEngineRecoveryTests {
 

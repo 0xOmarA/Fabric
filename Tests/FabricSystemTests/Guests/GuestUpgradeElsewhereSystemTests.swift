@@ -7,7 +7,7 @@ import Testing
 
 /// A guest's upgrade answered for another device (EI 1.36 step 3, EI 1.9, DC 9.10; PLAN W12.4) across processes: the new
 /// device's creation as `replacingGuest`, finished by the next launch's `CreationRecovery` whether or not the guest is ever
-/// acquired again, and `sync.carryHeld` repeated after a kill. tuwunel cannot upgrade a guest (EI T7), so the proxy's
+/// acquired again. tuwunel cannot upgrade a guest (EI T7), so the proxy's
 /// upgrade emulation performs it (weaker oracle, ES 4.2). Each case runs plain and under the `spec-minimum` and `hostile`
 /// proxy profiles.
 @Suite(.serialized, .scratchDirectory)

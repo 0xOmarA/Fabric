@@ -7,7 +7,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Push rules and batches at the presenter boundary (PN 1.6, 1.7.4 steps 4 and 9; PN-S15, PN-S24 to PN-S27; C4):
+/// Push rules and batches at the presenter boundary (PN 1.6, 1.7.4 steps 4 and 9; PN-S24 to PN-S27; C4):
 /// Fabric's decision on each event against tuwunel's own evaluation (ruma's) of the same rules, and one sound per
 /// batch.
 @Suite(.serialized, .scratchDirectory)

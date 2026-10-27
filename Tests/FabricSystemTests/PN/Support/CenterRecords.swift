@@ -71,20 +71,6 @@ struct CenterRecords: Sendable {
         try journal().contains { $0 == .dismiss(identifier) }
     }
 
-    /// The adds of `identifier` journaled after the user dismissed it.
-    func addsAfterDismissal(of identifier: NotificationIdentifier) throws -> Int {
-        var dismissed = false
-        var adds = 0
-        for entry in try journal() {
-            switch entry {
-            case .dismiss(let dismissedIdentifier) where dismissedIdentifier == identifier: dismissed = true
-            case .add(let request, _, _) where dismissed && request.identifier == identifier: adds += 1
-            default: break
-            }
-        }
-        return adds
-    }
-
     /// The identifier of the one event notification whose text contains `text`.
     func identifier(containing text: String) throws -> NotificationIdentifier {
         guard let add = try eventAdds(containing: text).first else {
@@ -203,14 +189,6 @@ extension CenterAdd {
     /// Whether the add plays a sound.
     var sounds: Bool {
         request.sound != .none
-    }
-
-    /// The summary generation the add names, `nil` for other kinds.
-    var summaryGeneration: Int64? {
-        guard case .summary(_, let generation) = try? request.identifier.parts.subject else {
-            return nil
-        }
-        return generation
     }
 
     /// The room nid the add names, `nil` for alerts and health notices.

@@ -7,8 +7,8 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Withdrawals and updates that reach notifications whichever role posted them (PN 1.7.8, 1.8.5; PN-S10, PN-S12,
-/// PN-S22, PN-S23, PN-S30 to PN-S32; C2, C42, C43): the second session's receipts and nio's redactions and edits,
+/// Withdrawals and updates that reach notifications whichever role posted them (PN 1.7.8, 1.8.5; PN-S22, PN-S23,
+/// PN-S31, PN-S32; C2, C42, C43): the second session's receipts and nio's redactions and edits,
 /// observed at the one shared center.
 @Suite(.serialized, .scratchDirectory)
 struct ReadElsewhereSystemTests {
@@ -175,15 +175,6 @@ struct ReadElsewhereSystemTests {
 }
 
 extension SystemScenario {
-    /// Sets `m.marked_unread` on `room` as `user` (the room account data the spec defines, v1.12).
-    func markUnread(_ room: RoomId, as user: TestAccount) async throws {
-        _ = try await instance.request(
-            RawAdminRequest(
-                method: .put, path: "/_matrix/client/v3/user/\(user.userID.rawValue)/rooms/\(room.rawValue)/account_data/m.marked_unread",
-                body: ["unread": true]),
-            as: user
-        ).requiring(status: 200..<300, path: "account_data")
-    }
 
     /// The `unread` value of `user`'s `m.marked_unread` on `room` as the server holds it (false when absent, spec).
     func markedUnread(_ room: RoomId, as user: TestAccount) async throws -> Bool {

@@ -63,17 +63,8 @@ private enum Users {
     static let erin = try! UserId("@erin:example.org")
 }
 
-extension DocumentFixture {
-}
-
 /// Edits and reads of documents as the tests write them.
 extension JSONObject {
-    /// The object with `rooms` under `user`.
-    fileprivate func adding(_ rooms: JSONValue, at user: JSONKey) throws -> JSONObject {
-        var copy = self
-        copy[user] = rooms
-        return copy
-    }
 
     /// The object with `value` at `key` inside the object member `map`.
     fileprivate func setting(_ value: JSONValue, in map: JSONKey, at key: JSONKey) throws -> JSONObject {

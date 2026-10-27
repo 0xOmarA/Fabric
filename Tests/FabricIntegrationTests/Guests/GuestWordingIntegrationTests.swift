@@ -18,8 +18,8 @@ import Foundation
 import Testing
 
 /// The reasons a guest meets, worded as ES 1.4.7 words them, against tuwunel (DC 9.10, PN 1.3.7): a refused join by its
-/// cause (the window's invite bar and directory, and a notification's `responseNotSent` alert), a token-less read the
-/// server refuses, and a room that stops allowing guests, which ends the guest only through the server.
+/// cause (the window's invite bar and directory, and a notification's `responseNotSent` alert) and a token-less read
+/// the server refuses.
 ///
 /// The guest is signed in through the production sign-in composition and owned by the production `ProcessRuntime`; its
 /// commands are the window's own (`MembershipCommand` with the window's or a notification's origin) through the owner's

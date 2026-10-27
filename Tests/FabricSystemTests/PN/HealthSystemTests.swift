@@ -8,7 +8,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Delivery health and "notifications paused" (PN 1.8.1, 1.10; PN-S13, PN-S14, PN-S38, PN-S39, PN-S42, PN-S59, BB-A21;
+/// Delivery health and "notifications paused" (PN 1.8.1, 1.10; PN-S13, PN-S38, PN-S39, PN-S59;
 /// C2, C16, C52): problems become visible exactly once, lose nothing, and clear on recovery. Thresholds of awake time
 /// are reached by jumping the hosts' clocks (`advanceClock`), as `FabricHost` documents.
 @Suite(.serialized, .scratchDirectory)

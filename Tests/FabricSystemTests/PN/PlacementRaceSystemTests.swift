@@ -7,9 +7,8 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Every writer that can first place an event, racing the long poll (PN 1.7.3 "the one rule", 1.7.7; PN-S45 to
-/// PN-S47; attacks R1-IC-01, R1-B14): each mention is a candidate and a notification exactly once, whichever writer
-/// placed it.
+/// History that a writer other than the long poll places (PN 1.7.3 "the one rule", 1.7.7; PN-S47; attacks R1-IC-01,
+/// R1-B14): an event placed by back-pagination after an eviction is never a candidate.
 @Suite(.serialized, .scratchDirectory)
 struct PlacementRaceSystemTests {
 

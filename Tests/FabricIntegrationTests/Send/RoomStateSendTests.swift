@@ -12,9 +12,8 @@ import Foundation
 import Testing
 
 /// Sends whose prerequisites read the room's state (DC 9.3 to 9.5, 12.4; C17, C35, C85, C86): the encryption state
-/// fetched when unknown, the member list complete before the key goes out, and the first message of a new direct
-/// chat encrypted for the invitee. nio decrypts what Fabric sent; tuwunel's member list and history are the other
-/// oracles.
+/// fetched when unknown and the member list complete before the key goes out. nio decrypts what Fabric sent;
+/// tuwunel's member list and history are the other oracles.
 @Suite(.scratchDirectory)
 struct RoomStateSendTests {
     /// C86: Alice only knows the room from its invite's stripped state, which never decides encryption; she joins and
@@ -126,10 +125,6 @@ struct RoomStateSendTests {
     }
 }
 
-/// The step of a queued send.
-extension SendOwner {
-}
-
 /// Completeness as a test reads it.
 extension Completeness {
     /// Whether the member list is complete.
@@ -164,22 +159,6 @@ extension EngineFixture {
         _ = try await net.instance.request(
             RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/leave", body: [:]), as: account
         ).requiring(status: 200..<300, path: "leave")
-    }
-
-    /// Logs `account`'s user in again: a new device of the same user.
-    func newDevice(of account: TestAccount) async throws -> TestAccount {
-        let login = try await net.instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/login",
-                body: [
-                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(account.userID.rawValue)],
-                    "password": .string(account.password),
-                ]),
-            as: nil
-        ).requiring(status: 200..<300, path: "login").document().root
-        return TestAccount(
-            userID: account.userID, deviceID: try login.decode(DeviceId.self, at: "device_id"),
-            accessToken: try login.decode(String.self, at: "access_token"), password: account.password)
     }
 
     /// Alice's global account data of `type` as the server holds it.

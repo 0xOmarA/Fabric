@@ -6,26 +6,7 @@ import FabricTestHarness
 import Foundation
 import Testing
 
-/// One `health_notice` row: the problem last shown and its `shown` code (1 shown, 2 withdrawn, 3 set aside).
-struct NoticeRow: Sendable, Equatable {
-    /// The problem code.
-    let problem: String
-    /// The `shown` code.
-    let shown: Int64
-}
-
-extension SystemHost {
-}
-
 extension CenterEntry {
-    /// Whether this entry adds or removes `identifier`.
-    func concerns(_ identifier: NotificationIdentifier) -> Bool {
-        switch self {
-        case .add(let request, _, _): request.identifier == identifier
-        case .remove(let identifiers, _): identifiers.contains(identifier)
-        case .dismiss, .authorization, .request: false
-        }
-    }
 }
 
 /// Byte damage of a closed SQLite database and its write-ahead log.

@@ -315,16 +315,6 @@ struct RegistryStage: Sendable, Hashable, CustomStringConvertible {
     }
 }
 
-/// The readings of a `RegistryWatch`, shared with its task.
-private final class WatchState: Sendable {
-    /// The readings that broke the invariant, as text.
-    let violations = Mutex<[String]>([])
-    /// Every `creating` row ever seen.
-    let creating = Mutex<Set<AccountKey>>([])
-    /// Every `loggingOut` row ever seen.
-    let loggingOut = Mutex<Set<AccountKey>>([])
-}
-
 extension SystemHost {
     /// The `guest` probe of `account`'s store: its upgrade journal, access, gate basis and what it carried.
     func guestState(of account: AccountKey) async throws -> GuestStoreReading {
@@ -366,28 +356,6 @@ extension SystemHost {
             "removeAccount", ["account": .string(account.rawValue), "leaveConversations": .bool(leaveConversations), "confirm": true],
             timeout: .seconds(120)
         ).decode(String.self, at: "outcome")
-    }
-
-    /// Types `text` into the production composer of `room` (a reply to `replyTo`, in the thread of `thread`, or an edit
-    /// of the own message `edit`) and sends it; returns the composer's outcome.
-    @discardableResult
-    func compose(
-        _ text: String, in room: RoomId, account: AccountKey, replyTo: EventId? = nil, thread: EventId? = nil, edit: EventId? = nil
-    ) async throws -> String {
-        var arguments: [JSONObject.Member] = [
-            JSONObject.Member(key: "account", value: .string(account.rawValue)), JSONObject.Member(key: "room", value: .string(room.rawValue)),
-            JSONObject.Member(key: "text", value: .string(text)),
-        ]
-        if let replyTo {
-            arguments.append(JSONObject.Member(key: "replyTo", value: .string(replyTo.rawValue)))
-        }
-        if let thread {
-            arguments.append(JSONObject.Member(key: "thread", value: .string(thread.rawValue)))
-        }
-        if let edit {
-            arguments.append(JSONObject.Member(key: "edit", value: .string(edit.rawValue)))
-        }
-        return try await command("compose", .object(JSONObject(members: arguments))).decode(String.self, at: "outcome")
     }
 
     /// Arms `rule` (`name` kills, `name=fail` fails) in this host.
