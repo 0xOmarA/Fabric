@@ -58,6 +58,11 @@ package final class RoomPaneController: NSViewController {
     package var needsFullAccount: (AccountAction) -> Void = { _ in }
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
+    /// The `via` servers of a link to a room of the shown account (spec appendices, "Routing"): the window reads them
+    /// from the account's store through `RoomLinks.permalinkServers(of:)`.
+    package var permalinkServers: @MainActor (RoomId) async -> [ServerName] = { _ in [] }
+    /// The Copy Link reads still running.
+    private let linkReads = ModelTasks()
 
     /// A pane over the window's timeline controller.
     package init(timeline: TimelineViewController) {
@@ -264,8 +269,7 @@ extension RoomPaneController: TimelineActionHandling {
             composer?.beginEdit(of: EditableMessage(event: event, document: message.document, mentions: message.mentions))
             focusComposer()
         case .copyLink:
-            pasteboard.clearContents()
-            pasteboard.setString("https://matrix.to/#/\(timeline.room.rawValue)/\(event.rawValue)", forType: .string)
+            copyLink(to: event, in: timeline.room)
         case .react:
             react(event, timeline)
         case .delete:
@@ -274,6 +278,20 @@ extension RoomPaneController: TimelineActionHandling {
             showSource(event, timeline)
         case .copy, .loadMissing:
             break
+        }
+    }
+
+    /// Copy Link: the event's permalink from the one permalink writer (`Permalink`, percent-encoded), routed through the
+    /// room's `via` servers, once the store has said which they are.
+    private func copyLink(to event: EventId, in room: RoomId) {
+        let servers = permalinkServers
+        linkReads.spawn { [weak self] in
+            let via = await servers(room)
+            guard let self else {
+                return
+            }
+            self.pasteboard.clearContents()
+            self.pasteboard.setString(Permalink.event(event, in: room, via: via), forType: .string)
         }
     }
 

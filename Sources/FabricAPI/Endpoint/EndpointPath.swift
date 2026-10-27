@@ -6,6 +6,9 @@ package enum APIBase: String, Sendable, Hashable, CaseIterable {
     case clientV1
     /// `/_matrix/client/v3`.
     case clientV3
+    /// `/_matrix/client/unstable`: MSC endpoints a server lists in `unstable_features` before it advertises the version
+    /// that made them stable (only `GetRoomSummaryUnstable`).
+    case clientUnstable
     /// The v1 media prefix (only `createContent`).
     case mediaV1
     /// The v3 media prefix (uploads, and legacy reads for pre-1.11 servers).
@@ -19,6 +22,7 @@ package enum APIBase: String, Sendable, Hashable, CaseIterable {
         case .clientUnversioned: "/_matrix/client"
         case .clientV1: "/_matrix/client/v1"
         case .clientV3: "/_matrix/client/v3"
+        case .clientUnstable: "/_matrix/client/unstable"
         case .mediaV1: MediaPathPrefix.v1
         case .mediaV3: MediaPathPrefix.v3
         case .wellKnown: "/.well-known/matrix"

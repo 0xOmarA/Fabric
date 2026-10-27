@@ -182,6 +182,12 @@ package final class MainWindowController: NSWindowController {
         pane.needsFullAccount = { [weak self] action in
             self?.explainNeedsFullAccount(action)
         }
+        pane.permalinkServers = { [weak self] room in
+            guard let links = self?.session?.surface.links else {
+                return []
+            }
+            return await links.permalinkServers(of: room)
+        }
     }
 
     /// Controllers are built in code only.
@@ -290,8 +296,6 @@ package final class MainWindowController: NSWindowController {
                 return
             }
             NSWorkspace.shared.open(target)
-        case .aliasedEvent(let account, let alias, let event, let via):
-            openAlias(alias, of: account, via: via, event: event)
         case .unsupported:
             Log.ui.info("a link to something Fabric cannot open was activated")
         }
@@ -300,9 +304,15 @@ package final class MainWindowController: NSWindowController {
 
 /// The activation queue's navigator.
 extension MainWindowController: DestinationNavigating {
+    /// The account a `matrix:` URL opened from outside Fabric is for: the one the window shows.
+    package var shownAccount: AccountKey? {
+        session?.surface.key
+    }
+
     /// Shows `destination`: a room or event of the shown account at once from the store, another account's after its
-    /// session is opened; a room named by alias after the server resolved it; a user's profile in the inspector; Settings
-    /// panes in the Settings window.
+    /// session is opened; a room or event a link named through the membership-aware path (an alias after the server
+    /// resolved it, a room the account is not in after the user agreed to join it); a user's profile in the inspector,
+    /// or the direct chat a `matrix:` URI asked for; Settings panes in the Settings window.
     package func navigate(to destination: Destination) {
         statistics.navigations += 1
         switch destination {
@@ -318,9 +328,13 @@ extension MainWindowController: DestinationNavigating {
             openSettings(pane)
             parts.recording.record(.navigated(.settings(SettingsCopy.title(pane))))
         case .room(let account, .alias(let alias), let via):
-            openAlias(alias, of: account, via: via, event: nil)
+            openLink(RoomLink(room: .alias(alias), event: nil, via: via, intent: .open), of: account)
+        case .link(let account, let link):
+            openLink(link, of: account)
         case .user(let account, let user):
             showProfile(user, of: account)
+        case .chat(let account, let user):
+            openChat(with: user, of: account)
         }
     }
 

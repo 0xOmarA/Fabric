@@ -57,8 +57,10 @@ package indirect enum RichInline: Sendable, Hashable {
     case styled(InlineStyle, [RichInline])
     /// A web link (allowlisted schemes only).
     case link(LinkTarget, [RichInline])
-    /// A user, room or event mention (matrix.to or `matrix:` target), or `@room`; shown as a pill.
-    case mention(MentionTarget, [RichInline])
+    /// A user, room or event mention (matrix.to or `matrix:` target), or `@room`; shown as a pill. `action` is what a
+    /// `matrix:` URI asked for (`MatrixLink`, applicable actions only), kept so a click can carry the intent; Fabric's
+    /// own pills have none and serialise as matrix.to links.
+    case mention(MentionTarget, [RichInline], action: MatrixURIAction? = nil)
     /// `data-mx-color` / `data-mx-bg-color` (`#RRGGBB` only).
     case colored(TextColors, [RichInline])
     /// `data-mx-spoiler` with its optional reason.

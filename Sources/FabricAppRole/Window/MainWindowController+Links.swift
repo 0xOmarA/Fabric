@@ -7,8 +7,9 @@ internal import FabricUI
 internal import os
 
 /// The timeline row actions that need the store or a question (Delete, View Source) and the destinations that need the
-/// server or a surface of their own (ES 1.8.2, 1.8.5): a room or event link that names its room by alias, a link to a
-/// room the account has not joined, and a user's profile.
+/// server or a surface of their own (ES 1.8.2, 1.8.5): every room or event link, through the one membership-aware path
+/// (an alias resolved by the server first, a room the account has not joined asked about before joining), the direct
+/// chat a `matrix:` URI asks for, and a user's profile.
 extension MainWindowController {
     /// A row's Delete: asks first; once confirmed, the event is redacted through the account's inbox.
     func deleteEvent(_ event: EventId, in timeline: TimelineKey) {
@@ -47,20 +48,55 @@ extension MainWindowController {
         }
     }
 
-    /// Opens a room named by `alias` in `account`, at `event` when the link named one: the alias is resolved by the server
-    /// first; a joined room opens at once, any other only after the user agreed to join it.
-    func openAlias(_ alias: RoomAlias, of account: AccountKey, via: [ServerName], event: EventId?) {
+    /// Opens the room or event `link` names in `account` through the one membership-aware path (ES 1.8.2, RoomLinks):
+    /// a joined room at once (around the event of a permalink), an invited room as its invite, never joining silently,
+    /// and any other room only after the user agreed to join it through the link's `via`; an alias the server cannot
+    /// resolve is said so.
+    func openLink(_ link: RoomLink, of account: AccountKey) {
         tasks.spawn { [weak self] in
             guard let self, let session = await self.session(of: account) else {
                 Log.ui.notice("a room link named an account whose store cannot be read")
                 return
             }
-            switch await session.surface.links.resolve(alias) {
-            case .room(let room, let servers):
-                self.openLinkedRoom(room, of: session, via: via + servers, event: event)
+            switch await session.surface.links.state(of: link) {
+            case .joined(let room):
+                let anchor: TimelineAnchor = link.event.map(TimelineAnchor.around) ?? .liveEnd
+                let record: NavigationRecord = link.event.map { NavigationRecord.event(account, room, $0) } ?? .room(account, room)
+                self.show(room, of: account, anchor: anchor, thread: .main, record: record)
+            case .invited(let room):
+                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+            case .notJoined(let room, let via):
+                self.askToJoin(room, of: session, via: via, event: link.event)
             case .unresolved:
                 self.statistics.unresolvedLinks += 1
                 self.parts.prompts.inform(AppCopy.aliasUnknown, on: self.window)
+            }
+        }
+    }
+
+    /// Opens the direct chat with `user` a `matrix:` URI asked for with `action=chat` (spec appendices, "Matrix URI
+    /// scheme"): the existing one with them at once; with none, the user is asked first and New Message's direct chat is
+    /// started only when they agree.
+    func openChat(with user: UserId, of account: AccountKey) {
+        tasks.spawn { [weak self] in
+            guard let self, let session = await self.session(of: account) else {
+                Log.ui.notice("a chat link named an account whose store cannot be read")
+                return
+            }
+            switch await session.surface.links.directChat(with: user) {
+            case .existing(let room):
+                self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+            case .none:
+                guard self.offered(.startDirectChat, in: session) else {
+                    return
+                }
+                let question = Confirmation(message: AppCopy.chatQuestion(user), detail: AppCopy.chatDetail, confirmTitle: AppCopy.newMessageConfirm)
+                self.parts.prompts.confirm(question, on: self.window) { [weak self, weak session] answer in
+                    guard case .confirmed = answer, let session else {
+                        return
+                    }
+                    self?.openDirectMessage(with: user, in: session)
+                }
             }
         }
     }
@@ -87,32 +123,27 @@ extension MainWindowController {
         }
     }
 
-    /// Opens `room` of `session`'s account: at once when joined, otherwise after the user agreed to join it through `via`.
-    private func openLinkedRoom(_ room: RoomId, of session: AccountSession, via: [ServerName], event: EventId?) {
+    /// Asks whether to join `room` of `session`'s account, which it is not in; once agreed, joins it through `via` and
+    /// shows it (around `event` when the link named one); a refused join is said, worded for the account's access.
+    private func askToJoin(_ room: RoomId, of session: AccountSession, via: [ServerName], event: EventId?) {
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
         let account = session.surface.key
         let anchor: TimelineAnchor = event.map(TimelineAnchor.around) ?? .liveEnd
         let record: NavigationRecord = event.map { NavigationRecord.event(account, room, $0) } ?? .room(account, room)
-        tasks.spawn { [weak self] in
-            if case .joined = await links.membership(of: room) {
-                self?.show(room, of: account, anchor: anchor, thread: .main, record: record)
+        let question = Confirmation(message: AppCopy.joinQuestion, detail: AppCopy.joinDetail, confirmTitle: AppCopy.joinConfirm)
+        parts.prompts.confirm(question, on: window) { [weak self] answer in
+            guard case .confirmed = answer else {
                 return
             }
-            let question = Confirmation(message: AppCopy.joinQuestion, detail: AppCopy.joinDetail, confirmTitle: AppCopy.joinConfirm)
-            self?.parts.prompts.confirm(question, on: self?.window) { [weak self] answer in
-                guard case .confirmed = answer else {
+            self?.tasks.spawn { [weak self] in
+                switch await links.join(room, via: via, access: access) {
+                case .joined:
+                    self?.show(room, of: account, anchor: anchor, thread: .main, record: record)
+                case .refused(let refusal):
+                    self?.parts.prompts.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
+                case .notRecorded, .stoppedWaiting:
                     return
-                }
-                self?.tasks.spawn { [weak self] in
-                    switch await links.join(room, via: via, access: access) {
-                    case .joined:
-                        self?.show(room, of: account, anchor: anchor, thread: .main, record: record)
-                    case .refused(let refusal):
-                        self?.parts.prompts.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
-                    case .notRecorded, .stoppedWaiting:
-                        return
-                    }
                 }
             }
         }

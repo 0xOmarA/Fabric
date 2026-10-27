@@ -40,7 +40,7 @@ package enum VisibleText {
     private static func text(of inline: RichInline) -> String {
         switch inline {
         case .text(let text): text.revealForDisplay()
-        case .styled(_, let children), .link(_, let children), .mention(_, let children), .colored(_, let children),
+        case .styled(_, let children), .link(_, let children), .mention(_, let children, _), .colored(_, let children),
             .spoiler(_, let children):
             of(children)
         case .inlineImage(_, let alt, _): alt.revealForDisplay()

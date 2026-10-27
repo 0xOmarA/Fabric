@@ -25,7 +25,7 @@ extension DocumentWriter {
             let start = output.markStart()
             inlines(children, attributes.colored(.link))
             output.addSpan(.link(target), from: start)
-        case .mention(let target, let children):
+        case .mention(let target, let children, _):
             let start = output.markStart()
             output.append(pillText(target, children), attributes)
             output.addSpan(.mention(target), from: start)

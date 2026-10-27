@@ -186,7 +186,7 @@ struct TimelineActionsTests {
         open.scene.transport.answer(
             .get, "/_matrix/client/v3/directory/room/#team:fabric.test", status: 200, body: #"{"room_id":"!room0:fabric.test","servers":["fabric.test"]}"#)
         let event = try EventId("$m0-1:fabric.test")
-        let link = LinkResolution.aliasedEvent(open.account.key, try RoomAlias("#team:fabric.test"), event, via: [])
+        let link = LinkResolution.destination(.link(open.account.key, RoomLink(room: .alias(try RoomAlias("#team:fabric.test")), event: event, via: [], intent: .open)))
 
         // Act
         open.window.pane.navigate(link)

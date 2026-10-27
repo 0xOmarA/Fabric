@@ -1,0 +1,239 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricRichText
+import FabricTestScratchTesting
+import FabricTextLayout
+import FabricUI
+import Foundation
+import Testing
+
+/// Links through the production window (ES 1.8.2, spec appendices "URIs" and "Routing"): Copy Link writes the one
+/// permalink writer's encoded link with the room's `via` servers; every room and event link, clicked, activated as a pill
+/// or opened from outside Fabric, goes through the one membership-aware path that asks before joining and joins through
+/// the link's `via`; `action=chat` reuses or offers a direct chat.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct RoomLinksCompositionTests {
+    /// A version 3 event ID holds `/`: Copy Link encodes it, so the pasted link reads back as the whole event of the room,
+    /// routed through the room's server.
+    @Test func copyLinkPercentEncodesASlashInAV3EventId() async throws {
+        // Arrange
+        let event = try EventId("$acR1l0raoZnm60CBwAVgqbZqoO/mYU81xysh1u7XcJk")
+        let room = try RoomId("!room0:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1, extra: [SceneMessage.text(event.rawValue, in: room, body: "a v3 event", at: 1_700_000_100_000)])
+        try await open.showRoomWithRows(room)
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
+        open.window.pane.pasteboard = pasteboard
+        let row = try #require(open.window.timeline.displayed.first { Self.isMessage($0, event) })
+
+        // Act
+        open.window.pane.perform(.copyLink, on: row, in: open.timelineKey)
+        await open.scene.settle { pasteboard.string(forType: .string) != nil }
+        let pasted = pasteboard.string(forType: .string) ?? ""
+        pasteboard.releaseGlobally()
+        await open.close()
+
+        // Assert
+        let afterSigil = pasted.split(separator: "$", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
+        #expect(pasted.contains("%2F"))
+        #expect(!afterSigil.contains("/"))
+        #expect(MentionTarget.fromLink(pasted) == .event(.id(room), event, via: [try ServerName("fabric.test")]))
+    }
+
+    /// A room whose ID names no server (a version 12 room) is linked with `via`: the server of its PL100 member first,
+    /// then the most populous ones, at most three, in the appendix's order.
+    @Test func copyLinkCarriesViaForARoomWithoutAnAlias() async throws {
+        // Arrange
+        let room = try RoomId("!OpaqueVersion12RoomIdentifier")
+        let message = "$opaque-message:fabric.test"
+        let messageEvent = try EventId(message)
+        let members = try ["@admin:a.example", "@b1:b.example", "@b2:b.example", "@b3:b.example"].map { try UserId($0) }
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            let levels = SceneState(type: "m.room.power_levels", content: #"{"users":{"@admin:a.example":100}}"#)
+            try await scene.join([SceneRoom(room: room, name: "Opaque", others: members, state: [levels])], in: account.key)
+            try await scene.sync([SceneMessage.text(message, in: room, body: "hello", at: 1_700_000_100_000)], in: account.key)
+        }
+        try await open.showRoomWithRows(room)
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric-test-\(UUID().uuidString)"))
+        open.window.pane.pasteboard = pasteboard
+        let row = try #require(open.window.timeline.displayed.first { Self.isMessage($0, messageEvent) })
+
+        // Act
+        open.window.pane.perform(.copyLink, on: row, in: open.timelineKey)
+        await open.scene.settle { pasteboard.string(forType: .string) != nil }
+        let pasted = pasteboard.string(forType: .string) ?? ""
+        pasteboard.releaseGlobally()
+        await open.close()
+
+        // Assert
+        #expect(pasted == "https://matrix.to/#/!OpaqueVersion12RoomIdentifier/$opaque-message:fabric.test?via=a.example&via=b.example&via=fabric.test")
+    }
+
+    /// A link to a room the account is not in, by matrix.to and by `matrix:` URI, asks first: cancelled, nothing is
+    /// queued or sent; agreed, the join is queued and sent to `POST /join/{roomId}` through the link's server.
+    @Test func roomIdLinkToUnjoinedRoomAsksThenJoinsThroughVia() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
+        open.scene.prompts.confirmation = .cancelled
+        open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example?via=b.example", in: open.account.key))
+        await open.scene.settle { open.scene.prompts.confirmations.count == 1 }
+        let intentsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
+
+        // Act
+        open.scene.prompts.confirmation = .confirmed
+        open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/elsewhere:a.example?via=b.example", in: open.account.key))
+        try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
+        await open.scene.settle { open.scene.transport.count(.post, joinPath) >= 1 }
+        let joins = open.scene.transport.requests(.post, joinPath)
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm, AppCopy.joinConfirm])
+        #expect(!intentsAfterCancel.contains("sync.membership"))
+        #expect(joins.first?.query.filter { $0.name == "via" }.map(\.value) == ["b.example"])
+    }
+
+    /// A permalink to an event of a room the account is not in keeps its `via`: the question comes first, and the join it
+    /// queues is sent through the link's server.
+    @Test func roomIdEventLinkKeepsViaAndJoins() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
+        open.scene.prompts.confirmation = .confirmed
+
+        // Act
+        open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example/$ev:a.example?via=c.example&via=b.example", in: open.account.key))
+        try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
+        await open.scene.settle { open.scene.transport.count(.post, joinPath) >= 1 }
+        let joins = open.scene.transport.requests(.post, joinPath)
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm])
+        #expect(joins.first?.query.filter { $0.name == "via" }.map(\.value) == ["c.example", "b.example"])
+    }
+
+    /// A link to a joined room opens it without a question, and a permalink into it opens around its event.
+    @Test func roomIdLinkToJoinedRoomOpensWithoutQuestion() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let event = try EventId("$m1-0:fabric.test")
+
+        // Act
+        open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/room1:fabric.test?via=fabric.test", in: open.account.key))
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        let shownByRoomLink = open.session.shownRoom
+        open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!room1:fabric.test/$m1-0:fabric.test?via=fabric.test", in: open.account.key))
+        await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: open.rooms[1], event: event)) }
+        await open.close()
+
+        // Assert
+        #expect(shownByRoomLink == open.rooms[1])
+        #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[1], event))))
+        #expect(open.scene.prompts.confirmations.isEmpty)
+    }
+
+    /// A link to a room the account is invited to shows the invite and joins nothing.
+    @Test func invitedRoomLinkShowsTheInviteWithoutJoining() async throws {
+        // Arrange
+        let invited = try RoomId("!invited:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: invited, name: "Invited", in: account.key)
+        }
+
+        // Act
+        open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/invited:fabric.test?via=fabric.test&action=join", in: open.account.key))
+        await open.scene.settle { open.session.shownRoom == invited }
+        let intents = try await open.scene.intentKinds(of: open.account.key)
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(!intents.contains("sync.membership"))
+    }
+
+    /// Pill regions of a message open what they name (`mentions.md`: "navigate the user to the appropriate user or room
+    /// information"): a user's profile, a room by alias once the server resolved it, an event of a joined room, and the
+    /// join question for a room ID with `via` the account is not in.
+    @Test func mentionPillActivationNavigates() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/directory/room/#plans:fabric.test", status: 200, body: #"{"room_id":"!room1:fabric.test","servers":["fabric.test"]}"#)
+        try await open.showRoomWithRows(open.rooms[0])
+        let key = open.timelineKey
+        let event = try EventId("$m0-0:fabric.test")
+        open.scene.prompts.confirmation = .cancelled
+
+        // Act
+        open.window.pane.open(.mention(.user(AppScene.alice)), in: key)
+        await open.scene.settle { open.window.inspector.content == .profile(AppScene.alice) }
+        open.window.pane.open(.mention(.room(.alias(try RoomAlias("#plans:fabric.test")), via: [])), in: key)
+        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        let shownByAlias = open.session.shownRoom
+        open.window.pane.open(.mention(.event(.id(open.rooms[0]), event, via: [try ServerName("fabric.test")])), in: key)
+        await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: open.rooms[0], event: event)) }
+        open.window.pane.open(.mention(.room(.id(try RoomId("!elsewhere:a.example")), via: [try ServerName("b.example")])), in: key)
+        await open.scene.settle { open.scene.prompts.confirmations.count == 1 }
+        await open.close()
+
+        // Assert
+        #expect(open.scene.milestones.milestones.contains(.navigated(.profile(open.account.key, AppScene.alice))))
+        #expect(shownByAlias == open.rooms[1])
+        #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], event))))
+        #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm])
+    }
+
+    /// `matrix:u/…?action=chat` with nobody to reuse asks before starting a chat: cancelled, nothing is queued; agreed, the
+    /// direct chat is queued.
+    @Test func chatActionAsksBeforeStartingADirectChat() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let link = DestinationParser.resolve("matrix:u/carol:fabric.test?action=chat", in: open.account.key)
+        open.scene.prompts.confirmation = .cancelled
+        open.window.pane.navigate(link)
+        await open.scene.settle { open.scene.prompts.confirmations.count == 1 }
+        let intentsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
+
+        // Act
+        open.scene.prompts.confirmation = .confirmed
+        open.window.pane.navigate(link)
+        try await open.scene.waitForIntent("sync.openDM", of: open.account.key, feed: open.session.surface.feed)
+        await open.close()
+
+        // Assert
+        #expect(!intentsAfterCancel.contains("sync.openDM"))
+        #expect(open.scene.prompts.confirmations.map(\.message) == [AppCopy.chatQuestion(try UserId("@carol:fabric.test")), AppCopy.chatQuestion(try UserId("@carol:fabric.test"))])
+    }
+
+    /// A `matrix:` URI handed to `application(_:open:)` reaches the production window for the shown account: a user URI
+    /// opens the profile.
+    @Test func externalMatrixUriNavigatesTheProductionWindow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+
+        // Act
+        await open.composition.queue.open(urls: open.composition.takeSignInCallbacks(["matrix:u/alice:fabric.test"]))
+        await open.scene.settle { open.window.inspector.content == .profile(AppScene.alice) }
+        await open.close()
+
+        // Assert
+        #expect(open.scene.milestones.milestones.contains(.navigated(.profile(open.account.key, AppScene.alice))))
+        #expect(open.composition.queue.statistics.refusedURLs == 0)
+    }
+
+    /// Whether `item` is the message `event`.
+    static func isMessage(_ item: TimelineItem, _ event: EventId) -> Bool {
+        guard case .message(let message) = item.content else {
+            return false
+        }
+        return message.header.event == event
+    }
+}

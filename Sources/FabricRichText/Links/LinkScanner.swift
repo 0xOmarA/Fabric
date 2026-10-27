@@ -27,7 +27,7 @@ package enum LinkScanner {
             let visible = [RichInline.text(String(text[match.range]))]
             switch match.kind {
             case .link(let url): result.append(.link(url, visible))
-            case .mention(let target): result.append(.mention(target, visible))
+            case .mention(let target, let action): result.append(.mention(target, visible, action: action))
             }
             cursor = match.range.upperBound
         }
@@ -75,8 +75,8 @@ package struct LinkMatch: Sendable, Hashable {
 package enum LinkMatchKind: Sendable, Hashable {
     /// A web or `mailto:` link.
     case link(LinkURL)
-    /// A user, room or event, or `@room`.
-    case mention(MentionTarget)
+    /// A user, room or event, or `@room`, with the action a `matrix:` URI asked for where it applies (`MatrixLink`).
+    case mention(MentionTarget, action: MatrixURIAction? = nil)
 }
 
 

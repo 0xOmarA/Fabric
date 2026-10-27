@@ -30,7 +30,7 @@ enum InlineNormalizer {
         merge(
             inlines.flatMap { inline -> [RichInline] in
                 switch inline {
-                case .link(_, let children), .mention(_, let children): unlinked(children)
+                case .link(_, let children), .mention(_, let children, _): unlinked(children)
                 case .styled(let style, let children): [.styled(style, unlinked(children))]
                 case .colored(let colors, let children): [.colored(colors, unlinked(children))]
                 case .spoiler(let reason, let children): [.spoiler(reason, unlinked(children))]
@@ -73,8 +73,8 @@ enum InlineNormalizer {
             case .inlineImage, .maths:
                 state = .content
                 return inline
-            case .mention(let target, let children):
-                let result = RichInline.mention(target, collapse(children, state: &state))
+            case .mention(let target, let children, let action):
+                let result = RichInline.mention(target, collapse(children, state: &state), action: action)
                 state = .content
                 return result
             case .styled(let style, let children):
@@ -129,8 +129,8 @@ enum InlineNormalizer {
             case .inlineImage, .maths:
                 state = .content
                 return inline
-            case .mention(let target, let children):
-                let result = RichInline.mention(target, trimTrailing(children, state: &state))
+            case .mention(let target, let children, let action):
+                let result = RichInline.mention(target, trimTrailing(children, state: &state), action: action)
                 state = .content
                 return result
             case .styled(let style, let children):
@@ -228,8 +228,8 @@ enum InlineNormalizer {
             case .spoiler(let reason, let children):
                 let kept = pruned(children)
                 return kept.isEmpty ? nil : .spoiler(reason, kept)
-            case .mention(let target, let children):
-                return .mention(target, pruned(children))
+            case .mention(let target, let children, let action):
+                return .mention(target, pruned(children), action: action)
             case .inlineImage, .maths, .lineBreak:
                 return inline
             }
@@ -245,7 +245,7 @@ enum InlineNormalizer {
                 case .link(let target, let children): .link(target, merge(children))
                 case .colored(let colors, let children): .colored(colors, merge(children))
                 case .spoiler(let reason, let children): .spoiler(reason, merge(children))
-                case .mention(let target, let children): .mention(target, merge(children))
+                case .mention(let target, let children, let action): .mention(target, merge(children), action: action)
                 case .text, .inlineImage, .maths, .lineBreak: inline
                 }
             if case .text(let text) = merged, case .text(let previous) = result.last {

@@ -95,7 +95,7 @@ struct FuzzTests {
     private static func depth(of inlines: [RichInline]) -> Int {
         inlines.map { inline in
             switch inline {
-            case .styled(_, let children), .link(_, let children), .mention(_, let children), .colored(_, let children),
+            case .styled(_, let children), .link(_, let children), .mention(_, let children, _), .colored(_, let children),
                 .spoiler(_, let children), .maths(_, let children):
                 1 + depth(of: children)
             case .text, .inlineImage, .lineBreak: 1
@@ -122,7 +122,7 @@ struct FuzzTests {
         inlines.flatMap { inline -> [LinkURL] in
             switch inline {
             case .link(let target, let children): [target.url] + links(in: children)
-            case .styled(_, let children), .mention(_, let children), .colored(_, let children), .spoiler(_, let children),
+            case .styled(_, let children), .mention(_, let children, _), .colored(_, let children), .spoiler(_, let children),
                 .maths(_, let children):
                 links(in: children)
             case .text, .inlineImage, .lineBreak: []
