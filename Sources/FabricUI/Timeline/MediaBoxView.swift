@@ -44,6 +44,6 @@ package final class MediaBoxView: NSView {
 
     /// The placeholder colour behind a missing image.
     package override func updateLayer() {
-        layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
+        layer?.backgroundColor = LegacyStyle.placeholderFill.cgColor
     }
 }

@@ -16,7 +16,8 @@ import Testing
 @Suite(.scratchDirectory)
 struct FactsAndTransferIntegrationTests {
     /// `/versions` through the job equals the server's raw answer, and its v1.11 advertisement selects the
-    /// authenticated media endpoints.
+    /// authenticated media endpoints; the signed-in refresh carries the account's token to `/versions`
+    /// (versions.yaml:37-40), and the server still answers it.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
     func versionsBehavesAgainstTuwunel() async throws {
         try await NetFixture.with(variant: InstanceVariant(suite: "net-versions")) { fixture in
@@ -27,8 +28,11 @@ struct FactsAndTransferIntegrationTests {
 
             // Act
             let update = await ServerFactsJob(sender: fixture.coordinator).refresh(account: fixture.account, previous: .neverFetched, trace: .random())
+            let versions = try await fixture.proxy.finishedLog { $0.path == "/_matrix/client/versions" }
 
             // Assert
+            #expect(versions.map(\.accessToken) == [fixture.alice.accessToken])
+            #expect(versions.map(\.status) == [200])
             #expect(update.values.versions.map(\.versions) == .known(expected))
             #expect(MediaEndpointGeneration(versions: update.values.versions) == .authenticated)
             #expect(expected.contains("v1.11"))

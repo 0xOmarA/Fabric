@@ -213,7 +213,8 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// Room › Leave: asks first; once confirmed the leave is queued on the room's lane and the room is no longer shown.
+    /// Room › Leave: asks first; once confirmed the leave is queued on the room's lane, and the room stops being shown once
+    /// the server took it.
     private func leaveShownRoom() {
         guard let session, let room = session.shownRoom else {
             return
@@ -222,7 +223,10 @@ extension MainWindowController: MenuCommandHandling {
     }
 
     /// Leaves `room` of `session`'s account once the user confirmed (Room › Leave and the composer's `/leave` alike): the
-    /// leave is queued on the room's lane, and the window stops showing the room and its inspector.
+    /// leave is queued on the room's lane and followed to the server's answer, and the window keeps showing the room
+    /// until then (CR-W14-19). Once the server took it the window stops showing the room and its inspector, if they still
+    /// show it; when the server refused it (the server notices room, `server_notices.md`) the room stays shown and listed
+    /// and a sheet says why.
     func confirmLeave(_ room: RoomId, of session: AccountSession) {
         let question = Confirmation(message: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirmTitle: AppCopy.leaveConfirm)
         parts.prompts.confirm(question, on: window) { [weak self, weak session] answer in
@@ -230,18 +234,27 @@ extension MainWindowController: MenuCommandHandling {
                 return
             }
             let actions = session.actions
-            self?.tasks.spawn {
+            self?.tasks.spawn { [weak self, weak session] in
+                let end: DepartureEnd
                 do {
-                    try await actions.leave(room)
+                    end = try await actions.leave(room)
                 } catch {
                     Log.ui.error("a leave could not be recorded: \(String(describing: error), privacy: .public)")
+                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                     return
                 }
-                if session.shownRoom == room {
-                    session.showNoRoom()
-                }
-                if self?.inspector.content.room == room {
-                    self?.inspector.clear()
+                switch end {
+                case .left:
+                    if let session, session.shownRoom == room {
+                        session.showNoRoom()
+                    }
+                    if self?.inspector.content.room == room {
+                        self?.inspector.clear()
+                    }
+                case .refused(let refusal):
+                    self?.parts.prompts.inform(AppCopy.departureRefused(refusal, of: .leave), on: self?.window)
+                case .stoppedWaiting:
+                    break
                 }
             }
         }
@@ -522,7 +535,7 @@ final class StatusLineController: NSViewController {
     override func loadView() {
         let label = NSTextField(wrappingLabelWithString: text)
         label.alignment = .center
-        label.textColor = .secondaryLabelColor
+        label.textColor = FabricColor.color(.secondaryLabel)
         view = label
     }
 }

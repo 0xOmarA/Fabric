@@ -82,7 +82,7 @@ struct DirectoryView: View {
             } else {
                 switch offer {
                 case .joined:
-                    Label(RoomCopy.joined, systemImage: "checkmark")
+                    Label(RoomCopy.joined, systemImage: LegacyStyle.joinedSymbol)
                 case .requestSent:
                     Text(RoomCopy.requestSent)
                         .foregroundStyle(.secondary)
