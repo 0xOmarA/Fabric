@@ -55,9 +55,11 @@ extension HostController {
         }
     }
 
-    /// The host's own physical footprint, read in-process (`OwnFootprint`): `{"bytes": …, "lifetimeMaximum": …}`, the
-    /// maximum folded with every footprint the host has read, so it is never below `bytes` and never falls between two
-    /// answers (PN 4.4; CR-W13-6). A soak samples it instead of inspecting the host from outside (PN-S28c).
+    /// The host's own physical footprint, read in-process (`OwnFootprint`): `{"bytes": …, "lifetimeMaximum": …,
+    /// "heapInUse": …}`, the maximum folded with every footprint the host has read, so it is never below `bytes` and
+    /// never falls between two answers (PN 4.4; CR-W13-6). A soak samples it instead of inspecting the host from
+    /// outside (PN-S28c). `heapInUse` is the live malloc heap (`OwnHeap`), which shows memory left behind per control
+    /// line that the footprint hides while the allocator's free space absorbs it (CR-W13-14).
     func footprint() throws(ControlFailure) -> JSONValue {
         let reading: OwnFootprintReading
         do throws(OwnFootprintFailure) {
@@ -68,6 +70,7 @@ extension HostController {
         return [
             "bytes": .number(JSONNumber(Int64(clamping: reading.current))),
             "lifetimeMaximum": .number(JSONNumber(Int64(clamping: reading.lifetimeMaximum))),
+            "heapInUse": .number(JSONNumber(OwnHeap.bytesInUse())),
         ]
     }
 
