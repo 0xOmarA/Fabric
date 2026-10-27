@@ -88,13 +88,13 @@ package final class CallViewController: NSViewController {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 360))
         root.setAccessibilityRole(.group)
         root.setAccessibilityLabel(CallStrings.windowTitle)
-        nameLabel.font = .systemFont(ofSize: 20, weight: .semibold)
+        nameLabel.font = LegacyStyle.callNameFont
         nameLabel.alignment = .center
-        statusLabel.font = .systemFont(ofSize: 13)
-        statusLabel.textColor = .secondaryLabelColor
+        statusLabel.font = LegacyStyle.callStatusFont
+        statusLabel.textColor = FabricColor.color(.secondaryLabel)
         statusLabel.alignment = .center
         pictureArea.wantsLayer = true
-        pictureArea.layer?.backgroundColor = NSColor.black.cgColor
+        pictureArea.layer?.backgroundColor = LegacyStyle.callPictureBackground.cgColor
         pictureArea.layer?.cornerRadius = 10
         pictureArea.layer?.masksToBounds = true
         pictureArea.translatesAutoresizingMaskIntoConstraints = false
