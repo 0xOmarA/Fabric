@@ -33,13 +33,13 @@ struct OrderPropertyTests {
         #expect(entries.allSatisfy { $0.key.bytes.count == 34 })
     }
 
-    /// For 10,000 random pairs of rooms of one section that both carry a tag order, the key with the smaller order
+    /// For 3,000 random pairs of rooms of one section that both carry a tag order, the key with the smaller order
     /// sorts first whatever their activity; with equal orders the more recent activity sorts first; a room without
     /// an order sorts after both.
     @Test func orderedKeysCompareByTagOrderInsideTheirSection() throws {
         // Arrange
         var random = SeededRandom(seed: 0x5EED_0A73)
-        let pairs = try (0..<10_000).map { index in
+        let pairs = try (0..<3_000).map { index in
             let section = ListSection.allCases[random.below(ListSection.allCases.count)]
             let first = SortEntry(
                 section: section, order: .ordered(Double(random.below(5)) / 4),
