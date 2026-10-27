@@ -1,7 +1,8 @@
 package import FabricStore
 
 /// FabricAccount's schema module of `registry.sqlite` (EI 1.5, backbone 3.1): one row per account with its
-/// lifecycle stage, and the server logouts still owed after a local wipe (EI 1.11).
+/// lifecycle stage and access, the server logouts still owed after a local wipe, and a removed guest's leaves still owed
+/// (EI 1.11, 1.36).
 ///
 /// The registry is multi-writer and not fenced: the app and the agent both write it, each transition guarded by
 /// `WHERE stage_seq = expected`. It evolves additively only (backbone 3.8): a later build adds tables, columns
@@ -12,11 +13,13 @@ package import FabricStore
 package enum RegistryModule: SchemaModule {
     /// `registry`.
     package static let id = SchemaModuleID.accountRegistry
-    /// Version 1.
-    package static let currentVersion = SchemaVersion.first
-    /// Every build reads version 1.
+    /// Version 2: version 1 with `account.access`, `account.replaces` and `pending_guest_leave` (EI 1.36).
+    package static let currentVersion = SchemaVersion.second
+    /// Every build reads version 2: an older build reads a guest's row as a member's, which is safe because it can open
+    /// no store this release created (`schemaTooNew`, EI 1.36 "Older builds").
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 1.
+    /// Every build writes version 2: an older build's member rows take the columns' defaults, and a guest's logout steps
+    /// are stored under codes it decodes as unknown, so no floor is raised (EI 1.11, 1.36).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5 for `registry.sqlite`.
     package static let creation: [StaticString] = [
@@ -29,7 +32,9 @@ package enum RegistryModule: SchemaModule {
           stage          INTEGER NOT NULL,       -- AccountStage code (EI 1.8)
           stage_detail   BLOB,                   -- encoded payload of the stage case
           stage_seq      INTEGER NOT NULL,       -- +1 per transition; every UPDATE is WHERE stage_seq = expected
-          ordinal        INTEGER NOT NULL        -- display order
+          ordinal        INTEGER NOT NULL,       -- display order
+          access         INTEGER NOT NULL DEFAULT 1, -- AccountAccess code (EI 1.36): 1 member, 2 guest
+          replaces       TEXT                    -- AccountKey of the guest this row replaces (EI 1.8); NULL otherwise
         ) STRICT
         """,
         """
@@ -41,9 +46,32 @@ package enum RegistryModule: SchemaModule {
           last_failure   TEXT                    -- FailureClass case name
         ) STRICT
         """,
+        """
+        CREATE TABLE pending_guest_leave (
+          account_key    TEXT    NOT NULL,       -- the removed guest's AccountKey
+          room_id        TEXT    NOT NULL,       -- a room the guest's store held as joined or invited
+          PRIMARY KEY (account_key, room_id)
+        ) STRICT, WITHOUT ROWID
+        """,
     ]
-    /// No steps yet.
-    package static let steps: [MigrationStep] = []
+    /// Version 1 to 2: the guest columns of `account` (an existing row is a member, the column's default, and replaces
+    /// nothing) and the empty `pending_guest_leave` table (EI 1.36). Schema only.
+    package static let steps: [MigrationStep] = [
+        MigrationStep(
+            from: .first,
+            statements: [
+                "ALTER TABLE account ADD COLUMN access INTEGER NOT NULL DEFAULT 1",
+                "ALTER TABLE account ADD COLUMN replaces TEXT",
+                """
+                CREATE TABLE pending_guest_leave (
+                  account_key    TEXT    NOT NULL,
+                  room_id        TEXT    NOT NULL,
+                  PRIMARY KEY (account_key, room_id)
+                ) STRICT, WITHOUT ROWID
+                """,
+            ],
+            followUp: .schemaOnly)
+    ]
 }
 
 /// The registry module's identifier, declared with the module.

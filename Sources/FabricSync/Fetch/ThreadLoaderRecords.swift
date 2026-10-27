@@ -45,7 +45,7 @@ enum ThreadPlacement {
     static func place(_ sorted: ReceivedRoomEvents, into target: ThreadGapTarget, next: String?, in txn: inout WriteTransaction) throws(StoreFailure)
         -> ThreadFill
     {
-        let marks = StatementEffect.changes([.timeline: [.room(target.room), .thread(target.room, root: target.root)]])
+        let marks = fillMarks(of: target)
         var unknown: [EventNid] = []
         var reachedOlderSide = false
         for event in sorted.ids {
@@ -61,21 +61,9 @@ enum ThreadPlacement {
             }
             unknown.append(reference.nid)
         }
-        let upper = try txn.query(ThreadNextKeyQuery.after, Parameters(target.rootNid, target.key)).first
-        if !unknown.isEmpty {
-            let keys: [OrderKey]
-            do {
-                keys = try OrderKey.between(.key(target.key), upper.map(KeyBound.key) ?? .open, count: unknown.count, packing: .againstUpper)
-            } catch {
-                throw TimelineSlots.invariant("thread order key allocation failed: \(error)")
-            }
-            for (event, key) in zip(unknown, keys) {
-                try txn.execute(ThreadItemInsert.event, Parameters(target.rootNid, key, event), effect: marks)
-            }
-        }
+        try insert(unknown, before: target, marks: marks, in: &txn)
         guard !reachedOlderSide, let next, let token = try? PaginationToken(next) else {
-            try txn.execute(ThreadGapItemDelete.byGap, Parameters(target.rootNid, target.key), effect: marks)
-            try txn.execute(ThreadGapDelete.byID, target.gap.value, effect: marks)
+            try close(target, marks: marks, in: &txn)
             return .placed(replies: unknown.count, gap: .closed)
         }
         guard !unknown.isEmpty || token != target.from else {
@@ -83,6 +71,36 @@ enum ThreadPlacement {
         }
         try txn.execute(ThreadGapFromUpdate.byID, Parameters(token.rawValue, target.gap.value), effect: marks)
         return .placed(replies: unknown.count, gap: .open)
+    }
+
+    /// Inserts `events`, in order, right before the gap's newer side.
+    static func insert(_ events: [EventNid], before target: ThreadGapTarget, marks: StatementEffect, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        guard !events.isEmpty else {
+            return
+        }
+        let upper = try txn.query(ThreadNextKeyQuery.after, Parameters(target.rootNid, target.key)).first
+        let keys: [OrderKey]
+        do {
+            keys = try OrderKey.between(.key(target.key), upper.map(KeyBound.key) ?? .open, count: events.count, packing: .againstUpper)
+        } catch {
+            throw TimelineSlots.invariant("thread order key allocation failed: \(error)")
+        }
+        for (event, key) in zip(events, keys) {
+            try txn.execute(ThreadItemInsert.event, Parameters(target.rootNid, key, event), effect: marks)
+        }
+    }
+
+    /// Deletes the gap's item and row.
+    static func close(_ target: ThreadGapTarget, marks: StatementEffect, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(ThreadGapItemDelete.byGap, Parameters(target.rootNid, target.key), effect: marks)
+        try txn.execute(ThreadGapDelete.byID, target.gap.value, effect: marks)
+    }
+
+    /// The marks a fill of `target` makes.
+    static func fillMarks(of target: ThreadGapTarget) -> StatementEffect {
+        StatementEffect.changes([.timeline: [.room(target.room), .thread(target.room, root: target.root)]])
     }
 }
 

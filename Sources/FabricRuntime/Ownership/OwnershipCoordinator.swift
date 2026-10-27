@@ -19,7 +19,8 @@ internal import os
 ///    response; the holder is confirmed by `HolderProbe` before `SIGTERM`); the agent blocks for the lock;
 /// 5. under the lock, before the writer exists, the stage is read again: any stage but `active` or `softLoggedOut`
 ///    releases the lock (so a thread that blocked before `stoppingOwners` never owns a logging-out account), and the
-///    agent checks `app.lock` once more;
+///    agent checks `app.lock` once more; the owner is built for the access of the row read here (PN 1.3.7), so an
+///    access the upgrade changed is composed at the next acquisition (`YieldReason.accessChanged`);
 /// 6. `AccountRuntime.start` builds the owner components and the lease runs until the runtime ends.
 ///
 /// `acquireForWipe` (EI's `WipeLeaseProvider`) hands the journal's `wipingLocal` step the account's lease without
@@ -183,7 +184,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         case .refused(let block): return .wait(block)
         case .retry: return .retry
         }
-        guard await stageIsOwnable(key) else {
+        guard let row = await ownableRow(key) else {
             holder.release()
             return .wait(.blocked(.stageNotOwnable))
         }
@@ -197,7 +198,8 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         let runtime: AccountRuntime
         do {
             runtime = try await AccountRuntime.start(
-                context: context, environment: environment, lease: lease, identity: identity, conditions: conditions, crashLoop: crashLoop)
+                context: context.reading(row), environment: environment, lease: lease, identity: identity, conditions: conditions,
+                crashLoop: crashLoop)
         } catch {
             Log.ownership.fault("the account runtime could not start: \(String(describing: error), privacy: .public)")
             if case .store(let failure) = error, let problem = StorageProblem(failure) {

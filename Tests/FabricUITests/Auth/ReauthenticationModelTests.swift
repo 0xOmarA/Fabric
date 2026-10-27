@@ -59,6 +59,30 @@ struct ReauthenticationModelTests {
         #expect(backend.methods == [.password(Passphrase("secret"))])
     }
 
+    /// On a server whose `m.login.sso` prefers OAuth (matrix.org's answers) the sheet re-authenticates only through OAuth:
+    /// the password and single sign-on entry points send nothing and leave the methods shown, and OAuth runs (ES 1.4.5).
+    @Test(.timeLimit(.minutes(1))) func serverThatPrefersOAuthReauthenticatesOnlyThroughOAuth() async throws {
+        // Arrange
+        let profile = try AuthFixtures.matrixOrgProfile()
+        let options = SignInOptions(profile)
+        let backend = ScriptedReauthBackend { .resumed(Self.generation) }
+        let model = ReauthenticationModel(backend: backend, options: options)
+
+        // Act
+        model.reauthenticate(password: "secret")
+        model.reauthenticate(singleSignOn: .homeserverChoice)
+        let afterLegacy = model.state
+        let legacyMethods = backend.methods
+        model.reauthenticateWithOAuth()
+        let state = await awaitState(of: model) { $0 != .choosing(nil) && $0 != .working }
+
+        // Assert
+        #expect(afterLegacy == .choosing(nil))
+        #expect(legacyMethods.isEmpty)
+        #expect(state == .resumed)
+        #expect(backend.methods == [.oauth(try #require(options.oauth).metadata)])
+    }
+
     /// A device the server dropped ends as replaced, with the old store kept.
     @Test(.timeLimit(.minutes(1))) func droppedDeviceEndsAsReplaced() async {
         // Arrange

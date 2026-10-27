@@ -48,6 +48,10 @@ package struct SyncEngineParts: Sendable {
     package let activity: any ActivityAssertions
     /// Stamps receipts with the machine's clock, so an owner change keeps the observation window (`MachineReceipt`).
     package let machine: MachineClock
+    /// How rooms absent from a continuity loss's skeleton are settled (DC 6.8; a guest reads its own member state, DC 9.10).
+    package let absentRooms: AbsentRoomReconciliation
+    /// How an accepted direct invite the stream delivers stays direct (DC 9.5; a guest holds it, DC 9.10).
+    package let directAcceptance: DirectAcceptance
 
     /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions, and
     /// `machine` stamps nothing unless it passes the machine's clock (every receipt of another engine instance then
@@ -56,7 +60,8 @@ package struct SyncEngineParts: Sendable {
         store: StoreLocation, writer: FencedWriter, readers: ReaderPool, sender: any RequestSender, bytes: any ResponseByteSource,
         crypto: CryptoIngest, verification: VerificationService, kinds: IntentKindRegistry, user: UserId, role: SyncRole, time: TimeSource, observer: any SyncObserver,
         contexts: CommitContextSource = .withoutAttention, ephemeral: EphemeralState = EphemeralState(), jitter: SyncJitter = .random,
-        activity: any ActivityAssertions = NoActivityAssertions(), machine: MachineClock = .unavailable
+        activity: any ActivityAssertions = NoActivityAssertions(), machine: MachineClock = .unavailable,
+        absentRooms: AbsentRoomReconciliation = .joinedRoomsList, directAcceptance: DirectAcceptance = .listedInAccountData
     ) {
         self.store = store
         self.writer = writer
@@ -75,6 +80,8 @@ package struct SyncEngineParts: Sendable {
         self.jitter = jitter
         self.activity = activity
         self.machine = machine
+        self.absentRooms = absentRooms
+        self.directAcceptance = directAcceptance
     }
 }
 

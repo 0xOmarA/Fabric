@@ -38,10 +38,21 @@ package struct CredentialGeneration: Sendable, Hashable, Comparable, CustomStrin
     }
 }
 
+/// The access of one stored token (`credentials.access`, EI 1.36): FabricAccount maps its `AccountAccess` onto it as it
+/// maps stages onto `SignedOutReason`, because FabricAccount sits above FabricAPI and the coordinator needs only to know
+/// which requests may carry the token (ES 1.3.7).
+package enum TokenAccess: Sendable, Hashable {
+    /// Any operation may carry the token.
+    case member
+    /// Only the operations of `guest_access.md` carry it (ES 1.2.7); also any code this build does not know.
+    case guest
+}
+
 /// What a requester can use now (EI 1.10).
 package enum CredentialRead: Sendable {
-    /// A token with the generation it belongs to; requests carry the generation.
-    case token(AccessToken, CredentialGeneration)
+    /// A token with the generation it belongs to and its access; requests carry the generation, and a guest token's
+    /// requests follow ES 1.3.7's guest rule.
+    case token(AccessToken, CredentialGeneration, TokenAccess)
     /// The sealing key is not available, so the sealed token cannot be read, or the store holding it failed
     /// (`Unavailability.storeFailed`, backbone 10.5); requests wait for the next credential change and never
     /// fail into a sign-in prompt (C56, C99).

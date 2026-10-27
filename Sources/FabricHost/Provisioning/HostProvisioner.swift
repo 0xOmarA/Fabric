@@ -25,9 +25,19 @@ struct HostProvisioner: Sendable {
     /// The host's environment.
     let environment: HostEnvironment
 
-    /// Creates the account of `request` and returns its key once the registry shows it `active`.
+    /// Creates the account of `request` and returns its key once the registry shows it `active`. The creation is
+    /// registered as running in this process (`LiveCreations`), so this host's own creation recovery never touches it;
+    /// the store is written before its row, so another app host's recovery that meets the row finds the credentials and
+    /// finishes it, which the registration accepts.
     func provision(_ request: ProvisionRequest) async throws(ControlFailure) -> AccountKey {
         let account = try Self.newAccountKey()
+        return try await environment.runtime.creations.whileCreating(account) { () async throws(ControlFailure) -> AccountKey in
+            try await create(account, request: request)
+        }
+    }
+
+    /// The store, the item, the creation transactions and the registry row of `account`.
+    private func create(_ account: AccountKey, request: ProvisionRequest) async throws(ControlFailure) -> AccountKey {
         let store = StoreLocation(root: environment.paths, account: account)
         let modules: SchemaModuleSet
         do {
@@ -117,12 +127,14 @@ struct HostProvisioner: Sendable {
                 environment.paths, writer: .app, profile: ConnectionProfile(.host), signals: environment.signals)
             let row = try await registry.create(
                 NewRegistration(key: account, userId: request.user, deviceId: request.device, homeserver: request.homeserver))
-            if case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
-                case .applied = try await registry.transition(account, from: creating.sequence, to: .active)
-            {
-                applied = true
-            } else {
-                applied = false
+            switch try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)) {
+            case .applied(let creating):
+                switch try await registry.transition(account, from: creating.sequence, to: .active) {
+                case .applied: applied = true
+                case .lostRace(let current): applied = current.stage == .active
+                }
+            case .lostRace(let current):
+                applied = current.stage == .active
             }
         } catch {
             throw .hostFailure("registry: \(error)")

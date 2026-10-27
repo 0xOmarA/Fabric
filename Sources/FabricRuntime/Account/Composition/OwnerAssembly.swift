@@ -5,7 +5,7 @@ package import FabricE2EE
 internal import FabricNotify
 internal import FabricSearch
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 package import FabricWork
 internal import Foundation
 
@@ -58,15 +58,16 @@ package struct OwnerAssembly: Sendable {
         let facts = DataCoreRoomFacts(account: context.user)
         let sources = DecryptionSources(
             events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: context.user), relevance: LedgerRelevance(),
-            backup: KeyBackupStatus())
-        let decryption = DecryptionService(device: context.own, creator: creator, sources: sources)
+            backup: context.access.backupStatus)
+        let decryption = DecryptionService(device: context.own, creator: creator, sources: sources, requests: context.access.keyRequests)
         let encryptionContext = EncryptionContext(device: context.own, facts: facts, homeserverClock: context.homeserverClock, time: lease.time)
         let release = BlockedSendRelease(context: encryptionContext, kinds: kinds)
-        let room = VerificationRoomSends(account: context.user, creator: creator)
-        let verification = VerificationService(device: context.own, creator: creator, clock: context.homeserverClock, room: room, release: release)
+        let room = VerificationRoomSends(account: context.user, creator: creator, chats: context.access.verificationChats)
+        let verification = VerificationService(
+            device: context.own, creator: creator, clock: context.homeserverClock, room: room, release: release, policy: context.access.verification)
         let consumers: [any ToDeviceConsumer] = [
             VerificationToDeviceConsumer(service: verification, receipt: SecretReceipt(device: context.own, creator: creator)),
-            RoomKeyBundleConsumer(clock: context.homeserverClock, joins: UnrecordedJoins()),
+            RoomKeyBundleConsumer(clock: context.homeserverClock),
         ]
         return CryptoServices(
             facts: facts, decryption: decryption, verification: verification,
@@ -97,7 +98,9 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(RepairRoomKind(steps: steps, account: me, projections: lease.projections))
             try kinds.register(RefreshRoomStateKind(steps: steps))
             try kinds.register(ResolveSendersKind(sender: sender, account: context.key))
-            try kinds.register(VerifyOwnMembershipKind(sender: sender, account: context.key, user: me, kinds: registry))
+            try kinds.register(
+                VerifyOwnMembershipKind(
+                    sender: sender, account: context.key, user: me, kinds: registry, acceptance: context.access.dataCore.directAcceptance))
             try kinds.register(PublishMarkerKind(account: me, accountKey: context.key, sender: sender))
             try kinds.register(PublishTypingKind(account: me, accountKey: context.key, sender: sender))
             try kinds.register(PublishPresenceKind(account: me, accountKey: context.key, sender: sender))
@@ -109,13 +112,13 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
             try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
             try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
-            try kinds.register(QueryKeysKind(device: own, sender: sender))
+            try kinds.register(QueryKeysKind(device: own, sender: sender, changes: context.access.keyChanges))
             try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
             try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
             try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
             try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
             try kinds.register(CompleteSharesKind(context: services.encryptionContext, creator: creator))
-            try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: services.verification))
+            try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: services.verification, creator: creator))
             try kinds.register(ReadBackupVersionKind(device: own, sender: sender))
             try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: services.decryption))
             try kinds.register(
@@ -130,7 +133,8 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(ConfirmIdentityKind(marker: marker, retirements: RegistryRetirements(registry: lease.registry, account: context.key)))
             try AccountManagement.register(
                 into: &kinds, context: OperationContext(sender: sender, account: context.key, user: me, homeserver: context.account.homeserver))
-            try SendPipeline(context: sendContext(context: context, lease: lease, services: services)).register(into: &kinds)
+            try SendPipeline(context: sendContext(context: context, lease: lease, services: services), profile: context.access.dataCore)
+                .register(into: &kinds)
             try roomAdmin(context: context, lease: lease).register(into: &kinds)
         } catch {
             throw .kinds(error)
@@ -149,7 +153,8 @@ package struct OwnerAssembly: Sendable {
     /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease.
     private static func roomAdmin(context: AccountContext, lease: LeaseParts) -> RoomAdminPipeline {
         RoomAdminPipeline(
-            context: RoomAdminContext(device: context.own, sender: context.sender, readers: lease.readers, feed: lease.feed, time: lease.time))
+            context: RoomAdminContext(device: context.own, sender: context.sender, readers: lease.readers, feed: lease.feed, time: lease.time),
+            successorWait: .standard, profile: context.access.dataCore)
     }
 
     /// Every command handler over the complete `kinds`.
@@ -158,10 +163,11 @@ package struct OwnerAssembly: Sendable {
     {
         var handlers = CommandHandlerRegistry()
         do throws(CommandRegistrationError) {
-            try SendPipeline(context: sendContext(context: context, lease: lease, services: services)).register(into: &handlers, kinds: kinds)
+            try SendPipeline(context: sendContext(context: context, lease: lease, services: services), profile: context.access.dataCore)
+                .register(into: &handlers, kinds: kinds)
             try roomAdmin(context: context, lease: lease).register(into: &handlers, kinds: kinds)
-            try MarkerImport(account: context.user, kinds: kinds).register(into: &handlers)
-            try OwnEphemeralImport(kinds: kinds).register(into: &handlers)
+            try MarkerImport(account: context.user, kinds: kinds, publication: context.access.dataCore.markers).register(into: &handlers)
+            try OwnEphemeralImport(kinds: kinds, publication: context.access.dataCore.ephemeral).register(into: &handlers)
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
@@ -175,7 +181,8 @@ package struct OwnerAssembly: Sendable {
     }
 
     /// Every deferred job with its drain policy (backbone 10.3, DC 5.5, EI 1.34, PN 1.15), the context's data migrations
-    /// last (DC 2.6).
+    /// last (DC 2.6). A guest owner registers no backup, secret or salvage job (PN 1.3.7): a guest has no backup and no
+    /// secrets, and salvages no retired store.
     private static func jobs(context: AccountContext, lease: LeaseParts, kinds: IntentKindRegistry, services: CryptoServices, creator: IntentCreator)
         throws(CompositionFailure) -> DeferredJobRegistry
     {
@@ -193,13 +200,23 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(SearchIndexJob(plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: context.homeserverClock)))
             try jobs.register(SearchVerificationJob())
             try jobs.register(RedecryptJob(decryption: services.decryption))
-            try jobs.register(BackupUploadJob(device: context.own, sender: context.sender, creator: creator))
-            try jobs.register(BackupRestoreJob(device: context.own, sender: context.sender, decryption: services.decryption, creator: creator))
-            try jobs.register(ImportBundleJob(device: context.own, sender: context.sender, decryption: services.decryption))
+            try jobs.register(
+                ImportBundleJob(
+                    device: context.own, media: bundleMedia(context: context, lease: lease), decryption: services.decryption,
+                    facts: services.facts, creator: creator, clock: context.homeserverClock))
             try jobs.register(ExportKeysJob(exports: context.exports))
             try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption))
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
-            try jobs.register(AnswerSecretRequestsJob(device: context.own, creator: creator))
+            switch context.access {
+            case .member:
+                try jobs.register(BackupUploadJob(device: context.own, sender: context.sender, creator: creator))
+                try jobs.register(BackupRestoreJob(device: context.own, sender: context.sender, decryption: services.decryption, creator: creator))
+                try jobs.register(SalvageRetiredJob(own: context.own, sources: lease.salvage, decryption: services.decryption, creator: creator))
+                try jobs.register(CarryHeldJob(account: context.user, kinds: kinds, sources: lease.held))
+                try jobs.register(AnswerSecretRequestsJob(device: context.own, creator: creator))
+            case .guest:
+                break
+            }
             try jobs.register(E2EEPruneJob(own: context.user, clock: context.homeserverClock))
             try jobs.register(
                 AccountCompaction.job(
@@ -210,6 +227,17 @@ package struct OwnerAssembly: Sendable {
             throw .jobs(error)
         }
         return jobs
+    }
+
+    /// The history bundles' media (EI 1.36): the account's media locator of the generation its stored server facts and
+    /// access give, read anew for each bundle.
+    private static func bundleMedia(context: AccountContext, lease: LeaseParts) -> LocatorBundleMedia {
+        let readers = lease.readers
+        let access = context.account.access
+        return LocatorBundleMedia(transfers: context.transfers, scope: .account(context.key), staging: context.store.paths.staging) {
+            let stored = try? await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
+            return stored?.mediaEndpointGeneration(for: access) ?? .unknown
+        }
     }
 }
 
@@ -233,11 +261,16 @@ package struct LeaseParts: Sendable {
     package let inputIdle: any InputIdleSource
     /// The clocks.
     package let time: TimeSource
+    /// The user's retired stores on this Mac, read before the lease's first transaction (`e2ee.salvageRetired`).
+    package let salvage: any RetiredSalvageSources
+    /// The user's retired guest stores, read with them (`sync.carryHeld`, DC 9.10).
+    package let held: any HeldValueSources
 
     /// Parts from their values.
     package init(
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, projections: [any Projection], registryOfProjections: ProjectionRegistry,
-        custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource
+        custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource, salvage: any RetiredSalvageSources,
+        held: any HeldValueSources
     ) {
         self.writer = writer
         self.readers = readers
@@ -248,6 +281,8 @@ package struct LeaseParts: Sendable {
         self.registry = registry
         self.inputIdle = inputIdle
         self.time = time
+        self.salvage = salvage
+        self.held = held
     }
 }
 
@@ -271,17 +306,4 @@ package struct CryptoServices: Sendable {
     package let gate: IdentityGate
     /// Key maintenance.
     package let keys: KeyMaintenance
-}
-
-/// Own joins with their inviters, which DC does not record yet (EI 1.30's `OwnJoinSource`): every join is unknown,
-/// so a received history bundle is never imported on a guess and waits until the join can be shown (EI 1.30: only
-/// a bundle from the inviter of the join it follows is imported).
-package struct UnrecordedJoins: OwnJoinSource {
-    /// The source.
-    package init() {}
-
-    /// Unknown.
-    package func latestJoin(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnJoin> {
-        .unknown(.notYetLoaded)
-    }
 }

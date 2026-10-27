@@ -48,14 +48,22 @@ package struct VerifyOwnMembershipKind: IntentKind {
     private let user: UserId
     /// Queues the `m.direct` edit of an accepted direct invite.
     private let documents: SharedDocumentImport
+    /// How an accepted direct invite stays direct (a guest holds it locally, DC 9.10).
+    private let acceptance: DirectAcceptance
 
-    /// A kind reading through `sender` for `account`, whose user is `user`, queuing follow-up edits through `kinds`
-    /// (which must hold the shared-document edit kinds).
+    /// A full account's kind reading through `sender` for `account`, whose user is `user`, queuing follow-up edits
+    /// through `kinds` (which must hold the shared-document edit kinds).
     package init(sender: any RequestSender, account: AccountKey, user: UserId, kinds: IntentKindRegistry) {
+        self.init(sender: sender, account: account, user: user, kinds: kinds, acceptance: .listedInAccountData)
+    }
+
+    /// A kind whose accepted direct invites stay direct as `acceptance` says.
+    package init(sender: any RequestSender, account: AccountKey, user: UserId, kinds: IntentKindRegistry, acceptance: DirectAcceptance) {
         self.sender = sender
         scope = .account(account)
         self.user = user
         documents = SharedDocumentImport(kinds: kinds)
+        self.acceptance = acceptance
     }
 
     /// Queues the verification of `room`'s own membership, which the store holds as `stored`, unless one is live.
@@ -135,7 +143,7 @@ package struct VerifyOwnMembershipKind: IntentKind {
         let listing: DirectListing =
             membership == .joined ? try AcceptedDirectInvites.pendingListing(of: payload.room, account: user, in: txn) : .notNeeded
         let decision = try RoomStateIngest(account: user).applyOwnMembership(membership, room: payload.room, in: &txn)
-        try AcceptedDirectInvites.list(listing, after: decision, documents: documents, trace: TraceID.random(), in: &txn)
+        try AcceptedDirectInvites.list(listing, after: decision, acceptance: acceptance, documents: documents, trace: TraceID.random(), in: &txn)
         return .succeeded
     }
 

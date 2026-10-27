@@ -99,6 +99,23 @@ final class SystemScenario: Sendable {
         return host
     }
 
+    /// Another Mac: a data root of its own (its own registry, stores, keychain file and notification center) on the same
+    /// server, for tests of one user on several devices (W12.5).
+    func anotherMac(named name: String) throws -> TestMac {
+        let root = try TestScratch.newFolder(named: name)
+        return TestMac(root: root, center: root.appending(path: "notification-center.jsonl", directoryHint: .notDirectory))
+    }
+
+    /// Starts a host of `role` on `mac`'s root; torn down with the scenario's other hosts.
+    func launch(_ role: HostRoleArgument, on mac: TestMac, crashPoints: [CrashPointRule] = [], arguments: [String] = []) async throws -> SystemHost {
+        let index = hosts.withLock { $0.count }
+        let host = try await SystemHost.launch(
+            role: role, root: mac.root, center: mac.center, folder: folder, name: "fabric-host-\(index)-\(role.rawValue)", crashPoints: crashPoints,
+            arguments: arguments, binary: binary)
+        hosts.withLock { $0.append(host) }
+        return host
+    }
+
     /// Registers a user at the server and signs its device in as an account of the root through `host`, with
     /// `homeserver` (the proxy unless given) as the account's homeserver.
     func signIn(_ prefix: String, through host: SystemHost, homeserver: URL? = nil) async throws -> SystemAccount {
@@ -181,6 +198,14 @@ final class SystemScenario: Sendable {
             await peer.stop()
         }
     }
+}
+
+/// Another Mac's data root and notification center.
+struct TestMac: Sendable {
+    /// The data root.
+    let root: URL
+    /// The shared notification-center journal of its hosts.
+    let center: URL
 }
 
 /// Which `FabricHost` executable a scenario's hosts run.

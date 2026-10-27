@@ -179,6 +179,9 @@ package final class MainWindowController: NSWindowController {
         pane.slashCommand = { [weak self] action, room in
             self?.performSlashCommand(action, in: room)
         }
+        pane.needsFullAccount = { [weak self] action in
+            self?.explainNeedsFullAccount(action)
+        }
     }
 
     /// Controllers are built in code only.
@@ -492,4 +495,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var unresolvedLinks = 0
     /// Composer room commands handed to the window (`/invite`, `/topic`, `/leave` and the others of ES 1.8.6 rule 10).
     package var slashCommands = 0
+    /// Explanations that an action needs a full account (ES 1.4.7).
+    package var fullAccountExplanations = 0
 }

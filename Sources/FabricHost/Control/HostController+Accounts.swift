@@ -1,6 +1,7 @@
 internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricNet
 internal import FabricJSON
 internal import FabricNotify
@@ -46,7 +47,9 @@ extension HostController {
     /// Writes one command to the account's inbox (backbone 4.3: any process submits; the owner imports): `send` (a
     /// text message, `{"room", "body", "transaction", "commandKind"}`, where `commandKind` writes the same payload under
     /// another command kind, such as the one only `--registrations next` knows, BB-A30), `createRoom` (`{"name",
-    /// "invite"}`) or `raw` (any kind, for commands this build does not know: `{"kind", "payloadVersion", "room",
+    /// "invite"}`), `membership` (the production `sync.membership` command, `{"room", "action", "user", "via"}`: a join
+    /// goes by room ID, as a guest's does), `event` (a `sync.sendRoomEvent` of any kind a composer or room action sends, see
+    /// `roomEvent`), `redact` (the production `sync.redact` of an event, `{"room", "event"}`) or `raw` (any kind, for commands this build does not know: `{"kind", "payloadVersion", "room",
     /// "payload"}`). Answers the command's id, the send's transaction ID and where the inbox put it.
     func submit(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let account = try arguments.required(AccountKey.self, "account", of: "submit")
@@ -74,11 +77,26 @@ extension HostController {
         guard case .readers(let readers) = await runtime.accounts.readers(for: account) else {
             throw .hostFailure("the account's store cannot be read")
         }
+        let own = try await ownDevice(of: account)
         do throws(StoreFailure) {
-            return try await readers.read { snapshot throws(StoreFailure) in try HostProbes.answer(probe, in: snapshot) }.value
+            return try await readers.read { snapshot throws(StoreFailure) in try HostProbes.answer(probe, own: own, in: snapshot) }.value
         } catch {
             throw .hostFailure("the probe failed: \(error)")
         }
+    }
+
+    /// `account`'s device as the registry names it.
+    func ownDevice(of account: AccountKey) async throws(ControlFailure) -> OwnDevice {
+        let lookup: RegistryLookup
+        do throws(RegistryFailure) {
+            lookup = try await environment.registry.account(account)
+        } catch {
+            throw .hostFailure("the registry could not be read: \(error)")
+        }
+        guard case .found(let row) = lookup else {
+            throw .hostFailure("the account is not in the registry")
+        }
+        return OwnDevice(user: row.userId, device: row.deviceId, account: account)
     }
 
     /// Runs EI's custody check of `account` when this process holds no sealing key for it yet, so a host that owns
@@ -145,11 +163,68 @@ private struct SubmittedCommand {
                 invite: try create.optional([UserId].self, "invite", of: "submit createRoom"))
             command = try Self.command(CreateRoomCommand(request: request), lane: .independent)
             transaction = nil
+        } else if let membership = arguments[JSONKey("membership")] {
+            let room = try membership.required(RoomId.self, "room", of: "submit membership")
+            command = try Self.command(MembershipCommand(room: room, action: try Self.membershipAction(membership)), lane: .serial(.room(room)))
+            transaction = nil
+        } else if let event = arguments[JSONKey("event")] {
+            let payload = try Self.roomEvent(event)
+            command = try Self.command(payload, lane: payload.queue)
+            transaction = payload.transaction
+        } else if let redaction = arguments[JSONKey("redact")] {
+            let room = try redaction.required(RoomId.self, "room", of: "submit redact")
+            let payload = RedactCommand(
+                room: room, target: .event(try redaction.required(EventId.self, "event", of: "submit redact")), reason: .none, transaction: .generate())
+            command = try Self.command(payload, lane: .serial(.room(room)))
+            transaction = payload.transaction
         } else if let raw = arguments[JSONKey("raw")] {
             command = try Self.raw(raw)
             transaction = nil
         } else {
-            throw .badRequest("submit needs send, createRoom or raw")
+            throw .badRequest("submit needs send, createRoom, membership, event, redact or raw")
+        }
+    }
+
+    /// The production `sync.sendRoomEvent` payload of an `event` form, as a composer or a room action builds it:
+    /// `{"room", "type", "content", "kind", "target", "thread"}`, where `kind` is `message`, `reaction`, `edit`,
+    /// `sticker`, `poll` or `location`, `target` the event it relates to and `thread` the root of the thread it is sent
+    /// into.
+    private static func roomEvent(_ event: JSONView) throws(ControlFailure) -> SendRoomEventCommand {
+        let room = try event.required(RoomId.self, "room", of: "submit event")
+        let type = try event.required(EventType.self, "type", of: "submit event")
+        guard let member = event[JSONKey("content")], case .object(let content)? = try? member.value() else {
+            throw .badRequest("submit event needs a content object")
+        }
+        let kind: OutgoingKind
+        switch try event.required(String.self, "kind", of: "submit event") {
+        case "message": kind = .message
+        case "reaction": kind = .reaction
+        case "edit": kind = .edit
+        case "sticker": kind = .sticker
+        case "poll": kind = .poll
+        case "location": kind = .location
+        default: throw .badRequest("submit event has an unknown kind")
+        }
+        let target = try event.optional(EventId.self, "target", of: "submit event").map(SendTarget.event) ?? .none
+        let thread = try event.optional(EventId.self, "thread", of: "submit event").map { SendThread.thread(root: $0) } ?? .main
+        return SendRoomEventCommand(room: room, transaction: .generate(), eventType: type, content: content, kind: kind, target: target, thread: thread)
+    }
+
+    /// The action of a `membership` form: `{"action": "join"}` (by room ID, through the servers of `via` when given, as
+    /// a link, an alias or a directory entry names them), `leave`, `knock` (no `via`),
+    /// `forget`, or `invite`, `kick`, `ban` and `unban` with `user`.
+    private static func membershipAction(_ membership: JSONView) throws(ControlFailure) -> MembershipAction {
+        let action = try membership.required(String.self, "action", of: "submit membership")
+        switch action {
+        case "join": return .join(via: try membership.optional([ServerName].self, "via", of: "submit membership") ?? [])
+        case "leave": return .leave
+        case "invite": return .invite(try membership.required(UserId.self, "user", of: "submit membership"))
+        case "kick": return .kick(try membership.required(UserId.self, "user", of: "submit membership"))
+        case "ban": return .ban(try membership.required(UserId.self, "user", of: "submit membership"))
+        case "unban": return .unban(try membership.required(UserId.self, "user", of: "submit membership"))
+        case "knock": return .knock(via: [])
+        case "forget": return .forget
+        default: throw .badRequest("submit membership has an unknown action \(action)")
         }
     }
 

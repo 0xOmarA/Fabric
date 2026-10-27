@@ -52,6 +52,50 @@ package enum CrossSigningKeys {
         }
     }
 
+    /// Adds the signatures of `signed`, `owner`'s master key object as a held pin's confirmed upload carried it (EI 1.12),
+    /// to the stored object, so the item's condition sees our signature before the next `/keys/query` of the user stores
+    /// the server's copy; the stored object's other signatures stay. Nothing is written when the stored master key is
+    /// another one or not valid. Marks `trust` at the user.
+    static func adoptSigned(master signed: [UInt8], of owner: UserId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .interned(let nid) = try txn.lookup(owner), case .found(let stored) = try key(.master, of: nid, in: txn),
+            stored.validity == .valid, case .object(var merged)? = try? JSONDocument.parse(stored.signedJSON).root.value(),
+            case .object(let uploaded)? = try? JSONDocument.parse(signed).root.value(), case .object(let added)? = uploaded["signatures"]
+        else {
+            return
+        }
+        var signatures: JSONObject
+        if case .object(let held)? = merged["signatures"] {
+            signatures = held
+        } else {
+            signatures = JSONObject()
+        }
+        for member in added.members {
+            guard case .object(let mine) = member.value else {
+                continue
+            }
+            var bySigner: JSONObject
+            if case .object(let present)? = signatures[member.key] {
+                bySigner = present
+            } else {
+                bySigner = JSONObject()
+            }
+            for signature in mine.members {
+                bySigner[signature.key] = signature.value
+            }
+            signatures[member.key] = .object(bySigner)
+        }
+        merged["signatures"] = .object(signatures)
+        let bytes = JSONValue.object(merged).encoded()
+        guard let object = try? CrossSigningKeyObject(json: try JSONDocument.parse(bytes).root),
+            case .valid(let key, _) = validated(object, role: .master, owner: owner, signer: nil), key.bytes == stored.publicKey
+        else {
+            return
+        }
+        try txn.execute(
+            CrossSigningWrite.upsert, Parameters(nid, CrossSigningRole.master, stored.publicKey, bytes, KeyValidity.valid),
+            effect: .changes([.trust: [.user(owner)]]))
+    }
+
     /// The stored key of `role` for `user`.
     package static func key<Source: CryptoStateSource & ~Copyable>(
         _ role: CrossSigningRole, of user: UserNid, in source: borrowing Source

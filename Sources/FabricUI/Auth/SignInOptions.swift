@@ -4,6 +4,13 @@ package import FabricCore
 /// The sign-in methods a homeserver offers, worked out once from its discovery profile (ES 1.4.3), so the sheet
 /// shows exactly the buttons that can work and a legacy-only server never shows an OAuth button.
 ///
+/// Fabric is an OAuth 2.0 aware client (spec v1.18, "OAuth 2.0 aware clients"; EI S14): where the server's
+/// `m.login.sso` flow sets `oauth_aware_preferred: true` (Matrix Authentication Service in compatibility mode, as on
+/// matrix.org) only that path is offered: the OAuth API when the server publishes its metadata, otherwise the legacy
+/// single sign-on, and never the password form, `POST /register` or a guest. A server with both APIs and no such flag
+/// offers the methods of both, since the spec lets a client use either; it gets one way to create an account, the
+/// authorisation server's sign-up page when it has one, so the sheet never shows two (CR-W12-45).
+///
 /// ```swift
 /// let options = SignInOptions(profile)
 /// if options.password { showPasswordFields() }
@@ -11,28 +18,35 @@ package import FabricCore
 nonisolated package struct SignInOptions: Sendable, Equatable {
     /// The homeserver the methods belong to.
     package let homeserver: HomeserverURL
-    /// Whether the server takes a user name and password (`m.login.password`).
+    /// Whether the server takes a user name and password (`m.login.password`) and does not prefer OAuth.
     package let password: Bool
     /// The single sign-on choices of `m.login.sso`, in server order; empty when it is not offered.
     package let singleSignOn: [SingleSignOnChoice]
     /// The OAuth authorisation server, when the homeserver delegates to one.
     package let oauth: OAuthOffer?
+    /// How the sheet offers to create an account; absent when it offers no way.
+    package let accountCreation: AccountCreationRoute?
+    /// Whether "Continue as Guest" is offered: the legacy registration API may be used and the server advertises v1.2 or
+    /// later (EI 1.36). Discovery cannot tell whether the server registers guests, so a refusal ends as
+    /// `methodNotOffered`.
+    package let guest: Bool
 
     /// The methods `profile` offers.
     package init(_ profile: HomeserverProfile) {
         homeserver = profile.baseURL
+        guest = profile.offersGuestAccounts
+        let methods: LegacyMethods
         switch profile.auth {
         case .oauth(let metadata, let legacy):
             oauth = OAuthOffer(metadata)
-            let methods = LegacyMethods(legacy.flows)
-            password = methods.password
-            singleSignOn = methods.singleSignOn
+            methods = LegacyMethods(beside: legacy.flows)
         case .legacy(let flows):
             oauth = nil
-            let methods = LegacyMethods(flows)
-            password = methods.password
-            singleSignOn = methods.singleSignOn
+            methods = LegacyMethods(alone: flows)
         }
+        password = methods.password
+        singleSignOn = methods.singleSignOn
+        accountCreation = AccountCreationRoute(oauth: oauth, password: methods.password)
     }
 
     /// Whether the connection to the homeserver is plain `http` on the local network, which the sheet warns about.
@@ -47,6 +61,65 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     package var offersAnything: Bool {
         password || !singleSignOn.isEmpty || oauth != nil
     }
+
+    /// The controls the methods screen shows, in order: the password fields with the legacy Create Account after them,
+    /// each single sign-on choice, then Continue in Browser, the sign-up page's Create Account and Sign in with another
+    /// device. `SignInView` renders exactly these, so what the sheet offers is checked here without a window.
+    package var controls: [SignInControl] {
+        var controls: [SignInControl] = password ? [.passwordFields] : []
+        if accountCreation == .legacyRegistration {
+            controls.append(.legacyRegistration)
+        }
+        controls += singleSignOn.map(SignInControl.singleSignOn)
+        if let oauth {
+            controls.append(.browser)
+            if accountCreation == .oauth {
+                controls.append(.oauthSignUp)
+            }
+            if oauth.signsInWithAnotherDevice {
+                controls.append(.anotherDevice)
+            }
+        }
+        return controls
+    }
+}
+
+/// One control of the sign-in sheet's methods screen (ES 1.4.3), each starting one `SignInModel` method.
+nonisolated package enum SignInControl: Sendable, Equatable {
+    /// The user name and password fields with Sign In (`signIn(user:password:)`).
+    case passwordFields
+    /// Create Account through the legacy registration form (`requestRegistration()`).
+    case legacyRegistration
+    /// Continue with this single sign-on choice (`signIn(singleSignOn:)`).
+    case singleSignOn(SingleSignOnChoice)
+    /// Continue in Browser at the authorisation server (`signInWithOAuth(.signIn)`).
+    case browser
+    /// Create Account at the authorisation server's sign-up page (`signInWithOAuth(.signUp)`).
+    case oauthSignUp
+    /// Sign in with another device (`signInWithAnotherDevice()`).
+    case anotherDevice
+}
+
+/// The one way the sheet offers to create an account (ES 1.4.3 "Registration"), so a server with both APIs never shows
+/// two Create Account buttons and a server that prefers OAuth never gets `POST /register`.
+nonisolated package enum AccountCreationRoute: Sendable, Equatable {
+    /// The authorisation server's sign-up page (`prompt=create`), through `SignInModel.signInWithOAuth(.signUp)`.
+    case oauth
+    /// The legacy registration form (`POST /register`, `RegistrationModel`), through `SignInModel.requestRegistration()`.
+    case legacyRegistration
+
+    /// The route of a server with `oauth` that offers the password method when `password` holds: the authorisation
+    /// server's sign-up page when it supports `prompt=create`, otherwise the legacy form beside a password sign-in (which
+    /// is only offered where `POST /register` may be used), otherwise none.
+    init?(oauth: OAuthOffer?, password: Bool) {
+        if oauth?.createsAccounts == true {
+            self = .oauth
+        } else if password {
+            self = .legacyRegistration
+        } else {
+            return nil
+        }
+    }
 }
 
 /// The password and single sign-on methods of a legacy flow list.
@@ -56,15 +129,32 @@ nonisolated private struct LegacyMethods {
     /// The single sign-on choices.
     let singleSignOn: [SingleSignOnChoice]
 
-    /// The methods of `flows`, none when there are no legacy flows.
-    init(_ flows: LoginFlows?) {
-        guard let flows else {
-            password = false
-            singleSignOn = []
+    /// The legacy methods offered beside the OAuth API: those of `flows` when the server lists some, and none when its
+    /// `m.login.sso` sets `oauth_aware_preferred`, because the OAuth API is then the only path offered (spec v1.18).
+    init(beside flows: LoginFlows?) {
+        guard let flows, !flows.prefersOAuth else {
+            self.init(password: false, singleSignOn: [])
             return
         }
-        password = flows.flow(of: .password) != nil
-        singleSignOn = flows.flow(of: .sso).map { flow in
+        self.init(password: flows.flow(of: .password) != nil, singleSignOn: Self.singleSignOn(of: flows))
+    }
+
+    /// The legacy methods of a server without the OAuth API: only the single sign-on when its `m.login.sso` sets
+    /// `oauth_aware_preferred` (an OAuth 2.0 aware client offers only that flow, spec v1.18), otherwise every one.
+    init(alone flows: LoginFlows) {
+        let password = !flows.prefersOAuth && flows.flow(of: .password) != nil
+        self.init(password: password, singleSignOn: Self.singleSignOn(of: flows))
+    }
+
+    /// The given methods.
+    private init(password: Bool, singleSignOn: [SingleSignOnChoice]) {
+        self.password = password
+        self.singleSignOn = singleSignOn
+    }
+
+    /// The single sign-on choices of `flows`: its named providers, or the server's own page when it names none.
+    private static func singleSignOn(of flows: LoginFlows) -> [SingleSignOnChoice] {
+        flows.flow(of: .sso).map { flow in
             let named = (flow.identityProviders ?? []).map { SingleSignOnChoice.provider(id: $0.id, name: $0.name) }
             return named.isEmpty ? [.homeserverChoice] : named
         } ?? []

@@ -117,12 +117,12 @@ final class ScriptedCredentials: CredentialSource, Sendable {
     func set(_ read: CredentialRead) {
         let subscribers = state.withLock { state -> [AsyncStream<CredentialGeneration>.Continuation] in
             state.read = read
-            if case .token(_, let generation) = read {
+            if case .token(_, let generation, _) = read {
                 state.lastAnnounced = generation
             }
             return state.subscribers
         }
-        if case .token(_, let generation) = read {
+        if case .token(_, let generation, _) = read {
             subscribers.forEach { $0.yield(generation) }
         }
     }
@@ -171,7 +171,7 @@ enum SubscriptionStart: Sendable {
 /// The state of scripted credentials.
 private struct CredentialLog {
     /// The current read.
-    var read = CredentialRead.token(AccessToken("token-0"), .initial)
+    var read = CredentialRead.token(AccessToken("token-0"), .initial, .member)
     /// Recoveries to answer, in order.
     var recoveries: [CredentialRecovery] = []
     /// Rejections seen.

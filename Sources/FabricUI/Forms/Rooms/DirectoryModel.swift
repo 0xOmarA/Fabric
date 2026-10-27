@@ -1,4 +1,6 @@
 package import FabricCore
+package import FabricPresentation
+package import FabricSync
 internal import Foundation
 
 /// One room of a server's public directory.
@@ -15,15 +17,21 @@ nonisolated package struct PublicRoomSummary: Sendable, Equatable {
     package let memberCount: Int
     /// Whether anyone can read it without joining.
     package let worldReadable: Bool
+    /// What the directory says of guests (`guest_can_join`), which words a guest's refused join (ES 1.4.7).
+    package let guestAccess: KnownGuestAccess
 
-    /// A summary of its parts.
-    package init(id: RoomId, name: UserText?, topic: UserText?, alias: RoomAlias?, memberCount: Int, worldReadable: Bool) {
+    /// A summary of its parts; the directory's `guest_can_join` is `guestAccess`, unknown unless given.
+    package init(
+        id: RoomId, name: UserText?, topic: UserText?, alias: RoomAlias?, memberCount: Int, worldReadable: Bool,
+        guestAccess: KnownGuestAccess = .otherOrUnknown
+    ) {
         self.id = id
         self.name = name
         self.topic = topic
         self.alias = alias
         self.memberCount = memberCount
         self.worldReadable = worldReadable
+        self.guestAccess = guestAccess
     }
 }
 
@@ -61,6 +69,9 @@ nonisolated package enum DirectoryAnswer: Sendable, Equatable {
     case page(DirectoryPage)
     /// The search failed.
     case failed(RoomAdminFailure)
+    /// The server refused to show a guest the directory, which it reads without a token (ES 1.4.7, 1.2.7): the read's
+    /// own failure, never a session problem.
+    case hiddenFromGuests(ServerName)
 }
 
 /// The answer to a join.
@@ -71,6 +82,8 @@ nonisolated package enum JoinAnswer: Sendable, Equatable {
     case queued
     /// It was refused or failed.
     case failed(RoomAdminFailure)
+    /// The server refused it, worded for the account's access (ES 1.4.7).
+    case refused(JoinRefusal)
 }
 
 /// Searches a server's public directory and joins what the user finds.
@@ -99,6 +112,12 @@ nonisolated package enum DirectoryNotice: Sendable, Equatable {
     case failed(RoomAdminFailure)
     /// No answer in time.
     case timedOut
+    /// The server does not show its directory to guests: "<server> doesn't show its room directory to guests."
+    case hiddenFromGuests(ServerName)
+    /// The join was refused, worded for the account's access.
+    case joinRefused(JoinRefusal)
+    /// The account is not offered this (a guest's search terms, ES 1.4.7); nothing was asked.
+    case needsFullAccount(AccountAction)
 }
 
 /// What the directory form shows.
@@ -131,6 +150,8 @@ package final class DirectoryModel: StateModel<DirectoryState> {
 
     /// The directory.
     private let directory: any RoomDirectorySearching
+    /// What the account may do: a guest lists the directory but cannot search it with terms (ES 1.4.7).
+    private let capabilities: LiveCapabilities
     /// Bounds searches.
     private let searches: AttemptRunner<DirectoryAnswer>
     /// Bounds joins.
@@ -138,9 +159,12 @@ package final class DirectoryModel: StateModel<DirectoryState> {
     /// The token of the next page.
     private var nextBatch: String?
 
-    /// A form searching through `directory`.
-    package init(directory: any RoomDirectorySearching, clock: any Clock<Duration> = ContinuousClock()) {
+    /// A form searching through `directory`, for an account of `capabilities` (a full account's unless said otherwise).
+    package init(
+        directory: any RoomDirectorySearching, capabilities: LiveCapabilities = LiveCapabilities(.member), clock: any Clock<Duration> = ContinuousClock()
+    ) {
         self.directory = directory
+        self.capabilities = capabilities
         searches = AttemptRunner(clock: clock)
         joins = AttemptRunner(clock: clock)
         super.init(DirectoryState(query: nil, rooms: [], hasMore: false, joined: [], activity: .idle, notice: nil))
@@ -156,10 +180,17 @@ package final class DirectoryModel: StateModel<DirectoryState> {
         searches.discarded + joins.discarded
     }
 
-    /// Starts a search; whatever ran before is stale.
+    /// Starts a search; whatever ran before is stale. Search terms an account is not offered (a guest's) ask
+    /// nothing and say so; an empty text lists the directory for every account.
     package func search(text: String, server: ServerName?) {
         let query = DirectoryQuery(text: text.trimmingCharacters(in: .whitespacesAndNewlines), server: server)
         nextBatch = nil
+        guard query.text.isEmpty || capabilities.offers(.searchDirectory) else {
+            move(
+                to: DirectoryState(
+                    query: query, rooms: [], hasMore: false, joined: state.joined, activity: .idle, notice: .needsFullAccount(.searchDirectory)))
+            return
+        }
         move(to: DirectoryState(query: query, rooms: [], hasMore: false, joined: state.joined, activity: .searching, notice: nil))
         fetch(query, since: nil, appending: [])
     }
@@ -190,6 +221,7 @@ package final class DirectoryModel: StateModel<DirectoryState> {
             switch end {
             case .finished(.joined), .finished(.queued): joined.insert(room.id)
             case .finished(.failed(let failure)): notice = .failed(failure)
+            case .finished(.refused(let refusal)): notice = .joinRefused(refusal)
             case .timedOut: notice = .timedOut
             }
             let activity: DirectoryActivity = state.activity == .joining(room.id) ? .idle : state.activity
@@ -212,6 +244,8 @@ package final class DirectoryModel: StateModel<DirectoryState> {
                         query: query, rooms: earlier + page.rooms, hasMore: page.nextBatch != nil, joined: state.joined, activity: .idle, notice: nil))
             case .finished(.failed(let failure)):
                 move(to: DirectoryState(query: query, rooms: earlier, hasMore: since != nil, joined: state.joined, activity: .idle, notice: .failed(failure)))
+            case .finished(.hiddenFromGuests(let server)):
+                move(to: DirectoryState(query: query, rooms: earlier, hasMore: false, joined: state.joined, activity: .idle, notice: .hiddenFromGuests(server)))
             case .timedOut:
                 move(to: DirectoryState(query: query, rooms: earlier, hasMore: since != nil, joined: state.joined, activity: .idle, notice: .timedOut))
             }

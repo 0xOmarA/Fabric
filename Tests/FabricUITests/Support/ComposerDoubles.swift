@@ -326,6 +326,11 @@ final class RecordingComposerHost: ComposerHost {
         requests.append("attachments")
     }
 
+    /// Records the request.
+    func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
+        requests.append("needsFullAccount")
+    }
+
     /// Records the attachments sent.
     func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment]) {
         sentAttachments.append(attachments)

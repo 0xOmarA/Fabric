@@ -149,9 +149,10 @@ nonisolated package struct DirectoryReaderPreviews: RoomPreviewing {
         self.reader = reader
     }
 
-    /// The reader's summary.
+    /// The reader's summary, built from the room's state when the server refuses to read it without a token (a
+    /// guest's, ES 1.4.7).
     package func summary(of target: RoomOrAlias, via: [ServerName]) async throws(NetworkFailure) -> RoomPreviewSummary {
-        try await reader.summary(of: target, via: via)
+        try await reader.previewSummary(of: target, via: via)
     }
 
     /// The reader's peek.

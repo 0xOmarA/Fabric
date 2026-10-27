@@ -109,6 +109,60 @@ struct TestTimeSourceTests {
         #expect(clocks.suspending.now.offset == .zero)
     }
 
+    /// While wakeups are held, a sleeper whose deadline passes and one whose task is cancelled stay parked, and a
+    /// sleeper arriving past its deadline waits too; the release wakes the first and third and throws in the second,
+    /// and later wakeups are delivered at once again. A reconciler test reads a parked loop's state in that moment.
+    @Test func heldWakeupsWaitForTheReleaseAndThenWakeAsTheyWould() async throws {
+        // Arrange
+        let clocks = TestTimeSource()
+        let clock = clocks.suspending
+        let due = Task { await Self.outcome { try await clock.sleep(for: .seconds(60)) } }
+        let cancelled = Task { await Self.outcome { try await clock.sleep(for: .seconds(600)) } }
+        let parked = await clocks.waitForSleepers(2, on: .suspending)
+        clock.holdWakeups()
+
+        // Act
+        clock.advance(by: .seconds(60))
+        cancelled.cancel()
+        let late = Task { await Self.outcome { try await clock.sleep(until: .init(offset: .seconds(30)), tolerance: nil) } }
+        let held = await Self.held(3, on: clock)
+        let parkedWhileHeld = clock.sleeperCount
+        clock.releaseWakeups()
+        let outcomes = [await due.value, await cancelled.value, await late.value]
+        try await clock.sleep(until: .init(offset: .seconds(60)), tolerance: nil)
+        let heldAfterRelease = clock.heldWakeupCount
+
+        // Assert
+        #expect(parked == .reached)
+        #expect(held == 3)
+        #expect(parkedWhileHeld == 0)
+        #expect(outcomes == ["woke", "cancelled", "woke"])
+        #expect(heldAfterRelease == 0)
+        #expect(clock.now.offset == .seconds(60))
+    }
+
+    /// How a sleep ended: `woke`, `cancelled` or `failed`.
+    private static func outcome(_ sleep: () async throws -> Void) async -> String {
+        do {
+            try await sleep()
+            return "woke"
+        } catch is CancellationError {
+            return "cancelled"
+        } catch {
+            return "failed"
+        }
+    }
+
+    /// The number of wakeups `clock` holds once it holds `count`, or after a bounded number of scheduler turns.
+    private static func held(_ count: Int, on clock: TestClock) async -> Int {
+        var turns = 0
+        while clock.heldWakeupCount < count, turns < 100_000 {
+            turns += 1
+            await Task.yield()
+        }
+        return clock.heldWakeupCount
+    }
+
     /// A deadline that is already past returns at once, and a negative advance moves nothing: the clocks are
     /// monotonic.
     @Test func pastDeadlineReturnsAtOnceAndNegativeAdvanceMovesNothing() async throws {

@@ -19,7 +19,7 @@ internal import os
 /// whenever an operation asks for the user's authentication (`presentStage`) and closed when it was answered.
 ///
 /// ```swift
-/// let settings = AccountSettings(surface: surface, context: context, verify: { target in await verifications.request(target) })
+/// let settings = AccountSettings(surface: surface, context: context, capabilities: capabilities, verify: { target in await verifications.request(target) })
 /// FormHosting.sessions(settings.sessions, links: settings.links, open: open)
 /// ```
 package final class AccountSettings {
@@ -54,9 +54,17 @@ package final class AccountSettings {
     /// Counts for tests and diagnostics.
     package private(set) var statistics = AccountSettingsStatistics()
 
-    /// The panes of `surface`'s account over `context`; `verify` asks for a verification through the account's flows.
-    package init(surface: AccountSurface, context: SettingsContext, verify: @escaping @Sendable (VerificationTarget) async -> VerificationRequestOutcome) {
+    /// What the account may do: the panes leave a guest's rows that need a full account disabled (ES 1.4.7).
+    private let capabilities: LiveCapabilities
+
+    /// The panes of `surface`'s account of `capabilities` over `context`; `verify` asks for a verification through the
+    /// account's flows.
+    package init(
+        surface: AccountSurface, context: SettingsContext, capabilities: LiveCapabilities,
+        verify: @escaping @Sendable (VerificationTarget) async -> VerificationRequestOutcome
+    ) {
         self.surface = surface
+        self.capabilities = capabilities
         self.context = context
         self.verify = verify
         followStages()
@@ -79,8 +87,13 @@ package final class AccountSettings {
         if let sessionsModel {
             return sessionsModel
         }
+        let offer = OldSessionsOffer(
+            own: device, registry: context.environment.registry, paths: context.environment.paths, homeserver: surface.account.homeserver,
+            readers: surface.readers)
         let model = SessionsModel(
-            manager: DeviceSessions(device: device, sender: context.environment.network.sender, operations: operations), stages: stages)
+            manager: DeviceSessions(
+                device: device, sender: context.environment.network.sender, operations: operations, offer: offer, commands: surface.commands),
+            stages: stages, capabilities: capabilities)
         sessionsModel = model
         model.load()
         discoverLinks()
@@ -128,7 +141,7 @@ package final class AccountSettings {
         }
         let gateway = SecurityGateway(
             device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands, verify: verify)
-        let model = SecurityActionModel(account: surface.key, gateway: gateway, stages: stages)
+        let model = SecurityActionModel(account: surface.key, gateway: gateway, stages: stages, capabilities: capabilities)
         securityActionsModel = model
         return model
     }
@@ -175,7 +188,7 @@ package final class AccountSettings {
                 case (.read(let snapshot), .ready(let model)):
                     model.update(snapshot)
                 case (.read(let snapshot), .notStarted), (.read(let snapshot), .loading), (.read(let snapshot), .unreadable):
-                    self.notifications = .ready(NotificationSettingsModel(snapshot: snapshot, controller: backend))
+                    self.notifications = .ready(NotificationSettingsModel(snapshot: snapshot, controller: backend, capabilities: self.capabilities))
                 case (.unreadable, .ready):
                     break
                 case (.unreadable(let failure), .notStarted), (.unreadable(let failure), .loading), (.unreadable(let failure), .unreadable):

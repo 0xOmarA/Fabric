@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricStore
 package import Foundation
 internal import Synchronization
 internal import os
@@ -61,6 +62,31 @@ package enum RoleLock {
         }
     }
 
+    /// Whether any process (this one included, through another descriptor) holds `store`'s `owner.lock` now, probed
+    /// with a non-blocking exclusive lock that is released at once; a missing lock file is free, since nobody can hold
+    /// it, and nothing is created (the salvage of a retired store, PLAN W12.5 build note d).
+    package static func probeOwnerLock(of store: StoreLocation) -> OwnerLockProbe {
+        let path = store.paths.ownerLock.path(percentEncoded: false)
+        switch FilePresence.of(store.paths.ownerLock) {
+        case .present: break
+        case .absent: return .free
+        case .unknown: return .unknown
+        }
+        guard let handle = FileHandle(forReadingAtPath: path) else {
+            return .unknown
+        }
+        defer { try? handle.close() }
+        while flock(handle.fileDescriptor, LOCK_EX | LOCK_NB) != 0 {
+            switch errno {
+            case EINTR: continue
+            case EWOULDBLOCK: return .held
+            default: return .unknown
+            }
+        }
+        _ = flock(handle.fileDescriptor, LOCK_UN)
+        return .free
+    }
+
     /// Blocks on a dedicated thread in `flock(app.lock, LOCK_SH)` (zero CPU) until no UI role holds it, then
     /// releases it at once (the agent's standby, backbone 3.3).
     package static func waitForAppToQuit(_ paths: FabricPaths) async {
@@ -107,6 +133,16 @@ package enum RoleLock {
         _ = flock(handle.fileDescriptor, LOCK_UN)
         try? handle.close()
     }
+}
+
+/// What probing an account's `owner.lock` found.
+package enum OwnerLockProbe: Sendable, Equatable {
+    /// Nobody holds it.
+    case free
+    /// A process holds it.
+    case held
+    /// It could not be probed.
+    case unknown
 }
 
 /// What taking a role lock did.

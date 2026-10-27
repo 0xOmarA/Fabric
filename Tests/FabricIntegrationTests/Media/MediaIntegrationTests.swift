@@ -59,7 +59,7 @@ struct MediaIntegrationTests {
                     target: .file, priority: .userInitiated, demand: .automatic),
             ]
             let decision = PreviewPolicy.decide(
-                room: .unencrypted, setting: .on, roomSetting: .allowed, links: [MessageLink(text: server.url("page.html"), placement: .prose)])
+                room: .unencrypted, setting: .on, roomSetting: .allowed, access: .member, links: [MessageLink(text: server.url("page.html"), placement: .prose)])
 
             // Act
             var states: [MediaFetchState] = []
@@ -193,7 +193,7 @@ struct MediaIntegrationTests {
             // Act
             var outcomes: [LinkPreviewOutcome] = []
             for room in rooms {
-                if case .request(let permit) = PreviewPolicy.decide(room: room, setting: .on, roomSetting: .allowed, links: links) {
+                if case .request(let permit) = PreviewPolicy.decide(room: room, setting: .on, roomSetting: .allowed, access: .member, links: links) {
                     outcomes.append(await media.repository.linkPreview(permit))
                 }
             }

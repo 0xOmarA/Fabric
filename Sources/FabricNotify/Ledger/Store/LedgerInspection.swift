@@ -285,7 +285,8 @@ enum InspectWaitingQuery: StoreQuery {
     /// The row.
     typealias Row = CandidateRow
 
-    /// The SQL.
+    /// The SQL; served by `notify_candidate_waiting`, whose condition it repeats word for word (SQLite uses a partial
+    /// index only for a query whose `WHERE` holds the index's own terms), so it reads the waiting candidates alone.
     var sql: StaticString {
         """
         SELECT room_nid, subject_nid, source, placement, thread_kind, thread_root_nid, stream_order, arrival_commit, arrival, episode,

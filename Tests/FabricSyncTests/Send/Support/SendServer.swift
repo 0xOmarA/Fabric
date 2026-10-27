@@ -60,6 +60,20 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.createsMedia = false }
     }
 
+    /// Keeps the room's member list for invites, as a server applies them: an invite (`POST /invite`, or a guest's
+    /// `PUT /state/m.room.member/{user}` stating `invite`) of a user who holds no membership, left or was invited is
+    /// applied, and a user of `joining` then joins at once, as a target who accepts before the inviter's store shows the
+    /// invite; an invite of a joined or banned user is refused `M_FORBIDDEN` (403), as tuwunel refuses it. The member
+    /// event read back states the list's membership, and a user the list does not hold has none (404).
+    func keepMembers(joiningOnInvite joining: Set<UserId>) {
+        state.withLock { $0.members = MemberList(joining: joining) }
+    }
+
+    /// The answers to the invites received, in order: 200 for an applied invite, 403 for a refused one.
+    var inviteStatuses: [Int] {
+        state.withLock { $0.members?.inviteStatuses ?? [] }
+    }
+
     /// The redaction `PUT`s received, in order.
     var redactions: [ServedRedaction] {
         state.withLock { $0.redactions }
@@ -120,6 +134,16 @@ final class ScriptedSendServer: RequestSender, TransferSender {
             }
             return try Self.answer(E.self, json: #"{"event_id":"$redaction-\#(redaction.txnId.rawValue)"}"#, trace: options.trace)
         }
+        if let invited = Self.invitee(of: endpoint) {
+            let applied = state.withLock { state -> Bool? in state.members?.invite(invited) }
+            switch applied {
+            case .some(false): throw .rejected(.forbidden, status: 403)
+            case .some(true), .none: break
+            }
+            if endpoint is SetRoomStateWithKey {
+                return try Self.answer(E.self, json: #"{"event_id":"$invite-\#(UUID().uuidString.prefix(8))"}"#, trace: options.trace)
+            }
+        }
         if endpoint is CreateRoom {
             let answer = state.withLock { state -> RoomCreationAnswer in
                 state.roomCreations += 1
@@ -157,8 +181,14 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     /// Answers a read: 404 for any state key, no joined room (a room creation's read-back finds none), an empty
     /// member list otherwise.
     func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        if endpoint is GetRoomStateWithKey {
-            throw .rejected(.notFound, status: 404)
+        if let read = endpoint as? GetRoomStateWithKey {
+            let held = state.withLock { state -> String? in
+                read.eventType.rawValue == "m.room.member" ? state.members?.memberships[read.stateKey.rawValue] : nil
+            }
+            guard let held else {
+                throw .rejected(.notFound, status: 404)
+            }
+            return try Self.answer(E.self, json: #"{"membership":"\#(held)"}"#, trace: options.base.trace)
         }
         if endpoint is GetJoinedRooms {
             return try Self.answer(E.self, json: #"{"joined_rooms":[]}"#, trace: options.base.trace)
@@ -189,6 +219,19 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     /// No downloads in these tests.
     func download(_ request: DownloadRequest, into target: DownloadTarget, progress: TransferID) async throws(NetworkFailure) -> DownloadReceipt {
         throw .localFault(.unbuildableRequest(.invalidURL))
+    }
+
+    /// The user an invite request invites: `POST /invite`'s user, or the state key of a member event stating `invite`.
+    private static func invitee(of endpoint: some Endpoint) -> String? {
+        if let invite = endpoint as? InviteUser {
+            return invite.request.userId.rawValue
+        }
+        guard let write = endpoint as? SetRoomStateWithKey, write.eventType.rawValue == "m.room.member",
+            case .string("invite") = write.content["membership"]
+        else {
+            return nil
+        }
+        return write.stateKey.rawValue
     }
 
     /// A decoded 200 answer of `json`.
@@ -227,6 +270,31 @@ private struct SendServerState: Sendable {
     var mediaCreations = 0
     /// The uploads received.
     var uploads: [ServedUpload] = []
+    /// The room's member list, when the test keeps one.
+    var members: MemberList?
+}
+
+/// The member list of `ScriptedSendServer.keepMembers(joiningOnInvite:)`.
+private struct MemberList: Sendable {
+    /// The users who join as soon as they are invited.
+    let joining: Set<UserId>
+    /// Each user's membership by user ID text.
+    var memberships: [String: String] = [:]
+    /// The answers to the invites received.
+    var inviteStatuses: [Int] = []
+
+    /// Applies an invite of `user`; false when the server refuses it.
+    mutating func invite(_ user: String) -> Bool {
+        switch memberships[user] {
+        case "join", "ban":
+            inviteStatuses.append(403)
+            return false
+        default:
+            inviteStatuses.append(200)
+            memberships[user] = joining.contains { $0.rawValue == user } ? "join" : "invite"
+            return true
+        }
+    }
 }
 
 /// How the server answers `POST /createRoom`.

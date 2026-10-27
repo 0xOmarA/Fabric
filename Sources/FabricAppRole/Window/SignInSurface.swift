@@ -7,9 +7,10 @@ internal import FabricRuntime
 package import FabricUI
 internal import os
 
-/// The window's sign-in (ES 1.4.3, EI 1.9): the sign-in form over EI's `SignInFlows`, the registration form when the
-/// user creates an account on a legacy server, and the account's creation through `AccountCreation` with the app's
-/// store step (`AppStoreCreation`). Shown in place of an account when the registry holds none.
+/// The window's sign-in (ES 1.4.3, EI 1.9): the sign-in form over the process's production sign-in
+/// (`SignInComposition`: EI's `SignInFlows`, the account's creation through `AccountCreation` with the app's store step
+/// and `CreationRecovery`), and the registration form when the user creates an account on a legacy server. Shown in place
+/// of an account when the registry holds none. The test host's `signIn` line drives the same composition's model.
 ///
 /// Every request goes through the process's one request coordinator with anonymous scope; browser stages (OAuth,
 /// single sign-on) open the system sheet through `SystemWebAuthenticator`, whose callbacks that reach
@@ -26,7 +27,7 @@ internal import os
 /// ```
 package final class SignInSurface: FrameClient {
     /// The device name the server lists for a Mac signed in by Fabric.
-    package static let deviceName = "Fabric on Mac"
+    package static let deviceName = SignInComposition.deviceName
 
     /// The sign-in form's model.
     package let model: SignInModel
@@ -51,17 +52,13 @@ package final class SignInSurface: FrameClient {
         process: AppProcess, sessions: any WebAuthSessionStarting, scheduler: any FrameScheduling,
         created: @escaping @MainActor (AccountKey) async -> Void
     ) {
-        let environment = process.environment
         let authenticator = SystemWebAuthenticator(starter: sessions)
-        let flows = SignInFlows(
-            sender: environment.network.sender, authenticator: authenticator, channel: BuildIdentity.channel,
-            estimate: ServerClockEstimate(time: environment.time), time: environment.time)
-        let creation = AccountCreation(registry: process.registry, custodian: environment.custodian, stores: AppStoreCreation(environment: environment))
+        let signIn = SignInComposition(environment: process.environment, authenticator: authenticator, deviceName: Self.deviceName, created: created)
         self.authenticator = authenticator
         self.scheduler = scheduler
-        backend = flows
-        accounts = CreatedAccounts(creation: creation, created: created)
-        model = SignInModel(backend: flows, accounts: accounts, deviceName: Self.deviceName)
+        backend = signIn.backend
+        accounts = signIn.accounts
+        model = signIn.model
         controller.show(FormHosting.signIn(model), back: nil)
         observe()
     }
@@ -137,23 +134,6 @@ nonisolated private enum SignInAutomation {
     case none
     /// Start OAuth when the server's methods are shown.
     case waitingForMethods
-}
-
-/// The account creation of the sign-in and registration forms: EI's `AccountCreation`, then the composition hears of
-/// the new account before the form shows it signed in.
-nonisolated private struct CreatedAccounts: AccountCompleting {
-    /// The creation.
-    let creation: AccountCreation
-    /// The composition's handler of a created account.
-    let created: @MainActor (AccountKey) async -> Void
-
-    /// Creates the account of `session` and reports it.
-    func complete(_ session: SignedInSession) async throws(AccountCreationFailure) -> AccountKey {
-        let account = try await creation.complete(session)
-        Log.launch.notice("an account was created by sign-in")
-        await created(account)
-        return account
-    }
 }
 
 /// The sidebar's sign-in container: one form, with a Back button above it when the form leads back somewhere.

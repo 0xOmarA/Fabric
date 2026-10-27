@@ -4,9 +4,11 @@ internal import Synchronization
 
 /// The host's activity assertions (PN 1.2.4; PN 4.4 "presenter calls with role and timestamp"): every sync batch and
 /// every reconciler pass of the host's owners begins and ends an assertion, and the host reports each as the event
-/// `activity`, so a test can wait until a pass it caused has run to its end instead of a fixed time (PN-S4's last-pass
-/// point needs every regular pass over before the permission comes back). The host is a command-line process that App
-/// Nap does not throttle, so it holds no process activity itself.
+/// `activity`, so a test can wait until a pass it caused has run to its end instead of a fixed time. The end of a pass
+/// does not show that no other pass is to come (a trigger that landed while it ran schedules one): a test that needs
+/// every pass over before it changes what a pass would do, as PN-S4's last-pass point does before the permission comes
+/// back, asks the `reconciler` line instead (`ReconcilerSettlement`). The host is a command-line process that App Nap
+/// does not throttle, so it holds no process activity itself.
 ///
 /// ```
 /// ← {"event": "activity", "data": {"work": "reconcilerPass", "state": "begun", "at": 812}}

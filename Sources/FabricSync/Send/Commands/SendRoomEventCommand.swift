@@ -104,6 +104,8 @@ struct SendRoomEventHandler: CommandHandler {
     let creator: IntentCreator
     /// Queues the `m.recent_emoji` edits; its registry holds the shared-document edit kinds.
     let documents: SharedDocumentImport
+    /// Whether the edits are queued (a guest writes no account data, DC 9.10).
+    let recentEmoji: RecentEmojiRecord
 
     /// Creates the intent and its row.
     func handle(_ command: ImportedCommand<SendRoomEventCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
@@ -134,6 +136,9 @@ struct SendRoomEventHandler: CommandHandler {
                 transaction: send.transaction, intent: id, room: send.room, laneSequence: try LanePosition.of(id, in: txn), kind: send.kind,
                 target: target, thread: send.thread, content: send.content),
             in: &txn)
+        guard case .recorded = recentEmoji else {
+            return
+        }
         for emoji in RecentEmojiUse.emoji(of: send) {
             guard let edit = try? KeyedDocumentEdit(.recentEmoji(.used(emoji))) else {
                 continue

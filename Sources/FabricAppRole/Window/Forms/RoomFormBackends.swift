@@ -1,4 +1,5 @@
-internal import FabricAPI
+package import FabricAPI
+internal import FabricPresentation
 package import FabricCore
 internal import FabricE2EE
 internal import FabricJSON
@@ -45,9 +46,12 @@ nonisolated package struct RoomFormBackends: Sendable {
         CommandRoomCreator(commands: commands, follower: IntentFollower(readers: readers, feed: feed))
     }
 
-    /// File › Join Room.
-    package var rooms: any RoomDirectorySearching {
-        DirectoryRooms(directory: directory, commands: commands)
+    /// File › Join Room for an account whose token is of `access`: a guest's refusals are worded for a guest, and a
+    /// server that will not show a guest its directory says so (ES 1.4.7).
+    package func rooms(access: TokenAccess) -> any RoomDirectorySearching {
+        DirectoryRooms(
+            directory: directory, commands: commands, access: access, server: user.server,
+            joins: JoinWatch(readers: readers, feed: feed, own: user, access: access))
     }
 
     /// Room › Room Info.
@@ -165,13 +169,26 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
 
 /// File › Join Room: the server's public directory through the account's device, and `sync.membership` joins on the
 /// room's lane, so a join made offline completes by itself.
+///
+/// A join is followed for `outcomeWait`: one the server answers in that time ends joined or refused (worded for the
+/// account's access, ES 1.4.7), and one still waiting (offline, retrying) is reported queued.
 nonisolated private struct DirectoryRooms: RoomDirectorySearching {
+    /// How long a join is followed before it is reported queued.
+    static let outcomeWait = Duration.seconds(10)
+
     /// The directory reader.
     let directory: DirectoryReader
     /// The account's commands.
     let commands: any CommandSubmitter
+    /// The account's token access.
+    let access: TokenAccess
+    /// The account's homeserver, whose directory a guest lists when the query names no server.
+    let server: ServerName
+    /// Follows a queued join.
+    let joins: JoinWatch
 
-    /// One page of the directory.
+    /// One page of the directory; a guest's token-less list the server refuses is the directory hidden from guests,
+    /// not a session problem (ES 1.4.7).
     func search(_ query: DirectoryQuery, since: String?) async -> DirectoryAnswer {
         let text = query.text.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
@@ -181,22 +198,42 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
                     rooms: page.rooms.map { room in
                         PublicRoomSummary(
                             id: room.id, name: room.name, topic: room.topic, alias: room.alias, memberCount: Int(clamping: room.joinedMembers),
-                            worldReadable: room.worldReadable)
+                            worldReadable: room.worldReadable, guestAccess: room.guestsCanJoin ? .canJoin : .otherOrUnknown)
                     }, nextBatch: page.next))
         } catch {
+            if case .guest = access, GuestTokenlessRefusal.refusesTokenlessRead(error) {
+                return .hiddenFromGuests(query.server ?? server)
+            }
             return .failed(.connection(ConnectionNotice(error)))
         }
     }
 
-    /// Queues the join; the room appears in the list once a sync carries it.
+    /// Queues the join and follows it for `outcomeWait`; the room appears in the list once a sync carries it.
     func join(_ room: PublicRoomSummary, via server: ServerName?) async -> JoinAnswer {
+        let receipt: CommandReceipt
         do {
             let membership = MembershipCommand(room: room.id, action: .join(via: server.map { [$0] } ?? []))
-            _ = try await commands.submit(try RoomCommands.command(membership, lane: .serial(.room(room.id))))
-            return .queued
+            receipt = try await commands.submit(try RoomCommands.command(membership, lane: .serial(.room(room.id))))
         } catch {
             Log.ui.error("a join could not be recorded: \(String(describing: error), privacy: .public)")
             return .failed(.storage)
+        }
+        let joins = joins
+        return await withTaskGroup(of: JoinAnswer.self) { group in
+            group.addTask {
+                switch await joins.end(of: IntentID(receipt.id), in: room.id, known: room.guestAccess) {
+                case .joined: .joined
+                case .refused(let refusal): .refused(refusal)
+                case .stoppedWaiting: .queued
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: Self.outcomeWait)
+                return .queued
+            }
+            let first = await group.next() ?? .queued
+            group.cancelAll()
+            return first
         }
     }
 }

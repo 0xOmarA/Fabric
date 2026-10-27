@@ -1,0 +1,172 @@
+package import FabricAPI
+package import FabricCore
+package import FabricStore
+package import FabricSync
+package import FabricWork
+internal import Observation
+
+/// Where the account stands in one room, for the bar that takes the composer's place when sending is not possible
+/// (DESIGN C14, ES 1.4.7): joined (the composer), invited (Accept and Decline, with the last Accept's refusal), left
+/// (the departure line), or anything else.
+///
+/// A guest's refused Accept keeps the invite listed with Decline (DC 9.10): the reading names the refusal from the
+/// failed join still waiting in the room's lane, worded from the code and what the account knows of the room.
+///
+/// ```swift
+/// let standing = RoomStandingModel(room: room, own: me, capabilities: capabilities, reader: pool, feed: feed, scheduler: scheduler)
+/// if case .invited(.acceptRefused(let refusal)) = standing.standing { bar.show(refusal) }
+/// ```
+package final class RoomStandingModel: Observable {
+    /// The room.
+    package let room: RoomId
+    /// The live query.
+    private let query: LiveQuery<RoomStandingDefinition>
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// The standing shown, once read.
+    private var stored = RoomStanding.notRead
+
+    /// The standing of the account of `own` in `room`, for an account whose capabilities are `capabilities` (their
+    /// token access, read when the model is built, words a refusal; the window builds the model each time it shows the
+    /// room).
+    package init(
+        room: RoomId, own: UserId, capabilities: LiveCapabilities, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling
+    ) {
+        self.room = room
+        query = LiveQuery(
+            definition: RoomStandingDefinition(),
+            parameters: RoomStandingParameters(room: room, own: own, access: capabilities.current.tokenAccess), reader: reader, feed: feed,
+            scheduler: scheduler)
+        query.start { [weak self] application in
+            self?.applied(application)
+        }
+    }
+
+    /// The standing shown.
+    package var standing: RoomStanding {
+        registrar.access(self, keyPath: \.standing)
+        return stored
+    }
+
+    /// Takes one application of the query; a failed read keeps what was shown.
+    private func applied(_ application: QueryApplication<RoomStanding>) {
+        guard case .output(let standing, _) = application else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.standing) {
+            stored = standing
+        }
+    }
+}
+
+/// Where the account stands in a room.
+nonisolated package enum RoomStanding: Sendable, Equatable {
+    /// Not read yet.
+    case notRead
+    /// Joined: the composer.
+    case joined
+    /// Invited: Accept and Decline.
+    case invited(InviteStanding)
+    /// Left: the departure line instead of the composer.
+    case left(DepartureLine)
+    /// Knocked, banned, or not stored: nothing replaces the composer.
+    case other
+}
+
+/// An invite as its bar shows it.
+nonisolated package enum InviteStanding: Sendable, Equatable {
+    /// Nothing was tried, or the last Accept still runs.
+    case open
+    /// The last Accept failed; the invite stays, and Decline settles the failure with it.
+    case acceptRefused(JoinRefusal)
+}
+
+/// A join the server refused, with the reason the account's access words it by (ES 1.4.7).
+nonisolated package struct JoinRefusal: Sendable, Equatable {
+    /// The failed intent.
+    package let intent: IntentID
+    /// Its end, which a member's wording follows.
+    package let reason: TerminalReason
+    /// The guest's reason; `notGuestSpecific` for a member, and for a guest's failure ES words as a member's.
+    package let guest: GuestJoinFailure
+
+    /// A refusal from its parts.
+    package init(intent: IntentID, reason: TerminalReason, guest: GuestJoinFailure) {
+        self.intent = intent
+        self.reason = reason
+        self.guest = guest
+    }
+}
+
+/// Reads why a join failed, for every surface that started one (the invite bar, a link, the directory, a preview).
+nonisolated package enum JoinRefusals {
+    /// The refusal of `failed` in `room` for the account of `own` whose token is of `access`; `known` adds what a source
+    /// outside the store said of the room's guest access (a preview's or the directory's `guest_can_join`).
+    package static func refusal(
+        of failed: FailedJoin, in room: RoomId, own: UserId, access: TokenAccess, known: KnownGuestAccess, snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> JoinRefusal {
+        switch access {
+        case .member:
+            return JoinRefusal(intent: failed.intent, reason: failed.reason, guest: .notGuestSpecific)
+        case .guest:
+            let knowledge = try GuestJoinKnowledge.read(room, account: own, in: snapshot).merging(known)
+            return JoinRefusal(
+                intent: failed.intent, reason: failed.reason, guest: GuestJoinFailure.classify(stored: failed.reason, knowledge: knowledge, server: own.server))
+        }
+    }
+}
+
+/// The standing's live query: own membership, the room's lane and its state.
+nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
+    /// The definition.
+    package init() {}
+
+    /// Membership (the own membership and member events), outgoing (intent changes on the room's lane) and room state
+    /// (the guest access a refusal is worded by).
+    package var interest: Set<InputKind> {
+        [.membership, .outgoing, .roomState]
+    }
+
+    /// Changes inside the room concern it.
+    package func touches(_ changes: DirtySet, parameters: RoomStandingParameters) -> Bool {
+        ChangeMatch.touches(changes, kinds: interest, room: parameters.room)
+    }
+
+    /// The standing in one snapshot.
+    package func read(_ parameters: RoomStandingParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomStanding {
+        switch try RoomFacts(account: parameters.own).ownMembership(of: parameters.room, in: snapshot) {
+        case .known(.joined):
+            return .joined
+        case .known(.invited):
+            guard case .failed(let failed) = try FailedJoins.newest(in: parameters.room, in: snapshot) else {
+                return .invited(.open)
+            }
+            return .invited(
+                .acceptRefused(
+                    try JoinRefusals.refusal(
+                        of: failed, in: parameters.room, own: parameters.own, access: parameters.access, known: .otherOrUnknown, snapshot: snapshot)))
+        case .known(.left):
+            guard case .left(let line) = try RoomDepartures.read(parameters.room, own: parameters.own, access: parameters.access, in: snapshot) else {
+                return .other
+            }
+            return .left(line)
+        case .known(.knocked), .known(.banned), .confirmedAbsent, .unknown, .unavailable:
+            return .other
+        }
+    }
+
+    /// The standing as read.
+    package func build(_ page: RoomStanding, parameters: RoomStandingParameters, prior: Prior<RoomStanding>) -> RoomStanding {
+        page
+    }
+}
+
+/// Which room's standing, for which account.
+nonisolated package struct RoomStandingParameters: Sendable, Equatable {
+    /// The room.
+    package let room: RoomId
+    /// The account's user.
+    package let own: UserId
+    /// The account's token access.
+    package let access: TokenAccess
+}

@@ -19,6 +19,12 @@ Sources/FabricAccount/Keychain/SealingItem.swift
 Sources/FabricAccount/Credentials/TokenSealing.swift
 # FabricAccount: the pending-logout Keychain item codec, which holds the tokens of the server logout after the wipe (EI 1.11).
 Sources/FabricAccount/Logout/PendingLogoutRecord.swift
+# FabricAPI: the guest upgrade's registration body, which carries the guest's access token as `guest_access_token`
+# (W12.4, EI 1.36 step 2).
+Sources/FabricAPI/Guests/GuestUpgradeRequest.swift
+# FabricRuntime: the one file that puts the name typed on the guest page into the guest's first profile edit (W12.4,
+# EI 1.36).
+Sources/FabricRuntime/Account/Guests/GuestNameEdit.swift
 # User text: rendering and the rich-text pipeline.
 Sources/FabricRichText/
 Sources/FabricStrings/L10nFormatter.swift
@@ -75,6 +81,8 @@ Sources/FabricRuntime/Responses/ReplyContent.swift
 Sources/FabricHost/Environment/HostKeychain.swift
 # FabricHost: the identity control line notes the recovery key a sheet shows, in both spellings (W10.3, EI 1.25).
 Sources/FabricHost/Control/HostController+Identity.swift
+# FabricHost: the profile control line answers the display name a profile card shows (W12.4, ES 1.4.7).
+Sources/FabricHost/Control/HostController+Window.swift
 # FabricAppRole: the one file that puts a call signal's SDP and candidates into the content of its send (W12.1, ES 1.6.4).
 Sources/FabricAppRole/Calls/RoomCallSignals.swift
 # FabricRuntime: the one file that puts a people search's typed term into `POST /user_directory/search` (DC 14.6).

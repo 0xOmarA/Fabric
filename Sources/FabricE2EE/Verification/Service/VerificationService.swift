@@ -41,6 +41,8 @@ package struct VerificationService: Sendable {
     let room: any VerificationRoomTransport
     /// Reopens the sends a verified identity no longer blocks.
     let release: BlockedSendRelease
+    /// Which methods and transports this account's flows use (a guest: SAS only, never in a group room, EI 1.24, 1.36).
+    let policy: VerificationPolicy
 
     /// A service for `device` creating intents through `creator` (whose registry holds `SendToDeviceKind`,
     /// `ClaimKeysKind`, `QueryKeysKind` and `UploadSignaturesKind`), reading deadlines from `clock`, sending
@@ -48,11 +50,20 @@ package struct VerificationService: Sendable {
     package init(
         device: OwnDevice, creator: IntentCreator, clock: any HomeserverClock, room: any VerificationRoomTransport, release: BlockedSendRelease
     ) {
+        self.init(device: device, creator: creator, clock: clock, room: room, release: release, policy: .member)
+    }
+
+    /// A service whose flows follow `policy`.
+    package init(
+        device: OwnDevice, creator: IntentCreator, clock: any HomeserverClock, room: any VerificationRoomTransport, release: BlockedSendRelease,
+        policy: VerificationPolicy
+    ) {
         self.device = device
         self.creator = creator
         self.clock = clock
         self.room = room
         self.release = release
+        self.policy = policy
     }
 
     /// Applies a user action to the flow `id`.
@@ -106,7 +117,7 @@ package struct VerificationService: Sendable {
     func apply(
         _ input: VerificationInput, to flow: StoredFlow, in txn: inout WriteTransaction, now override: Knowledge<ServerInstant>? = nil
     ) throws(StoreFailure) -> TransitionDisposition {
-        guard let context = try FlowContextBuilder.context(for: flow.identity, secrets: flow.secrets, own: device, in: txn) else {
+        guard let context = try FlowContextBuilder.context(for: flow.identity, secrets: flow.secrets, own: device, methods: policy.methods, in: txn) else {
             Log.verification.fault("verification input without an Olm account; ignored")
             return .ignored(.notApplicable)
         }
@@ -166,6 +177,23 @@ package struct VerificationService: Sendable {
         case .done(.cancelled(_, let code)): "done(cancelled \(code.wireValue))"
         case .done(.timedOut): "done(timedOut)"
         case .done(.failed): "done(failed)"
+        }
+    }
+}
+
+/// Which verification an account may run (EI 1.24, 1.36).
+package enum VerificationPolicy: Sendable, Equatable {
+    /// Every method this build supports, in-room requests in a direct chat created when needed: a full account.
+    case member
+    /// `m.sas.v1` only, no signature upload (a guest holds no key to sign with), started in a joined direct chat or
+    /// otherwise by to-device messages, never in a group room and never by creating a chat: a guest.
+    case guest
+
+    /// The methods the account offers.
+    package var methods: [VerificationMethod] {
+        switch self {
+        case .member: VerificationMachine.supportedMethods
+        case .guest: [.sasV1]
         }
     }
 }

@@ -204,17 +204,27 @@ extension ComposerController: ComposerTextViewActions {
         return taken
     }
 
-    /// Files or images pasted: each pasteboard content becomes chips once.
+    /// Files or images pasted or dropped: each pasteboard content becomes chips once. An account that may not upload
+    /// (a guest, ES 1.4.7) gets no chip; the host explains why instead.
     package func composer(_ view: ComposerTextView, didPasteAttachments pasted: [ComposerAttachment], changeCount: Int) {
         guard pastedChangeCounts.insert(changeCount).inserted else {
+            return
+        }
+        guard model.capabilities.offers(.sendAttachment) else {
+            host?.composer(self, needsFullAccountFor: .sendAttachment)
             return
         }
         attachments += pasted
         host?.composerAttachmentsChanged(self)
     }
 
-    /// Long text pasted: asks whether to send it as a file.
+    /// Long text pasted: asks whether to send it as a file; an account that may not upload is told why instead, and the
+    /// text is not pasted.
     package func composer(_ view: ComposerTextView, offersToSendAsFile text: String) {
+        guard model.capabilities.offers(.sendAttachment) else {
+            host?.composer(self, needsFullAccountFor: .sendAttachment)
+            return
+        }
         prompts?.composerAsksToSendAsFile(byteCount: text.utf8.count) { [weak self] answer in
             guard let self, case .confirmed = answer else {
                 return

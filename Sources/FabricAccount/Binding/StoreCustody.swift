@@ -1,6 +1,5 @@
 package import FabricCore
 package import FabricStore
-internal import Foundation
 internal import os
 
 /// The custody check every process runs before it reads a store with its key, and the owner runs again before
@@ -15,7 +14,8 @@ internal import os
 ///
 /// | Store | Keychain item | Host | Watermarks | Verdict |
 /// |-------|---------------|------|------------|---------|
-/// | absent | any | | | `retired(.storeMissing)` |
+/// | absent (`ENOENT`) | any | | | `retired(.storeMissing)` |
+/// | lookup failed otherwise | any | | | `undecided(.binding(.store(_)))` |
 /// | present | unavailable | | | `waitingForKey` |
 /// | present | absent or mismatched | | | `keyMissing` |
 /// | present | matched | differs | | `retired(.copiedFromAnotherMac)` |
@@ -52,9 +52,15 @@ package struct StoreCustody: Sendable {
     /// `AccountSealingKey` when the item matches the store.
     package func check(_ account: AccountKey, deadline: KeychainDeadline) async -> CustodyVerdict {
         let store = StoreLocation(root: root, account: account)
-        guard FileManager.default.fileExists(atPath: store.paths.store.path(percentEncoded: false)) else {
+        switch FilePresence.of(store.paths.store) {
+        case .present:
+            break
+        case .absent:
             Log.identity.notice("custody check: store missing")
             return .retired(.storeMissing)
+        case .unknown(let failure):
+            Log.identity.error("custody check: the store file could not be looked for; nothing is decided")
+            return .undecided(.binding(.store(failure)))
         }
         let settled: SettledPass
         switch await pass(account, store: store, deadline: deadline) {

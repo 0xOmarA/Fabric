@@ -22,15 +22,18 @@ struct MarkerHarness {
     /// Imports them as the owner does.
     let importer: CommandImporter
 
-    /// A harness over a fresh store whose room `room` is joined.
-    static func make(room: RoomId) async throws -> MarkerHarness {
+    /// A harness over a fresh store whose rooms `room` and `others` are joined, its markers published or held as
+    /// `publication` says.
+    static func make(room: RoomId, others: [RoomId] = [], publication: MarkerPublication = .published) async throws -> MarkerHarness {
         let fixture = try await UnreadFixture.make()
-        try await fixture.join(room)
+        for joined in [room] + others {
+            try await fixture.join(joined)
+        }
         let server = ScriptedMarkerServer()
         var kinds = IntentKindRegistry()
         try kinds.register(PublishMarkerKind(account: UnreadFixture.me, accountKey: fixture.schema.store.account, sender: server))
         var handlers = CommandHandlerRegistry()
-        try MarkerImport(account: UnreadFixture.me, kinds: kinds).register(into: &handlers)
+        try MarkerImport(account: UnreadFixture.me, kinds: kinds, publication: publication).register(into: &handlers)
         let inbox = try await InboxWriter.open(
             fixture.schema.store.paths, profile: ConnectionProfile(.app), sealing: fixture.schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(

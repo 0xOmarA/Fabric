@@ -38,7 +38,8 @@ struct NotificationRenderingTests {
         .missedCall(room: direct, caller: bob, media: .video), .unsupportedCall(room: lounge, caller: bob),
         .summary(room: lounge, count: SummaryCount(messages: 12, mentions: 2, more: .unfilledGap)), .activity(me),
         .verificationRequest(account: me, requester: .ownDevice(try! DeviceId("PHONE"))), .verificationRequest(account: me, requester: .user(carol)),
-        .responseNotSent(room: lounge, reason: .interactiveAuthRequired), .quarantinedActivity(room: lounge),
+        .responseNotSent(room: lounge, reason: .interactiveAuthRequired), .responseNotSent(room: lounge, reason: .guestsNotAllowed),
+        .quarantinedActivity(room: lounge),
     ]
 
     /// One health text of each case.
@@ -61,6 +62,22 @@ struct NotificationRenderingTests {
             blank[key.rawValue] = "   "
         }
         return ["base": [:], "translated": translated, "broken": broken, "blank": blank]
+    }
+
+    /// A guest's Accept the server refused because the room does not allow guests says so in the room's notification
+    /// (PN 1.3.7, ES 1.4.7); every other reason keeps the reply's sentence.
+    @Test func aGuestsRefusedAcceptIsWordedInItsNotSentNotification() {
+        // Arrange
+        let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
+
+        // Act
+        let guest = renderer.render(.responseNotSent(room: Self.lounge, reason: .guestsNotAllowed))
+        let reply = renderer.render(.responseNotSent(room: Self.lounge, reason: .failed))
+
+        // Assert
+        #expect(guest.body == "This room doesn't allow guests.")
+        #expect(guest.title == reply.title)
+        #expect(reply.body == "Your reply was not sent. Open Fabric to send it again.")
     }
 
     /// Every case renders a non-empty title and body under every table; broken and blank tables render exactly the

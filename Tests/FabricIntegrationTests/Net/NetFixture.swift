@@ -182,7 +182,7 @@ struct StaticToken: CredentialSource {
 
     /// The token at the initial generation.
     func current(for account: AccountKey) async -> CredentialRead {
-        .token(token, .initial)
+        .token(token, .initial, .member)
     }
 
     /// No refresh exists here; the request fails as the credential layer of a reader would make it wait.

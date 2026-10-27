@@ -26,18 +26,20 @@ package import FabricStore
 package enum E2EEModule: SchemaModule {
     /// `e2ee`.
     package static let id = SchemaModuleID.e2ee
-    /// Version 1.
-    package static let currentVersion = SchemaVersion.first
-    /// Every build reads version 1.
+    /// Version 2: version 1 with `held_signature_refusal` and `retired_salvage` (PLAN W12.5).
+    package static let currentVersion = SchemaVersion.second
+    /// Every build reads version 2: its additions are tables an older build never queries.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 1.
+    /// Every build writes version 2: no row of version 1 changes meaning (backbone 3.8 raises the floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `e2ee`, in section order.
     package static let creation: [StaticString] =
         E2EETables.olm + E2EETables.devicesAndTrust + E2EETables.megolm + E2EETables.decryption
-        + E2EETables.requestsAndVerification + E2EETables.backupAndJournal
-    /// No steps yet.
-    package static let steps: [MigrationStep] = []
+        + E2EETables.requestsAndVerification + E2EETables.backupAndJournal + E2EETables.salvageAndHeldSignatures
+    /// Version 1 to 2: the two tables of the held-pin refusals and the salvage, created empty (schema only).
+    package static let steps: [MigrationStep] = [
+        MigrationStep(from: .first, statements: E2EETables.salvageAndHeldSignatures, followUp: .schemaOnly)
+    ]
 }
 
 /// The `e2ee` module's identifier, declared with the module.

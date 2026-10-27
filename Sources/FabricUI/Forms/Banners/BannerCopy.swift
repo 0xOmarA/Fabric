@@ -130,6 +130,7 @@ nonisolated package enum BannerCopy {
         case .sealingKeyLost: "The key that protected this account's data was lost. The old data is kept read-only."
         case .storeMissing: "This account's data is missing from this Mac. Sign in again to start a new copy."
         case .storeIdentityConflict: "This account's data belongs to another session. Fabric keeps it read-only."
+        case .replacedAtUpgrade: "This old guest session was replaced by your full account. Its data is kept read-only until you remove it."
         }
     }
 

@@ -22,9 +22,11 @@ package import FabricStore
 ///   the gap item directly before that key; the ledger re-points the work row there (PN 1.7.7 rule 5).
 /// - `notify_candidate.stream_order` is a `BLOB`, not an `INTEGER`: it is DC's main-sequence item key at
 ///   placement, a byte string compared bytewise (DC 7.1), so it orders candidates exactly as the timeline does.
-/// - Four indexes beyond PN 1.7.1's, each serving a bounded read: `notify_candidate_terminal` and
+/// - Five indexes beyond PN 1.7.1's, each serving a bounded read: `notify_candidate_terminal` and
 ///   `notify_presented_terminal` (the prune's oldest terminal rows), `notify_gap_work_episode` (whether an
-///   episode still has gap work) and `notify_ring_open` (the open rings).
+///   episode still has gap work), `notify_ring_open` (the open rings) and `notify_candidate_waiting` (the
+///   candidates waiting for decryption or context, which the deadline timer reads after every commit, so an idle
+///   commit costs the waiting candidates rather than every candidate the account kept, BB CR-W11-24).
 ///
 /// Every `NULL` is tied to an enum case by a `CHECK`, and every integer code decodes through its Swift enum,
 /// an unknown code reading as `corruptRow` (backbone 5.2). `AccountRuntime` (PN) registers the module after
@@ -107,6 +109,11 @@ package enum NotifyModule: SchemaModule {
         CREATE INDEX notify_candidate_terminal
           ON notify_candidate (arrival_commit)
           WHERE state IN (7, 8)
+        """,
+        """
+        CREATE INDEX notify_candidate_waiting
+          ON notify_candidate (source)
+          WHERE state IN (1, 2)
         """,
         """
         CREATE TABLE notify_alert (

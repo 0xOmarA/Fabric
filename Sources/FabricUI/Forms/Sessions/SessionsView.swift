@@ -1,3 +1,4 @@
+internal import FabricPresentation
 internal import FabricAPI
 internal import FabricCore
 internal import Foundation
@@ -17,6 +18,10 @@ nonisolated package enum SessionsCopy {
     package static let save = "Save"
     /// The sign-out button.
     package static let signOut = "Sign Out…"
+    /// Marks an old session of this Mac offered for removal.
+    package static let oldSession = "Old session of this Mac"
+    /// Declines the offer of the old sessions of this Mac.
+    package static let notNow = "Not Now"
     /// The confirmation's button.
     package static let confirmSignOut = "Sign Out Session"
     /// The cancel button.
@@ -44,9 +49,11 @@ nonisolated package enum SessionsCopy {
         switch notice {
         case .renamed: "Renamed."
         case .signedOut(let count): count == 1 ? "Signed out 1 session." : "Signed out \(count) sessions."
+        case .oldSessionsKept: "The old sessions of this Mac will not be offered for removal again."
         case .failed(let failure): AuthCopy.connection(failure)
         case .cancelled: "Cancelled. Nothing was changed."
         case .timedOut: "That is taking longer than expected. It may still go through; look again in a moment."
+        case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         }
     }
 }
@@ -101,7 +108,7 @@ struct SessionsView: View {
                     TextButton(title: SessionsCopy.confirmSignOut) { model.confirmSignOut() }
                 }
             }
-        case (.signingOut, .listed), (.renaming, .listed):
+        case (.signingOut, .listed), (.renaming, .listed), (.decliningOldSessions, .listed):
             BusyRow(text: SessionsCopy.working, cancelLabel: nil) {}
         case (.idle, .listed(let sessions)):
             if let links {
@@ -133,7 +140,7 @@ struct SessionsView: View {
                 } else {
                     Text(session.name?.revealForDisplay() ?? SessionsCopy.unnamed)
                 }
-                Text(session.isCurrent ? SessionsCopy.thisSession : session.id.rawValue)
+                Text(caption(of: session))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -147,8 +154,23 @@ struct SessionsView: View {
                 }
                 if !session.isCurrent {
                     TextButton(title: SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }
+                        .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
+                }
+                if case .oldSessionOfThisMac = session.origin {
+                    TextButton(title: SessionsCopy.notNow) { model.declineOldSessions() }
                 }
             }
+        }
+    }
+
+    /// The line under a session's name: this Mac, or the device ID (marked when it is an old session of this Mac).
+    private func caption(of session: DeviceSession) -> String {
+        if session.isCurrent {
+            return SessionsCopy.thisSession
+        }
+        switch session.origin {
+        case .listed: return session.id.rawValue
+        case .oldSessionOfThisMac: return "\(session.id.rawValue) · \(SessionsCopy.oldSession)"
         }
     }
 

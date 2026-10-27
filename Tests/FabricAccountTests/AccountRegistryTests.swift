@@ -129,11 +129,12 @@ struct AccountRegistryTests {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
         let stages: [AccountStage] = [
             .creating(.creatingKey), .creating(.creatingStore), .active, .softLoggedOut(.serverRequested),
-            .softLoggedOut(.refreshTokenExpired), .retired(.copiedFromAnotherMac), .retired(.rolledBack(.keychainAhead)),
+            .softLoggedOut(.refreshTokenExpired), .softLoggedOut(.upgradeInterrupted), .retired(.copiedFromAnotherMac),
+            .retired(.rolledBack(.keychainAhead)),
             .retired(.rolledBack(.serverAhead)), .retired(.deviceRevoked(.hardLogout)),
             .retired(.deviceRevoked(.invalidGrant)), .retired(.deviceRevoked(.refreshTokenReuse)),
             .retired(.deviceRevoked(.deviceMissing)), .retired(.deviceRevoked(.keysMissingAfterReauth)),
-            .retired(.sealingKeyLost), .retired(.storeMissing), .retired(.storeIdentityConflict),
+            .retired(.sealingKeyLost), .retired(.storeMissing), .retired(.storeIdentityConflict), .retired(.replacedAtUpgrade),
             .loggingOut(.stoppingOwners), .loggingOut(.savingServerLogout), .loggingOut(.wipingLocal),
             .loggingOut(.serverLogout),
         ]
@@ -265,6 +266,7 @@ enum RawRegistry {
         case .active: nil
         case .softLoggedOut(.serverRequested): [1]
         case .softLoggedOut(.refreshTokenExpired): [2]
+        case .softLoggedOut(.upgradeInterrupted): [3]
         case .retired(.copiedFromAnotherMac): [1]
         case .retired(.rolledBack(.keychainAhead)): [2, 1]
         case .retired(.rolledBack(.serverAhead)): [2, 2]
@@ -276,6 +278,7 @@ enum RawRegistry {
         case .retired(.sealingKeyLost): [4]
         case .retired(.storeMissing): [5]
         case .retired(.storeIdentityConflict): [6]
+        case .retired(.replacedAtUpgrade): [7]
         case .loggingOut(.stoppingOwners): [1]
         case .loggingOut(.savingServerLogout): [2]
         case .loggingOut(.wipingLocal): [3]
