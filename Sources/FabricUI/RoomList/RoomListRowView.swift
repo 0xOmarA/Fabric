@@ -215,7 +215,7 @@ final class InitialAvatarView: NSView {
 
     /// The avatar's background colour.
     override func updateLayer() {
-        layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
+        layer?.backgroundColor = LegacyStyle.placeholderFill.cgColor
     }
 }
 

@@ -50,27 +50,39 @@ struct ProductionBundleTests {
         #expect(adHocSign.standardError.contains("ad-hoc signing is refused outside --test-bundle"))
     }
 
-    /// The assembled bundle names its icon in `Info.plist`, holds `Resources/AppIcon.icns` with every size from 16 to
-    /// 1024 pixels, the bundle resolves the icon by name, and the icon renders: drawn at 64 points it is mostly opaque,
-    /// has many colours, and matches the checked-in 1024-pixel master drawn at the same size.
+    /// The assembled bundle carries the icon actool compiled from `Packaging/AppIcon.icon` (ES 1.12 step 4,
+    /// CR-W14-32): `Resources/Assets.car` whose `AppIcon` has image stacks for the default (Aqua) and the dark
+    /// appearance, `Info.plist` naming it in `CFBundleIconName` and `CFBundleIconFile`, and the static
+    /// `Resources/AppIcon.icns` fallback with every size from 16 to 1024 pixels that the bundle resolves by name and that
+    /// renders: drawn at 64 points it is mostly opaque, has many colours, and matches the checked-in flat export drawn
+    /// inside the macOS icon grid's content box (824 of 1024 pixels, 100 from each edge).
     @Test func productionBundleIconIsPresentAndRenders() throws {
         // Arrange
         let output = try Repository.scratchFolder(named: "icon-output")
         let assembled = try ProductionBundle.assemble(into: output)
-        let icns = assembled.app.appending(path: "Contents/Resources/AppIcon.icns")
+        let resources = assembled.app.appending(path: "Contents/Resources")
+        let icns = resources.appending(path: "AppIcon.icns")
         let master = try #require(NSImage(contentsOf: Repository.root.appending(path: "Packaging/AppIcon-1024.png")))
+        let plist = assembled.app.appending(path: "Contents/Info.plist")
 
         // Act
-        let iconFile = try Repository.plistString("CFBundleIconFile", in: assembled.app.appending(path: "Contents/Info.plist"))
+        let iconName = try Repository.plistString("CFBundleIconName", in: plist)
+        let iconFile = try Repository.plistString("CFBundleIconFile", in: plist)
+        let catalog = try Processes.tool("/usr/bin/xcrun", ["assetutil", "--info", resources.appending(path: "Assets.car").path(percentEncoded: false)])
+        let entries = try #require(try JSONSerialization.jsonObject(with: Data(catalog.standardOutput.utf8)) as? [[String: Any]])
+        let stacks = Set(entries.filter { $0["Name"] as? String == "AppIcon" && $0["AssetType"] as? String == "IconImageStack" }
+            .compactMap { $0["Appearance"] as? String })
         let icon = try #require(NSImage(contentsOf: icns))
         let byName = try #require(Bundle(url: assembled.app)?.image(forResource: iconFile))
         let sizes = Set(icon.representations.map(\.pixelsWide))
         let rendered = try IconRendering(image: icon, side: 64)
-        let reference = try IconRendering(image: master, side: 64)
+        let reference = try IconRendering(image: master, side: 64, inset: 100.0 / 1024.0)
 
         // Assert
         #expect(assembled.outcome.status == 0)
+        #expect(iconName == "AppIcon")
         #expect(iconFile == "AppIcon")
+        #expect(stacks.isSuperset(of: ["NSAppearanceNameAqua", "NSAppearanceNameDarkAqua"]))
         #expect(sizes.isSuperset(of: [16, 32, 64, 128, 256, 512, 1024]))
         #expect(byName.representations.count == icon.representations.count)
         #expect(rendered.opaqueFraction > 0.5)
@@ -94,10 +106,10 @@ struct IconRendering {
     /// The pixels, four bytes each (RGBA).
     let pixels: [UInt8]
 
-    /// Draws `image` at `side` × `side` points and reads the pixels back.
-    init(image: NSImage, side: Int) throws {
+    /// Draws `image` at `side` × `side` points, `inset` of the side in from each edge, and reads the pixels back.
+    init(image: NSImage, side: Int, inset: CGFloat = 0) throws {
         let drawn = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            image.draw(in: rect, from: .zero, operation: .copy, fraction: 1)
+            image.draw(in: rect.insetBy(dx: rect.width * inset, dy: rect.height * inset), from: .zero, operation: .copy, fraction: 1)
             return true
         }
         guard let tiff = drawn.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) else {

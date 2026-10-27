@@ -102,8 +102,8 @@ nonisolated package struct AccountSurface: Sendable {
         let searches = AccountSearches(
             account: account.key, user: account.userId, readers: readers, sender: environment.network.sender, damage: searchDamage)
         let admin = RoomAdminBackends(
-            account: account.key, user: account.userId, commands: commands, readers: readers, sender: environment.network.sender, owner: owner,
-            time: environment.time, searches: searches)
+            account: account.key, user: account.userId, commands: commands, readers: readers, feed: feed, sender: environment.network.sender,
+            owner: owner, time: environment.time, searches: searches)
         let facts = await Self.serverFacts(of: readers)
         let submissions = OutgoingSubmissions()
         let echoes = await Self.echoes(of: account.key, readers: readers, submissions: submissions, environment: environment)

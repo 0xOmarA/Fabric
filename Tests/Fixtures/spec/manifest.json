@@ -1953,7 +1953,7 @@
       "path": "/versions",
       "effect": "read",
       "rateClass": "authentication",
-      "auth": "none",
+      "auth": "optionalToken",
       "specOperation": true,
       "deprecated": false
     },

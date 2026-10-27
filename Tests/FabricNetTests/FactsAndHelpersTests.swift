@@ -61,6 +61,83 @@ struct FactsAndHelpersTests {
         #expect(repeated.change == .unchanged)
     }
 
+    /// An account's facts refresh asks `/versions` with the account's token, so a server that enables features
+    /// only for some users answers with this user's (versions.yaml:37-40).
+    @Test func serverFactsRefreshSendsTheAccountTokenToVersions() async throws {
+        // Arrange
+        let fixture = try CoordinatorFixture(responder: Self.factsResponder)
+        fixture.credentials.set(.token(AccessToken("T"), .initial, .member))
+
+        // Act
+        let update = await ServerFactsJob(sender: fixture.coordinator).refresh(
+            account: fixture.account, previous: .neverFetched, trace: .random())
+        let versions = fixture.transport.requests.filter { $0.url.path() == "/_matrix/client/versions" }
+
+        // Assert
+        #expect(update.values.versions.map(\.versions) == .known(["v1.11", "v1.12"]))
+        #expect(versions.map(\.authorization) == [.bearer(AccessToken("T"))])
+    }
+
+    /// A guest account's facts refresh still reads `/versions`, without the guest's token: `getVersions` is an
+    /// optional-token read that `guest_access.md` does not list, so the guest rule sends it as for someone who is not
+    /// signed in (ES 1.2.7, 1.3.7) instead of refusing it or attaching the token.
+    @Test func guestFactsRefreshSendsVersionsWithoutTheToken() async throws {
+        // Arrange
+        let fixture = try CoordinatorFixture(responder: Self.factsResponder)
+        fixture.credentials.set(.token(AccessToken("guest-token"), .initial, .guest))
+
+        // Act
+        let update = await ServerFactsJob(sender: fixture.coordinator).refresh(
+            account: fixture.account, previous: .neverFetched, trace: .random())
+        let versions = fixture.transport.requests.filter { $0.url.path() == "/_matrix/client/versions" }
+
+        // Assert
+        #expect(update.values.versions.map(\.versions) == .known(["v1.11", "v1.12"]))
+        #expect(versions.map(\.authorization) == [.none])
+    }
+
+    /// `/versions` in the anonymous scope, as discovery before sign-in reads it, carries no token even while an
+    /// account holds one.
+    @Test func anonymousVersionsReadCarriesNoToken() async throws {
+        // Arrange
+        let fixture = try CoordinatorFixture(responder: Self.factsResponder)
+        fixture.credentials.set(.token(AccessToken("T"), .initial, .member))
+
+        // Act
+        let received = try await fixture.coordinator.read(
+            GetVersions(), scope: .anonymous(fixture.homeserver), options: ReadOptions(base: fixture.options()))
+
+        // Assert
+        #expect(received.value.versions == ["v1.11", "v1.12"])
+        #expect(fixture.transport.requests.map(\.authorization) == [.none])
+    }
+
+    /// While the account's token cannot be read (Keychain locked), `/versions` goes out at once without one
+    /// instead of waiting for the unlock, as an optional-token read does.
+    @Test func unreadableTokenSendsVersionsWithoutOneAtOnce() async throws {
+        // Arrange
+        let fixture = try CoordinatorFixture(responder: Self.factsResponder)
+        fixture.credentials.set(.unavailable(.locked))
+
+        // Act
+        let received = try await fixture.coordinator.read(GetVersions(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
+
+        // Assert
+        #expect(received.value.versions == ["v1.11", "v1.12"])
+        #expect(fixture.transport.requests.map(\.authorization) == [.none])
+    }
+
+    /// Answers the four facts documents with small valid bodies.
+    private static let factsResponder: @Sendable (TransportRequest) -> ScriptedReply? = { request in
+        let path = request.url.path()
+        let body: String =
+            if path.hasSuffix("/versions") { #"{"versions":["v1.11","v1.12"]}"# }
+            else if path.hasSuffix("/capabilities") { #"{"capabilities":{}}"# }
+            else if path.hasSuffix("/media/config") { #"{"m.upload.size":10485760}"# }
+            else { #"{"issuer":"https:\/\/auth.fabric.test\/"}"# }
+        return .respond(status: 200, headers: ["Content-Type": "application/json"], body: Array(body.utf8))
+    }
+
     /// The schedule: acquisition always, wake after an hour of awake time, the app every six hours, the agent
     /// never on a timer.
     @Test func factsScheduleFollowsRoleAndAwakeTime() {

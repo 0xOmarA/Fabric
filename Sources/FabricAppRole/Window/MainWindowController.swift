@@ -115,7 +115,7 @@ package final class MainWindowController: NSWindowController {
             contentRect: NSRect(origin: .zero, size: Self.initialSize), styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
         window.title = AppCopy.windowTitle
-        window.backgroundColor = .windowBackgroundColor
+        window.backgroundColor = LegacyStyle.windowBackground
         window.minSize = NSSize(width: 760, height: 480)
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
@@ -211,7 +211,8 @@ package final class MainWindowController: NSWindowController {
         SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
-            downloadLimit: downloadLimit, visited: { [weak self] entry in self?.history.visit(entry) })
+            downloadLimit: downloadLimit, visited: { [weak self] entry in self?.history.visit(entry) },
+            inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) })
     }
 
     /// Shows `session`'s account: its room list in the sidebar and no room until one is chosen.
@@ -368,7 +369,7 @@ package final class SidebarController: NSViewController {
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
         status.alignment = .center
-        status.textColor = .secondaryLabelColor
+        status.textColor = FabricColor.color(.secondaryLabel)
         status.setAccessibilityRole(.staticText)
         container.addSubview(status)
         view = container

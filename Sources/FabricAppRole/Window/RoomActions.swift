@@ -1,9 +1,12 @@
+internal import FabricAPI
 package import FabricCore
 internal import FabricJSON
 internal import FabricNotify
 internal import FabricProtocol
+package import FabricRuntime
 package import FabricStore
 package import FabricSync
+package import FabricUI
 package import FabricWork
 internal import os
 
@@ -14,8 +17,10 @@ internal import os
 ///
 /// Mark as Read is an explicit user action, so it carries `ReadEvidence(userAction: .markRoomRead)` (PN 1.11.3,
 /// lint L12: this file is on the read-evidence allowlist) with the receipt type the user chose for the account
-/// (`notify_prefs`, public unless set private). Leave is queued on the room's lane, so it works offline (DC 9.2). A
-/// reaction is an `m.annotation` sent like any message, with its echo rendered from the submission at once (DC 12.8).
+/// (`notify_prefs`, public unless set private). Leave and Decline are queued on the room's lane, so they work offline
+/// (DC 9.2), and are followed until the server answered them: left, or refused with the server's code
+/// (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM` for the server notices room, `server_notices.md`), so the window acts on the
+/// answer rather than on the queueing. A reaction is an `m.annotation` sent like any message, with its echo rendered from the submission at once (DC 12.8).
 ///
 /// Mark as Unread sets the room's `m.marked_unread` room account data to `{"unread": true}` (spec `read_markers.md`,
 /// "Unread markers": clients update the marker by modifying that event and SHOULD NOT change `m.fully_read`), so it
@@ -51,13 +56,20 @@ nonisolated package struct RoomActions: Sendable {
     private let commands: any CommandSubmitter
     /// The account's send path.
     private let sends: SendSubmitter
+    /// Follows the leaves and declines to the server's answer.
+    private let follower: IntentFollower
+    /// Removes a refused leave or decline from the room's lane once the window said why.
+    private let dismissal: FailedIntentDismissal
 
-    /// The actions of the account of `user`, read through `readers`, submitted through `commands` and `sends`.
-    package init(user: UserId, readers: ReaderPool, commands: any CommandSubmitter, sends: SendSubmitter) {
+    /// The actions of the account of `user`, read through `readers`, submitted through `commands` and `sends`, and
+    /// followed through `feed`; a refused leave is removed through `owner`.
+    package init(user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, sends: SendSubmitter, owner: OwnerAccess) {
         self.user = user
         self.readers = readers
         self.commands = commands
         self.sends = sends
+        follower = IntentFollower(readers: readers, feed: feed)
+        dismissal = FailedIntentDismissal(owner: owner)
     }
 
     /// Room › Mark as Read: one receipt at the room's newest event.
@@ -101,9 +113,31 @@ nonisolated package struct RoomActions: Sendable {
         _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room))))
     }
 
-    /// Room › Leave: leaves the room, or rejects its invite.
-    package func leave(_ room: RoomId) async throws(CommandSubmitFailure) {
-        _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .leave), lane: .serial(.room(room))))
+    /// Room › Leave: leaves the room, and returns once the server answered (or the calling task is cancelled).
+    package func leave(_ room: RoomId) async throws(CommandSubmitFailure) -> DepartureEnd {
+        try await depart(room)
+    }
+
+    /// The standing bar's Decline: rejects the room's invite (a leave, `POST /rooms/{roomId}/leave`), and returns once the
+    /// server answered (or the calling task is cancelled).
+    package func decline(_ room: RoomId) async throws(CommandSubmitFailure) -> DepartureEnd {
+        try await depart(room)
+    }
+
+    /// Queues the account's leave of `room` and follows it to the server's answer; a refusal is removed from the room's
+    /// lane, since the window says why and the room's later sends must not wait behind it.
+    private func depart(_ room: RoomId) async throws(CommandSubmitFailure) -> DepartureEnd {
+        let receipt = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .leave), lane: .serial(.room(room))))
+        let intent = IntentID(receipt.id)
+        let refusal: DepartureRefusal
+        switch await follower.end(of: intent, shownBy: OwnDeparture(room: room, user: user)) {
+        case .accepted: return .left
+        case .failed(.connection(.refused(.cannotLeaveServerNoticeRoom))): refusal = .serverNoticeRoom
+        case .failed(let failure): refusal = .other(failure)
+        case .withdrawn, .stoppedWaiting: return .stoppedWaiting
+        }
+        await dismissal.dismiss(intent)
+        return .refused(refusal)
     }
 
     /// File › New Message: a direct chat with `user` (`sync.openDM`, DC 9.5); returns the creation's intent, which
@@ -253,6 +287,32 @@ nonisolated package struct RoomActions: Sendable {
         }
         return .event(event.id)
     }
+}
+
+/// How the user's leave or declined invite ended.
+nonisolated package enum DepartureEnd: Sendable, Equatable {
+    /// The server took it: the account is no longer in the room.
+    case left
+    /// The server refused it; the account is still joined or invited.
+    case refused(DepartureRefusal)
+    /// It was withdrawn before the server answered, or nobody waits any more; a queued leave still completes by itself.
+    case stoppedWaiting
+}
+
+/// Which departure the user asked for, which words what the window says of a refusal.
+nonisolated package enum Departure: Sendable, Equatable {
+    /// Room › Leave or `/leave` in a joined room.
+    case leave
+    /// The standing bar's Decline of an invite.
+    case decline
+}
+
+/// Why the server refused a leave or a declined invite.
+nonisolated package enum DepartureRefusal: Sendable, Equatable {
+    /// `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`: the server keeps the account in its server notices room (`server_notices.md`).
+    case serverNoticeRoom
+    /// Any other failure, as the room forms word it.
+    case other(RoomAdminFailure)
 }
 
 /// Where Jump to First Unread goes.

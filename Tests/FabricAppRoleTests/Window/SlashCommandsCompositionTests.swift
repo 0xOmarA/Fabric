@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -36,6 +37,30 @@ struct SlashCommandsCompositionTests {
         #expect(memberships.map(\.action) == [.invite(bob)])
         #expect(composerText == "")
         #expect(open.window.statistics.slashCommands == 1)
+    }
+
+    /// `/invite` of someone who blocks invitations (`invite_permission.md`): the server's 403 `M_INVITE_BLOCKED` stands
+    /// after the member event is read back, and a sheet says so, since the composer no longer holds the command.
+    @Test func inviteCommandSaysWhenThePersonBlocksInvitations() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let transport = open.scene.transport
+        transport.answer(
+            .post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite", status: 403, body: #"{"errcode":"M_INVITE_BLOCKED","error":"blocked"}"#)
+        transport.answer(
+            .get, "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.member/@bob:fabric.test", status: 404,
+            body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
+        open.session.open(open.rooms[0], origin: .keyboard)
+
+        // Act
+        await open.sendInComposer("/invite @bob:fabric.test")
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let told = open.scene.prompts.informations
+        await open.close()
+
+        // Assert
+        #expect(told == [RoomAdminCopy.failure(.connection(.refused(.inviteBlocked)))])
+        #expect(told == ["That person does not accept invitations from you."])
     }
 
     /// `/topic text` records the room's `m.room.topic` with the typed text, the change Room Info makes.
@@ -143,11 +168,13 @@ struct SlashCommandsCompositionTests {
         #expect(memberships.map(\.action) == [.join(via: [])])
     }
 
-    /// `/leave` asks as Room › Leave does: cancelled it records nothing; confirmed it queues the leave of the composer's
-    /// room and the window stops showing it.
+    /// `/leave` asks as Room › Leave does: cancelled it records nothing; confirmed it sends the leave of the composer's
+    /// room and the window stops showing it once the server took it (the succeeded intent is deleted at once, so the
+    /// request the wire saw is what counts).
     @Test func leaveCommandAsksLikeRoomLeaveBeforeQueuingTheLeave() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
+        open.scene.transport.answer(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave", status: 200, body: "{}")
         open.session.open(open.rooms[0], origin: .keyboard)
         open.scene.prompts.confirmation = .cancelled
         await open.sendInComposer("/leave")
@@ -156,15 +183,14 @@ struct SlashCommandsCompositionTests {
         // Act
         open.scene.prompts.confirmation = .confirmed
         await open.sendInComposer("/leave")
-        let memberships = try await open.payloads(of: MembershipKind.self, count: 1)
         await open.scene.settle { open.session.shownRoom == nil }
+        let leaves = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave")
         await open.close()
 
         // Assert
         #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.leaveConfirm, AppCopy.leaveConfirm])
         #expect(kindsAfterCancel.contains("sync.membership") == false)
-        #expect(memberships.map(\.action) == [.leave])
-        #expect(memberships.map(\.room) == [open.rooms[0]])
+        #expect(leaves == 1)
         #expect(open.session.shownRoom == nil)
     }
 }

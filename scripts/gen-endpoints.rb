@@ -78,12 +78,36 @@ RATE_BY_OPERATION = {
   'getContentThumbnailAuthed' => 'mediaDownload', 'getUrlPreviewAuthed' => 'mediaDownload'
 }.freeze
 
-# Authentication where the OpenAPI `security` does not say what the design does (ES 1.2.1).
+# Authentication where the OpenAPI `security` does not say what the design does (ES 1.2.1). `getVersions` is not
+# here: its `security` (`{}`, accessTokenQuery, accessTokenBearer) already makes it `optionalToken`, which
+# versions.yaml:37-40 asks for ("clients should include authentication in the request to get all the features
+# available for the logged-in user"), so an account-scoped refresh carries the token and discovery before
+# sign-in, which is anonymous, does not.
 AUTH_OVERRIDES = {
-  'getVersions' => 'none',
   'getPublicRooms' => 'optionalToken', 'getUserProfile' => 'optionalToken',
   'getProfileField' => 'optionalToken', 'getRoomSummary' => 'optionalToken'
 }.freeze
+
+# POST and PUT operations that send no body although they are writes, by API, keyed the way the generator
+# names the API it reads. Every other POST or PUT without a spec `requestBody` sends the empty JSON object
+# `{}` with `Content-Type: application/json`: client-server-api/_index.md:31-43 says "All `POST` and `PUT`
+# endpoints, with the exception of those listed below, require the client to supply a request body containing
+# a (potentially empty) JSON object", and lists the media uploads (which have file bodies) and
+# `POST /logout` and `POST /logout/all` ("which take an empty request body"). identity-service-api.md:41-45
+# states the same rule with `POST /_matrix/identity/v2/account/logout` (operation `logout`) as its only
+# exception, so an identity-service generator applies `EmptyObjectBody.required?` with the `identity` row.
+BODYLESS_WRITES = {
+  'client-server' => %w[logout logout_all].freeze,
+  'identity' => %w[logout].freeze
+}.freeze
+
+# The spec rule above as one predicate, so every generator of a Matrix HTTP API applies it the same way.
+module EmptyObjectBody
+  # Whether an operation of `api` with `method` and `operation_id` and no spec request body sends `{}`.
+  def self.required?(api:, method:, operation_id:)
+    %w[POST PUT].include?(method) && !BODYLESS_WRITES.fetch(api).include?(operation_id)
+  end
+end
 
 # Timeout profile by operation (`.standard` otherwise).
 TIMEOUT_BY_OPERATION = {
@@ -778,7 +802,7 @@ class Planner
 
   def body_of(op)
     request = op.raw['requestBody']
-    return BodyPlan.new(kind: :none) unless request
+    return bodyless_plan(op) unless request
 
     node, file, = @loader.deref(request, op.file)
     required = node['required'] ? true : false
@@ -792,8 +816,15 @@ class Planner
       )
       BodyPlan.new(kind: :file, property: property)
     else
-      BodyPlan.new(kind: :none)
+      bodyless_plan(op)
     end
+  end
+
+  # The body of an operation whose spec gives no `requestBody`: the empty JSON object for a POST or PUT
+  # (BODYLESS_WRITES), nothing otherwise.
+  def bodyless_plan(op)
+    required = EmptyObjectBody.required?(api: 'client-server', method: op.method, operation_id: op.id)
+    BodyPlan.new(kind: required ? :empty_object : :none)
   end
 
   def json_body(op, media, file, required)
@@ -1167,6 +1198,7 @@ class SwiftEmitter
     out <<
       case body.kind
       when :none then '        .none'
+      when :empty_object then '        .json(EncodedJSON(.object(JSONObject())))'
       when :file then '        .file(file)'
       else
         property = body.property
@@ -1366,9 +1398,22 @@ class CatalogEmitter
     OAUTH_OPERATIONS.each { |entry| out << "        case .#{entry[:id]}: ExampleCodec(request: nil, response: nil)" }
     out << '        }'
     out << '    }'
+    out << ''
+    out << '    /// The kind of body the operation\'s endpoint type sends, so a check over every operation can hold the'
+    out << '    /// generated types to the spec\'s body rules (every `POST` and `PUT` but the logout pair sends a JSON object,'
+    out << '    /// client-server-api/_index.md:31-43) without building a request of each.'
+    out << '    package static func bodyKind(of operation: OperationID) -> RequestBodyKind {'
+    out << '        switch operation {'
+    @plans.each { |plan| out << "        case .#{esc(plan.operation.case_name)}: .#{BODY_KIND_CASES.fetch(plan.body.kind)}" }
+    OAUTH_OPERATIONS.each { |entry| out << "        case .#{entry[:id]}: .#{entry[:body]}" }
+    out << '        }'
+    out << '    }'
     out << '}'
     "#{out.join("\n")}\n"
   end
+
+  # The `RequestBodyKind` case of each body plan kind.
+  BODY_KIND_CASES = { none: 'none', empty_object: 'json', json: 'json', file: 'file' }.freeze
 
   def codec_case(plan)
     op = plan.operation

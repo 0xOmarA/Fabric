@@ -69,7 +69,7 @@ the backbone are not repeated.
 | E12 | tuwunel refresh tokens: `access_token_ttl` (default 604800 s) applies to refresh-capable clients; `refresh_token_reuse_grace` (default 15 s) gives a fresh access token for a spent refresh token presented again inside the window; outside it, reuse revokes the device when `refresh_token_reuse_revoke = true` (default); `refresh_token_hard_logout = false` answers an expired refresh token with `soft_logout: true`. | `src/core/config/mod.rs` | The spec says the old refresh token stays valid until the new pair is used; tuwunel narrows this to 15 s. Fabric's ordering (persist before use) and tests account for both (1.4.4). |
 | E13 | tuwunel dynamic client registration: `client_uri` must be `https` with a host; a native private-use redirect must be the reverse DNS of the `client_uri` host with no authority; loopback `http` without a port is allowed for native clients. `/authorize` defaults `response_mode` to `query` and accepts `query` or `fragment`. | `src/api/oidc/registration.rs`, `authorize.rs` | Fabric registers `client_uri = https://mac.fabric.app`, redirect `app.fabric.mac:/oauth/callback`, and sends `response_mode=query` (1.4.3). |
 | E14 | Spec counts: `data/api/client-server` holds 72 OpenAPI files with 166 operations (counted with the system Ruby); `content/client-server-api/modules` holds 44 module files plus `index.md`. `m.call.invite.lifetime` is in milliseconds; `Retry-After` is preferred over `retry_after_ms` since v1.10; the HTML allowlist and recommended thumbnail sizes (32x32 crop, 96x96 crop, 320x240, 640x480, 800x600 scale) are in `instant_messaging.md` and `content_repo.md`; the device authorisation grant (RFC 8628) is part of the v1.19 OAuth API. | `ruby -ryaml`, `grep` | Section 3 maps every file; constants below come from these sources. |
-| E15 | `iconutil`, `sips`, `codesign`, `plutil` exist under `/usr/bin`. The venv has aiortc 1.15, PyAV 17.1, aiohttp 3.14, matrix-nio 0.26, vodozemac 0.10, jsonschema 4.26; it has no numpy. | `which`, `pip` metadata | The bundle script needs no Xcode tool; the fault proxy uses aiohttp; peers use only installed packages. |
+| E15 | `codesign`, `plutil` exist under `/usr/bin`, and Xcode's `actool` answers `xcrun --find actool` (Xcode 27; CR-W14-32). The venv has aiortc 1.15, PyAV 17.1, aiohttp 3.14, matrix-nio 0.26, vodozemac 0.10, jsonschema 4.26; it has no numpy. | `which`, `xcrun --find`, `pip` metadata | The bundle script needs Xcode's `actool` for the icon (no Command Line Tools-only build); the fault proxy uses aiohttp; peers use only installed packages. |
 | E16 | Every package linking WebRTC prints the linker warning "search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found"; `.treatAllWarnings(as: .error)` does not turn it into an error. | `edge/rtc` builds | `scripts/test.sh` must not fail on that line when scanning output. |
 | E17 | The owner installed Xcode for signing: `xcodebuild`, `xctrace` (Instruments) and XCTest (UI testing included) are available; the owner's Apple Development identity signs bundles whose designated requirement has no per-build hash; one bundle serves both roles (EI K10 to K12). | REQUIREMENTS, "Signing and secrets" and "Verified platform behaviour" | Signing and layout of 1.12; the optional Instruments and UI-automation layer of 1.10.1. SwiftPM stays the build system. |
 
@@ -183,9 +183,10 @@ package enum EffectClass: Sendable, Hashable {
 
 /// How an operation authenticates.
 package enum AuthRequirement: Sendable, Hashable {
-    /// No token is sent (`getVersions`, `getLoginFlows`, `getWellknown`, `getAuthMetadata`, registration UIA).
+    /// No token is sent (`getLoginFlows`, `getWellknown`, `getAuthMetadata`, registration UIA).
     case none
-    /// A token is sent when the scope has one (`getPublicRooms`, `getUserProfile`).
+    /// A token is sent when the scope has one (`getPublicRooms`, `getUserProfile`; `getVersions`, whose answer
+    /// may hold per-user features, versions.yaml:37-40, so an account's refresh sends it and discovery does not).
     case optionalToken
     /// The access token is required.
     case accessToken
@@ -290,9 +291,14 @@ package enum PathSegment: Sendable, Hashable {
     case parameter(String)
 }
 
-/// Request bodies. JSON is encoded once by FabricJSON so retries send identical bytes (backbone 8.3).
+/// Request bodies. JSON is encoded once by FabricJSON so retries send identical bytes (backbone 8.3). Every
+/// `POST` and `PUT` sends one: a spec operation without a `requestBody` (`forgetRoom`, `createContent`) sends
+/// the empty object `{}` as `.json`, since client-server-api/_index.md:31-43 requires a (potentially empty)
+/// JSON object of every `POST` and `PUT` but the media uploads (`.file`) and `logout` and `logout_all`, the
+/// only writes left `.none` (the generator's `BODYLESS_WRITES`; `EndpointCatalog.bodyKind(of:)` records the
+/// kind of every operation).
 package enum RequestBody: Sendable, Hashable {
-    /// No body.
+    /// No body: reads, `DELETE`s and the logout pair.
     case none
     /// Compact JSON bytes.
     case json(EncodedJSON)
@@ -520,6 +526,8 @@ package enum DiscoveryOutcome: Sendable {
 package enum DiscoveryProblem: Sendable, Hashable {
     /// `.well-known` was not JSON or lacked `m.homeserver`.
     case wellKnownInvalid
+    /// `.well-known` answered with a status other than 200 and 404 (spec `FAIL_PROMPT`).
+    case wellKnownUnavailable(NetworkFailure)
     /// `base_url` was not an absolute http(s) URL.
     case baseURLInvalid
     /// `/versions` failed with this classified failure.
@@ -640,7 +648,13 @@ package enum MediaEndpointGeneration: Sendable, Hashable {
 }
 ```
 
-`ServerFactsJob` (FabricNet: the four reads and the merge) runs in the runtime's
+`ServerFactsJob` (FabricNet: the four reads and the merge) reads in the account's scope, so `/versions`
+(`AuthRequirement.optionalToken`) carries a member's token whenever it reads: versions.yaml:37-40 lets a server
+enable features only for some users and asks clients to authenticate to see them. A guest's token is never attached,
+because `getVersions` is not on `guest_access.md`'s list and an optional-token read goes without it (1.2.7, 1.3.7);
+the guest's refresh still reads `/versions`. A token that is unavailable
+(Keychain locked) sends the read without one rather than waiting. Discovery before sign-in reads `/versions`
+in the anonymous scope, without a token (1.2.4, EI 1.9). The job runs in the runtime's
 `ServerFactsLoop`, a supervised owner loop of either role (CR-W4-9), which
 refreshes the four documents on ownership acquisition and on wake when the
 last refresh is older than 1 hour of awake time; the app additionally refreshes
@@ -710,6 +724,13 @@ the transport strips `Authorization` on any redirect to another origin
 (1.3.3). Media URLs with tokens never leave the process: Quick Look, drag-out
 and "Open With" receive local files written by FabricMedia (C92, C63).
 
+Avatars pick their bucket by the size they are drawn at (CR-W14-9, DESIGN.md
+C1): up to 40 pt the `crop32` (when the drawn pixels fit in 32) or `crop96`
+crop; from 48 pt the `scale320x240` thumbnail, which the avatar centre-crops
+to its circle, because a 96 pixel crop is visibly soft at 60 or 72 pt on a 2x
+display. FabricUI's `AvatarImageRequest` builds the request (role `avatar`,
+downloaded without asking, MEDIA-05).
+
 #### 1.2.7 Guest admission
 
 A guest token may go only with the operations `guest_access.md` lists (EI
@@ -749,9 +770,9 @@ for room previews"; the deprecated `getEvents` on the same path is not),
 `deleteProfileField` with key `displayname` only, `getDevices`, `getDevice`,
 `updateDevice`, `getTokenOwner`; `uploadKeys`, `queryKeys`, `claimKeys`.
 Operations with no token stay as they are (`register` for the upgrade,
-`refresh`, `getVersions`, `getRoomIdByAlias`, the legacy media reads);
-optional-token reads go without the token (`getPublicRooms`, `getRoomSummary`,
-`getUserProfile`, `getProfileField`); a server may refuse them without one
+`refresh`, `getRoomIdByAlias`, the legacy media reads);
+optional-token reads go without the token (`getVersions`, `getPublicRooms`, `getRoomSummary`,
+`getUserProfile`, `getProfileField`); a server may refuse the last four without one
 (`M_MISSING_TOKEN`, 401 or 403, which `room_summary.yaml` allows), and that
 failure is the read's own, never a session problem (the request carried no
 token), worded by 1.4.7. Everything else is `refused`, including
@@ -1299,10 +1320,15 @@ All flows run in the app; the agent never signs in.
 Discovery (spec algorithm, `RateClass.authentication`, `TimeoutProfile.discovery`):
 
 1. Parse the input: user ID (server name), server name, or URL (skips step 2).
-2. `GET https://<server>/.well-known/matrix/client`: 404 or connection failure
-   means "no information" and continues with `https://<server>`; invalid JSON or
-   missing `m.homeserver` gives `.prompt(.wellKnownInvalid)`; an invalid
-   `base_url` gives `.failed(.baseURLInvalid)`.
+2. `GET https://<hostname>/.well-known/matrix/client`, where `<hostname>` is
+   `ServerName.hostname`, the server name without its port (spec: "Extract the
+   hostname from the server name"): a 404 (spec `IGNORE`, whatever its body) or
+   a request that got no HTTP answer (DNS, TLS, refused, timeout) means "no
+   information" and continues with `https://<server name>`, port included; any
+   other non-200 answer (5xx, 429, 403, 401, 400, ...) gives
+   `.prompt(.wellKnownUnavailable(failure))` (spec `FAIL_PROMPT`); invalid JSON,
+   an empty body or missing `m.homeserver` gives `.prompt(.wellKnownInvalid)`; an
+   invalid `base_url` gives `.failed(.baseURLInvalid)`.
 3. `GET /versions` on the base URL: failure gives `.failed(.versionsUnreachable)`;
    no supported version gives `.failed(.unsupportedVersions)`.
 4. In parallel: `GET /auth_metadata` (404 or `M_UNRECOGNIZED`: legacy only)
@@ -1787,7 +1813,7 @@ CREATE TABLE media_meta (
 
 | Pool | Budget (default) | Evicted when | Purpose |
 |------|------------------|--------------|---------|
-| avatars (crop32, crop96) | 256 MiB | own pool over budget | Room list, member list and notification avatars available offline (MEDIA-12) |
+| avatars (crop32, crop96; scale320x240 for avatars of 48 pt and more, CR-W14-9) | 256 MiB | own pool over budget | Room list, member list and notification avatars available offline (MEDIA-12) |
 | thumbnails and sender thumbnails | 1 GiB | own pool over budget | Timeline display |
 | originals | 1 GiB | own pool over budget | Opened images, files, video, audio |
 | previews | 128 MiB | own pool over budget | URL preview images |
@@ -2945,7 +2971,8 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
     Typing the command with its argument is the decision, so none of them
     asks, except `/leave`, which names nothing and is Room › Leave with its
     question. What cannot be done is said in a sheet, since the composer is
-    already empty, and a carried-out command deletes the room's draft like a
+    already empty (an `/invite` the server refused, `M_INVITE_BLOCKED`
+    included, once the server answered, CR-W12-68), and a carried-out command deletes the room's draft like a
     recorded send.
 11. Typing notifications start on the first committed keystroke, refresh on
     the first keystroke 6 s after the last start, before the 10 s server timeout
@@ -3043,7 +3070,12 @@ Priority `sync.editSharedDocument` tag edits of the room's `m.tag` on its tag
 lane, where Pin first removes `m.lowpriority` and Move to Low Priority first
 removes `m.favourite` (each removal a no-op where the server holds no such tag),
 and Pin's `order` comes from `PinOrder` (`RoomActions`, CR-W14-34); Leave
-`sync.membership` after a confirmation; React an `m.annotation` send with the reaction chosen from the
+`sync.membership` after a confirmation, followed to the server's answer: the
+window keeps showing the room until the server took the leave, then stops
+showing it and its inspector, and a refused leave, such as the server notices
+room's `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, leaves the room shown and listed
+with a sheet saying why, as does a refused Decline of an invite
+(`server_notices.md`, CR-W12-68); React an `m.annotation` send with the reaction chosen from the
 quick reactions; New Message `sync.openDM` for the Matrix ID typed, whose chat
 opens once created unless the user moved on; New Room `sync.createRoom`; Join
 Room the directory through the account's device and a `sync.membership` join;
@@ -3512,14 +3544,22 @@ permission.
    `LSUIElement`) from `Packaging/Identity.plist` (bundle ID, display name,
    version) and the app template with `plutil -replace`, render the launch-agent plist from `Packaging/agent.plist.template`
    (backbone 1.4.1), then `plutil -lint` both.
-4. ES: icon from the checked-in master `Packaging/AppIcon-1024.png`, scaled
-   with `sips -z` to 16, 32, 128, 256, 512 at 1x and 2x into
-   `AppIcon.iconset`, compiled with `iconutil -c icns` into
-   `Contents/Resources/AppIcon.icns` (E15). The same icon labels the app, its
-   notifications and its Login Items entry.
+4. ES: icon from the Icon Composer document `Packaging/AppIcon.icon`
+   (DESIGN.md owner decision 14), compiled with Xcode's `xcrun actool
+   AppIcon.icon --compile Contents/Resources --platform macosx
+   --minimum-deployment-target <Package.swift's macOS version> --app-icon
+   AppIcon --standalone-icon-behavior all --output-partial-info-plist ...`
+   into `Contents/Resources/Assets.car` (the `AppIcon` image stacks of the
+   default, dark and tinted appearances, which macOS 27 draws with its own
+   rim and highlights) and the static `Contents/Resources/AppIcon.icns` with
+   every size from 16 to 1024 pixels, the fallback for anything that reads
+   only `CFBundleIconFile`; `CFBundleIconName` and `CFBundleIconFile` are
+   both `AppIcon`, taken from actool's partial `Info.plist` (E15,
+   CR-W14-32). An actool error or warning fails the step. The same icon
+   labels the app, its notifications and its Login Items entry.
 5. Layout (backbone 1.4, PN 1.2.1): `Contents/MacOS/Fabric`,
    `Contents/Frameworks/WebRTC.framework` (ES, from the build products),
-   `Contents/Resources/AppIcon.icns`,
+   `Contents/Resources/Assets.car` and `Contents/Resources/AppIcon.icns`,
    `Contents/Resources/<lang>.lproj/Localizable.strings` (ES, 1.8.13),
    `Contents/Resources/Sounds/fabric-ring.caf` (PN),
    `Contents/Library/LaunchAgents/<bundle id>.agent.plist` (PN: `BundleProgram`
@@ -3574,7 +3614,7 @@ App `Info.plist` keys:
 
 | Key | Value | Why |
 |-----|-------|-----|
-| `CFBundleIdentifier`, `CFBundleName`, `CFBundleExecutable`, `CFBundleShortVersionString`, `CFBundleVersion`, `CFBundleIconFile` | from `Identity.plist` | identity, logging subsystem (backbone 7.1) |
+| `CFBundleIdentifier`, `CFBundleName`, `CFBundleExecutable`, `CFBundleShortVersionString`, `CFBundleVersion`, `CFBundleIconFile`, `CFBundleIconName` | from `Identity.plist` | identity, logging subsystem (backbone 7.1) |
 | `LSMinimumSystemVersion` | `26.0` | matches `platforms: [.macOS(.v26)]` (DESKTOP-11) |
 | `NSPrincipalClass` | `NSApplication` | |
 | `LSUIElement` | absent | the UI role is a regular application; the agent role sets `.prohibited` before `finishLaunching` and selects its role before `NSApplication` exists, so it never shows a Dock tile, menu bar or switcher entry; PN 0.3 W0-8 confirms this with the owner present and names the branch if it does not hold |
@@ -4112,7 +4152,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `openid.yaml` | 1 | nonIdempotent (send) | Implemented and integration-tested; its token registers the account with the identity server (`/account/register`) before a lookup, validation or bind: Settings → Accounts → Identity server and Let people find me (DESIGN 3.24.2, 3.24.4) and W14.10's email and phone invitations; no widgets |
 | `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA; token requests nonIdempotent (authentication) | Settings → Accounts → Change Password… (DESIGN 3.24.2) and sign-in "Forgot password" (ES UI); tuwunel ✗ MSISDN |
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
-| `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); tuwunel ✗ |
+| `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); read anonymously from `https://<hostname of the named server>`, port dropped; tuwunel ✗ |
 | `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report (DC 6.3, 6.4, 12.1, CR-W6-10); `getPresence` is used only by the integration test that reads a choice back. Not built yet: no Settings control submits `sync.setPresence` and no view reads `EphemeralState`; the control and the indicators come with the interface phase |
 | `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
 | `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5); Fabric registers none (the agent is the delivery path) |
@@ -4124,7 +4164,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); guest sign-in (`kind=guest`, `SignInFlows.signInAsGuest`) stored as a guest account; the guest upgrade with `guest_access_token`, which the YAML's schema lacks and FabricAPI's `RegisterRequest.guestAccessToken` adds (EI 1.36, 1.4.3); tuwunel ✗ MSISDN token, ✗ in-place upgrade (`M_USER_IN_USE`, EI T7; tested through the proxy's emulation, 4.2) |
 | `registration_tokens.yaml` | 1 | read (authentication) | Sign-up form validation (ES): `RegistrationModel` checks each token typed into the `m.login.registration_token` stage before it is sent (1.4.3 "Registration") |
 | `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC) |
-| `report_content.yaml` | 3 | nonIdempotent (send) | Intent kind `edge.report` and report sheets (ES) |
+| `report_content.yaml` | 3 | nonIdempotent (send) | The `sync.roomAdmin` actions `reportEvent`, `reportRoom` and `reportUser` (DC 12.1), which the report sheets' `Reporting` backend submits and follows to the server's answer (ES, CR-W12-68) |
 | `room_event_by_timestamp.yaml` | 1 | read (fetch) | "Jump to date" (ES) over event-focused timelines (DC) |
 | `room_initial_sync.yaml` | 1 | read (fetch) | Implemented, not used (DC uses state and messages) |
 | `room_send.yaml` | 1 | idempotentWrite (send) | Send intents (DC), including call signalling on call lanes (ES) |
@@ -4135,7 +4175,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `search.yaml` | 1 | read (maintenance) | Server search for unencrypted history (DC FabricSearch); merged results UI (ES) |
 | `space_hierarchy.yaml` | 1 | read (fetch) | Space graph and explorer (DC, ES UI) |
 | `sso_login_redirect.yaml` | 2 | browser navigation, never sent by the coordinator | `SSORedirectLocator` (FabricAPI) builds the URL for `ASWebAuthenticationSession` (ES) |
-| `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES) |
+| `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES); read anonymously from `https://<hostname of the user's server name>`, never the client API base URL, and a 404 means no support information |
 | `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC) |
 | `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC); favourites and low priority (ES) |
 | `third_party_lookup.yaml` | 6 | read (fetch) | Directory protocol browser (ES); tested with an appservice registration served by `FixtureHTTP` (1.13.1): protocol list, single protocol, and locations and users by protocol with their fields against the bridge's answers; tuwunel answers the reverse lookups by third-party alias and user ID with empty lists (no namespace routing), so their non-empty answers are judged by the specification's examples (weaker oracle) |
@@ -4171,7 +4211,7 @@ persisted metadata (1.2.1).
 | `ignore_users.md` | Ignore actions and hidden rendering | DC |
 | `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2) | DC account and room data |
 | `instant_messaging.md` | `FabricRichText` (HTML subset, spoilers, maths fallback, captions), msgtype cells, Markdown shortcuts | DC content model |
-| `invite_permission.md` | Settings UI for `m.invite_permission_config` | DC enforcement in invites |
+| `invite_permission.md` | Settings UI for `m.invite_permission_config`; Invite People and `/invite` report `M_INVITE_BLOCKED` once the server answered (CR-W12-68) | DC enforcement in invites |
 | `mentions.md` | Composer pills and `m.mentions` | DC/PN highlight evaluation |
 | `moderation_policies.md` | Policy events rendered as state tiles: `StateChange.policyRule(target, ModerationPolicyOutcome)` from the timeline's classifier (an empty, undecodable or redacted rule is the removal form); W14.5 draws them as system events | DC |
 | `mutual_rooms.md` | Profile "rooms in common" | |
@@ -4183,7 +4223,7 @@ persisted metadata (1.2.1).
 | `receipts.md` | `AttentionFacts` publication, receipt summaries in rows | DC, PN `ReceiptGate` |
 | `recent_emoji.md` | Emoji picker ordering | DC account data |
 | `reference_relations.md` | Reference rendering | DC |
-| `report_content.md` | Report sheets, `edge.report` | |
+| `report_content.md` | Report sheets over the `sync.roomAdmin` report actions | DC 12.1 |
 | `rich_replies.md` | Reply rendering, fallback stripping, reply composer (no fallbacks sent) | DC relation |
 | `room_previews.md` | Room preview UI, also for a guest, whose join button follows the preview's `guest_can_join` (1.4.7) | DC peeking |
 | `room_upgrades.md` | Tombstone banner, upgrade UI | DC |
@@ -4191,7 +4231,7 @@ persisted metadata (1.2.1).
 | `secrets.md` | Recovery UI | EI |
 | `send_to_device.md` | | EI, DC |
 | `server_acls.md` | Room settings display | DC |
-| `server_notices.md` | Server notice room presentation | DC |
+| `server_notices.md` | Server notice room presentation; a refused leave or decline (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`) keeps the room and says why (CR-W12-68) | DC |
 | `spaces.md` | Spaces rail, explorer, child ordering display | DC space graph |
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
 | `stickers.md` | Sticker cells and sending from image packs | DC send |
