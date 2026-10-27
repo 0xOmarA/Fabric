@@ -125,7 +125,7 @@ package actor CallSessionRegistry {
         }
         let session = CallSession.outgoing(
             call: call, ownUser: ownUser, party: .random(using: &generator),
-            setup: CallSetup(target: target, media: media, step: .preparingMedia))
+            setup: CallSetup(target: target, media: media, stream: capture.stream, step: .preparingMedia))
         let serial = install(session, effects: [.prepare(capture)])
         await drain(serial)
         return call

@@ -7,7 +7,7 @@ extension CallSession {
     mutating func user(_ action: CallUserAction, at now: CallInstant, _ out: inout EffectList) {
         switch (action, phase) {
         case (.answer(let capture), .incoming(let invite)):
-            enter(.answering(invite, .preparingMedia))
+            enter(.answering(invite, .preparingMedia, AnswerSetup(stream: capture.stream, mute: .unmuted)))
             out.append(.prepare(capture))
         case (.decline, .incoming(let invite)), (.hangUp, .incoming(let invite)):
             decline(invite, &out)
@@ -17,20 +17,30 @@ extension CallSession {
             (.hangUp, .renegotiating), (.decline, .inviting), (.decline, .answering), (.decline, .connecting),
             (.decline, .connected), (.decline, .renegotiating):
             end(.localHangup, hangingUp: .userHangup, &out)
-        case (.setMute(let track, let state), .connecting(let party, let since)):
-            enter(.connecting(party.muting(party.mute.setting(track, to: state)), since: since))
-            out.append(.setMute(party.session, track, state))
-        case (.setMute(let track, let state), .connected(let party, let media)):
-            enter(.connected(party.muting(party.mute.setting(track, to: state)), media))
-            out.append(.setMute(party.session, track, state))
-        case (.setMute(let track, let state), .renegotiating(let party, let negotiation)):
-            enter(.renegotiating(party.muting(party.mute.setting(track, to: state)), negotiation))
-            out.append(.setMute(party.session, track, state))
+        case (.setMute(let track, let state), .inviting(let invite)):
+            enter(.inviting(invite.muting(invite.mute.setting(track, to: state))))
+            out.append(.setMute(invite.session, track, state))
+        case (.setMute(let track, let state), .connecting(let party, _)), (.setMute(let track, let state), .connected(let party, _)),
+            (.setMute(let track, let state), .renegotiating(let party, _)):
+            mute(party, track, state, &out)
         case (.answer, .preparingInvite), (.answer, .inviting), (.answer, .answering), (.answer, .connecting),
             (.answer, .connected), (.answer, .renegotiating), (.answer, .ended), (.decline, .ended), (.hangUp, .ended),
-            (.setMute, .preparingInvite), (.setMute, .inviting), (.setMute, .incoming), (.setMute, .answering),
-            (.setMute, .ended):
+            (.setMute, .preparingInvite), (.setMute, .incoming), (.setMute, .answering), (.setMute, .ended):
             return
+        }
+    }
+
+    /// Mutes or unmutes a track of an established call and, when that changes what the call's stream describes,
+    /// tells the peer in `m.call.sdp_stream_metadata_changed` (spec "Streams": no renegotiation is needed).
+    ///
+    /// The change is sent untracked: a refused metadata change leaves the mute in place and ends nothing
+    /// (CR-W14-17, "Mutes have no gate").
+    private mutating func mute(_ party: ConnectedParty, _ track: LocalTrackKind, _ state: MuteState, _ out: inout EffectList) {
+        let muted = party.muting(party.mute.setting(track, to: state))
+        replaceParty(muted)
+        out.append(.setMute(party.session, track, state))
+        if muted.described != party.described {
+            sendUntracked(.streamMetadataChanged(muted.described), for: call, &out)
         }
     }
 
@@ -49,7 +59,7 @@ extension CallSession {
     mutating func memberLeft(_ user: UserId, _ out: inout EffectList) {
         let counterpart: UserId? =
             switch phase {
-            case .incoming(let invite), .answering(let invite, _): invite.caller.user
+            case .incoming(let invite), .answering(let invite, _, _): invite.caller.user
             case .inviting(let invite): invite.target.invitee
             case .preparingInvite(let setup): setup.target.invitee
             case .connecting(let party, _), .connected(let party, _), .renegotiating(let party, _): party.remote.user

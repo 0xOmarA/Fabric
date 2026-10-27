@@ -8,6 +8,11 @@ internal import WebRTC
 /// delegate bridge, the local tracks and their capture, the remote video tracks it renders, the renderers
 /// attached to them, the power activity, the statistics sampler and the `call.setup` interval.
 ///
+/// Which remote media is drawn and played follows `RemoteRouting` over the applied remote description and the
+/// peer's stream description (spec "Streams"): each remote video track feeds the renderers of its view (the
+/// peer's camera or its shared screen) or none, and an ignored remote audio track is disabled. The routing is
+/// recomputed whenever a description is applied, the receivers change or the peer redescribes its streams.
+///
 /// `release()` is the only way any of it ends, and the engine calls it from `end(_:)` on every path, so no
 /// capture, peer connection, power activity or track wrapper outlives its call (Law 20, V4, V10). Remote video
 /// tracks are retained here because `RTCRtpReceiver.track` returns a fresh wrapper on each access, and a renderer
@@ -28,17 +33,25 @@ final class MediaSession {
     let deliver: @Sendable (BridgeEvent) -> Void
     /// The reason the power activity is registered under.
     let powerReason: String
+    /// The ID of the one stream the local tracks belong to.
+    let stream: String
 
     /// Receive-only transceivers added for an offer, stopped again when the session answers instead.
     var offerTransceivers: [RTCRtpTransceiver]
-    /// Retained remote video tracks, by receiver ID.
-    private(set) var remoteVideo: [String: RTCVideoTrack] = [:]
-    /// Renderers attached to every remote video track: the first-frame watcher, probes and call-window views.
-    private var renderers: [any RTCVideoRenderer] = []
+    /// Retained remote video tracks and the view each feeds, by receiver ID.
+    private(set) var remoteVideo: [String: RetainedVideo] = [:]
+    /// The renderers of each view: the first-frame watcher, probes and call-window views.
+    private var renderers: [RemoteVideoPurpose: [any RTCVideoRenderer]] = [:]
     /// Probes whose streams finish with the session.
     private var probes: [RemoteFrameProbe] = []
+    /// What the peer says about its streams; until it says anything, one stream (spec "Streams").
+    private var remoteDescription = RemoteStreamDescription.notDescribed
+    /// The routing last applied.
+    private(set) var routing = RemoteRouting(sections: [], description: .notDescribed)
     /// The remote streams last reported.
     private var reportedStreams = RemoteStreams(audio: 0, video: 0)
+    /// The drawn remote media last reported.
+    private var reportedMedia = RemoteMedia.nothing
     /// The ICE state last reported.
     private var reportedConnection = ReportedIceState.notReported
     /// The power activity, from ICE connected until release.
@@ -52,7 +65,7 @@ final class MediaSession {
     init(
         id: MediaSessionID, peerConnection: RTCPeerConnection, bridge: DelegateBridge, local: LocalMedia,
         continuation: AsyncStream<CallMediaEvent>.Continuation, deliver: @escaping @Sendable (BridgeEvent) -> Void,
-        powerReason: String, offerTransceivers: [RTCRtpTransceiver]
+        powerReason: String, offerTransceivers: [RTCRtpTransceiver], stream: String
     ) {
         self.id = id
         self.peerConnection = peerConnection
@@ -62,7 +75,8 @@ final class MediaSession {
         self.deliver = deliver
         self.powerReason = powerReason
         self.offerTransceivers = offerTransceivers
-        renderers = [FirstFrameWatcher(deliver: deliver)]
+        self.stream = stream
+        renderers = [.userMedia: [FirstFrameWatcher(deliver: deliver)], .screenShare: []]
     }
 
     /// Whether the peer connection has an audio transceiver that is not stopped.
@@ -102,56 +116,101 @@ final class MediaSession {
         guard connection == .connected else {
             return
         }
-        let video = reportedStreams.video > 0 || SendingMedia(sdp: peerConnection.localDescription?.sdp ?? "").video > 0
+        let video = reportedMedia.drawsVideo || SendingMedia(sdp: peerConnection.localDescription?.sdp ?? "").video > 0
         power.begin(reason: powerReason, display: video ? .keepAwake : .mayDim)
-        if reportedStreams.video == 0 {
+        if reportedMedia.userMedia.video != .drawn {
             finishSetup()
         }
         continuation.yield(.remoteStreams(reportedStreams))
+        continuation.yield(.remoteMedia(reportedMedia))
     }
 
-    /// Retains new remote video tracks, attaches every renderer to them, and reports the remote streams the
-    /// remote description sends when they changed.
+    /// Takes the peer's new stream description and routes the remote media again.
+    func describe(_ description: RemoteStreamDescription) {
+        remoteDescription = description
+        refreshRemoteMedia()
+    }
+
+    /// Retains new remote video tracks, routes every remote track (`RemoteRouting`), and reports the remote streams
+    /// and the drawn media when they changed.
     func refreshRemoteMedia() {
-        for transceiver in peerConnection.transceivers where transceiver.mediaType == .video && !transceiver.isStopped {
+        let sdp = peerConnection.remoteDescription?.sdp ?? ""
+        routing = RemoteRouting(sections: RemoteSections(sdp: sdp).sections, description: remoteDescription)
+        for transceiver in peerConnection.transceivers where !transceiver.isStopped {
+            let planned = routing.routes[transceiver.mid]
             let receiver = transceiver.receiver
-            guard remoteVideo[receiver.receiverId] == nil, let track = receiver.track as? RTCVideoTrack else {
+            switch transceiver.mediaType {
+            case .audio:
+                receiver.track?.isEnabled = planned == .played
+            case .video:
+                guard let track = remoteVideo[receiver.receiverId]?.track ?? (receiver.track as? RTCVideoTrack) else {
+                    continue
+                }
+                feed(track, of: receiver.receiverId, to: planned.flatMap(\.view))
+            case .data, .unsupported, .any:
+                continue
+            @unknown default:
                 continue
             }
-            remoteVideo[receiver.receiverId] = track
-            for renderer in renderers {
+        }
+        let sending = SendingMedia(sdp: sdp)
+        let streams = RemoteStreams(audio: sending.audio, video: sending.video)
+        if streams != reportedStreams {
+            reportedStreams = streams
+            continuation.yield(.remoteStreams(streams))
+        }
+        if routing.media != reportedMedia {
+            reportedMedia = routing.media
+            continuation.yield(.remoteMedia(routing.media))
+        }
+    }
+
+    /// Retains `track` and moves it to the renderers of `view`, or to none.
+    private func feed(_ track: RTCVideoTrack, of receiver: String, to view: RemoteVideoPurpose?) {
+        let previous = remoteVideo[receiver]
+        remoteVideo[receiver] = RetainedVideo(track: track, view: view)
+        if let previous, previous.view == view {
+            return
+        }
+        if let before = previous?.view {
+            for renderer in renderers[before] ?? [] {
+                track.remove(renderer)
+            }
+        }
+        if let view {
+            for renderer in renderers[view] ?? [] {
                 track.add(renderer)
             }
         }
-        let sending = SendingMedia(sdp: peerConnection.remoteDescription?.sdp ?? "")
-        let streams = RemoteStreams(audio: sending.audio, video: sending.video)
-        guard streams != reportedStreams else {
-            return
-        }
-        reportedStreams = streams
-        continuation.yield(.remoteStreams(streams))
     }
 
-    /// Attaches a renderer to every current and future remote video track.
-    func attach(_ renderer: any RTCVideoRenderer) {
-        renderers.append(renderer)
-        for track in remoteVideo.values {
-            track.add(renderer)
+    /// The views the remote video tracks feed now, by the `a=mid` of their sections (tests read it).
+    var drawnViews: [String: RemoteVideoPurpose] {
+        routing.routes.compactMapValues(\.view)
+    }
+
+    /// Attaches a renderer to every current and future remote video track of `view`.
+    func attach(_ renderer: any RTCVideoRenderer, to view: RemoteVideoPurpose) {
+        renderers[view, default: []].append(renderer)
+        for retained in remoteVideo.values where retained.view == view {
+            retained.track.add(renderer)
         }
     }
 
-    /// Detaches a renderer the session no longer feeds.
+    /// Detaches a renderer the session no longer feeds, from whichever view it was in.
     func detach(_ renderer: any RTCVideoRenderer) {
-        renderers.removeAll { $0 === renderer }
-        for track in remoteVideo.values {
-            track.remove(renderer)
+        for view in renderers.keys {
+            renderers[view]?.removeAll { $0 === renderer }
+        }
+        for retained in remoteVideo.values {
+            retained.track.remove(renderer)
         }
     }
 
-    /// Adds a frame probe, finished with the session.
-    func attach(_ probe: RemoteFrameProbe) {
+    /// Adds a frame probe to `view`, finished with the session.
+    func attach(_ probe: RemoteFrameProbe, to view: RemoteVideoPurpose) {
         probes.append(probe)
-        attach(probe as any RTCVideoRenderer)
+        attach(probe as any RTCVideoRenderer, to: view)
     }
 
     /// Releases everything: sampling, power, renderers and retained tracks, the peer connection, capture, and
@@ -159,13 +218,13 @@ final class MediaSession {
     func release() async {
         sampler.pause()
         power.end()
-        for track in remoteVideo.values {
-            for renderer in renderers {
-                track.remove(renderer)
+        for retained in remoteVideo.values {
+            for renderer in renderers.values.joined() {
+                retained.track.remove(renderer)
             }
         }
         remoteVideo = [:]
-        renderers = []
+        renderers = [:]
         offerTransceivers = []
         peerConnection.close()
         await local.stop()
@@ -189,4 +248,44 @@ private enum SetupInterval {
     case running(ActiveSignpost)
     /// Ended (first remote frame, connection without remote video, or release).
     case finished
+}
+
+/// A retained remote video track and the view it feeds, if any.
+struct RetainedVideo {
+    /// The track wrapper, kept because the receiver hands out a fresh one on each access (ES E6).
+    let track: RTCVideoTrack
+    /// The view whose renderers it feeds; none when it is not drawn.
+    let view: RemoteVideoPurpose?
+}
+
+extension RemoteRoute {
+    /// The view of a drawn video route.
+    var view: RemoteVideoPurpose? {
+        switch self {
+        case .drawn(let view): view
+        case .played, .silenced, .notDrawn: nil
+        }
+    }
+}
+
+extension RemoteMedia {
+    /// Whether any remote video is drawn, which keeps the display awake during the call.
+    var drawsVideo: Bool {
+        [userMedia, screenShare].contains { media in
+            guard case .present(_, .drawn) = media else {
+                return false
+            }
+            return true
+        }
+    }
+}
+
+extension RemoteStreamMedia {
+    /// The stream's video, `none` when the stream is absent.
+    var video: RemoteVideo {
+        switch self {
+        case .absent: .none
+        case .present(_, let video): video
+        }
+    }
 }

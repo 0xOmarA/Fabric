@@ -73,7 +73,7 @@ struct CallSession: Sendable {
         let phaseDeadline: CallInstant? =
             switch phase {
             case .preparingInvite(let setup): setup.step.gatheringDeadline
-            case .answering(let invite, let step): [invite.expires, step.gatheringDeadline].compactMap(\.self).min()
+            case .answering(let invite, let step, _): [invite.expires, step.gatheringDeadline].compactMap(\.self).min()
             case .inviting(let invite):
                 switch invite.delivery {
                 case .pending: nil

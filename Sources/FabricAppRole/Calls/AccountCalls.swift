@@ -9,6 +9,7 @@ internal import FabricSync
 package import FabricUI
 package import FabricVoIP
 internal import os
+package import ScreenCaptureKit
 
 /// The calls of one account in the app role (ES 1.6.1, 1.6.4, 1.6.7; UI role only): its `CallSessionRegistry` over the
 /// process's media engine, the signalling sends on each call's lane (`RoomCallSignals`), the intake of the call events
@@ -17,7 +18,10 @@ internal import os
 ///
 /// Building the parts creates no WebRTC factory (the engine creates it when a call is first prepared), so they can
 /// exist before the first frame; `runner` is what runs after it, in the composition's task tree. Calls are offered in
-/// rooms with exactly two joined members, the account's user and one other (ES 1.6.1), and placed to that user.
+/// rooms with exactly two joined members, the account's user and one other (ES 1.6.1), and placed to that user. A call
+/// can also be placed by sharing a screen the user picked in `SCContentSharingPicker` (`startScreenShare(_:in:)`,
+/// CR-W14-17 (1), CR-W14-24): its one stream is labelled `m.screenshare` in the invite's `sdp_stream_metadata` and holds
+/// the microphone's audio and the screen's video.
 ///
 /// ```swift
 /// let calls = AccountCalls(surface: surface, media: parts.calls.media(), display: .onScreen, time: environment.time, sender: sender,
@@ -45,6 +49,8 @@ package final class AccountCalls {
     package private(set) var live: [RoomId: CallSessionSnapshot] = [:]
     /// The account's user.
     private let user: UserId
+    /// The screens and windows the user picked, which a screen-share plan names.
+    private let screens: any ScreenContentChoices
     /// The account's reader pool.
     private let readers: ReaderPool
     /// Where call phase changes are reported.
@@ -59,6 +65,7 @@ package final class AccountCalls {
         recording: any LaunchRecording, start: CallIntakeStart
     ) {
         user = surface.account.userId
+        screens = media.screens
         readers = surface.readers
         self.recording = recording
         turnRequests =
@@ -126,6 +133,33 @@ package final class AccountCalls {
         }
     }
 
+    /// Share My Screen…: places a video call to the room's other user whose one stream is the screen or window
+    /// `selection` names (`registerScreenContent(_:)`), with the microphone's audio and no camera (CR-W14-17 (1)).
+    ///
+    /// It needs the same one-to-one room as `start(_:in:)`. A selection that names no registered content is refused
+    /// as `captureFailed(.noDevice(.screen))` and sends nothing, so a cancelled or stale picker result never places a
+    /// call without video. Screen-recording access is neither preflighted nor requested: when ScreenCaptureKit
+    /// refuses the capture, nothing of the call has been sent and the outcome is `captureFailed`, with
+    /// `permissionDenied(.screen)` only for its user-declined error (the System Settings alert) and
+    /// `deviceUnavailable(.screen)` for every other failure ("Couldn't share your screen").
+    package func startScreenShare(_ selection: ScreenShareSelection, in room: RoomId) async -> CallStartOutcome {
+        let outcome = await ScreenSharePlacement(registry: registry, screens: screens).share(selection, with: await peer(in: room), in: room)
+        if case .placed = outcome {
+            coordinator.reopen(room)
+        }
+        return outcome
+    }
+
+    /// Hands over the content the user picked in `SCContentSharingPicker`, so `startScreenShare(_:in:)` can name it.
+    package func registerScreenContent(_ filter: SCContentFilter) -> ScreenShareSelection {
+        screens.register(filter)
+    }
+
+    /// Forgets picked content once no call will name it again.
+    package func forgetScreenContent(_ selection: ScreenShareSelection) {
+        screens.forget(selection)
+    }
+
     /// A notification's call action (`Destination.call`): opens the call window, answers or declines. An invite this
     /// process has not presented yet (it arrived before the app started) is read from the store first, while its call is
     /// still only invited.
@@ -180,6 +214,47 @@ package final class AccountCalls {
     }
 }
 
+/// How a call placed by sharing is placed (CR-W14-17 (1)): the screen `selection` names, with the microphone's audio and
+/// no camera, in one `m.screenshare` stream, to the room's one other member.
+///
+/// A selection the picked content does not hold is refused before anything is prepared or sent. A capture that fails
+/// when it starts ends the session before its invite is sent, and is reported as the failure itself, so the window
+/// can tell the user-declined error (`permissionDenied(.screen)`) from every other failure.
+package struct ScreenSharePlacement {
+    /// The account's call sessions.
+    let registry: CallSessionRegistry
+    /// The picked screens and windows.
+    let screens: any ScreenContentChoices
+
+    /// A placement over `registry` naming content of `screens`.
+    package init(registry: CallSessionRegistry, screens: any ScreenContentChoices) {
+        self.registry = registry
+        self.screens = screens
+    }
+
+    /// Places the call to `peer` in `room` sharing `selection`.
+    package func share(_ selection: ScreenShareSelection, with peer: CallPeer, in room: RoomId) async -> CallStartOutcome {
+        guard case .user(let other) = peer else {
+            return .notOneToOne
+        }
+        guard screens.holds(selection) else {
+            return .captureFailed(.noDevice(.screen))
+        }
+        let plan = CapturePlan(audio: .microphone, video: .screen(selection))
+        let call: CallKey
+        do {
+            call = try await registry.startCall(in: room, target: .user(other), media: .video, capture: plan)
+        } catch {
+            Log.voip.notice("a screen-share call was not started: \(String(describing: error), privacy: .public)")
+            return .refused(error)
+        }
+        if case .mediaFailed(let failure) = await registry.outcome(of: call) {
+            return .captureFailed(failure)
+        }
+        return .placed(call)
+    }
+}
+
 /// The work of an account's calls that runs in the composition's task tree after the first frame.
 nonisolated package struct AccountCallRunner: Sendable {
     /// The registry.
@@ -219,6 +294,9 @@ nonisolated package enum CallStartOutcome: Sendable, Equatable {
     case notOneToOne
     /// The registry refused it (a session in the room, another call active).
     case refused(CallStartRefusal)
+    /// The capture could not start, so nothing was sent: the picked screen is unknown (`noDevice(.screen)`), the user
+    /// declined screen capture (`permissionDenied(.screen)`), or capture failed otherwise.
+    case captureFailed(CallMediaFailure)
 }
 
 /// The name of a call phase in the suite report.
@@ -261,11 +339,51 @@ package struct CallMediaParts {
     package let engine: any CallMediaEngine
     /// Its pictures for the call window.
     package let surfaces: any CallVideoSurfaces
+    /// The screens and windows the user picked, which a screen-share capture plan names.
+    package let screens: any ScreenContentChoices
 
     /// Parts from their values.
-    package init(engine: any CallMediaEngine, surfaces: any CallVideoSurfaces) {
+    package init(engine: any CallMediaEngine, surfaces: any CallVideoSurfaces, screens: any ScreenContentChoices) {
         self.engine = engine
         self.surfaces = surfaces
+        self.screens = screens
+    }
+}
+
+/// The screens and windows picked in `SCContentSharingPicker`, by the selection a capture plan names (ES 1.6.6): the
+/// engine resolves a plan's `.screen(selection)` against them when it starts the capture.
+package protocol ScreenContentChoices: AnyObject {
+    /// Registers picked content and returns the selection that names it.
+    func register(_ filter: SCContentFilter) -> ScreenShareSelection
+    /// Forgets picked content.
+    func forget(_ selection: ScreenShareSelection)
+    /// Whether `selection` names content registered and not forgotten.
+    func holds(_ selection: ScreenShareSelection) -> Bool
+}
+
+/// The running engine's picked content.
+final class EngineScreenContent: ScreenContentChoices {
+    /// The engine that captures it.
+    private let engine: WebRTCCallEngine
+
+    /// The content of `engine`.
+    init(engine: WebRTCCallEngine) {
+        self.engine = engine
+    }
+
+    /// Registers with the engine.
+    func register(_ filter: SCContentFilter) -> ScreenShareSelection {
+        engine.registerScreenContent(filter)
+    }
+
+    /// Forgets in the engine.
+    func forget(_ selection: ScreenShareSelection) {
+        engine.forgetScreenContent(selection)
+    }
+
+    /// Asks the engine.
+    func holds(_ selection: ScreenShareSelection) -> Bool {
+        engine.holdsScreenContent(selection)
     }
 }
 
@@ -289,6 +407,6 @@ package final class WebRTCMedia: CallMediaMaking {
     package func media() -> CallMediaParts {
         let engine = made ?? WebRTCCallEngine(configuration: .app)
         made = engine
-        return CallMediaParts(engine: engine, surfaces: EngineVideoSurfaces(engine: engine))
+        return CallMediaParts(engine: engine, surfaces: EngineVideoSurfaces(engine: engine), screens: EngineScreenContent(engine: engine))
     }
 }

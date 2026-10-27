@@ -1,5 +1,7 @@
 package import AVFoundation
+internal import FabricCore
 internal import FabricVoIP
+internal import os
 internal import ScreenCaptureKit
 internal import WebRTC
 
@@ -9,12 +11,11 @@ internal import WebRTC
 /// at all: the engine adds a receive-only audio transceiver when it makes an offer, and a remote offer's
 /// sections without a local track are answered `recvonly` by WebRTC itself, so answering a video call never
 /// needs a camera (V7) and no automated call ever opens the microphone (E5). Sending tracks are added with
-/// `addTrack`, so a remote offer's sections reuse them. `stop()` stops every capture and is the only release.
+/// `addTrack`, so a remote offer's sections reuse them, all in the one stream the plan describes
+/// (`CapturePlan.stream`: `m.usermedia`, or `m.screenshare` with the microphone's audio for a call placed by
+/// sharing). `stop()` stops every capture and is the only release.
 @MainActor
 final class LocalMedia {
-    /// The stream ID of Fabric's user-media tracks (`sdp_stream_metadata` purpose `m.usermedia`).
-    static let streamID = "fabric-usermedia"
-
     /// The audio side.
     let audio: LocalAudio
     /// The video side.
@@ -117,11 +118,38 @@ final class LocalMedia {
     }
 
     /// Mutes or unmutes a local track; a track the session does not send is left alone.
-    func setMute(_ track: LocalTrackKind, _ state: MuteState) {
+    ///
+    /// The camera's mute disables the camera (or synthetic) track. The screen's mute is Stop Sharing in a call
+    /// placed by sharing: the track is disabled and the screen capture stops at once, and unmuting restarts the
+    /// capture of the same content before the track sends again; a restart that fails leaves the track disabled
+    /// (CR-W14-17 (1): only `video_muted` changes, never the SDP).
+    func setMute(_ track: LocalTrackKind, _ state: MuteState) async {
         let enabled = state == .unmuted
-        switch track {
-        case .microphone: audioTrack?.isEnabled = enabled
-        case .camera: videoTrack?.isEnabled = enabled
+        switch (track, video) {
+        case (.microphone, _):
+            audioTrack?.isEnabled = enabled
+        case (.camera, .camera(_, let videoTrack)), (.camera, .synthetic(_, let videoTrack)):
+            videoTrack.isEnabled = enabled
+        case (.screen, .screen(let capture, let videoTrack)):
+            await share(capture, videoTrack, state)
+        case (.camera, .none), (.camera, .screen), (.screen, .none), (.screen, .synthetic), (.screen, .camera):
+            return
+        }
+    }
+
+    /// Stops or restarts the screen capture behind the share's track.
+    private func share(_ capture: ScreenShareCapturer, _ track: RTCVideoTrack, _ state: MuteState) async {
+        switch state {
+        case .muted:
+            track.isEnabled = false
+            await capture.stop()
+        case .unmuted:
+            do {
+                try await capture.start()
+                track.isEnabled = true
+            } catch {
+                Log.voip.notice("the screen capture did not restart: \(String(describing: error), privacy: .public)")
+            }
         }
     }
 

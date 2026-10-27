@@ -54,7 +54,9 @@ struct ReceivedInvite: Sendable, Equatable {
 
     /// The invite as a session presents it.
     var incoming: IncomingInvite {
-        IncomingInvite(caller: caller, media: invite.media, offer: invite.offer, level: level, expires: expires, buffered: [])
+        IncomingInvite(
+            caller: caller, media: invite.media, offer: invite.offer, level: level, expires: expires, streams: invite.streams,
+            buffered: [])
     }
 }
 
@@ -86,6 +88,8 @@ enum CallSessionEffect: Sendable, Equatable {
     case addRemote(MediaSessionID, SignallingPayload<[IceCandidate]>)
     /// Mute or unmute a local track.
     case setMute(MediaSessionID, LocalTrackKind, MuteState)
+    /// Hand the peer's stream description to the engine, before the description it came with is applied.
+    case describeRemote(MediaSessionID, RemoteStreamDescription)
     /// Release a media session: peer connection, capture and power activity.
     case endMedia(MediaSessionID)
     /// Submit a signalling event; progress comes back under the ticket.

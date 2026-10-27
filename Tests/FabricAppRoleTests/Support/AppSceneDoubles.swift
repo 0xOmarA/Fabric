@@ -13,6 +13,7 @@ import FabricRuntime
 import FabricUI
 import FabricVoIP
 import QuartzCore
+import ScreenCaptureKit
 import Foundation
 import Synchronization
 
@@ -568,9 +569,40 @@ final class ScriptedCallMedia: CallMediaMaking {
     /// Media with no session yet.
     init() {}
 
-    /// The engine and no pictures.
+    /// The engine, no pictures and no picked screens.
     func media() -> CallMediaParts {
-        CallMediaParts(engine: engine, surfaces: NoCallPictures())
+        CallMediaParts(engine: engine, surfaces: NoCallPictures(), screens: PickedScreens())
+    }
+}
+
+/// Screens picked in a test: selections are registered by ID, never through a real `SCContentSharingPicker`.
+final class PickedScreens: ScreenContentChoices {
+    /// The selections registered and not forgotten.
+    private(set) var held: Set<ScreenShareSelection> = []
+
+    /// None picked.
+    init() {}
+
+    /// Records the selection a test picked.
+    func pick(_ selection: ScreenShareSelection) {
+        held.insert(selection)
+    }
+
+    /// Registers `filter` under a new selection.
+    func register(_ filter: SCContentFilter) -> ScreenShareSelection {
+        let selection = ScreenShareSelection(contentID: "picked-\(held.count + 1)")
+        held.insert(selection)
+        return selection
+    }
+
+    /// Forgets the selection.
+    func forget(_ selection: ScreenShareSelection) {
+        held.remove(selection)
+    }
+
+    /// Whether the selection is held.
+    func holds(_ selection: ScreenShareSelection) -> Bool {
+        held.contains(selection)
     }
 }
 
@@ -619,6 +651,9 @@ final class ScriptedCallEngine: CallMediaEngine {
 
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+
+    /// Ignores stream descriptions.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
 
     /// A stream that ends at once.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {

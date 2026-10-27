@@ -52,6 +52,9 @@ final class ScriptedEngine: CallMediaEngine {
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
 
+    /// Ignores stream descriptions.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
+
     /// A stream that ends with the session.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
         AsyncStream { $0.finish() }

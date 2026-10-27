@@ -54,9 +54,12 @@ package final class WebRTCCallEngine {
         _ = ensureFactory()
     }
 
-    /// Creates a peer connection with the plan's local media; the plan is authorised or narrowed first.
+    /// Creates a peer connection with the plan's local media; the plan is authorised or narrowed first. Every local
+    /// track joins the one stream the requested plan describes (`CapturePlan.stream`), whose ID the session machine
+    /// writes into `sdp_stream_metadata`.
     package func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         let plan = try await authorizer.resolve(request.capture)
+        let stream = request.capture.stream.id.rawValue
         let factory = ensureFactory()
         let id = nextSession
         nextSession = MediaSessionID(id.value &+ 1)
@@ -78,14 +81,16 @@ package final class WebRTCCallEngine {
             throw error
         }
         var offerTransceivers: [RTCRtpTransceiver] = []
-        if local.audioTrack == nil, let receiveOnly = peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio) {
+        if local.audioTrack == nil,
+            let receiveOnly = peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio(stream: stream))
+        {
             offerTransceivers.append(receiveOnly)
         }
         var refused: [CaptureKind] = []
-        if let track = local.audioTrack, peerConnection.add(track, streamIds: [LocalMedia.streamID]) == nil {
+        if let track = local.audioTrack, peerConnection.add(track, streamIds: [stream]) == nil {
             refused.append(.microphone)
         }
-        if let track = local.videoTrack, peerConnection.add(track, streamIds: [LocalMedia.streamID]) == nil {
+        if let track = local.videoTrack, peerConnection.add(track, streamIds: [stream]) == nil {
             refused.append(local.videoKind)
         }
         if let kind = refused.first {
@@ -93,11 +98,12 @@ package final class WebRTCCallEngine {
             await local.stop()
             throw .deviceUnavailable(kind)
         }
-        let (stream, continuation) = AsyncStream.makeStream(of: CallMediaEvent.self)
-        pendingStreams.withLock { $0[id] = stream }
+        let (events, continuation) = AsyncStream.makeStream(of: CallMediaEvent.self)
+        pendingStreams.withLock { $0[id] = events }
         sessions[id] = MediaSession(
             id: id, peerConnection: peerConnection, bridge: bridge, local: local, continuation: continuation,
-            deliver: deliver, powerReason: configuration.powerActivityReason, offerTransceivers: offerTransceivers)
+            deliver: deliver, powerReason: configuration.powerActivityReason, offerTransceivers: offerTransceivers,
+            stream: stream)
         Log.voip.info("media session prepared: \(id.description, privacy: .public)")
         return id
     }
@@ -114,7 +120,9 @@ package final class WebRTCCallEngine {
         let constraints: RTCMediaConstraints
         switch restart {
         case .none:
-            if !media.hasAudioTransceiver, let receiveOnly = media.peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio) {
+            if !media.hasAudioTransceiver,
+                let receiveOnly = media.peerConnection.addTransceiver(of: .audio, init: Self.receiveOnlyAudio(stream: media.stream))
+            {
                 media.offerTransceivers.append(receiveOnly)
             }
             constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
@@ -201,7 +209,12 @@ package final class WebRTCCallEngine {
 
     /// Mutes or unmutes a local track.
     package func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {
-        sessions[session]?.local.setMute(track, state)
+        await sessions[session]?.local.setMute(track, state)
+    }
+
+    /// Routes the session's remote media under the peer's new stream description.
+    package func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {
+        sessions[session]?.describe(description)
     }
 
     /// The session's events, once; a second call, or a call for an unknown session, gets a finished stream.
@@ -219,11 +232,12 @@ package final class WebRTCCallEngine {
         Log.voip.info("media session ended: \(session.description, privacy: .public)")
     }
 
-    /// The receive-only audio transceiver of a session that sends no audio (E5: no microphone is opened).
-    private static var receiveOnlyAudio: RTCRtpTransceiverInit {
+    /// The receive-only audio transceiver of a session that sends no audio (E5: no microphone is opened), in the
+    /// session's one stream.
+    private static func receiveOnlyAudio(stream: String) -> RTCRtpTransceiverInit {
         let receiveOnly = RTCRtpTransceiverInit()
         receiveOnly.direction = .recvOnly
-        receiveOnly.streamIds = [LocalMedia.streamID]
+        receiveOnly.streamIds = [stream]
         return receiveOnly
     }
 

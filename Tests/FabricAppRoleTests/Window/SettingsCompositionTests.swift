@@ -514,17 +514,17 @@ struct SettingsCompositionTests {
 /// Capture permissions that are all granted.
 private struct GrantedCapture: CaptureAccessProvider {
     /// Every device is connected.
-    func presence(of kind: CaptureKind) -> DevicePresence {
+    func presence(of device: CaptureDevice) -> DevicePresence {
         .present
     }
 
     /// Granted.
-    func authorization(for kind: CaptureKind) -> CaptureAuthorization {
+    func authorization(for device: CaptureDevice) -> CaptureAuthorization {
         .authorized
     }
 
     /// Granted without asking.
-    func requestAccess(for kind: CaptureKind) async -> AccessAnswer {
+    func requestAccess(for device: CaptureDevice) async -> AccessAnswer {
         .granted
     }
 }

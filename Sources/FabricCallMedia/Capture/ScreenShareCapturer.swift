@@ -48,8 +48,14 @@ final class ScreenShareCapturer: NSObject {
         }
     }
 
-    /// Starts the stream; a refusal by ScreenCaptureKit reads as screen recording being denied.
+    /// Starts the stream (nothing when it already runs). Only ScreenCaptureKit's user-declined error reads as
+    /// screen recording being denied, which the window answers with the System Settings alert; every other
+    /// failure reads as the screen being unavailable ("Couldn't share your screen", CR-W14-17 (1)). Nothing here
+    /// preflights or requests screen-recording access: ScreenCaptureKit asks, through the system picker.
     func start() async throws(CallMediaFailure) {
+        guard case .stopped = stream else {
+            return
+        }
         let configuration = SCStreamConfiguration()
         let scale = Double(filter.pointPixelScale)
         configuration.width = Self.pixels(Double(filter.contentRect.width) * scale)
@@ -62,7 +68,7 @@ final class ScreenShareCapturer: NSObject {
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: .main)
             try await stream.startCapture()
         } catch {
-            throw .permissionDenied(.screen)
+            throw ScreenCaptureRefusal.failure(for: error)
         }
         self.stream = .running(stream)
     }
@@ -127,4 +133,16 @@ private enum StreamState {
     case stopped
     /// Capturing through this stream.
     case running(SCStream)
+}
+
+/// How a screen capture that ScreenCaptureKit refused to start fails.
+enum ScreenCaptureRefusal {
+    /// `permissionDenied(.screen)` for the user-declined error (`SCStreamError.Code.userDeclined`), the one
+    /// failure the System Settings alert answers; `deviceUnavailable(.screen)` for every other error.
+    static func failure(for error: any Error) -> CallMediaFailure {
+        guard let refusal = error as? SCStreamError, refusal.code == .userDeclined else {
+            return .deviceUnavailable(.screen)
+        }
+        return .permissionDenied(.screen)
+    }
 }

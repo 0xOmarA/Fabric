@@ -20,13 +20,27 @@ extension WebRTCCallEngine {
         screenContent[selection] = nil
     }
 
-    /// A Metal view rendering the session's remote video, for the call window (ES 1.6.7); it stays attached
-    /// until `detachRemoteVideo(_:from:)` or the end of the session.
+    /// Whether `selection` names content registered and not forgotten, so a plan naming it can capture.
+    package func holdsScreenContent(_ selection: ScreenShareSelection) -> Bool {
+        screenContent[selection] != nil
+    }
+
+    /// A Metal view rendering the session's remote camera video (the peer's `m.usermedia` stream, or its one stream
+    /// when it does not describe them), for the call window (ES 1.6.7); it stays attached until
+    /// `detachRemoteVideo(_:from:)` or the end of the session.
     package func remoteVideoView(for session: MediaSessionID) throws(CallMediaFailure) -> RTCMTLNSVideoView {
+        try remoteVideoView(for: session, view: .userMedia)
+    }
+
+    /// A Metal view rendering the session's remote video of `view`: the peer's camera, or its shared screen, which
+    /// never draws in the camera's view (spec "Streams", CR-W14-17 (4)).
+    package func remoteVideoView(for session: MediaSessionID, view: RemoteVideoPurpose) throws(CallMediaFailure)
+        -> RTCMTLNSVideoView
+    {
         let media = try live(session)
-        let view = RTCMTLNSVideoView(frame: .zero)
-        media.attach(view as any RTCVideoRenderer)
-        return view
+        let renderer = RTCMTLNSVideoView(frame: .zero)
+        media.attach(renderer as any RTCVideoRenderer, to: view)
+        return renderer
     }
 
     /// Stops feeding a renderer that `remoteVideoView(for:)` returned.
@@ -58,12 +72,19 @@ extension WebRTCCallEngine {
         return CallStatistics(report)
     }
 
-    /// Every remote video frame of the session from now on, with the frame counter its picture shows; the
+    /// Every remote camera video frame of the session from now on, with the frame counter its picture shows; the
     /// stream finishes when the session ends.
     package func remoteVideoFrames(of session: MediaSessionID) throws(CallMediaFailure) -> AsyncStream<ReceivedVideoFrame> {
+        try remoteVideoFrames(of: session, view: .userMedia)
+    }
+
+    /// Every remote video frame of `view` from now on.
+    package func remoteVideoFrames(of session: MediaSessionID, view: RemoteVideoPurpose) throws(CallMediaFailure)
+        -> AsyncStream<ReceivedVideoFrame>
+    {
         let media = try live(session)
         let (stream, continuation) = AsyncStream.makeStream(of: ReceivedVideoFrame.self)
-        media.attach(RemoteFrameProbe(continuation: continuation))
+        media.attach(RemoteFrameProbe(continuation: continuation), to: view)
         return stream
     }
 

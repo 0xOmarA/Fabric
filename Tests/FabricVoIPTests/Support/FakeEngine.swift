@@ -138,6 +138,11 @@ final class FakeEngine: CallMediaEngine {
         self.state.withLock { $0.operations.append(.setMute(session, track, state)) }
     }
 
+    /// Records a stream description.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {
+        state.withLock { $0.operations.append(.describeRemote(session, description)) }
+    }
+
     /// The session's stream; a finished one for an unknown session.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
         state.withLock { $0.streams[session]?.stream } ?? AsyncStream { $0.finish() }
@@ -169,6 +174,8 @@ enum EngineOperation: Sendable, Equatable {
     case addRemote(MediaSessionID, Int)
     /// `setMute`.
     case setMute(MediaSessionID, LocalTrackKind, MuteState)
+    /// `describeRemoteStreams`.
+    case describeRemote(MediaSessionID, RemoteStreamDescription)
     /// `end`.
     case end(MediaSessionID)
 }

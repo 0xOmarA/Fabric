@@ -32,6 +32,10 @@ package protocol CallMediaEngine: Sendable {
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async
     /// Mutes or unmutes a local track.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async
+    /// Applies what the peer says about its streams (`sdp_stream_metadata`), which decides the incoming streams
+    /// that are drawn and played (spec "Streams"); the session machine hands it over before the description it
+    /// came with, and again for each `m.call.sdp_stream_metadata_changed`.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async
     /// Local candidates, gathering and connection states, remote stream changes, stats; finishes at `end`.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent>
     /// Closes the peer connection and releases capture.
@@ -78,8 +82,11 @@ package enum IceRestart: Sendable, Hashable {
 package enum LocalTrackKind: Sendable, Hashable, CaseIterable {
     /// The microphone.
     case microphone
-    /// The camera.
+    /// The camera (or the synthetic picture standing in for it).
     case camera
+    /// The shared screen of a call placed by sharing: muting it is Stop Sharing, which stops the capture and
+    /// sends `video_muted` without renegotiating (CR-W14-17 (1)).
+    case screen
 }
 
 /// Whether a track sends.
@@ -100,6 +107,8 @@ package enum CallMediaEvent: Sendable, Equatable {
     case connection(IceConnectionState)
     /// The remote streams changed.
     case remoteStreams(RemoteStreams)
+    /// What of the remote streams is drawn and played changed (spec "Streams", ES 1.6.6).
+    case remoteMedia(RemoteMedia)
     /// A statistics sample (every 2 s while the call window is visible).
     case stats(CallQuality)
     /// Capture failed after the session started (a device disappeared).
@@ -132,6 +141,55 @@ package struct RemoteStreams: Sendable, Hashable {
         self.audio = audio
         self.video = video
     }
+}
+
+/// The incoming media as the engine draws and plays it under the peer's `sdp_stream_metadata` (spec "Streams";
+/// ES 1.6.6): the peer's camera stream and its shared screen, each its own view, so a screen never draws as the
+/// camera.
+///
+/// Unlisted, unknown-purpose and streamless media, and every stream after the first when the peer does not
+/// describe its streams, are in neither.
+package struct RemoteMedia: Sendable, Hashable {
+    /// The `m.usermedia` stream (the only stream of a peer that does not describe its streams).
+    package let userMedia: RemoteStreamMedia
+    /// The `m.screenshare` stream.
+    package let screenShare: RemoteStreamMedia
+
+    /// Nothing drawn or played.
+    package static let nothing = RemoteMedia(userMedia: .absent, screenShare: .absent)
+
+    /// A view of the remote media.
+    package init(userMedia: RemoteStreamMedia, screenShare: RemoteStreamMedia) {
+        self.userMedia = userMedia
+        self.screenShare = screenShare
+    }
+}
+
+/// What one remote stream of a purpose brings.
+package enum RemoteStreamMedia: Sendable, Hashable {
+    /// No such stream is received.
+    case absent
+    /// The stream is received: its audio and its video.
+    case present(audio: RemoteAudio, video: RemoteVideo)
+}
+
+/// The audio of a remote stream.
+package enum RemoteAudio: Sendable, Hashable {
+    /// The stream sends no audio.
+    case none
+    /// Played, whatever its `audio_muted` says (spec lines 188-194).
+    case playing
+}
+
+/// The video of a remote stream.
+package enum RemoteVideo: Sendable, Hashable {
+    /// The stream sends no video.
+    case none
+    /// Drawn in the stream's view.
+    case drawn
+    /// Not drawn because the peer set `video_muted` (spec lines 196-197): the window shows the camera-off state or
+    /// ends the share in place of a black or frozen picture.
+    case muted
 }
 
 /// A coarse quality indicator from WebRTC statistics.
