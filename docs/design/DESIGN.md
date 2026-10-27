@@ -454,7 +454,7 @@ unless the owner overturns them.
 | D3 | Own messages in a room without end-to-end encryption use ChatKit's green bubble pair. Other people's bubbles stay grey. | Green already means "not end-to-end encrypted" to every Messages user. | Approved by the owner, 2026-10-09 |
 | D4 | Composer placeholder: "Message" in encrypted conversations, "Unencrypted Message" in others, "Reply" in the reply overlay [M 17]. | Messages names the channel ("iMessage" [M 09]); Fabric names the one fact that differs. | Stands: no change asked at checkpoint 1 (2026-10-09) |
 | D5 | Conversation rows are 86 pt with a 40 pt avatar and a two-line preview [M 08, 09]. View > Use Compact Rows gives 52 pt rows (ES 1.8.4). | Measured pitch and selection height. | |
-| D6 | The title chip is a 40 pt avatar above a 29 pt glass capsule with the name and a faint `chevron.right`, overlapping by about 3.5 pt, spanning 7.5 to 73 pt from the window top [M 09]. Groups show a 35 pt member composite on its faint disc, 9 to 44 pt, resting on the capsule's top edge, above "N People ›" [M 50a]. P1 tried a centred toolbar item view first, then a centred overlay in the content layer; the 28 pt single-row capsule was the last fallback. | Messages' chip clearly overhangs the toolbar row. | Settled by P1 (W14.0, 2026-10-22): the toolbar item view, 52 pt tall by Auto Layout, with the window routing clicks in the overhang (C16) |
+| D6 | The title chip is a 40 pt avatar above a 29 pt glass capsule with the name and a faint `chevron.right`, overlapping by about 3.5 pt, spanning 7.5 to 73 pt from the window top [M 09]. Groups show a 40 pt member composite on its faint disc (main member 22 pt), 8 to 48 pt, resting on the capsule's top edge, above "N People ›" [M 50a]. P1 tried a centred toolbar item view first, then a centred overlay in the content layer; the 28 pt single-row capsule was the last fallback. | Messages' chip clearly overhangs the toolbar row. | Settled by P1 (W14.0, 2026-10-22): the toolbar item view, 52 pt tall by Auto Layout, with the window routing clicks in the overhang (C16) |
 | D7 | Details is a 300 pt trailing inspector column that resizes the transcript; the chip re-centres on the narrower transcript and Video Call moves to its trailing edge [M 33, 50b]. It opens from the chip, ⌥⌘I and View > Show Details. There is no Details toolbar button. | Measured; `automaticallyAdjustsSafeAreaInsets` stays false. | |
 | D8 | Spaces are scopes in the Filter menu. No rail. | MAP §5; the Filter menu is Messages' list switcher [M 41a]. | Approved by the owner, 2026-10-09 |
 | D9 | Unread is a 10 pt dot centred 19 pt from the sidebar edge; a mention is "@"; unread with Hide Alerts on is a hollow dot. | [M 08]; MAP §4. | |
@@ -472,7 +472,7 @@ unless the owner overturns them.
 | D21 | The six classic reactions (❤️ 👍 👎 😂 ‼️ ❓) render as Fabric-drawn colourful glyphs: SF Symbols with palette colours and a vertical gradient Fabric draws (2.8; P7 found the system's gradient mode draws flat), and "HA HA" as SF Pro Rounded heavy text [M 12, 13]. Other keys render as emoji or pack images. A cluster shows up to three badges plus a count when more people reacted [C9]. | Apple's tapback art cannot ship; system symbols with system colours give the same dimensional look. | CP2 |
 | D22 | Display names are never coloured per person [M 50a]. Two people with the same name are told apart by the server part of the user ID in secondary text. | Colour cannot carry identity for colour-blind users. | |
 | D23 | People without a photo get the violet-grey monogram gradient in dark [M 09, 50a] and the system grey monogram in light (owner decision 6). Groups use member composites [M 09, 50a, 50b]. Rooms without a photo and without members to compose (public rooms seen before joining, rooms over 50 members) get a monogram on one of eight system hues picked from the room ID. | Messages' look; a 5,000-member room has no meaningful composite. | Settled by owner decision 6 |
-| D24 | In standard contrast, bubble and poll colours match Messages even where white text is below 4.5:1. Under Increase Contrast every pair meets 4.5:1 (section 2.6). | The basis is Messages; Increase Contrast is the system's answer for people who need more. | Stands: no change asked at checkpoint 1 (2026-10-09) |
+| D24 | In standard contrast, bubble and poll colours match Messages even where white text is below 4.5:1, and so do the other system and ChatKit colours Messages itself uses below the ratio (section 2.6 lists each pair; CR-W14-31). Under Increase Contrast every pair that involves a colour Fabric defines meets its ratio; pairs of system colours only follow the system's own Increase Contrast (section 2.6). | The basis is Messages; Increase Contrast is the system's answer for people who need more. | Stands: no change asked at checkpoint 1 (2026-10-09) |
 | D25 | Compose sits 8 pt inside the transcript's leading edge [M 09]. | Measured. | |
 | D26 | Call is a menu toolbar item with the `video` glyph [M 09]: Video Call, Voice Call, a separator and Share My Screen… (CR-W14-24). It is shown in a joined conversation under 3.29's call facts (exactly two joined members, power to send `m.call.invite`, `placeCall`). While the account's call in this conversation rings, connects or is live it becomes a green prominent "Join" item, enabled (a Join that answers a ring is disabled offline, and where the room refuses the user `m.call.answer` the item stays the disabled `video` item, 3.25), until that call ends; 3.29 gives every call state. | FaceTime's own Join; one control. | |
 | D27 | Health problems use three tiers: sidebar footer line, footer line with a button, card above the transcript (MAP §20). | Apple apps keep background state out of the content. | |
@@ -481,7 +481,7 @@ unless the owner overturns them.
 | D30 | Received avatars and sender names appear only in group conversations [M 09, 50a]. | Measured. | |
 | D31 | Consecutive images from one sender, sent within 60 s of each other with nothing between them, form one photo stack [C25]: two to four as a fanned stack, five or more as a pile with an "N Photos" label. | Messages' look for a Fabric feature (images); Matrix sends one event per image, so Fabric groups by sender and time. The 60 s window is `TranscriptRules.photoStackWindow`. | CP2 |
 | D32 | The conversation header is two centred 10 pt medium lines (lighter than the semibold date line) above the first date line: the room address or the person's user ID, then `lock.fill` "Encrypted" or `lock.open` "Not Encrypted" [M 09]. The full room intro [C23] appears only in an empty conversation and in previews. | Messages' compact header names the service; Fabric names the address. | |
-| D33 | Empty states come in two kinds [M 40, 44]: inside the sidebar, `ContentUnavailableView` with a symbol (search no results); in the transcript pane, text only (a 26 pt bold title in secondary colour, body text, small buttons). | Both appear in the captures. | |
+| D33 | Empty states come in two kinds [M 40, 44]: inside the sidebar, a symbol state laid out as `ContentUnavailableView` (search no results, [C21]); in the transcript pane, text only (a 26 pt bold title in secondary colour, body text, small buttons). | Both appear in the captures. | |
 | D34 | Light mode uses only system definitions (OWNER-RULES 4). Light renders are judged on structure and on system colour use, not on matching a Messages light look (section 5.6). | No light captures will come. | |
 | D35 | Monograms (owner decision 6): dark mode uses the measured violet-grey gradient #6B6779 to #433B60 [M 09, 50a]; light mode uses the system's standard grey monogram, a vertical gradient from `systemGray` blended 35 percent toward white to `systemGray` (#8E8E93 in light), with white initials. The dark gradient is never reused in light mode. | The owner's decision; the light treatment is built from a system colour, so no light value is invented. | Settled |
 | D36 | Transcript text size has Messages' seven steps [M 45a], default the middle one: body 10, 11, 12, **13**, 16, 20 and 26 pt (scale 0.77 to 2.0). ⌘+ and ⌘− step it. | Messages' slider has seven ticks with the thumb in the middle; its sizes are not visible, so Fabric's steps reach 200 percent (WCAG 1.4.4). | CP2 |
@@ -519,14 +519,16 @@ lint rule (section 5.5) enforce it.
 |------|-------|
 | `FabricFont` | Text roles of section 2.2 as `NSFont` factories taking a `TranscriptScale`. |
 | `FabricMetric` | Spacing, sizes, radii and row heights of sections 2.3 to 2.5, as `CGFloat` constants or functions of `TranscriptScale` and container width. |
-| `FabricColor` | Colour roles of section 2.6. Each is either a system colour alias or an `NSColor(name:dynamicProvider:)` that resolves with `appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])`. |
+| `FabricColor` | Colour roles of section 2.6. Each is either a system colour alias (the AppKit colour itself, so vibrancy applies) or an `NSColor(name:dynamicProvider:)` that resolves with `appearance.bestMatch(from: [.accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua, .darkAqua, .aqua])`, high contrast first because a high-contrast appearance also descends from its standard one; views that hold `DisplayOptions` resolve with `DesignAppearance(_:contrast:)` (CR-W14-31). `ContrastRules` holds the text pairs of 2.6's contrast rules. |
 | `BubblePalette` | The sent-bubble gradient of section 2.7. |
 | `FabricSymbol` | The symbol table of section 2.8: role to SF Symbol name, configuration and rendering mode, including the tapback glyph recipes. |
 | `FabricMotion` | Durations and springs of section 2.10 and their Reduce Motion substitutes. |
-| `DisplayOptions` | The four accessibility display flags. Production reads `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion` and `...DifferentiateWithoutColor` and observes `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification`. Tests and the render harness inject values. Only Fabric's own drawing reads it; system controls follow the real setting. |
+| `DisplayOptions` | The four accessibility display flags. Production reads `NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency`, `...IncreaseContrast`, `...ReduceMotion` and `...DifferentiateWithoutColor` and observes `NSWorkspace.accessibilityDisplayOptionsDidChangeNotification` (`DisplayOptionsSource.system()`). Tests and the render harness inject values (`DisplayOptionsSource.fixed(_:)`). Increase Contrast also selects Fabric's high-contrast colour values where Fabric resolves colours itself, since no offscreen appearance reports it (5.4). Only Fabric's own drawing reads it; system controls follow the real setting. |
 | `TranscriptScale` | The seven text-size steps of D36. Settings > General > Text size and ⌘+ / ⌘− set it. It scales the transcript, the composer and the reply overlay only; the sidebar, toolbar and panels keep their sizes. |
 | `ReferenceMeasurements` | The table of section 2.12 as data, used by W14.1's measurement test. |
 | Components | `AvatarView`, `MonogramRenderer`, `CompositeAvatarView`, `UnreadMarkView`, `BubbleShape`, `BubbleLayer`, `TapbackGlyphRenderer`, `TapbackClusterView`, `GlassCircleButton`, `GlassCapsuleField`, `GroupedBoxView`, `ContentCardView`, `StatusFooterView`, `SkeletonView`, `TextOnlyEmptyStateView`, and the SwiftUI `FabricUnavailableView` wrapper over `ContentUnavailableView`. |
+| Gallery | `ComponentGallery` (every W14.1 component in every state, by the enumerations that define the states), `GalleryRenderer` (offscreen renders of each sheet in four appearances, 5.4) and `GallerySidecar` (W14.1, CR-W14-31). |
+| `LegacyStyle` | The colours, fonts and symbols of surfaces wave 14 has not redesigned yet, kept exactly as they were so lint L17 holds over the whole tree; each entry names the package whose redesign removes it, and nothing new is added (CR-W14-31). |
 
 SwiftUI forms use the system's own styles, so they need only the colour roles,
 which SwiftUI reads through `Color(nsColor:)`.
@@ -571,13 +573,15 @@ bold, Body 13, Callout 12, Subheadline 11, Footnote 10, Caption 10
 | `searchMeta` (conversation and time above a result) | 11 regular | no | `secondaryLabelColor` | [M 39] |
 | `emptyTitle` (text-only empty state) | 26 bold | no | `secondaryLabelColor` | [M 44] |
 | `emptyBody` | 13 regular | no | `secondaryLabelColor` | [M 44] |
+| `unavailableTitle` (sidebar symbol empty state, C21) | 17 bold | no | `labelColor` | [M 40] M66: "No Results" at label strength, ink peak #DEDEDE |
+| `unavailableBody` | 11 regular | no | `secondaryLabelColor` | [M 40]: "Check the spelling or try a new search." is 203 pt of ink and 10.5 pt from capitals to descenders; 11 regular draws it 203 pt wide, 13 regular 234 |
 | `cardTitle` / `cardSubtitle` (link and file cards) | 11 semibold / 10 regular | yes | card text roles | [M 29b, 30b]: the footer's title and domain are about 8 and 7 pt of cap height |
-| `pollOption` | 13 semibold | yes | `pollTint` on unvoted, white on voted | [M 24a, 49c] |
+| `pollOption` | 13 semibold | yes | `pollUnvotedText` on unvoted, `pollVotedText` on voted | [M 24a, 49c] |
 | `introName` (room intro) | 17 semibold | no | `labelColor` | [R] |
 | `introBody` | 12 regular, centred, three lines | no | `secondaryLabelColor` | [R] |
 | `setupTitle` | 26 bold | no | `labelColor` | [R] |
 | `setupBody` | 13 regular, centred | no | `secondaryLabelColor` | [R] |
-| `monogram` | 40 percent of the avatar diameter, semibold | no | white | [M 09] |
+| `monogram` | 47 percent of the avatar diameter, semibold | no | white | [M 09] M73: capitals 24 pt high on the 72 pt pin, 13 pt on a composite's 40 pt member [M 50a] |
 | `sasEmojiName` | 11 regular | no | `secondaryLabelColor` | [R] |
 | `recoveryKey` | 15 regular monospaced | no | `labelColor` | [R] |
 
@@ -629,6 +633,7 @@ Tokens marked × s scale with `TranscriptScale`.
 | `memberGap` | 25.5 | no | between member grid avatars; the grid is centred | [M 50b] |
 | `actionGap` | 16 | no | between details action circles | [M 33] |
 | `formWidth` | 600 | no | settings window content width | [M 45a] |
+| `emptyTitleToBody` | 23 | no | text-only empty state: the title's baseline to the top of the body's capitals | [M 44] M72 |
 
 Bubble edges at s = 1:
 
@@ -704,7 +709,7 @@ column changes. The probe `spec_check5.swift` typechecks exactly this code.
 | `pinnedMax` | 9 | Messages' limit; further favourites list as rows with `pin.fill` | [R] |
 | `transcriptAvatar` | 28 | group conversations only [D30] | [M 50a] |
 | `titleChipAvatar` / `titleChipCapsule` | 40 / 29; the capsule's top is 3.5 pt above the avatar's bottom | [D6] | [M 09] |
-| `titleChipComposite` | 22 | group composite above the capsule | [M 50a] |
+| `titleChipComposite` | 40, its large member circle 22 (55 percent of it) | group composite on its faint disc, in the avatar's place above the capsule | [M 50a] M9 |
 | `detailsAvatar` | 60 person; 50 group composite | | [M 33, 50b] |
 | `detailsActionCircle` | 36 | | [M 33] |
 | `detailsTabHeight` | 28 | selected pill | [M 33] |
@@ -722,6 +727,7 @@ column changes. The probe `spec_check5.swift` typechecks exactly this code.
 | `pollOptionHeight` / `pollOptionGap` | 32 / 14 | | [M 24a] |
 | `linkCardWidth` | `min(maxBubbleWidth, 348)`; footer 41 | | [M 30b, 10a] |
 | `fileCardHeight` | 89; 59 pt Quick Look thumbnail at a 12 pt inset | | [M 29b] |
+| `unavailableSymbol` | 51, the ink height of a sidebar symbol empty state's symbol in `tertiaryLabelColor`; 18.5 pt of ink from it to the title's capitals and 12 pt from the title's baseline to the text's capitals | | [M 40]: `magnifyingglass` ink 50 × 51 |
 | `toFieldHeight` | 36, full transcript width minus 8 on each side; trailing 22 pt `plus` circle | | [M 03] |
 | `callControl` | 44 | | [R] |
 | `callSelfView` | 200 × 125 | | [R] |
@@ -747,12 +753,12 @@ values are copied as Fabric's own colours, never loaded from Apple's bundle.
 | `bubbleTextSent` | white | white | white | white | [M 09] |
 | `bubbleTextReceived` | `labelColor` | same | same | same | [M 09] |
 | `bubbleLinkSent` | white, underlined | same | same | same | |
-| `bubbleLinkReceived` | `linkColor`, underlined | same | same | same | |
+| `bubbleLinkReceived` | `linkColor`, underlined | same | `labelColor`, underlined | same | under Increase Contrast `linkColor` on the grey bubble stays at 4.0:1 to 4.2:1, so the link keeps its underline and takes the label colour (CR-W14-31) |
 | `bubbleSelected` | black 25% over the bubble's own fill | same | black 35% | black 35% | the selected or pressed bubble darkens [M 14]; a treatment of system-defined fills, the same in both appearances |
 | `bubblePending` | the bubble at 60% opacity | same | 80% | 80% | only after 2 s of waiting [S12] |
 | `codeBackgroundReceived` | `quaternarySystemFill` | same | `tertiarySystemFill` | same | |
 | `codeBackgroundSent` | white 18% | white 18% | white 25% | white 25% | |
-| `replyQuoteStrokeOwn` / `replyQuoteTextOwn` | ChatKit `CKReplyBlueBalloonColor` / `CKReplyBlueTextColor` | same names | same names | same names | |
+| `replyQuoteStrokeOwn` / `replyQuoteTextOwn` | ChatKit `CKReplyBlueBalloonColor` / `CKReplyBlueTextColor` | same names | same names | `CKReplyBlueBalloonColor` / #409CFF | ChatKit defines no high-contrast dark text, and its high-contrast value gives 3.6:1 on the dark transcript; Fabric's HC dark text is `CKBlueBalloonColor0`'s dark value, 5.9:1 (CR-W14-31) |
 | `replyQuoteStrokeOther` / `replyQuoteTextOther` | ChatKit `CKReplyGrayBalloonColor` / `CKReplyGrayTextColor` | same names | same names | same names | |
 | `replyLine` | ChatKit `CKReplyLineColor` (black 8%) | white 16% | black 38% | white 46% | connector [M 19b] #434343 |
 | `statusText` | `secondaryLabelColor` | same | same | same | #9A9A9A dark [M 09] |
@@ -763,7 +769,7 @@ values are copied as Fabric's own colours, never loaded from Apple's bundle.
 | `selection` | the source list's own selection | same | same | same | rendered #0091FF [M 08, 09, 50b], which is `systemBlue` in dark (plain `controlAccentColor` resolves to #007AFF and is wrong here). The pinned tile takes its fill from the same source as the rows: it hosts an `NSVisualEffectView` with `material = .selection`, `isEmphasized = true` and a `maskImage` of the tile's rounded rectangle, the material the source list's row view uses. A check compares the tile's rendered fill with the selected row's in one render (ΔE under 1) |
 | `tapbackOwn` | `systemBlue` | same | `bubbleSentBottom` HC | same | [M 14] #098BF7; glyph white |
 | `tapbackOther` | `bubbleReceived` | same | same | same | [M 50a]; glyph in its own colour |
-| `tapbackHeart` | ChatKit `CKMessageAcknowledgmentRedColor` #FA5E96 | same | `systemPink` | `systemPink` | |
+| `tapbackHeart` | ChatKit `CKMessageAcknowledgmentRedColor` #FA5E96 | same | #D30F45 | `systemPink` | HC light is UIKit's high-contrast `systemPink`, because offscreen and on the grey badge AppKit's `systemPink` gives 2.9:1, under the 3:1 a glyph needs (CR-W14-31) |
 | `tapbackGlyphs` | `systemYellow` (thumbs up), `systemOrange` (thumbs down), `systemBlue` (HA HA), `systemRed` (‼), `systemPurple` (?) | same | same | same | filled with Fabric's vertical gradient, lifted `tapbackGlyphLift` toward white at the top (2.8) [M 12, 13, 71] |
 | `overlayTint` | ChatKit `CKInlineReplyTranscriptBackgroundColor` (white 60%) | black 40% | same as light | same as dark | reply overlay and tapback picker dim [M 16] #111111, [M 13] #0F0F0F; ChatKit defines no high-contrast variant |
 | `overlayOpaque` | `windowBackgroundColor` | same | same | same | the overlay under Reduce Transparency |
@@ -776,6 +782,7 @@ values are copied as Fabric's own colours, never loaded from Apple's bundle.
 | `fileCard` | `bubbleReceived` | same | same | same | sent files stay grey [M 29b] |
 | `pollTint` | `systemOrange` | same | same | same | rendered #F8AF4A [M 24a, 49c] |
 | `pollUnvotedFill` | `pollTint` at 30% | same | 45% | 45% | rendered #614522 [M 24a] |
+| `pollUnvotedText` | `pollTint` | same | `labelColor` | same | an unvoted option's text; under Increase Contrast the orange on its own 45% fill is 1.6:1 to 2.9:1, so it takes the label colour (CR-W14-31) |
 | `pollVotedText` | white | white | black | black | |
 | `boxFill` | `systemFill`, vibrant (the box view returns `allowsVibrancy = true` inside the inspector's material) | same | same | same | rendered #414247 [M 50b] |
 | `panelBackground` | the inspector's system material | same | same | same | rendered #262528 [M 50b] |
@@ -789,7 +796,8 @@ Room monogram palette (rooms with no photo and no composite, D23):
 `systemTeal`, `systemIndigo`, `systemBrown`, each as a flat fill.
 
 Contrast rules, checked by W14.1's `textPairsMeetContrast` for every pair of a
-text role and the background role it sits on, in all four appearances:
+text role and the background role it sits on, in all four appearances
+(`ContrastRules.pairs`, CR-W14-31):
 
 - Text under 18 pt regular or 14 pt bold needs 4.5:1; larger text, glyphs that
   carry meaning (unread dot, "@", status symbols, toolbar symbols) and focus
@@ -797,11 +805,28 @@ text role and the background role it sits on, in all four appearances:
 - In standard contrast these pairs are exempt [D24], and the test asserts the
   exemption list is exactly these: white on `bubbleSentTop` and
   `bubbleSentBottom` (light 1.9:1 to 2.7:1 across the visible span, dark
-  2.8:1 to 3.1:1), white on `bubblePlainTop` and `bubblePlainBottom` (1.6:1
-  to 2.1:1), white on `pollTint` (1.9:1 to 2.3:1).
-- In HC light and HC dark there is no exemption: white on the HC blue stops is
-  4.6:1 to 6.6:1, on the HC green stops 4.6:1 to 6.2:1, and voted poll text
-  turns black.
+  2.8:1 to 3.1:1) and on a code background over them, white on
+  `bubblePlainTop` and `bubblePlainBottom` (1.6:1 to 2.1:1), white on
+  `pollTint` (1.9:1 to 2.3:1); and the pairs where Messages' own system and
+  ChatKit colours, which the light column must use (D34), fall below the ratio
+  on this Mac: `linkColor` on `bubbleReceived` (4.2:1 light, 4.0:1 dark), the
+  reply quote texts on the transcript (`CKReplyBlueTextColor` 3.1:1,
+  `CKReplyGrayTextColor` 3.2:1 light), `secondaryLabelColor` text (sender names,
+  date lines, status lines, row previews and times, card bodies: 3.9:1 to
+  4.0:1 in light), `controlAccentColor` status words (4.0:1 light, 4.2:1
+  dark), `systemRed` failure text (3.6:1 light), `pollUnvotedText` on its fill
+  (1.8:1 light, 4.1:1 dark) and the heart glyph on another's grey badge
+  (2.4:1 light).
+- Under Increase Contrast no pair that involves a colour Fabric defines (a
+  ChatKit copy, a measured value or a high-contrast value of its own) may fall
+  below: white on the HC blue stops is 4.6:1 to 6.6:1, on the HC green stops
+  4.6:1 to 6.2:1, voted poll text turns black, and the high-contrast values of
+  `bubbleLinkReceived`, `replyQuoteTextOwn`, `tapbackHeart` and
+  `pollUnvotedText` above meet their ratios. A pair made only of AppKit system
+  colours follows the system's own Increase Contrast, which no offscreen
+  appearance can show (`NSAppearance(named:)` answers a high-contrast name
+  with the standard appearance, 5.4); the test lists those pairs and does not
+  gate them (weaker oracle).
 
 ### 2.7 The sent-bubble gradient
 
@@ -883,6 +908,7 @@ too.
 | Encrypted, unencrypted | `lock.fill`, `lock.open` | conversation header, details | [M 09] |
 | Waiting for keys, undecryptable | `lock.circle.dotted`, `lock.slash` | decryption bubbles | |
 | Authenticity warning | `exclamationmark.shield` | beside a bubble | |
+| Verification request | `person.badge.shield.checkmark` | another person's request card [C20] (3.14): not the verified seal, which the person has not earned yet | [R] |
 | Tapbacks | `heart.fill`, `hand.thumbsup.fill`, `hand.thumbsdown.fill`, `exclamationmark.2`, `questionmark`; "HA HA" is two lines of SF Pro Rounded heavy | badges, palette, picker | [M 12, 13] |
 | Photo pile label | `square.grid.2x2.fill` | above a pile | [M 10a] |
 | Photo grid | `chevron.left` (back), `arrowshape.turn.up.left` (Reply), `square.and.arrow.down` (Save) | in-transcript grid | [M 27e] |
@@ -891,7 +917,7 @@ too.
 | Location | `location.fill` | location card | |
 | Members Add | `plus` on a grey circle | details member grid | [M 50b] |
 | Details Photos filter | `line.3.horizontal.decrease` in a glass circle | Photos and Documents tabs | [M 34a, 34b] |
-| Empty search | `magnifyingglass` (from `ContentUnavailableView.search`) | sidebar | [M 40] |
+| Empty search | `magnifyingglass` (the [C21] symbol state) | sidebar | [M 40] |
 | Store unavailable | `externaldrive.badge.exclamationmark` | empty state | |
 | Offline | `wifi.slash` | footer | |
 | Devices | `laptopcomputer`, `desktopcomputer`, `iphone` | device list | |
@@ -1016,9 +1042,17 @@ unchanged.
 - Monogram: a vertical gradient from `monogramTop` to `monogramBottom`
   [M 09, 50a] in dark, the system grey monogram in light (D35), with white
   initials in `monogram` type. A person without a name
-  or initials shows `person.fill` in white at 55 percent of the diameter,
-  bottom-aligned as in Messages' generic contact [M 09]; a room without a name
-  shows `person.2.fill`.
+  or initials shows `person.fill` in white, bottom-aligned and placed by its
+  drawn ink as Messages' generic contact [M 09]: the ink 74.5 percent of the
+  diameter wide with its lowest point on the avatar's bottom edge, which puts
+  the head (35 percent wide) 22.5 percent down and the shoulders' top 70
+  percent down, and the body cut by a concentric circle of radius 44.5
+  percent of the diameter, so the shoulders end in an arc just inside the
+  edge and show about 63 percent of the diameter wide (the earlier "55
+  percent" read as the symbol's point size gave 42 percent of ink, set too
+  low). A room without a name shows `person.2.fill` on the same bottom and
+  cut, its ink 90 percent of the diameter wide. Initials never move for a
+  badge: the badge covers what it covers.
 - Initials: `PersonNameComponentsFormatter` with `style = .abbreviated` on the
   display name; when it returns nothing (a bare user ID, a name that is not a
   person's name), the first letter of each of the first two words, skipping
@@ -2832,10 +2866,10 @@ Additions of CR-W14-22:
   centred at 26 pt in a 52 pt row, so the chip overhangs the row by about 21
   pt and floats over the transcript's top scroll edge. It is centred on the
   transcript (the content item), and re-centres when Details opens [M 33].
-- Groups [M 50a]: a 35 pt member composite on its faint `compositeBacking`
-  disc (main member about 20 pt) instead of the avatar, 9 to 44 pt, resting on
+- Groups [M 50a]: a 40 pt member composite (`titleChipComposite`) on its faint
+  `compositeBacking` disc (main member 22 pt, M9) instead of the avatar, 8 to 48 pt, resting on
   the capsule's top edge, and "N People" (or the room name when it has one) in
-  the capsule. A room shown by a room monogram uses a 35 pt monogram in the same
+  the capsule. A room shown by a room monogram uses a 40 pt monogram in the same
   place.
 - Name: one line, tail-truncated at 260 pt. A verified person's name ends with
   `checkmark.seal.fill` at 11 pt in `controlAccentColor`. When threads in the
@@ -2982,7 +3016,9 @@ Additions of CR-W14-22:
   "Text size:"), controls in the second column; checkboxes
   (`.toggleStyle(.checkbox)`) for on and off; pop-up `Picker`s
   (`.pickerStyle(.menu)`) for choices; push buttons for actions; section
-  breaks as a full-width separator [M 45a]. Hosted in `NSHostingController`
+  breaks as a separator across the pane, 20 pt in from its sides
+  (`FormSectionBreak`; a plain `Divider` sits in the control column only)
+  [M 45a]. Hosted in `NSHostingController`
   with `sizingOptions = [.preferredContentSize]` (ES 1.8.1).
 - The D13 alternative and every sheet form (New Group, Room Settings,
   verification): `.formStyle(.grouped)` with `Section` headers and footers,
@@ -3014,8 +3050,10 @@ Additions of CR-W14-22:
 - A content-layer card: `boxFill`-like `quaternarySystemFill`, 12 pt
   continuous corners, at most 520 pt wide, centred, 20 pt from the transcript
   sides, padding 12 vertical and 16 horizontal; a 17 pt symbol leading, a
-  13 semibold title, 12 regular secondary body, then buttons trailing (regular
-  push buttons; the primary one is the trailing one).
+  13 semibold title, 12 regular secondary body when the card has one (a
+  verification request's card is its title alone), then buttons trailing
+  (regular push buttons; the primary one is the trailing one, with no key
+  equivalent: an inline card never takes Return from the composer, 3.20).
 - Uses: tier-3 health card (in a top-aligned accessory of the content item,
   above the scrolling transcript), identity-change notice (in the transcript at
   the point of change), verification request, server notice. A room upgrade
@@ -3026,13 +3064,24 @@ Additions of CR-W14-22:
 
 - Text-only empty state (`TextOnlyEmptyStateView`, AppKit) for the transcript
   pane [M 44]: centred, a title in `emptyTitle` (26 bold, secondary), one or
-  two lines of `emptyBody`, then at most two small push buttons
+  two lines of `emptyBody` whose capitals start `emptyTitleToBody` (23 pt)
+  below the title's baseline [M 44], then at most two small push buttons
   (`controlSize = .small`), a destructive one with red text. Used for No
   Conversation Selected and every other transcript-pane empty state.
-- Symbol empty state for the sidebar [M 40]: `ContentUnavailableView.search
-  (text:)` for search with no results ("No Results", "Check the spelling or
-  try a new search."), and `ContentUnavailableView(_:systemImage:description:)`
-  for an empty list or filter, hosted in AppKit.
+- Symbol empty state for the sidebar [M 40] (`FabricUnavailableView`, a
+  SwiftUI view hosted in AppKit), for search with no results ("No Results",
+  "Check the spelling or try a new search.", `magnifyingglass`, without the
+  query) and for an empty list or filter, laid out as
+  `ContentUnavailableView` lays its parts out and drawn as 40 is: the symbol
+  `unavailableSymbol` (51 pt of ink) in `tertiaryLabelColor`, the title in
+  `unavailableTitle` (17 bold), the text in `unavailableBody` (11 regular),
+  18.5 pt of ink from the
+  symbol to the title's capitals and 12 pt from the title's baseline to the
+  text's capitals. `ContentUnavailableView` itself (`.search`,
+  `.search(text:)` and the builder forms) draws the title secondary, the text
+  at 15 to 17 pt and the symbol at 35 pt, and sets the fonts of everything in
+  its label and description over the ones given (checked by rendering), so it
+  cannot take 40's look; the strings are Fabric's own.
 - Skeletons: rows of a grey avatar circle and two bars (60 and 40 percent
   wide, 8 pt high, 4 pt radius) in `skeleton`; bubbles as grey capsules of
   three widths. They appear only if loading takes longer than 150 ms and never
@@ -3294,7 +3343,7 @@ row cannot hide.
 | M6 | `toolbarRow` | circles centred at 26 | 09 | circle y 16 to 88 | | 0.5 |
 | M7 | `titleChipAvatar` | 40, from 7.5 to 47.5 | 09 | x 2010 to 2089, y 15 to 95 | monogram #686476 top | 1 |
 | M8 | `titleChipCapsule` | 29, from 44 to 73; centre x = transcript centre | 09 | capsule y 88 to 146 at x 1900; chip centre x 2049 vs transcript centre 2048 | #3D3D3D to #444444 rendered | 1 |
-| M9 | `titleChipComposite` | about 22, capsule 29 | 50a | composite y 91 to 134, capsule y 154 to 213 at x 2000 | | 2 |
+| M9 | `titleChipComposite` | 40 (its large member circle 22), capsule 29 | 50a | faint disc x 2010 to 2089 at y 120, top y 82 (8 pt below the window top); large member circle x 2020 to 2064, y 91 to 134; capsule y 154 to 213 at x 2000 | | 2 |
 | M10 | `rowHeight`, `rowSelectionInset` | 86; 10 | 08 | selection x 21 to 618, y 520 to 692 | #0091FF | 1 |
 | M11 | `rowAvatarLeading`, `rowAvatar` | 28; 40 | 08 | avatar x 56 to 135 at y 606 | | 1 |
 | M12 | `unreadDot`, `unreadCentreX` | 10 (9 to 10); 19 (18.75) | 08 | dot x 29 to 46, y 597 to 614 | #FFFFFF on the selected row | 0.5 |
@@ -3319,7 +3368,7 @@ row cannot hide.
 | M31 | `senderName` | 10 regular | 50a | name above a received card, ink x 775 to 920, width 73.0 | CTLine 10 pt 72.8 | size |
 | M32 | `statusLine`, `statusTrailingInset` | 10 semibold; 16 | 09 | "Delivered" ink x 3292 to 3382, y 589 to 604 | width 45.5 vs CTLine 45.8; #9E9E9E | size, 1 |
 | M33 | `timeLine` | 10 semibold | 09 | "Today 8:42 AM" ink x 1976 to 2117, y 274 to 293 | width 71.0 vs 72.6; #9A9A9A | size |
-| M34 | `headerLine` | 10 semibold, two lines | 09 | ink x 1990 to 2105, y 193 to 238 | line 1 width 46.0 vs 46.2; #999999 | size |
+| M34 | `headerLine` | 10 medium, two lines | 09 | ink x 1990 to 2105, y 193 to 238 | line 1 width 46.0 vs 46.2; #999999; the weight is 2.2's: "Encrypted" is 96 px of ink against 97 regular, 100 medium and 102 semibold, and the line reads lighter than the date line (CR-W14-31 corrects the row, which said semibold) | size |
 | M35 | `systemEvent` | 10 regular | 20 | "You unsent a message" ink x 1940 to 2154, y 675 to 693 | width 107.5 vs CTLine 107.0 | size |
 | M36 | `transcriptBackground` | #1E1E1E | 09 | (1400, 1200) | #1E1E1E | ΔE 1 |
 | M37 | `bubbleReceived` dark | #3A3A3C | 09, 29b | (1200, 444); (3300, 2030) | #3B3B3D both | ΔE 1 |
@@ -3331,7 +3380,7 @@ row cannot hide.
 | M43 | `tapbackOwn` | `systemBlue` | 14 | (2638, 542) | #098BF7 (systemBlue dark #0091FF) | ΔE 3 |
 | M44 | `replyLine` dark | white 16% | 19b | connector region x 680 to 720, y 600 to 660 | #434343 p99 (model #424242) | ΔE 1 |
 | M45 | `cardFooter` | image edge × 0.92 | 30b | (3100, 2070), image edge #FFFFFF at (2840, 1740) | #EBEBEB | ΔE 1 |
-| M46 | `pollTint`, `pollUnvotedFill` | `systemOrange`; 30% | 24a | voted (3150, 1522); unvoted (3300, 1430) | #F8AF4A rendered; #614522 | role; ΔE 3 |
+| M46 | `pollTint`, `pollUnvotedFill` | `systemOrange`; 30% | 24a | voted (3150, 1522); unvoted (3300, 1430) | #F8AF4A rendered; #614522; the model, `systemOrange` dark (#FF9230 on macOS 27) at 30% over the transcript, gives #624123, ΔE 3.8 (CR-W14-31 widens the tolerance from ΔE 3) | role; ΔE 4 |
 | M47 | `boxFill` | `systemFill`, vibrant | 50b | (3400, 1100) | #414247 rendered | role |
 | M48 | `panelBackground` | inspector material | 50b | (3400, 1800) | #262528 rendered | role |
 | M49 | `tapbackBadge`, `tapbackRise`, `tapbackInset` | 28; 8; 13 | 14 | badge x 2631 to 2688, y 514 to 570; bubble top y 558, leading edge x 2634 | | 1 |
@@ -3357,6 +3406,8 @@ row cannot hide.
 | M69 | Sent bubble edge vs status | status ink ends 16 inside the body edge | 09 | body edge x 3415, "Delivered" ink end x 3382 | | 1 |
 | M70 | Date line spacing | 18 above, 6 below | 09 | header bottom y 238, date line y 274 to 293, first bubble top y 305 | | 1 |
 | M71 | `tapbackGlyphLift` | 0.146 (0.091 to 0.181) | 13 | ink of the thumbs-down, "!!" and "?" glyphs in the picker, centres x 2760, 2910, 2987, rows 560 to 622, saturated pixels only | mean colour of the top sixth of each glyph's ink against the bottom sixth, as a blend toward white: 0.091, 0.146, 0.181; median taken (P7) | 0.05 |
+| M72 | `emptyTitleToBody` | 23 | 44 | title ink ends at y 1157 (baseline 1158), body ink starts at y 1204, x 1756 to 2337; edges at x 1766 | | 1 |
+| M73 | `monogram` | 0.47 of the diameter | 09, 50a | first pin's initials ink y 283 to 330 (24 pt of capitals on 72 pt); 24 / 0.705 (SF semibold cap height) / 72 = 0.47; 50a's 40 pt member about 13 pt of capitals (0.46) | | 0.02 |
 
 Known differences between these measurements and Fabric's offscreen renders
 are listed in section 5.4 (glass and materials draw as opaque fallbacks, no
@@ -4001,7 +4052,7 @@ References: 38, 39, 40.
   2027”", "Alice changed the topic to “Q3 planning”") in place of a mini
   bubble; opening it opens the transcript at that event with `searchFlash`.
 
-States: no results (`ContentUnavailableView.search(text:)`: "No Results",
+States: no results (the [C21] symbol state: "No Results",
 "Check the spelling or try a new search." [M 40], then the coverage note and,
 where it is offered, the server search row); offline (local results only, the
 note adds "Server results appear when you're back online."); indexing (the
@@ -5623,7 +5674,8 @@ The rule table of MAP §14.1 is binding. Visuals:
     verification, so they were all stopped. Try again from one device."
   - Timeout and a cancel by the other side keep their sentences.
 - An incoming request from another person appears as a [C20] card in the
-  conversation ("Alice wants to verify. Verify…"); one from another of the
+  conversation (`person.badge.shield.checkmark`, "Alice wants to verify.",
+  Ignore and Verify…); one from another of the
   user's own devices, which arrives as to-device messages and has no
   conversation, appears as a footer line (the own-device bullet below).
   Both also arrive as a notification; neither is ever an unsolicited sheet.
@@ -7449,8 +7501,10 @@ No Messages counterpart; Apple's account flows (LANG §12.5) [R].
   tile) and dark (graphite tile) appearances follow the system.
   `Packaging/AppIcon-1024.png` (light) and `Packaging/AppIcon-Dark-1024.png`
   are its flat exports: renders use them (5.4), and the static `AppIcon.icns`
-  actool writes beside the catalog is the fallback for anything that reads
-  only `CFBundleIconFile`. Tests render both appearances unattended with Icon
+  actool writes beside the catalog (`--standalone-icon-behavior all`, so it
+  holds every size from 16 to 1024 pixels; by default actool writes only four)
+  is the fallback for anything that reads only `CFBundleIconFile`
+  (CR-W14-32). Tests render both appearances unattended with Icon
   Composer's `ictool` (`/Applications/Xcode.app/Contents/Applications/Icon
   Composer.app/Contents/Executables/ictool Packaging/AppIcon.icon
   --export-image --output-file <png> --platform macOS --rendition
@@ -10626,7 +10680,7 @@ owner looks twice, at the two checkpoints of 5.7.
 
 | Layer | Checks | Runs in |
 |-------|--------|---------|
-| Tokens and components | exact values, the reference measurements of 2.12, geometry, contrast of every role pair | `unit` (W14.1) |
+| Tokens and components | exact values, the reference measurements of 2.12, geometry, contrast of every role pair, the component gallery | `ui` (FabricUITests, W14.1's design tokens and components), `unit` (the relative times in FabricPresentationTests and the app icon in FabricToolingTests) |
 | Surfaces with real data | renders of the matrix in 5.3, with sidecars | `design` suite (W14.2's harness, every W14 package's renders) |
 | Structure | the audits of 5.5 over every render's view tree | `design` |
 | Behaviour | keyboard, focus, VoiceOver labels and actions, motion keys | `ui` and `design` |
@@ -10745,10 +10799,16 @@ worktree). The critic is told these and never fails a render for them:
 - No vibrancy: secondary text, separators and `systemFill` boxes in the
   sidebar and inspector render with their plain colours, not the vibrant ones
   of the captures (#767678 previews, #444446 separators, #414247 boxes).
-- A forced high-contrast appearance switches Fabric's own colours but not the
-  system's (`systemBlue` and `labelColor` resolve unchanged). Set C therefore
-  checks Fabric's colour pairs; the system controls' own high-contrast drawing
-  is the system's job.
+- There is no forced high-contrast appearance offscreen:
+  `NSAppearance(named: .accessibilityHighContrastDarkAqua)` answers with the
+  standard Dark Aqua (W14.1's probe, 2026-10-22; CR-W14-31). Fabric's own
+  drawing therefore takes its high-contrast values from
+  `DisplayOptions.contrast` as well as from a high-contrast effective
+  appearance (`DesignAppearance(_:contrast:)`), and set C sets both; system
+  colours (`systemBlue`, `labelColor`) and `NSColor`s that resolve by
+  appearance alone draw their standard values. Set C therefore checks Fabric's
+  colour pairs; the system controls' own high-contrast drawing is the system's
+  job.
 - Metal views draw nothing into `cacheDisplay`, so call renders put a still
   image view where `RTCMTLNSVideoView` goes.
 - Open menus and popovers cannot be rendered offscreen; menus are checked by
@@ -10778,14 +10838,28 @@ worktree). The critic is told these and never fails a render for them:
   faint inactive style; renders bring each part (symbol, label) to full
   strength separately and recolour it: `labelColor` in the main toolbar,
   `secondaryLabelColor` for unselected panes, the accent for the selected one.
+  Controls draw in the inactive window's style too: a checked checkbox and an
+  on switch are grey with no accent (W14.1's C18 renders, 2026-10-23). Renders
+  leave them so; the critic does not fail a render for it.
 - No vibrancy on glass: text on glass renders at its role's alpha (the chip's
   name #E2E2E2 instead of #FFFFFF). Renders draw label roles on glass at full
-  opacity.
+  opacity (`OffscreenGlass`: every `labelColor` tint and text colour inside an
+  `NSGlassEffectView` becomes opaque just before caching).
 - The selection material renders flat: both the source list's selection and
   the pinned tile draw `systemBlue`, which equals the captures' #0091FF in
   dark; `controlAccentColor` resolves to #007AFF offscreen.
 - The app icon renders flat from the PNG; renders add a rim and sheen to stand
   in for the system's treatment of a layered `.icon` (3.22).
+- AppKit labels draw their text twice: a plain `NSTextField` label draws
+  through a private fast-path subview (`NSTextFieldSimpleLabel`) whose text
+  lands in a `cacheDisplay` bitmap twice, so a translucent role composites
+  twice (`secondaryLabelColor` #D2D2D2 instead of #9A9A9A on the dark
+  window, #404040 instead of #808080 in light; `labelColor` near-opaque).
+  Subclassed fields, text views, drawn strings and SwiftUI text draw once.
+  Renders take the fast-path subviews out just before caching
+  (`OffscreenLabels.prepareForCaching`, W14.1's probe, 2026-10-23;
+  CR-W14-31), so the field draws through its cell; live windows keep the
+  fast path.
 - Font smoothing: renders turn it off (`AppleFontSmoothing = 0` in the
   process's volatile argument domain, nothing written to preferences), as
   layer-backed text on screen has none.
