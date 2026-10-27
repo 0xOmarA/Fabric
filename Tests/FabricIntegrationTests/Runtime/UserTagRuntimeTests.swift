@@ -45,7 +45,7 @@ struct UserTagRuntimeTests {
                 let index = try TagIndex.read(in: snapshot)
                 return index.names.isEmpty ? index : nil
             }
-            let writes = try await scenario.proxy.log(since: mark).filter { $0.method == "PUT" || $0.method == "DELETE" }
+            let writes = try await scenario.proxy.log(since: mark).filter { $0.path.contains("/tags/") }
             await run.stop()
 
             // Assert

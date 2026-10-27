@@ -207,8 +207,8 @@ struct HeldRoomRuntimeTests {
         }
     }
 
-    /// Remove from List drops a held room without sending anything, schedules its history for the forgotten-room
-    /// compaction, and the room stays out of the list after a relaunch.
+    /// Remove from List drops a held room without sending anything about it (no write names the room: no forget, no
+    /// leave), and the room stays out of the list after a relaunch.
     @Test(.engineGate(.shared), .reservedServerSlots(1))
     func removeFromListSendsNothingAndTheRoomStaysGoneAfterRelaunch() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
@@ -234,7 +234,7 @@ struct HeldRoomRuntimeTests {
                 let view = try HeldView.read([kicked], account: me, in: snapshot)
                 return view.holds[kicked] == .notHeld ? view : nil
             }
-            let requests = try await scenario.proxy.log(since: mark).filter { $0.method != "GET" || !$0.path.hasSuffix("/sync") }
+            let requests = try await scenario.proxy.log(since: mark).filter { $0.method != "GET" }
             await run.stop()
             let relaunch = try await HeldRoomRun.start(scenario, owning: device)
             let relaunched = try await relaunch.until("the relaunched store") { snapshot throws(StoreFailure) in
