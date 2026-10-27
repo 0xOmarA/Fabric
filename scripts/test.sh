@@ -26,6 +26,8 @@
 #   ui           FabricUITests
 #   locale       the wire-bytes tests under tr_TR, ar_EG and fa_IR (names containing WireBytes)
 #   long         soaks and 4 GB transfers: the suites whose type name ends in LongTests (LONG_SUITES); not part of `all`
+#                ES-B15's 4 GB transfer (SPACE_EFFICIENT_LONG_SUITES) runs in a `swift test` process of its own,
+#                launched with MallocSpaceEfficient=1, so its footprint is read in a defined allocator mode
 #   all          every suite above plus bench, except long
 # Opt-in suites (refused without --opt-in):
 #   keychain     writes the login keychain from the signed bundle (EI 4.2); needs the owner at the machine
@@ -687,6 +689,14 @@ swift_test() {
 # every test in them; matching the IDs inside as well lets `narrow` AND it with a caller's pattern on one test ID.
 LONG_SUITES='LongTests(/|$)'
 
+# The long suites whose footprint budget is measured in the system allocator's space-efficient mode (ES-B15, CR-W13-13):
+# `MediaTransferLongTests`. The allocator reads MallocSpaceEfficient once, when a process starts, and an exit-test child
+# inherits its parent's environment, so the variable has to be in the launch environment of the `swift test` process.
+# That process runs nothing else: a host or tool another long suite starts (PN-S28c's app host) would inherit the
+# variable too and be measured in a mode it does not ship in. In the default mode, freed memory stays in the footprint
+# for as long as the allocator keeps it, so the same transfer measured 15 to 70 MiB of growth (PN F-PN33).
+SPACE_EFFICIENT_LONG_SUITES='MediaTransferLongTests(/|$)'
+
 # The calls suite's selector, anchored the same way: suites whose type name ends in `CallsTests`
 # (`AiortcMediaCallsTests`). A bare `Calls` also caught every test whose name or file held the word
 # (`firstFrameMakesZeroRequestsAndZeroDecryptCalls`, `twoLogCallsOfTheSameTextCountTwice`), so `unit` left them out and
@@ -711,7 +721,11 @@ run_suite() {
         calls) swift_test calls --filter "$CALLS_SUITES" ;;
         system) swift_test system --filter FabricSystemTests --skip "$LONG_SUITES" --skip Budget ;;
         ui) swift_test ui --filter FabricUITests --skip Budget ;;
-        long) swift_test long --filter "$LONG_SUITES" ;;
+        long)
+            local status=0
+            swift_test long --filter "$LONG_SUITES" --skip "$SPACE_EFFICIENT_LONG_SUITES" || status=1
+            MallocSpaceEfficient=1 swift_test long-space-efficient --filter "$SPACE_EFFICIENT_LONG_SUITES" || status=1
+            return $status ;;
         keychain) swift_test keychain --filter Keychain ;;
         platform)
             local status=0 restore=complete

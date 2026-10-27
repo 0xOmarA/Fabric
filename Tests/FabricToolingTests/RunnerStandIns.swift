@@ -3,7 +3,8 @@ import Foundation
 /// A throwaway repository holding the real `scripts/test.sh` next to stand-ins for everything it calls, so the runner's
 /// own logic is tested without building, linting or touching the Mac.
 ///
-/// `swift` records every invocation in `swiftLog`, `scripts/lint.sh` records the build folder it was given in
+/// `swift` records every invocation in `swiftLog`, and again in `allocatorLog` behind the `MallocSpaceEfficient` it was
+/// launched with (`unset` without one; `<value><TAB><arguments>`), `scripts/lint.sh` records the build folder it was given in
 /// `lintLog`, both record the temporary folders they were given in `environmentLog` (`<tool><TAB><TMPDIR><TAB>
 /// <FABRIC_TEST_SCRATCH_ROOT><TAB><whether both folders existed><TAB><whether descriptor 9 is the run lock>`),
 /// `scripts/bench.sh` records its arguments in `benchLog`, and the fetch, tuwunel and Python stand-ins succeed. For the
@@ -29,6 +30,8 @@ struct RunnerStandIns {
     let runner: URL
     /// One line per `swift` invocation, written by the stand-in compiler driver.
     let swiftLog: URL
+    /// One line per `swift` invocation with the allocator mode variable it was launched with.
+    let allocatorLog: URL
     /// One line per lint run, holding the build folder the lint script was given.
     let lintLog: URL
     /// One line per `swift` or lint call, holding the temporary folders it was given and whether they existed.
@@ -82,6 +85,7 @@ struct RunnerStandIns {
         try [scripts, bin, home].forEach { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
         try FileManager.default.copyItem(at: Tooling.script("test.sh"), to: scripts.appending(path: "test.sh"))
         let swiftLog = scratch.appending(path: "swift.log")
+        let allocatorLog = scratch.appending(path: "allocator.log")
         let lintLog = scratch.appending(path: "lint.log")
         let environmentLog = scratch.appending(path: "environment.log")
         let benchLog = scratch.appending(path: "bench.log")
@@ -104,6 +108,7 @@ struct RunnerStandIns {
             """
             #!/bin/bash
             echo "$*" >> "$SWIFT_LOG"
+            printf '%s\t%s\n' "${MallocSpaceEfficient-unset}" "$*" >> "$ALLOCATOR_LOG"
             \(recordEnvironment("swift"))
             case "$*" in *--show-bin-path*) echo /nonexistent/bin ;; esac
             latest() {
@@ -195,11 +200,13 @@ struct RunnerStandIns {
             to: bin.appending(path: "lsregister"))
         let path = "\(bin.path()):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
         return RunnerStandIns(
-            scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog, lintLog: lintLog,
+            scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog, allocatorLog: allocatorLog,
+            lintLog: lintLog,
             environmentLog: environmentLog, benchLog: benchLog, bundleLog: bundleLog, driverLog: driverLog,
             lsregisterLog: lsregisterLog, launchServicesDatabase: launchServicesDatabase, home: home,
             environment: [
-                "PATH": path, "SWIFT_LOG": swiftLog.path(), "LINT_LOG": lintLog.path(),
+                "PATH": path, "SWIFT_LOG": swiftLog.path(), "ALLOCATOR_LOG": allocatorLog.path(percentEncoded: false),
+                "LINT_LOG": lintLog.path(),
                 "ENVIRONMENT_LOG": environmentLog.path(percentEncoded: false), "BENCH_LOG": benchLog.path(),
                 "BUNDLE_LOG": bundleLog.path(),
                 "DRIVER_LOG": driverLog.path(), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
