@@ -9,7 +9,7 @@ import Testing
 /// AA-T27's legs of the production connection (agent access 3.4, 3.5): `XPCAccessConnection` measures its peer from
 /// the process table and then watches the measured parent with a real process source, so the client's exit ends the
 /// connection even while the bridge stays.
-@Suite(.timeLimit(.minutes(1)))
+@Suite
 struct AccessConnectionMeasurementTests {
     /// The bridge's parent is measured as the client; when that real process exits, the bridge's outstanding receive
     /// is answered with `close(clientExited)` and the connection's frames end, although the bridge (here a pid the

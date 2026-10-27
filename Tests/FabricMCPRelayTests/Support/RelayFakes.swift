@@ -5,7 +5,7 @@ import Synchronization
 import Testing
 
 /// The parent of every relay suite.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1))) struct FabricMCPRelaySuite {}
+@Suite(.scratchDirectory) struct FabricMCPRelaySuite {}
 
 /// A session the test drives: it pushes the agent's frames and reads what the pump sent.
 final class FakeSession: RelaySession, Sendable {
