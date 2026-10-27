@@ -46,7 +46,32 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             replacement:
                 #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricTestDoubles"])"#,
             expectedMessage: "bundled executable links test support"),
-    ]
+    ] + supportLayering
+
+    /// The start of the agent role's row in the checked-in manifest, up to its dependency list, so the edits below
+    /// hold however that list grows.
+    private static let agentRoleDeps = #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["#
+
+    /// The start of the app role's row in the checked-in manifest, up to its dependency list.
+    private static let appRoleDeps = #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["#
+
+    /// CR-W13-18: each of the time, store and server support targets is in G3's forbidden set and G4's test-support
+    /// set, so neither role can link it.
+    private static let supportLayering: [ManifestViolation] =
+        ["FabricTestTime", "FabricTestStore", "FabricTestServer"].flatMap { support in
+            [
+                ManifestViolation(
+                    name: "\(support) added to FabricAgentRole",
+                    original: agentRoleDeps,
+                    replacement: agentRoleDeps + "\"\(support)\", ",
+                    expectedMessage: "agent role reaches app-only code"),
+                ManifestViolation(
+                    name: "\(support) added to FabricAppRole",
+                    original: appRoleDeps,
+                    replacement: appRoleDeps + "\"\(support)\", ",
+                    expectedMessage: "bundled executable links test support"),
+            ]
+        }
 }
 
 /// BB-A20: the manifest refuses layering, agent-closure and dispatch violations, and lint L15 refuses a
