@@ -6,6 +6,7 @@ import FabricPresentation
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -19,8 +20,13 @@ import Testing
 /// invite-only room is asked nothing, and a `knock_restricted` room whose allowed rooms the user is in none of is
 /// refused the join and offered the knock. The backend is the one `AccountSurface.forms` hands the window; the proxy's
 /// log is what the server was sent, and Alice reads Bob's member event back from the server.
+///
+/// Nothing here waits on a clock: the backend's bound on following a join (`DirectoryRooms.outcomeWait`) runs on a
+/// clock the tests never move, so each answer is the server's, reached through the account feed's commits; the
+/// directory is read once, as tuwunel publishes the room before `createRoom` answers; and the store is read once, after the
+/// answer that already saw the membership there.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(4)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(1)))
 struct DirectoryJoinRuleIntegrationTests {
     /// Alice publishes a `knock` room in the directory. Bob finds it through the production directory backend, whose
     /// row says knock, and joins it with a message: the server is sent one `POST /knock/{roomId}` and no join, Bob's
@@ -30,7 +36,7 @@ struct DirectoryJoinRuleIntegrationTests {
             // Arrange
             let alice = try await scenario.instance.registerUser(prefix: "alice")
             let room = try await PublishedRooms.publish(name: "Knock Club", rule: ["join_rule": "knock"], by: alice, in: scenario)
-            let directory = scenario.surface.forms.rooms(access: .member)
+            let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
             let row = try await PublishedRooms.row(of: room, in: directory)
             let mark = try await scenario.proxy.logMark()
 
@@ -59,7 +65,7 @@ struct DirectoryJoinRuleIntegrationTests {
             // Arrange
             let alice = try await scenario.instance.registerUser(prefix: "alice")
             let room = try await PublishedRooms.publish(name: "Members Only", rule: ["join_rule": "invite"], by: alice, in: scenario)
-            let directory = scenario.surface.forms.rooms(access: .member)
+            let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
             let row = try await PublishedRooms.row(of: room, in: directory)
             let mark = try await scenario.proxy.logMark()
 
@@ -94,7 +100,7 @@ struct DirectoryJoinRuleIntegrationTests {
                 "join_rule": "knock_restricted", "allow": [["type": "m.room_membership", "room_id": .string(allowed.rawValue)]],
             ]
             let room = try await PublishedRooms.publish(name: "Either Way", rule: rule, by: alice, in: scenario)
-            let directory = scenario.surface.forms.rooms(access: .member)
+            let directory = scenario.surface.forms.timingJoins(on: TestClock()).rooms(access: .member)
             let row = try await PublishedRooms.row(of: room, in: directory)
             let mark = try await scenario.proxy.logMark()
 
@@ -118,6 +124,30 @@ struct DirectoryJoinRuleIntegrationTests {
             #expect(member.reason == "Let me in")
         }
     }
+
+    /// Alice publishes a public room, and the proxy swallows every join, so the server never answers Bob's. The backend
+    /// follows the join for its 10 s bound on the clock it was given, a clock that moves only by what its sleepers ask:
+    /// the answer is queued, and the bound slept is exactly 10 s of that clock, none of the machine's.
+    @Test func directoryJoinTheServerNeverAnswersIsQueuedAfterTheOutcomeWait() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a35-queued"), user: "bob") { scenario in
+            // Arrange
+            let alice = try await scenario.instance.registerUser(prefix: "alice")
+            let room = try await PublishedRooms.publish(name: "Quiet Hall", rule: ["join_rule": "public"], by: alice, in: scenario)
+            let clock = SteppedClock()
+            let directory = scenario.surface.forms.timingJoins(on: clock).rooms(access: .member)
+            let row = try await PublishedRooms.row(of: room, in: directory)
+            _ = try await scenario.proxy.addRule(ProxyMatch(method: .post, path: "/join"), .blackHole)
+
+            // Act
+            let answer = await directory.join(row, as: row.joinAction, via: nil, reason: .none)
+            let slept = clock.slept
+
+            // Assert
+            #expect(row.joinAction == .join)
+            #expect(answer == .queued)
+            #expect(slept == .seconds(10))
+        }
+    }
 }
 
 /// The rooms, rows and reads of the directory join-rule tests.
@@ -139,14 +169,18 @@ enum PublishedRooms {
         return try RoomId(text)
     }
 
-    /// The row of `room` in the first page of the account's own directory, as the backend lists it.
+    /// The row of `room` in the first page of the account's own directory, as the backend lists it, read once: tuwunel
+    /// publishes a room created with `visibility: public` while it handles `createRoom`, before it answers, so a room
+    /// the directory leaves out is a failure, not something to wait for.
     static func row(of room: RoomId, in directory: any RoomDirectorySearching) async throws -> PublicRoomSummary {
-        try await eventuallyFinds("the directory lists the room", timeout: .seconds(30)) {
-            guard case .page(let page) = await directory.search(DirectoryQuery(text: "", server: nil), since: nil) else {
-                return nil
-            }
-            return page.rooms.first { $0.id == room }
+        let answer = await directory.search(DirectoryQuery(text: "", server: nil), since: nil)
+        guard case .page(let page) = answer else {
+            throw PublishedRoomsError.directory("\(answer)")
         }
+        guard let row = page.rooms.first(where: { $0.id == room }) else {
+            throw PublishedRoomsError.notListed(room)
+        }
+        return row
     }
 
     /// The membership requests (`join` or `knock`) the server was sent since log position `mark`, in order.
@@ -162,21 +196,11 @@ enum PublishedRooms {
         }
     }
 
-    /// The account's own membership of `room` in its store, once it is no longer unknown, or what it is after 30 s.
+    /// The account's own membership of `room` in its store, read once: the join's answer came from the commit that
+    /// showed the membership (`JoinWatch`), so the store already holds whatever the answer said.
     static func ownMembership(in room: RoomId, of scenario: AppSurfaceScenario) async throws -> Knowledge<OwnMembershipFact> {
-        let readers = scenario.surface.readers
         let facts = RoomFacts(account: scenario.user.userID)
-        let read = { () async throws -> Knowledge<OwnMembershipFact> in
-            try await readers.read { snapshot throws(StoreFailure) in try facts.ownMembership(of: room, in: snapshot) }.value
-        }
-        do {
-            return try await eventuallyFinds("the store holds the knock", timeout: .seconds(30)) {
-                let membership = try await read()
-                return membership == .known(.knocked) ? membership : nil
-            }
-        } catch {
-            return try await read()
-        }
+        return try await scenario.surface.readers.read { snapshot throws(StoreFailure) in try facts.ownMembership(of: room, in: snapshot) }.value
     }
 
     /// The membership and reason of `user`'s member event in `room`, read from the server by `reader`; `none` when there
@@ -195,6 +219,14 @@ enum PublishedRooms {
     static func encoded(_ text: String) -> String {
         text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? text
     }
+}
+
+/// Why a directory row could not be had.
+enum PublishedRoomsError: Error {
+    /// The directory search did not answer a page.
+    case directory(String)
+    /// The first page does not list the room.
+    case notListed(RoomId)
 }
 
 /// A member event as the server answers it.

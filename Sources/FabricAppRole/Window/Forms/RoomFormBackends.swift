@@ -30,15 +30,28 @@ nonisolated package struct RoomFormBackends: Sendable {
     private let feed: ChangeFeed
     /// The directory reader of the account's device.
     private let directory: DirectoryReader
+    /// Times how long File › Join Room follows a join before it reports it queued (`DirectoryRooms.outcomeWait`): the
+    /// process's continuous clock, or a clock a test moves so the answer never depends on how fast a server answers.
+    private let outcomeClock: any Clock<Duration>
 
     /// The backends of an account whose user is `user`, submitting through `commands`, following through `readers` and
-    /// `feed`, searching the directory through `directory`.
-    package init(user: UserId, commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, directory: DirectoryReader) {
+    /// `feed`, searching the directory through `directory`, and bounding a directory join's wait on `outcomeClock`.
+    package init(
+        user: UserId, commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, directory: DirectoryReader, outcomeClock: any Clock<Duration>
+    ) {
         self.user = user
         self.commands = commands
         self.readers = readers
         self.feed = feed
         self.directory = directory
+        self.outcomeClock = outcomeClock
+    }
+
+    /// The same backends with a directory join's wait timed on `clock` (CR-W12-69 (6)): a test that drives the clock
+    /// tells "queued" apart from a server's answer by moving it, and one that never moves it gets the server's answer
+    /// however long the server takes, with no race against a real-time bound.
+    package func timingJoins(on clock: any Clock<Duration>) -> RoomFormBackends {
+        RoomFormBackends(user: user, commands: commands, readers: readers, feed: feed, directory: directory, outcomeClock: clock)
     }
 
     /// File › New Room.
@@ -51,7 +64,7 @@ nonisolated package struct RoomFormBackends: Sendable {
     package func rooms(access: TokenAccess) -> any RoomDirectorySearching {
         DirectoryRooms(
             directory: directory, commands: commands, access: access, server: user.server,
-            joins: JoinWatch(readers: readers, feed: feed, own: user, access: access))
+            joins: JoinWatch(readers: readers, feed: feed, own: user, access: access), clock: outcomeClock)
     }
 
     /// Room › Room Info.
@@ -172,8 +185,8 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
 /// (`DirectoryJoinAction`, the rule the preview pane shares): a join, a knock (`POST /knock/{roomId}` with the user's
 /// message as its `reason`), or nothing for a room that needs an invitation.
 ///
-/// A join or knock is followed for `outcomeWait`: one the server answers in that time ends joined, knocked or refused
-/// (worded for the account's access, ES 1.4.7), and one still waiting (offline, retrying) is reported queued. A
+/// A join or knock is followed for `outcomeWait` on `clock`: one the server answers in that time ends joined, knocked or
+/// refused (worded for the account's access, ES 1.4.7), and one still waiting (offline, retrying) is reported queued. A
 /// `knock_restricted` room's join applies its `restricted` rule (`_index.md` "Join rules"); when the server refuses it
 /// with `M_FORBIDDEN` (the user is in none of the allowed rooms), the answer offers the room's `knock` rule instead.
 nonisolated private struct DirectoryRooms: RoomDirectorySearching {
@@ -190,6 +203,8 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
     let server: ServerName
     /// Follows a queued join.
     let joins: JoinWatch
+    /// Times `outcomeWait`.
+    let clock: any Clock<Duration>
 
     /// One page of the directory; a guest's token-less list the server refuses is the directory hidden from guests,
     /// not a session problem (ES 1.4.7).
@@ -254,12 +269,13 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
             return .failed(.storage)
         }
         let intent = IntentID(receipt.id)
+        let clock = clock
         return await withTaskGroup(of: DirectoryJoinAnswer.self) { group in
             group.addTask {
                 await follow(intent)
             }
             group.addTask {
-                try? await Task.sleep(for: Self.outcomeWait)
+                try? await clock.sleep(for: Self.outcomeWait)
                 return .queued
             }
             let first = await group.next() ?? .queued

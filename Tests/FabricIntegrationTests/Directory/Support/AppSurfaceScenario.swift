@@ -17,6 +17,8 @@ import Foundation
 /// signed in through the production sign-in composition, the process's runtime owning it, and the account's
 /// `AccountSurface` opened as the window opens it, its relay running. A test reaches a window backend through the
 /// surface (`surface.forms`, `surface.links`), never by building it, so a backend that is built but not wired fails.
+/// Setting up waits on signals only (the sign-in model's observed state, the coordinator's ownership changes), never on
+/// a clock; the suite's time limit bounds a setup that never completes.
 @MainActor
 final class AppSurfaceScenario {
     /// The server.
@@ -71,7 +73,7 @@ final class AppSurfaceScenario {
     }
 
     /// Opens the process over a scratch root, signs `prefix`'s new user in through the production sign-in sheet,
-    /// waits until the runtime owns the account, and opens its surface.
+    /// waits for the coordinator's ownership change that says the runtime owns the account, and opens its surface.
     private static func make(instance: TuwunelInstance, proxy: FaultProxy, user prefix: String) async throws -> AppSurfaceScenario {
         let user = try await instance.registerUser(prefix: prefix)
         let system = AppSystem(
@@ -81,12 +83,11 @@ final class AppSurfaceScenario {
             platformSignals: CountingSignals(), systemEvents: NoSystemEvents(), inputIdle: ScenarioInput(), host: LogoutHost(),
             build: BuildStamp(bytes: [9, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system)
         let process = try await AppProcess.open(system)
+        let changes = process.runtime.coordinator.stateChanges()
         let running = Task { await process.runtime.run() }
         do {
             let account = try await signIn(user, at: try HomeserverURL(validating: proxy.url.absoluteString), environment: process.environment)
-            _ = try await eventuallyFinds("the runtime owns the account", timeout: .seconds(30)) {
-                await process.runtime.coordinator.runtime(of: account)
-            }
+            try await untilOwned(account, by: process, changes: changes)
             guard let row = await process.ownableAccounts().first(where: { $0.key == account }),
                 case .opened(let surface) = await AccountSurface.open(row, process: process)
             else {
@@ -102,12 +103,25 @@ final class AppSurfaceScenario {
         }
     }
 
-    /// Signs `user` in with its password through the production sign-in composition of `environment`, failing after
-    /// 90 s instead of hanging; the account it created.
-    private static func signIn(_ user: TestAccount, at homeserver: HomeserverURL, environment: RuntimeEnvironment) async throws -> AccountKey {
-        let state = try await withinDeadline("the sign-in settles", timeout: .seconds(90)) {
-            await passwordSignIn(user, at: homeserver, environment: environment)
+    /// Returns once `process`'s runtime owns `account`: at once when it does, otherwise at the ownership change of
+    /// `changes` (subscribed before the runtime started, so none is missed) that says so. Cancellation, the suite's time
+    /// limit running out, ends the wait with `CancellationError`.
+    private static func untilOwned(_ account: AccountKey, by process: AppProcess, changes: AsyncStream<OwnershipChange>) async throws {
+        guard await process.runtime.coordinator.runtime(of: account) == nil else {
+            return
         }
+        for await change in changes where change.account == account {
+            if case .owning = change.state {
+                return
+            }
+        }
+        throw CancellationError()
+    }
+
+    /// Signs `user` in with its password through the production sign-in composition of `environment`; the account it
+    /// created. The wait follows the sheet's own state changes, so it takes as long as the server does.
+    private static func signIn(_ user: TestAccount, at homeserver: HomeserverURL, environment: RuntimeEnvironment) async throws -> AccountKey {
+        let state = await passwordSignIn(user, at: homeserver, environment: environment)
         guard case .signedIn(let account) = state else {
             throw AppSurfaceScenarioError.notSignedIn("\(state)")
         }

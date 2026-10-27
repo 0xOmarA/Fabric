@@ -54,7 +54,7 @@ struct PreviewIntegrationTests {
     /// through `/events` from the token the first read gave; the preview pane's model does the same by itself, so a
     /// message sent while the preview is shown appears below the peeked ones; a room that is not world-readable refuses
     /// with `M_FORBIDDEN` and shows nothing.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1), .timeLimit(.minutes(1)))
     func peekingEventsBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-peek") { scenario in
             // Arrange
@@ -193,20 +193,25 @@ struct PreviewIntegrationTests {
 @MainActor
 enum PreviewFollowing {
     /// The message bodies the model shows for `room`, read through `reader`, once `send` (run after the peek is shown)
-    /// made a message saying `expected` arrive; the model is closed before returning and its tasks have ended.
+    /// made a message saying `expected` arrive, or once the following ended without it (what was shown then); the model
+    /// is closed before returning and its tasks have ended. Every wait is on the model's own observation callbacks (its
+    /// state and `runningTasks`), never on a clock, and a following that stops early ends the wait at once.
     static func bodies(
         of room: RoomId, through reader: DirectoryReader, waitingFor expected: String, after send: @Sendable () async throws -> Void
     ) async throws -> [String] {
         let model = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader))
         model.open(.room(room), via: [])
-        _ = try await eventuallyFinds("the preview shows the peek", timeout: .seconds(30)) { peekedBodies(of: model) }
+        _ = try await observedValue { peekedBodies(of: model) }
         try await send()
-        let shown = try await eventuallyFinds("the preview shows the new message", timeout: .seconds(60)) {
+        let shown = try await observedValue { () -> [String]? in
             let bodies = peekedBodies(of: model)
-            return bodies?.contains(expected) == true ? bodies : nil
+            if bodies?.contains(expected) == true {
+                return bodies
+            }
+            return model.runningTasks == 0 ? bodies ?? [] : nil
         }
         model.close()
-        _ = try await eventuallyFinds("the preview's tasks end", timeout: .seconds(45)) { model.runningTasks == 0 ? true : nil }
+        _ = try await observedValue { model.runningTasks == 0 ? true : nil }
         return shown
     }
 

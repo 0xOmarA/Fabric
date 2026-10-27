@@ -232,7 +232,7 @@ extension RoomPreviewModelTests {
         // Act
         model.open(.room(Self.first), via: [])
         await previews.untilPolled(2)
-        await untilAtMost(0) { model.runningTasks }
+        await untilObserved { model.runningTasks == 0 }
 
         // Assert
         #expect(previews.polls.map(\.token) == ["t1", "t1"])
@@ -252,13 +252,40 @@ extension RoomPreviewModelTests {
 
         // Act
         model.close()
-        await untilAtMost(0) { model.runningTasks }
+        await untilObserved { model.runningTasks == 0 }
 
         // Assert
         #expect(model.runningTasks == 0)
         #expect(previews.polls == [PeekPoll(room: Self.first, token: "t1")])
         #expect(previews.cancelledPolls == 1)
         #expect(model.state.label == "idle")
+    }
+
+    /// `runningTasks` tells its observers when a following starts and when it returns, so a driver without a view (the
+    /// preview capability test) waits for the following to end on the model's own signal instead of polling a clock.
+    @Test func runningTasksTellsObserversWhenTheFollowingStartsAndEnds() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [], state: [], end: "t1")))
+        let model = RoomPreviewModel(source: previews)
+        let started = ObservedChanges()
+        let ended = ObservedChanges()
+
+        // Act
+        started.track { model.runningTasks }
+        model.open(.room(Self.first), via: [])
+        await previews.untilPolled(1)
+        let whileFollowing = model.runningTasks
+        ended.track { model.runningTasks }
+        model.close()
+        await untilObserved { model.runningTasks == 0 }
+
+        // Assert
+        #expect(started.count == 1)
+        #expect(whileFollowing == 1)
+        #expect(ended.count == 1)
+        #expect(model.runningTasks == 0)
     }
 
     /// Opening another room stops following the one shown before: its poll is cancelled, and the newer room shows.
@@ -275,7 +302,7 @@ extension RoomPreviewModelTests {
         // Act
         model.open(.room(Self.second), via: [])
         await untilChanged({ model.state.label }, from: "loading")
-        await untilAtMost(0) { model.runningTasks }
+        await untilObserved { model.runningTasks == 0 }
 
         // Assert
         #expect(model.runningTasks == 0)
@@ -329,7 +356,7 @@ extension RoomPreviewModelTests {
         // Act
         model.open(.room(Self.first), via: [])
         await previews.untilPolled(1)
-        await untilAtMost(0) { model.runningTasks }
+        await untilObserved { model.runningTasks == 0 }
 
         // Assert
         #expect(model.runningTasks == 0)

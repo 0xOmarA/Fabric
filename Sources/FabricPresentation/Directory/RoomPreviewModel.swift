@@ -59,9 +59,12 @@ package final class RoomPreviewModel: Observable {
         return storedDiscarded
     }
 
-    /// The number of tasks still running, the following included until it returned (tests and diagnostics).
+    /// The number of tasks still running, the following included until it returned (tests and diagnostics). Observers
+    /// are told when a following starts and when it returns, so a driver without a view waits for the following to end
+    /// instead of polling; the open's own tasks end with the state change that completes them.
     package var runningTasks: Int {
-        tasks.count &+ followers
+        registrar.access(self, keyPath: \.runningTasks)
+        return tasks.count &+ followers
     }
 
     /// Opens `target`; `via` names servers to ask when the user's homeserver knows nothing of the room.
@@ -142,9 +145,9 @@ package final class RoomPreviewModel: Observable {
         let clock = clock
         let room = summary.id
         let delays = Self.retryDelays
-        followers &+= 1
+        countFollowers(by: 1)
         following.spawn { [weak self] in
-            defer { self?.followers &-= 1 }
+            defer { self?.countFollowers(by: -1) }
             var token = token
             var pauses = delays[...]
             while !Task.isCancelled {
@@ -203,6 +206,13 @@ package final class RoomPreviewModel: Observable {
 
     /// The pauses after one, two, three and more failed polls in a row; the last one repeats.
     static let retryDelays: [Duration] = [.seconds(2), .seconds(5), .seconds(15), .seconds(30), .seconds(60)]
+
+    /// Moves the count of following tasks by `step`, telling the observers of `runningTasks`.
+    private func countFollowers(by step: Int) {
+        registrar.withMutation(of: self, keyPath: \.runningTasks) {
+            followers &+= step
+        }
+    }
 
     /// Counts an answer for an older open.
     private func discard() {
