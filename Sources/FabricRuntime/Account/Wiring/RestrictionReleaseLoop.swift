@@ -10,8 +10,9 @@ internal import os
 /// (the maintenance profile's cap, an hour) after the previous probe began: `RestrictionProbe` reopens the oldest
 /// `accountRestricted` park, and only when the server no longer refuses it is the rest reopened, so a suspended
 /// account makes one refused request per interval and nothing more. When the account's `AccountRestrictionWatch`
-/// sees a lock lift (an authenticated request answered after a lock), every restricted park is reopened at once; the
-/// probe deadline stays where it was. The user's own retry from the queue stays independent of both. Deadlines are
+/// sees a restriction lift (after a lock, an authenticated request answered; after a suspension, a request of a kind
+/// it refused answered, the user's own retry or repeated action included; CR-W0-18), every restricted park is reopened
+/// at once; the probe deadline stays where it was. The user's own retry from the queue stays independent of both. Deadlines are
 /// the continuous clock's own instants and the loop sleeps until one, never for a distance computed from an earlier
 /// reading, so a probe whose deadline passed while the loop was busy, or while it was going to sleep, runs at once
 /// rather than an interval late.
@@ -43,18 +44,18 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
     /// Probes now, then reopens or probes at every cause until the lease ends.
     package func run(liveness: LivenessReporter) async throws(LoopExit) {
         let clock = ProbeClock(time.continuous)
-        var generation = watch.lockLifts.generation
+        var generation = watch.lifts.generation
         var deadline = clock.elapsed() + interval
         try await probeOnce()
         liveness.progressed()
         while !Task.isCancelled {
             let cause = await nextCause(since: generation, until: deadline, on: clock)
-            generation = watch.lockLifts.generation
+            generation = watch.lifts.generation
             guard !Task.isCancelled else {
                 return
             }
             switch cause {
-            case .lockLifted:
+            case .lifted:
                 try await releaseAll()
             case .probeDue:
                 deadline = clock.elapsed() + interval
@@ -68,6 +69,7 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
 
     /// One probe; a probe that went through tells the watch.
     private func probeOnce() async throws(LoopExit) {
+        let began = watch.begin()
         let outcome: ProbeOutcome
         do {
             outcome = try await probe.probe()
@@ -76,7 +78,7 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
         }
         switch outcome {
         case .lifted(probe: let first, released: let released):
-            watch.probeSucceeded(released: [first] + released)
+            watch.probeSucceeded(released: [first] + released, began: began)
         case .refused(let intent):
             Log.intents.info("intent \(intent.description, privacy: .public) is still refused by the account's restriction")
         case .nothingParked, .interrupted:
@@ -84,7 +86,7 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
         }
     }
 
-    /// Reopens every restricted park after a lock lifted.
+    /// Reopens every restricted park after a restriction lifted.
     private func releaseAll() async throws(LoopExit) {
         do {
             _ = try await probe.releaseAll()
@@ -93,14 +95,14 @@ package struct RestrictionReleaseLoop: SupervisedLoop {
         }
     }
 
-    /// Waits for a lock lift after `generation` or the probe `deadline` of `clock`, whichever comes first; a deadline
+    /// Waits for a restriction lift after `generation` or the probe `deadline` of `clock`, whichever comes first; a deadline
     /// already passed, even one the clock reached while this was starting to wait, is due at once.
     private func nextCause(since generation: Int, until deadline: Duration, on clock: ProbeClock) async -> ReleaseCause {
-        let lifts = watch.lockLifts
+        let lifts = watch.lifts
         return await withTaskGroup(of: ReleaseCause.self) { group in
             group.addTask {
                 await lifts.wait(since: generation)
-                return Task.isCancelled ? .stopped : .lockLifted
+                return Task.isCancelled ? .stopped : .lifted
             }
             group.addTask {
                 await clock.sleep(deadline)
@@ -151,8 +153,8 @@ private struct ProbeClock: Sendable {
 
 /// Why the release loop acts.
 private enum ReleaseCause: Sendable {
-    /// The account's lock was seen to lift.
-    case lockLifted
+    /// The account's restriction was seen to lift.
+    case lifted
     /// The probe interval passed.
     case probeDue
     /// The loop's task was cancelled.

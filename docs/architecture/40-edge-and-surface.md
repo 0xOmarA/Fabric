@@ -1431,14 +1431,19 @@ hold; the session and the device ID are unchanged (C58 test).
   `AccountRuntime.restrictions`, fed by every authenticated request of the
   account through `AccountSender`) publishes `restricted(account, kind)` when
   the server refuses a request with a restriction and `lifted(account)` when
-  it is proven lifted (CR-W0-17): a lock by the first authenticated request
-  answered after it (the sync engine keeps polling at the maintenance
-  profile), after which the owner's `RestrictionReleaseLoop` reopens every
-  restricted park; a suspension only by the owner's probe, which reopens the
-  oldest restricted park at the owner's start and once per maintenance cap
-  and, when the server no longer refuses it, reopens the rest. A `/sync` that
-  succeeds never clears a suspension, which lets reading go on; the session
-  state reads the watch's signals (W12.1's `RestrictionBoard` repair).
+  it is proven lifted (CR-W0-17, CR-W0-18): a lock by the first
+  authenticated request begun after it that is answered (the sync engine
+  keeps polling at the maintenance profile); a suspension only by a later
+  answer to a request of a kind it refused (`AccountRequestKind`: the
+  operation and its path parameters bar the transaction ID, so a send into
+  another room or of another event type proves nothing), begun after that
+  refusal: the owner's probe, which reopens the oldest restricted park at the
+  owner's start and once per maintenance cap, the user's retry of a parked
+  item, or the user doing the action again, parked item deleted or nothing
+  parked at all. Either lift wakes the owner's `RestrictionReleaseLoop`,
+  which reopens every restricted park. A `/sync` that succeeds never clears a
+  suspension, which lets reading go on; the session state reads the watch's
+  signals (W12.1's `RestrictionBoard` repair).
 - UIA in operations (device deletion, password change, deactivation, 3PID
   changes, cross-signing upload): the parked intent's `UIAProgress` drives a
   sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the

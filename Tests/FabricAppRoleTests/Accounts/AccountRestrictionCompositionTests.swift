@@ -70,6 +70,78 @@ struct AccountRestrictionCompositionTests {
         #expect(restriction == .restricted(.suspended))
     }
 
+    /// A send refused with `403 M_USER_SUSPENDED` parks; once the server lifts the suspension, the user's Try Again
+    /// (`IntentControl.reopen` written by the owner, as the queue's handler writes it) sends it, and that answer of the
+    /// refused kind proves the suspension lifted: the account reads unrestricted at once, an hour before the owner's
+    /// next probe (CR-W0-18).
+    @Test func suspensionLiftsWhenTheUserRetriesTheParkedSend() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let sendPrefix = Self.sendPrefix(Self.refusedRoom)
+        transport.answer(.put, pathPrefix: sendPrefix, status: 403, body: Self.suspendedBody)
+        let surface = open.session.surface
+        let runtime = try await Self.runtime(open)
+        let send = Self.message("tried again", in: Self.refusedRoom)
+        let receipt = try await surface.sends.submit(send, origin: .ui)
+        let parked = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        let whileSuspended = runtime.restrictions.current
+        transport.answer(.put, pathPrefix: sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
+        let control = IntentControl(kinds: runtime.kinds)
+
+        // Act
+        let reopened = try await surface.owner.write { txn throws(StoreFailure) in try control.reopen(IntentID(receipt.id), in: &txn) }
+        let sent = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .finished }
+        let afterwards = runtime.restrictions.current
+        await open.close()
+
+        // Assert
+        #expect(parked == .parked(.accountRestricted))
+        #expect(whileSuspended == .restricted(.suspended))
+        #expect(reopened == .reopened)
+        #expect(sent == .finished)
+        #expect(afterwards == .unrestricted)
+    }
+
+    /// Two sends in two rooms are refused with `403 M_USER_SUSPENDED` and park. After the server lifts the suspension,
+    /// the user tries the first one again: its answer proves the suspension lifted, and the other room's parked send is
+    /// reopened at once and sent with its original transaction ID, without waiting for the owner's hourly probe
+    /// (CR-W0-18).
+    @Test func suspensionLiftedByTheUsersRetryReleasesTheOtherParkedSend() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let retriedPrefix = Self.sendPrefix(Self.refusedRoom)
+        let waitingPrefix = Self.sendPrefix(Self.otherRoom)
+        transport.answer(.put, pathPrefix: retriedPrefix, status: 403, body: Self.suspendedBody)
+        transport.answer(.put, pathPrefix: waitingPrefix, status: 403, body: Self.suspendedBody)
+        let surface = open.session.surface
+        let runtime = try await Self.runtime(open)
+        let retried = Self.message("retried", in: Self.refusedRoom)
+        let waiting = Self.message("waiting", in: Self.otherRoom)
+        let receipt = try await surface.sends.submit(retried, origin: .ui)
+        _ = try await surface.sends.submit(waiting, origin: .ui)
+        _ = await Self.queue(of: retried.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        _ = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        transport.answer(.put, pathPrefix: retriedPrefix, status: 200, body: #"{"event_id":"$retried:fabric.test"}"#)
+        transport.answer(.put, pathPrefix: waitingPrefix, status: 200, body: #"{"event_id":"$waited:fabric.test"}"#)
+        let control = IntentControl(kinds: runtime.kinds)
+
+        // Act
+        _ = try await surface.owner.write { txn throws(StoreFailure) in try control.reopen(IntentID(receipt.id), in: &txn) }
+        let released = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface) { $0 == .finished }
+        let waitingSends = transport.paths(.put, prefix: waitingPrefix)
+        let afterwards = runtime.restrictions.current
+        await open.close()
+
+        // Assert
+        #expect(released == .finished)
+        #expect(waitingSends == Array(repeating: waitingPrefix + waiting.transaction.rawValue, count: 2))
+        #expect(afterwards == .unrestricted)
+    }
+
     /// While the account is locked, `/sync` and a send are answered `401 M_USER_LOCKED` with `soft_logout: true`: the
     /// send parks `accountRestricted` and the account reads locked. Once `/sync` is answered again, the lock is proven
     /// lifted: the watch signals it and the parked send is reopened at once and sent with its original transaction ID,

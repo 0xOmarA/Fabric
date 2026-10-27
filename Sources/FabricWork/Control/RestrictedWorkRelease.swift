@@ -3,7 +3,7 @@ package import FabricStore
 internal import os
 
 /// Reopens the intents a locked or suspended account parked (backbone 4.3 `accountRestricted`, 5.1; EI 1.11;
-/// CR-W0-17).
+/// CR-W0-17, CR-W0-18).
 ///
 /// A request the server refuses with `M_USER_LOCKED` or `M_USER_SUSPENDED` parks only the intent that made it:
 /// other lanes keep running, because a suspended user may still redact, leave, verify, upload backups and delete
@@ -15,7 +15,9 @@ internal import os
 /// it proves the lock lifted, and `release` reopens every restricted park at once. A suspension lets `/sync` and
 /// other reads succeed throughout, so nothing but a refused action itself can tell whether it still applies:
 /// `reopenOldest` reopens one parked intent as a probe, and `probeVerdict` reads how it ended; only when the server
-/// no longer refuses it does the runtime release the rest.
+/// no longer refuses it does the runtime release the rest. A suspension also ends when the server answers a later
+/// request of a kind it refused, such as the user's own retry or the same action submitted again, and the runtime
+/// then releases every restricted park at once, as after a lock.
 ///
 /// ```swift
 /// _ = try await writer.write(origin, context: context) { txn throws(StoreFailure) in

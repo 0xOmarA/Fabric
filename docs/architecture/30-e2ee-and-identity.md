@@ -1464,11 +1464,14 @@ Refresh sequence (single flight per account inside the owner):
    `soft_logout: true`) are never a token answer: the session, the store and
    the keys stay as they are, and only the refused intent parks
    `accountRestricted` (backbone 5.1, CR-W0-17). A lock lifts with the first
-   authenticated request answered after it, and the owner reopens every
-   restricted park at once; a suspension lifts when the owner's rate-limited
-   probe (the oldest restricted park reopened at the owner's start and once
-   per maintenance cap) is no longer refused, and the rest are reopened then.
-   The user may retry one sooner. Transport errors, 5xx, HTML bodies and
+   authenticated request begun after it that is answered, and the owner
+   reopens every restricted park at once. A suspension lifts when a request
+   of a kind it refused (the operation and path parameters bar the
+   transaction ID) begun after that refusal is answered (CR-W0-18): the
+   owner's rate-limited probe (the oldest restricted park reopened at the
+   owner's start and once per maintenance cap), the user's retry of a parked
+   item, or the same action done again with nothing parked; the rest are
+   reopened then. Nothing else, `/sync` included, proves it lifted. Transport errors, 5xx, HTML bodies and
    metadata failures are never definitive (C58); they return
    `CredentialRecovery.retryLater(failure)` to the coordinator.
 
