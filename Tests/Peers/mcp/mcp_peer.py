@@ -11,7 +11,7 @@ With --schema-dir, every message the server writes is validated against the offi
 revision (the pinned copies in .tools/mcp-spec); a violation is a schema_violation event and is counted in
 schema_report, which tests read at teardown.
 
-Commands: connect, list_tools, call_tool, list_resources, list_resource_templates, read_resource, raw_lines, status,
+Commands: connect, list_tools, call_tool, list_resources, list_resource_templates, read_resource, status,
 schema_report, disconnect.
 """
 
@@ -256,30 +256,6 @@ class Peer:
             else:
                 contents.append({"text": item.text})
         return {"contents": contents}
-
-    async def cmd_raw_lines(self, args):
-        """Starts the command itself, writes the given lines, and returns every line it answers within the wait."""
-        process = await asyncio.create_subprocess_exec(
-            args["command"], *args.get("args", []), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL, limit=16 * 1024 * 1024)
-        for line in args["lines"]:
-            process.stdin.write(base64.b64decode(line) + b"\n")
-        await process.stdin.drain()
-        answers = []
-        try:
-            while len(answers) < int(args["expect"]):
-                line = await asyncio.wait_for(process.stdout.readline(), timeout=float(args.get("wait_seconds", 20)))
-                if not line:
-                    break
-                answers.append(line.decode("utf-8", "replace").rstrip("\n"))
-        except asyncio.TimeoutError:
-            pass
-        process.stdin.close()
-        try:
-            await asyncio.wait_for(process.wait(), timeout=5)
-        except asyncio.TimeoutError:
-            process.kill()
-        return {"lines": answers, "exit": process.returncode}
 
     async def cmd_status(self, args):
         return {"connected": self.client is not None}
