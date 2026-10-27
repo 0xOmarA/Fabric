@@ -7,7 +7,7 @@ internal import Synchronization
 ///
 /// The shape follows `AsyncStream`: the same buffering policies, `finish()`, `onTermination`, and the consumer's
 /// cancellation (or the release of every copy of the stream) terminates it with `.cancelled`. Several consumers may wait
-/// at once; each element goes to the one that has waited longest.
+/// at once; each element goes to the one that has waited longest, and a termination ends every one of them.
 ///
 /// ```swift
 /// let changes = TrackedStream<Change>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -162,7 +162,7 @@ final class TrackedStreamStorage<Element: Sendable>: Sendable {
                         return .element(element)
                     }
                     guard case .open = state.phase else {
-                        return .ended(nil)
+                        return .ended(StreamTermination(waiters: [], handler: nil))
                     }
                     guard !Task.isCancelled else {
                         return .ended(state.terminateTaking())
@@ -174,24 +174,21 @@ final class TrackedStreamStorage<Element: Sendable>: Sendable {
                 switch taken {
                 case .element(let element):
                     continuation.resume(returning: element)
-                case .ended(let handler):
+                case .ended(let termination):
                     continuation.resume(returning: nil)
-                    handler?(.cancelled)
+                    termination.run()
                 case .parked:
                     break
                 }
             }
         } onCancel: {
-            let cancelled = state.withLock { state -> CancelOutcome<Element> in
-                guard let index = state.waiters.firstIndex(where: { $0.ticket == ticket }) else {
-                    return CancelOutcome(waiter: nil, handler: nil)
+            let termination = state.withLock { state -> StreamTermination<Element> in
+                guard state.waiters.contains(where: { $0.ticket == ticket }) else {
+                    return StreamTermination(waiters: [], handler: nil)
                 }
-                let waiter = state.waiters.remove(at: index)
-                waiter.token?.unpark()
-                return CancelOutcome(waiter: waiter.continuation, handler: state.terminateTaking())
+                return state.terminateTaking()
             }
-            cancelled.waiter?.resume(returning: nil)
-            cancelled.handler?(.cancelled)
+            termination.run()
         }
     }
 
@@ -238,8 +235,7 @@ final class TrackedStreamStorage<Element: Sendable>: Sendable {
 
     /// The consumer released the stream: drops the buffer and reports `.cancelled` unless it had finished.
     func terminate() {
-        let handler = state.withLock { $0.terminateTaking() }
-        handler?(.cancelled)
+        state.withLock { $0.terminateTaking() }.run()
     }
 
     /// The handler waiting to run.
@@ -335,19 +331,23 @@ private struct StreamState<Element: Sendable> {
         }
     }
 
-    /// Terminates the stream: drops the buffer and returns the handler to run with `.cancelled`, `nil` when the stream
-    /// had already finished or been terminated.
-    mutating func terminateTaking() -> (@Sendable (TrackedStreamTermination) -> Void)? {
+    /// Terminates the stream: drops the buffer, takes every parked consumer (counted busy again, in this critical
+    /// section) to resume with `nil`, and takes the handler to run with `.cancelled` unless the stream had already
+    /// finished or been terminated.
+    mutating func terminateTaking() -> StreamTermination<Element> {
         elements = []
         head = 0
+        let woken = waiters
+        waiters = []
+        woken.forEach { $0.token?.unpark() }
         guard case .open = phase else {
             phase = .terminated
-            return nil
+            return StreamTermination(waiters: woken.map(\.continuation), handler: nil)
         }
         phase = .terminated
         let taken = handler
         handler = nil
-        return taken
+        return StreamTermination(waiters: woken.map(\.continuation), handler: taken)
     }
 }
 
@@ -375,8 +375,8 @@ private enum StreamPhase {
 private enum TakeOutcome<Element: Sendable> {
     /// A buffered element.
     case element(Element)
-    /// The end, with the termination handler to run when this call ended the stream.
-    case ended((@Sendable (TrackedStreamTermination) -> Void)?)
+    /// The end, with what this call's termination of the stream left to do (nothing when it had ended already).
+    case ended(StreamTermination<Element>)
     /// The consumer parked.
     case parked
 }
@@ -397,10 +397,17 @@ private struct FinishOutcome<Element: Sendable> {
     let handler: (@Sendable (TrackedStreamTermination) -> Void)?
 }
 
-/// What a consumer's cancellation does once the lock is released.
-private struct CancelOutcome<Element: Sendable> {
-    /// The cancelled consumer, to resume with `nil`.
-    let waiter: CheckedContinuation<Element?, Never>?
-    /// The handler to run with `.cancelled`.
+/// What a consumer's termination of the stream (its cancellation, the release of the stream) does once the lock is
+/// released: every parked consumer, the cancelled one included, ends its loop, and the handler runs once.
+private struct StreamTermination<Element: Sendable> {
+    /// The parked consumers, already counted busy, to resume with `nil`.
+    let waiters: [CheckedContinuation<Element?, Never>]
+    /// The handler to run with `.cancelled`, `nil` when the stream had already ended.
     let handler: (@Sendable (TrackedStreamTermination) -> Void)?
+
+    /// Resumes the consumers and runs the handler.
+    func run() {
+        waiters.forEach { $0.resume(returning: nil) }
+        handler?(.cancelled)
+    }
 }
