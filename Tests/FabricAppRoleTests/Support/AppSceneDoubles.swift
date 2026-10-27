@@ -98,10 +98,20 @@ final class CountingTransport: HTTPTransport {
     private let arrived = WakeSignal()
     /// The scripted answers, by method and path.
     private let answers = Mutex<[String: ScriptedAnswer]>([:])
+    /// Answers that replace the scripted ones once a request of their trigger starts, by the trigger's method and path.
+    private let deferred = Mutex<[String: [DeferredAnswer]]>([:])
 
     /// Answers every later `method` request to `path` with `status` and the JSON text `body`.
     func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
         answers.withLock { $0["\(method) \(path)"] = ScriptedAnswer(status: status, body: Array(body.utf8)) }
+    }
+
+    /// Answers every `method` request to `path` with `status` and `body` from the moment the first `trigger` request to
+    /// `triggerPath` starts, before that request is answered: the server's state after a write the test waits for (the
+    /// read-back and the sync echo of a `PUT`), without a race between the write and the test changing the script.
+    func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String, onceStarted trigger: HTTPMethod, _ triggerPath: String) {
+        let answer = DeferredAnswer(key: "\(method) \(path)", answer: ScriptedAnswer(status: status, body: Array(body.utf8)))
+        deferred.withLock { $0["\(trigger) \(triggerPath)", default: []].append(answer) }
     }
 
     /// A wire that has seen nothing.
@@ -132,7 +142,18 @@ final class CountingTransport: HTTPTransport {
     func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
         let path = request.url.path(percentEncoded: false)
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let seen = SeenRequest(query: query, authorization: request.authorization)
+        let body: [UInt8] =
+            switch request.body {
+            case .bytes(let bytes): bytes
+            case .none, .file: []
+            }
+        let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
+        let released = deferred.withLock { $0.removeValue(forKey: "\(request.method) \(path)") } ?? []
+        answers.withLock { answers in
+            for item in released {
+                answers[item.key] = item.answer
+            }
+        }
         started.withLock { $0.append(StartedRequest(method: request.method, path: path, seen: seen)) }
         arrived.notify()
         let answer = answers.withLock { $0["\(request.method) \(path)"] }
@@ -180,11 +201,21 @@ struct SeenRequest: Sendable {
     let query: [URLQueryItem]
     /// Its credential: the signed-in account's bearer token when an account's sender sent it.
     let authorization: RequestAuthorization
+    /// Its body bytes; empty for a request without a body or with a streamed file.
+    let body: [UInt8]
 
     /// The value of the query item `name`; `nil` when the request has no such item or it has no value.
     func query(_ name: String) -> String? {
         query.first { $0.name == name }?.value
     }
+}
+
+/// A scripted answer that takes effect once its trigger request starts.
+private struct DeferredAnswer: Sendable {
+    /// The method and path it answers.
+    let key: String
+    /// The answer.
+    let answer: ScriptedAnswer
 }
 
 /// One scripted answer of the wire.

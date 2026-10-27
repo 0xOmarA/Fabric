@@ -87,4 +87,138 @@ struct NotificationSettingsEditorTests {
         #expect(off.isEmpty)
         #expect(removeExisting == [.pushRule(PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("cake")), .delete)])
     }
+
+    /// A content rule of `pattern` under `id`, enabled or not, with `actions`.
+    static func keywordRule(_ id: String, pattern: String, enabled: Bool = true, actions: JSONValue = ["notify", ["set_tweak": "highlight"]]) -> JSONValue {
+        rule(id, actions: actions, enabled: enabled, extra: [JSONObject.Member(key: "pattern", value: .string(pattern))])
+    }
+
+    /// Rules holding only the content rules `content`.
+    static func contentRules(_ content: [JSONValue]) throws -> PushRuleset {
+        try ruleset(["override": [], "underride": [], "content": .array(content), "room": [], "sender": []])
+    }
+
+    /// The one rule `edits` adds: its target and body; `nil` when the edits are not exactly one add.
+    static func added(_ edits: [SharedDocumentEdit]) -> AddedRule? {
+        guard edits.count == 1, case .pushRule(let target, .add(let body, _))? = edits.first else {
+            return nil
+        }
+        return AddedRule(target: target, body: body)
+    }
+
+    /// Keywords the spec forbids as rule IDs (a leading dot is reserved for server-default rules; slashes and
+    /// backslashes are not allowed) are added under a rule ID that passes the spec's rule and differs for each, while
+    /// the rule's pattern is the typed text itself.
+    @Test func keywordWithReservedCharactersGetsAValidRuleId() throws {
+        // Arrange
+        let rules = try Self.contentRules([])
+        let keywords = [".net", "c/c++", "a\\b"]
+
+        // Act
+        let added = keywords.map { Self.added(NotificationSettingsEditor.edits(for: .addKeyword($0), rules: rules)) }
+
+        // Assert
+        let ids = added.compactMap { $0?.target.rule.rawValue }
+        #expect(ids.count == 3)
+        #expect(ids.allSatisfy { !$0.isEmpty && !$0.hasPrefix(".") && !$0.contains("/") && !$0.contains("\\") }, "\(ids)")
+        #expect(Set(ids).count == 3)
+        #expect(added.map { $0?.target.kind } == [.content, .content, .content])
+        #expect(added.map { $0?.body.pattern } == keywords)
+        #expect(!SharedDocumentKey.RuleID.isUserDefinable(".net"))
+        #expect(!SharedDocumentKey.RuleID.isUserDefinable("c/c++"))
+        #expect(!SharedDocumentKey.RuleID.isUserDefinable("a\\b"))
+        #expect(!SharedDocumentKey.RuleID.isUserDefinable(""))
+    }
+
+    /// A keyword the spec allows as a rule ID keeps itself as the ID, as other clients write it, with the keyword's
+    /// actions; when another pattern's rule already holds that ID, the new rule takes a derived ID instead of
+    /// replacing it.
+    @Test func plainKeywordKeepsItselfAsRuleId() throws {
+        // Arrange
+        let empty = try Self.contentRules([])
+        let taken = try Self.contentRules([Self.keywordRule("cake", pattern: "pie")])
+
+        // Act
+        let plain = Self.added(NotificationSettingsEditor.edits(for: .addKeyword("cake"), rules: empty))
+        let beside = Self.added(NotificationSettingsEditor.edits(for: .addKeyword("cake"), rules: taken))
+
+        // Assert
+        #expect(plain?.target == PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("cake")))
+        #expect(plain?.body == PushRuleBody(actions: ["notify", ["set_tweak": "sound", "value": "default"], ["set_tweak": "highlight"]], conditions: nil, pattern: "cake"))
+        #expect(beside?.body.pattern == "cake")
+        #expect(beside.map { $0.target.rule.rawValue != "cake" && SharedDocumentKey.RuleID.isUserDefinable($0.target.rule.rawValue) } == true)
+    }
+
+    /// A rule another client stored for the same pattern, under another ID and in another case, makes adding the
+    /// keyword a no-op instead of a second rule.
+    @Test func addingAnExistingPatternUnderAnotherIdAddsNothing() throws {
+        // Arrange
+        let rules = try Self.contentRules([Self.keywordRule("Y2FrZQ", pattern: "Cake")])
+
+        // Act
+        let edits = NotificationSettingsEditor.edits(for: .addKeyword("cake"), rules: rules)
+
+        // Assert
+        #expect(edits.isEmpty)
+    }
+
+    /// The existing rule of a keyword is switched back on when disabled, and given the keyword's actions when it does
+    /// not notify, instead of a second rule being added.
+    @Test func addingADisabledKeywordReEnablesIt() throws {
+        // Arrange
+        let disabled = try Self.contentRules([Self.keywordRule("Y2FrZQ", pattern: "cake", enabled: false)])
+        let silent = try Self.contentRules([Self.keywordRule("pie", pattern: "pie", actions: ["dont_notify"])])
+        let cake = PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("Y2FrZQ"))
+        let pie = PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("pie"))
+        let actions: [JSONValue] = ["notify", ["set_tweak": "sound", "value": "default"], ["set_tweak": "highlight"]]
+
+        // Act
+        let enabling = NotificationSettingsEditor.edits(for: .addKeyword("cake"), rules: disabled)
+        let notifying = NotificationSettingsEditor.edits(for: .addKeyword("pie"), rules: silent)
+
+        // Assert
+        #expect(enabling == [.pushRule(cake, .setEnabled(.enabled))])
+        #expect(notifying == [.pushRule(pie, .setActions(actions))])
+    }
+
+    /// Removing a keyword deletes every content rule of that pattern, whatever its ID (the keyword's own, a derived one,
+    /// another client's), and leaves other patterns and server-default rules alone.
+    @Test func removeKeywordDeletesTheRuleWithThatPatternWhateverItsId() throws {
+        // Arrange
+        let rules = try Self.contentRules([
+            Self.keywordRule("Lm5ldA", pattern: ".net"), Self.keywordRule("dotnet", pattern: ".NET", enabled: false),
+            Self.keywordRule("cake", pattern: "cake"), Self.keywordRule(".m.rule.contains_user_name", pattern: ".net"),
+        ])
+
+        // Act
+        let edits = NotificationSettingsEditor.edits(for: .removeKeyword(".net"), rules: rules)
+
+        // Assert
+        #expect(edits == [
+            .pushRule(PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("Lm5ldA")), .delete),
+            .pushRule(PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID("dotnet")), .delete),
+        ])
+    }
+
+    /// Matrix globs have no escape (appendices, "Glob-style matching"), so a keyword's `*` and `?` reach the pattern
+    /// unchanged and stay wildcards; they are allowed in a rule ID, so the keyword is its own ID.
+    @Test func wildcardsInAKeywordPassThroughUnchanged() throws {
+        // Arrange
+        let rules = try Self.contentRules([])
+
+        // Act
+        let added = Self.added(NotificationSettingsEditor.edits(for: .addKeyword("deploy*?"), rules: rules))
+
+        // Assert
+        #expect(added?.body.pattern == "deploy*?")
+        #expect(added?.target.rule.rawValue == "deploy*?")
+    }
+}
+
+/// One rule an edit list adds.
+struct AddedRule: Equatable {
+    /// Where it goes.
+    let target: PushRuleTarget
+    /// What it holds.
+    let body: PushRuleBody
 }

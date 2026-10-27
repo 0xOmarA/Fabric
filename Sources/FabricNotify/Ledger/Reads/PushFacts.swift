@@ -102,8 +102,12 @@ struct RoomPushFacts: Sendable {
         }
     }
 
-    /// The joined member count: counted from a complete member list, else the server's `m.joined_member_count`.
-    private static func joinedCount(room: RoomNid, coverage: Completeness, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<Int> {
+    /// The joined member count: counted from a complete member list, else the server's `m.joined_member_count`. Generic
+    /// over the store, so a reader snapshot (the window's per-room notification read, `NotificationRulesReading.room`)
+    /// counts exactly as the ledger does.
+    static func joinedCount<Store: RoomStateQuerying & ~Copyable>(room: RoomNid, coverage: Completeness, in txn: borrowing Store)
+        throws(StoreFailure) -> Knowledge<Int>
+    {
         switch coverage {
         case .complete:
             return .known(Int(try txn.query(LedgerJoinedCountQuery.ofRoom, room).first ?? 0))
