@@ -5,6 +5,7 @@ import FabricCore
 import FabricJSON
 import FabricPresentation
 import FabricProtocol
+import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -16,25 +17,22 @@ import Testing
 /// The account's room actions Mark as Unread, Pin, Unpin, Move to Low Priority and Remove from Low Priority composed
 /// over the production composition (ES 1.8.8; `read_markers.md` "Unread markers", `tags.md`): each action reaches the
 /// store as the intents the owner imported, read back from the store, never from a mock, and the room list follows the
-/// server's echo, which a scripted `/sync` delivers as a spec-following server sends it (weaker oracle; the wire is
-/// checked against tuwunel by `RoomActionsEndpointTests`).
+/// server's echo. The echo is the room's `m.tag` as the queued edits leave it (`SharedDocumentPending.overlaid`, the
+/// merge the edits themselves send), stored through the owner's writer as a `/sync` response's room account data is
+/// (weaker oracle; the wire is checked against tuwunel by `RoomActionsEndpointTests`). Every wait reads the store again
+/// at each commit of the window's feed or runs the window's frames until a condition holds; none waits on the clock.
 @MainActor
 @Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
 struct RoomActionsCompositionTests {
-    /// The path of every `/sync` request, as the wire sees it.
-    static let syncPath = "/_matrix/client/v3/sync"
-
-    /// Mark as Unread on a room with nothing unread sets the stored flag, gives the row the marked badge and lists it
-    /// under Unread, queues only the flag's publication (no receipt, no `m.fully_read`) and leaves the read position
-    /// where it was; opening the room clears the flag again. The scene's window stays off screen, so the test reports
-    /// the window key and visible as AppKit would for the window in front of the user (the receipt gate resets the
-    /// flag only for a room opened in front of the user, PN 1.11.3).
+    /// Mark as Unread on a room with nothing unread sets the stored flag and gives the row the marked badge, queues only
+    /// the flag's publication (no receipt, no `m.fully_read`) and leaves the read position where it was. The Unread
+    /// filter's inclusion of the room is `MarkedUnreadListTests.unreadFilterIncludesAMarkedOnlyRoom`, and the reset on
+    /// opening it `WindowCommandsTests.openingAMarkedUnreadRoomResetsItsBadge`.
     @Test func markUnreadSetsTheFlagAndKeepsTheReadPosition() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
         let own = SceneMessage.ownText("$own:fabric.test", in: room, body: "mine", at: 1_700_000_100_000)
         let open = try await OpenWindow.launch(rooms: 2, extra: [own])
-        await open.scene.settle { Self.badge(open, room) == RoomBadge.none }
         let positionBefore = try await Self.readPosition(open, room)
 
         // Act
@@ -43,45 +41,35 @@ struct RoomActionsCompositionTests {
         let flag = try await Self.flag(open, room)
         await open.scene.settle { Self.badge(open, room) == .markedUnread }
         let badge = Self.badge(open, room)
-        open.session.listModel.setFilter(.unread)
-        await open.scene.settle { open.session.listModel.filter == .unread && open.session.listModel.content.items.map(\.id) == [room] }
-        let underUnread = open.session.listModel.content.items.map(\.id)
         let markers = try await Self.markerTargets(open)
         let positionAfter = try await Self.readPosition(open, room)
-        open.session.listModel.setFilter(.all)
-        open.window.publisher.windowChanged(.keyAndVisible)
-        open.session.open(room, origin: .keyboard)
-        await open.scene.settle { Self.badge(open, room) == RoomBadge.none }
-        let flagAfterOpening = try await Self.flag(open, room)
         await open.close()
 
         // Assert
         #expect(flag == .yes)
         #expect(badge == .markedUnread)
-        #expect(underUnread == [room])
         #expect(markers == ["\(room.rawValue)|markedUnread"])
         #expect(positionAfter == positionBefore)
-        #expect(flagAfterOpening == .no)
     }
 
     /// Pin with order 0.25 queues the removal of `m.lowpriority` (sent only where the server holds it) and then the
-    /// addition of `m.favourite` at 0.25, and the server's echo moves the row into the favourites; Unpin queues the
-    /// removal of `m.favourite`, and its echo returns the row to the rooms.
+    /// addition of `m.favourite` at 0.25, and the echo moves the row into the favourites; Unpin queues the removal of
+    /// `m.favourite`, and its echo returns the row to the rooms.
     @Test func pinTagsTheRoomFavouriteWithItsOrder() async throws {
         // Arrange
-        let open = try await Self.launchSyncing()
+        let open = try await OpenWindow.launch(rooms: 2)
         let room = open.rooms[0]
         let quarter = try TagOrder(try JSONNumber("0.25"))
 
         // Act
         try await open.session.actions.pin(room, order: quarter)
         let pinned = try await Self.waitForTagEdits(2, open, room)
-        Self.echo(open, room, tags: #"{"m.favourite":{"order":0.25}}"#, batch: "s2")
+        let pinnedTags = try await Self.echo(open, room, onto: .absent)
         await open.scene.settle { Self.section(open, room) == .favourites }
         let sectionAfterPin = Self.section(open, room)
         try await open.session.actions.unpin(room)
         let unpinned = try await Self.waitForTagEdits(3, open, room)
-        Self.echo(open, room, tags: "{}", batch: "s3")
+        _ = try await Self.echo(open, room, onto: pinnedTags)
         await open.scene.settle { Self.section(open, room) == .rooms }
         let sectionAfterUnpin = Self.section(open, room)
         await open.close()
@@ -98,7 +86,8 @@ struct RoomActionsCompositionTests {
     /// pinned; Remove from Low Priority queues the removal, and its echo returns the row to the rooms.
     @Test func moveToLowPriorityLeavesThePinnedGrid() async throws {
         // Arrange
-        let open = try await Self.launchSyncing(tags: #"{"tags":{"m.favourite":{"order":0.5}}}"#)
+        let pinned = #"{"tags":{"m.favourite":{"order":0.5}}}"#
+        let open = try await Self.launch(tags: pinned)
         let room = open.rooms[0]
         await open.scene.settle { Self.section(open, room) == .favourites }
 
@@ -106,12 +95,12 @@ struct RoomActionsCompositionTests {
         try await open.session.actions.moveToLowPriority(room)
         let moved = try await Self.waitForTagEdits(2, open, room)
         let lanes = try await Self.tagEditLanes(open)
-        Self.echo(open, room, tags: #"{"m.lowpriority":{}}"#, batch: "s2")
+        let movedTags = try await Self.echo(open, room, onto: try Self.document(pinned))
         await open.scene.settle { Self.section(open, room) == .lowPriority }
         let sectionAfterMove = Self.section(open, room)
         try await open.session.actions.removeFromLowPriority(room)
         let removed = try await Self.waitForTagEdits(3, open, room)
-        Self.echo(open, room, tags: "{}", batch: "s3")
+        _ = try await Self.echo(open, room, onto: movedTags)
         await open.scene.settle { Self.section(open, room) == .rooms }
         let sectionAfterRemoval = Self.section(open, room)
         await open.close()
@@ -126,11 +115,12 @@ struct RoomActionsCompositionTests {
         #expect(sectionAfterRemoval == .rooms)
     }
 
-    /// Pin on a Low Priority room first removes `m.lowpriority`, then adds `m.favourite`, so the echo pins it and a
-    /// later Unpin returns it to the rooms rather than to Low Priority.
+    /// Pin on a Low Priority room first removes `m.lowpriority`, then adds `m.favourite`, so the echo pins the row and
+    /// holds no `m.lowpriority` that a later Unpin would return it to.
     @Test func pinTakesALowPriorityRoomOutOfLowPriority() async throws {
         // Arrange
-        let open = try await Self.launchSyncing(tags: #"{"tags":{"m.lowpriority":{}}}"#)
+        let lowPriority = #"{"tags":{"m.lowpriority":{}}}"#
+        let open = try await Self.launch(tags: lowPriority)
         let room = open.rooms[0]
         let half = try TagOrder(try JSONNumber("0.5"))
         await open.scene.settle { Self.section(open, room) == .lowPriority }
@@ -138,36 +128,66 @@ struct RoomActionsCompositionTests {
         // Act
         try await open.session.actions.pin(room, order: half)
         let pinned = try await Self.waitForTagEdits(2, open, room)
-        Self.echo(open, room, tags: #"{"m.favourite":{"order":0.5}}"#, batch: "s2")
+        _ = try await Self.echo(open, room, onto: try Self.document(lowPriority))
         await open.scene.settle { Self.section(open, room) == .favourites }
         let sectionAfterPin = Self.section(open, room)
+        let stored = try await Self.storedTags(open, room)
         await open.close()
 
         // Assert
         #expect(pinned == [.roomTags(room, .remove(.lowPriority)), .roomTags(room, .add(.favourite, half))])
         #expect(sectionAfterPin == .favourites)
+        #expect(stored?.entries == [RoomTagEntry(name: .favourite, order: "0.5")])
     }
 
-    /// Launches over two rooms, the first holding the `m.tag` content `tags` when given, with a `/sync` loop that has
-    /// taken a first empty answer (`s1`) and asks from it again, so a later scripted answer arrives as an incremental
-    /// sync.
-    static func launchSyncing(tags: String? = nil) async throws -> OpenWindow {
-        let open = try await OpenWindow.launch(rooms: 2) { scene, account in
-            if let tags {
-                try await scene.syncRoomAccountData(try RoomId("!room0:fabric.test"), type: "m.tag", content: tags, in: account.key)
-            }
-            scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+    /// Launches over two rooms, the first holding the `m.tag` content `tags` as an earlier sync stored it.
+    static func launch(tags: String) async throws -> OpenWindow {
+        try await OpenWindow.launch(rooms: 2) { scene, account in
+            try await scene.syncRoomAccountData(try RoomId("!room0:fabric.test"), type: "m.tag", content: tags, in: account.key)
         }
-        await open.scene.settle { open.scene.transport.requests(.get, Self.syncPath).contains { $0.query("since") == "s1" } }
-        return open
     }
 
-    /// Scripts every later `/sync` answer as the server's echo of the room's tags: `m.tag` room account data whose
-    /// `tags` object is `tags`, with next batch `batch`.
-    static func echo(_ open: OpenWindow, _ room: RoomId, tags: String, batch: String) {
-        let accountData = #"{"events":[{"type":"m.tag","content":{"tags":\#(tags)}}]}"#
-        open.scene.transport.answer(
-            .get, syncPath, status: 200, body: #"{"next_batch":"\#(batch)","rooms":{"join":{"\#(room.rawValue)":{"account_data":\#(accountData)}}}}"#)
+    /// The server's echo of `room`'s queued tag edits: the `m.tag` content the live edits leave `synced` (the room's
+    /// synced copy before them) as, stored in one live sync commit through the owning runtime's writer, as the room
+    /// ingest stores a `/sync` response's room account data (`RoomAccountDataIngest`, DC 6.4 step 5e). Returns the
+    /// content stored, the synced copy of the next echo.
+    static func echo(_ open: OpenWindow, _ room: RoomId, onto synced: LatestDocument) async throws -> LatestDocument {
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        let result = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
+            try SharedDocumentPending.overlaid(.roomTags(room), synced: synced, in: snapshot)
+        }
+        let content: JSONObject =
+            switch result {
+            case .absent: JSONObject()
+            case .present(let object): object
+            }
+        let event = Decoded<AccountDataEvent>.decode(
+            from: try JSONDocument.parse(JSONValue.object(JSONObject(members: [
+                JSONObject.Member(key: "type", value: "m.tag"), JSONObject.Member(key: "content", value: .object(content)),
+            ])).encoded()).root)
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 8, count: 32)))
+        _ = try await owner.writer.write(origin, context: AppScene.context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try RoomAccountDataIngest.apply([event], room: room, account: AppScene.me, in: &txn)
+            }
+        }
+        return result
+    }
+
+    /// The tags the store holds for `room` from its synced `m.tag`.
+    static func storedTags(_ open: OpenWindow, _ room: RoomId) async throws -> RoomTags? {
+        try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> RoomTags? in
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
+                return nil
+            }
+            return summary.tags
+        }
+    }
+
+    /// The tag document of the `m.tag` content `text`.
+    static func document(_ text: String) throws -> LatestDocument {
+        .present(try JSONObject(json: try JSONDocument.parse(Array(text.utf8)).root))
     }
 
     /// The badge of `room`'s row in the window's list.
