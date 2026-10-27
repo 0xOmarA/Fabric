@@ -75,6 +75,10 @@ package actor FencedWriter {
     /// BEGIN IMMEDIATE, fence check, body, projections by stage, commit_seq + 1, COMMIT, publish.
     /// Any thrown failure rolls the whole transaction back.
     ///
+    /// The generic crash points `store.beforeCommit` and `store.afterCommit` (DC 20.3) sit just before `COMMIT`
+    /// and right after it, before the feed publishes; a `fail` or `halt` at `afterCommit` leaves the commit in
+    /// the file and throws without publishing it, as a kill at that instant would.
+    ///
     /// `.otherProcess` describes a commit some other process made and is refused with a `storeInvariant`
     /// constraint before any statement runs, so a local write can never claim it.
     package func write<Value: Sendable>(
@@ -104,7 +108,9 @@ package actor FencedWriter {
             let value = try body(&transaction)
             try transaction.runProjections(Set(ProjectionStage.allCases), restrictedTo: .everything)
             let commitSeq = try advanceCommitSeq()
+            try CrashSite.reach(CommitBoundary.store(.beforeCommit, file: store.paths.store))
             try StatementRunner.script("COMMIT", on: connection)
+            try CrashSite.reach(CommitBoundary.store(.afterCommit, file: store.paths.store))
             let record = CommitRecord(
                 commitSeq: commitSeq, generation: generation, origin: origin, changes: transaction.dirty)
             feed.publish(record)
