@@ -21,6 +21,8 @@ final class FakeSession: RelaySession, Sendable {
     private let log = Mutex<[BridgeFrame]>([])
     /// Whether the pump closed the session.
     private let closedFlag = Mutex(false)
+    /// How many waits for the queue to drain have returned, and the count at each send.
+    private let drainCounts = Mutex(DrainCounts())
 
     /// A fresh session.
     init() {
@@ -31,7 +33,18 @@ final class FakeSession: RelaySession, Sendable {
     /// Records a frame the pump sent.
     func send(_ frame: BridgeFrame) {
         log.withLock { $0.append(frame) }
+        drainCounts.withLock { $0.atSend.append(DrainedSend(frame: frame, drainsBefore: $0.completed)) }
         sentQueue.yield(frame)
+    }
+
+    /// The queue drains at once; each return is counted.
+    func drained() async {
+        drainCounts.withLock { $0.completed += 1 }
+    }
+
+    /// Every frame sent so far with the number of drains completed before it.
+    var drainedSends: [DrainedSend] {
+        drainCounts.withLock { $0.atSend }
     }
 
     /// The pump closed the session.
@@ -61,6 +74,22 @@ final class FakeSession: RelaySession, Sendable {
     var wasClosed: Bool {
         closedFlag.withLock { $0 }
     }
+}
+
+/// The drains of a fake session.
+struct DrainCounts: Sendable {
+    /// Waits that returned.
+    var completed = 0
+    /// Each send with the drains completed before it.
+    var atSend: [DrainedSend] = []
+}
+
+/// One sent frame and how many drains had completed when it was sent.
+struct DrainedSend: Sendable {
+    /// The frame.
+    let frame: BridgeFrame
+    /// Drains completed before it.
+    let drainsBefore: Int
 }
 
 /// Reads `count` frames from a session's `sent` stream.
@@ -94,6 +123,9 @@ enum ConnectStep: Sendable {
     case unverified
     /// Waits until the test opens the gate, then takes the next step.
     case wait(Gate)
+    /// Never answers: opens `entered`, then waits until the lookup is cancelled, which makes it unavailable (a
+    /// registered service whose agent never checks in).
+    case hang(entered: Gate)
 }
 
 /// An upstream that answers lookups from a script; once the script is used up, every lookup is unavailable.
@@ -118,6 +150,10 @@ final class ScriptedUpstream: RelayUpstream, Sendable {
             case .unavailable: throw .unavailable
             case .unverified: throw .unverified
             case .wait(let gate): await gate.passed()
+            case .hang(let entered):
+                entered.open()
+                await Gate().passed()
+                throw .unavailable
             }
         }
     }
@@ -234,27 +270,82 @@ func outputReaches(_ terminal: FakeTerminal, _ iterator: inout AsyncStream<Termi
     while terminal.output.count < count, await iterator.next(isolation: #isolation) != nil {}
 }
 
-/// A clock whose sleeps pass at once in virtual time, so the 30-second window needs no waiting.
+/// A clock in virtual time: a pause passes at once and moves time on, and a wait for a deadline returns once time
+/// reaches it, which happens only through pauses or the test's `advance(by:)`. So the 30-second window needs no waiting,
+/// and a lookup that never answers is timed out exactly when the test moves time past the window.
 final class VirtualClock: RelayClock, Sendable {
-    /// Virtual time so far.
-    private let elapsed = Mutex(Duration.zero)
+    /// Virtual time so far and the tasks waiting for a deadline.
+    private let state = Mutex(VirtualTime())
 
     /// A clock at its origin.
     init() {}
 
     /// Virtual time.
     func now() -> Duration {
-        elapsed.withLock { $0 }
+        state.withLock { $0.elapsed }
     }
 
     /// Advances virtual time and yields once.
     func sleep(for duration: Duration) async throws(CancellationError) {
-        elapsed.withLock { $0 += duration }
+        advance(by: duration)
         await Task.yield()
         if Task.isCancelled {
             throw CancellationError()
         }
     }
+
+    /// Returns once virtual time reaches `deadline`; throws when cancelled first.
+    func sleep(until deadline: Duration) async throws(CancellationError) {
+        let answer = OneAnswer<Bool>()
+        let reached = await withTaskCancellationHandler {
+            await answer.wait {
+                let now: Bool = state.withLock { time in
+                    guard time.elapsed < deadline else {
+                        return true
+                    }
+                    time.waiting.append(DeadlineWait(deadline: deadline, answer: answer))
+                    return false
+                }
+                if now {
+                    answer.give(true)
+                }
+            }
+        } onCancel: {
+            answer.give(false)
+        }
+        guard reached else {
+            throw CancellationError()
+        }
+    }
+
+    /// Moves virtual time on, releasing every deadline it reaches.
+    func advance(by duration: Duration) {
+        let due: [DeadlineWait] = state.withLock { time in
+            time.elapsed += duration
+            let due = time.waiting.filter { $0.deadline <= time.elapsed }
+            time.waiting.removeAll { $0.deadline <= time.elapsed }
+            return due
+        }
+        for wait in due {
+            wait.answer.give(true)
+        }
+    }
+}
+
+/// Virtual time and its waiters.
+struct VirtualTime: Sendable {
+    /// Time so far.
+    var elapsed = Duration.zero
+    /// Tasks waiting for a deadline.
+    var waiting: [DeadlineWait] = []
+}
+
+/// A task waiting for virtual time to reach a deadline.
+struct DeadlineWait: Sendable {
+    /// The deadline.
+    let deadline: Duration
+    /// Its answer: `true` when reached.
+    let answer: OneAnswer<Bool>
 }
 
 /// File access that finds nothing, for pumps that transfer no files.
@@ -264,12 +355,9 @@ struct NoFiles: RelayFiles {
         .refused(.notFound)
     }
 
-    /// Every read is refused.
-    func read(_ path: String, expected: FileStat, maxBytes: Int64, chunkBytes: Int) -> AsyncStream<FileReadPart> {
-        AsyncStream { continuation in
-            continuation.yield(.refused(.notFound))
-            continuation.finish()
-        }
+    /// Every open is refused.
+    func open(_ path: String, expected: FileStat, maxBytes: Int64) -> FileOpening {
+        .refused(.notFound)
     }
 }
 
@@ -278,10 +366,11 @@ let testRelay = RelayIdentity.random()
 
 /// A pump over fakes with the given bounds.
 func makePump(
-    _ upstream: ScriptedUpstream, _ terminal: FakeTerminal, limits: RelayLimits = .standard, files: any RelayFiles = NoFiles()
+    _ upstream: ScriptedUpstream, _ terminal: FakeTerminal, limits: RelayLimits = .standard, files: any RelayFiles = NoFiles(),
+    clock: VirtualClock = VirtualClock()
 ) -> RelayPump {
     RelayPump(
-        upstream: upstream, terminal: terminal, files: files, clock: VirtualClock(), limits: limits, mode: .standard,
+        upstream: upstream, terminal: terminal, files: files, clock: clock, limits: limits, mode: .standard,
         parent: 4242, relay: testRelay)
 }
 

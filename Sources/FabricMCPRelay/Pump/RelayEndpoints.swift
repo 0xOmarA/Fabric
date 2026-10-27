@@ -63,6 +63,10 @@ package protocol RelaySession: Sendable {
     var frames: AsyncStream<AgentFrame> { get }
     /// Queues one frame.
     func send(_ frame: BridgeFrame)
+    /// Returns once every frame queued so far has left this process, or the session dropped. The pump waits for it
+    /// after each stdin read and each file chunk, so a slow agent holds the bridge back instead of growing its queue
+    /// (3.2: one inbound chunk and one file chunk at a time; AA-B9).
+    func drained() async
     /// Ends the session.
     func close()
 }
@@ -78,12 +82,15 @@ package protocol RelayTerminal: Sendable {
     func writeNotice(_ notice: BridgeNotice)
 }
 
-/// The pump's clock: the reconnect window and the pause between lookups.
+/// The pump's clock: the reconnect window, the pause between lookups and the end of the window a lookup is raced
+/// against.
 package protocol RelayClock: Sendable {
     /// Time since an arbitrary origin, monotonic.
     func now() -> Duration
     /// Suspends for `duration`; throws when the task is cancelled.
     func sleep(for duration: Duration) async throws(CancellationError)
+    /// Suspends until `now()` reaches `deadline` (at once when it has); throws when the task is cancelled.
+    func sleep(until deadline: Duration) async throws(CancellationError)
 }
 
 /// The system's continuous clock.
@@ -103,6 +110,15 @@ package struct SystemRelayClock: RelayClock {
     package func sleep(for duration: Duration) async throws(CancellationError) {
         do {
             try await Task.sleep(for: duration)
+        } catch {
+            throw CancellationError()
+        }
+    }
+
+    /// Sleeps on the continuous clock until `deadline`.
+    package func sleep(until deadline: Duration) async throws(CancellationError) {
+        do {
+            try await Task.sleep(until: origin + deadline, clock: .continuous)
         } catch {
             throw CancellationError()
         }

@@ -58,6 +58,11 @@ struct LoopbackRelaySession: RelaySession {
         link.write(bytes)
     }
 
+    /// Returns once every write so far was processed by the network stack.
+    func drained() async {
+        await link.drained()
+    }
+
     /// Ends the session.
     func close() {
         link.close()
@@ -76,6 +81,10 @@ final class LoopbackLink: Sendable {
     private let states: AsyncStream<NWConnection.State>
     /// Producer of `states`.
     private let stateQueue: AsyncStream<NWConnection.State>.Continuation
+    /// Writes not processed yet, and the releases of tasks waiting for none.
+    private let unprocessed = Mutex(UnprocessedWrites())
+    /// Tasks waiting until no write is unprocessed.
+    private let drains = DrainWaiters()
 
     /// Wraps a connection that is not started yet.
     init(connection: NWConnection) {
@@ -110,15 +119,50 @@ final class LoopbackLink: Sendable {
         return false
     }
 
-    /// Writes bytes in order.
+    /// Writes bytes in order; their completion counts them as processed.
     func write(_ bytes: Data) {
-        connection.send(content: bytes, completion: .idempotent)
+        unprocessed.withLock { $0.count += 1 }
+        connection.send(content: bytes, completion: .contentProcessed { [self] _ in
+            processed()
+        })
+    }
+
+    /// One write was processed; at none left, every waiting task is released.
+    private func processed() {
+        let releases: [@Sendable () -> Void] = unprocessed.withLock { writes in
+            writes.count -= 1
+            guard writes.count == 0 else {
+                return []
+            }
+            defer { writes.releases = [] }
+            return writes.releases
+        }
+        for release in releases {
+            release()
+        }
+    }
+
+    /// Returns once no write is unprocessed, or the link closed.
+    func drained() async {
+        await drains.wait { release in
+            let now: Bool = unprocessed.withLock { writes in
+                guard writes.count > 0 else {
+                    return true
+                }
+                writes.releases.append(release)
+                return false
+            }
+            if now {
+                release()
+            }
+        }
     }
 
     /// Closes the connection and ends the received bytes.
     func close() {
         connection.cancel()
         receiver.finish()
+        drains.releaseAll()
     }
 
     /// Receives the next bytes and asks again until the connection ends.
@@ -135,6 +179,14 @@ final class LoopbackLink: Sendable {
             receive()
         }
     }
+}
+
+/// The writes of a link the network stack has not processed yet.
+private struct UnprocessedWrites {
+    /// How many.
+    var count = 0
+    /// Releases of tasks waiting until there are none.
+    var releases: [@Sendable () -> Void] = []
 }
 
 /// Cuts a link's bytes into frames of one type, read by one consumer at a time.

@@ -4,26 +4,32 @@ internal import Synchronization
 
 /// The bridge's upstream (agent access 3.2): an `NSXPCConnection` to the agent's Mach service, which launchd starts on
 /// lookup, with the bridge's requirement on Fabric. A connection is answered by one `ping` before it is a session: a
-/// missing service is `unavailable`, a failed requirement `unverified`.
+/// missing service is `unavailable`, a failed requirement `unverified`. A registered service whose agent never checks
+/// in never answers the ping, so the pump cancels the lookup at the end of its window, which closes the connection.
 struct XPCRelayUpstream: RelayUpstream {
     /// `<bundle id>.mcp`.
     let service: String
     /// The requirement on the agent.
     let requirement: String
 
-    /// Looks the service up and pings it.
+    /// Looks the service up and pings it; a cancelled lookup is `unavailable` at once.
     func connect() async throws(RelayConnectFailure) -> any RelaySession {
         let session = XPCRelaySession(service: service, requirement: requirement)
-        switch await session.ping() {
-        case .answered:
+        let outcome = await withTaskCancellationHandler {
+            await session.ping()
+        } onCancel: {
+            session.abandonPing()
+        }
+        switch outcome {
+        case .answered where !Task.isCancelled:
             session.startReceiving()
             return session
+        case .answered, .unavailable:
+            session.close()
+            throw .unavailable
         case .unverified:
             session.close()
             throw .unverified
-        case .unavailable:
-            session.close()
-            throw .unavailable
         }
     }
 }
@@ -38,6 +44,10 @@ final class XPCRelaySession: RelaySession, Sendable {
     private let receiver: AsyncStream<Data>.Continuation
     /// Cuts bodies into frames for the pump.
     private let decoder: BodyDecoder
+    /// The answer of the first call.
+    private let pingAnswer = OneAnswer<PingOutcome>()
+    /// Tasks waiting for the frames sent so far to leave the process.
+    private let drains = DrainWaiters()
 
     /// A connection to `service`, resumed, requiring `requirement` of the agent.
     init(service: String, requirement: String) {
@@ -48,8 +58,15 @@ final class XPCRelaySession: RelaySession, Sendable {
             let connection = NSXPCConnection(machServiceName: service, options: [])
             connection.setCodeSigningRequirement(requirement)
             connection.remoteObjectInterface = AgentAccessInterfaces.agentEnd()
-            connection.invalidationHandler = { receiver.finish() }
-            connection.interruptionHandler = { receiver.finish() }
+            let drains = drains
+            connection.invalidationHandler = {
+                receiver.finish()
+                drains.releaseAll()
+            }
+            connection.interruptionHandler = {
+                receiver.finish()
+                drains.releaseAll()
+            }
             connection.resume()
             stored = connection
         }
@@ -63,21 +80,25 @@ final class XPCRelaySession: RelaySession, Sendable {
 
     /// The first call: whether the agent answers, and if not, why.
     func ping() async -> PingOutcome {
-        let answer = PingAnswer()
-        return await withCheckedContinuation { continuation in
-            answer.install(continuation)
+        let answer = pingAnswer
+        return await answer.wait {
             connection.withLock { stored in
                 let proxy = stored?.remoteObjectProxyWithErrorHandler { error in
                     let code = (error as NSError).code
-                    answer.finish(code == NSXPCConnectionCodeSigningRequirementFailure ? .unverified : .unavailable)
+                    answer.give(code == NSXPCConnectionCodeSigningRequirementFailure ? .unverified : .unavailable)
                 } as? any AgentAccessAgentEnd
                 guard let proxy else {
-                    answer.finish(.unavailable)
+                    answer.give(.unavailable)
                     return
                 }
-                proxy.ping { answer.finish(.answered) }
+                proxy.ping { answer.give(.answered) }
             }
         }
+    }
+
+    /// Ends a ping nobody answered: the lookup's window ended.
+    func abandonPing() {
+        pingAnswer.give(.unavailable)
     }
 
     /// Keeps one `receive` outstanding; each answer's bodies go to the pump in order, and the answer asks again.
@@ -106,10 +127,25 @@ final class XPCRelaySession: RelaySession, Sendable {
         }
     }
 
+    /// Returns once the frames sent so far have left the process: a send barrier, released early when the connection
+    /// ends.
+    func drained() async {
+        await drains.wait { release in
+            connection.withLock { stored in
+                guard let stored else {
+                    release()
+                    return
+                }
+                stored.scheduleSendBarrierBlock(release)
+            }
+        }
+    }
+
     /// Ends the session.
     func close() {
         connection.withLock { $0?.invalidate() }
         receiver.finish()
+        drains.releaseAll()
     }
 }
 
@@ -121,56 +157,6 @@ enum PingOutcome: Sendable {
     case unverified
     /// Nothing answered.
     case unavailable
-}
-
-/// The first answer of a ping, delivered once.
-private final class PingAnswer: Sendable {
-    /// The state.
-    private let state = Mutex<State>(.waiting)
-
-    /// Where the answer is.
-    private enum State {
-        /// Nothing yet.
-        case waiting
-        /// Waiting for an answer.
-        case installed(CheckedContinuation<PingOutcome, Never>)
-        /// The answer came first.
-        case early(PingOutcome)
-        /// Delivered.
-        case done
-    }
-
-    /// Installs the continuation.
-    func install(_ continuation: CheckedContinuation<PingOutcome, Never>) {
-        let early: PingOutcome? = state.withLock { state in
-            guard case .early(let outcome) = state else {
-                state = .installed(continuation)
-                return nil
-            }
-            state = .done
-            return outcome
-        }
-        if let early {
-            continuation.resume(returning: early)
-        }
-    }
-
-    /// Delivers the answer once.
-    func finish(_ outcome: PingOutcome) {
-        let waiting: CheckedContinuation<PingOutcome, Never>? = state.withLock { state in
-            switch state {
-            case .waiting:
-                state = .early(outcome)
-                return nil
-            case .installed(let continuation):
-                state = .done
-                return continuation
-            case .early, .done:
-                return nil
-            }
-        }
-        waiting?.resume(returning: outcome)
-    }
 }
 
 /// Cuts the agent's answers, each one or more length-prefixed bodies, into frames.

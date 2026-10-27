@@ -12,8 +12,8 @@ package actor RelayPump {
     private let upstream: any RelayUpstream
     /// Stdin, stdout and stderr.
     private let terminal: any RelayTerminal
-    /// File access for transfers.
-    private let files: any RelayFiles
+    /// File access for transfers, off the actor.
+    private let files: FileWorker
     /// Time for the reconnect window.
     private let clock: any RelayClock
     /// The bounds.
@@ -24,6 +24,8 @@ package actor RelayPump {
     private var journal: RelayJournal
     /// The session state.
     private var link: Link = .starting
+    /// The number of the current session, counted from 1; a transfer stops when the session it serves is gone.
+    private var sessionNumber = 0
     /// Whether stdout ends inside a line.
     private var outbound: OutboundLine = .betweenLines
     /// Stdin readers waiting for a session to hold more lines.
@@ -40,7 +42,7 @@ package actor RelayPump {
     ) {
         self.upstream = upstream
         self.terminal = terminal
-        self.files = files
+        self.files = FileWorker(files: files)
         self.clock = clock
         self.limits = limits
         identity = HelloFields(mode: mode, parent: parent, relay: relay)
@@ -49,17 +51,24 @@ package actor RelayPump {
     }
 
     /// Pumps until stdin ends (`.finished`), the agent closes the session or no agent comes back (`.unavailable`), or
-    /// the calling task is cancelled (`.finished`).
+    /// the calling task is cancelled (`.finished`). The first lookup gets the reconnect window too: a registered
+    /// service whose agent never answers ends the bridge with the fixed line, as a missing one does (CR-W12-67).
     package func run() async -> RelayExit {
         let first: any RelaySession
-        do {
-            first = try await upstream.connect()
-        } catch {
-            terminal.writeNotice(Self.notice(for: error))
+        switch await lookUp(before: clock.now() + limits.reconnectWindow) {
+        case .session(let session):
+            first = session
+        case .failed(let failure):
+            terminal.writeNotice(Self.notice(for: failure))
             return .unavailable
+        case .timedOut:
+            terminal.writeNotice(.unavailable)
+            return .unavailable
+        case .cancelled:
+            return .finished
         }
         first.send(.hello(identity.hello(resumed: false)))
-        link = .connected(first)
+        connected(to: first)
         let exit = await withTaskGroup(of: RelayExit.self) { group in
             group.addTask { await self.pumpInput() }
             group.addTask { await self.pumpAgent(from: first) }
@@ -72,6 +81,51 @@ package actor RelayPump {
         return exit
     }
 
+    /// One lookup raced against the end of the window: whichever comes first decides, the other is cancelled, and a
+    /// session that arrives after the window ended is closed.
+    private func lookUp(before deadline: Duration) async -> Lookup {
+        let upstream = upstream
+        let clock = clock
+        let outcome = await withTaskGroup(of: Lookup.self) { group in
+            group.addTask {
+                do throws(RelayConnectFailure) {
+                    return .session(try await upstream.connect())
+                } catch {
+                    return .failed(error)
+                }
+            }
+            group.addTask {
+                do {
+                    try await clock.sleep(until: deadline)
+                    return .timedOut
+                } catch {
+                    return .cancelled
+                }
+            }
+            let first = await group.next() ?? .cancelled
+            group.cancelAll()
+            for await late in group {
+                if case .session(let session) = late {
+                    session.close()
+                }
+            }
+            return first
+        }
+        guard !Task.isCancelled else {
+            if case .session(let session) = outcome {
+                session.close()
+            }
+            return .cancelled
+        }
+        return outcome
+    }
+
+    /// Makes `session` the current one.
+    private func connected(to session: any RelaySession) {
+        sessionNumber += 1
+        link = .connected(session)
+    }
+
     /// Reads stdin and forwards or holds each line event.
     private func pumpInput() async -> RelayExit {
         var splitter = LineSplitter(limits: limits)
@@ -81,6 +135,7 @@ package actor RelayPump {
                     return .finished
                 }
             }
+            await drainSession()
         }
         return .finished
     }
@@ -196,56 +251,98 @@ package actor RelayPump {
         return nil
     }
 
-    /// Looks the agent up again until the window ends; a new session gets the hello, the replays and the
-    /// unacknowledged lines before any other line, and only then do held lines flow.
+    /// Looks the agent up again until the window ends, each lookup raced against the window's end; a new session gets
+    /// the hello, the replays and the unacknowledged lines before any other line, and only then do held lines flow.
     private func reconnect() async -> ReconnectOutcome {
         let deadline = clock.now() + limits.reconnectWindow
         while clock.now() < deadline {
-            do {
-                let session = try await upstream.connect()
+            switch await lookUp(before: deadline) {
+            case .session(let session):
                 session.send(.hello(identity.hello(resumed: true)))
                 for frame in journal.resumeFrames() {
                     session.send(frame)
                 }
-                link = .connected(session)
+                connected(to: session)
                 resumeWaiters()
                 return .session(session)
-            } catch {
-                switch error {
-                case .unverified:
-                    return .unverified
-                case .unavailable:
-                    do {
-                        try await clock.sleep(for: limits.reconnectPause)
-                    } catch {
-                        return .cancelled
-                    }
+            case .failed(.unverified):
+                return .unverified
+            case .failed(.unavailable):
+                do {
+                    try await clock.sleep(for: limits.reconnectPause)
+                } catch {
+                    return .cancelled
                 }
+            case .timedOut:
+                return .gaveUp
+            case .cancelled:
+                return .cancelled
             }
         }
         return .gaveUp
     }
 
-    /// Runs file transfers one at a time.
+    /// Runs file transfers one at a time. Every file call runs on the worker's queue, so a call that blocks (a stalled
+    /// volume) never stops the pump relaying lines, and a read takes its next chunk only after the previous one left
+    /// the process (3.2; CR-W12-67).
     private func pumpFiles() async -> RelayExit {
         for await request in fileRequests {
             switch request {
             case .stat(let transfer, let path):
-                switch files.stat(path) {
+                switch await files.stat(path) {
                 case .found(let stat): sendToAgent(.fileStat(transfer: transfer, stat: stat))
                 case .refused(let reason): sendToAgent(.fileRefused(transfer: transfer, reason: reason))
                 }
             case .read(let transfer, let path, let expected, let maxBytes):
-                for await part in files.read(path, expected: expected, maxBytes: maxBytes, chunkBytes: limits.chunkBytes) {
-                    switch part {
-                    case .chunk(let bytes): sendToAgent(.fileChunk(transfer: transfer, bytes: bytes))
-                    case .end(let size): sendToAgent(.fileEnd(transfer: transfer, size: size))
-                    case .refused(let reason): sendToAgent(.fileRefused(transfer: transfer, reason: reason))
-                    }
-                }
+                await relayRead(transfer, path: path, expected: expected, maxBytes: maxBytes)
             }
         }
         return .finished
+    }
+
+    /// Streams one file a chunk at a time while the session that asked for it lasts.
+    private func relayRead(_ transfer: TransferID, path: String, expected: FileStat, maxBytes: Int64) async {
+        let asking = sessionNumber
+        let reader: any RelayFileReader
+        switch await files.open(path, expected: expected, maxBytes: maxBytes) {
+        case .refused(let reason):
+            sendToAgent(.fileRefused(transfer: transfer, reason: reason))
+            return
+        case .opened(let opened):
+            reader = opened
+        }
+        defer { files.close(reader) }
+        while !Task.isCancelled, isServing(asking) {
+            switch await files.next(reader, chunkBytes: limits.chunkBytes) {
+            case .chunk(let bytes):
+                guard isServing(asking) else {
+                    return
+                }
+                sendToAgent(.fileChunk(transfer: transfer, bytes: bytes))
+                await drainSession()
+            case .end(let size):
+                sendToAgent(.fileEnd(transfer: transfer, size: size))
+                return
+            case .refused(let reason):
+                sendToAgent(.fileRefused(transfer: transfer, reason: reason))
+                return
+            }
+        }
+    }
+
+    /// Whether session `number` is still the connected one.
+    private func isServing(_ number: Int) -> Bool {
+        guard case .connected = link else {
+            return false
+        }
+        return sessionNumber == number
+    }
+
+    /// Waits until the current session has sent everything queued on it.
+    private func drainSession() async {
+        if case .connected(let session) = link {
+            await session.drained()
+        }
     }
 
     /// Sends a frame on the current session; with none, the agent that asked is gone and the frame is dropped.
@@ -313,6 +410,18 @@ private enum OutboundLine {
     case betweenLines
     /// Part of a chunked line is on stdout.
     case partWritten
+}
+
+/// How one lookup raced against the window ended.
+private enum Lookup: Sendable {
+    /// A session.
+    case session(any RelaySession)
+    /// The upstream answered with a failure.
+    case failed(RelayConnectFailure)
+    /// The window ended before the lookup was answered.
+    case timedOut
+    /// The pump was cancelled.
+    case cancelled
 }
 
 /// How a reconnect ended.
