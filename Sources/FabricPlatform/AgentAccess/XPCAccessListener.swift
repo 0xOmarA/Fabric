@@ -42,6 +42,27 @@ package final class XPCAccessListener: NSObject, MCPListener, NSXPCListenerDeleg
         bundleIdentifier + ".mcp"
     }
 
+    /// The requirement on connecting code (3.4, AA-P2): signed as the helper `service` under Apple's anchor by the
+    /// listener's own team, read from the listening process's own signature, so a helper copy signed by any other team
+    /// never produces a connection; with no team (an ad-hoc test build) only the identifier can be required.
+    package static func helperRequirement(service: String, table: any ProcessTable = SystemProcessTable()) -> String {
+        let team = (try? table.code(ProcessInfo.processInfo.processIdentifier))?.team
+        guard let team else {
+            return "identifier \"\(service)\""
+        }
+        return "identifier \"\(service)\" and anchor apple generic and certificate leaf[subject.OU] = \"\(team.rawValue)\""
+    }
+
+    /// The measurement half of the agent's admission (3.5): a peer that could not be measured is closed as
+    /// unidentifiable, so its bridge exits 69 with the fixed line; a measured one may be served, subject to the
+    /// server's own checks (agent access on, the connection bounds of 12.2).
+    package static func admitMeasuredOnly(_ measurement: PeerMeasurement) -> ConnectionAdmission {
+        guard case .measured? = measurement.principal as? ClientMeasurement else {
+            return .close(.unidentifiable)
+        }
+        return .serve
+    }
+
     /// Checks in with launchd and starts accepting.
     package func start() {
         let service = service
@@ -73,12 +94,18 @@ package final class XPCAccessListener: NSObject, MCPListener, NSXPCListenerDeleg
     }
 }
 
-/// One accepted connection: frames the bridge delivered, and frames queued for its outstanding `receive`.
-final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAgentEnd, Sendable {
+/// One accepted connection: frames the bridge delivered, and frames queued for its outstanding `receive`. Its peer is
+/// measured from a process table (the kernel's in the agent, a fake one in tests) and the measured parent is watched
+/// with a real process source, so its exit ends the frames even when the peer stays.
+package final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAgentEnd, Sendable {
     /// The peer's pid, read when the connection was accepted.
     private let pid: Int32
+    /// Where processes and their code are read.
+    private let table: any ProcessTable
+    /// Where bundles are read.
+    private let bundles: any BundleReader
     /// Bridge frames as they arrive; finishes when the peer goes or the measured client exits.
-    let frames: AsyncStream<BridgeFrame>
+    package let frames: AsyncStream<BridgeFrame>
     /// Producer of `frames`.
     private let inbound: AsyncStream<BridgeFrame>.Continuation
     /// Frames for the bridge and its outstanding `receive`.
@@ -89,9 +116,11 @@ final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAgentEnd, S
     /// line of at most the 6 MiB outbound bound).
     static let queueBound = 8 * 1024 * 1024
 
-    /// A connection from `pid`.
-    init(pid: Int32) {
+    /// A connection from `pid`, measured from `table` and `bundles`.
+    package init(pid: Int32, table: any ProcessTable = SystemProcessTable(), bundles: any BundleReader = FileBundleReader()) {
         self.pid = pid
+        self.table = table
+        self.bundles = bundles
         (frames, inbound) = AsyncStream.makeStream(of: BridgeFrame.self)
         super.init()
     }
@@ -103,7 +132,7 @@ final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAgentEnd, S
     }
 
     /// One frame from the bridge; anything that does not decode ends the connection.
-    func deliver(_ frame: Data) {
+    package func deliver(_ frame: Data) {
         guard let decoded = try? FrameCodec.decode(BridgeFrame.self, from: frame) else {
             inbound.finish()
             return
@@ -112,7 +141,7 @@ final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAgentEnd, S
     }
 
     /// The bridge's outstanding receive: answered now with queued frames, or kept until a frame is sent.
-    func receive(reply: @escaping @Sendable (Data) -> Void) {
+    package func receive(reply: @escaping @Sendable (Data) -> Void) {
         let ready: Data? = outbound.withLock { queue in
             guard !queue.pending.isEmpty else {
                 queue.waiting = reply
@@ -127,35 +156,56 @@ final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAgentEnd, S
     }
 
     /// The bridge's first call.
-    func ping(reply: @escaping @Sendable () -> Void) {
+    package func ping(reply: @escaping @Sendable () -> Void) {
         reply()
     }
 
     /// The kernel measurement of 3.5 from the connection's pid, cross-checked against the hello's parent; the
-    /// measured parent's exit then ends the frames.
-    func peer(for hello: BridgeHello) async -> PeerMeasurement {
-        let table = SystemProcessTable()
+    /// measured parent's exit then closes the connection with `clientExited` and ends the frames.
+    package func peer(for hello: BridgeHello) async -> PeerMeasurement {
+        let table = table
         guard let record = try? table.process(pid), let code = try? table.code(pid) else {
             return PeerMeasurement(principal: ClientMeasurement.unidentifiable(.unreadable))
         }
         guard code.hardenedRuntime else {
             return PeerMeasurement(principal: ClientMeasurement.unidentifiable(.connectingCodeNotHardened))
         }
-        let measurement = ClientMeasurer(table: table, bundles: FileBundleReader()).measure(
+        let measurement = ClientMeasurer(table: table, bundles: bundles).measure(
             peer: ProcessID(pid: pid, started: record.started), declaredParent: hello.parent)
         if case .measured(let client) = measurement {
-            let inbound = inbound
-            watch.watch(client.process.pid) { inbound.finish() }
+            watch.watch(client.process.pid) { [weak self] in
+                self?.clientExited()
+            }
         }
         return PeerMeasurement(principal: measurement)
     }
 
     /// Queues one frame for the bridge; a bridge that stopped receiving past the bound ends the connection.
-    func send(_ frame: AgentFrame) async throws(ConnectionClosed) {
+    package func send(_ frame: AgentFrame) async throws(ConnectionClosed) {
         guard let bytes = try? FrameCodec.encode(frame) else {
             throw ConnectionClosed()
         }
-        let delivery: Delivery = outbound.withLock { queue in
+        switch enqueue(bytes) {
+        case .now(let reply): reply(bytes)
+        case .queued: break
+        case .closed:
+            inbound.finish()
+            throw ConnectionClosed()
+        }
+    }
+
+    /// The measured client exited (3.5): the bridge is told why, so it writes its fixed line and exits even if it
+    /// would stay, and the frames end, which ends everything the connection started.
+    private func clientExited() {
+        if let bytes = try? FrameCodec.encode(AgentFrame.close(.clientExited)), case .now(let reply) = enqueue(bytes) {
+            reply(bytes)
+        }
+        inbound.finish()
+    }
+
+    /// Hands encoded frame bytes to the outstanding receive, or queues them within the bound.
+    private func enqueue(_ bytes: Data) -> Delivery {
+        outbound.withLock { queue in
             guard !queue.closed else {
                 return .closed
             }
@@ -170,17 +220,10 @@ final class XPCAccessConnection: NSObject, MCPConnection, AgentAccessAgentEnd, S
             queue.pending.append(bytes)
             return .queued
         }
-        switch delivery {
-        case .now(let reply): reply(bytes)
-        case .queued: break
-        case .closed:
-            inbound.finish()
-            throw ConnectionClosed()
-        }
     }
 
     /// Sends the close frame; the bridge exits on it, which ends the connection.
-    func close(_ reason: CloseReason) async {
+    package func close(_ reason: CloseReason) async {
         try? await send(.close(reason))
         inbound.finish()
     }

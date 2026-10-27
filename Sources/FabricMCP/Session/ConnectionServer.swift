@@ -76,13 +76,20 @@ package actor ConnectionServer {
         }
     }
 
-    /// Reads frames until the peer goes away, then stops everything the connection started.
+    /// Reads frames until the peer goes away, then stops everything the connection started. The peer is measured once,
+    /// at the first frame, which must be the hello: anything before it, and a second hello, close the connection, so
+    /// nothing the peer sends later can re-measure it or change its mode or relay identity (3.5; AA-T27).
     private func intake() async {
-        for await frame in connection.frames {
+        frames: for await frame in connection.frames {
             switch frame {
             case .hello(let hello):
+                guard context == nil else {
+                    Log.agentAccess.error("connection \(self.number, privacy: .public) sent a second hello")
+                    await connection.close(.unidentifiable)
+                    break frames
+                }
                 guard await open(hello) else {
-                    break
+                    break frames
                 }
             case .lineChunk(let seq, let bytes):
                 appendChunk(seq, bytes)

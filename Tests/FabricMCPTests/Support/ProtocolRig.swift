@@ -23,6 +23,8 @@ final class FakeConnection: MCPConnection, Sendable {
     private let output: AsyncStream<AgentFrame>.Continuation
     /// The reason the server closed with, if it did.
     private let closedWith = Mutex<CloseReason?>(nil)
+    /// Every hello the server measured, in order.
+    private let measuredHellos = Mutex<[BridgeHello]>([])
 
     /// A fresh connection.
     init() {
@@ -40,9 +42,15 @@ final class FakeConnection: MCPConnection, Sendable {
         input.finish()
     }
 
-    /// The test principal.
+    /// The test principal; the hello is recorded.
     func peer(for hello: BridgeHello) async -> PeerMeasurement {
-        PeerMeasurement(principal: TestPrincipal(name: "test"))
+        measuredHellos.withLock { $0.append(hello) }
+        return PeerMeasurement(principal: TestPrincipal(name: "test"))
+    }
+
+    /// The hellos the server measured.
+    var measured: [BridgeHello] {
+        measuredHellos.withLock { $0 }
     }
 
     /// Records a sent frame.

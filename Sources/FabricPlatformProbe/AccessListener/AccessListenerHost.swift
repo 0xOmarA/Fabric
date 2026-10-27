@@ -9,7 +9,8 @@ internal import os
 
 /// The probe listener of agent access's platform legs (AA 18; PLAN W12.10): when the platform suite names it in the
 /// results folder, the headless role checks in to `<bundle id>.mcp` with `XPCAccessListener`, measures every
-/// connection as the agent will (3.5) and serves the protocol-only handler, recording each measurement. W12.7 wires
+/// connection as the agent will (3.5), closes a connection it could not measure, and serves the protocol-only handler
+/// to the rest, recording each measurement. Its requirement names the helper's identifier and the probe's own team. W12.7 wires
 /// the real server into the agent; until then these legs run here.
 enum AccessListenerHost {
     /// The marker file the platform suite writes into the results folder.
@@ -22,14 +23,13 @@ enum AccessListenerHost {
             return
         }
         let service = XPCAccessListener.serviceName(bundleIdentifier: bundleIdentifier)
-        let listener = XPCAccessListener(
-            service: service, requirement: "identifier \"\(service)\" and anchor apple generic")
+        let listener = XPCAccessListener(service: service, requirement: XPCAccessListener.helperRequirement(service: service))
         listener.start()
         recorder.record(.commandResult, token: "access-listener", values: ["service": service])
         Log.platform.notice("probe access listener checked in")
         let server = MCPServer(listener: listener, handler: ProtocolOnlyHandler()) { context in
             recorder.record(.commandResult, token: "access-connection", values: values(of: context.principal))
-            return .serve
+            return XPCAccessListener.admitMeasuredOnly(context.principal)
         }
         await server.run()
     }
