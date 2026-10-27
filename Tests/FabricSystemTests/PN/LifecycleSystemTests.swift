@@ -269,63 +269,9 @@ struct SecondAppCopy: Sendable {
     }
 }
 
-/// The owners of PN-S34.
-enum StoppedOwner: String, Sendable, CaseIterable, CustomTestStringConvertible {
-    /// The agent is stopped with `SIGSTOP`.
-    case stopped
-    /// The agent ignores yield requests.
-    case ignoresYields
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
-
-    /// The agent's extra command line.
-    var agentArguments: [String] {
-        switch self {
-        case .stopped: []
-        case .ignoresYields: ["--ignore-yields", "true"]
-        }
-    }
-
-    /// Runs the case.
-    func run(agent: SystemHost, account: SystemAccount, scenario: SystemScenario) async throws -> StoppedOutcome {
-        switch self {
-        case .stopped:
-            try await agent.stopHoldingNoLock(QuietStop.locks(of: account, in: scenario))
-            let app = try await scenario.launch(.app)
-            try await app.advanceAwake(by: .seconds(120), step: .seconds(10))
-            try await app.command("advanceClock", ["milliseconds": 7_200_000])
-            let probesBeforeJump = app.holderProbes().count
-            try await app.advanceAwake(by: .seconds(12), step: .seconds(2))
-            try await eventually("the app's escalation probes the stopped agent after the clock jump", timeout: .seconds(60), interval: .milliseconds(20)) {
-                app.holderProbes().dropFirst(probesBeforeJump).contains { $0.pid == agent.pid }
-            }
-            let acquired = app.ownership(of: account.key).contains { $0.state == "owning" }
-            try await agent.controller.resume()
-            try await app.waitForOwning(account.key, timeout: .seconds(60))
-            let ending = try await agent.waitForLeaseEnding(of: account.key)
-            return StoppedOutcome(
-                appAcquiredWhileBlocked: acquired, appOwnsAtEnd: true, agentEnding: ending == .yielded(reason: "requested") ? .yielded : .terminated)
-        case .ignoresYields:
-            let quiet = try await Self.quietOwner(agent, account: account, scenario: scenario)
-            let app = try await scenario.launch(.app)
-            try await eventually("the app asks for the account", timeout: .seconds(60), interval: .milliseconds(20)) {
-                app.ownership(of: account.key).contains { $0.state == "acquiring" }
-            }
-            try await app.advanceAwake(by: .seconds(8), step: .seconds(2))
-            let acquired = app.ownership(of: account.key).contains { $0.state == "owning" }
-            try await app.advanceAwake(by: .seconds(4), step: .seconds(2))
-            try await app.waitForOwning(account.key, timeout: .seconds(60))
-            _ = await agent.controller.process.waitForExit(timeout: .seconds(30))
-            try await quiet.end(waking: [app])
-            return StoppedOutcome(appAcquiredWhileBlocked: acquired, appOwnsAtEnd: true, agentEnding: agent.hasExited ? .terminated : .yielded)
-        }
-    }
-}
-
-extension StoppedOwner {
+/// The owner of PN-S34 that ignores yields, which `HostControlLineSystemTests` stops hearing from before the app
+/// escalates.
+enum StoppedOwner {
     /// Leaves the owner `agent` nothing to receive: the silent cross-signing bootstrap of the fresh account (EI 1.12)
     /// has published the identity and signed the device, its long poll is flushed by a message and every later request
     /// swallowed (`Offline`), so no sync response or bootstrap step arrives in the escalation window. The app's
@@ -342,24 +288,6 @@ extension StoppedOwner {
             try await scenario.sendDirect("m.room.message", ["msgtype": "m.text", "body": "flush-s34"], to: room, as: carol)
         }
     }
-}
-
-/// How a PN-S34 agent's ownership ended.
-enum AgentEnding: Sendable, Equatable {
-    /// It yielded and kept running.
-    case yielded
-    /// It was ended by a signal.
-    case terminated
-}
-
-/// What a PN-S34 case observed.
-struct StoppedOutcome: Sendable {
-    /// The app owned while the agent still held the account.
-    let appAcquiredWhileBlocked: Bool
-    /// The app owns at the end.
-    let appOwnsAtEnd: Bool
-    /// How the agent's ownership ended.
-    let agentEnding: AgentEnding
 }
 
 /// The logouts of PN-S41.

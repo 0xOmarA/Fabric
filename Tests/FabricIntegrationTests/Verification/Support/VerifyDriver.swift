@@ -37,11 +37,6 @@ struct VerifyDriver: Sendable {
         try await nio.peer.send("ext_ei_verify_device_key").decode(String.self, at: "key")
     }
 
-    /// Signs one of the user's devices with the held self-signing key.
-    func signDevice(_ device: DeviceId) async throws {
-        _ = try await nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(device.rawValue)])
-    }
-
     /// Sends one plaintext to-device event.
     func send(_ type: String, to user: UserId, device: DeviceId, content: JSONValue) async throws {
         _ = try await nio.peer.send(
@@ -97,13 +92,6 @@ struct VerifyDriver: Sendable {
             arguments.append(JSONObject.Member(key: "listed", value: .array(listed.map { .string($0) })))
         }
         return try await nio.peer.send("ext_ei_sas_mac", .object(JSONObject(members: arguments))).member("content").value()
-    }
-
-    /// Sends a plaintext `m.secret.request`; its request ID.
-    func secretRequest(_ name: String, to user: UserId, device: DeviceId) async throws -> String {
-        try await nio.peer.send(
-            "ext_ei_secret_request", ["name": .string(name), "user": .string(user.rawValue), "device": .string(device.rawValue)]
-        ).decode(String.self, at: "request_id")
     }
 
     /// Sends the held secret `name` Olm-encrypted, answering `requestID`.

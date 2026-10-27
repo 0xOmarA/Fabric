@@ -84,14 +84,6 @@ struct GuestSystem: Sendable {
         return try answer.decode(String.self, at: "outcome")
     }
 
-    /// "Finish creating your account" of an interrupted guest through `app`'s `finishGuestUpgrade` line; returns the
-    /// outcome's description.
-    func finish(_ guest: SystemGuest, through app: SystemHost) async throws -> String {
-        let answer = try await app.command(
-            "finishGuestUpgrade", ["account": .string(guest.key.rawValue), "password": .string(Self.password)], timeout: .seconds(180))
-        return try answer.decode(String.self, at: "outcome")
-    }
-
     /// Every registry row of `mac` (the scenario's own root unless given) as the system's `sqlite3` reads it.
     func registry(on mac: TestMac? = nil) throws -> [GuestRegistryRow] {
         try DatabaseWriteLock.values(
@@ -270,11 +262,6 @@ struct GuestRegistryRow: Sendable, Equatable, CustomStringConvertible {
         stage = RegistryStage(code: code, detail: parts[4])
         self.access = access
         replaces = parts[6].isEmpty ? nil : try AccountKey(parts[6])
-    }
-
-    /// Whether the row can be owned (`active` or `softLoggedOut`).
-    var isOwnable: Bool {
-        stage.code == 2 || stage.code == 3
     }
 
     /// `<key> <stage> access <n>`.

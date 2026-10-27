@@ -52,11 +52,6 @@ enum CatchUpRooms {
         return (0..<count).compactMap { results[$0] }
     }
 
-    /// Delivers every `/sync` continuation with its `rooms` ahead of `to_device` and `account_data` (BB-A22).
-    static func roomsFirst(scenario: SystemScenario) async throws {
-        try await scenario.proxy.addRule(SystemSync.continuation, .rewrite([.keysFirst(["rooms"])]))
-    }
-
     /// The timelines of `rooms`.
     static func timelines(of rooms: [RoomId], account: SystemAccount, through host: SystemHost) async throws -> [[TimelineEntry]] {
         var timelines: [[TimelineEntry]] = []

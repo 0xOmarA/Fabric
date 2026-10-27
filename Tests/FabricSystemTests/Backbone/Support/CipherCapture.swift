@@ -21,11 +21,6 @@ enum CipherCapture {
         return directory
     }
 
-    /// Base64 text with its padding restored (Matrix uses unpadded Base64).
-    private static func padded(_ text: String) -> String {
-        text + String(repeating: "=", count: (4 - text.count % 4) % 4)
-    }
-
     /// The nio extension: `ext_bb_capture_start` wraps nio's Olm decryption to record every Olm message addressed to
     /// nio's device; `ext_bb_capture_olm` returns the records; `ext_bb_devices` answers the devices nio knows for a
     /// user after a fresh key query.

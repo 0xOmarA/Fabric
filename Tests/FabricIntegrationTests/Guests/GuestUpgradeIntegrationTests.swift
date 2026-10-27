@@ -53,19 +53,6 @@ struct GuestUpgradeIntegrationTests {
         }
     }
 
-    /// The `/register` requests logged since `mark`.
-    private static func registers(since mark: Int, in scenario: GuestScenario) async throws -> Int {
-        try await scenario.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/register" }.count
-    }
-
-    /// Whether `outcome` is a failure.
-    private static func isFailed(_ outcome: GuestUpgradeOutcome) -> Bool {
-        if case .failed = outcome {
-            return true
-        }
-        return false
-    }
-
     /// Whether `states` show an `owning` after the `accessChanged` yield.
     private static func owningAgainAfterAccessChange(_ states: [OwnershipState]) -> Bool {
         guard let yield = states.firstIndex(of: .yielding(.accessChanged)) else {

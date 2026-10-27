@@ -92,16 +92,6 @@ struct PushTwinScenario {
         return found
     }
 
-    /// The ID of the current state event of `type` and `key` in `room`, read as `bob`.
-    func stateEventId(_ type: String, key: String, in room: RoomId) async throws -> EventId {
-        let events = try await call(.get, "/_matrix/client/v3/rooms/\(Self.segment(room.rawValue))/state", as: bob).root.elements()
-        let match = events.first { (try? $0.decode(String.self, at: "type")) == type && (try? $0.decode(String.self, at: "state_key")) == key }
-        guard let match else {
-            throw HarnessFailure.malformed(what: "room state", reason: "no \(type) with state key \(key)")
-        }
-        return try match.decode(EventId.self, at: "event_id")
-    }
-
     /// The event as tuwunel serves it to `bob`, a member of every room.
     func served(_ event: EventId, in room: RoomId) async throws -> JSONDocument {
         try await call(.get, "/_matrix/client/v3/rooms/\(Self.segment(room.rawValue))/event/\(Self.segment(event.rawValue))", as: bob)
