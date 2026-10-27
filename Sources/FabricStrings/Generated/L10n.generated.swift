@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "8bfb2a1e599b968163f8004379a88594d4e8b5eb9865a86fcd6c43bd2a6db381"
+    package static let baseDigest = "52918d910e76285ba7358844d93c398612a42e5f20242d9be32aa56063dce8bb"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -889,6 +889,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Line shown when a page of the server search failed; the button under the results tries again.
     case searchServerFailed
+
+    /// Label and tooltip of the transcript's floating glass button that scrolls up to the first unread message.
+    case designGoUp
+
+    /// Label and tooltip of the transcript's floating glass button that scrolls up to an unseen mention of the user.
+    case designJumpToMention
+
+    /// The transcript's glass capsule above the composer when one new message is below the visible part.
+    case designNewMessageOne
+
+    /// Title of the sidebar's empty state when a search finds nothing, as Messages shows it.
+    case designSearchNoResultsTitle
+
+    /// Text under the title of the sidebar's empty state when a search finds nothing, as Messages shows it.
+    case designSearchNoResultsBody
+
+    /// The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages").
+    case designNewMessagesCount
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -2138,6 +2156,31 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchServerFailed:
             L10nTemplate(segments: [
                 .literal("Server search failed"),
+            ])
+        case .designGoUp:
+            L10nTemplate(segments: [
+                .literal("Go Up"),
+            ])
+        case .designJumpToMention:
+            L10nTemplate(segments: [
+                .literal("Jump to Mention"),
+            ])
+        case .designNewMessageOne:
+            L10nTemplate(segments: [
+                .literal("1 New Message"),
+            ])
+        case .designSearchNoResultsTitle:
+            L10nTemplate(segments: [
+                .literal("No Results"),
+            ])
+        case .designSearchNoResultsBody:
+            L10nTemplate(segments: [
+                .literal("Check the spelling or try a new search."),
+            ])
+        case .designNewMessagesCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" New Messages"),
             ])
         }
     }
@@ -4553,5 +4596,54 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchServerFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchServerFailed, arguments: [])
+    }
+
+    /// Label and tooltip of the transcript's floating glass button that scrolls up to the first unread message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designGoUp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designGoUp, arguments: [])
+    }
+
+    /// Label and tooltip of the transcript's floating glass button that scrolls up to an unseen mention of the user.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designJumpToMention(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designJumpToMention, arguments: [])
+    }
+
+    /// The transcript's glass capsule above the composer when one new message is below the visible part.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designNewMessageOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designNewMessageOne, arguments: [])
+    }
+
+    /// Title of the sidebar's empty state when a search finds nothing, as Messages shows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designSearchNoResultsTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designSearchNoResultsTitle, arguments: [])
+    }
+
+    /// Text under the title of the sidebar's empty state when a search finds nothing, as Messages shows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designSearchNoResultsBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.designSearchNoResultsBody, arguments: [])
+    }
+
+    /// The transcript's glass capsule above the composer when new messages are below the visible part (ChatKit's "%lu New Messages").
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func designNewMessagesCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.designNewMessagesCount, arguments: [.integer(count)])
     }
 }

@@ -179,7 +179,7 @@ build/Fabric.app/Contents/
   MacOS/Fabric                                   the only executable; app role with no role argument, headless
                                                  role with LaunchRole.agentArgument (backbone 1.4.1; 1.2.5)
   Frameworks/WebRTC.framework                    mapped in both roles, used only by the UI role (ES, 1.2.5)
-  Resources/AppIcon.icns                         shown in notifications and in System Settings
+  Resources/Assets.car, Resources/AppIcon.icns   shown in notifications and in System Settings (ES 1.12, CR-W14-32)
   Resources/Sounds/fabric-ring.caf               25 s ring clip
   Resources/<lang>.lproj/Localizable.strings
   Library/LaunchAgents/<id>.agent.plist
