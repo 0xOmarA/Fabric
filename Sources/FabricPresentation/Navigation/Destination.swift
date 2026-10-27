@@ -127,16 +127,18 @@ nonisolated package enum DestinationParser {
         resolve(MatrixLink(target: target, action: nil), in: account)
     }
 
-    /// The destination of a parsed link in `account`, with the action a `matrix:` URI asked for.
+    /// The destination of a parsed link in `account`, with the action a `matrix:` URI asked for: `chat` on a user, and
+    /// `join` on a room link only (DESIGN 3.15: the spec gives `join` a meaning only for a room, so an event link opens
+    /// the event whatever it asks).
     package static func resolve(_ link: MatrixLink, in account: AccountKey) -> LinkResolution {
-        let intent: LinkIntent = link.action == .join ? .join : .open
         switch link.target {
         case .user(let user):
             return .destination(link.action == .chat ? .chat(account, user) : .user(account, user))
         case .room(let room, let via):
+            let intent: LinkIntent = link.action == .join ? .join : .open
             return .destination(.link(account, RoomLink(room: Self.room(room), event: nil, via: via, intent: intent)))
         case .event(let room, let event, let via):
-            return .destination(.link(account, RoomLink(room: Self.room(room), event: event, via: via, intent: intent)))
+            return .destination(.link(account, RoomLink(room: Self.room(room), event: event, via: via, intent: .open)))
         case .roomNotification:
             return .unsupported
         }

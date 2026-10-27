@@ -13,9 +13,9 @@ struct DestinationParserTests {
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
     /// A matrix.to event permalink and an alias permalink become membership-aware links with their routing servers, a
-    /// `matrix:` user URI opens the profile and one with `action=chat` the direct chat, an alias event permalink is a link
-    /// whose alias the window resolves first, a web link is external, and a `javascript:` link and text with two links are
-    /// refused.
+    /// `matrix:` user URI opens the profile and one with `action=chat` the direct chat, `action=join` marks a room link and
+    /// is ignored on an event link (DESIGN 3.15), an alias event permalink is a link whose alias the window resolves
+    /// first, a web link is external, and a `javascript:` link and text with two links are refused.
     @Test func linksResolveToMembershipAwareLinksByTheSpecURIForms() throws {
         // Arrange
         let room = try RoomId("!room:example.org")
@@ -29,6 +29,7 @@ struct DestinationParserTests {
         let user = DestinationParser.resolve("matrix:u/alice:example.org", in: Self.account)
         let chat = DestinationParser.resolve("matrix:u/alice:example.org?action=chat", in: Self.account)
         let join = DestinationParser.resolve("matrix:roomid/room:example.org?via=example.org&action=join", in: Self.account)
+        let eventJoin = DestinationParser.resolve("matrix:roomid/room:example.org/e/event?via=example.org&action=join", in: Self.account)
         let aliased = DestinationParser.resolve("https://matrix.to/#/%23lounge:example.org?via=example.org", in: Self.account)
         let aliasedEvent = DestinationParser.resolve("https://matrix.to/#/%23lounge:example.org/$event", in: Self.account)
         let web = DestinationParser.resolve("https://example.org/page", in: Self.account)
@@ -40,6 +41,7 @@ struct DestinationParserTests {
         #expect(user == .destination(.user(Self.account, alice)))
         #expect(chat == .destination(.chat(Self.account, alice)))
         #expect(join == .destination(.link(Self.account, RoomLink(room: .room(room), event: nil, via: [server], intent: .join))))
+        #expect(eventJoin == .destination(.link(Self.account, RoomLink(room: .room(room), event: event, via: [server], intent: .open))))
         #expect(aliased == .destination(.link(Self.account, RoomLink(room: .alias(alias), event: nil, via: [server], intent: .open))))
         #expect(aliasedEvent == .destination(.link(Self.account, RoomLink(room: .alias(alias), event: event, via: [], intent: .open))))
         #expect(web == .external(try LinkURL("https://example.org/page")))
