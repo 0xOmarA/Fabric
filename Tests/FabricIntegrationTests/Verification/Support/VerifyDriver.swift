@@ -72,11 +72,6 @@ struct VerifyDriver: Sendable {
         try await nio.peer.send("ext_ei_sas_create", ["txn": .string(txn)]).decode(String.self, at: "key")
     }
 
-    /// The accept commitment over the driver's key and `start`.
-    func sasCommitment(_ txn: String, start: JSONValue) async throws -> String {
-        try await nio.peer.send("ext_ei_sas_commitment", ["txn": .string(txn), "start": start]).decode(String.self, at: "commitment")
-    }
-
     /// Whether `commitment` is the one `key` and `start` produce.
     func sasCheckCommitment(key: String, start: JSONValue, commitment: String) async throws -> Bool {
         try await nio.peer.send(
@@ -87,12 +82,6 @@ struct VerifyDriver: Sendable {
     /// Establishes the shared secret with the peer's ephemeral key.
     func sasEstablish(_ txn: String, key: String) async throws {
         _ = try await nio.peer.send("ext_ei_sas_establish", ["txn": .string(txn), "key": .string(key)])
-    }
-
-    /// The codes the driver computes for the exchange.
-    func sasCodes(_ txn: String, starter: SasSideKeys, accepter: SasSideKeys) async throws -> DriverCodes {
-        let result = try await nio.peer.send("ext_ei_sas_codes", ["txn": .string(txn), "starter": starter.json, "accepter": accepter.json])
-        return DriverCodes(emoji: try result.decode([Int64].self, at: "emoji").map(Int.init), decimals: try result.decode([Int64].self, at: "decimals").map(Int.init))
     }
 
     /// An `m.key.verification.mac` content MACing `keys` (key ID and key text); `listed` replaces the key-ID
@@ -110,18 +99,6 @@ struct VerifyDriver: Sendable {
         return try await nio.peer.send("ext_ei_sas_mac", .object(JSONObject(members: arguments))).member("content").value()
     }
 
-    /// Whether vodozemac accepts the MAC message Fabric sent, against the driver's copies of its keys.
-    func sasCheckMac(_ txn: String, sender: [String], receiver: [String], mac: JSONValue, expected: [MacEntry]) async throws -> Bool {
-        let members = expected.map { JSONObject.Member(key: JSONKey($0.id), value: .string($0.value)) }
-        return try await nio.peer.send(
-            "ext_ei_sas_check_mac",
-            [
-                "txn": .string(txn), "sender": .array(sender.map { .string($0) }), "receiver": .array(receiver.map { .string($0) }), "mac": mac,
-                "expected": .object(JSONObject(members: members)),
-            ]
-        ).decode(Bool.self, at: "accepted")
-    }
-
     /// Sends a plaintext `m.secret.request`; its request ID.
     func secretRequest(_ name: String, to user: UserId, device: DeviceId) async throws -> String {
         try await nio.peer.send(
@@ -134,14 +111,6 @@ struct VerifyDriver: Sendable {
         _ = try await nio.peer.send(
             "ext_ei_secret_send",
             ["request_id": .string(requestID), "name": .string(name), "user": .string(user.rawValue), "device": .string(device.rawValue)])
-    }
-
-    /// The secret that answered `requestID`, if one arrived within `timeout`.
-    func secretReceived(_ requestID: String, timeout: Duration = .seconds(8)) async throws -> String? {
-        let result = try await nio.peer.send(
-            "ext_ei_secret_received", ["request_id": .string(requestID), "timeout_s": .number(JSONNumber(timeout.wholeMilliseconds / 1000))],
-            timeout: timeout + .seconds(30))
-        return try result.decode(Bool.self, at: "received") ? try result.decode(String.self, at: "secret") : nil
     }
 }
 
@@ -161,21 +130,6 @@ struct DriverIdentity: Sendable {
     let selfSigningSeed: String
     /// The user-signing private key seed.
     let userSigningSeed: String
-}
-
-/// One side of a SAS exchange as the driver's HKDF info names it.
-struct SasSideKeys: Sendable {
-    /// The user.
-    let user: UserId
-    /// The device.
-    let device: DeviceId
-    /// The ephemeral public key.
-    let key: String
-
-    /// The JSON array `[user, device, key]`.
-    var json: JSONValue {
-        [.string(user.rawValue), .string(device.rawValue), .string(key)]
-    }
 }
 
 /// The codes the driver computed.

@@ -21,29 +21,6 @@ enum CipherCapture {
         return directory
     }
 
-    /// The Megolm session and message index of an `m.room.encrypted` event's content, `nil` for other events.
-    static func megolmIndex(of event: JSONView) -> MegolmUse? {
-        guard (try? event.decode(String.self, at: "type")) == "m.room.encrypted", let content = event[JSONKey("content")],
-            let session = try? content.decode(String.self, at: "session_id"), let ciphertext = try? content.decode(String.self, at: "ciphertext"),
-            let bytes = Data(base64Encoded: padded(ciphertext)).map(Array.init), bytes.count > 2, bytes[0] == 3, bytes[1] == 0x08
-        else {
-            return nil
-        }
-        var index = 2
-        var value: UInt64 = 0
-        var shift: UInt64 = 0
-        while index < bytes.count, shift < 64 {
-            let byte = bytes[index]
-            value |= UInt64(byte & 0x7F) << shift
-            index += 1
-            if byte < 0x80 {
-                return MegolmUse(session: session, index: value, event: (try? event.decode(String.self, at: "event_id")) ?? "")
-            }
-            shift += 7
-        }
-        return nil
-    }
-
     /// Base64 text with its padding restored (Matrix uses unpadded Base64).
     private static func padded(_ text: String) -> String {
         text + String(repeating: "=", count: (4 - text.count % 4) % 4)
@@ -145,26 +122,6 @@ enum CipherCapture {
         """#
 }
 
-/// One Megolm message index a room event used.
-struct MegolmUse: Sendable, Hashable {
-    /// The Megolm session.
-    let session: String
-    /// The message index.
-    let index: UInt64
-    /// The event.
-    let event: String
-}
-
-/// One Olm message nio decrypted.
-struct OlmUse: Sendable, Hashable {
-    /// The sender's identity key.
-    let sender: String
-    /// The ratchet key of the chain.
-    let ratchet: String
-    /// The message's index in the chain.
-    let chainIndex: Int64
-}
-
 extension NioPeer {
     /// The devices of `user` nio knows after querying their keys again.
     func devices(of user: UserId) async throws -> [String] {
@@ -174,14 +131,5 @@ extension NioPeer {
     /// Starts recording the Olm messages nio decrypts (needs the capture extension).
     func startCapture() async throws {
         _ = try await peer.send("ext_bb_capture_start")
-    }
-
-    /// The Olm messages nio decrypted since `startCapture()`.
-    func capturedOlm() async throws -> [OlmUse] {
-        try await peer.send("ext_bb_capture_olm").member("messages").elements().map { message in
-            OlmUse(
-                sender: try message.decode(String.self, at: "sender_key"), ratchet: try message.decode(String.self, at: "ratchet"),
-                chainIndex: try message.decode(Int64.self, at: "chain_index"))
-        }
     }
 }

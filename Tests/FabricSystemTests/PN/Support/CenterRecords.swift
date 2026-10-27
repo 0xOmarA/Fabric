@@ -93,24 +93,6 @@ struct CenterRecords: Sendable {
         return add.request.identifier
     }
 
-    /// Waits until each message of `texts` (the events `events`), which a response with a window over 120 s delivers,
-    /// is notified: by an event notification of its own, or, when the sweep leaves `unsigned.age` out (`spec-minimum`),
-    /// by its own or by its room's summary, since nothing then proves such an event younger than 120 s and it is a
-    /// catch-up candidate under the limits of PN 1.7.5 (PN 1.3.4 "unknown age"). Returns the event notifications found,
-    /// by text.
-    @discardableResult
-    func waitForEachNotified(_ texts: [String], events: [EventId], store: StoreRows, timeout: Duration = .seconds(90)) async throws
-        -> [String: [CenterAdd]]
-    {
-        guard HarnessEnvironment.current.profileSweep.age == .omitted else {
-            return try await waitForEvents(texts, timeout: timeout)
-        }
-        try await eventually("\(events.count) messages from \(texts.first ?? "") are notified", timeout: timeout, interval: .milliseconds(200)) {
-            try store.notifiedCount(of: events) == events.count
-        }
-        return try eventAdds(byText: texts)
-    }
-
     /// Waits until every text of `texts` has an event notification; returns the adds of each, by text. The journal is
     /// read once per poll, however many texts there are.
     @discardableResult

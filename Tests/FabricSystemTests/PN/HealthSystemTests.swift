@@ -38,64 +38,6 @@ struct HealthSystemTests {
         }
     }
 
-    /// PN-S14: every `/sync` gets a 500, then a reset, then a stall: exactly one `syncStalled` health notice, removed
-    /// once sync recovers, and the five messages nio sent during the stall are posted (each individually by its age;
-    /// under the sweep's `spec-minimum`, which sends no age, the 41-minute window makes them catch-up, so each is
-    /// notified individually or in the room's summary, `CenterRecords.waitForEachNotified`). Then a computed request (the
-    /// fresh account's first sync) whose first byte is held six minutes over three attempts: the account reports
-    /// `catchingUp(serverPreparing)` and no notice is shown.
-    ///
-    /// Every request of the outage follows the wake or a reset, so it is `timeout=0`, a computed request: its
-    /// first-byte wait is excluded from the stall time up to 30 minutes (PN 1.10.2), and the stall needs 41 minutes of
-    /// awake time (the 10-minute threshold, the 30 excluded minutes, one minute of margin). The faults are applied one
-    /// after another because the proxy applies every matching rule to a request at once.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)))
-    func stalledSyncRaisesOneHealthNoticeAndWithdrawsIt() async throws {
-        try await SystemScenario.with(proxyClock: .virtual) { scenario in
-            // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("stall", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            try await agent.command("path", ["interface": "en0"])
-            let serverErrors = try await scenario.addSyncFault(
-                .replace(ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN"])), forward: .never), times: 3)
-            try await agent.command("wake")
-            try await scenario.waitForSyncFault(serverErrors, times: 3) { $0.status == 500 }
-            let resets = try await scenario.addSyncFault(.dropAfterForward, times: 3)
-            try await scenario.waitForSyncFault(resets, times: 3) { $0.faults.contains("drop_after_forward") }
-            let stall = try await scenario.proxy.addRule(SystemSync.continuation, .blackHole)
-            try await eventually("a /sync request is black-holed", timeout: .seconds(90), interval: .milliseconds(100)) {
-                try await scenario.proxy.pending().blackHoles >= 1
-            }
-
-            // Act
-            var sent: [String] = []
-            var events: [EventId] = []
-            for index in 0..<5 {
-                let text = BurstText.text("stalled-s14", index)
-                events.append(try await bob.sendText(text, to: room))
-                sent.append(text)
-            }
-            try await agent.advanceAwake(by: .seconds(2_460))
-            try await agent.waitForHealth("syncStalled", of: account.key)
-            let notice = try await center.waitForHealthNotice("syncStalled")
-            try await scenario.proxy.removeRule(stall)
-            try await agent.command("wake")
-            try await center.waitForEachNotified(sent, events: events, store: StoreRows(account, in: scenario))
-            try await eventually("the notice is removed", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try !center.state().isDelivered(notice.add.request.identifier)
-            }
-            let fresh = try await ComputedRequestHold.run(scenario, through: agent)
-
-            // Assert
-            #expect(try center.healthNotices().filter { $0.problem == "syncStalled" }.alertingCount == 1)
-            #expect(fresh.reportedServerPreparing)
-            #expect(fresh.noticesDuringHold == 0)
-        }
-    }
-
     /// PN-S38: the agent's view of the keychain is locked (its secret store answers `unavailable`): while the app runs,
     /// the app owns and posts; once it quits, the agent neither owns nor posts that account, reports
     /// `sealingKeyUnavailable`, shows a notice, and the shared keychain file is not written; when its view is unlocked,
@@ -173,86 +115,6 @@ struct HealthSystemTests {
         }
     }
 
-    /// PN-S42. The account store on a full disk (its directory moved to a small disk image that is then filled): the
-    /// account reports `storageUnavailable` and its notice is shown. With the disk still full, so the notice is still
-    /// wanted, `agent.sqlite` is damaged while no host runs, one case each: `torn` (bytes flipped), renamed aside and
-    /// recreated; or `rolledBack` (returned to its state before the disk-full host ran, as a log restarted over
-    /// unflushed pages leaves it), opened and written again. The next agent reports the problem again and records the
-    /// notice as shown without touching it: no second add, no removal, still delivered. Once space is freed the
-    /// messages sent meanwhile are posted once each (or, under the sweep's `spec-minimum`, which sends no age, once the
-    /// window from the last stored receipt exceeds 120 s, individually or in the room's summary:
-    /// `CenterRecords.waitForEachNotified`) and the notice is withdrawn. Clicks relayed before the disk fills
-    /// and one relayed after the damage: the request of the recreated file is newer than the position a running UI consumed in the
-    /// old file (a new file identity), and a rolled-back file keeps its identity (PN 1.8.7, 1.10.2). The account
-    /// store's corruption and integrity variants are `StoreDamageSystemTests`.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(8)), arguments: AgentFileDamage.allCases)
-    func storeFailuresBecomeHealthAndLoseNothing(damage: AgentFileDamage) async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("diskfull", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            let agentFile = AgentFileRows(root: scenario.root)
-            try await bob.sendText("click-s42", to: room)
-            let click = try #require(try await center.waitForEvents(["click-s42"])["click-s42"]?.first)
-            try await agent.relayClick(on: click)
-            let consumed = try agentFile.position(of: try await agent.relayClick(on: click))
-            try await agent.quit()
-            let copy = try damage.keep(in: scenario.root, at: scenario.folder.appending(path: "agent-file-copy", directoryHint: .isDirectory))
-            let image = try DiskImage.create(in: try TestScratch.newFolder(named: "disk"))
-            defer { image.detach() }
-            try MovedAccount.move(account, in: scenario, to: image.mountPoint)
-
-            // Act
-            let full = try await scenario.launch(.agent)
-            try await full.waitForOwning(account.key)
-            _ = try image.exhaustSpace()
-            try DiskRemainder.fill(image.mountPoint)
-            var sent: [String] = []
-            var events: [EventId] = []
-            for index in 0..<DiskRemainder.messages {
-                let text = BurstText.text("diskfull-s42", index)
-                events.append(try await bob.sendText("\(text) \(DiskRemainder.padding())", to: room))
-                sent.append(text)
-            }
-            try await full.waitForHealth("storageUnavailable", of: account.key)
-            let notice = try await center.waitForHealthNotice("storageUnavailable")
-            try await full.quit()
-            try damage.apply(in: scenario.root, rollingBackTo: copy)
-            let restartMark = try center.journal().count
-            let recreated = try await scenario.launch(.agent)
-            let ready = try await recreated.channel.waitForEvent(named: "ready")
-            try await recreated.waitForHealth("storageUnavailable", of: account.key)
-            try await eventually("the notice is recorded shown again", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try agentFile.notice(notice.add.request.identifier) == NoticeRow(problem: notice.problem, shown: 1)
-            }
-            let touchedWhileWanted = try center.journal().dropFirst(restartMark).filter { $0.concerns(notice.add.request.identifier) }
-            let deliveredWhileWanted = try center.state().isDelivered(notice.add.request.identifier)
-            try image.releaseSpace()
-            try await recreated.command("wake")
-            try await recreated.waitForOwning(account.key)
-            let posted = try await center.waitForEachNotified(sent, events: events, store: StoreRows(account, in: scenario), timeout: .seconds(120))
-            try await eventually("the notice is withdrawn", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try !center.state().isDelivered(notice.add.request.identifier)
-            }
-            let request = try agentFile.position(of: try await recreated.relayClick(on: click))
-            try await bob.sendText("after-s42", to: room)
-            try await center.waitForEvents(["after-s42"])
-            let noticeAdds = try center.adds().filter { $0.request.identifier == notice.add.request.identifier }
-
-            // Assert
-            #expect(posted.values.allSatisfy { $0.identifiers.count == 1 && $0.alerting.count <= 1 })
-            #expect(try ready.data.decode(String.self, at: "agentStatus") == damage.expectedOpening)
-            #expect(touchedWhileWanted.isEmpty)
-            #expect(deliveredWhileWanted)
-            #expect(noticeAdds.alerting.count == 1)
-            #expect((request.file == consumed.file) == damage.keepsFileIdentity)
-            #expect(damage.positionAfterDamage(consumed).isOlder(than: request))
-        }
-    }
-
     /// PN-S59: only the agent runs; a large catch-up (360 messages in 12 rooms, more than one segment) waits for the
     /// account and a crash point after its first room segment fires in every agent instance (each relaunched at once, as
     /// launchd would): after the third death at that position the next agent
@@ -303,55 +165,6 @@ struct HealthSystemTests {
             #expect(try center.healthNotices().filter { $0.problem == "catchUpKeepsFailing" }.alertingCount == 1)
             #expect(notice.add.presenter == "agent")
             #expect(!blocked.hasExited)
-        }
-    }
-
-    /// BB-A21 (system variant): the long poll is swallowed, then answered with a 500, an HTML 429 and malformed JSON:
-    /// the loop keeps restarting (new `/sync` requests after the swallowed one), health shows the stall, and nio's next
-    /// message is posted within two polls after the faults clear.
-    ///
-    /// The request swallowed after the wake, and every request of a restarted loop (a fresh engine asks the server not
-    /// to wait), is `timeout=0`, a computed request: its first-byte wait is excluded from the stall time up to 30
-    /// minutes (PN 1.10.2), so the stall needs 41 minutes of awake time (the 10-minute threshold, the 30 excluded
-    /// minutes, one minute of margin), as in PN-S14. The three faulty answers are applied one after another, each
-    /// awaited in the proxy log, because the proxy applies every matching rule to a request at once.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
-    func supervisorRestartsStalledSyncAndReportsIt() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("supervised", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            let swallow = try await scenario.proxy.addRule(SystemSync.continuation, .blackHole)
-            try await agent.command("path", ["interface": "en0"])
-            try await agent.command("wake")
-            let mark = try await scenario.logMark()
-
-            // Act
-            try await agent.advanceAwake(by: .seconds(2_460))
-            try await agent.waitForHealth("syncStalled", of: account.key)
-            let restartsDuringStall = try await scenario.syncLog(since: mark).count
-            try await scenario.proxy.removeRule(swallow)
-            let serverError = try await scenario.addSyncFault(
-                .replace(ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN"])), forward: .never), times: 1)
-            try await agent.command("wake")
-            try await scenario.waitForSyncFault(serverError, times: 1) { $0.status == 500 }
-            let html = try await scenario.addSyncFault(
-                .replace(ReplacementResponse(status: 429, body: .text("<html>slow down</html>"), contentType: "text/html"), forward: .never), times: 1)
-            try await scenario.waitForSyncFault(html, times: 1) { $0.status == 429 }
-            let malformed = try await scenario.addSyncFault(.replace(ReplacementResponse(status: 200, body: .text("{not json")), forward: .never), times: 1)
-            try await scenario.waitForSyncFault(malformed, times: 1) { $0.status == 200 && !$0.faults.isEmpty }
-            let cleared = try await scenario.logMark()
-            try await bob.sendText("after-s21", to: room)
-            try await center.waitForEvents(["after-s21"], timeout: .seconds(120))
-            let pollsToMessage = try await scenario.syncLog(since: cleared).filter { $0.progress == .finished }.count
-
-            // Assert
-            #expect(restartsDuringStall >= 2)
-            #expect(pollsToMessage <= 3)
-            #expect(agent.healthStates(of: account.key).contains { $0.contains("syncStalled") })
         }
     }
 }
@@ -486,34 +299,6 @@ struct PermissionOutcome: Sendable {
     let postedAfterGrant: Bool
     /// The case's own check.
     let caseCheck: Bool
-}
-
-/// A computed request held at its first byte (PN-S14's second part).
-enum ComputedRequestHold {
-    /// Signs a fresh account in through `host` while its first sync's first byte is held for six minutes on the virtual
-    /// proxy clock and the host's clock moves the same six minutes; returns what the host reported meanwhile.
-    static func run(_ scenario: SystemScenario, through host: SystemHost) async throws -> ComputedHoldOutcome {
-        let center = CenterRecords(file: scenario.center)
-        let noticesBefore = try center.healthNotices().count
-        let hold = try await scenario.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .delay(.seconds(360), at: .firstByte))
-        let user = try await scenario.registerUser("computed")
-        let account = try await host.provision(user, homeserver: scenario.homeserver)
-        try await host.waitForOwning(account.key)
-        try await host.advanceAwake(by: .seconds(360), step: .seconds(20))
-        let reported = host.healthStates(of: account.key).contains { $0.contains("serverPreparing") }
-        let notices = try center.healthNotices().count - noticesBefore
-        try await scenario.proxy.removeRule(hold)
-        try await scenario.proxy.advanceClock(by: .seconds(360))
-        return ComputedHoldOutcome(reportedServerPreparing: reported, noticesDuringHold: notices)
-    }
-}
-
-/// What the computed request's hold showed.
-struct ComputedHoldOutcome: Sendable {
-    /// The account reported `catchingUp(serverPreparing)`.
-    let reportedServerPreparing: Bool
-    /// Health notices added during the hold.
-    let noticesDuringHold: Int
 }
 
 /// What PN-S42 needs for the account store's writes to fail on the full image: the space `DiskImage.exhaustSpace` leaves

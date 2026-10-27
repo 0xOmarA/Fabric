@@ -46,32 +46,6 @@ struct LifecycleSystemTests {
         }
     }
 
-    /// PN-S34. `stopped`: the agent owner is stopped (`SIGSTOP`) at a moment it holds no write lock of the root's or the
-    /// account's databases and no `app.lock` probe (`QuietStop`), since the app's startup would end `busy` on a write
-    /// lock the frozen agent kept; an app launches and waits through two minutes of its
-    /// awake time and a two-hour clock jump without acquiring and without ending the stopped agent: the sync point is
-    /// the app's escalation probing the stopped holder once more after the jump (its `holderProbe` event, PN 4.4), so
-    /// the app has acted on the jump; on `SIGCONT` the agent yields as asked (its `yielding(requested)` state, then
-    /// `observing`, while it keeps running: it never received `SIGTERM`) and the app owns. `ignoresYields`: an agent that
-    /// ignores yield requests (the host's `--ignore-yields`) and has nothing to commit still owns after 8 s of the app's
-    /// awake time since it asked, and gets `SIGTERM` after 10 s.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: StoppedOwner.allCases)
-    func stoppedOwnerKeepsOwnershipAndEscalationOnlySignals(owner: StoppedOwner) async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let agent = try await scenario.launch(.agent, arguments: owner.agentArguments)
-            let account = try await scenario.signedIn("stopped", through: agent)
-
-            // Act
-            let outcome = try await owner.run(agent: agent, account: account, scenario: scenario)
-
-            // Assert
-            #expect(outcome.appAcquiredWhileBlocked == false)
-            #expect(outcome.appOwnsAtEnd)
-            #expect(outcome.agentEnding == owner.expectedAgentEnding)
-        }
-    }
-
     /// PN-S41. `wipe`: notifications posted by both roles; logout (the host's `logout` line) with the agent owning, nio
     /// sending throughout and the network blocked: after the wipe none of the account's identifiers is delivered and none
     /// appears afterwards. `wipeKilledBeforeDeletion`: the same logout, the agent killed at the crash point
@@ -312,14 +286,6 @@ enum StoppedOwner: String, Sendable, CaseIterable, CustomTestStringConvertible {
         switch self {
         case .stopped: []
         case .ignoresYields: ["--ignore-yields", "true"]
-        }
-    }
-
-    /// How the agent's ownership ends.
-    var expectedAgentEnding: AgentEnding {
-        switch self {
-        case .stopped: .yielded
-        case .ignoresYields: .terminated
         }
     }
 

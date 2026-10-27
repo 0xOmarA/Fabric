@@ -219,22 +219,9 @@ struct GuestSystem: Sendable {
         }
     }
 
-    /// The `pending_guest_leave` rows of `account` in `mac`'s registry.
-    func pendingLeaves(of account: AccountKey, on mac: TestMac? = nil) throws -> Int {
-        let values = try DatabaseWriteLock.values(
-            of: "SELECT count(*) FROM pending_guest_leave WHERE account_key = '\(account.rawValue)'",
-            in: (mac ?? home).root.appending(path: "registry.sqlite", directoryHint: .notDirectory))
-        return values.first.flatMap { Int($0) } ?? 0
-    }
-
     /// The requests `guest`'s token sent since `mark` whose path ends with `suffix`.
     func requests(of guest: SystemGuest, endingWith suffix: String, since mark: Int) async throws -> [ProxyLogEntry] {
         try await scenario.proxy.log(since: mark).filter { $0.accessToken == guest.user.accessToken && $0.path.hasSuffix(suffix) }
-    }
-
-    /// The requests `guest_strict` refused (403 by the proxy's guest rule), as `METHOD path`.
-    func strictRefusals() async throws -> [String] {
-        try await scenario.proxy.log().filter { $0.faults.contains("guest_rule") && $0.status == 403 }.map { "\($0.method) \($0.path)" }
     }
 
     /// The `/logout` requests since `mark`, of any token.
@@ -321,62 +308,10 @@ struct RegistryStage: Sendable, Hashable, CustomStringConvertible {
     static let replacedAtUpgrade = RegistryStage(code: 4, detail: "07")
     /// `retired(.storeMissing)`.
     static let storeMissing = RegistryStage(code: 4, detail: "05")
-    /// `retired(.deviceRevoked(.hardLogout))`.
-    static let revokedHardLogout = RegistryStage(code: 4, detail: "0301")
 
     /// `<code> <detail>`.
     var description: String {
         "\(code) \(detail)"
-    }
-}
-
-/// Reads the registry every 100 milliseconds while a scenario runs and keeps every reading that breaks EI 1.8's
-/// invariant: two ownable rows of one user, or a row that became `active` while another row of its user that it
-/// replaces is still ownable. A sampled check: it catches a state that lasts across one read, which a transition that
-/// is not one compare-and-set leaves for a whole commit.
-final class RegistryWatch: Sendable {
-    /// What the readings found, shared with the reading task.
-    private let state = WatchState()
-    /// The reading task.
-    private let task: Task<Void, Never>
-
-    /// Starts reading the registry of `guests`' `mac`.
-    init(_ guests: GuestSystem, on mac: TestMac? = nil) {
-        let state = state
-        task = Task {
-            while !Task.isCancelled {
-                if let rows = try? guests.registry(on: mac) {
-                    for row in rows where RegistryStage.isCreating(row.stage) {
-                        _ = state.creating.withLock { $0.insert(row.account) }
-                    }
-                    for row in rows where row.stage.code == 5 {
-                        _ = state.loggingOut.withLock { $0.insert(row.account) }
-                    }
-                    let ownable = Dictionary(grouping: rows.filter(\.isOwnable), by: \.user)
-                    for (user, rows) in ownable where rows.count > 1 {
-                        state.violations.withLock { $0.append("two ownable rows of \(user.rawValue): \(rows)") }
-                    }
-                }
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-        }
-    }
-
-    /// Stops reading; returns the violations seen.
-    func stop() async -> [String] {
-        task.cancel()
-        await task.value
-        return state.violations.withLock { $0 }
-    }
-
-    /// Every account seen `creating`.
-    var creatingAccounts: Set<AccountKey> {
-        state.creating.withLock { $0 }
-    }
-
-    /// Every account seen `loggingOut`.
-    var loggingOutAccounts: Set<AccountKey> {
-        state.loggingOut.withLock { $0 }
     }
 }
 
@@ -423,12 +358,6 @@ extension SystemHost {
             try await guestState(of: guest.key).heldMarkers > 0
         }
         try await command("attention", ["none": true])
-    }
-
-    /// The confirmation `removeAccount` shows for `account` (the case name of `GuestRemovalConfirmation`) without
-    /// removing anything.
-    func removalConfirmation(of account: AccountKey) async throws -> String {
-        try await command("removeAccount", ["account": .string(account.rawValue), "confirm": false]).decode(String.self, at: "confirmation")
     }
 
     /// Removes `account` through `GuestRemoval` as the Accounts pane does; returns the outcome's description.
@@ -481,15 +410,4 @@ struct GuestStoreReading: Sendable, Equatable {
     let directHeld: Int64
     /// The receipt-outbox rows not yet sent.
     let heldMarkers: Int64
-}
-
-/// What a failed guest step shows: the guest's registry row and the proxy's log of its token, for the failure's text.
-enum GuestDiagnosis {
-    /// A failure naming `what`, `cause`, the guest's row and the last requests of its token (method, path, status, faults).
-    static func failure(_ what: String, guest: SystemGuest, in guests: GuestSystem, on mac: TestMac? = nil, cause: any Error) async throws -> HarnessFailure {
-        let row = try guests.row(of: guest.key, on: mac)
-        let log = try await guests.scenario.proxy.log().filter { $0.accessToken == guest.user.accessToken || $0.path.hasSuffix("/register") }.suffix(40)
-        let lines = log.map { "\($0.method) \($0.path) \($0.status.map(String.init) ?? "-") \($0.faults)" }
-        return HarnessFailure.malformed(what: what, reason: "\(cause); row \(row.map(\.description) ?? "none"); requests \(lines)")
-    }
 }

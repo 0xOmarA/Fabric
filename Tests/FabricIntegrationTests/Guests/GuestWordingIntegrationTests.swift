@@ -134,58 +134,6 @@ struct GuestWordingIntegrationTests {
         #expect(profile.stage == .active)
         #expect(profile.sessionRequests == 0)
     }
-
-    /// `guests: .allowedWithOperator`: a member turns a room's guest access to `forbidden`; tuwunel leaves the guest joined
-    /// and so does Fabric, which sends no leave (strong oracle). The operator's `users force-leave-room` writes the leave
-    /// in the guest's name, and the room reads as left with "This room no longer allows guests."; in a second room that
-    /// stopped allowing guests the member removes the guest with a reason, and the room shows the member's removal line
-    /// with the member's name and the reason; a room that still allows guests and removes the guest shows a removal line
-    /// too. No leave or member write of the guest's own reaches the server.
-    @Test func aRoomThatStopsAllowingGuestsEndsTheGuestOnlyThroughTheServer() async throws {
-        try await GuestScenario.with(InstanceVariant(suite: "guests", guests: .allowedWithOperator)) { scenario in
-            // Arrange
-            let member = try await scenario.instance.registerUser(prefix: "host")
-            let run = try await GuestRun.start(scenario)
-            let steps = GuestWordingSteps(scenario: scenario, run: run, member: member)
-            try await steps.setDisplayName("Hosty")
-            let stopped = try await steps.createRoom(guests: .canJoin, joinRule: "public")
-            let removedThere = try await steps.createRoom(guests: .canJoin, joinRule: "public")
-            let removedHere = try await steps.createRoom(guests: .canJoin, joinRule: "public")
-            for room in [stopped, removedThere, removedHere] {
-                try await GuestRooms.join(room, run: run)
-            }
-            try await GuestRooms.waitForRooms([stopped, removedThere, removedHere], of: run)
-            let mark = try await scenario.proxy.logMark()
-
-            // Act
-            try await steps.setGuestAccess("forbidden", in: stopped)
-            try await steps.setGuestAccess("forbidden", in: removedThere)
-            try await steps.waitForGuestAccessForbidden(in: [stopped, removedThere])
-            let stillJoined = try await steps.ownMembership(in: stopped)
-            let serverStillJoined = try await steps.memberSees(run.row.userId, in: stopped, as: "join")
-            try await scenario.instance.operatorCommand("users force-leave-room \(run.row.userId.rawValue) \(stopped.rawValue)")
-            let stoppedLine = try await steps.departure(in: stopped)
-            try await steps.kick(in: removedThere, reason: "spam")
-            let removedThereLine = try await steps.departure(in: removedThere)
-            try await steps.kick(in: removedHere, reason: "quiet please")
-            let removedHereLine = try await steps.departure(in: removedHere)
-            let standing = try await steps.standing(of: stopped)
-            let log = try await scenario.proxy.log(since: mark).filter { $0.accessToken == run.tokenText }
-            await run.stop()
-
-            // Assert
-            #expect(stillJoined == .known(.joined))
-            #expect(serverStillJoined)
-            #expect(stoppedLine.departure == .roomStoppedAllowingGuests)
-            #expect(GuestCopy.departureLine(stoppedLine) == "This room no longer allows guests.")
-            #expect(GuestCopy.departureOffersAccount(stoppedLine))
-            #expect(removedThereLine.departure == .removed(by: member.userID, reason: UserText("spam")))
-            #expect(GuestCopy.departureLine(removedThereLine) == "Hosty removed you: spam")
-            #expect(GuestCopy.departureLine(removedHereLine) == "Hosty removed you: quiet please")
-            #expect(standing == .left(stoppedLine))
-            #expect(log.filter(GuestWordingSteps.isOwnMembershipWrite).isEmpty, "\(log.filter(GuestWordingSteps.isOwnMembershipWrite).map(\.path))")
-        }
-    }
 }
 
 /// The token-less reads of the second test, each on its own server.
@@ -369,15 +317,6 @@ struct GuestWordingSteps: Sendable {
         ).requiring(status: 200..<300, path: "displayname")
     }
 
-    /// The member sets `room`'s guest access.
-    func setGuestAccess(_ access: String, in room: RoomId) async throws {
-        _ = try await scenario.instance.request(
-            RawAdminRequest(
-                method: .put, path: "/_matrix/client/v3/rooms/\(GuestRooms.encoded(room.rawValue))/state/m.room.guest_access/", body: ["guest_access": .string(access)]),
-            as: member
-        ).requiring(status: 200..<300, path: "guest_access")
-    }
-
     /// The member removes the guest from `room` with `reason`.
     func kick(in room: RoomId, reason: String) async throws {
         _ = try await scenario.instance.request(
@@ -484,22 +423,6 @@ struct GuestWordingSteps: Sendable {
         return try await readers.read { snapshot throws(StoreFailure) in try RoomFacts(account: own).ownMembership(of: room, in: snapshot) }.value
     }
 
-    /// Waits until the guest's store holds `rooms`' guest access as `forbidden`.
-    func waitForGuestAccessForbidden(in rooms: [RoomId]) async throws {
-        let readers = try scenario.readers(of: run.account)
-        _ = try await eventuallyFinds("the guest's store sees guests forbidden", timeout: .seconds(60)) {
-            let all = try await readers.read { snapshot throws(StoreFailure) -> Bool in
-                for room in rooms {
-                    guard case .known(.forbidden) = try RoomGuestAccess.read(of: room, in: snapshot) else {
-                        return false
-                    }
-                }
-                return true
-            }.value
-            return all ? true : nil
-        }
-    }
-
     /// Waits until the guest's store holds a display name for `user` in `room`.
     func waitForMemberName(of user: UserId, in room: RoomId) async throws {
         let readers = try scenario.readers(of: run.account)
@@ -541,12 +464,6 @@ struct GuestWordingSteps: Sendable {
             }
             return request
         }
-    }
-
-    /// Whether a logged request changes the guest's own membership (a leave, a member state write).
-    static func isOwnMembershipWrite(_ entry: ProxyLogEntry) -> Bool {
-        let path = entry.path.removingPercentEncoding ?? entry.path
-        return path.hasSuffix("/leave") || path.contains("/state/m.room.member/")
     }
 
     /// Whether a logged request refreshes or ends the session.

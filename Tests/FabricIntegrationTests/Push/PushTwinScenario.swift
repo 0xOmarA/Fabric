@@ -70,16 +70,6 @@ struct PushTwinScenario {
         return try await call(.put, path, body: content, as: sender).root.decode(EventId.self, at: "event_id")
     }
 
-    /// Creates or replaces one of the observer's rules.
-    func putRule(_ kind: String, _ ruleId: String, _ body: JSONValue) async throws {
-        _ = try await call(.put, "/_matrix/client/v3/pushrules/global/\(kind)/\(Self.segment(ruleId))", body: body, as: alice)
-    }
-
-    /// Disables one of the observer's rules.
-    func disableRule(_ kind: String, _ ruleId: String) async throws {
-        _ = try await call(.put, "/_matrix/client/v3/pushrules/global/\(kind)/\(Self.segment(ruleId))/enabled", body: ["enabled": false], as: alice)
-    }
-
     /// The observer's rules as tuwunel evaluates them (`GET /pushrules/`), decoded by Fabric.
     func rules() async throws -> PushRuleset {
         let global = try await call(.get, "/_matrix/client/v3/pushrules/", as: alice).root.decode(PushRulesetDefinition.self, at: "global")
@@ -155,75 +145,5 @@ struct PushTwinScenario {
     static func segment(_ text: String) -> String {
         let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         return text.addingPercentEncoding(withAllowedCharacters: unreserved) ?? text
-    }
-}
-
-/// One event of the scenario.
-struct TwinSubject: Sendable {
-    /// What the event exercises.
-    let label: String
-    /// Its room.
-    let room: RoomId
-    /// The event.
-    let event: EventId
-    /// Its sender.
-    let sender: UserId
-}
-
-/// The effect of a decision that tuwunel's notification list can show: notify or not, highlight and sound.
-struct TwinEffect: Sendable, Equatable, CustomStringConvertible {
-    /// Whether the event notifies.
-    let notifies: Bool
-    /// Whether it highlights (only meaningful when it notifies).
-    let highlights: Bool
-    /// The sound tweak's name, if any.
-    let sound: String?
-
-    /// The silent effect.
-    static let silent = TwinEffect(notifies: false, highlights: false, sound: nil)
-
-    /// The effect of Fabric's decision; an undetermined decision is not an effect tuwunel can show.
-    init?(_ decision: PushDecision) {
-        switch decision {
-        case .notify(let presentation):
-            self.init(notifies: true, highlights: presentation.highlight == .highlight, sound: Self.name(of: presentation.sound))
-        case .silent:
-            self = .silent
-        case .undetermined:
-            return nil
-        }
-    }
-
-    /// The effect of the actions tuwunel recorded; an event it did not list is silent.
-    init(_ actions: [PushAction]?) {
-        let effect = actions.map(PushActions.init)
-        switch effect?.notify {
-        case .notify?:
-            self.init(notifies: true, highlights: effect?.highlight == .highlight, sound: effect.flatMap { Self.name(of: $0.sound) })
-        case .silent?, nil:
-            self = .silent
-        }
-    }
-
-    /// An effect of the given parts.
-    init(notifies: Bool, highlights: Bool, sound: String?) {
-        self.notifies = notifies
-        self.highlights = highlights
-        self.sound = sound
-    }
-
-    /// The tweak's sound name.
-    private static func name(of sound: SoundTweak) -> String? {
-        switch sound {
-        case .none: nil
-        case .standard: "default"
-        case .ring: "ring"
-        case .named(let name): name
-        }
-    }
-
-    /// `notify/highlight/sound` or `silent`.
-    var description: String {
-        notifies ? "notify highlight=\(highlights) sound=\(sound ?? "-")" : "silent"
     }
 }

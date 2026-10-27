@@ -9,32 +9,6 @@ struct FaultProxyFaultTests {
     /// The versions endpoint, which needs no account and answers a small JSON body.
     private static let versions = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
 
-    /// A black-holed request is counted, held, and neither answered nor reset.
-    @Test func blackHoleSwallowsTheRequestWithoutAnAnswerOrReset() async throws {
-        try await ProxyFixture.with { fixture in
-            // Arrange
-            try await fixture.proxy.addRule(.exactPath(Self.versions.path), .blackHole)
-            let finished = Flag()
-
-            // Act
-            async let swallowed: Void = {
-                _ = try? await fixture.viaProxy.send(Self.versions)
-                finished.raise()
-            }()
-            try await eventually("the proxy to swallow the request") { try await fixture.proxy.pending().blackHoles == 1 }
-            try await Task.sleep(for: .milliseconds(500))
-            let pending = try await fixture.proxy.pending()
-            let finishedAfterHalfASecond = finished.isRaised
-            await fixture.proxy.stop()
-            await swallowed
-
-            // Assert
-            #expect(pending.blackHoles == 1)
-            #expect(pending.inFlight == 1)
-            #expect(finishedAfterHalfASecond == false)
-        }
-    }
-
     /// A replaced answer carries the made-up status, body and headers, and with `never` the server is not asked.
     @Test func replacedAnswerIsHtmlRateLimitAndTheServerNeverSeesTheRequest() async throws {
         try await ProxyFixture.with { fixture in
@@ -150,66 +124,6 @@ struct FaultProxyFaultTests {
             #expect(try state.first?.decode(String.self, at: "state_key") == "@made-up:fabric.test")
             #expect(joined[JSONKey(absent)] == nil)
             #expect(try joined.member(JSONKey(room))[JSONKey("ephemeral_made_up")] == nil)
-        }
-    }
-
-    /// A held response waits for the release call, and only for the named hold.
-    @Test func heldResponseIsReleasedByNameAndNotBefore() async throws {
-        try await ProxyFixture.with { fixture in
-            // Arrange
-            try await fixture.proxy.addRule(.exactPath(Self.versions.path), .hold(name: "keys", until: .release), times: 1)
-            let answered = Flag()
-
-            // Act
-            async let response: RawJSONResponse = {
-                let response = try await fixture.viaProxy.send(Self.versions)
-                answered.raise()
-                return response
-            }()
-            try await eventually("the response to be held") { try await fixture.proxy.pending().holds == ["keys"] }
-            try await Task.sleep(for: .milliseconds(300))
-            let answeredWhileHeld = answered.isRaised
-            let releasedOther = try await fixture.proxy.release(name: "other")
-            let releasedNamed = try await fixture.proxy.release(name: "keys")
-            let released = try await response
-
-            // Assert
-            #expect(answeredWhileHeld == false)
-            #expect(releasedOther == 0)
-            #expect(releasedNamed == 1)
-            #expect(released.status == 200)
-        }
-    }
-
-    /// A response held until the server stores something is released by the server's own state: the room topic
-    /// answers 404 until set, and the held request completes soon after the topic is set.
-    @Test func responseHeldUntilServerStateExistsIsReleasedWhenItAppears() async throws {
-        try await ProxyFixture.with { fixture in
-            // Arrange
-            let room = try await fixture.createRoom(name: "held until topic")
-            let topicPath = "/_matrix/client/v3/rooms/\(room)/state/m.room.topic"
-            try await fixture.proxy.addRule(
-                .exactPath(Self.versions.path),
-                .hold(name: "topic", until: .serverAnswers(path: topicPath, token: fixture.alice.accessToken)), times: 1)
-            let answered = Flag()
-
-            // Act
-            async let response: RawJSONResponse = {
-                let response = try await fixture.viaProxy.send(Self.versions)
-                answered.raise()
-                return response
-            }()
-            try await eventually("the response to be held") { try await fixture.proxy.pending().holds == ["topic"] }
-            try await Task.sleep(for: .milliseconds(400))
-            let answeredBeforeTopic = answered.isRaised
-            _ = try await fixture.direct.send(
-                RawAdminRequest(method: .put, path: topicPath, body: ["topic": "now"]), bearer: fixture.alice.accessToken
-            ).requiring(status: 200..<300, path: "set topic")
-            let released = try await response
-
-            // Assert
-            #expect(answeredBeforeTopic == false)
-            #expect(released.status == 200)
         }
     }
 

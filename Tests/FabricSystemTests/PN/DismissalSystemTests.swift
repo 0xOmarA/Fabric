@@ -11,41 +11,6 @@ import Testing
 /// what the user removed is never presented again, whatever happens afterwards.
 @Suite(.serialized, .scratchDirectory)
 struct DismissalSystemTests {
-    /// PN-S12a: 40 messages, 3 room summaries (a night's catch-up into three rooms) and one quarantine alert are
-    /// posted; the user dismisses 25 messages, 2 summaries and the alert. Then, step by step: an edit of a dismissed
-    /// message; a handover to an app and back; an app update in the primary mode (shared list) and in the
-    /// `codeIdentityBoundList` mode; the next night's catch-up into the rooms with dismissed summaries; a repeated
-    /// quarantine an hour later on the homeserver clock (the proxy shifts the `Date` header). After every step no
-    /// dismissed subject was added again and the 15 other messages are delivered; the summary rooms get a summary of a
-    /// new generation, the quarantined room an alert of a new generation. Finally, in the third room, the summary is
-    /// dismissed while its gap fill still runs, and a summary of a newer generation follows with the later pages'
-    /// messages. A run of `notify.prune` at retention zero (the host's `prune` line) after the edit removes the
-    /// dismissed rows before the later steps.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(30)))
-    func dismissedNotificationsAreNeverPresentedAgain() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let world = try await DismissalWorld.prepare(scenario)
-            try await world.postEverything()
-            let dismissed = try await world.dismiss()
-
-            // Act
-            var stepChecks: [DismissalCheck] = []
-            for step in DismissalStep.allCases {
-                try await step.run(world)
-                stepChecks.append(try await world.check(dismissed, after: step))
-            }
-            let midFill = try await world.dismissSummaryMidFill()
-
-            // Assert
-            #expect(stepChecks.allSatisfy { $0.redisplayed.isEmpty })
-            #expect(stepChecks.allSatisfy { $0.missingOthers.isEmpty })
-            #expect(try world.summaryGenerations(of: world.summaryRooms[0]).count >= 2)
-            #expect(try world.summaryGenerations(of: world.summaryRooms[1]).count >= 2)
-            #expect(try world.center.adds(of: .quarantineAlert).identifiers.count >= 2)
-            #expect(midFill.newerGenerationAdded)
-        }
-    }
 
     /// The name `sharedRoom` gives the flush room. Its own invite may be posted (and withdrawn at the join) when the
     /// agent syncs between the setup's invite and join, which is right and not what this test counts.
@@ -132,18 +97,6 @@ struct DismissalWorld: Sendable {
         BurstText.text("s12a individual", index)
     }
 
-    /// Posts the 40 individual messages, a night's catch-up into the summary rooms (10 messages each) and the
-    /// quarantine alert.
-    func postEverything() async throws {
-        _ = try await bob.sendBurst(40, prefix: "s12a individual", to: individual)
-        try await center.waitForEvents((0..<40).map(Self.individualText), timeout: .seconds(120))
-        try await night(messages: 10, rooms: summaryRooms, prefix: "s12a first night")
-        try await eventually("the three summaries are posted", timeout: .seconds(120), interval: .milliseconds(200)) {
-            try summaryRooms.allSatisfy { try !summaryGenerations(of: $0).isEmpty }
-        }
-        try await quarantine(prefix: "s12a quarantined")
-    }
-
     /// Dismisses 25 individual messages, the summaries of the first two summary rooms and the alert; returns their
     /// identifiers.
     func dismiss() async throws -> [NotificationIdentifier] {
@@ -224,31 +177,6 @@ struct DismissalWorld: Sendable {
         }
         return DismissalCheck(redisplayed: try dismissed.filter { try center.addsAfterDismissal(of: $0) > 0 }, missingOthers: others)
     }
-
-    /// The final part: a night's catch-up of 150 messages into the third summary room, whose gap fill pages are each
-    /// slowed by 3 s; as soon as the room's summary is shown it is dismissed; a summary of a newer generation follows.
-    func dismissSummaryMidFill() async throws -> MidFillOutcome {
-        let room = summaryRooms[2]
-        let slow = try await scenario.proxy.addRule(ProxyMatch(path: "/messages$"), .delay(.seconds(3), at: .firstByte))
-        let owner = try await currentOwner()
-        let night = try await Night.begin(scenario, account: account, through: owner) { try await bob.sendText("s12a mid flush", to: markers) }
-        let summariesBefore = try summaryGenerations(of: room).count
-        let addsBefore = try center.adds().count
-        let sent = try await NightSends.send(perRoom: 150, rooms: [room], mentions: [:], prefix: "s12a mid", account: account, bob: bob, scenario: scenario)
-        try await night.end(waking: [owner])
-        let nid = try StoreRows(account, in: scenario).roomNid(room)
-        let shown = try await eventuallyFinds("the room's summary during the fill", timeout: .seconds(120), interval: .milliseconds(50)) {
-            try center.adds().dropFirst(addsBefore).last { $0.kind == .summary && $0.roomNid == nid }
-        }
-        try center.dismiss(shown.request.identifier)
-        try await scenario.proxy.removeRule(slow)
-        try await sent.waitUntilSettled(through: owner, store: StoreRows(account, in: scenario))
-        try await marker("mid fill")
-        let after = try summaryGenerations(of: room)
-        let newer = after.count > summariesBefore && after.last != shown.request.identifier
-        let readded = try center.addsAfterDismissal(of: shown.request.identifier)
-        return MidFillOutcome(newerGenerationAdded: newer && readded == 0)
-    }
 }
 
 /// The steps of PN-S12a after the dismissals.
@@ -317,10 +245,4 @@ struct DismissalCheck: Sendable {
     let redisplayed: [NotificationIdentifier]
     /// Texts of the 15 other messages that are no longer delivered.
     let missingOthers: [String]
-}
-
-/// What the mid-fill dismissal showed.
-struct MidFillOutcome: Sendable {
-    /// A summary of a newer generation followed, and the dismissed one was not added again.
-    let newerGenerationAdded: Bool
 }

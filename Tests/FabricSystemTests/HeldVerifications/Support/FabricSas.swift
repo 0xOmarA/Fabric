@@ -146,21 +146,6 @@ struct SasOutcome: Sendable, Equatable {
 }
 
 extension SystemScenario {
-    /// An encrypted room `creator` makes with `joiner` invited and joined, through tuwunel directly, so the Fabric devices
-    /// of both users track each other's device lists.
-    func sharedEncryptedRoom(creator: TestAccount, joiner: TestAccount) async throws -> RoomId {
-        let created = try await instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/createRoom",
-                body: [
-                    "invite": [.string(joiner.userID.rawValue)], "preset": "private_chat",
-                    "initial_state": [["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]]],
-                ]), as: creator
-        ).requiring(status: 200..<300, path: "createRoom")
-        let room = try RoomId(try created.document().root.decode(String.self, at: "room_id"))
-        try await join(room, user: joiner)
-        return room
-    }
 
     /// Another session of `user` signed in with the password (`POST /login`): its device and token.
     func newDevice(of user: TestAccount, name: String) async throws -> TestAccount {
