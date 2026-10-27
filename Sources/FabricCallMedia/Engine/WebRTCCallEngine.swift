@@ -257,8 +257,8 @@ package final class WebRTCCallEngine {
         return media
     }
 
-    /// The factory, created on first use with WebRTC's default codecs.
-    private func ensureFactory() -> RTCPeerConnectionFactory {
+    /// The factory, created on first use with WebRTC's default codecs (call tests build their stand-in peers on it).
+    func ensureFactory() -> RTCPeerConnectionFactory {
         switch factory {
         case .created(let existing):
             return existing

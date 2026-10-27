@@ -19,12 +19,18 @@ final class ScriptedEngine: CallMediaEngine {
         state.withLock { $0.ended }
     }
 
+    /// The capture plans of the prepared sessions, in order.
+    var plans: [CapturePlan] {
+        state.withLock { $0.plans }
+    }
+
     /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         state.withLock { state in
             state.next += 1
             let session = MediaSessionID(state.next)
             state.prepared.append(session)
+            state.plans.append(request.capture)
             return session
         }
     }
@@ -77,6 +83,8 @@ private struct ScriptedEngineState: Sendable {
     var prepared: [MediaSessionID] = []
     /// Sessions ended, in order.
     var ended: [MediaSessionID] = []
+    /// The capture plans of the prepared sessions, in order.
+    var plans: [CapturePlan] = []
 }
 
 /// A signalling path that accepts every send and reports nothing.
