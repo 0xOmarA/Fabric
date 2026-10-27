@@ -133,3 +133,13 @@ During the overhaul T3 is replaced by the transition rule:
 - Legacy targets run only as area-filtered runs for the areas the non-wide part of the diff maps to. A wide-only diff runs no legacy tests at T2.
 - Cross-area regressions are left to the daily health run on develop, which bisects over merge commits.
 - A legacy test that fails on the branch runs once on the merge base. If it fails there too, it goes to flake intake. If it passes there, it blocks the change.
+
+Interim tools, until E-AFFECTED and E-ADMIT-GATE land (P0-PROCESS, CR-W13-21). They live in the untracked, shared `.tools/process` and keep their state in the main checkout's `.build/process`:
+
+- `verifykit tiers` prints a change's T1 and T2 checks under the transition rule. It reads `.build/process/targets.json`, which also holds the interim area map: the production folders each area folder of the four big targets is the primary test of.
+- `verifykit scan` greps the changed lines and changed `@Test` bodies for L17 to L21 and L28. It also refuses a test in a changed file that reuses an ID from `scripts/test-verdicts.txt`.
+- `verifykit admit` admits the tests whose own files changed, plus one 20-repetition run of a changed support module's self-tests. It runs 20 repetitions of the enclosing suites and a serial pass judged on median and ceiling. It has no contention pass; E-ADMIT-GATE adds that.
+- `verifykit mutate-one` applies one mutation, runs once and restores the file byte for byte.
+- `verifykit gaps` lists the pending verdict lines and suspended Budget lines whose source paths a change touches. Each pending verdict line is mapped through the tree of its first commit, where the deleted suite still exists.
+- `health` is the daily health run. It runs on develop's tip at queue priority 0 in `.claude/worktrees/health`: the legacy `unit`, `integration`, `interop` and `system` suites, and the Budget half of `bench`. For that half, bench.sh gets an empty `--measurements` folder, so no FabricBench scenario is built or timed. Nothing in it gates. `health bisect` runs each failing test once on the previous run's commit, then searches the first-parent landings since then, probing each commit at most once. A failure that is already present goes to `.build/run17/intake.jsonl`. Otherwise the first failing landing gets a fix item.
+- `.build/process/leases.json` records the path leases. The exclusive infra paths are `Package.swift`, `scripts/test.sh`, `scripts/lint.sh`, `Sources/FabricTest*` and `Sources/FabricCore/Time`. A feature may add new test files in a folder that an overhaul package leases, but may not edit existing ones. `lease check` also reports the verdict and suspended-coverage paths a change touches.
