@@ -31,6 +31,9 @@ struct AccountRestrictionCompositionTests {
     static let syncPath = "/_matrix/client/v3/sync"
     /// The spec's answer to a locked account (`401`, `soft_logout: true`).
     static let lockedBody = #"{"errcode":"M_USER_LOCKED","error":"This account has been locked","soft_logout":true}"#
+    /// How long sync backs off after its first refused `/sync` while the account is locked: the maintenance profile's
+    /// first delay, 2 s with the scene's fixed jitter (DC 6.3 failure table, backbone 4.6).
+    static let lockedBackoff = RetryPolicy.backoff(profile: .maintenance, attempt: .first, jitter: .none)
     /// The spec's answer to a suspended account's refused action (`403`).
     static let suspendedBody = #"{"errcode":"M_USER_SUSPENDED","error":"You cannot perform this action while suspended."}"#
 
@@ -143,12 +146,14 @@ struct AccountRestrictionCompositionTests {
     }
 
     /// While the account is locked, `/sync` and a send are answered `401 M_USER_LOCKED` with `soft_logout: true`: the
-    /// send parks `accountRestricted` and the account reads locked. Once `/sync` is answered again, the lock is proven
-    /// lifted: the watch signals it and the parked send is reopened at once and sent with its original transaction ID,
-    /// two requests to one path in all, without the user retrying.
+    /// send parks `accountRestricted`, the account reads locked, and the one refused `/sync` backs off for the
+    /// maintenance profile's first delay. Once `/sync` is answered again and that delay passes on the scene's clock, the
+    /// lock is proven lifted: the watch signals it and the parked send is reopened at once and sent with its original
+    /// transaction ID, two requests to one path in all, without the user retrying.
     @Test func lockedSendResumesWhenSyncSucceedsAgain() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+        let clock = SceneClock()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 401, body: Self.lockedBody)
         }
         await open.waitUntilOwned()
@@ -162,10 +167,13 @@ struct AccountRestrictionCompositionTests {
         _ = try await surface.sends.submit(send, origin: .ui)
         let parked = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
         let whileLocked = runtime.restrictions.current
+        await clock.waitForSleeper(ahead: Self.lockedBackoff)
+        let lockedSyncs = transport.count(.get, Self.syncPath)
 
         // Act
         transport.answer(.put, pathPrefix: sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
         transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"lifted"}"#)
+        clock.advance(by: Self.lockedBackoff)
         let lifted = await Self.first(of: signals) { $0 == .lifted(open.account.key) }
         let sent = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .finished }
         let sends = transport.paths(.put, prefix: sendPrefix)
@@ -175,6 +183,7 @@ struct AccountRestrictionCompositionTests {
         // Assert
         #expect(parked == .parked(.accountRestricted))
         #expect(whileLocked == .restricted(.locked))
+        #expect(lockedSyncs == 1)
         #expect(lifted == .lifted(open.account.key))
         #expect(sent == .finished)
         #expect(sends == Array(repeating: sendPrefix + send.transaction.rawValue, count: 2))
@@ -183,10 +192,12 @@ struct AccountRestrictionCompositionTests {
 
     /// A lock (`401 M_USER_LOCKED`, `soft_logout: true`) on `/sync` and on a send keeps the session, as the spec asks:
     /// the account stays `active` rather than soft logged out or retired, its device keys stay the same, every later
-    /// request carries the same access token, and sync resumes from the server's answer once the lock lifts.
+    /// request carries the same access token, and sync resumes from the server's answer once the lock lifts and the
+    /// refused `/sync`'s backoff passes on the scene's clock.
     @Test func lockedAccountKeepsItsSessionAndKeys() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+        let clock = SceneClock()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
             scene.transport.answer(.get, Self.syncPath, status: 401, body: Self.lockedBody)
         }
         await open.waitUntilOwned()
@@ -198,11 +209,13 @@ struct AccountRestrictionCompositionTests {
         let send = Self.message("locked", in: Self.refusedRoom)
         _ = try await surface.sends.submit(send, origin: .ui)
         _ = await Self.queue(of: send.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        await clock.waitForSleeper(ahead: Self.lockedBackoff)
         let lockedSyncs = transport.count(.get, Self.syncPath)
         let process = try #require(open.composition.process)
 
         // Act
         transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"after-the-lock"}"#)
+        clock.advance(by: Self.lockedBackoff)
         let position = await CommitWait.until(feed: surface.feed) { () async -> String? in
             let token = try? await open.scene.read(key) { snapshot throws(StoreFailure) -> String? in
                 guard case .stored(let record) = try snapshot.streamPosition(), case .streaming(let token) = record.phase else {
@@ -223,10 +236,10 @@ struct AccountRestrictionCompositionTests {
             return
         }
         #expect(row.stage == .active)
-        #expect(lockedSyncs >= 1)
+        #expect(lockedSyncs == 1)
         #expect(position == "after-the-lock")
         #expect(keysAfter == keysBefore)
-        #expect(!syncs.isEmpty)
+        #expect(syncs.count > lockedSyncs)
         #expect(syncs.allSatisfy { $0.authorization == .bearer(AppScene.accessToken) })
     }
 

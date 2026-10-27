@@ -231,7 +231,7 @@ struct OwnerParts: Sendable {
     }
 
     /// The sync engine's parts of one run: the watched sender and observer, the role's filter and presence, the
-    /// attention-carrying commit contexts and the machine's clock.
+    /// attention-carrying commit contexts, the environment's backoff jitter and the machine's clock.
     func syncParts(_ liveness: LivenessReporter) -> SyncEngineParts {
         let paths = environment.paths
         let teardownCheck: @Sendable () -> Void =
@@ -248,7 +248,7 @@ struct OwnerParts: Sendable {
             sender: WatchedSender(base: context.sender, watchdog: watchdog, beforeRequest: teardownCheck), bytes: context.bytes,
             crypto: assembly.services.ingest, verification: assembly.services.verification, kinds: assembly.kinds, user: context.user, role: context.role.syncRole, time: environment.time,
             observer: SyncWatch(watchdog: watchdog, liveness: liveness), contexts: environment.attention.syncContexts,
-            activity: environment.activity, machine: machineClock, absentRooms: context.access.dataCore.absentRooms,
+            jitter: environment.syncJitter, activity: environment.activity, machine: machineClock, absentRooms: context.access.dataCore.absentRooms,
             directAcceptance: context.access.dataCore.directAcceptance)
     }
 
