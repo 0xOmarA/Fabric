@@ -280,6 +280,30 @@ struct RoomListTests {
         #expect(moved == [favourite, low, plain])
     }
 
+    /// Two user tags whose names differ only in how an accent is encoded (precomposed `é` and `e` with a combining
+    /// accent) are two tags in `m.tag`, so the room is indexed under each and each per-tag query finds it.
+    @Test func userTagsWithCanonicallyEquivalentNamesStayDistinct() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("accents")
+        try await fixture.join(room, state: try SummaryState.room(room))
+        let precomposed = TagName(wireValue: "u.caf\u{E9}")
+        let decomposed = TagName(wireValue: "u.cafe\u{301}")
+
+        // Act
+        try await fixture.setTags(room, content: #"{"tags":{"u.café":{"order":0.1},"u.café":{}}}"#)
+        let found = try await fixture.read { snapshot throws(StoreFailure) in
+            [
+                try UserTagReads.tags(in: snapshot).count,
+                try UserTagReads.rooms(tagged: precomposed, probe: 10, in: snapshot).count,
+                try UserTagReads.rooms(tagged: decomposed, probe: 10, in: snapshot).count,
+            ]
+        }
+
+        // Assert
+        #expect(found == [2, 1, 1])
+    }
+
     /// The account's user tags by display name and the rooms under each, in each tag's order.
     private static func userTags(in fixture: SummaryFixture) async throws -> UserTagIndex {
         try await fixture.read { snapshot throws(StoreFailure) in

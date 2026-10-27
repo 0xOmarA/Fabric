@@ -292,7 +292,8 @@ enum UserTagInsert: StoreStatement {
     var heat: StatementHeat { .hot }
 }
 
-/// One user tag of a listed room and the room's position under it (`room_user_tag`).
+/// One user tag of a listed room and the room's position under it (`room_user_tag`). Its name is compared by its
+/// UTF-8 bytes, the order SQLite's `BINARY` collation gives `tag_name`.
 struct UserTagRow: Sendable, Equatable, SQLRowDecodable {
     /// The tag's name in `m.tag`.
     let name: String
@@ -309,5 +310,11 @@ struct UserTagRow: Sendable, Equatable, SQLRowDecodable {
     init(row: borrowing RowCursor) throws(StoreFailure) {
         name = try row.text(0)
         key = TagOrderKey(bytes: try row.blob(1))
+    }
+
+    /// Rows are equal when their names have the same bytes, as the table's key compares them: two names Swift calls
+    /// equal (canonically equivalent, such as a precomposed and a decomposed accent) are distinct tags in `m.tag`.
+    static func == (lhs: UserTagRow, rhs: UserTagRow) -> Bool {
+        lhs.name.utf8.elementsEqual(rhs.name.utf8) && lhs.key == rhs.key
     }
 }

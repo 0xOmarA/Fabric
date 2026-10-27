@@ -153,8 +153,17 @@ private struct SortEntry {
     let activity: ActivityKey
     /// The room.
     let room: RoomNid
-    /// The key under test.
-    var key: RoomSortKey { RoomSortKey(section: section, position: TagOrderKey(order: order, activity: activity, room: room)) }
+    /// The key under test, built once so the sorts compare stored bytes.
+    let key: RoomSortKey
+
+    /// An entry with its key.
+    init(section: ListSection, order: TagSortOrder, activity: ActivityKey, room: RoomNid) {
+        self.section = section
+        self.order = order
+        self.activity = activity
+        self.room = room
+        key = RoomSortKey(section: section, position: TagOrderKey(order: order, activity: activity, room: room))
+    }
 
     /// The order DC 10.5 states.
     static func referenceOrder(_ lhs: SortEntry, _ rhs: SortEntry) -> Bool {

@@ -154,17 +154,23 @@ package struct RoomListOrder: Projection {
     }
 
     /// The user-tag rows of a listed room: one per distinct user tag (`TagMeaning.user`), keyed by that tag's order
-    /// and the room's activity, in name order.
+    /// and the room's activity, in the byte order of the names (`StoredUserTagsQuery`'s order). Names are told apart
+    /// by their bytes, not by Swift's canonical equivalence, since `m.tag` keys a precomposed and a decomposed accent
+    /// as two tags.
     private static func userTags(of tags: RoomTags, summary: ListSummaryRow, room: RoomNid) -> [UserTagRow] {
-        var rows: [String: UserTagRow] = [:]
+        var rows: [[UInt8]: UserTagRow] = [:]
         for entry in tags.entries {
-            guard case .user(let tag) = entry.name.meaning, rows[tag.name.wireValue] == nil else {
+            guard case .user(let tag) = entry.name.meaning else {
                 continue
             }
-            rows[tag.name.wireValue] = UserTagRow(
-                name: tag.name.wireValue, key: TagOrderKey(order: TagSortOrder(text: entry.order), activity: summary.activity, room: room))
+            let name = tag.name.wireValue
+            let bytes = Array(name.utf8)
+            guard rows[bytes] == nil else {
+                continue
+            }
+            rows[bytes] = UserTagRow(name: name, key: TagOrderKey(order: TagSortOrder(text: entry.order), activity: summary.activity, room: room))
         }
-        return rows.values.sorted { $0.name < $1.name }
+        return rows.sorted { $0.key.lexicographicallyPrecedes($1.key) }.map(\.value)
     }
 
     /// Writes the room's entry and user-tag rows where they changed.
