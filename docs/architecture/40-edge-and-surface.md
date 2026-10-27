@@ -183,9 +183,10 @@ package enum EffectClass: Sendable, Hashable {
 
 /// How an operation authenticates.
 package enum AuthRequirement: Sendable, Hashable {
-    /// No token is sent (`getVersions`, `getLoginFlows`, `getWellknown`, `getAuthMetadata`, registration UIA).
+    /// No token is sent (`getLoginFlows`, `getWellknown`, `getAuthMetadata`, registration UIA).
     case none
-    /// A token is sent when the scope has one (`getPublicRooms`, `getUserProfile`).
+    /// A token is sent when the scope has one (`getPublicRooms`, `getUserProfile`; `getVersions`, whose answer
+    /// may hold per-user features, versions.yaml:37-40, so an account's refresh sends it and discovery does not).
     case optionalToken
     /// The access token is required.
     case accessToken
@@ -290,9 +291,14 @@ package enum PathSegment: Sendable, Hashable {
     case parameter(String)
 }
 
-/// Request bodies. JSON is encoded once by FabricJSON so retries send identical bytes (backbone 8.3).
+/// Request bodies. JSON is encoded once by FabricJSON so retries send identical bytes (backbone 8.3). Every
+/// `POST` and `PUT` sends one: a spec operation without a `requestBody` (`forgetRoom`, `createContent`) sends
+/// the empty object `{}` as `.json`, since client-server-api/_index.md:31-43 requires a (potentially empty)
+/// JSON object of every `POST` and `PUT` but the media uploads (`.file`) and `logout` and `logout_all`, the
+/// only writes left `.none` (the generator's `BODYLESS_WRITES`; `EndpointCatalog.bodyKind(of:)` records the
+/// kind of every operation).
 package enum RequestBody: Sendable, Hashable {
-    /// No body.
+    /// No body: reads, `DELETE`s and the logout pair.
     case none
     /// Compact JSON bytes.
     case json(EncodedJSON)
@@ -520,6 +526,8 @@ package enum DiscoveryOutcome: Sendable {
 package enum DiscoveryProblem: Sendable, Hashable {
     /// `.well-known` was not JSON or lacked `m.homeserver`.
     case wellKnownInvalid
+    /// `.well-known` answered with a status other than 200 and 404 (spec `FAIL_PROMPT`).
+    case wellKnownUnavailable(NetworkFailure)
     /// `base_url` was not an absolute http(s) URL.
     case baseURLInvalid
     /// `/versions` failed with this classified failure.
@@ -640,7 +648,13 @@ package enum MediaEndpointGeneration: Sendable, Hashable {
 }
 ```
 
-`ServerFactsJob` (FabricNet: the four reads and the merge) runs in the runtime's
+`ServerFactsJob` (FabricNet: the four reads and the merge) reads in the account's scope, so `/versions`
+(`AuthRequirement.optionalToken`) carries a member's token whenever it reads: versions.yaml:37-40 lets a server
+enable features only for some users and asks clients to authenticate to see them. A guest's token is never attached,
+because `getVersions` is not on `guest_access.md`'s list and an optional-token read goes without it (1.2.7, 1.3.7);
+the guest's refresh still reads `/versions`. A token that is unavailable
+(Keychain locked) sends the read without one rather than waiting. Discovery before sign-in reads `/versions`
+in the anonymous scope, without a token (1.2.4, EI 1.9). The job runs in the runtime's
 `ServerFactsLoop`, a supervised owner loop of either role (CR-W4-9), which
 refreshes the four documents on ownership acquisition and on wake when the
 last refresh is older than 1 hour of awake time; the app additionally refreshes
@@ -749,9 +763,9 @@ for room previews"; the deprecated `getEvents` on the same path is not),
 `deleteProfileField` with key `displayname` only, `getDevices`, `getDevice`,
 `updateDevice`, `getTokenOwner`; `uploadKeys`, `queryKeys`, `claimKeys`.
 Operations with no token stay as they are (`register` for the upgrade,
-`refresh`, `getVersions`, `getRoomIdByAlias`, the legacy media reads);
-optional-token reads go without the token (`getPublicRooms`, `getRoomSummary`,
-`getUserProfile`, `getProfileField`); a server may refuse them without one
+`refresh`, `getRoomIdByAlias`, the legacy media reads);
+optional-token reads go without the token (`getVersions`, `getPublicRooms`, `getRoomSummary`,
+`getUserProfile`, `getProfileField`); a server may refuse the last four without one
 (`M_MISSING_TOKEN`, 401 or 403, which `room_summary.yaml` allows), and that
 failure is the read's own, never a session problem (the request carried no
 token), worded by 1.4.7. Everything else is `refused`, including
@@ -1299,10 +1313,15 @@ All flows run in the app; the agent never signs in.
 Discovery (spec algorithm, `RateClass.authentication`, `TimeoutProfile.discovery`):
 
 1. Parse the input: user ID (server name), server name, or URL (skips step 2).
-2. `GET https://<server>/.well-known/matrix/client`: 404 or connection failure
-   means "no information" and continues with `https://<server>`; invalid JSON or
-   missing `m.homeserver` gives `.prompt(.wellKnownInvalid)`; an invalid
-   `base_url` gives `.failed(.baseURLInvalid)`.
+2. `GET https://<hostname>/.well-known/matrix/client`, where `<hostname>` is
+   `ServerName.hostname`, the server name without its port (spec: "Extract the
+   hostname from the server name"): a 404 (spec `IGNORE`, whatever its body) or
+   a request that got no HTTP answer (DNS, TLS, refused, timeout) means "no
+   information" and continues with `https://<server name>`, port included; any
+   other non-200 answer (5xx, 429, 403, 401, 400, ...) gives
+   `.prompt(.wellKnownUnavailable(failure))` (spec `FAIL_PROMPT`); invalid JSON,
+   an empty body or missing `m.homeserver` gives `.prompt(.wellKnownInvalid)`; an
+   invalid `base_url` gives `.failed(.baseURLInvalid)`.
 3. `GET /versions` on the base URL: failure gives `.failed(.versionsUnreachable)`;
    no supported version gives `.failed(.unsupportedVersions)`.
 4. In parallel: `GET /auth_metadata` (404 or `M_UNRECOGNIZED`: legacy only)
@@ -4106,7 +4125,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `openid.yaml` | 1 | nonIdempotent (send) | Implemented and integration-tested; its token registers the account with the identity server (`/account/register`) before a lookup, validation or bind: Settings → Accounts → Identity server and Let people find me (DESIGN 3.24.2, 3.24.4) and W14.10's email and phone invitations; no widgets |
 | `password_management.yaml` | 3 | `changePassword` idempotentWrite + UIA; token requests nonIdempotent (authentication) | Settings → Accounts → Change Password… (DESIGN 3.24.2) and sign-in "Forgot password" (ES UI); tuwunel ✗ MSISDN |
 | `peeking_events.yaml` | 1 | read (pagination) | Previews of world-readable rooms (DC), room preview UI (ES) |
-| `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); tuwunel ✗ |
+| `policy_server.yaml` | 1 | read (fetch) | Implemented; no client feature (server-oriented well-known); read anonymously from `https://<hostname of the named server>`, port dropped; tuwunel ✗ |
 | `presence.yaml` | 2 | read (fetch), idempotentWrite (send) | Latest-value presence (DC); own presence setting and indicators (ES). DC's half is built: `sync.setPresence` keeps the choice in `presence_outbox`, intent kind `sync.presence` sends `setPresence`, the app's `/sync` carries the choice as `set_presence` and `EphemeralState` keeps every user's latest report (DC 6.3, 6.4, 12.1, CR-W6-10); `getPresence` is used only by the integration test that reads a choice back. Not built yet: no Settings control submits `sync.setPresence` and no view reads `EphemeralState`; the control and the indicators come with the interface phase |
 | `profile.yaml` | 4 | read with negative cache (fetch), idempotentWrite (send) | Profile editing intent `edge.profileEdit` and profile views (ES) |
 | `pusher.yaml` | 2 | read (fetch), idempotentWrite (send) | Settings → Notifications → Other apps lists existing pushers and removes one (DESIGN 3.24.5); Fabric registers none (the agent is the delivery path) |
@@ -4129,7 +4148,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `search.yaml` | 1 | read (maintenance) | Server search for unencrypted history (DC FabricSearch); merged results UI (ES) |
 | `space_hierarchy.yaml` | 1 | read (fetch) | Space graph and explorer (DC, ES UI) |
 | `sso_login_redirect.yaml` | 2 | browser navigation, never sent by the coordinator | `SSORedirectLocator` (FabricAPI) builds the URL for `ASWebAuthenticationSession` (ES) |
-| `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES) |
+| `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES); read anonymously from `https://<hostname of the user's server name>`, never the client API base URL, and a 404 means no support information |
 | `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC) |
 | `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC); favourites and low priority (ES) |
 | `third_party_lookup.yaml` | 6 | read (fetch) | Directory protocol browser (ES); tested with an appservice registration served by `FixtureHTTP` (1.13.1): protocol list, single protocol, and locations and users by protocol with their fields against the bridge's answers; tuwunel answers the reverse lookups by third-party alias and user ID with empty lists (no namespace routing), so their non-empty answers are judged by the specification's examples (weaker oracle) |

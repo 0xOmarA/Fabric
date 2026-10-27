@@ -117,6 +117,11 @@ final class CountingTransport: HTTPTransport {
         started.withLock { $0.map(\.path) }
     }
 
+    /// The absolute URLs of the requests started, in order, so a test can say which host and port a request went to.
+    var urls: [String] {
+        started.withLock { $0.map(\.url) }
+    }
+
     /// The number of `method` requests to `path` started.
     func count(_ method: HTTPMethod, _ path: String) -> Int {
         started.withLock { $0.filter { $0.method == method && $0.path == path }.count }
@@ -133,7 +138,7 @@ final class CountingTransport: HTTPTransport {
         let path = request.url.path(percentEncoded: false)
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let seen = SeenRequest(query: query, authorization: request.authorization)
-        started.withLock { $0.append(StartedRequest(method: request.method, path: path, seen: seen)) }
+        started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
         arrived.notify()
         let answer = answers.withLock { $0["\(request.method) \(path)"] }
         DispatchQueue.global().async {
@@ -168,6 +173,8 @@ final class CountingTransport: HTTPTransport {
 private struct StartedRequest: Sendable {
     /// Its method.
     let method: HTTPMethod
+    /// Its absolute URL as sent.
+    let url: String
     /// Its URL path, without the query.
     let path: String
     /// What a test may read of it.

@@ -3753,7 +3753,7 @@ FabricAPI (ES) consumed through `RequestSender`.
 | `rooms.yaml` | event, state with key, state, members, joined members | DC | Fetch by ID (8.8), encryption state (12.4), repair (6.9), member fetch (9.3), test oracle (`joined_members`). |
 | `search.yaml` | search | DC | Server search extension (14.9). |
 | `space_hierarchy.yaml` | hierarchy | DC | 9.6. |
-| `support.yaml` | support well-known | ES | |
+| `support.yaml` | support well-known | ES | `DirectoryReader.supportContacts` reads it anonymously from `https://<hostname of the user's server name>` (spec: "the hostname of the homeserver's server name"), not from the account's base URL. |
 | `sync.yaml` | sync | DC | `SyncEngine` (6), bootstrap (6.5). |
 | `tags.yaml` | tags get, set, delete | DC | Room tags shared document (13.3); tags from sync room account data. |
 | `third_party_lookup.yaml` | protocols and lookups (6) | DC | Directory of bridged networks (9.9). |

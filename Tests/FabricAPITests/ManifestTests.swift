@@ -77,6 +77,21 @@ struct ManifestTests {
         }
     }
 
+    /// `/versions` sends a token when the scope has one, as its `security` (`{}` or a token) and versions.yaml:37-40
+    /// ask ("clients should include authentication in the request to get all the features available for the
+    /// logged-in user"), while discovery's anonymous scope still sends none; the manifest records the same.
+    @Test func versionsSendsTheTokenWhenTheScopeHasOne() throws {
+        // Arrange
+        let manifest = try SpecFixtures.manifest()
+
+        // Act
+        let entry = try #require(manifest.first { $0.operationId == OperationID.getVersions.rawValue })
+
+        // Assert
+        #expect(GetVersions.auth == .optionalToken)
+        #expect(entry.auth == AuthRequirement.optionalToken.rawValue)
+    }
+
     /// The manifest, the error codes and the examples checked in under `Tests/Fixtures/spec` are what the
     /// generator prints for the specification checkout, so a spec update shows up here as a failure and
     /// never as silent drift.

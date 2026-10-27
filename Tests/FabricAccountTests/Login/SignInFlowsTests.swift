@@ -55,6 +55,22 @@ struct SignInFlowsTests {
         #expect(failure == .wrongCredentials)
     }
 
+    /// Discovery before sign-in reads `/versions` in the anonymous scope of the server the user typed, which the
+    /// coordinator never gives a token, although `/versions` sends one in an account's scope (versions.yaml:37-40).
+    @Test func discoveryVersionsProbeStaysAnonymous() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.getVersions, .value(SupportedVersions(versions: ["v1.12"])))
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+
+        // Act
+        _ = await flows.discover(.url(Self.homeserver))
+
+        // Assert
+        #expect(GetVersions.auth == .optionalToken)
+        #expect(sender.requests(.getVersions).map(\.scope) == [.anonymous(Self.homeserver)])
+    }
+
     /// A guest sign-in registers with the guest kind under the anonymous scope, naming only the device, and its
     /// session carries the guest the server created and the token, with no refresh token.
     @Test func guestSignInRegistersTheGuestKindUnderTheAnonymousScope() async throws {
@@ -251,6 +267,32 @@ struct SignInFlowsTests {
         #expect(responder.asked.map(\.step) == [.collectRegistrationToken, .acceptTerms([])])
         #expect(signedIn.userId == (try UserId("@bob:example.org")))
         #expect(signedIn.tokens.refresh == .notIssued)
+    }
+
+    /// The executor asks `.well-known` of the hostname of `@ada:example.org:8448` (anonymously, at
+    /// `https://example.org`), and a 503 from it ends discovery with the prompt, sending no `/versions`; a 404
+    /// instead goes on to `/versions` at the server name with its port. The exact URL on the wire is checked over
+    /// the real coordinator by `SignInCompositionTests`.
+    @Test func discoveryAsksTheHostnameAndPromptsOnServerErrors() async throws {
+        // Arrange
+        let failing = ScriptedSender()
+        failing.script(.getWellknown, .failure(.serverUnavailable(status: 503)))
+        let missing = ScriptedSender()
+        missing.script(.getWellknown, .failure(.rejected(.unrecognized, status: 404)))
+        missing.script(.getVersions, .failure(.connectivity(.refused)))
+        let browser = await ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }
+        let user = try UserId("@ada:example.org:8448")
+
+        // Act
+        let prompted = await Self.flows(sender: failing, browser: browser).discover(.userId(user))
+        let fellBack = await Self.flows(sender: missing, browser: browser).discover(.userId(user))
+
+        // Assert
+        #expect(prompted == .prompt(.wellKnownUnavailable(.serverUnavailable(status: 503))))
+        #expect(failing.requests(.getWellknown).map(\.scope) == [.anonymous(try HomeserverURL(validating: "https://example.org"))])
+        #expect(failing.requests(.getVersions).isEmpty)
+        #expect(fellBack == .failed(.versionsUnreachable(.connectivity(.refused))))
+        #expect(missing.requests(.getVersions).map(\.scope) == [.anonymous(try HomeserverURL(validating: "https://example.org:8448"))])
     }
 
     /// The executor under test.
