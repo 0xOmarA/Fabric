@@ -88,7 +88,8 @@ struct SettingsIntegrationTests {
     /// invitation with `M_INVITE_BLOCKED`, and lifting it lets the same invitation through. The other way round, an
     /// invitation Fabric sends as Invite People and `/invite` submit it (`sync.membership` on the room's lane) to a user
     /// who blocks invitations ends failed with the server's `M_INVITE_BLOCKED` after the member event read back shows no
-    /// invitation, and once that user lifts the block the same command invites them. (FabricIntegrationTests cannot link
+    /// invitation; once the failure is removed from the room's lane as the window removes it after saying so
+    /// (`FailedIntentDismissal`) and that user lifts the block, the same command invites them. (FabricIntegrationTests cannot link
     /// FabricAppRole; `RoomFormsCompositionTests.inviteBlockedIsReportedNotInvited` drives the app's inviter over the
     /// failed intent this test shows tuwunel producing.)
     @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
@@ -128,6 +129,10 @@ struct SettingsIntegrationTests {
                 let blockedIntent = try await owner.submit(invitingBob, lane: .serial(.room(alicesRoom)))
                 let blocked = try await owner.settled(blockedIntent, "Fabric's invitation of Bob while he blocks invitations", timeout: .seconds(60))
                 let blockedReason = try await owner.terminalReason(of: blockedIntent)
+                let control = IntentControl(kinds: owner.kinds)
+                try await owner.write { txn throws(StoreFailure) in
+                    _ = try control.cancel(blockedIntent, in: &txn)
+                }
                 _ = try await executor.expect(bobAllows, as: bob)
                 let invited = try await owner.settled(
                     try await owner.submit(invitingBob, lane: .serial(.room(alicesRoom))), "Fabric's invitation of Bob once he allows invitations",

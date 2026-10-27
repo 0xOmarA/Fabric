@@ -2,6 +2,7 @@ internal import FabricAPI
 package import FabricCore
 internal import FabricJSON
 internal import FabricNotify
+package import FabricRuntime
 package import FabricStore
 package import FabricSync
 package import FabricUI
@@ -37,15 +38,18 @@ nonisolated package struct RoomActions: Sendable {
     private let sends: SendSubmitter
     /// Follows the leaves and declines to the server's answer.
     private let follower: IntentFollower
+    /// Removes a refused leave or decline from the room's lane once the window said why.
+    private let dismissal: FailedIntentDismissal
 
     /// The actions of the account of `user`, read through `readers`, submitted through `commands` and `sends`, and
-    /// followed through `feed`.
-    package init(user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, sends: SendSubmitter) {
+    /// followed through `feed`; a refused leave is removed through `owner`.
+    package init(user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, sends: SendSubmitter, owner: OwnerAccess) {
         self.user = user
         self.readers = readers
         self.commands = commands
         self.sends = sends
         follower = IntentFollower(readers: readers, feed: feed)
+        dismissal = FailedIntentDismissal(owner: owner)
     }
 
     /// Room › Mark as Read: one receipt at the room's newest event.
@@ -72,15 +76,20 @@ nonisolated package struct RoomActions: Sendable {
         try await depart(room)
     }
 
-    /// Queues the account's leave of `room` and follows it to the server's answer.
+    /// Queues the account's leave of `room` and follows it to the server's answer; a refusal is removed from the room's
+    /// lane, since the window says why and the room's later sends must not wait behind it.
     private func depart(_ room: RoomId) async throws(CommandSubmitFailure) -> DepartureEnd {
         let receipt = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .leave), lane: .serial(.room(room))))
-        switch await follower.end(of: IntentID(receipt.id), shownBy: OwnDeparture(room: room, user: user)) {
+        let intent = IntentID(receipt.id)
+        let refusal: DepartureRefusal
+        switch await follower.end(of: intent, shownBy: OwnDeparture(room: room, user: user)) {
         case .accepted: return .left
-        case .failed(.connection(.refused(.cannotLeaveServerNoticeRoom))): return .refused(.serverNoticeRoom)
-        case .failed(let failure): return .refused(.other(failure))
+        case .failed(.connection(.refused(.cannotLeaveServerNoticeRoom))): refusal = .serverNoticeRoom
+        case .failed(let failure): refusal = .other(failure)
         case .withdrawn, .stoppedWaiting: return .stoppedWaiting
         }
+        await dismissal.dismiss(intent)
+        return .refused(refusal)
     }
 
     /// File › New Message: a direct chat with `user` (`sync.openDM`, DC 9.5); returns the creation's intent, which

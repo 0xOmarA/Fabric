@@ -128,8 +128,9 @@ struct WindowCommandsTests {
         #expect(kinds.contains("sync.publishMarker"))
     }
 
-    /// Room › Leave asks first: a cancelled question records nothing, a confirmed one queues exactly one leave and the
-    /// window stops showing the room once the server took it.
+    /// Room › Leave asks first: a cancelled question records nothing, a confirmed one sends exactly one leave and the
+    /// window stops showing the room once the server took it (the succeeded intent is deleted at once, so the request the
+    /// wire saw is what counts).
     @Test func leaveAsksFirstAndQueuesTheLeaveOnlyWhenConfirmed() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
@@ -138,24 +139,26 @@ struct WindowCommandsTests {
         open.scene.prompts.confirmation = .cancelled
         open.window.perform(.leaveRoom)
         let shownAfterCancel = open.session.shownRoom
+        let kindsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
 
         // Act
         open.scene.prompts.confirmation = .confirmed
         open.window.perform(.leaveRoom)
-        try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
         await open.scene.settle { open.session.shownRoom == nil }
-        let memberships = try await open.scene.intentKinds(of: open.account.key).filter { $0 == "sync.membership" }
+        let leaves = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave")
         await open.close()
 
         // Assert
         #expect(open.scene.prompts.confirmations.count == 2)
         #expect(open.scene.prompts.confirmations.first?.confirmTitle == AppCopy.leaveConfirm)
         #expect(shownAfterCancel == open.rooms[0])
-        #expect(memberships.count == 1)
+        #expect(kindsAfterCancel.contains("sync.membership") == false)
+        #expect(leaves == 1)
     }
 
     /// A leave the server refuses (`server_notices.md`: 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, the member event read
-    /// back still `join`) keeps the account joined, the room listed and shown, and a sheet says why.
+    /// back still `join`) keeps the account joined, the room listed and shown, and a sheet says why; the refused leave no
+    /// longer holds the room's lane.
     @Test func refusedLeaveKeepsTheConversationAndExplains() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
@@ -177,6 +180,7 @@ struct WindowCommandsTests {
             try RoomFacts(account: AppScene.me).ownMembership(of: room, in: snapshot)
         }
         let leaves = transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave")
+        let memberships = try await open.scene.intentStates("sync.membership", of: open.account.key)
         await open.close()
 
         // Assert
@@ -186,10 +190,12 @@ struct WindowCommandsTests {
         #expect(listed.contains(room))
         #expect(membership == .known(.joined))
         #expect(leaves == 1)
+        #expect(memberships == [])
     }
 
     /// Declining an invite the server refuses (the server notices room: 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, the
-    /// member event read back still `invite`) keeps the invite and its bar, and a sheet says why.
+    /// member event read back still `invite`) keeps the invite and its bar, and a sheet says why; the refused decline no
+    /// longer holds the room's lane.
     @Test func refusedDeclineKeepsTheInviteAndExplains() async throws {
         // Arrange
         let invited = try RoomId("!notices:fabric.test")
@@ -213,11 +219,13 @@ struct WindowCommandsTests {
         let membership = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
             try RoomFacts(account: AppScene.me).ownMembership(of: invited, in: snapshot)
         }
+        let memberships = try await open.scene.intentStates("sync.membership", of: open.account.key)
         await open.close()
 
         // Assert
         #expect(told == ["You can't decline this invitation. Your server uses this conversation for notices about your account."])
         #expect(bar?.buttons == [.accept, .decline])
+        #expect(memberships == [])
         guard case .known(.invited) = membership else {
             Issue.record("the account is no longer invited: \(membership)")
             return

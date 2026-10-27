@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricJSON
+package import FabricRuntime
 package import FabricStore
 internal import FabricSync
 package import FabricUI
@@ -127,6 +128,40 @@ nonisolated package struct IntentFollower: Sendable {
         switch reason {
         case .known(let reason): RoomAdminFailure(reason)
         case .absent, .unreadable: .connection(.internalFault)
+        }
+    }
+}
+
+/// Removes a failed intent of a serial lane once its failure was read for the user (C54, as EI 1.34's operations do): the
+/// window says what the server refused and offers no Retry (another attempt is a new command), so a failed head left in
+/// the room's lane would hold every later send and membership change of the room behind it, invisibly (a membership
+/// change has no row in the timeline to retry or cancel). Only the owner can remove it; while another process owns the
+/// account the removal is logged and the failed head waits for the next cancel, as any failed head does.
+nonisolated package struct FailedIntentDismissal: Sendable {
+    /// The account's owner, when this process owns it.
+    private let owner: OwnerAccess
+
+    /// A dismissal through `owner`.
+    package init(owner: OwnerAccess) {
+        self.owner = owner
+    }
+
+    /// Removes the failed intent `intent`; an intent that is no longer failed is left alone.
+    package func dismiss(_ intent: IntentID) async {
+        guard let runtime = await owner.runtime() else {
+            Log.ui.notice("a failed command stays queued until its owner removes it: the account is owned elsewhere")
+            return
+        }
+        let control = IntentControl(kinds: runtime.kinds)
+        do throws(OwnerWriteFailure) {
+            try await owner.write { txn throws(StoreFailure) in
+                guard case .found(let header) = try IntentRecords.header(of: intent, in: txn), header.state == .failed else {
+                    return
+                }
+                _ = try control.cancel(intent, in: &txn)
+            }
+        } catch {
+            Log.ui.error("a failed command could not be removed: \(String(describing: error), privacy: .public)")
         }
     }
 }

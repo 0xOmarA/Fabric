@@ -106,7 +106,9 @@ package final class AccountSession {
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
             choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(rail: rail, list: list)
-        actions = RoomActions(user: surface.account.userId, readers: surface.readers, feed: surface.feed, commands: surface.commands, sends: surface.sends)
+        actions = RoomActions(
+            user: surface.account.userId, readers: surface.readers, feed: surface.feed, commands: surface.commands, sends: surface.sends,
+            owner: surface.owner)
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)

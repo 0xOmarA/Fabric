@@ -168,8 +168,9 @@ struct SlashCommandsCompositionTests {
         #expect(memberships.map(\.action) == [.join(via: [])])
     }
 
-    /// `/leave` asks as Room › Leave does: cancelled it records nothing; confirmed it queues the leave of the composer's
-    /// room and the window stops showing it once the server took it.
+    /// `/leave` asks as Room › Leave does: cancelled it records nothing; confirmed it sends the leave of the composer's
+    /// room and the window stops showing it once the server took it (the succeeded intent is deleted at once, so the
+    /// request the wire saw is what counts).
     @Test func leaveCommandAsksLikeRoomLeaveBeforeQueuingTheLeave() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -182,15 +183,14 @@ struct SlashCommandsCompositionTests {
         // Act
         open.scene.prompts.confirmation = .confirmed
         await open.sendInComposer("/leave")
-        let memberships = try await open.payloads(of: MembershipKind.self, count: 1)
         await open.scene.settle { open.session.shownRoom == nil }
+        let leaves = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave")
         await open.close()
 
         // Assert
         #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.leaveConfirm, AppCopy.leaveConfirm])
         #expect(kindsAfterCancel.contains("sync.membership") == false)
-        #expect(memberships.map(\.action) == [.leave])
-        #expect(memberships.map(\.room) == [open.rooms[0]])
+        #expect(leaves == 1)
         #expect(open.session.shownRoom == nil)
     }
 }

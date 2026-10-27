@@ -57,7 +57,9 @@ nonisolated package struct RoomAdminBackends: Sendable {
 
     /// Invite.
     package var inviter: any RoomInviting {
-        CommandInviter(user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed))
+        CommandInviter(
+            user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed),
+            dismissal: FailedIntentDismissal(owner: owner))
     }
 
     /// Invite's people search for an account of `capabilities`: the local people directory first, then the server's
@@ -108,7 +110,8 @@ nonisolated package struct RoomAdminBackends: Sendable {
 /// at once. Each invitation is followed until the server answered it (`IntentFollower`): invited once the server took it,
 /// or the server's refusal by its code (`M_INVITE_BLOCKED` for someone who blocks invitations, `invite_permission.md`),
 /// so the form never says "Invited" for an invitation the server refused; while the invitation waits or is retried the
-/// form keeps waiting, within its own limit.
+/// form keeps waiting, within its own limit. A refused invitation is removed from the room's lane once it was read for
+/// the user (`FailedIntentDismissal`), so the room's later sends do not wait behind it.
 nonisolated private struct CommandInviter: RoomInviting {
     /// The account's user.
     let user: UserId
@@ -118,6 +121,8 @@ nonisolated private struct CommandInviter: RoomInviting {
     let readers: ReaderPool
     /// Follows each invitation's intent.
     let follower: IntentFollower
+    /// Removes a refused invitation from the room's lane.
+    let dismissal: FailedIntentDismissal
 
     /// Invites `invitee` and answers once the server did.
     func invite(_ invitee: UserId, to room: RoomId) async -> InviteOutcome {
@@ -136,10 +141,15 @@ nonisolated private struct CommandInviter: RoomInviting {
             Log.ui.error("an invitation could not be recorded: \(String(describing: error), privacy: .public)")
             return .failed(.storage)
         }
-        switch await follower.end(of: IntentID(receipt.id), shownBy: MemberInvited(room: room, invitee: invitee, account: user)) {
-        case .accepted: return .invited
-        case .failed(let failure): return .failed(failure)
-        case .withdrawn, .stoppedWaiting: return .failed(.connection(.cancelled))
+        let intent = IntentID(receipt.id)
+        switch await follower.end(of: intent, shownBy: MemberInvited(room: room, invitee: invitee, account: user)) {
+        case .accepted:
+            return .invited
+        case .failed(let failure):
+            await dismissal.dismiss(intent)
+            return .failed(failure)
+        case .withdrawn, .stoppedWaiting:
+            return .failed(.connection(.cancelled))
         }
     }
 }

@@ -57,7 +57,7 @@ struct RoomFormsCompositionTests {
 
     /// Inviting someone who blocks invitations (`invite_permission.md`): the server answers 403 `M_INVITE_BLOCKED`, the
     /// member event read back shows no invitation, and the form ends with that person refused by the code, worded as
-    /// such, instead of "invited".
+    /// such, instead of "invited"; the refused invitation no longer holds the room's lane.
     @Test func inviteBlockedIsReportedNotInvited() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -83,6 +83,7 @@ struct RoomFormsCompositionTests {
         }
         let state = model.state
         let invitations = transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/invite")
+        let memberships = try await open.scene.intentStates("sync.membership", of: open.account.key)
         await open.close()
 
         // Assert
@@ -94,6 +95,7 @@ struct RoomFormsCompositionTests {
         #expect(results.map(\.outcome) == [.failed(.connection(.refused(.inviteBlocked)))])
         #expect(results.map(RoomCopy.result) == ["@bob:fabric.test: That person does not accept invitations from you."])
         #expect(invitations == 1)
+        #expect(memberships == [])
     }
 
     /// Every report target sends its own request with the body `report_content.yaml` asks for, through the window's
