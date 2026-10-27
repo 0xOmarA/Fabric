@@ -102,6 +102,7 @@ struct CallSession: Sendable {
         case .memberLeft(let user): memberLeft(user, &out)
         case .engine(let result): engine(result, at: now, &out)
         case .media(let session, let event): media(event, from: session, at: now, &out)
+        case .shareScreen(let selection, let ticket): shareScreen(selection, ticket, &out)
         case .signalling(let ticket, let progress): signalling(ticket, progress, at: now, &out)
         case .networkChanged: networkChanged(at: now, &out)
         case .timersDue: timersDue(at: now, &out)
@@ -113,8 +114,8 @@ struct CallSession: Sendable {
         switch input {
         case .engine(.prepared(let session)):
             out.append(.endMedia(session))
-        case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.failed), .user, .invite, .remote,
-            .memberLeft, .media, .signalling, .networkChanged, .timersDue:
+        case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.screenShared), .engine(.failed), .user,
+            .invite, .remote, .memberLeft, .media, .shareScreen, .signalling, .networkChanged, .timersDue:
             return
         }
     }

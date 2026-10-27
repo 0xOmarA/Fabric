@@ -45,6 +45,8 @@ extension CallSession {
         where session == party.session && negotiation.progress == .awaitingAnswer:
             enter(.renegotiating(party, negotiation.advancing(to: .applied)))
             completeNegotiationIfConnected(&out)
+        case (.screenShared(let session), _):
+            screenShared(in: session, &out)
         case (.failed(let failure), .preparingInvite):
             end(.mediaFailed(failure), hangingUp: nil, &out)
         case (.failed(let failure), _):
@@ -81,6 +83,8 @@ extension CallSession {
             }
         case .captureFailed(let failure):
             end(.mediaFailed(failure), hangingUp: .userMediaFailed, &out)
+        case .screenShareStopped:
+            screenShareStopped(at: now, &out)
         }
     }
 

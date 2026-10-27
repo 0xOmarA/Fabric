@@ -149,6 +149,16 @@ package final class AccountCalls {
         return outcome
     }
 
+    /// Shares the screen or window `selection` names in the room's call placed by sharing: the restart from the
+    /// picker after Stop Sharing, or other content picked while sharing (CR-W14-17 (1)). Only `video_muted` and the
+    /// track's source change, never the SDP. A selection that names no registered content is refused as
+    /// `noDevice(.screen)` before the engine is asked; ScreenCaptureKit's user-declined error comes back as
+    /// `permissionDenied(.screen)` (the System Settings alert) and every other failure as another refusal ("Couldn't
+    /// share your screen"); a refusal leaves the screen muted.
+    package func shareScreen(_ selection: ScreenShareSelection, in room: RoomId) async -> ScreenShareOutcome {
+        await ScreenSharePlacement(registry: registry, screens: screens).shareAgain(selection, in: room)
+    }
+
     /// Hands over the content the user picked in `SCContentSharingPicker`, so `startScreenShare(_:in:)` can name it.
     package func registerScreenContent(_ content: PickedScreenContent) -> ScreenShareSelection {
         screens.register(content)
@@ -251,6 +261,19 @@ package struct ScreenSharePlacement {
             return .captureFailed(failure)
         }
         return .placed(call)
+    }
+
+    /// Shares `selection` again in the room's call placed by sharing; content no longer registered is refused as
+    /// `noDevice(.screen)` without asking the engine, so a stale picker result never unmutes a stopped share.
+    package func shareAgain(_ selection: ScreenShareSelection, in room: RoomId) async -> ScreenShareOutcome {
+        guard screens.holds(selection) else {
+            return .refused(.noDevice(.screen))
+        }
+        let outcome = await registry.shareScreen(selection, in: room)
+        if case .refused(let failure) = outcome {
+            Log.voip.notice("the screen was not shared again: \(String(describing: failure), privacy: .public)")
+        }
+        return outcome
     }
 }
 

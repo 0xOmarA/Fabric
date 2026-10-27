@@ -30,8 +30,15 @@ package protocol CallMediaEngine: Sendable {
     func accept(_ session: MediaSessionID, _ answer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
     /// Adds remote candidates; the empty candidate ends remote gathering.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async
-    /// Mutes or unmutes a local track.
+    /// Mutes or unmutes a local track. Unmuting the screen of a call placed by sharing does nothing: sharing starts
+    /// again only through `shareScreen(_:_:)`, whose capture start can fail.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async
+    /// Shares `selection` as the screen of a call placed by sharing, the restart from the picker (CR-W14-17 (1)):
+    /// the capture switches to it and feeds the track the call already sends, which sends again, so the SDP is
+    /// untouched. A failure leaves the capture stopped and the track silent: `noDevice(.screen)` for a selection
+    /// that names nothing or a session that shares no screen, `permissionDenied(.screen)` only for
+    /// ScreenCaptureKit's user-declined error, `deviceUnavailable(.screen)` for any other capture failure.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure)
     /// Applies what the peer says about its streams (`sdp_stream_metadata`), which decides the incoming streams
     /// that are drawn and played (spec "Streams"); the session machine hands it over before the description it
     /// came with, and again for each `m.call.sdp_stream_metadata_changed`.
@@ -113,6 +120,22 @@ package enum CallMediaEvent: Sendable, Equatable {
     case stats(CallQuality)
     /// Capture failed after the session started (a device disappeared).
     case captureFailed(CallMediaFailure)
+    /// The screen capture of a call placed by sharing stopped on its own: the system's menu bar item stopped it,
+    /// the shared window closed or access was revoked. The session takes it as Stop Sharing (`video_muted`, no
+    /// renegotiation, CR-W14-17 (1)), so the call goes on.
+    case screenShareStopped
+}
+
+/// What sharing a screen again in a call placed by sharing came to (`CallSessionRegistry.shareScreen(_:in:)`): the
+/// window shows the System Settings alert for `refused(.permissionDenied(.screen))` and "Couldn't share your
+/// screen" for any other refusal (CR-W14-17 (1)).
+package enum ScreenShareOutcome: Sendable, Equatable {
+    /// The screen is shared and the peer was told it is no longer `video_muted`.
+    case sharing
+    /// The room has no call placed by sharing whose invite is out, so there is no screen stream to share into.
+    case noScreenStream
+    /// The capture did not start; the screen stays muted and nothing was sent.
+    case refused(CallMediaFailure)
 }
 
 /// ICE connection states (WebRTC `RTCIceConnectionState`, reduced to what the session machine reads).

@@ -120,9 +120,9 @@ final class LocalMedia {
     /// Mutes or unmutes a local track; a track the session does not send is left alone.
     ///
     /// The camera's mute disables the camera (or synthetic) track. The screen's mute is Stop Sharing in a call
-    /// placed by sharing: the track is disabled and the screen capture stops at once, and unmuting restarts the
-    /// capture of the same content before the track sends again; a restart that fails leaves the track disabled
-    /// (CR-W14-17 (1): only `video_muted` changes, never the SDP).
+    /// placed by sharing: the track is disabled and the screen capture stops at once (CR-W14-17 (1): only
+    /// `video_muted` changes, never the SDP). Unmuting the screen does nothing: sharing starts again only through
+    /// `share(_:)`, whose failure the caller hears of.
     func setMute(_ track: LocalTrackKind, _ state: MuteState) async {
         let enabled = state == .unmuted
         switch (track, video) {
@@ -131,26 +131,28 @@ final class LocalMedia {
         case (.camera, .camera(_, let videoTrack)), (.camera, .synthetic(_, let videoTrack)):
             videoTrack.isEnabled = enabled
         case (.screen, .screen(let capture, let videoTrack)):
-            await share(capture, videoTrack, state)
+            switch state {
+            case .muted:
+                videoTrack.isEnabled = false
+                await capture.stop()
+            case .unmuted:
+                return
+            }
         case (.camera, .none), (.camera, .screen), (.screen, .none), (.screen, .synthetic), (.screen, .camera):
             return
         }
     }
 
-    /// Stops or restarts the screen capture behind the share's track.
-    private func share(_ capture: ScreenShareCapturer, _ track: RTCVideoTrack, _ state: MuteState) async {
-        switch state {
-        case .muted:
-            track.isEnabled = false
-            await capture.stop()
-        case .unmuted:
-            do {
-                try await capture.start()
-                track.isEnabled = true
-            } catch {
-                Log.voip.notice("the screen capture did not restart: \(String(describing: error), privacy: .public)")
-            }
+    /// Shares `filter` in the screen track of a call placed by sharing: the track is silent while the capture
+    /// switches to the new content, and sends again once it runs; a failure leaves it silent and the capture
+    /// stopped. A session that captures no screen has no such track (`noDevice(.screen)`).
+    func share(_ filter: SCContentFilter) async throws(CallMediaFailure) {
+        guard case .screen(let capture, let track) = video else {
+            throw .noDevice(.screen)
         }
+        track.isEnabled = false
+        try await capture.share(filter)
+        track.isEnabled = true
     }
 
     /// Stops every capture and disables the tracks.

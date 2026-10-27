@@ -2364,8 +2364,11 @@ package protocol CallMediaEngine: Sendable {
     /// Adds remote candidates; the empty candidate ends remote gathering.
     func addRemote(_ session: MediaSessionID, _ candidates: [IceCandidate]) async
     /// Mutes or unmutes a local track (`microphone`, `camera`, or `screen` for Stop Sharing in a call placed by
-    /// sharing).
+    /// sharing; unmuting the screen does nothing, sharing starts again only through `shareScreen`).
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async
+    /// Shares a picked screen again in a call placed by sharing: the capture switches to it, the same track sends
+    /// it, no renegotiation (CR-W14-36).
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure)
     /// Applies the peer's `sdp_stream_metadata` (CR-W14-36).
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async
     /// Local candidates, gathering and connection states, remote stream changes, stats.
@@ -2462,8 +2465,25 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   `captureFailed(.noDevice(.screen))` before anything is prepared, and a
   capture refused when it starts is `captureFailed` with that failure.
   `setMute(_, .screen, .muted)` (Stop Sharing) disables the track and stops
-  the capture without renegotiating; unmuting restarts the capture of the
-  same content. Sharing during a connected call, a second `m.screenshare`
+  the capture without renegotiating, and an `SCStream` that stops on its own
+  (the system's menu bar item, a closed shared window) reports
+  `CallMediaEvent.screenShareStopped`, which the session takes as the same
+  Stop Sharing, so the call goes on. Unmuting the screen through `setMute`
+  is ignored: the restart from the picker, or other content picked while
+  sharing, is `AccountCalls.shareScreen(_:in:)` →
+  `CallSessionRegistry.shareScreen(_:in:)`, which queues the session effect
+  `shareScreen` (in order with the session's other engine operations) and
+  returns a `ScreenShareOutcome`: the engine's `shareScreen` stops the
+  running `SCStream` and starts one on the new content feeding the same
+  source and track, and only once it runs does the session send `video_muted`
+  false (while the invite rings, after the answer is selected). A refusal
+  (`noDevice(.screen)` for content no longer picked, `permissionDenied(.screen)`
+  for the user-declined error, `deviceUnavailable(.screen)` otherwise) leaves
+  the screen muted and sends nothing; `noScreenStream` answers a call not
+  placed by sharing. Neither path touches the SDP (CR-W14-17 (1)). The camera
+  of a call placed by sharing, an `m.usermedia` stream added through
+  `m.call.negotiate`, needs the negotiate rules (A100) and the upgrade (A103)
+  and is W14.12's. Sharing during a connected call, a second `m.screenshare`
   stream added and removed through `m.call.negotiate`, is A121's (CR-W14-17,
   DESIGN 3.25).
 - Remote streams (A104, CR-W14-36): `RemoteRouting` decides from the

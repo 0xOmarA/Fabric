@@ -93,6 +93,43 @@ import Testing
         #expect(await parts.registry.sessions().isEmpty)
     }
 
+    /// Content picked again in the picker is shared in the call placed by sharing: the engine is asked to share
+    /// that selection in the call's media session, with no new call prepared.
+    @Test func contentPickedAgainIsSharedInTheCallPlacedBySharing() async {
+        // Arrange
+        let parts = Parts()
+        parts.screens.pick(Self.window)
+        let other = ScreenShareSelection(contentID: "window-43")
+        parts.screens.pick(other)
+        _ = await parts.placement.share(Self.window, with: Self.peer, in: Self.room)
+        await parts.registry.deliver(.gatheringComplete, from: MediaSessionID(1))
+
+        // Act
+        let outcome = await parts.placement.shareAgain(other, in: Self.room)
+
+        // Assert
+        #expect(outcome == .sharing)
+        #expect(parts.engine.shares == [ScreenShare(session: MediaSessionID(1), selection: other)])
+        #expect(parts.engine.plans.count == 1)
+    }
+
+    /// Content no longer picked (a cancelled or stale picker result) is refused as no screen without asking the
+    /// engine, so a stopped share is never unmuted onto nothing.
+    @Test func contentNoLongerPickedIsRefusedWithoutAskingTheEngine() async {
+        // Arrange
+        let parts = Parts()
+        parts.screens.pick(Self.window)
+        _ = await parts.placement.share(Self.window, with: Self.peer, in: Self.room)
+        await parts.registry.deliver(.gatheringComplete, from: MediaSessionID(1))
+
+        // Act
+        let outcome = await parts.placement.shareAgain(ScreenShareSelection(contentID: "closed-window"), in: Self.room)
+
+        // Assert
+        #expect(outcome == .refused(.noDevice(.screen)))
+        #expect(parts.engine.shares.isEmpty)
+    }
+
     /// `text` as a user ID; a literal that does not parse is a broken test.
     private static func user(_ text: String) -> UserId {
         guard let id = try? UserId(text) else {
@@ -144,6 +181,11 @@ private final class PlanEngine: CallMediaEngine {
         state.withLock { $0.plans }
     }
 
+    /// The screens shared again, in order.
+    var shares: [ScreenShare] {
+        state.withLock { $0.shares }
+    }
+
     /// Makes every `prepare` fail with `failure`.
     func failPrepare(_ failure: CallMediaFailure) {
         state.withLock { $0.failure = failure }
@@ -184,6 +226,11 @@ private final class PlanEngine: CallMediaEngine {
     /// Ignores descriptions.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
 
+    /// Records the screen shared again.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
+        state.withLock { $0.shares.append(ScreenShare(session: session, selection: selection)) }
+    }
+
     /// A finished stream: the test delivers events through the registry.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
         AsyncStream { $0.finish() }
@@ -204,6 +251,16 @@ private struct PlanEngineState: Sendable {
     var plans: [CapturePlan] = []
     /// The failure every `prepare` reports.
     var failure: CallMediaFailure?
+    /// Screens shared again, in order.
+    var shares: [ScreenShare] = []
+}
+
+/// One screen shared again: the media session and the selection.
+private struct ScreenShare: Sendable, Equatable {
+    /// The media session.
+    let session: MediaSessionID
+    /// The content shared.
+    let selection: ScreenShareSelection
 }
 
 /// A sender that records every call event and reports nothing.

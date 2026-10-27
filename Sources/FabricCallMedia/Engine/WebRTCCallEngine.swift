@@ -212,6 +212,21 @@ package final class WebRTCCallEngine {
         await sessions[session]?.local.setMute(track, state)
     }
 
+    /// Shares the content `selection` names in the session's screen track (the restart from the picker in a call
+    /// placed by sharing): the capture switches to it and the track sends again, with no renegotiation. A session
+    /// ended while the capture started stops it again, so no capture outlives its session.
+    package func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
+        let media = try live(session)
+        guard let filter = screenContent[selection] else {
+            throw .noDevice(.screen)
+        }
+        try await media.local.share(filter)
+        guard sessions[session] === media else {
+            await media.local.stop()
+            throw .unknownSession
+        }
+    }
+
     /// Routes the session's remote media under the peer's new stream description.
     package func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {
         sessions[session]?.describe(description)
@@ -295,6 +310,7 @@ package final class WebRTCCallEngine {
         case .firstRemoteFrame: media.finishSetup()
         case .stats(let quality): media.continuation.yield(.stats(quality))
         case .captureFailed(let failure): media.continuation.yield(.captureFailed(failure))
+        case .screenShareStopped: media.continuation.yield(.screenShareStopped)
         }
     }
 

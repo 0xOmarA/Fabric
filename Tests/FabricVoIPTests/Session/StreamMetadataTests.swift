@@ -216,7 +216,7 @@ import Testing
         let order = harness.engine.operations.filter { operation in
             switch operation {
             case .describeRemote, .answer: true
-            case .prepare, .makeOffer, .accept, .addRemote, .setMute, .end: false
+            case .prepare, .makeOffer, .accept, .addRemote, .setMute, .shareScreen, .end: false
             }
         }
         #expect(order.first.map { if case .describeRemote = $0 { true } else { false } } == true)

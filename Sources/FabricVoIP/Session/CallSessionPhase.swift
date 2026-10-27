@@ -38,6 +38,18 @@ package enum CallSessionPhase: Sendable, Equatable {
         }
     }
 
+    /// The media session whose screen a restart from the picker shares again: a call placed by sharing, from the
+    /// moment its invite is out (the share circle is enabled from the outgoing window on, CR-W14-17 (1)) until it
+    /// ends. Every other phase, and every call whose stream is `m.usermedia`, has none.
+    package var screenStream: MediaSessionID? {
+        switch self {
+        case .inviting(let invite): return invite.stream.purpose == .screenShare ? invite.session : nil
+        case .connecting(let party, _), .connected(let party, _), .renegotiating(let party, _):
+            return party.stream.purpose == .screenShare ? party.session : nil
+        case .preparingInvite, .incoming, .answering, .ended: return nil
+        }
+    }
+
     /// Whether the phase holds this device's attention: everything but a presented invite and the end.
     ///
     /// The registry keeps at most one active session, so at most one session is ever connecting, connected or

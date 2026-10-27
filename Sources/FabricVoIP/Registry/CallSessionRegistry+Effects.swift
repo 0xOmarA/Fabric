@@ -107,6 +107,18 @@ extension CallSessionRegistry {
         case .describeRemote(let session, let description):
             await engine.describeRemoteStreams(session, description)
             return nil
+        case .shareScreen(let session, let selection, let ticket):
+            do {
+                try await engine.shareScreen(session, selection)
+                finish(ticket, .sharing)
+                return .engine(.screenShared(session))
+            } catch .unknownSession {
+                finish(ticket, .noScreenStream)
+                return nil
+            } catch {
+                finish(ticket, .refused(error))
+                return nil
+            }
         case .endMedia(let session):
             await engine.end(session)
             detach(session, from: serial)
@@ -122,6 +134,34 @@ extension CallSessionRegistry {
         case .cancelSignalling(let call):
             await sender.cancelPending(call)
             return nil
+        }
+    }
+
+    /// Hands a share's outcome to its waiting caller, or keeps it until the caller asks.
+    private func finish(_ ticket: ShareTicket, _ outcome: ScreenShareOutcome) {
+        switch shares[ticket] {
+        case .awaited(let caller):
+            shares[ticket] = nil
+            caller.resume(returning: outcome)
+        case .running:
+            shares[ticket] = .finished(outcome)
+        case .finished, nil:
+            return
+        }
+    }
+
+    /// The outcome of a share: at once when the engine already answered, otherwise once it does.
+    func outcome(of ticket: ShareTicket) async -> ScreenShareOutcome {
+        await withCheckedContinuation { (caller: CheckedContinuation<ScreenShareOutcome, Never>) in
+            switch shares[ticket] {
+            case .finished(let outcome):
+                shares[ticket] = nil
+                caller.resume(returning: outcome)
+            case .running:
+                shares[ticket] = .awaited(caller)
+            case .awaited, nil:
+                caller.resume(returning: .noScreenStream)
+            }
         }
     }
 

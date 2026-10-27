@@ -15,14 +15,16 @@ internal import WebRTC
 /// content's pixel size, at most 30 a second, in the biplanar 4:2:0 format WebRTC encodes without conversion.
 /// ScreenCaptureKit hands each buffer to the main queue, where wrapping it for WebRTC is one allocation and
 /// one call into the source; capture and encoding stay on their own threads. A stream that stops on its own
-/// (the shared window closed, access revoked) reports `captureFailed(.deviceUnavailable(.screen))`.
+/// (the system's menu bar item, the shared window closed, access revoked) reports `screenShareStopped`, which the
+/// session takes as Stop Sharing; `share(_:)` switches the capture to content picked again, feeding the same
+/// source and so the same track (CR-W14-17 (1)).
 @MainActor
 final class ScreenShareCapturer: NSObject {
     /// The highest frame rate asked for.
     private static let maximumFrameRate: Int32 = 30
 
-    /// What to capture.
-    private let filter: SCContentFilter
+    /// What to capture: the content picked first, then the content of each restart from the picker.
+    private var filter: SCContentFilter
     /// The source the frames go to.
     private let source: RTCVideoSource
     /// The capturer WebRTC expects as the frames' origin.
@@ -73,6 +75,14 @@ final class ScreenShareCapturer: NSObject {
         self.stream = .running(stream)
     }
 
+    /// Captures `filter` from now on: the running stream, if any, stops, and a new one starts on the same source.
+    /// A failure leaves the capture stopped, with the failures `start()` reports.
+    func share(_ filter: SCContentFilter) async throws(CallMediaFailure) {
+        await stop()
+        self.filter = filter
+        try await start()
+    }
+
     /// Stops the stream.
     func stop() async {
         guard case .running(let stream) = stream else {
@@ -121,9 +131,26 @@ extension ScreenShareCapturer: SCStreamOutput {
 
 /// ScreenCaptureKit's stop callback, which arrives on a queue of its own, so it only reports.
 extension ScreenShareCapturer: nonisolated SCStreamDelegate {
-    /// The stream stopped on its own.
+    /// The stream stopped on its own; the main actor checks that it is still the running one, so a stream already
+    /// stopped or replaced by `share(_:)` reports nothing.
     nonisolated func stream(_ stream: SCStream, didStopWithError error: any Error) {
-        report(.captureFailed(.deviceUnavailable(.screen)))
+        let stopped = ObjectIdentifier(stream)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                self.stoppedOnItsOwn(stopped)
+            }
+        }
+    }
+}
+
+extension ScreenShareCapturer {
+    /// Marks the running stream `stopped` as stopped and reports it, unless another stream runs by now.
+    func stoppedOnItsOwn(_ stopped: ObjectIdentifier) {
+        guard case .running(let current) = stream, ObjectIdentifier(current) == stopped else {
+            return
+        }
+        stream = .stopped
+        report(.screenShareStopped)
     }
 }
 
