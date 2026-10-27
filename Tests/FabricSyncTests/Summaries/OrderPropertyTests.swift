@@ -8,15 +8,16 @@ import Testing
 /// order is the tuple order the design states, written in the test; no third-party implementation orders
 /// Fabric's sort keys.
 struct OrderPropertyTests {
-    /// For 10,000 random rooms (every section, commits and timestamps at and beyond their bounds), byte order
-    /// of the sort keys equals the order section ascending, activity commit descending, clamped timestamp
-    /// descending, room ascending; and keys of distinct rooms are distinct.
+    /// For 10,000 random rooms (every section; tag orders absent, equal, 0, 1, -0, negative, above 1 and huge;
+    /// commits and timestamps at and beyond their bounds), byte order of the sort keys equals the order section
+    /// ascending, rooms with a tag order before rooms without, tag order ascending, activity commit descending,
+    /// clamped timestamp descending, room ascending; and keys of distinct rooms are distinct.
     @Test func sortKeyIsTotal() throws {
         // Arrange
         var random = SeededRandom(seed: 0x5EED_0105)
         let entries = try (1...10_000).map { index in
             SortEntry(
-                section: ListSection.allCases[random.below(ListSection.allCases.count)],
+                section: ListSection.allCases[random.below(ListSection.allCases.count)], order: Self.order(&random),
                 activity: ActivityKey(commit: Self.extreme(&random, below: 1 << 40), timestamp: Self.extreme(&random, below: 1 << 50)),
                 room: try RoomNid(Int64(index) * 7_919 % 1_000_003 + 1))
         }
@@ -29,7 +30,39 @@ struct OrderPropertyTests {
         // Assert
         #expect(byBytes == byTuple)
         #expect(distinct == entries.count)
-        #expect(entries.allSatisfy { $0.key.bytes.count == 25 })
+        #expect(entries.allSatisfy { $0.key.bytes.count == 34 })
+    }
+
+    /// For 10,000 random pairs of rooms of one section that both carry a tag order, the key with the smaller order
+    /// sorts first whatever their activity; with equal orders the more recent activity sorts first; a room without
+    /// an order sorts after both.
+    @Test func orderedKeysCompareByTagOrderInsideTheirSection() throws {
+        // Arrange
+        var random = SeededRandom(seed: 0x5EED_0A73)
+        let pairs = try (0..<10_000).map { index in
+            let section = ListSection.allCases[random.below(ListSection.allCases.count)]
+            let first = SortEntry(
+                section: section, order: .ordered(Double(random.below(5)) / 4),
+                activity: ActivityKey(commit: Int64(random.below(1_000)), timestamp: Int64(random.below(10))), room: try RoomNid(Int64(index) * 3 + 1))
+            let second = SortEntry(
+                section: section, order: .ordered(Double(random.below(5)) / 4),
+                activity: ActivityKey(commit: Int64(random.below(1_000)), timestamp: Int64(random.below(10))), room: try RoomNid(Int64(index) * 3 + 2))
+            let unordered = SortEntry(section: section, order: .unordered, activity: ActivityKey(commit: 1 << 40, timestamp: 0), room: try RoomNid(Int64(index) * 3 + 3))
+            return [first, second, unordered]
+        }
+
+        // Act
+        let violations = pairs.filter { pair in
+            let (first, second, unordered) = (pair[0], pair[1], pair[2])
+            guard case .ordered(let a) = first.order, case .ordered(let b) = second.order else {
+                return true
+            }
+            let expectFirst = a != b ? a < b : SortEntry.referenceOrder(first, second)
+            return (first.key < second.key) != expectFirst || !(first.key < unordered.key) || !(second.key < unordered.key)
+        }
+
+        // Assert
+        #expect(violations.isEmpty, "\(violations.prefix(3).map { $0.map(\.order) })")
     }
 
     /// For 10,000 random triples of space children (valid and absent orders sharing prefixes, equal
@@ -59,6 +92,22 @@ struct OrderPropertyTests {
         #expect(SpaceOrderString("tab\there") == nil)
         #expect(SpaceOrderString("") == nil)
         #expect(SpaceOrderString(" ~") != nil)
+    }
+
+    /// A tag order biased toward the cases the key must order: none, a few shared values (ties), the bounds 0 and 1,
+    /// -0, negatives, values above 1, a huge value, and random values in between.
+    private static func order(_ random: inout SeededRandom) -> TagSortOrder {
+        switch random.below(10) {
+        case 0, 1: .unordered
+        case 2: .ordered(0)
+        case 3: .ordered(1)
+        case 4: .ordered(-0.0)
+        case 5: .ordered([0.25, 0.5, 0.75][random.below(3)])
+        case 6: .ordered(-Double(random.below(1_000)) / 7)
+        case 7: .ordered(1 + Double(random.below(1_000)) / 3)
+        case 8: .ordered(random.chance(50) ? 1e300 : -1e300)
+        default: .ordered(Double(random.next() % 1_000_000) / 1_000_000)
+        }
     }
 
     /// A value biased toward the bounds: 0, the largest valid value, negatives and values beyond it.
@@ -98,17 +147,25 @@ struct OrderPropertyTests {
 private struct SortEntry {
     /// The section.
     let section: ListSection
+    /// The order of the tag that chose the section.
+    let order: TagSortOrder
     /// The activity key.
     let activity: ActivityKey
     /// The room.
     let room: RoomNid
     /// The key under test.
-    var key: RoomSortKey { RoomSortKey(section: section, activity: activity, room: room) }
+    var key: RoomSortKey { RoomSortKey(section: section, position: TagOrderKey(order: order, activity: activity, room: room)) }
 
     /// The order DC 10.5 states.
     static func referenceOrder(_ lhs: SortEntry, _ rhs: SortEntry) -> Bool {
         if lhs.section != rhs.section {
             return lhs.section.rawValue < rhs.section.rawValue
+        }
+        switch (lhs.order, rhs.order) {
+        case (.ordered(let left), .ordered(let right)) where left != right: return left < right
+        case (.ordered, .unordered): return true
+        case (.unordered, .ordered): return false
+        case (.ordered, .ordered), (.unordered, .unordered): break
         }
         if lhs.activity.commit != rhs.activity.commit {
             return lhs.activity.commit > rhs.activity.commit

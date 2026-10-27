@@ -22,12 +22,16 @@ struct StateSections {
     let effectiveScope: SnapshotScope
     /// Block events that could not be applied.
     let skipped: [StateSkipReason]
+    /// The timeline's state events, read for the `unsigned.prev_content` of an own member event the block carries
+    /// without it (`OwnMembershipEvent.previous`).
+    private let timeline: [StateItem]
 
     /// The sections of `delta` in `room`.
     init(_ delta: RoomDelta, room: RoomId) {
         let block: StateBlock
         let scope: SnapshotScope
         let timeline = Self.items(delta.timeline.events.map { StateItem.reading($0, room: room) })
+        self.timeline = timeline
         switch delta.state {
         case .after(let after, let afterScope):
             block = after
@@ -78,6 +82,35 @@ struct StateSections {
         }.first
     }
 
+    /// The last own member event with a membership the spec defines, as the held-room rule reads it (DC 10.5): its
+    /// membership, sender, stated reason, and the membership before it that its `unsigned.prev_content` states, here
+    /// or on the same event in the timeline.
+    func ownMembershipEvent(of account: UserId) -> OwnMembershipEvent? {
+        for item in (block + replay).reversed() {
+            guard item.type.rawValue == StateTypes.member, item.stateKey.rawValue.utf8.elementsEqual(account.rawValue.utf8),
+                case .decoded(let view) = item.content, let content = try? MemberContent(json: view),
+                let membership = OwnMembershipMachine.membership(of: content.membership)
+            else {
+                continue
+            }
+            let previous =
+                Self.previousMembership(in: item)
+                ?? timeline.last { $0.eventId == item.eventId }.flatMap(Self.previousMembership(in:))
+            return OwnMembershipEvent(
+                membership: membership, sender: item.sender, reason: content.reason, previous: previous.map(PreviousMembership.stated) ?? .notStated)
+        }
+        return nil
+    }
+
+    /// The membership `unsigned.prev_content` of `item` states, when it states one the spec defines.
+    private static func previousMembership(in item: StateItem) -> OwnMembership? {
+        guard let root = try? item.raw.document().root, let text = try? root.member("unsigned").member("prev_content").member("membership").string()
+        else {
+            return nil
+        }
+        return OwnMembershipMachine.membership(of: MembershipState(wireValue: text))
+    }
+
     /// The items of `readings`, in order.
     static func items(_ readings: [StateItemReading]) -> [StateItem] {
         readings.compactMap { reading in
@@ -97,4 +130,24 @@ struct StateSections {
             return reason
         }
     }
+}
+
+/// The user's own member event as the held-room rule reads it (DC 10.5).
+struct OwnMembershipEvent: Sendable, Equatable {
+    /// The membership it states.
+    let membership: OwnMembership
+    /// Who sent it: the user (a leave from any of the user's devices) or another user (a removal, a ban, an unban).
+    let sender: UserId
+    /// The `reason` it states.
+    let reason: String?
+    /// The membership before it, when the event says.
+    let previous: PreviousMembership
+}
+
+/// The membership before an own member event, as its `unsigned.prev_content` gives it.
+enum PreviousMembership: Sendable, Equatable {
+    /// The event states this previous membership.
+    case stated(OwnMembership)
+    /// The event carries no `prev_content` with a membership the spec defines.
+    case notStated
 }

@@ -241,3 +241,73 @@ struct ListEntryRow: Sendable, Equatable, SQLRowDecodable {
         key = RoomSortKey(bytes: try row.blob(1))
     }
 }
+
+/// A room's stored user-tag rows, in name order (hot).
+enum StoredUserTagsQuery: StoreQuery {
+    /// By room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// One row.
+    typealias Row = UserTagRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT tag_name, sort_key FROM room_user_tag WHERE room_nid = ? ORDER BY tag_name" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per listed room.
+    var heat: StatementHeat { .hot }
+}
+
+/// Deletes a room's user-tag rows (hot).
+enum UserTagDelete: StoreStatement {
+    /// Every row of the room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM room_user_tag WHERE room_nid = ?" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per room whose user tags changed.
+    var heat: StatementHeat { .hot }
+}
+
+/// Writes one user-tag row (hot).
+enum UserTagInsert: StoreStatement {
+    /// The insert.
+    case row
+
+    /// Tag name, room, key.
+    typealias Bindings = Parameters<String, RoomNid, [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString { "INSERT INTO room_user_tag (tag_name, room_nid, sort_key) VALUES (?, ?, ?)" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per room whose user tags changed.
+    var heat: StatementHeat { .hot }
+}
+
+/// One user tag of a listed room and the room's position under it (`room_user_tag`).
+struct UserTagRow: Sendable, Equatable, SQLRowDecodable {
+    /// The tag's name in `m.tag`.
+    let name: String
+    /// The room's position under the tag.
+    let key: TagOrderKey
+
+    /// A row from its parts.
+    init(name: String, key: TagOrderKey) {
+        self.name = name
+        self.key = key
+    }
+
+    /// Decodes `tag_name, sort_key`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        name = try row.text(0)
+        key = TagOrderKey(bytes: try row.blob(1))
+    }
+}
