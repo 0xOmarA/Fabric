@@ -1,0 +1,497 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricNet
+import FabricNotify
+import FabricPlatform
+import FabricPresentation
+import FabricProtocol
+import FabricRuntime
+import FabricUI
+import FabricVoIP
+import QuartzCore
+import Foundation
+import Synchronization
+
+/// A Keychain in memory: the sealing items the scene places, read and written by `KeyCustodian` as the system Keychain
+/// would be, so no test touches the login keychain.
+final class MemoryKeychain: KeychainBackend {
+    /// The items.
+    private let items = Mutex<[KeychainItemName: [UInt8]]>([:])
+
+    /// An empty keychain.
+    init() {}
+
+    /// Writes an item as login leaves it.
+    func place(_ item: KeychainItemName, bytes: [UInt8]) {
+        items.withLock { $0[item] = bytes }
+    }
+
+    /// Reads.
+    func read(_ item: KeychainItemName) -> KeychainRead {
+        items.withLock { items in items[item].map { .found(SecretBytes($0)) } ?? .failed(.itemNotFound) }
+    }
+
+    /// Adds without replacing.
+    func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
+        items.withLock { items in
+            guard items[item] == nil else {
+                return .duplicateItem
+            }
+            items[item] = value.withSecretBytes { $0 }
+            return .success
+        }
+    }
+
+    /// Replaces an existing item.
+    func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
+        items.withLock { items in
+            guard items[item] != nil else {
+                return .itemNotFound
+            }
+            items[item] = value.withSecretBytes { $0 }
+            return .success
+        }
+    }
+
+    /// Deletes.
+    func delete(_ item: KeychainItemName) -> KeychainStatus {
+        items.withLock { items in items.removeValue(forKey: item) == nil ? .itemNotFound : .success }
+    }
+}
+
+/// A presenter with permission that delivers nothing and counts its adds.
+actor QuietPresenter: NotificationPresenter {
+    /// The number of adds.
+    private(set) var adds = 0
+
+    /// No adds yet.
+    init() {}
+
+    /// Authorized.
+    func authorization() async -> PresenterAuthorization {
+        .authorized
+    }
+
+    /// Already authorized; never shows a prompt.
+    func requestAuthorization() async -> AuthorizationRequestOutcome {
+        .granted
+    }
+
+    /// Nothing delivered.
+    func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
+        []
+    }
+
+    /// Counts the add.
+    func add(_ request: PresenterRequest) async throws(PresenterFailure) {
+        adds += 1
+    }
+
+    /// Nothing to remove.
+    func remove(_ identifiers: [NotificationIdentifier]) async {}
+}
+
+/// This Mac, with fixed answers.
+struct FixedHost: HostIdentitySource {
+    /// A fixed host UUID.
+    func hostUUID() throws(HostIdentityError) -> HostUUID {
+        try HostUUID(bytes: Array(repeating: 0x12, count: 16))
+    }
+
+    /// A fixed boot session.
+    func bootSession() throws(HostIdentityError) -> BootSessionUUID {
+        try BootSessionUUID(bytes: Array(repeating: 0x21, count: 16))
+    }
+}
+
+/// Input happened a second ago, always.
+struct RecentInput: InputIdleSource {
+    /// One second.
+    func idleNow() -> Duration {
+        .seconds(1)
+    }
+}
+
+/// The milestones of one launch, in order.
+final class RecordedMilestones: LaunchRecording {
+    /// The milestones.
+    private let recorded = Mutex<[LaunchMilestone]>([])
+    /// Woken by each milestone.
+    private let added = WakeSignal()
+
+    /// Nothing recorded.
+    init() {}
+
+    /// The milestones so far.
+    var milestones: [LaunchMilestone] {
+        recorded.withLock { $0 }
+    }
+
+    /// Records one milestone.
+    func record(_ milestone: LaunchMilestone) {
+        recorded.withLock { $0.append(milestone) }
+        added.notify()
+    }
+
+    /// The index of the first milestone of `kind`, if any.
+    func index(of kind: String) -> Int? {
+        milestones.firstIndex { $0.kind == kind }
+    }
+
+    /// Returns once a milestone of `kind` was recorded, or when the calling task is cancelled.
+    func waitFor(_ kind: String) async {
+        while index(of: kind) == nil, !Task.isCancelled {
+            let generation = added.generation
+            if index(of: kind) != nil {
+                return
+            }
+            await added.wait(since: generation)
+        }
+    }
+}
+
+/// Records the queue's requests to bring the app forward.
+@MainActor
+final class RecordedActivations: ApplicationActivating {
+    /// The number of requests.
+    private(set) var count = 0
+
+    /// None yet.
+    init() {}
+
+    /// Counts the request.
+    func activateForDestination() {
+        count += 1
+    }
+}
+
+/// An exporter that writes one line per export into the chosen file and remembers the destinations.
+final class RecordedExports: LogExporting {
+    /// The destinations written.
+    private let written = Mutex<[URL]>([])
+
+    /// None yet.
+    init() {}
+
+    /// The destinations written so far.
+    var destinations: [URL] {
+        written.withLock { $0 }
+    }
+
+    /// Writes one line to `destination`.
+    func export(to destination: URL) async -> LogExportOutcome {
+        do {
+            try Data("exported\n".utf8).write(to: destination)
+        } catch {
+            return .failed(.destinationUnwritable)
+        }
+        written.withLock { $0.append(destination) }
+        return .written(LogExportSummary(scope: .thisProcess, entries: 1))
+    }
+}
+
+/// A save panel that always chooses one file of the test's scratch folder.
+struct ChosenFile: FileChoosing {
+    /// The file.
+    let url: URL
+
+    /// The file.
+    func chooseExportDestination(suggestedName: String) -> URL? {
+        url
+    }
+
+    /// Nothing to import.
+    func chooseImportSource() -> URL? {
+        nil
+    }
+}
+
+/// Frame sources the test drives by hand, one per window, standing in for the display link.
+@MainActor
+final class HandFrames: FrameSourceMaking {
+    /// The sources made, in order.
+    private(set) var sources: [HandFrameSource] = []
+
+    /// None yet.
+    init() {}
+
+    /// A hand-driven source for `view`'s window.
+    func makeSource(for view: NSView) -> any FrameSource {
+        let source = HandFrameSource()
+        sources.append(source)
+        return source
+    }
+
+    /// Runs refreshes of the newest window's source until `done` holds.
+    func run(until done: () -> Bool) async {
+        guard let source = sources.last else {
+            return
+        }
+        await source.run(until: done)
+    }
+}
+
+/// A frame source the test drives by hand: the scheduler resumes it when a client asks for a frame and pauses it when
+/// none waits, and the test runs one refresh at a time, so frames are counted rather than timed.
+@MainActor
+final class HandFrameSource: FrameSource {
+    /// The scheduler's refresh handler.
+    private var handler: (@MainActor () -> Void)?
+    /// Whether the scheduler wants refreshes.
+    private(set) var running = false
+    /// Tests waiting for the source to be resumed.
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    /// Refreshes run.
+    private(set) var refreshes = 0
+
+    /// A paused source.
+    init() {}
+
+    /// Keeps the scheduler's handler.
+    func connect(_ handler: @escaping @MainActor () -> Void) {
+        self.handler = handler
+    }
+
+    /// The scheduler wants refreshes: wakes waiting tests.
+    func resume() {
+        running = true
+        let waiting = waiters
+        waiters.removeAll()
+        waiting.forEach { $0.resume() }
+    }
+
+    /// The scheduler wants no refresh.
+    func pause() {
+        running = false
+    }
+
+    /// One refresh.
+    func refresh() {
+        refreshes += 1
+        handler?()
+    }
+
+    /// Runs refreshes as the scheduler asks for them until `done` holds, or the test is cancelled.
+    func run(until done: () -> Bool) async {
+        while !done(), !Task.isCancelled {
+            await untilRunning()
+            refresh()
+            await Task.yield()
+        }
+    }
+
+    /// Suspends until the scheduler wants a refresh (at once when it does) or the test's time limit cancels it.
+    private func untilRunning() async {
+        guard !running, !Task.isCancelled else {
+            return
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { waiters.append($0) }
+        } onCancel: {
+            Task { @MainActor in self.wakeAll() }
+        }
+    }
+
+    /// Wakes every waiting test.
+    private func wakeAll() {
+        let waiting = waiters
+        waiters.removeAll()
+        waiting.forEach { $0.resume() }
+    }
+}
+
+/// The system browser sheet as a test scripts it: each session the sign-in opens is recorded and ends with the
+/// callback URL the test hands it, or never, so OAuth and single sign-on run without a browser.
+final class ScriptedBrowser: WebAuthSessionStarting {
+    /// The sessions started, in order.
+    private(set) var requests: [WebAuthRequest] = []
+    /// The end handler of the session started last, until it ends.
+    private var ending: (@MainActor (WebAuthSessionEnd) -> Void)?
+
+    /// A browser with no session.
+    init() {}
+
+    /// Records the session; it ends when the test calls `end(_:)`.
+    func start(_ request: WebAuthRequest, ended: @escaping @MainActor (WebAuthSessionEnd) -> Void) -> Bool {
+        requests.append(request)
+        ending = ended
+        return true
+    }
+
+    /// Forgets the session without ending it.
+    func cancel() {
+        ending = nil
+    }
+
+    /// Ends the session started last as `end`.
+    func end(_ end: WebAuthSessionEnd) {
+        let ended = ending
+        ending = nil
+        ended?(end)
+    }
+}
+
+/// The questions of the window's commands as a test answers them: each answer is set before the command runs, and every
+/// question asked is recorded, so a command's effect is checked without a sheet.
+final class ScriptedPrompts: WindowPrompting {
+    /// The answer to confirmations.
+    var confirmation = PromptAnswer.confirmed
+    /// The answer to the reaction choice.
+    var reaction = ReactionChoice.cancelled
+    /// The answer to the person prompt.
+    var person = PersonAnswer.cancelled
+    /// The confirmations asked, in order.
+    private(set) var confirmations: [Confirmation] = []
+    /// The reaction lists offered, in order.
+    private(set) var reactionChoices: [[String]] = []
+    /// How often the person prompt was shown.
+    private(set) var personPrompts = 0
+    /// The messages the window told the user, in order.
+    private(set) var informations: [String] = []
+
+    /// Prompts answering cancel to everything until told otherwise.
+    init() {}
+
+    /// Records the question and answers it.
+    func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        confirmations.append(question)
+        answer(confirmation)
+    }
+
+    /// Records the offer and answers it.
+    func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
+        reactionChoices.append(choices)
+        answer(reaction)
+    }
+
+    /// Records the prompt and answers it.
+    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
+        personPrompts += 1
+        answer(person)
+    }
+
+    /// Records the message.
+    func inform(_ message: String, on window: NSWindow?) {
+        informations.append(message)
+    }
+}
+
+/// The call media of the scene: an engine that answers at once and records the media sessions it prepared, and no
+/// pictures, so calls run through the production registry, signalling and surfaces without WebRTC or a device.
+final class ScriptedCallMedia: CallMediaMaking {
+    /// The engine.
+    let engine = ScriptedCallEngine()
+
+    /// Media with no session yet.
+    init() {}
+
+    /// The engine and no pictures.
+    func media() -> CallMediaParts {
+        CallMediaParts(engine: engine, surfaces: NoCallPictures())
+    }
+}
+
+/// A media engine that answers at once and records the sessions it prepared and ended.
+final class ScriptedCallEngine: CallMediaEngine {
+    /// Sessions prepared and ended.
+    private let state = Mutex(ScriptedEngineRecord())
+
+    /// The sessions prepared, in order.
+    var prepared: [MediaSessionID] {
+        state.withLock { $0.prepared }
+    }
+
+    /// The capture plans of the prepared sessions, in order.
+    var plans: [CapturePlan] {
+        state.withLock { $0.plans }
+    }
+
+    /// Creates a session.
+    func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
+        state.withLock { state in
+            let session = MediaSessionID(UInt64(state.prepared.count + 1))
+            state.prepared.append(session)
+            state.plans.append(request.capture)
+            return session
+        }
+    }
+
+    /// An offer with one audio section.
+    func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure) -> SignallingPayload<SessionDescription> {
+        SignallingPayload(SessionDescription(type: .offer, sdp: Self.sdp))
+    }
+
+    /// An answer with one audio section.
+    func answer(_ session: MediaSessionID, _ offer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
+        -> SignallingPayload<SessionDescription>
+    {
+        SignallingPayload(SessionDescription(type: .answer, sdp: Self.sdp))
+    }
+
+    /// Accepts any answer.
+    func accept(_ session: MediaSessionID, _ answer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure) {}
+
+    /// Ignores remote candidates.
+    func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {}
+
+    /// Ignores mute changes.
+    func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+
+    /// A stream that ends at once.
+    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
+        AsyncStream { $0.finish() }
+    }
+
+    /// Records the end.
+    func end(_ session: MediaSessionID) async {
+        state.withLock { $0.ended.append(session) }
+    }
+
+    /// An SDP with one audio section.
+    static let sdp = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\n"
+}
+
+/// What the scripted engine recorded.
+private struct ScriptedEngineRecord: Sendable {
+    /// Sessions prepared, in order.
+    var prepared: [MediaSessionID] = []
+    /// Their capture plans.
+    var plans: [CapturePlan] = []
+    /// Sessions ended, in order.
+    var ended: [MediaSessionID] = []
+}
+
+/// No pictures: the call window shows its controls only.
+struct NoCallPictures: CallVideoSurfaces {
+    /// None.
+    func remoteVideo(for session: MediaSessionID) -> NSView? {
+        nil
+    }
+
+    /// None.
+    func localPreview(for session: MediaSessionID) -> CALayer? {
+        nil
+    }
+
+    /// Nothing to sample.
+    func setQualitySampling(_ visibility: WindowVisibility, for session: MediaSessionID) {}
+}
+
+/// Records the System Settings panes the window asked for instead of opening System Settings.
+@MainActor
+final class RecordedSettingsPanes: SystemSettingsOpening {
+    /// The panes asked for, in order.
+    private(set) var opened: [SystemSettingsPane] = []
+
+    /// None yet.
+    init() {}
+
+    /// Records `pane`.
+    func open(_ pane: SystemSettingsPane) {
+        opened.append(pane)
+    }
+}
