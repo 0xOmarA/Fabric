@@ -8,18 +8,25 @@ import Foundation
 import Testing
 
 /// The checked-in fixtures of every released module version (`Tests/FabricStoreTests/Fixtures/`, DC 2.6;
-/// C7, C24) migrate to head within budget and read back their samples.
+/// C7, C24) migrate to head and read back their samples (`everyFixtureMigratesAndReadsBack`, in `unit`), and every
+/// unit of schema work of the migration stays within its budget (`everyFixtureMigratesUnderBudget`, a wall-clock
+/// budget left to `scripts/test.sh bench`).
 @Suite(.serialized, .scratchDirectory)
 struct FixtureMigrationTests {
     /// The environment value that makes `missingFixturesAreGeneratedOnRequest` write fixtures.
     static let generateVariable = "FABRIC_GENERATE_SCHEMA_FIXTURES"
+    /// The events the correctness test grows each fixture to: enough for every migration step to work through
+    /// rows in more than one place, small enough for a unit test.
+    static let correctnessEvents: Int64 = 10_000
+    /// The event count the schema-step budget is defined on (backbone 3.8).
+    static let budgetEvents: Int64 = 100_000
 
-    /// Every module of this build has a fixture for each of its versions; each account-store fixture, grown
-    /// to 100,000 events, migrates to the current versions with every unit of schema work under 100 ms, passes
-    /// the projection audit and reads back its samples through this build's readers; the inbox fixture opens
-    /// and reads back its command. Weaker oracle for the content (the samples were written by Fabric itself)
-    /// and for the audit (no DC projection is registered before W2.5 to W3.4), labelled as DC 20.2 requires.
-    @Test func everyFixtureMigratesUnderBudget() async throws {
+    /// Every module of this build has a fixture for each of its versions; each account-store fixture, grown to
+    /// 10,000 events, migrates to the current versions from the version its catalog records, passes the projection
+    /// audit and reads back its samples through this build's readers; the inbox fixture opens and reads back its
+    /// command. Weaker oracle for the content (the samples were written by Fabric itself) and for the audit (no DC
+    /// projection is registered before W2.5 to W3.4), labelled as DC 20.2 requires.
+    @Test func everyFixtureMigratesAndReadsBack() async throws {
         // Arrange
         let missing = FixtureContent.modules.flatMap { module in
             (1...module.current.value).compactMap { version -> String? in
@@ -27,14 +34,12 @@ struct FixtureMigrationTests {
                 return FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? nil : url.lastPathComponent
             }
         }
-        let accountFixtures = FixtureContent.modules.filter { $0.file == .accountStore }.flatMap { module in
-            (1...module.current.value).map { FixtureCase(module: module.id, version: try! SchemaVersion($0)) }
-        }
+        let accountFixtures = Self.accountFixtures()
 
         // Act
         var results: [FixtureResult] = []
         for fixture in accountFixtures {
-            results.append(try await Self.migrate(fixture))
+            results.append(try await Self.migrate(fixture, growingTo: Self.correctnessEvents))
         }
         let inboxLines = try await Self.openInboxFixture()
 
@@ -43,13 +48,33 @@ struct FixtureMigrationTests {
         #expect(results.count == accountFixtures.count)
         for result in results {
             #expect(result.recordedVersion == result.fixture.version.value, "\(result.fixture)")
-            #expect(result.slowUnits.isEmpty, "\(result.fixture): \(result.slowUnits)")
             #expect(result.state == .readable(.current), "\(result.fixture)")
             #expect(result.auditMismatches == 0, "\(result.fixture)")
-            #expect(result.events == 100_000, "\(result.fixture)")
+            #expect(result.events == Self.correctnessEvents, "\(result.fixture)")
             #expect(result.samples == FixtureSamples.expected(result.fixture.module), "\(result.fixture)")
         }
         #expect(inboxLines == FixtureSamples.expectedInbox)
+    }
+
+    /// Each account-store fixture, grown to 100,000 events, migrates to the current versions with every unit of
+    /// schema work under 100 ms. A wall-clock budget, so the Budget suite filter leaves it to `scripts/test.sh
+    /// bench`; what the migration produces is `everyFixtureMigratesAndReadsBack`'s.
+    @Test func everyFixtureMigratesUnderBudget() async throws {
+        // Arrange
+        let accountFixtures = Self.accountFixtures()
+
+        // Act
+        var results: [FixtureResult] = []
+        for fixture in accountFixtures {
+            results.append(try await Self.migrate(fixture, growingTo: Self.budgetEvents))
+        }
+
+        // Assert
+        #expect(results.count == accountFixtures.count)
+        for result in results {
+            #expect(result.events == Self.budgetEvents, "\(result.fixture)")
+            #expect(result.slowUnits.isEmpty, "\(result.fixture): \(result.slowUnits)")
+        }
     }
 
     /// Every checked-in fixture holds exactly the objects its modules create at the versions its catalog
@@ -99,15 +124,22 @@ struct FixtureMigrationTests {
             })
     }
 
-    /// Copies one fixture into a fresh root, grows it to 100,000 events, migrates it and reads it back.
-    private static func migrate(_ fixture: FixtureCase) async throws -> FixtureResult {
+    /// Every released version of every module whose fixture is an account store.
+    private static func accountFixtures() -> [FixtureCase] {
+        FixtureContent.modules.filter { $0.file == .accountStore }.flatMap { module in
+            (1...module.current.value).map { FixtureCase(module: module.id, version: try! SchemaVersion($0)) }
+        }
+    }
+
+    /// Copies one fixture into a fresh root, grows it to `events` events, migrates it and reads it back.
+    private static func migrate(_ fixture: FixtureCase, growingTo events: Int64) async throws -> FixtureResult {
         let target = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.spill, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: FixtureContent.url(fixture.module, fixture.version), to: target.store.paths.store)
         let recorded = try RawStore.integer(
             "SELECT version FROM schema_module WHERE module = '\(fixture.module.rawValue)'", on: target.store)
-        try FixtureGrowth.growEvents(to: 100_000, in: target.store)
+        try FixtureGrowth.growEvents(to: events, in: target.store)
         let writer = try await target.writer()
         let report = try await target.migrator().runPendingSteps(
             writer: writer, context: SchemaFixture.context, trace: TraceID.random())
@@ -183,7 +215,8 @@ struct FixtureResult: Sendable {
     let samples: [String]
 }
 
-/// Grows a fixture to the event count the schema-step budget is defined on (backbone 3.8).
+/// Grows a fixture to a given event count: the one the schema-step budget is defined on (backbone 3.8), or the
+/// smaller one the correctness test uses.
 enum FixtureGrowth {
     /// Adds synthetic events until the store holds `count`; the statements are those of `sync` version 1, which version
     /// 2 keeps for `event` (it only adds two guest tables), and a fixture of a later `sync` version needs its own growth

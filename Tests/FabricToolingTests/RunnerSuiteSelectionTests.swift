@@ -53,7 +53,7 @@ struct RunnerSuiteSelectionTests {
         TargetSuite(suite: "system", module: "FabricSystemTests"),
         TargetSuite(suite: "ui", module: "FabricUITests"),
     ])
-    func targetSuiteLeavesItsBudgetSuitesToBench(target: TargetSuite) throws {
+    func targetSuiteLeavesItsWallClockSuitesToBench(target: TargetSuite) throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }

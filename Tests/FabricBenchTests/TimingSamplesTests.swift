@@ -90,7 +90,7 @@ struct TimingSamplesTests {
 
     /// A report carries the gate class and the budget its scenario declares, written under the keys the script
     /// reads.
-    @Test func reportCarriesTheDeclaredGateClassAndBudget() throws {
+    @Test func reportCarriesTheDeclaredGateClassAndLimit() throws {
         // Arrange
         let samples = try TimingSamples((1...20).map { Duration.microseconds($0) })
         let budget = try Budget(.p95, limit: .seconds(10))
@@ -111,7 +111,7 @@ struct TimingSamplesTests {
     }
 
     /// A gating scenario with no budget writes no budget key.
-    @Test func gatingReportWithoutABudgetOmitsTheBudgetKey() throws {
+    @Test func gatingReportWithoutALimitOmitsItsKey() throws {
         // Arrange
         let samples = try TimingSamples([.microseconds(3)])
         let report = ScenarioReport(
