@@ -99,10 +99,17 @@ final class FakeHandler: MCPHandler, Sendable {
     private let feeds = Mutex<[AsyncStream<ServerChange>.Continuation]>([])
     /// Interests asked for, in order.
     private let interests = Mutex<[ChangeInterest]>([])
+    /// What `describe` waits on before it answers, if anything, so a test can order an `initialize` answer after
+    /// others.
+    private let describeHold: DescribeHold?
 
     /// A handler.
-    init(tools: [ToolDescriptor] = FakeHandler.sampleTools, call: @escaping @Sendable (ToolCall) async -> CallOutcome = FakeHandler.echo) {
+    init(
+        tools: [ToolDescriptor] = FakeHandler.sampleTools, describeHold: DescribeHold? = nil,
+        call: @escaping @Sendable (ToolCall) async -> CallOutcome = FakeHandler.echo
+    ) {
         self.tools = tools
+        self.describeHold = describeHold
         self.call = call
     }
 
@@ -118,9 +125,10 @@ final class FakeHandler: MCPHandler, Sendable {
         .complete(ToolResultBody(content: [.text("ok:" + call.name)], structured: ["ok": true], status: .success, meta: [:]))
     }
 
-    /// Constant server info.
+    /// Constant server info, once the hold lets the call through.
     func describe(for peer: PeerContext) async -> ServerDescription {
-        ServerDescription(
+        await describeHold?.pass()
+        return ServerDescription(
             info: ServerInfo(name: "fabric", title: "Fabric", version: "1.0"), instructions: "Test instructions.",
             icon: ServerIcon(dataURI: "data:image/png;base64,AAAA", sizes: "64x64"))
     }
@@ -199,6 +207,63 @@ final class FakeHandler: MCPHandler, Sendable {
     /// Interests asked for so far.
     var recordedInterests: [ChangeInterest] {
         interests.withLock { $0 }
+    }
+}
+
+/// Lets the first `passing` `describe` calls through and holds every later one until `release()`, so a test decides
+/// when an answer built from `describe` (such as `initialize`'s) can come out, instead of leaving it to scheduling.
+final class DescribeHold: Sendable {
+    /// Where the hold is.
+    private enum Phase {
+        /// Calls still pass freely; the count is how many more may.
+        case passing(Int)
+        /// Calls wait; these are waiting.
+        case holding([CheckedContinuation<Void, Never>])
+        /// Released: every call passes.
+        case released
+    }
+
+    /// The current phase.
+    private let phase: Mutex<Phase>
+
+    /// A hold that lets `passing` calls through before it engages.
+    init(passing: Int) {
+        phase = Mutex(passing > 0 ? .passing(passing) : .holding([]))
+    }
+
+    /// Returns at once while calls pass, otherwise once `release()` is called.
+    func pass() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let passes = phase.withLock { phase -> Bool in
+                switch phase {
+                case .passing(let remaining):
+                    phase = remaining > 1 ? .passing(remaining - 1) : .holding([])
+                    return true
+                case .holding(let waiting):
+                    phase = .holding(waiting + [continuation])
+                    return false
+                case .released:
+                    return true
+                }
+            }
+            if passes {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Lets every held call and every later one through.
+    func release() {
+        let waiting = phase.withLock { phase -> [CheckedContinuation<Void, Never>] in
+            defer { phase = .released }
+            if case .holding(let waiting) = phase {
+                return waiting
+            }
+            return []
+        }
+        for continuation in waiting {
+            continuation.resume()
+        }
     }
 }
 

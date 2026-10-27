@@ -80,11 +80,15 @@ extension FabricMCPSuite {
 
         /// A `--claude-channel` connection answers `server/discover` with `-32601` and a modern request with `-32600`, so
         /// Claude Code falls back to `initialize`, whose capabilities declare `claude/channel` (never its permission
-        /// variant) and then serves the legacy session; a standard connection declares no channel.
+        /// variant) and then serves the legacy session; a standard connection declares no channel. The server performs
+        /// requests concurrently, so the test holds the `initialize` answer until the later `tools/list` answer is out,
+        /// and collects until every asserted id is in rather than relying on any answer order.
         @Test func claudeChannelConnectionServesTheLegacyEraOnly() async throws {
             // Arrange
-            let channel = RigClient(mode: .claudeChannel)
+            let hold = DescribeHold(passing: 1)
+            let channel = RigClient(handler: FakeHandler(describeHold: hold), mode: .claudeChannel)
             let standard = RigClient()
+            let asserted: Set<RPCID> = [.int(1), .int(2), .int(3), .int(4)]
 
             // Act
             let channelLines = try await withServer(channel) { client in
@@ -92,7 +96,16 @@ extension FabricMCPSuite {
                 client.send(modern("2", "tools/list"))
                 client.send(initialize("3", revision: "2025-11-25"))
                 client.send(legacy("4", "tools/list"))
-                return try await client.lines(until: { try $0.json["id"].flatMap(RPCID.init(json:)) == .int(4) })
+                var seen: Set<RPCID> = []
+                return try await client.lines { line in
+                    if let id = try line.json["id"].flatMap(RPCID.init(json:)) {
+                        seen.insert(id)
+                        if id == .int(4) {
+                            hold.release()
+                        }
+                    }
+                    return seen.isSuperset(of: asserted)
+                }
             }
             let standardInitialize = try await withServer(standard) { client in
                 client.send(initialize("1", revision: "2025-11-25"))
@@ -104,6 +117,8 @@ extension FabricMCPSuite {
                 guard let id = try line.json["id"].flatMap(RPCID.init(json:)) else { return nil }
                 return (id, line)
             })
+            let answerOrder = try channelLines.compactMap { try $0.json["id"].flatMap(RPCID.init(json:)) }
+            #expect((answerOrder.firstIndex(of: .int(4)) ?? .max) < (answerOrder.firstIndex(of: .int(3)) ?? .min), "initialize was not held")
             #expect(try byID[.int(1)]?.json["error"]?["code"]?.int64() == -32601)
             #expect(try byID[.int(2)]?.json["error"]?["code"]?.int64() == -32600)
             let capabilities = try byID[.int(3)]?.json["result"]?["capabilities"]
