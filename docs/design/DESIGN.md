@@ -4074,7 +4074,8 @@ Details' rows. New strings follow the same split.
     [C24], Undo Send… and the Delete key, Remove…, Pin or Unpin, End Poll…,
     Report…) is offered
     only while the account's membership in the room is `join`
-    (`RoomFacts.ownMembership`; `RoomCapabilities` has no membership input).
+    (`RoomFacts.ownMembership`; `RoomCapabilities` denies every question it
+    answers with `notJoined` for any other membership, CR-W2-14).
     Every other membership denies them, `leave` and `ban` alike. A held
     conversation [S4] keeps its transcript under [C14]'s bar for its
     membership: one the account left on this Mac ("You left"), one it was
@@ -5347,10 +5348,11 @@ References: 33, 34a, 34b, 50b.
     - Offline: the switches are disabled with the footer line.
 - A conversation the account is no longer in (CR-W14-21; owner decision 16,
   answer 18, and [S4]'s held rows, CR-W14-18). Every
-  gate above reads the user's power (`RoomCapabilities`), which has no
-  membership input, so on its own it would still offer a removed moderator
-  the items his last `m.room.power_levels` allowed. Details therefore also
-  reads the account's own membership (`RoomFacts.ownMembership`, as W14.6's
+  gate above reads the user's power (`RoomCapabilities`), which denies each
+  of its questions with `notJoined` once the membership is not `join`
+  (CR-W2-14), so a removed moderator is never offered the items his last
+  `m.room.power_levels` allowed. Details also reads the account's own
+  membership (`RoomFacts.ownMembership`, as W14.6's
   message menu does, 3.8.5). While it is `leave` or `ban`, the open
   conversation is one of [S4]'s held rows, and [S4] decides which rows are
   held and for how long: a conversation the user was removed from (`leave`
@@ -10474,7 +10476,10 @@ holds the final gates that W13 started." At most ten packages run at once, the
 standing limit. Wave 14 adds no engine work: its packages may change
 FabricPresentation view models and FabricUI, FabricAppRole and FabricPlatform
 presentation code, and request the few data-side changes of 4.5 as change
-records.
+records. The headless capabilities its surfaces gate on (DC 9.7's
+`RoomCapabilities`, the live `RoomCapabilitiesModel` that
+`TimelineModel.roomCapabilities` holds, `role(of:)`) come from the W2.6
+follow-up of audit item A24 (CR-W2-14), not from wave 14.
 
 The owner's earlier rule holds: no UI polish lands in any package before
 wave 14.

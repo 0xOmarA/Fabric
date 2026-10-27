@@ -2503,14 +2503,48 @@ is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 
 ```swift
 /// What a user may do in a room: a pure function of current state, memoised by the state rows' versions (rooms M9).
-package func capabilities(of user: UserId, rules: RoomVersionRules, create: CreateContent,
-                          powerLevels: Knowledge<PowerLevelsContent>) -> RoomCapabilities
+package init(user: UserId, powerReading: RoomPowerReading,          // .known(RoomPowerFacts(rules:creators:levels:)) or .unknown
+             membership: CapabilityMembership, encryption: CapabilityEncryption)   // RoomCapabilities
+package func capabilities(of room: RoomId, in txn: borrowing T, memo: RoomPowerMemo) throws(StoreFailure) -> RoomCapabilities   // RoomFacts
 ```
 
 Room-version rules decide string-integer tolerance (v1-v9), integer-only
 (v10+), and creator privilege above all integers (v12, `additional_creators`).
 Edits to power levels go through the shared-document editor (13), so a
 concurrent change by another admin is preserved (M9).
+
+`RoomCapabilities` (`Sources/FabricSync/Rooms/State/RoomCapabilities.swift`,
+with `PowerLevelChangeRules.swift`; CR-W2-14) mirrors `rooms/v12.md` auth
+rules 4 to 10, `redaction.yaml` and `m.room.power_levels`. Its questions are
+`send(_:)`, `sendState(_:stateKey:)`, `invite(_:)`, `kick(_:)`, `ban(_:)`,
+`unban(_:)`, `redact(.own | .others)`, `powerLevelChange(to:)`,
+`assignableLevels(for:)`, `power(of:)` and `role(of:)` (Creator, Admin at
+100, Moderator at 50, Member). Each answers a tri-state verdict:
+
+| Verdict | When |
+|---------|------|
+| `allowed` | every rule the action passes holds |
+| `denied(reason)` | the first rule that refuses, in rule order: the account's own membership is not `join` (rules 4.2, 5.2, 6.1 and 6), a level it does not reach (`belowLevel` with the field and level), a target not strictly below it, an invite of a joined or banned user, another user's state key (rule 9), or the part of rule 10 a power-level change breaks |
+| `unknown(missing)` | no rule refuses but an input has not arrived: the create event or the power levels (a room whose state is partial, stale or still arriving in parts; an invalid power-levels event, such as string levels in v10 or later, or a create event of an unknown version), the own membership, a target's membership, or the room's encryption when the two readings of a send differ |
+
+A surface never hides an action only because an answer is unknown; the
+server stays authoritative. Sends read the type on the wire: in an
+encrypted room every message event except `m.room.redaction` goes out as
+`m.room.encrypted` (EI 1.17), so `send(_:)` reads that type's level; while
+the encryption is unknown an answer on which both readings agree follows
+them and one where they differ is unknown. Redactions keep their own type.
+Rule 10.6 compares a top-level level's presence as well as its value
+(`RoomPowerLevels.stated`), rule 10.9 the listed `users` entry. A complete
+state with no power levels reads the version's defaults.
+`RoomFacts.capabilities(of:in:)` reads the version, `m.room.create` (its
+sender and `additional_creators`), `m.room.power_levels`, the own
+membership and the encryption state; `RoomPowerMemo` reuses the parsed
+power inputs while the create and power-levels rows are byte for byte the
+ones it parsed (a redaction or revalidation changes them).
+`RoomCapabilitiesModel` (`Sources/FabricPresentation/RoomCapabilities/`) is
+the live per-room read over `roomState` and `membership`, publishing only a
+changed value; `TimelineModel.roomCapabilities` holds it for the shown room,
+and every wave-14 surface reads its gates there.
 
 ### 9.8 Room upgrades
 
