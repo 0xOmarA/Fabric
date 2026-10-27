@@ -3912,8 +3912,13 @@ dispatches to `scripts/profile.sh`),
 `gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5; 1.10.1;
 dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand also runs),
 `long` (4 GB transfers, soak; the ES-B15 transfer in a `swift test` process of
-its own launched with `MallocSpaceEfficient=1`), `bench`, `all` (everything except `keychain`,
-`platform`, `gui`, `profile`, `gui-automation`, `long`):
+its own launched with `MallocSpaceEfficient=1`), `bench`, `design` (wave 14's verification
+harness and renders, `FabricDesignTests`, against tuwunel and the nio venv:
+offscreen windows only, no screen capture, no permission and no session
+beyond the one every AppKit test uses; its Budget suites go to `bench`;
+DESIGN.md 4.4 and 5; CR-W14-14), `all` (everything except `keychain`,
+`platform`, `gui`, `profile`, `gui-automation`, `long`, `design`, whose renders
+take minutes):
 
 1. Preflight: `.tools/bin/tuwunel` runs; the venv imports `nio`, `vodozemac`,
    `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; `scripts/lint.sh`
@@ -4332,7 +4337,7 @@ persisted metadata (1.2.1).
 | ES-S4 | `app.*` benchmarks (ES-B1 to ES-B6, ES-B11, ES-B13, ES-B14) within budget |
 | ES-S5 | `calls-mic`: a voice call to the aiortc peer with the microphone granted delivers audio energy to aiortc |
 | ES-S6 | PN-P7 `headlessRoleFootprintStaysSmall` and BB-A28 run on the `gui` bundle: `Contents/MacOS/Fabric` with the agent-role argument (started by `launchctl` on a scratch label, as the real job does) against tuwunel stays under 25 MB idle and 40 MB after a 10,000-event catch-up, the dirty memory attributed to WebRTC and the UI frameworks stays under 3 MB (1.1, 1.12.1); ES adds that `NSApp.windows` is empty and the activation policy reads `.prohibited` |
-| ES-S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) |
+| ES-S7 | Optional `gui-automation`: the UI-test bundle drives the real app: sign-in sheet, a mouse-selected room whose list keeps reordering (`mouseSelectedRoomKeepsListUnfrozenAndReorders` end to end), verification sheet, health banners, and `swiftUIFormsPassAccessibilityAudit` (1.10.1) over every SwiftUI form, the forms wave 14 redesigned included (DESIGN.md 5.4 and 5.5: their accessibility tree is empty in process, so the `design` suite's audits cannot reach them; CR-W14-14) |
 
 ### 4.4 Fault-injection tests
 
