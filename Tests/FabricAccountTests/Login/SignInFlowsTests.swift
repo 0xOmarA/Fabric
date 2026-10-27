@@ -55,6 +55,22 @@ struct SignInFlowsTests {
         #expect(failure == .wrongCredentials)
     }
 
+    /// Discovery before sign-in reads `/versions` in the anonymous scope of the server the user typed, which the
+    /// coordinator never gives a token, although `/versions` sends one in an account's scope (versions.yaml:37-40).
+    @Test func discoveryVersionsProbeStaysAnonymous() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.getVersions, .value(SupportedVersions(versions: ["v1.12"])))
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+
+        // Act
+        _ = await flows.discover(.url(Self.homeserver))
+
+        // Assert
+        #expect(GetVersions.auth == .optionalToken)
+        #expect(sender.requests(.getVersions).map(\.scope) == [.anonymous(Self.homeserver)])
+    }
+
     /// A guest sign-in registers with the guest kind under the anonymous scope, naming only the device, and its
     /// session carries the guest the server created and the token, with no refresh token.
     @Test func guestSignInRegistersTheGuestKindUnderTheAnonymousScope() async throws {
