@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
+import FabricCallMedia
 import FabricCore
 import FabricJSON
 import FabricNet
@@ -389,9 +390,28 @@ final class ScriptedCallMedia: CallMediaMaking {
     /// Media with no session yet.
     init() {}
 
-    /// The engine and no pictures.
+    /// The engine, no pictures and no picked screens.
     func media() -> CallMediaParts {
-        CallMediaParts(engine: engine, surfaces: NoCallPictures())
+        CallMediaParts(engine: engine, surfaces: NoCallPictures(), screens: NoPickedScreens())
+    }
+}
+
+/// No screen picked: the scene renders windows without `SCContentSharingPicker`, so nothing is ever registered.
+final class NoPickedScreens: ScreenContentChoices {
+    /// Nothing picked.
+    init() {}
+
+    /// A selection that names nothing, since the scene never captures a screen.
+    func register(_ content: PickedScreenContent) -> ScreenShareSelection {
+        ScreenShareSelection(contentID: "unpicked")
+    }
+
+    /// Nothing to forget.
+    func forget(_ selection: ScreenShareSelection) {}
+
+    /// No selection is held.
+    func holds(_ selection: ScreenShareSelection) -> Bool {
+        false
     }
 }
 
@@ -440,6 +460,9 @@ final class ScriptedCallEngine: CallMediaEngine {
 
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+
+    /// Ignores stream descriptions.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
 
     /// A stream that ends at once.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
