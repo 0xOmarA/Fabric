@@ -98,6 +98,7 @@ package struct LocalStream: Sendable, Hashable {
     }
 }
 
+/// The stream a capture plan sends.
 extension CapturePlan {
     /// The stream this plan sends: `m.screenshare` with its own ID for a screen, `m.usermedia` otherwise.
     package var stream: LocalStream {
@@ -194,6 +195,7 @@ package enum CallPlacement: Sendable, Hashable {
     case bySharing
 }
 
+/// Stream lists as event content writes them.
 extension [DescribedStream] {
     /// The `sdp_stream_metadata` object of these streams.
     var metadata: StreamMetadata {

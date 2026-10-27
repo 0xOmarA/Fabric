@@ -1,6 +1,6 @@
 internal import FabricAccount
 package import FabricAPI
-internal import FabricCallMedia
+package import FabricCallMedia
 package import FabricCore
 package import FabricPresentation
 internal import FabricRuntime
@@ -9,7 +9,6 @@ internal import FabricSync
 package import FabricUI
 package import FabricVoIP
 internal import os
-package import ScreenCaptureKit
 
 /// The calls of one account in the app role (ES 1.6.1, 1.6.4, 1.6.7; UI role only): its `CallSessionRegistry` over the
 /// process's media engine, the signalling sends on each call's lane (`RoomCallSignals`), the intake of the call events
@@ -151,8 +150,8 @@ package final class AccountCalls {
     }
 
     /// Hands over the content the user picked in `SCContentSharingPicker`, so `startScreenShare(_:in:)` can name it.
-    package func registerScreenContent(_ filter: SCContentFilter) -> ScreenShareSelection {
-        screens.register(filter)
+    package func registerScreenContent(_ content: PickedScreenContent) -> ScreenShareSelection {
+        screens.register(content)
     }
 
     /// Forgets picked content once no call will name it again.
@@ -354,7 +353,7 @@ package struct CallMediaParts {
 /// engine resolves a plan's `.screen(selection)` against them when it starts the capture.
 package protocol ScreenContentChoices: AnyObject {
     /// Registers picked content and returns the selection that names it.
-    func register(_ filter: SCContentFilter) -> ScreenShareSelection
+    func register(_ content: PickedScreenContent) -> ScreenShareSelection
     /// Forgets picked content.
     func forget(_ selection: ScreenShareSelection)
     /// Whether `selection` names content registered and not forgotten.
@@ -372,8 +371,8 @@ final class EngineScreenContent: ScreenContentChoices {
     }
 
     /// Registers with the engine.
-    func register(_ filter: SCContentFilter) -> ScreenShareSelection {
-        engine.registerScreenContent(filter)
+    func register(_ content: PickedScreenContent) -> ScreenShareSelection {
+        engine.registerScreenContent(content)
     }
 
     /// Forgets in the engine.

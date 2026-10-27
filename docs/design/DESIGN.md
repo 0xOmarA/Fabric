@@ -9084,8 +9084,9 @@ change together or not at all.
     incoming stream. So the invite sends exactly one stream, purpose
     `m.screenshare`, holding the microphone's audio track and the screen's
     video track. No camera track is negotiated. The stream has the share's
-    own ID, not the user-media ID (`LocalMedia.streamID`,
-    `fabric-usermedia`, today), set by the A105 repair. The microphone circle
+    own ID, `fabric-screenshare`, not the user-media ID
+    (`fabric-usermedia`), set by the A105 repair (`CapturePlan.stream`,
+    CR-W14-36). The microphone circle
     reports through that stream's `audio_muted`, and stopping and restarting
     the share through its `video_muted`. A peer without metadata hears the
     microphone and sees the screen; a peer with metadata draws a shared

@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
+import FabricCallMedia
 import FabricCore
 import FabricJSON
 import FabricNet
@@ -13,7 +14,6 @@ import FabricRuntime
 import FabricUI
 import FabricVoIP
 import QuartzCore
-import ScreenCaptureKit
 import Foundation
 import Synchronization
 
@@ -588,8 +588,8 @@ final class PickedScreens: ScreenContentChoices {
         held.insert(selection)
     }
 
-    /// Registers `filter` under a new selection.
-    func register(_ filter: SCContentFilter) -> ScreenShareSelection {
+    /// Registers `content` under a new selection.
+    func register(_ content: PickedScreenContent) -> ScreenShareSelection {
         let selection = ScreenShareSelection(contentID: "picked-\(held.count + 1)")
         held.insert(selection)
         return selection

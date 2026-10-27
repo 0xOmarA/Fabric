@@ -258,6 +258,7 @@ struct RetainedVideo {
     let view: RemoteVideoPurpose?
 }
 
+/// The view a route feeds.
 extension RemoteRoute {
     /// The view of a drawn video route.
     var view: RemoteVideoPurpose? {
@@ -268,6 +269,7 @@ extension RemoteRoute {
     }
 }
 
+/// What the drawn remote media means for the power activity.
 extension RemoteMedia {
     /// Whether any remote video is drawn, which keeps the display awake during the call.
     var drawsVideo: Bool {
@@ -280,6 +282,7 @@ extension RemoteMedia {
     }
 }
 
+/// The video of a remote stream of one purpose, as the setup interval reads it.
 extension RemoteStreamMedia {
     /// The stream's video, `none` when the stream is absent.
     var video: RemoteVideo {

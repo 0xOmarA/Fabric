@@ -15,6 +15,11 @@ extension WebRTCCallEngine {
         return selection
     }
 
+    /// Registers picked content handed over by a target that cannot import ScreenCaptureKit.
+    package func registerScreenContent(_ content: PickedScreenContent) -> ScreenShareSelection {
+        registerScreenContent(content.filter)
+    }
+
     /// Forgets picked content once no plan will name it again.
     package func forgetScreenContent(_ selection: ScreenShareSelection) {
         screenContent[selection] = nil
@@ -112,4 +117,16 @@ package struct EngineResources: Sendable, Equatable {
 
     /// Nothing held.
     package static let idle = EngineResources(sessions: 0, runningCaptures: 0, powerActivities: 0, retainedRemoteVideoTracks: 0)
+}
+
+/// The content the user picked in `SCContentSharingPicker`, as targets that may not import ScreenCaptureKit (lint L1:
+/// only FabricCallMedia does) hand it to `AccountCalls.registerScreenContent(_:)` and on to the engine.
+package struct PickedScreenContent {
+    /// The picker's content filter.
+    package let filter: SCContentFilter
+
+    /// The content of `filter`.
+    package init(_ filter: SCContentFilter) {
+        self.filter = filter
+    }
 }
