@@ -647,8 +647,10 @@ package enum MediaEndpointGeneration: Sendable, Hashable {
 ```
 
 `ServerFactsJob` (FabricNet: the four reads and the merge) reads in the account's scope, so `/versions`
-(`AuthRequirement.optionalToken`) carries the account's token whenever it reads: versions.yaml:37-40 lets a server
-enable features only for some users and asks clients to authenticate to see them; a token that is unavailable
+(`AuthRequirement.optionalToken`) carries a member's token whenever it reads: versions.yaml:37-40 lets a server
+enable features only for some users and asks clients to authenticate to see them. A guest's token is never attached,
+because `getVersions` is not on `guest_access.md`'s list and an optional-token read goes without it (1.2.7, 1.3.7);
+the guest's refresh still reads `/versions`. A token that is unavailable
 (Keychain locked) sends the read without one rather than waiting. Discovery before sign-in reads `/versions`
 in the anonymous scope, without a token (1.2.4, EI 1.9). The job runs in the runtime's
 `ServerFactsLoop`, a supervised owner loop of either role (CR-W4-9), which

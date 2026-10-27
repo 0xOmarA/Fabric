@@ -66,7 +66,7 @@ struct FactsAndHelpersTests {
     @Test func serverFactsRefreshSendsTheAccountTokenToVersions() async throws {
         // Arrange
         let fixture = try CoordinatorFixture(responder: Self.factsResponder)
-        fixture.credentials.set(.token(AccessToken("T"), .initial))
+        fixture.credentials.set(.token(AccessToken("T"), .initial, .member))
 
         // Act
         let update = await ServerFactsJob(sender: fixture.coordinator).refresh(
@@ -78,12 +78,30 @@ struct FactsAndHelpersTests {
         #expect(versions.map(\.authorization) == [.bearer(AccessToken("T"))])
     }
 
+    /// A guest account's facts refresh still reads `/versions`, without the guest's token: `getVersions` is an
+    /// optional-token read that `guest_access.md` does not list, so the guest rule sends it as for someone who is not
+    /// signed in (ES 1.2.7, 1.3.7) instead of refusing it or attaching the token.
+    @Test func guestFactsRefreshSendsVersionsWithoutTheToken() async throws {
+        // Arrange
+        let fixture = try CoordinatorFixture(responder: Self.factsResponder)
+        fixture.credentials.set(.token(AccessToken("guest-token"), .initial, .guest))
+
+        // Act
+        let update = await ServerFactsJob(sender: fixture.coordinator).refresh(
+            account: fixture.account, previous: .neverFetched, trace: .random())
+        let versions = fixture.transport.requests.filter { $0.url.path() == "/_matrix/client/versions" }
+
+        // Assert
+        #expect(update.values.versions.map(\.versions) == .known(["v1.11", "v1.12"]))
+        #expect(versions.map(\.authorization) == [.none])
+    }
+
     /// `/versions` in the anonymous scope, as discovery before sign-in reads it, carries no token even while an
     /// account holds one.
     @Test func anonymousVersionsReadCarriesNoToken() async throws {
         // Arrange
         let fixture = try CoordinatorFixture(responder: Self.factsResponder)
-        fixture.credentials.set(.token(AccessToken("T"), .initial))
+        fixture.credentials.set(.token(AccessToken("T"), .initial, .member))
 
         // Act
         let received = try await fixture.coordinator.read(
