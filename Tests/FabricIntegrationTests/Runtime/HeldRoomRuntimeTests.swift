@@ -43,9 +43,14 @@ struct HeldRoomRuntimeTests {
             // Act
             try await bob.kick(me, from: kicked, reason: "spam")
             try await bob.ban(me, from: banned)
-            let held = try await first.until("both rooms held") { snapshot throws(StoreFailure) in
-                let view = try HeldView.read(rooms, account: me, in: snapshot)
-                return view.listed[kicked] == .held(.removed) && view.listed[banned] == .held(.banned) ? view : nil
+            let held = try await first.until("the removal and the ban synced") { snapshot throws(StoreFailure) -> HeldView? in
+                let facts = RoomFacts(account: me)
+                guard try facts.ownMembership(of: kicked, in: snapshot) == .known(.left),
+                    try facts.ownMembership(of: banned, in: snapshot) == .known(.banned)
+                else {
+                    return nil
+                }
+                return try HeldView.read(rooms, account: me, in: snapshot)
             }
             await first.stop()
             let second = try await HeldRoomRun.start(scenario, owning: device)
@@ -182,25 +187,33 @@ struct HeldRoomRuntimeTests {
             }
             try await bob.ban(me, from: banned, reason: "spam")
             try await bob.kick(me, from: kicked)
-            _ = try await run.until("both rooms held") { snapshot throws(StoreFailure) in
-                let view = try HeldView.read([banned, kicked], account: me, in: snapshot)
-                return view.listed[banned] == .held(.banned) && view.listed[kicked] == .held(.removed) ? true : nil
+            let before = try await run.until("the ban and the removal synced") { snapshot throws(StoreFailure) -> HeldView? in
+                let facts = RoomFacts(account: me)
+                guard try facts.ownMembership(of: banned, in: snapshot) == .known(.banned),
+                    try facts.ownMembership(of: kicked, in: snapshot) == .known(.left)
+                else {
+                    return nil
+                }
+                return try HeldView.read([banned, kicked], account: me, in: snapshot)
             }
 
             // Act
             try await bob.unban(me, in: banned)
             try await bob.invite(me, to: kicked)
-            let after = try await run.until("the unban and the invite") { snapshot throws(StoreFailure) -> HeldView? in
-                guard case .known(.invited) = try RoomFacts(account: me).ownMembership(of: kicked, in: snapshot) else {
+            let after = try await run.until("the unban and the invite synced") { snapshot throws(StoreFailure) -> HeldView? in
+                let facts = RoomFacts(account: me)
+                guard case .known(.invited) = try facts.ownMembership(of: kicked, in: snapshot),
+                    try facts.ownMembership(of: banned, in: snapshot) == .known(.left)
+                else {
                     return nil
                 }
-                let view = try HeldView.read([banned, kicked], account: me, in: snapshot)
-                return view.listed[banned] == .held(.removed) ? view : nil
+                return try HeldView.read([banned, kicked], account: me, in: snapshot)
             }
             await run.stop()
             await bob.stop()
 
             // Assert
+            #expect(before.listed == [banned: .held(.banned), kicked: .held(.removed)])
             #expect(after.holds[banned] == .held(HeldRoom(kind: .removed, sender: bob.account.userID, reason: nil)))
             #expect(after.holds[kicked] == .notHeld)
             #expect(after.listed == [banned: .held(.removed), kicked: .member])
@@ -208,7 +221,8 @@ struct HeldRoomRuntimeTests {
     }
 
     /// Remove from List drops a held room without sending anything about it (no write names the room: no forget, no
-    /// leave), and the room stays out of the list after a relaunch.
+    /// leave), and the room stays out of the list after a relaunch. The command is followed by a room-opening command,
+    /// whose recorded opening shows that the importer, which imports in arrival order, has imported the removal.
     @Test(.engineGate(.shared), .reservedServerSlots(1))
     func removeFromListSendsNothingAndTheRoomStaysGoneAfterRelaunch() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
@@ -223,16 +237,22 @@ struct HeldRoomRuntimeTests {
                 try HeldView.read([kicked], account: me, in: snapshot).listed[kicked] == .member ? true : nil
             }
             try await bob.kick(me, from: kicked)
-            _ = try await run.until("the room held") { snapshot throws(StoreFailure) in
-                try HeldView.read([kicked], account: me, in: snapshot).listed[kicked] == .held(.removed) ? true : nil
+            let held = try await run.until("the removal synced") { snapshot throws(StoreFailure) -> HeldView? in
+                guard try RoomFacts(account: me).ownMembership(of: kicked, in: snapshot) == .known(.left) else {
+                    return nil
+                }
+                return try HeldView.read([kicked], account: me, in: snapshot)
             }
             let mark = try await scenario.proxy.logMark()
 
             // Act
             try await run.submit(RemoveHeldRoomCommand(room: kicked), lane: .independent)
-            let dropped = try await run.until("the room dropped") { snapshot throws(StoreFailure) -> HeldView? in
-                let view = try HeldView.read([kicked], account: me, in: snapshot)
-                return view.holds[kicked] == .notHeld ? view : nil
+            try await run.submit(RoomOpenedCommand(room: kicked), lane: .independent)
+            let dropped = try await run.until("the commands imported") { snapshot throws(StoreFailure) -> HeldView? in
+                guard try snapshot.query(RoomOpenedProbe.ofRoom, kicked.rawValue).first != nil else {
+                    return nil
+                }
+                return try HeldView.read([kicked], account: me, in: snapshot)
             }
             let requests = try await scenario.proxy.log(since: mark).filter { $0.method != "GET" }
             await run.stop()
@@ -244,6 +264,7 @@ struct HeldRoomRuntimeTests {
             await bob.stop()
 
             // Assert
+            #expect(held.listed == [kicked: .held(.removed)])
             #expect(dropped == HeldView(holds: [kicked: .notHeld], listed: [:]))
             #expect(requests.allSatisfy { !($0.path.removingPercentEncoding ?? $0.path).contains(kicked.rawValue) }, "\(requests.map(\.path))")
             #expect(relaunched == HeldView(holds: [kicked: .notHeld], listed: [:]))
@@ -272,8 +293,11 @@ struct HeldRoomRuntimeTests {
                 try HeldView.read([kicked], account: me, in: snapshot).listed[kicked] == .member ? true : nil
             }
             try await bob.kick(me, from: kicked)
-            _ = try await run.until("the room held") { snapshot throws(StoreFailure) in
-                try HeldView.read([kicked], account: me, in: snapshot).listed[kicked] == .held(.removed) ? true : nil
+            let held = try await run.until("the removal synced") { snapshot throws(StoreFailure) -> HeldView? in
+                guard try RoomFacts(account: me).ownMembership(of: kicked, in: snapshot) == .known(.left) else {
+                    return nil
+                }
+                return try HeldView.read([kicked], account: me, in: snapshot)
             }
             let epochBefore = try await run.until("the stream's epoch") { snapshot throws(StoreFailure) in
                 try snapshot.query(StreamStandingProbe.current, NoBindings()).first?.epoch
@@ -304,6 +328,7 @@ struct HeldRoomRuntimeTests {
             await fresh.stop()
 
             // Assert
+            #expect(held.listed == [kicked: .held(.removed)])
             #expect(kept.listed == [kicked: .held(.removed)])
             #expect(learned == HeldView(holds: [kicked: .notHeld], listed: [:]))
         }
@@ -316,4 +341,20 @@ private struct FreshView: Sendable {
     let view: HeldView
     /// Whether the store knows the room the user left themselves.
     let leftRoomKnown: Bool
+}
+
+/// Whether the store recorded an opening of a room (`room_opened`, DC 16).
+private enum RoomOpenedProbe: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The room's integer.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT o.room_nid FROM room_opened AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
