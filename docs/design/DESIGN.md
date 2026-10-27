@@ -10750,6 +10750,59 @@ one, three and ten days.
 `designCorpusSeedsEveryListedState` fails if any row is missing from Fabric's
 store after sync, so a render can never pass on absent data.
 
+As built (W14.2, CR-W14-14):
+
+- `DesignScene` lives in `Tests/FabricDesignTests/Support/`, beside the AppKit
+  parts of the harness (the view snapshot, the renderer, the motion recorder),
+  because it composes FabricAppRole and FabricTestHarness may import nothing
+  above FabricCore or any framework but Foundation and Network (BB 1.1, lint
+  L1). `Sources/FabricTestHarness/Design/` holds what needs neither: the sidecar
+  model, render keys and sets, the audits that read sidecars and pixels, the
+  critic packet builder and the corpus (`DesignCorpus`), whose Fabric actions
+  the test side performs through `CorpusFabric`.
+- Fabric's own messages, reactions, removals, edits, votes and settings go
+  through the shown account's command and send paths (`AccountSurface`'s
+  commands and `SendSubmitter`, the window's `RoomActions`): the paths the
+  composer and the menus submit through, without typing into the composer.
+  Verification goes through the window's verification sheet: the person's nio
+  peer, as EI's verification driver, requests by to-device and runs SAS with
+  the v2 MAC over its device and master keys; the sheet accepts and confirms.
+- Row 1's second account signs in through a production `SignInSurface` over
+  the scene's process with its password (the window has no Add Account
+  command before W14.4 and W14.9).
+- Row 11's "user image pack" is a room's `m.room.image_pack` of eight stickers
+  enabled for every room through Fabric's `m.image_pack.rooms` write, the only
+  account-level pack Fabric reads (`ImagePacks`); a user-scoped `m.image_pack`
+  account-data pack has no reader in Fabric.
+- Rows 17 to 19 and 21 are states a render makes, not data the store holds:
+  their rows record what the scene can produce, and the check installs each
+  proxy fault (rows 17, 18 and row 19's soft logout) on the proxy in front of
+  the live server and withdraws it, starts each sign-in variant's server and
+  reads the methods a production sign-in form is offered (a weaker oracle for
+  the proxy faults: the surface package that renders a state checks what it
+  shows). Row 19's other two tiers are made for real, each in a scene of its
+  own (`HealthScene`): `DesignScene.run(presenter: .denied)` composes the app
+  with a presenter whose permission is denied, and the window must select the
+  "notifications not authorized" banner; `DesignScene.run(storage:
+  .diskImage)` puts the data root on a 64 MB disk image (BB-A10's storage
+  fault, ES 1.13.5), fills it, sends the account's own padded messages into a
+  room it created, and the window must select the storage banner of
+  `diskFull`. Either check fails when the banner does not come. The scene
+  opens the file that takes the ballast's remainder before it exhausts the
+  disk (a full volume refuses a new file), and its image is detached only
+  once the process holds no file on it (`DesignDiskImages`, `OpenVolumeFiles`):
+  the account's store stays open a while after the app quits, and a store
+  left open on a detached image keeps SQLite's per-process locks on the device
+  and inode numbers the next image of the process gets, so that image's new
+  store fails with `busy`. A state shown
+  once is not checked again in the same scene. Row 14's directory listing is read from the
+  server, since the directory is browsed at render time and never synced.
+  Row 20 signs in to the large account on its own server.
+- Until W14.4 and W14.5 add `TranscriptRules` and `RoomListRules`, the corpus
+  makes the lull with a real 3 s pause and the constants are not injected; the
+  presentation clock offsets of the date-label renders wait for the same
+  packages.
+
 ### 5.3 The render matrix
 
 | Set | Surfaces and states | Appearances | Sizes | Other |

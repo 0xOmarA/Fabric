@@ -244,7 +244,9 @@ missed notification.
   account (at most 2% of a sync commit); and, with background delivery off, a
   resident agent process where there was none before (the same process before
   the first sign-in and after the last logout is recorded beside it). The
-  agent's idle and footprint budgets hold in every case.
+  agent's idle and footprint budgets hold in every case (verified by exact
+  wakeup, work and resource counts, with the CPU and footprint figures as
+  reports; see "Test rules" below).
 - The MCP protocol (JSON-RPC 2.0) is implemented in Fabric; no third-party
   Swift package is added. Tests drive the server with the official MCP Python
   SDK against tuwunel through the production composition.
@@ -307,6 +309,40 @@ system and nothing else.
   downloads and builds go under `.tools/` (git-ignored).
 - Commits to this local repo are allowed. Commit messages and authorship must
   not mention Claude, Codex, or AI.
+- Performance and resources are verified by deterministic counts (work
+  counts, exact resource counts). Wall-clock and footprint figures are
+  non-gating reports; no test passes or fails on them.
+
+## Test rules (owner, 2026-10-27)
+
+Owner decision 18 (`docs/design/owner-decisions.md`). `docs/TESTING.md` holds
+the full rules, the mechanisms that make them hold and the lint rules (L17 to
+L28) that enforce them. A rule here is never relaxed to make a test pass.
+
+- No flaky test exists. A test that passed and failed on the same tree of
+  develop is deleted the same day and recorded in `scripts/test-verdicts.txt`;
+  where its behaviour matters, a deterministic replacement is written under a
+  new name. No retries, reruns alone, longer timeouts or load exemptions.
+- No test waits on real time. Timeouts, intervals, expiries, backoff,
+  debounce and scheduling run on an injected clock that the test advances, in
+  the Swift tests and in the Python peers and proxy alike.
+- Leaks and growth are checked by exact counts after N operations or N
+  simulated hours. Footprint, heap and slope readings never gate.
+- Performance is checked by deterministic work counts (statement steps, rows
+  read, requests, decryptions, layout passes, bytes held). Wall-clock figures
+  go only into reports that never fail on a number.
+- Crash safety is checked by in-process fault injection at every write point.
+  Each store kind has at most one real-kill test.
+- Each unit test runs well under 1 s and each integration, interop, system,
+  ui or calls test under 10 s; the whole `all` run finishes under 10 minutes
+  and lint under 30 s. Per-test times are judged only by the serial `cost`
+  run; a slow test is a work item, never a flake.
+- Server quirks are test cases: a test whose behaviour depends on the server
+  is parameterised over the server faces (`asIs`, `specMinimum`,
+  `lazyEverywhere`, `hostile`, `skewedAge`). There are no whole-suite proxy
+  sweeps and no `long` suite.
+- A rewrite never weakens what a test proves. A slow test may be deleted only
+  after a mutation check shows a fast test catches the same defect.
 
 ## Build environment (verified)
 

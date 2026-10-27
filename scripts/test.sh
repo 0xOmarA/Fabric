@@ -25,10 +25,14 @@
 #   system       FabricHost processes (FabricSystemTests)
 #   ui           FabricUITests
 #   locale       the wire-bytes tests under tr_TR, ar_EG and fa_IR (names containing WireBytes)
+#   design       the design harness and renders of wave 14 (FabricDesignTests) against tuwunel and the nio venv,
+#                offscreen: no window is shown, nothing reads the screen, nothing asks for a permission and no
+#                logged-in GUI session is needed beyond the one every AppKit test uses; not part of `all`, since
+#                its renders take minutes (DESIGN.md 4.4, 5.1; CR-W14-14)
 #   long         soaks and 4 GB transfers: the suites whose type name ends in LongTests (LONG_SUITES); not part of `all`
 #                ES-B15's 4 GB transfer (SPACE_EFFICIENT_LONG_SUITES) runs in a `swift test` process of its own,
 #                launched with MallocSpaceEfficient=1, so its footprint is read in a defined allocator mode
-#   all          every suite above plus bench, except long
+#   all          every suite above plus bench, except long and design
 # Opt-in suites (refused without --opt-in):
 #   keychain     writes the login keychain from the signed bundle (EI 4.2); needs the owner at the machine
 #   platform     the wave-0 probes and PN's platform tests on the scratch identifier, unattended: interface steps
@@ -118,7 +122,7 @@ if [[ -n "$SCRATCH_PATH" ]]; then
 fi
 
 case "$SUITE" in
-    unit | integration | interop | calls | system | ui | locale | long | all | keychain | platform | gui) ;;
+    unit | integration | interop | calls | system | ui | locale | design | long | all | keychain | platform | gui) ;;
     bench | profile | gui-automation | gui-notify) ;;
     *) fail "unknown suite $SUITE" ;;
 esac
@@ -696,13 +700,14 @@ SPACE_EFFICIENT_LONG_SUITES='MediaTransferLongTests(/|$)'
 # `calls` ran them, and ran a system test (`endedOrExpiredCallsNeverRing`) a second time.
 CALLS_SUITES='CallsTests(/|$)'
 
-# Everything `unit` leaves to another suite: the four integration-style targets, the opt-in and long suites that
-# are selected by name (an opt-in test in a library test target must not run without the owner present) and the
-# suites that run on their own (CALLS_SUITES, WireBytes, and the wall-clock Budget suites, which run with bench so a
-# loaded machine cannot fail them) so no test runs twice. The target suites (integration, interop, system, ui) skip
-# the Budget suites of their targets for the same reason: a debug build cannot meet a release budget.
+# Everything `unit` leaves to another suite: the five integration-style targets (design's among them), the opt-in and
+# long suites that are selected by name (an opt-in test in a library test target must not run without the owner
+# present) and the suites that run on their own (CALLS_SUITES, WireBytes, and the wall-clock Budget suites, which run
+# with bench so a loaded machine cannot fail them) so no test runs twice. The target suites (integration, interop,
+# system, ui, design) skip the Budget suites of their targets for the same reason: a debug build cannot meet a release
+# budget.
 UNIT_SKIPS=(
-    --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests
+    --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests --skip FabricDesignTests
     --skip Keychain --skip FabricPlatformChecks --skip Gui --skip "$LONG_SUITES" --skip "$CALLS_SUITES" --skip WireBytes --skip Budget
 )
 
@@ -714,6 +719,7 @@ run_suite() {
         calls) swift_test calls --filter "$CALLS_SUITES" ;;
         system) swift_test system --filter FabricSystemTests --skip "$LONG_SUITES" --skip Budget ;;
         ui) swift_test ui --filter FabricUITests --skip Budget ;;
+        design) swift_test design --filter FabricDesignTests --skip Budget ;;
         long)
             local status=0
             swift_test long --filter "$LONG_SUITES" --skip "$SPACE_EFFICIENT_LONG_SUITES" || status=1
