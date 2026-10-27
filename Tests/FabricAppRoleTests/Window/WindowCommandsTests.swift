@@ -90,6 +90,35 @@ struct WindowCommandsTests {
         #expect(furtherDown == false)
     }
 
+    /// Go › Next Unread stops at a room the user marked unread (`m.marked_unread` synced true) though it holds no
+    /// message, whose row reads the marked badge; from there no unread room lies further down, and opening it resets
+    /// the flag (`read_markers.md`, DC 11.3), so its badge then reads nothing. The scene's window stays off screen, so
+    /// the test reports it key and visible as AppKit would for the window in front of the user (PN 1.11.3).
+    @Test func nextUnreadStopsAtAMarkedUnreadRoom() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 3, messages: 0) { scene, account in
+            try await scene.syncRoomAccountData(try RoomId("!room1:fabric.test"), type: "m.marked_unread", content: #"{"unread":true}"#, in: account.key)
+        }
+        let badge = { open.session.list.displayed.first { $0.id == open.rooms[1] }?.badge }
+        await open.scene.settle { badge() == .markedUnread }
+        let marked = badge()
+        open.window.publisher.windowChanged(.keyAndVisible)
+
+        // Act
+        open.window.perform(.nextUnread)
+        let landed = open.session.shownRoom
+        let furtherDown = open.window.canPerform(.nextUnread)
+        await open.scene.settle { badge() == RoomBadge.none }
+        let afterOpening = badge()
+        await open.close()
+
+        // Assert
+        #expect(marked == .markedUnread)
+        #expect(landed == open.rooms[1])
+        #expect(furtherDown == false)
+        #expect(afterOpening == RoomBadge.none)
+    }
+
     /// Go › Space 1 filters the list to the rooms of the rail's first space; Space 2 is disabled while the rail has one.
     @Test func spaceOneFiltersTheListToTheFirstSpace() async throws {
         // Arrange
