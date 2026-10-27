@@ -34,27 +34,9 @@ package struct WriteContextSource: Sendable {
     }
 }
 
-/// The source of backoff jitter (backbone 4.6); tests fix it so delays are exact.
-package struct JitterSource: Sendable {
-    /// Draws one factor.
-    private let draw: @Sendable () -> Jitter
-
-    /// A source over a drawing function.
-    package init(_ draw: @escaping @Sendable () -> Jitter) {
-        self.draw = draw
-    }
-
-    /// Uniform in (0, 1], the production source.
-    package static let random = JitterSource { Jitter.random() }
-
-    /// Always 1: the full backoff delay.
-    package static let none = JitterSource { Jitter.none }
-
-    /// The next factor.
-    func next() -> Jitter {
-        draw()
-    }
-}
+/// FabricWork's name for FabricCore's `JitterSource`, which moved to FabricCore/Time (backbone 3.7, CR-W13-19) so every
+/// module draws backoff jitter from one injectable source; C-DONE removes it.
+package typealias JitterSource = FabricCore.JitterSource
 
 /// Elapsed time and sleeps on an injected `Clock<Duration>` (backbone 3.7: deadlines and backoff on the
 /// continuous clock, never the wall clock).

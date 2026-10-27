@@ -9,18 +9,29 @@ package struct TimeSource: Sendable {
     package let continuous: any Clock<Duration>
     /// Stops during sleep: awake-time measurements.
     package let suspending: any Clock<Duration>
+    /// The tracked tasks of the process (CR-W13-19): `.untracked` with the system clocks, a tracked activity with a
+    /// manual test clock, whose `advance` returns once it is quiescent.
+    package let activity: Activity
     /// The continuous clock read as `ContinuousClock` instants.
     private let continuousReading: ContinuousReading
 
-    /// A source over the given clocks.
-    package init(continuous: any Clock<Duration>, suspending: any Clock<Duration>) {
+    /// A source over the given clocks whose tasks are counted by `activity`.
+    package init(continuous: any Clock<Duration>, suspending: any Clock<Duration>, activity: Activity) {
         self.continuous = continuous
         self.suspending = suspending
+        self.activity = activity
         continuousReading = ContinuousReading(continuous)
     }
 
-    /// The system clocks.
-    package static let system = TimeSource(continuous: ContinuousClock(), suspending: SuspendingClock())
+    /// A source over the given clocks that counts nothing: the shape every caller used before `activity` existed,
+    /// kept while the clock packages migrate to the manual test clock (C-DONE removes it).
+    package init(continuous: any Clock<Duration>, suspending: any Clock<Duration>) {
+        self.init(continuous: continuous, suspending: suspending, activity: .untracked)
+    }
+
+    /// The system clocks; nothing is tracked.
+    package static let system = TimeSource(
+        continuous: ContinuousClock(), suspending: SuspendingClock(), activity: .untracked)
 
     /// The continuous clock's current reading as a `ContinuousClock` instant (CR-W6-4): the instant that stamps
     /// `Received.receivedAt`, `CommitContext.now` and attention facts, so arrival classification, the 120 s rules
