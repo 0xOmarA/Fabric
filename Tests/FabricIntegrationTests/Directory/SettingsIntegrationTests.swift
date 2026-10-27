@@ -85,7 +85,13 @@ struct SettingsIntegrationTests {
     }
 
     /// Blocking invitations through Fabric's edit of `m.invite_permission_config` makes tuwunel refuse another user's
-    /// invitation with `M_INVITE_BLOCKED`, and lifting it lets the same invitation through.
+    /// invitation with `M_INVITE_BLOCKED`, and lifting it lets the same invitation through. The other way round, an
+    /// invitation Fabric sends as Invite People and `/invite` submit it (`sync.membership` on the room's lane) to a user
+    /// who blocks invitations ends failed with the server's `M_INVITE_BLOCKED` after the member event read back shows no
+    /// invitation; once the failure is removed from the room's lane as the window removes it after saying so
+    /// (`FailedIntentDismissal`) and that user lifts the block, the same command invites them. (FabricIntegrationTests cannot link
+    /// FabricAppRole; `RoomFormsCompositionTests.inviteBlockedIsReportedNotInvited` drives the app's inviter over the
+    /// failed intent this test shows tuwunel producing.)
     @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
     func invitePermissionBehavesAgainstTuwunel() async throws {
         try await EngineFixture.with(suite: "w122-invite-permission") { fixture in
@@ -93,15 +99,22 @@ struct SettingsIntegrationTests {
             let owner = try await AdminOwner.acquire(fixture, setup: SendSetup(fixture, temporary: try TestScratch.newFolder(named: "plain")))
             let bob = try await fixture.net.instance.registerUser(prefix: "bob")
             let executor = try EndpointExecutor(instance: fixture.net.instance)
-            let bobsRoom = try await executor.expect(CreateRoom(request: CreateRoomRequest(name: "Bob's room", preset: .privateChat)), as: bob).roomId
+            let bobsRoom = try await executor.expect(CreateRoom(request: CreateRoomRequest(name: "Bob's room", preset: .privateChat)), as: bob)
+                .roomId
+            let alicesRoom = try await fixture.createRoom(name: "Alice's room")
             let bobSender = try AccountSender(instance: fixture.net.instance, account: bob)
             let key = fixture.net.account
             let block = try KeyedDocumentEdit(.invitePermission(.setDefaultAction(.block)))
             let allow = try KeyedDocumentEdit(.invitePermission(.setDefaultAction(.allow)))
             let alice = fixture.alice
+            let bobBlocks = SetAccountData(
+                userId: bob.userID, type: "m.invite_permission_config",
+                content: JSONObject(members: [JSONObject.Member(key: "default_action", value: "block")]))
+            let bobAllows = SetAccountData(userId: bob.userID, type: "m.invite_permission_config", content: JSONObject(members: []))
+            let invitingBob = MembershipCommand(room: alicesRoom, action: .invite(bob.userID))
 
             // Act
-            let outcome = try await owner.running(sync: .off) { _ in
+            let outcome = try await owner.running { _ in
                 let blocking = try await owner.settled(try await owner.submit(EditSharedDocumentCommand(block), lane: block.lane), "block invitations", timeout: .seconds(60))
                 let refused = await DirectoryScenario.failure { () async throws(NetworkFailure) in
                     _ = try await bobSender.send(
@@ -112,15 +125,38 @@ struct SettingsIntegrationTests {
                     _ = try await bobSender.send(
                         InviteUser(roomId: bobsRoom, request: InviteUserRequest(userId: alice)), scope: .account(key), options: SendOptions(trace: .random()))
                 }
-                return InviteOutcome(blocking: blocking, refused: refused, allowing: allowing, accepted: accepted)
+                _ = try await executor.expect(bobBlocks, as: bob)
+                let blockedIntent = try await owner.submit(invitingBob, lane: .serial(.room(alicesRoom)))
+                let blocked = try await owner.settled(blockedIntent, "Fabric's invitation of Bob while he blocks invitations", timeout: .seconds(60))
+                let blockedReason = try await owner.terminalReason(of: blockedIntent)
+                let control = IntentControl(kinds: owner.kinds)
+                try await owner.write { txn throws(StoreFailure) in
+                    _ = try control.cancel(blockedIntent, in: &txn)
+                }
+                _ = try await executor.expect(bobAllows, as: bob)
+                let invited = try await owner.settled(
+                    try await owner.submit(invitingBob, lane: .serial(.room(alicesRoom))), "Fabric's invitation of Bob once he allows invitations",
+                    timeout: .seconds(90))
+                return InviteOutcome(
+                    blocking: blocking, refused: refused, allowing: allowing, accepted: accepted, fabricBlocked: blocked, fabricBlockedReason: blockedReason,
+                    fabricInvited: invited)
             }
             await owner.release()
+            let bobOnServer = try await executor.expect(
+                GetRoomStateWithKey(roomId: alicesRoom, eventType: try EventType("m.room.member"), stateKey: StateKey(bob.userID.rawValue), format: nil),
+                as: fixture.net.alice)
+            let bobsMembership: JSONValue? =
+                if case .object(let content) = bobOnServer { content["membership"] } else { nil }
 
             // Assert
             #expect(outcome.blocking != .failed && outcome.blocking != .parked)
             #expect(outcome.refused == .rejected(.inviteBlocked, status: 403))
             #expect(outcome.allowing != .failed && outcome.allowing != .parked)
             #expect(outcome.accepted == nil)
+            #expect(outcome.fabricBlocked == .failed)
+            #expect(outcome.fabricBlockedReason == .known(.rejected(try ErrorCode("M_INVITE_BLOCKED"))))
+            #expect(outcome.fabricInvited == .gone)
+            #expect(bobsMembership == "invite")
         }
     }
 
@@ -159,4 +195,10 @@ private struct InviteOutcome: Sendable {
     let allowing: IntentSettlement
     /// What Bob's invitation answered after.
     let accepted: NetworkFailure?
+    /// How Fabric's invitation of Bob ended while he blocked invitations.
+    let fabricBlocked: IntentSettlement
+    /// Why it ended so.
+    let fabricBlockedReason: ReasonColumn<TerminalReason>?
+    /// How Fabric's invitation of Bob ended once he allowed invitations.
+    let fabricInvited: IntentSettlement
 }

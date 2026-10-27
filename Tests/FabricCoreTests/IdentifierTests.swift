@@ -76,6 +76,22 @@ struct IdentifierTests {
             ])
     }
 
+    /// A server name's hostname is the grammar's `hostname`: the port goes, a DNS name, an IPv4 literal and a
+    /// bracketed IPv6 literal stay whole, so `.well-known` is asked of `https://<hostname>` as the spec says.
+    @Test func serverNameHostnameDropsThePort() throws {
+        // Arrange
+        let names = [
+            "example.org", "example.org:8448", "1.2.3.4", "1.2.3.4:80", "[::1]", "[::1]:8448", "[1234:5678::abcd]:443", "localhost:1",
+        ]
+
+        // Act
+        let hostnames = try names.map { try ServerName($0).hostname }
+
+        // Assert
+        #expect(
+            hostnames == ["example.org", "example.org", "1.2.3.4", "1.2.3.4", "[::1]", "[::1]", "[1234:5678::abcd]", "localhost"])
+    }
+
     /// An `mxc://` URI keeps its exact text while exposing its server name, port included, and its media id,
     /// which media download and caching key on.
     @Test func contentUriSplitsIntoServerAndMediaId() throws {

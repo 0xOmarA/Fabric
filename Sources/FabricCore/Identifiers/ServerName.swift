@@ -14,6 +14,20 @@ package struct ServerName: ByteIdentified, JSONCodable {
         self.rawValue = rawValue
     }
 
+    /// The grammar's `hostname`: the name without its `:port`, a bracketed IPv6 literal kept whole (`[::1]:8448`
+    /// gives `[::1]`). The spec reaches the `.well-known` documents (`client`, `support`) on this hostname, never on
+    /// the server name's port, which is usually the federation port.
+    package var hostname: String {
+        let bytes = Array(rawValue.utf8)
+        let end: Int
+        if bytes.first == UInt8(ascii: "["), let close = bytes.firstIndex(of: UInt8(ascii: "]")) {
+            end = bytes.index(after: close)
+        } else {
+            end = bytes.firstIndex(of: UInt8(ascii: ":")) ?? bytes.endIndex
+        }
+        return String(decoding: bytes[..<end], as: UTF8.self)
+    }
+
     /// Decodes a server name from a JSON string.
     package init(json: JSONView) throws(JSONDecodingError) {
         self = try IdentifierDecoding.decode(json, kind: "serverName") { text throws(IdentifierError) in try ServerName(text) }
