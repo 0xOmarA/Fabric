@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fabric lint rules L1 to L16 (BB 1.7). Any finding fails the run.
+# Fabric lint rules L1 to L17 (BB 1.7). Any finding fails the run.
 #
 # Usage: scripts/lint.sh [--root DIR] [--rules L1,L5,...]
 #
@@ -22,7 +22,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || exit 70
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)" || exit 70
-RULES="L1,L2,L3,L4,L5,L6,L7,L8,L9,L10,L11,L12,L13,L14,L15,L16"
+RULES="L1,L2,L3,L4,L5,L6,L7,L8,L9,L10,L11,L12,L13,L14,L15,L16,L17"
 SWIFTPM_CACHE="${FABRIC_SWIFTPM_CACHE:-$SCRIPT_DIR/../.tools/swiftpm-cache}"
 # Build folder for the rules that run SwiftPM (L6 builds symbol graphs); FABRIC_SCRATCH_PATH keeps parallel
 # checkouts and verifiers from colliding on `.build`. It belongs to this repository only: a --root elsewhere
@@ -870,6 +870,36 @@ rule_L16() {
     fi
 }
 
+# L17 Design tokens (DESIGN.md 2.1, 5.5; CR-W14-31): outside Sources/FabricUI/Design/, no file of FabricUI or
+# FabricAppRole names a literal colour, font size or SF Symbol for a role of DESIGN.md section 2. Colours: AppKit's
+# named colours (`NSColor.systemRed`, `.labelColor`, `NSColor.white`), `NSColor` and `CGColor` built from number
+# literals, SwiftUI's `Color.red`, `Color(red:)` and `.foregroundStyle(.red)`; SwiftUI's hierarchical styles
+# (`.secondary`) stay allowed, they are the system's own. Font sizes: `ofSize:`, `pointSize:`, `.system(size:` and
+# `withSize(` with a number literal. Symbols: a string literal passed as `systemSymbolName:`, `systemImage:`,
+# `systemName:` or `symbolName:`. Each goes through `FabricColor`, `FabricFont`, `FabricMetric` or `FabricSymbol`.
+L17_COLOUR_NAMES='system(Red|Orange|Yellow|Green|Mint|Teal|Cyan|Blue|Indigo|Purple|Pink|Brown|Gray|Fill)|(secondary|tertiary|quaternary)SystemFill|(label|secondaryLabel|tertiaryLabel|quaternaryLabel|controlAccent|separator|link|textBackground|windowBackground|findHighlight|placeholderText|controlBackground|selectedContentBackground|underPageBackground|textColor|headerText|controlText)Color'
+L17_COLOUR="(^|[^A-Za-z0-9_])(NSColor)?\\.(${L17_COLOUR_NAMES})([^A-Za-z0-9_]|$)|NSColor\\.(white|black|red|green|blue|orange|yellow|gray|purple|brown|cyan|magenta|darkGray|lightGray)([^A-Za-z0-9_]|$)|(NSColor|CGColor)[[:space:]]*\\([[:space:]]*(srgbRed|red|calibratedRed|deviceRed|displayP3Red|white|calibratedWhite|deviceWhite|genericGamma22White|hue|calibratedHue|deviceHue|gray|genericGrayGamma2_2Gray)[[:space:]]*:[[:space:]]*[0-9.]|(^|[^A-Za-z0-9_])Color\\.(red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|gray|white|black|primary|secondary|accentColor)([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])Color[[:space:]]*\\([[:space:]]*(red|white|hue|\\.sRGB|\\.displayP3)|\\.(foregroundStyle|foregroundColor|tint|background|fill|stroke)[[:space:]]*\\([[:space:]]*\\.(red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|gray|white|black|accentColor)([^A-Za-z0-9_]|$)"
+L17_FONT='ofSize:[[:space:]]*[0-9.]|pointSize:[[:space:]]*[0-9.]|\.system\([[:space:]]*size:[[:space:]]*[0-9.]|withSize\([[:space:]]*[0-9.]'
+L17_SYMBOL='(systemSymbolName|systemImage|systemName|symbolName)[[:space:]]*:[[:space:]]*"'
+
+rule_L17() {
+    local file
+    for dir in Sources/FabricUI Sources/FabricAppRole; do
+        swift_list "$dir" || return 0
+        while IFS= read -r file; do
+            case "${file#$ROOT/}" in Sources/FabricUI/Design/*) continue ;; esac
+            nostr_of "$file" || continue
+            grep_hits "$WORK/hits.l17c" "$L17_COLOUR" "$NOSTR" \
+                && report_hits L17 "$file" "$WORK/hits.l17c" "literal colour outside Sources/FabricUI/Design/; use a FabricColor role (DESIGN.md 2.6)"
+            grep_hits "$WORK/hits.l17f" "$L17_FONT" "$NOSTR" \
+                && report_hits L17 "$file" "$WORK/hits.l17f" "literal font size outside Sources/FabricUI/Design/; use a FabricFont role (DESIGN.md 2.2)"
+            code_of "$file" || continue
+            grep_hits "$WORK/hits.l17s" "$L17_SYMBOL" "$CODE" \
+                && report_hits L17 "$file" "$WORK/hits.l17s" "literal SF Symbol name outside Sources/FabricUI/Design/; use a FabricSymbol role (DESIGN.md 2.8)"
+        done < "$LIST"
+    done
+}
+
 DESCRIPTOR_LIMIT="$(ulimit -n)" || internal_error "cannot read the descriptor limit"
 case "$DESCRIPTOR_LIMIT" in
     unlimited) ;;
@@ -878,7 +908,7 @@ case "$DESCRIPTOR_LIMIT" in
 esac
 
 if [[ $ERRORS -eq 0 ]]; then
-    for rule in L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 L15 L16; do
+    for rule in L1 L2 L3 L4 L5 L6 L7 L8 L9 L10 L11 L12 L13 L14 L15 L16 L17; do
         wants "$rule" && "rule_$rule"
     done
 fi

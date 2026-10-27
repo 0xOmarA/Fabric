@@ -299,7 +299,7 @@ package final class PaneSlotController: NSViewController {
     /// The line, filling the pane until a form replaces it.
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 400))
-        line.textColor = .secondaryLabelColor
+        line.textColor = FabricColor.color(.secondaryLabel)
         line.setAccessibilityRole(.staticText)
         line.frame = NSRect(x: 24, y: 180, width: 432, height: 40)
         line.autoresizingMask = [.width, .minYMargin, .maxYMargin]
