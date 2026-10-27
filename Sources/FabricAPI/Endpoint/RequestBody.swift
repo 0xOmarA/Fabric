@@ -42,6 +42,31 @@ package enum RequestBody: Sendable, Hashable {
         case .file(let file): .header(file.contentType)
         }
     }
+
+    /// The kind of the body without its bytes, the value `EndpointCatalog.bodyKind(of:)` records for every
+    /// operation.
+    package var kind: RequestBodyKind {
+        switch self {
+        case .none: .none
+        case .json: .json
+        case .form: .form
+        case .file: .file
+        }
+    }
+}
+
+/// Which kind of body an operation sends, without the bytes, so the body rules of the specification can be
+/// checked over every operation at once (every `POST` and `PUT` but the logout pair sends a JSON object,
+/// client-server-api/_index.md:31-43).
+package enum RequestBodyKind: Sendable, Hashable, CaseIterable {
+    /// No body and no `Content-Type`.
+    case none
+    /// A JSON object.
+    case json
+    /// An `application/x-www-form-urlencoded` form.
+    case form
+    /// A staged file.
+    case file
 }
 
 /// Whether a body carries a `Content-Type`.

@@ -27,9 +27,10 @@ package enum EffectClass: String, Sendable, Hashable, CaseIterable {
 
 /// How an operation authenticates.
 package enum AuthRequirement: String, Sendable, Hashable, CaseIterable {
-    /// No token is sent (`getVersions`, `getLoginFlows`, `getWellknown`, `getAuthMetadata`, registration UIA).
+    /// No token is sent (`getLoginFlows`, `getWellknown`, `getAuthMetadata`, registration UIA).
     case none
-    /// A token is sent when the scope has one (`getPublicRooms`, `getUserProfile`).
+    /// A token is sent when the scope has one (`getPublicRooms`, `getUserProfile`; `getVersions`, whose answer
+    /// may hold per-user features, versions.yaml:37-40, so an account's refresh sends it and discovery does not).
     case optionalToken
     /// The access token is required.
     case accessToken

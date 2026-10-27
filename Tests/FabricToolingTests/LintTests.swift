@@ -15,7 +15,7 @@ struct LintFixture: Sendable, CustomTestStringConvertible {
     var testDescription: String { "\(rule)/\(name)" }
 
     /// Every rule id of BB 1.7.
-    static let rules: [String] = (1...16).map { "L\($0)" }
+    static let rules: [String] = (1...17).map { "L\($0)" }
 
     /// Fixtures whose folder name starts with `prefix`, in a stable order.
     static func discover(prefix: String) -> [LintFixture] {

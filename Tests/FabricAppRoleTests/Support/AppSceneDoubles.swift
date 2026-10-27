@@ -90,7 +90,9 @@ final class MemoryKeychain: KeychainBackend {
 
 /// The wire with no network: it counts every request the coordinator starts and fails each as not connected, so a test
 /// can say exactly when the first request left (C83: none before the first frame). A test that needs a homeserver's
-/// answer scripts it per method and path (`answer(_:_:status:body:)`); every other request still fails.
+/// answer scripts it per method and path (`answer(_:_:status:body:)`); every other request still fails. A test can also
+/// lose the answers of the next requests to a path (`loseAnswers(_:_:times:)`): the request left and its connection
+/// dropped, so its outcome is unknown, as a lost response is.
 final class CountingTransport: HTTPTransport {
     /// The requests started, in order.
     private let started = Mutex<[StartedRequest]>([])
@@ -101,6 +103,8 @@ final class CountingTransport: HTTPTransport {
     /// The scripted answers by method and path prefix, for paths that end in a value the test does not know (the
     /// transaction ID a producer generates); an exact answer wins.
     private let prefixAnswers = Mutex<[String: ScriptedAnswer]>([:])
+    /// How many more answers to each method and path are lost.
+    private let losses = Mutex<[String: Int]>([:])
 
     /// Answers every later `method` request to `path` with `status` and the JSON text `body`.
     func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
@@ -117,6 +121,11 @@ final class CountingTransport: HTTPTransport {
         started.withLock { $0.filter { $0.method == method && $0.path.hasPrefix(prefix) }.map(\.path) }
     }
 
+    /// Loses the answers of the next `times` `method` requests to `path`: they leave and their connection drops.
+    func loseAnswers(_ method: HTTPMethod, _ path: String, times: Int) {
+        losses.withLock { $0["\(method) \(path)"] = times }
+    }
+
     /// A wire that has seen nothing.
     init() {}
 
@@ -128,6 +137,11 @@ final class CountingTransport: HTTPTransport {
     /// The URL paths of the requests started, in order.
     var paths: [String] {
         started.withLock { $0.map(\.path) }
+    }
+
+    /// The absolute URLs of the requests started, in order, so a test can say which host and port a request went to.
+    var urls: [String] {
+        started.withLock { $0.map(\.url) }
     }
 
     /// The number of `method` requests to `path` started.
@@ -145,13 +159,30 @@ final class CountingTransport: HTTPTransport {
     func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
         let path = request.url.path(percentEncoded: false)
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let seen = SeenRequest(query: query, authorization: request.authorization)
-        started.withLock { $0.append(StartedRequest(method: request.method, path: path, seen: seen)) }
+        let body: [UInt8] =
+            switch request.body {
+            case .bytes(let bytes): bytes
+            case .none, .file: []
+            }
+        let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
+        started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
         arrived.notify()
-        let answer = answers.withLock { $0["\(request.method) \(path)"] } ?? prefixAnswers.withLock { answers in
-            answers.first { key, _ in "\(request.method) \(path)".hasPrefix(key) }?.value
+        let key = "\(request.method) \(path)"
+        let lost = losses.withLock { losses in
+            guard let left = losses[key], left > 0 else {
+                return false
+            }
+            losses[key] = left - 1
+            return true
+        }
+        let answer = answers.withLock { $0[key] } ?? prefixAnswers.withLock { answers in
+            answers.first { prefix, _ in key.hasPrefix(prefix) }?.value
         }
         DispatchQueue.global().async {
+            guard !lost else {
+                observer.transportFinished(.failed(.networkConnectionLost, .started))
+                return
+            }
             guard let answer else {
                 observer.transportFinished(.failed(.notConnectedToInternet, .notStarted))
                 return
@@ -183,18 +214,28 @@ final class CountingTransport: HTTPTransport {
 private struct StartedRequest: Sendable {
     /// Its method.
     let method: HTTPMethod
+    /// Its absolute URL as sent.
+    let url: String
     /// Its URL path, without the query.
     let path: String
     /// What a test may read of it.
     let seen: SeenRequest
 }
 
-/// What a test reads of one request the wire saw start: the query it asked with and the credential that carried it.
+/// What a test reads of one request the wire saw start: the query it asked with, the credential that carried it and
+/// its body.
 struct SeenRequest: Sendable {
     /// Its query items, in order.
     let query: [URLQueryItem]
     /// Its credential: the signed-in account's bearer token when an account's sender sent it.
     let authorization: RequestAuthorization
+    /// Its body bytes; empty for a request without a body or one that streams a file.
+    let body: [UInt8]
+
+    /// Its body as JSON, `nil` when it is not JSON.
+    var json: JSONValue? {
+        try? JSONDocument.parse(body).root.value()
+    }
 
     /// The value of the query item `name`; `nil` when the request has no such item or it has no value.
     func query(_ name: String) -> String? {
