@@ -141,6 +141,52 @@ struct TimelineActionsTests {
         #expect(redactions.count == 1)
     }
 
+    /// Delete on an own message follows the room's power rules (DC 9.7, `redaction.yaml`): offered where the account's
+    /// level reaches the `m.room.redaction` event level, absent in a room whose `events` raises that level above it,
+    /// while Reply stays.
+    @Test(arguments: [(#"{"events":{"m.room.redaction":50}}"#, false), (#"{"events":{"m.room.redaction":0}}"#, true)])
+    func deleteOnAnOwnMessageFollowsTheRedactionEventLevel(_ levels: String, offered: Bool) async throws {
+        // Arrange
+        let power = SceneState(type: "m.room.power_levels", content: levels)
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "mine")], state: [0: [power]])
+        try await open.showRoomWithRows(open.rooms[0])
+
+        // Act
+        let actions = open.rowActions { Self.isOwnMessage($0) }
+        await open.close()
+
+        // Assert
+        #expect(actions.contains(TimelineRowAction.delete.title) == offered)
+        #expect(actions.contains(TimelineRowAction.reply.title))
+    }
+
+    /// A moderator (power 50, the default `redact` level) may remove another member's message: the room's capabilities
+    /// say so, `RoomActions.redact` with a reason queues `sync.redact` carrying it, and the request the owner sends is
+    /// `PUT /rooms/{roomId}/redact/{eventId}/{txnId}` with that `reason` in its body (`redaction.yaml`).
+    @Test func aModeratorsRemovalOfAnotherMembersMessageSendsItsReason() async throws {
+        // Arrange
+        let moderator = SceneState(type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":50,"@alice:fabric.test":100}}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [moderator]])
+        try await open.showRoomWithRows(open.rooms[0])
+        let rights = open.window.timeline.model?.roomCapabilities.current.redact(.others)
+        let target = try EventId("$m0-0:fabric.test")
+        let prefix = "/_matrix/client/v3/rooms/!room0:fabric.test/redact/$m0-0:fabric.test/"
+        let transport = open.scene.transport
+
+        // Act
+        try await open.session.actions.redact(target, in: open.rooms[0], reason: .stated("Spam"))
+        let queued = try await open.payloads(of: RedactKind.self, count: 1)
+        await open.scene.settle { !transport.requests(.put, under: prefix).isEmpty }
+        let sent = transport.requests(.put, under: prefix).first.flatMap { try? JSONDocument.parse($0.body).root.decode(String.self, at: "reason") }
+        await open.close()
+
+        // Assert
+        #expect(rights == .allowed)
+        #expect(queued.map(\.reason) == [.stated("Spam")])
+        #expect(queued.map(\.target) == [.event(target)])
+        #expect(sent == "Spam")
+    }
+
     /// View Source opens a window with the event's JSON exactly as the store holds it.
     @Test func viewSourceShowsTheStoredJSONOfTheEvent() async throws {
         // Arrange

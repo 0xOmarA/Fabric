@@ -26,7 +26,7 @@ package struct TimelineRowDescription {
     /// The description of `item` in `context`.
     package init(item: TimelineItem, context: TimelineRowContext) {
         label = Self.label(of: item, context: context)
-        actions = TimelineRowAction.available(for: item, capabilities: context.capabilities)
+        actions = TimelineRowAction.available(for: item, capabilities: context.capabilities, room: context.room)
     }
 
     /// The words structure and spoilers are announced with.
@@ -80,18 +80,28 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let locale: Locale
     /// What the account may do: the rows offer only the actions it allows (ES 1.4.7).
     package let capabilities: AccountCapabilities
+    /// What the account may do in the room under its power rules (DC 9.7): the rows offer the actions those rules
+    /// decide only once they allow them.
+    package let room: RowRoomCapabilities
 
-    /// A context from its parts; a full account's unless `capabilities` says otherwise.
+    /// A context from its parts; a full account's unless `capabilities` says otherwise, and with the room's power rules
+    /// not read unless `room` gives them.
     package init(
         backward: PaginationActivity, gaps: [HistoryGap: PaginationActivity] = [:], freshness: StreamFreshness, names: any MentionNameLookup,
-        locale: Locale, capabilities: AccountCapabilities = .member
+        locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead
     ) {
         self.capabilities = capabilities
+        self.room = room
         self.backward = backward
         self.gaps = gaps
         self.freshness = freshness
         self.names = names
         self.locale = locale
+    }
+
+    /// Whether `other` offers every row the same actions: the same account capabilities and the same room power rules.
+    package func offersSameActions(as other: TimelineRowContext) -> Bool {
+        capabilities == other.capabilities && room == other.room
     }
 
     /// The history request that concerns `gap`: the timeline's own for a gap inside the window, else the model's.
@@ -102,7 +112,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// Two contexts are equal when what gap rows show is: requests and freshness (names and locale are fixed per
     /// window).
     package static func == (lhs: TimelineRowContext, rhs: TimelineRowContext) -> Bool {
-        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, same(lhs.backward, rhs.backward), lhs.gaps.count == rhs.gaps.count
+        guard lhs.freshness == rhs.freshness, lhs.capabilities == rhs.capabilities, lhs.room == rhs.room, same(lhs.backward, rhs.backward),
+            lhs.gaps.count == rhs.gaps.count
         else {
             return false
         }
@@ -159,14 +170,18 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// The actions a row offers to an account of `capabilities`: those of `available(for:)` that the account may take
-    /// (ES 1.4.7: a guest's message menu leaves out what it is not offered, such as Delete on a server before v1.18).
-    package static func available(for item: TimelineItem, capabilities: AccountCapabilities) -> [TimelineRowAction] {
+    /// The actions a row offers to an account of `capabilities` in a room of `room`: those of `available(for:)` that the
+    /// account may take (ES 1.4.7: a guest's message menu leaves out what it is not offered, such as Delete on a server
+    /// before v1.18) and that the room's power rules allow (DC 9.7: Delete only once the account may redact its own
+    /// events, `redaction.yaml`; while the rules are not known it is left out).
+    package static func available(for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities) -> [TimelineRowAction] {
         everyAction(for: item).filter { action in
-            switch action.reach {
-            case .account(let taken): capabilities.availability(of: taken) == .offered
-            case .local: true
-            }
+            let account =
+                switch action.reach {
+                case .account(let taken): capabilities.availability(of: taken) == .offered
+                case .local: true
+                }
+            return account && room.allows(action)
         }
     }
 
@@ -224,4 +239,22 @@ nonisolated private enum RowActionReach {
     case account(AccountAction)
     /// Work on this Mac only.
     case local
+}
+
+/// The room's power rules as a timeline row reads them (DC 9.7).
+nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
+    /// No room's rules were read (a context with no timeline model): no action they decide is offered.
+    case notRead
+    /// The shown room's rules.
+    case read(RoomCapabilities)
+
+    /// Whether the room's rules allow `action`: Delete (an own event's redaction) only when the account may redact
+    /// its own events, a known answer; every other action today is decided elsewhere.
+    func allows(_ action: TimelineRowAction) -> Bool {
+        switch (action, self) {
+        case (.delete, .notRead): false
+        case (.delete, .read(let capabilities)): capabilities.redact(.own) == .allowed
+        case (.reply, _), (.react, _), (.replyInThread, _), (.edit, _), (.copy, _), (.copyLink, _), (.viewSource, _), (.loadMissing, _): true
+        }
+    }
 }

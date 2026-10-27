@@ -128,11 +128,22 @@ final class CountingTransport: HTTPTransport {
         started.withLock { $0.filter { $0.method == method && $0.path == path }.map(\.seen) }
     }
 
+    /// The `method` requests started whose path begins with `prefix`, in order: for paths that end in an identifier
+    /// the client makes up, such as a transaction ID.
+    func requests(_ method: HTTPMethod, under prefix: String) -> [SeenRequest] {
+        started.withLock { $0.filter { $0.method == method && $0.path.hasPrefix(prefix) }.map(\.seen) }
+    }
+
     /// Counts the request and answers it as scripted, or fails it as not connected, after the call returns.
     func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
         let path = request.url.path(percentEncoded: false)
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let seen = SeenRequest(query: query, authorization: request.authorization)
+        let body: [UInt8] =
+            switch request.body {
+            case .bytes(let bytes): bytes
+            case .none, .file: []
+            }
+        let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
         started.withLock { $0.append(StartedRequest(method: request.method, path: path, seen: seen)) }
         arrived.notify()
         let answer = answers.withLock { $0["\(request.method) \(path)"] }
@@ -180,6 +191,8 @@ struct SeenRequest: Sendable {
     let query: [URLQueryItem]
     /// Its credential: the signed-in account's bearer token when an account's sender sent it.
     let authorization: RequestAuthorization
+    /// Its body bytes; empty for a request without one or a streamed file.
+    let body: [UInt8]
 
     /// The value of the query item `name`; `nil` when the request has no such item or it has no value.
     func query(_ name: String) -> String? {

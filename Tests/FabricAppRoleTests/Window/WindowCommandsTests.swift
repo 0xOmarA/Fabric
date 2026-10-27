@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricSearch
 import FabricStore
+import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
 import FabricUI
@@ -445,14 +446,15 @@ struct OpenWindow {
     /// the store should hold, launches and waits until the runtime started. The account is a guest when `access` says so.
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
-        extra: [SceneMessage] = [], access: TokenAccess = .member, prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        extra: [SceneMessage] = [], access: TokenAccess = .member, state: [Int: [SceneState]] = [:],
+        prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene()
         let account = try await scene.signIn(access: access)
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")
         var joined = rooms.enumerated().map {
-            SceneRoom(room: $0.element, name: "Room \($0.offset)", others: crowdedIn.contains($0.offset) ? [carol] : [])
+            SceneRoom(room: $0.element, name: "Room \($0.offset)", others: crowdedIn.contains($0.offset) ? [carol] : [], state: state[$0.offset] ?? [])
         }
         if let space {
             joined.append(SceneRoom(room: try RoomId("!space:fabric.test"), name: space, children: spaceChildren.map { rooms[$0] }))
@@ -495,7 +497,16 @@ struct OpenWindow {
     /// Shows `room` and runs frames until its timeline shows rows.
     func showRoomWithRows(_ room: RoomId) async throws {
         session.open(room, origin: .keyboard)
-        await scene.settle { !window.timeline.displayed.isEmpty }
+        await scene.settle { !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities) }
+    }
+
+    /// Whether the rows were configured with the room's power rules read (DC 9.7), which the actions they decide wait
+    /// for; every scene room has complete state, so its rules are always known once read.
+    private static func powerRulesRead(_ room: RowRoomCapabilities) -> Bool {
+        guard case .read(let capabilities) = room, case .known(_) = capabilities.powerReading else {
+            return false
+        }
+        return true
     }
 
     /// Selects the first message row of the timeline, as the keyboard does.
