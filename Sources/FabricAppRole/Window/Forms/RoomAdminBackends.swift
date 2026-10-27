@@ -12,9 +12,9 @@ internal import os
 
 /// The room forms of ES 1.8.1 beyond New Room, Join Room and Room Info, as FabricUI's protocols ask for them: Invite
 /// (`sync.membership` invites on the room's lane, DC 12.1, with DC 14.6's people search suggesting whom), the profile
-/// lookup of a user's profile, Report (`POST …/report`, a request through the request
-/// coordinator that changes nothing in the account's store) and the space explorer (DC 9.6's `/hierarchy` cache in the
-/// owner, and joins on each room's lane).
+/// lookup of a user's profile, Report (`POST …/report` as a `sync.roomAdmin` intent, DC 12.1) and the space explorer
+/// (DC 9.6's `/hierarchy` cache in the owner, and joins on each room's lane). Invite and Report follow their intents
+/// through the account's change feed and answer only once the server did (`IntentFollower`).
 ///
 /// ```swift
 /// let invite = InviteModel(room: room, inviter: admin.inviter, people: admin.people(for: capabilities.current))
@@ -28,6 +28,8 @@ nonisolated package struct RoomAdminBackends: Sendable {
     private let commands: any CommandSubmitter
     /// The account's reader pool.
     private let readers: ReaderPool
+    /// The account's UI feed, which the relay keeps moving whoever owns the store.
+    private let feed: ChangeFeed
     /// The request coordinator.
     private let sender: any RequestSender
     /// The account's owner, when this process owns it.
@@ -37,15 +39,16 @@ nonisolated package struct RoomAdminBackends: Sendable {
     /// The account's searches, whose people search Invite suggests from.
     private let searches: AccountSearches
 
-    /// The backends of `account`, whose user is `user`.
+    /// The backends of `account`, whose user is `user`, following their commands through `readers` and `feed`.
     package init(
-        account: AccountKey, user: UserId, commands: any CommandSubmitter, readers: ReaderPool, sender: any RequestSender, owner: OwnerAccess,
-        time: TimeSource, searches: AccountSearches
+        account: AccountKey, user: UserId, commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender,
+        owner: OwnerAccess, time: TimeSource, searches: AccountSearches
     ) {
         self.account = account
         self.user = user
         self.commands = commands
         self.readers = readers
+        self.feed = feed
         self.sender = sender
         self.owner = owner
         self.time = time
@@ -54,7 +57,7 @@ nonisolated package struct RoomAdminBackends: Sendable {
 
     /// Invite.
     package var inviter: any RoomInviting {
-        CommandInviter(user: user, commands: commands, readers: readers)
+        CommandInviter(user: user, commands: commands, readers: readers, follower: IntentFollower(readers: readers, feed: feed))
     }
 
     /// Invite's people search for an account of `capabilities`: the local people directory first, then the server's
@@ -76,7 +79,7 @@ nonisolated package struct RoomAdminBackends: Sendable {
 
     /// Report.
     package var reporter: any Reporting {
-        ServerReporter(account: account, sender: sender)
+        CommandReporter(commands: commands, follower: IntentFollower(readers: readers, feed: feed))
     }
 
     /// The space explorer.
@@ -102,7 +105,10 @@ nonisolated package struct RoomAdminBackends: Sendable {
 }
 
 /// Invites through `sync.membership` on the room's lane; someone the store already shows joined or invited is answered
-/// at once.
+/// at once. Each invitation is followed until the server answered it (`IntentFollower`): invited once the server took it,
+/// or the server's refusal by its code (`M_INVITE_BLOCKED` for someone who blocks invitations, `invite_permission.md`),
+/// so the form never says "Invited" for an invitation the server refused; while the invitation waits or is retried the
+/// form keeps waiting, within its own limit.
 nonisolated private struct CommandInviter: RoomInviting {
     /// The account's user.
     let user: UserId
@@ -110,8 +116,10 @@ nonisolated private struct CommandInviter: RoomInviting {
     let commands: any CommandSubmitter
     /// The account's reader pool.
     let readers: ReaderPool
+    /// Follows each invitation's intent.
+    let follower: IntentFollower
 
-    /// Queues the invitation of `invitee`.
+    /// Invites `invitee` and answers once the server did.
     func invite(_ invitee: UserId, to room: RoomId) async -> InviteOutcome {
         let facts = RoomFacts(account: user)
         let membership = try? await readers.read { snapshot throws(StoreFailure) in
@@ -121,40 +129,52 @@ nonisolated private struct CommandInviter: RoomInviting {
         case .some(.join), .some(.invite): return .alreadyMember
         case .some(.knock), .some(.leave), .some(.ban), .some(.unknown), .none: break
         }
+        let receipt: CommandReceipt
         do {
-            _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .invite(invitee)), lane: .serial(.room(room))))
-            return .invited
+            receipt = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .invite(invitee)), lane: .serial(.room(room))))
         } catch {
             Log.ui.error("an invitation could not be recorded: \(String(describing: error), privacy: .public)")
             return .failed(.storage)
         }
+        switch await follower.end(of: IntentID(receipt.id), shownBy: MemberInvited(room: room, invitee: invitee, account: user)) {
+        case .accepted: return .invited
+        case .failed(let failure): return .failed(failure)
+        case .withdrawn, .stoppedWaiting: return .failed(.connection(.cancelled))
+        }
     }
 }
 
-/// Reports an event, a room or a user to the server's administrators (`report.yaml`): one request through the
-/// coordinator, answered as the server answered it.
-nonisolated private struct ServerReporter: Reporting {
-    /// The account.
-    let account: AccountKey
-    /// The request coordinator.
-    let sender: any RequestSender
+/// Reports an event, a room or a user to the server's administrators (`report_content.yaml`) as a `sync.roomAdmin`
+/// intent (DC 12.1): durable and `userVisible`, so a report made offline is sent once the account is online again, even
+/// after a relaunch, one whose answer was lost is sent again (`RoomAdminRequests`), and a guest's ends refused at its
+/// request (DC 9.10). The form answers once the server did: sent, or the refusal by its code. An event's blank reason
+/// is left out of the body, where it is optional; a room's and a user's reason is sent as typed, since the
+/// specification requires the member there even when blank.
+nonisolated private struct CommandReporter: Reporting {
+    /// The account's commands.
+    let commands: any CommandSubmitter
+    /// Follows the report's intent.
+    let follower: IntentFollower
 
-    /// Sends the report.
+    /// Submits the report and answers once the server did.
     func report(_ target: ReportTarget, reason: String) async -> ReportOutcome {
-        let options = SendOptions(trace: .random())
-        let stated: String? = reason.isEmpty ? nil : reason
-        do {
+        let action: RoomAdminAction =
             switch target {
-            case .event(let room, let event):
-                _ = try await sender.send(ReportEvent(roomId: room, eventId: event, request: ReportEventRequest(reason: stated)), scope: .account(account), options: options)
-            case .room(let room):
-                _ = try await sender.send(ReportRoom(roomId: room, request: ReportRoomRequest(reason: reason)), scope: .account(account), options: options)
-            case .user(let user):
-                _ = try await sender.send(ReportUser(userId: user, request: ReportUserRequest(reason: reason)), scope: .account(account), options: options)
+            case .event(let room, let event): .reportEvent(room, event, reason: reason.isEmpty ? .none : .stated(reason))
+            case .room(let room): .reportRoom(room, reason: reason)
+            case .user(let user): .reportUser(user, reason: reason)
             }
-            return .sent
+        let receipt: CommandReceipt
+        do {
+            receipt = try await commands.submit(try RoomCommands.command(RoomAdminCommand(action), lane: .independent))
         } catch {
-            return .failed(.connection(ConnectionNotice(error)))
+            Log.ui.error("a report could not be recorded: \(String(describing: error), privacy: .public)")
+            return .failed(.storage)
+        }
+        switch await follower.end(of: IntentID(receipt.id), shownBy: IntentStateOnly()) {
+        case .accepted: return .sent
+        case .failed(let failure): return .failed(failure)
+        case .withdrawn, .stoppedWaiting: return .failed(.connection(.cancelled))
         }
     }
 }

@@ -106,7 +106,7 @@ package final class AccountSession {
             scheduler: services.scheduler, reader: surface.readers, feed: surface.feed, locale: services.locale,
             choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(rail: rail, list: list)
-        actions = RoomActions(user: surface.account.userId, readers: surface.readers, commands: surface.commands, sends: surface.sends)
+        actions = RoomActions(user: surface.account.userId, readers: surface.readers, feed: surface.feed, commands: surface.commands, sends: surface.sends)
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
@@ -314,10 +314,13 @@ package final class AccountSession {
         }
     }
 
-    /// The standing bar of `room`: Accept and Decline through the account's commands.
+    /// The standing bar of `room`: Accept and Decline through the account's commands. A decline is followed to the
+    /// server's answer; one the server refused (the server notices room, `server_notices.md`) leaves the invite as it was
+    /// and a sheet says why.
     private func standingBar(for room: RoomId) -> RoomStandingBar {
         let actions = actions
         let tasks = tasks
+        let inform = services.inform
         return RoomStandingBar(
             actions: RoomStandingActions(
                 accept: {
@@ -331,10 +334,16 @@ package final class AccountSession {
                 },
                 decline: {
                     tasks.spawn {
+                        let end: DepartureEnd
                         do {
-                            try await actions.leave(room)
+                            end = try await actions.decline(room)
                         } catch {
                             Log.ui.error("an invite's decline could not be recorded: \(String(describing: error), privacy: .public)")
+                            inform(RoomAdminCopy.failure(.storage))
+                            return
+                        }
+                        if case .refused(let refusal) = end {
+                            inform(AppCopy.departureRefused(refusal, of: .decline))
                         }
                     }
                 }))
@@ -483,6 +492,8 @@ package struct SessionServices {
     package let recording: any LaunchRecording
     /// Hears every room the window shows, for Go › Back and Forward.
     package let visited: (HistoryEntry) -> Void
+    /// Tells the user a sentence in a sheet on the window (a declined invite the server refused).
+    package let inform: @MainActor (String) -> Void
     /// The window's automatic download limit, which the account's image rows fetch under.
     package let downloadLimit: AutomaticDownloadLimit
 
@@ -491,7 +502,7 @@ package struct SessionServices {
         scheduler: any FrameScheduling, timeline: TimelineViewController, pane: RoomPaneController, focus: FocusCoordinator,
         poster: any AccessibilityPosting, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard, warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        visited: @escaping (HistoryEntry) -> Void
+        visited: @escaping (HistoryEntry) -> Void, inform: @escaping @MainActor (String) -> Void
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -507,6 +518,7 @@ package struct SessionServices {
         self.recording = recording
         self.downloadLimit = downloadLimit
         self.visited = visited
+        self.inform = inform
     }
 
     /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow.

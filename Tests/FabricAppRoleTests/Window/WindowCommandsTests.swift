@@ -7,6 +7,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricSearch
 import FabricStore
+import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
 import FabricUI
@@ -128,10 +129,11 @@ struct WindowCommandsTests {
     }
 
     /// Room › Leave asks first: a cancelled question records nothing, a confirmed one queues exactly one leave and the
-    /// window stops showing the room.
+    /// window stops showing the room once the server took it.
     @Test func leaveAsksFirstAndQueuesTheLeaveOnlyWhenConfirmed() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
+        open.scene.transport.answer(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave", status: 200, body: "{}")
         open.session.open(open.rooms[0], origin: .keyboard)
         open.scene.prompts.confirmation = .cancelled
         open.window.perform(.leaveRoom)
@@ -150,6 +152,76 @@ struct WindowCommandsTests {
         #expect(open.scene.prompts.confirmations.first?.confirmTitle == AppCopy.leaveConfirm)
         #expect(shownAfterCancel == open.rooms[0])
         #expect(memberships.count == 1)
+    }
+
+    /// A leave the server refuses (`server_notices.md`: 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, the member event read
+    /// back still `join`) keeps the account joined, the room listed and shown, and a sheet says why.
+    @Test func refusedLeaveKeepsTheConversationAndExplains() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        let transport = open.scene.transport
+        transport.answer(
+            .post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave", status: 403,
+            body: #"{"errcode":"M_CANNOT_LEAVE_SERVER_NOTICE_ROOM","error":"You cannot leave this room"}"#)
+        transport.answer(.get, "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.member/@me:fabric.test", status: 200, body: #"{"membership":"join"}"#)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        let room = open.rooms[0]
+
+        // Act
+        open.window.perform(.leaveRoom)
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let told = open.scene.prompts.informations
+        let shown = open.session.shownRoom
+        let listed = open.session.list.displayed.map(\.id)
+        let membership = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
+            try RoomFacts(account: AppScene.me).ownMembership(of: room, in: snapshot)
+        }
+        let leaves = transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave")
+        await open.close()
+
+        // Assert
+        #expect(told == [AppCopy.departureRefused(.serverNoticeRoom, of: .leave)])
+        #expect(told == ["You can't leave this room. Your server uses this conversation for notices about your account."])
+        #expect(shown == room)
+        #expect(listed.contains(room))
+        #expect(membership == .known(.joined))
+        #expect(leaves == 1)
+    }
+
+    /// Declining an invite the server refuses (the server notices room: 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, the
+    /// member event read back still `invite`) keeps the invite and its bar, and a sheet says why.
+    @Test func refusedDeclineKeepsTheInviteAndExplains() async throws {
+        // Arrange
+        let invited = try RoomId("!notices:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: invited, name: "Server Notices", in: account.key)
+        }
+        let transport = open.scene.transport
+        transport.answer(
+            .post, "/_matrix/client/v3/rooms/!notices:fabric.test/leave", status: 403,
+            body: #"{"errcode":"M_CANNOT_LEAVE_SERVER_NOTICE_ROOM","error":"You cannot reject this invite"}"#)
+        transport.answer(
+            .get, "/_matrix/client/v3/rooms/!notices:fabric.test/state/m.room.member/@me:fabric.test", status: 200, body: #"{"membership":"invite"}"#)
+        open.session.show(invited, anchor: .liveEnd, thread: .main)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.accept, .decline] }
+
+        // Act
+        open.window.pane.standingBar?.decline(nil)
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let told = open.scene.prompts.informations
+        let bar = open.window.pane.standingBar?.shown
+        let membership = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
+            try RoomFacts(account: AppScene.me).ownMembership(of: invited, in: snapshot)
+        }
+        await open.close()
+
+        // Assert
+        #expect(told == ["You can't decline this invitation. Your server uses this conversation for notices about your account."])
+        #expect(bar?.buttons == [.accept, .decline])
+        guard case .known(.invited) = membership else {
+            Issue.record("the account is no longer invited: \(membership)")
+            return
+        }
     }
 
     /// Room › React is enabled only with a message selected in the timeline; the reaction chosen is sent as a room event.
