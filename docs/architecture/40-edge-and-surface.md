@@ -2945,7 +2945,8 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
     Typing the command with its argument is the decision, so none of them
     asks, except `/leave`, which names nothing and is Room › Leave with its
     question. What cannot be done is said in a sheet, since the composer is
-    already empty, and a carried-out command deletes the room's draft like a
+    already empty (an `/invite` the server refused, `M_INVITE_BLOCKED`
+    included, once the server answered, CR-W12-68), and a carried-out command deletes the room's draft like a
     recorded send.
 11. Typing notifications start on the first committed keystroke, refresh on
     the first keystroke 6 s after the last start, before the 10 s server timeout
@@ -3037,7 +3038,12 @@ Composition of the commands (W12.1, CR-W12-4): the main window's controller is
 the one `MenuCommandHandling` and enables a command exactly when it can act on
 what the window shows. Room commands are commands of the shown account in its
 inbox (Mark as Read `sync.markRoomRead`; Leave `sync.membership` after a
-confirmation; React an `m.annotation` send with the reaction chosen from the
+confirmation, followed to the server's answer: the window keeps showing the
+room until the server took the leave, then stops showing it and its
+inspector, and a refused leave, such as the server notices room's
+`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, leaves the room shown and listed with a
+sheet saying why, as does a refused Decline of an invite (`server_notices.md`,
+CR-W12-68); React an `m.annotation` send with the reaction chosen from the
 quick reactions; New Message `sync.openDM` for the Matrix ID typed, whose chat
 opens once created unless the user moved on; New Room `sync.createRoom`; Join
 Room the directory through the account's device and a `sync.membership` join;
@@ -4118,7 +4124,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `registration.yaml` | 4 | `register` nonIdempotent + UIA, token requests nonIdempotent, availability read (authentication) | Sign-up (ES design, EI executor); guest sign-in (`kind=guest`, `SignInFlows.signInAsGuest`) stored as a guest account; the guest upgrade with `guest_access_token`, which the YAML's schema lacks and FabricAPI's `RegisterRequest.guestAccessToken` adds (EI 1.36, 1.4.3); tuwunel ✗ MSISDN token, ✗ in-place upgrade (`M_USER_IN_USE`, EI T7; tested through the proxy's emulation, 4.2) |
 | `registration_tokens.yaml` | 1 | read (authentication) | Sign-up form validation (ES): `RegistrationModel` checks each token typed into the `m.login.registration_token` stage before it is sent (1.4.3 "Registration") |
 | `relations.yaml` | 3 | read (pagination) | Relations back-fill (DC) |
-| `report_content.yaml` | 3 | nonIdempotent (send) | Intent kind `edge.report` and report sheets (ES) |
+| `report_content.yaml` | 3 | nonIdempotent (send) | The `sync.roomAdmin` actions `reportEvent`, `reportRoom` and `reportUser` (DC 12.1), which the report sheets' `Reporting` backend submits and follows to the server's answer (ES, CR-W12-68) |
 | `room_event_by_timestamp.yaml` | 1 | read (fetch) | "Jump to date" (ES) over event-focused timelines (DC) |
 | `room_initial_sync.yaml` | 1 | read (fetch) | Implemented, not used (DC uses state and messages) |
 | `room_send.yaml` | 1 | idempotentWrite (send) | Send intents (DC), including call signalling on call lanes (ES) |
@@ -4165,7 +4171,7 @@ persisted metadata (1.2.1).
 | `ignore_users.md` | Ignore actions and hidden rendering | DC |
 | `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2) | DC account and room data |
 | `instant_messaging.md` | `FabricRichText` (HTML subset, spoilers, maths fallback, captions), msgtype cells, Markdown shortcuts | DC content model |
-| `invite_permission.md` | Settings UI for `m.invite_permission_config` | DC enforcement in invites |
+| `invite_permission.md` | Settings UI for `m.invite_permission_config`; Invite People and `/invite` report `M_INVITE_BLOCKED` once the server answered (CR-W12-68) | DC enforcement in invites |
 | `mentions.md` | Composer pills and `m.mentions` | DC/PN highlight evaluation |
 | `moderation_policies.md` | Policy events rendered as state tiles: `StateChange.policyRule(target, ModerationPolicyOutcome)` from the timeline's classifier (an empty, undecodable or redacted rule is the removal form); W14.5 draws them as system events | DC |
 | `mutual_rooms.md` | Profile "rooms in common" | |
@@ -4177,7 +4183,7 @@ persisted metadata (1.2.1).
 | `receipts.md` | `AttentionFacts` publication, receipt summaries in rows | DC, PN `ReceiptGate` |
 | `recent_emoji.md` | Emoji picker ordering | DC account data |
 | `reference_relations.md` | Reference rendering | DC |
-| `report_content.md` | Report sheets, `edge.report` | |
+| `report_content.md` | Report sheets over the `sync.roomAdmin` report actions | DC 12.1 |
 | `rich_replies.md` | Reply rendering, fallback stripping, reply composer (no fallbacks sent) | DC relation |
 | `room_previews.md` | Room preview UI, also for a guest, whose join button follows the preview's `guest_can_join` (1.4.7) | DC peeking |
 | `room_upgrades.md` | Tombstone banner, upgrade UI | DC |
@@ -4185,7 +4191,7 @@ persisted metadata (1.2.1).
 | `secrets.md` | Recovery UI | EI |
 | `send_to_device.md` | | EI, DC |
 | `server_acls.md` | Room settings display | DC |
-| `server_notices.md` | Server notice room presentation | DC |
+| `server_notices.md` | Server notice room presentation; a refused leave or decline (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`) keeps the room and says why (CR-W12-68) | DC |
 | `spaces.md` | Spaces rail, explorer, child ordering display | DC space graph |
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
 | `stickers.md` | Sticker cells and sending from image packs | DC send |
