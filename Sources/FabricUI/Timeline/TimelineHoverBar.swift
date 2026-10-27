@@ -62,7 +62,7 @@ package final class TimelineHoverBar: NSStackView {
 
     /// The background follows the appearance.
     package override func updateLayer() {
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        layer?.backgroundColor = LegacyStyle.windowBackground.cgColor
     }
 
     /// A button was pressed.

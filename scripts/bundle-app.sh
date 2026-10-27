@@ -77,19 +77,52 @@ app_render_info_plist() {
     plutil -lint -s "$plist" || app_fail "$plist does not lint"
 }
 
-# app_icon APP: Contents/Resources/AppIcon.icns from the checked-in 1024-pixel master (ES 1.12 step 4).
+# app_package_deployment_target: the macOS deployment target of Package.swift (`.macOS(.v26)` gives 26.0), on
+# standard output, so the asset catalog is compiled for the same system the executable is built for.
+app_package_deployment_target() {
+    local major
+    major="$(sed -n 's/.*platforms: *\[ *\.macOS(\.v\([0-9][0-9]*\)).*/\1/p' "$REPO_ROOT/Package.swift" | head -n 1)"
+    [[ -n "$major" ]] || app_fail "Package.swift names no .macOS(.vNN) platform" || return 1
+    echo "$major.0"
+}
+
+# app_icon APP: the Icon Composer document Packaging/AppIcon.icon compiled by Xcode's actool for macOS (ES 1.12 step
+# 4, E15): Contents/Resources/Assets.car with the AppIcon stacks of every appearance (default, dark, tinted), the
+# static Contents/Resources/AppIcon.icns fallback with every size from 16 to 1024 pixels for anything that reads only
+# CFBundleIconFile, and CFBundleIconName and CFBundleIconFile (both AppIcon) from actool's partial Info.plist.
 app_icon() {
-    local app="$1" master="$REPO_ROOT/Packaging/AppIcon-1024.png" iconset size
-    [[ -f "$master" ]] || app_fail "the icon master $master is missing" || return 1
-    iconset="$(mktemp -d "${TMPDIR:-/tmp}/fabric-icon.XXXXXX")/AppIcon.iconset" || return 1
-    mkdir -p "$iconset" "$app/Contents/Resources" || app_fail "cannot create the icon folders" || return 1
-    for size in 16 32 128 256 512; do
-        sips -z "$size" "$size" "$master" --out "$iconset/icon_${size}x${size}.png" >/dev/null \
-            && sips -z $((size * 2)) $((size * 2)) "$master" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null \
-            || app_fail "sips cannot scale the icon to $size" || return 1
+    local app="$1" document="$REPO_ROOT/Packaging/AppIcon.icon" resources="$1/Contents/Resources" plist="$1/Contents/Info.plist"
+    local actool target work partial key value
+    [[ -f "$document/icon.json" ]] || app_fail "the icon document $document is missing" || return 1
+    actool="$(xcrun --find actool 2>/dev/null)" \
+        || app_fail "Xcode's actool is missing (xcrun --find actool); the bundle needs Xcode to compile its icon (E15)" || return 1
+    target="$(app_package_deployment_target)" || return 1
+    mkdir -p "$resources" || app_fail "cannot create $resources" || return 1
+    work="$(mktemp -d "${TMPDIR:-/tmp}/fabric-icon.XXXXXX")" || app_fail "cannot create the icon work folder" || return 1
+    partial="$work/AppIcon-partial.plist"
+    if ! "$actool" "$document" --compile "$resources" --platform macosx --minimum-deployment-target "$target" \
+        --app-icon AppIcon --standalone-icon-behavior all --output-partial-info-plist "$partial" \
+        --output-format human-readable-text --errors --warnings >"$work/actool.log" 2>&1; then
+        cat "$work/actool.log" >&2
+        rm -rf "$work"
+        app_fail "actool could not compile $document"
+        return 1
+    fi
+    if grep -q -i -E '(error|warning):' "$work/actool.log"; then
+        cat "$work/actool.log" >&2
+        rm -rf "$work"
+        app_fail "actool reported problems with $document"
+        return 1
+    fi
+    for key in CFBundleIconName CFBundleIconFile; do
+        value="$(plutil -extract "$key" raw -o - "$partial" 2>/dev/null)" \
+            || { rm -rf "$work"; app_fail "actool's partial Info.plist has no $key"; return 1; }
+        [[ "$value" == AppIcon ]] || { rm -rf "$work"; app_fail "actool named the icon $value for $key, not AppIcon"; return 1; }
+        plutil -replace "$key" -string "$value" "$plist" || { rm -rf "$work"; app_fail "cannot write $key"; return 1; }
     done
-    iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns" || app_fail "iconutil failed" || return 1
-    rm -rf "${iconset%/*}"
+    rm -rf "$work"
+    [[ -s "$resources/Assets.car" && -s "$resources/AppIcon.icns" ]] \
+        || app_fail "actool wrote no Assets.car or AppIcon.icns into $resources"
 }
 
 # app_localisation APP: Localization/<lang>.lproj folders into Contents/Resources (ES 1.8.13); the base table
