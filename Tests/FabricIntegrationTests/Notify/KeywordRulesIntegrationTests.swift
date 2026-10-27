@@ -22,17 +22,18 @@ struct KeywordRulesIntegrationTests {
     /// sent by the shared-document editor as its one `PUT`. Tuwunel accepts both, the synced rules list both as
     /// keywords, and Bob's "we use .net and c/c++" is notified by tuwunel and highlights in Fabric's counts and ledger,
     /// while his plain message does not highlight. Under the old rule IDs (the keyword itself) both `PUT`s are refused.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(6)))
+    /// Every wait for Fabric's store wakes on the owner's commits (`syncUntilCommitted`), never on a clock, and waits
+    /// for what sync delivers (the membership, the server's rules, Bob's message), not for the reads under test.
+    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(1)))
     func keywordDotNetAndSlashAreAcceptedAndNotify() async throws {
         try await LedgerEngine.with(suite: "w72-keywords") { fixture in
             // Arrange
             let bob = try await fixture.peer("bob")
             let owner = try await LedgerEngine.acquire(fixture)
-            try await owner.publishDeviceKeys()
             let room = try await bob.createRoom(name: "dev", encryption: .plain, invite: [fixture.alice])
             try await fixture.join(room)
             try await bob.syncOnce()
-            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) == 1 }
+            try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) == 1 }
             let alice = fixture.alice
             let editor = SharedDocumentEditor(account: alice, accountKey: fixture.net.account, sender: fixture.net.coordinator)
             let keywords = [".net", "c/c++"]
@@ -46,19 +47,14 @@ struct KeywordRulesIntegrationTests {
                     try await Self.write(edit, with: editor)
                 }
             }
-            try await owner.syncOnce { snapshot throws(StoreFailure) in
-                Set(try NotificationRulesReading.summary(of: alice, in: snapshot).keywords) == Set(keywords)
+            let server = try await LedgerEngine.rules(fixture).content.map(\.ruleId.rawValue).filter { !$0.hasPrefix(".") }
+            try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in
+                try Self.storedContentRuleIds(of: alice, snapshot).isSuperset(of: server)
             }
             let listed = try await owner.read { snapshot throws(StoreFailure) in try NotificationRulesReading.summary(of: alice, in: snapshot).keywords }
-            let server = try await LedgerEngine.rules(fixture).content.map(\.ruleId.rawValue).filter { !$0.hasPrefix(".") }
             let plain = try await bob.sendEvent("m.room.message", ["msgtype": "m.text", "body": "nothing to see"], to: room)
             let message = try await bob.sendEvent("m.room.message", ["msgtype": "m.text", "body": "we use .net and c/c++"], to: room)
-            try await owner.syncOnce(timeout: .seconds(120)) { snapshot throws(StoreFailure) in
-                guard try EngineProbes.placed(message, in: room, snapshot) else {
-                    return false
-                }
-                return try LedgerEngine.candidate(message, in: room, snapshot) != nil
-            }
+            try await owner.syncUntilCommitted { snapshot throws(StoreFailure) in try EngineProbes.placed(message, in: room, snapshot) }
             let state = try await owner.read { snapshot throws(StoreFailure) in try LedgerEngine.candidate(message, in: room, snapshot) }
             let highlights = try await owner.read { snapshot throws(StoreFailure) -> Int? in
                 guard case .counted(let counts) = try UnreadRead.counts(of: room, account: alice, in: snapshot) else {
@@ -79,6 +75,19 @@ struct KeywordRulesIntegrationTests {
             #expect(notified.contains(plain.rawValue))
             await owner.release()
         }
+    }
+
+    /// The IDs of the content rules in the `m.push_rules` document the store holds from sync, none before it arrives: the
+    /// wait for the server's rules to reach Fabric, so a wrong keyword list is a failed expectation rather than a wait
+    /// that never ends.
+    static func storedContentRuleIds(of account: UserId, _ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<String> {
+        guard let bytes = try snapshot.query(GlobalDocumentProbe.ofType, "m.push_rules").first,
+            let root = try? RawJSON(bytes: bytes).document().root, let content = try? EventContentView(root),
+            let global = try? PushRulesetDefinition.global(of: content)
+        else {
+            return []
+        }
+        return Set(PushRuleset(global, ownUserId: account).content.map(\.ruleId.rawValue))
     }
 
     /// Sends one keyword edit as `sync.editSharedDocument` does after its merge: read the latest ruleset, merge, send the
