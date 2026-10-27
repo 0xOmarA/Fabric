@@ -201,21 +201,7 @@ verify_bundle() {
         || fail "$app has no CFBundleIdentifier"
     codesign --verify --deep --strict "$app" >/dev/null 2>&1 || fail "codesign --verify --deep --strict rejects $app"
     requirement="$(codesign -dr - "$app" 2>/dev/null)" || fail "codesign -dr - failed on $app"
-    if [[ $ACCEPT_ADHOC -eq 1 && "$requirement" == *"cdhash"* ]]; then
-        echo "bundle.sh: $app is ad-hoc signed, accepted for a unit-test bundle" >&2
-    else
-        [[ -n "$SIGNING_NAME" ]] || resolve_identity
-        [[ "$requirement" != *"cdhash"* ]] \
-            || fail "the designated requirement of $app contains a cdhash, so it would change with every build: $requirement"
-        [[ "$requirement" == *"identifier \"$identifier\""* ]] \
-            || fail "the designated requirement of $app does not name identifier \"$identifier\": $requirement"
-        [[ "$requirement" == *"anchor apple generic"* ]] \
-            || fail "the designated requirement of $app lacks anchor apple generic (ad-hoc or self-signed): $requirement"
-        [[ "$requirement" == *"certificate leaf[subject.CN] = \"$SIGNING_NAME\""* ]] \
-            || fail "the designated requirement of $app does not name the leaf \"$SIGNING_NAME\": $requirement"
-        [[ "$requirement" == *"$DEVELOPER_MARKER"* ]] \
-            || fail "the designated requirement of $app lacks the developer intermediate marker: $requirement"
-    fi
+    check_requirement "$app" "$requirement" "$identifier"
     verify_helper "$app" "$identifier"
     nested="$(find "$app/Contents" -mindepth 1 \( -name '*.app' -o -name LoginItems \) -print -quit)"
     [[ -z "$nested" ]] || fail "$app holds a nested bundle at $nested; there is exactly one bundle (PN 1.2.1)"
@@ -226,16 +212,39 @@ verify_bundle() {
     return 0
 }
 
+# check_requirement CODE REQUIREMENT IDENTIFIER: the designated requirement of signed code names IDENTIFIER under the
+# Apple Development leaf with the developer intermediate marker and holds no cdhash (it would change with every build);
+# an ad-hoc requirement (`cdhash H"..."`, which names no identifier) is accepted only for a unit-test bundle.
+check_requirement() {
+    local code="$1" requirement="$2" identifier="$3"
+    if [[ $ACCEPT_ADHOC -eq 1 && "$requirement" == *"cdhash"* ]]; then
+        echo "bundle.sh: $code is ad-hoc signed, accepted for a unit-test bundle" >&2
+        return 0
+    fi
+    [[ -n "$SIGNING_NAME" ]] || resolve_identity
+    [[ "$requirement" != *"cdhash"* ]] \
+        || fail "the designated requirement of $code contains a cdhash, so it would change with every build: $requirement"
+    [[ "$requirement" == *"identifier \"$identifier\""* ]] \
+        || fail "the designated requirement of $code does not name identifier \"$identifier\": $requirement"
+    [[ "$requirement" == *"anchor apple generic"* ]] \
+        || fail "the designated requirement of $code lacks anchor apple generic (ad-hoc or self-signed): $requirement"
+    [[ "$requirement" == *"certificate leaf[subject.CN] = \"$SIGNING_NAME\""* ]] \
+        || fail "the designated requirement of $code does not name the leaf \"$SIGNING_NAME\": $requirement"
+    [[ "$requirement" == *"$DEVELOPER_MARKER"* ]] \
+        || fail "the designated requirement of $code lacks the developer intermediate marker: $requirement"
+}
+
 # verify_helper APP IDENTIFIER: the agent-access helper, when the bundle has one, is signed as <identifier>.mcp with
-# the hardened runtime and a designated requirement that names that identifier (AA 3.2).
+# the hardened runtime (the `runtime` flag among the signature's flags, beside `adhoc` in a unit-test bundle) and a
+# designated requirement checked as the app's is (AA 3.2).
 verify_helper() {
     local app="$1" identifier="$2" helper="$1/Contents/Helpers/fabric-mcp" details requirement
     [[ -f "$helper" ]] || return 0
     details="$(codesign -dv "$helper" 2>&1)" || fail "codesign -dv failed on $helper"
     [[ "$details" == *"Identifier=$identifier.mcp"* ]] || fail "$helper is not signed as $identifier.mcp"
-    [[ "$details" == *"(runtime)"* ]] || fail "$helper lacks the hardened runtime"
+    [[ "$details" =~ flags=0x[0-9a-f]+\(([a-z-]+,)*runtime(,[a-z-]+)*\) ]] || fail "$helper lacks the hardened runtime"
     requirement="$(codesign -dr - "$helper" 2>/dev/null)" || fail "codesign -dr - failed on $helper"
-    [[ "$requirement" == *"identifier \"$identifier.mcp\""* ]] || fail "the designated requirement of $helper does not name $identifier.mcp"
+    check_requirement "$helper" "$requirement" "$identifier.mcp"
 }
 
 case "$COMMAND" in
