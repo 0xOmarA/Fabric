@@ -24,6 +24,9 @@ package enum DiscoveryOutcome: Sendable, Equatable {
 package enum DiscoveryProblem: Sendable, Equatable {
     /// `.well-known` was not JSON or lacked `m.homeserver`.
     case wellKnownInvalid
+    /// `.well-known` answered with a status other than 200 and 404 (5xx, 429, 403, 401 and the like): the spec's
+    /// `FAIL_PROMPT`, since only a 404 means the server publishes nothing. Carries the classified failure.
+    case wellKnownUnavailable(NetworkFailure)
     /// `base_url` was not an absolute http(s) URL.
     case baseURLInvalid
     /// `/versions` failed with this classified failure.
@@ -87,7 +90,7 @@ package enum LegacyFlowsAvailability: Sendable, Hashable {
 
 /// A request the discovery machine asks its executor to make.
 package enum DiscoveryRequest: Sendable, Hashable {
-    /// `GET https://<server>/.well-known/matrix/client`.
+    /// `GET https://<hostname>/.well-known/matrix/client`, the server name without its port.
     case wellKnown(HomeserverURL)
     /// `GET <base>/_matrix/client/versions`.
     case versions(HomeserverURL)

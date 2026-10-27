@@ -13,7 +13,7 @@ package struct GetVersions: SpecEndpoint, ReadEndpoint, Equatable {
     /// The HTTP method.
     package static let method = HTTPMethod.get
     /// How the operation authenticates.
-    package static let auth = AuthRequirement.none
+    package static let auth = AuthRequirement.optionalToken
     /// What repeating the request does on the server.
     package static let effect = EffectClass.read
     /// The coordinator pool the request belongs to.

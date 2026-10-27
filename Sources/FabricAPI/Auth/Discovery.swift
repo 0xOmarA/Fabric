@@ -54,31 +54,41 @@ package struct DiscoveryMachine: Sendable {
         finish(.failed(.cancelled))
     }
 
-    /// Asks for the server's `.well-known`, falling back to `https://<server>` when it gives no information.
+    /// Asks for `.well-known` on the server name's hostname (spec: "Extract the hostname from the server name",
+    /// then `GET https://hostname/.well-known/matrix/client`), falling back to `https://<server name>`, port
+    /// included, when it gives no information: the spec leaves that default to the client, and a name that
+    /// carries a port says where its server listens.
     private mutating func startWithServer(_ server: ServerName) -> DiscoveryStep {
-        guard let base = try? HomeserverURL(validating: "https://\(server.rawValue)") else {
+        guard let wellKnown = try? HomeserverURL(validating: "https://\(server.hostname)"),
+            let fallback = try? HomeserverURL(validating: "https://\(server.rawValue)")
+        else {
             return finish(.failed(.baseURLInvalid))
         }
-        phase = .awaitingWellKnown(fallback: base)
-        return .send([.wellKnown(base)])
+        phase = .awaitingWellKnown(fallback: fallback)
+        return .send([.wellKnown(wellKnown)])
     }
 
-    /// `.well-known`: 404 and connection failures mean "no information"; an unusable document asks the
-    /// user; a usable one names the base URL.
+    /// `.well-known`: a 404 (spec `IGNORE`) and a request that got no HTTP answer (ES 1.4.3) mean "no
+    /// information"; any other non-200 answer and an unusable document ask the user (spec `FAIL_PROMPT`); a
+    /// usable one names the base URL.
     private mutating func receiveWellKnown(_ result: Result<DiscoveryResponse, NetworkFailure>, fallback: HomeserverURL) -> DiscoveryStep {
         switch result {
         case .success(.wellKnown(let document)):
             return adopt(document, fallback: fallback)
         case .success:
             return finish(.failed(.wellKnownInvalid))
-        case .failure(.cancelled):
-            return finish(.failed(.cancelled))
-        case .failure(.protocolViolation):
-            return finish(.prompt(.wellKnownInvalid))
-        case .failure(.connectivity), .failure(.outcomeUnknown), .failure(.rateLimited), .failure(.serverUnavailable),
-            .failure(.authentication), .failure(.interactiveAuthRequired), .failure(.rejected), .failure(.localFault):
-            phase = .awaitingVersions(base: fallback, identity: .none)
-            return .send([.versions(fallback)])
+        case .failure(let failure):
+            switch failure {
+            case .cancelled:
+                return finish(.failed(.cancelled))
+            case .protocolViolation:
+                return finish(.prompt(.wellKnownInvalid))
+            case .rejected(_, status: 404), .connectivity, .outcomeUnknown:
+                phase = .awaitingVersions(base: fallback, identity: .none)
+                return .send([.versions(fallback)])
+            case .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired, .rejected, .localFault:
+                return finish(.prompt(.wellKnownUnavailable(failure)))
+            }
         }
     }
 
@@ -198,7 +208,8 @@ package struct DiscoveryMachine: Sendable {
     private enum Phase: Sendable {
         /// Not started.
         case idle
-        /// Waiting for `.well-known`; `fallback` is `https://<server>`.
+        /// Waiting for `.well-known` (asked of `https://<hostname>`); `fallback` is `https://<server name>`, port
+        /// included.
         case awaitingWellKnown(fallback: HomeserverURL)
         /// Waiting for `/versions` of `base`.
         case awaitingVersions(base: HomeserverURL, identity: IdentityServerChoice)
