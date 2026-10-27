@@ -378,6 +378,31 @@ final class AppScene {
         }
     }
 
+    /// The states (`IntentState` codes) of `account`'s intents of `kind`, in creation order.
+    func intentStates(_ kind: String, of account: AccountKey) async throws -> [Int64] {
+        try await read(account) { snapshot throws(StoreFailure) in
+            try snapshot.query(IntentStatesOfKind.byKind, kind)
+        }
+    }
+
+    /// Waits until the states of `account`'s intents of `kind` satisfy `done`, reading them again at every commit `feed`
+    /// carries; returns the states last read. The suite's time limit bounds the wait.
+    func waitForIntentStates(
+        _ kind: String, of account: AccountKey, feed: ChangeFeed, until done: ([Int64]) -> Bool
+    ) async throws -> [Int64] {
+        let subscription = feed.subscribeToEveryCommit()
+        var wakeups = subscription.wakeups.makeAsyncIterator()
+        var states = try await intentStates(kind, of: account)
+        while !done(states) {
+            guard await wakeups.next() != nil else {
+                break
+            }
+            _ = subscription.drain()
+            states = try await intentStates(kind, of: account)
+        }
+        return states
+    }
+
     /// The activation URL of `event` in `room` of `account`, with the store's nids, as the poster writes it.
     func activationURL(of event: EventId, in room: RoomId, account: AccountKey) async throws -> ActivationURL {
         let target = try await read(account) { snapshot throws(StoreFailure) -> DestinationTarget? in
@@ -481,6 +506,22 @@ enum IntentKinds: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT kind FROM intent ORDER BY created_commit" }
+    /// `work`.
+    var module: SchemaModuleID { SchemaModuleID("work") }
+}
+
+/// The states of the intents of one kind.
+enum IntentStatesOfKind: StoreQuery {
+    /// By kind.
+    case byKind
+
+    /// The kind.
+    typealias Bindings = String
+    /// The state code.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT state FROM intent WHERE kind = ? ORDER BY created_commit" }
     /// `work`.
     var module: SchemaModuleID { SchemaModuleID("work") }
 }
