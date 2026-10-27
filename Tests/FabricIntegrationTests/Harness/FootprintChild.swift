@@ -12,6 +12,10 @@ import Testing
 /// setup once added about 9.5 MiB to the 4 GB transfer's growth and failed ES-B15. The child runs nothing else, so
 /// its growth is the workload's alone. `.serialized` would not do: it orders only the tests of one suite.
 ///
+/// The child inherits this process's environment, and with it the system allocator's mode (`AllocatorMode`), which the
+/// allocator reads when a process starts; the measurement names that mode, so a budget that is read in one mode (ES-B15,
+/// the space-efficient mode `scripts/test.sh long` launches its process in) can refuse a reading taken in the other.
+///
 /// The workload is named by a `FootprintWorkload`, the one value the child takes from its parent; the child prints
 /// its `FootprintChildReport` behind `reportMarker`, and reports a thrown error there too, so the parent shows why a
 /// workload failed instead of a bare exit status.
@@ -80,6 +84,8 @@ enum FootprintChildReport: Codable, Sendable {
 struct FootprintMeasurement: Codable, Sendable {
     /// The process that ran the workload and read its own footprint.
     let process: Int32
+    /// The system allocator's mode in that process, which decides whether freed memory still counts (PN F-PN33).
+    let allocator: AllocatorMode
     /// Its physical footprint just before the measured work, in bytes.
     let baseline: UInt64
     /// The largest physical footprint sampled during the work, in bytes.
@@ -90,6 +96,7 @@ struct FootprintMeasurement: Codable, Sendable {
     /// A measurement taken by this process.
     init(baseline: UInt64, peak: UInt64, outcome: FootprintOutcome) {
         process = getpid()
+        allocator = AllocatorMode(launchEnvironment: ProcessInfo.processInfo.environment)
         self.baseline = baseline
         self.peak = peak
         self.outcome = outcome
@@ -97,6 +104,24 @@ struct FootprintMeasurement: Codable, Sendable {
 
     /// How far the footprint rose over the baseline during the work, in bytes.
     var growth: UInt64 { peak - min(peak, baseline) }
+}
+
+/// The system allocator's mode in a process (PN F-PN33), which a footprint budget has to know: in the default mode the
+/// allocator keeps memory the process frees for later allocations, so freed buffers stay in the footprint for as long
+/// as it keeps them, and the same work reads anything from what it holds to what it ever held.
+enum AllocatorMode: String, Codable, Sendable, Equatable {
+    /// The default mode, the app's (PN 1.15).
+    case standard
+    /// `MallocSpaceEfficient=1`: freed memory leaves the footprint at once, so the footprint follows what is held.
+    case spaceEfficient
+
+    /// The mode a process launched with `environment` runs in. The allocator reads `MallocSpaceEfficient` once, when the
+    /// process starts, and only the value `1` turns the mode on (`0`, `2` and `yes` leave a freed 64 MB in the
+    /// footprint, measured on macOS 27); nothing in the test processes sets the variable later, so the environment a
+    /// process reads is its launch environment.
+    init(launchEnvironment environment: [String: String]) {
+        self = environment["MallocSpaceEfficient"] == "1" ? .spaceEfficient : .standard
+    }
 }
 
 /// What a measured workload produced, for the parent's assertions.
