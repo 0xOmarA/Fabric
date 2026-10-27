@@ -1573,7 +1573,7 @@ writeKey(type, key, e, source):
 | Invalid content is "absent" | A state event that fails its type's validation updates the key with `validity = invalidTreatedAbsent`; readers treat the key as absent (backbone 8.2), so the map never diverges from the server's keys. | C47 |
 | Deltas never delete | Absence from a delta says nothing; deletion only by a complete snapshot (initial sync, `full_state`, `GET /state`). | C49 |
 | Security state is monotonic | `room_encryption` never leaves `encrypted` (9.4). | C62, C86, C90 |
-| Power levels by room version | `RoomVersionRules.powerLevels` accepts string integers in v1-v9, integers only from v10, and treats creators as above every integer from v12 (MSC4289); capabilities are a pure function of (room version, create event, power levels) (9.7). | rooms report M9 |
+| Power levels by room version | `RoomVersionRules.powerLevels` accepts string integers in v1-v9, integers only from v10, and treats creators as above every integer from v12 (MSC4289); capabilities are a pure function of (room version, create event, power levels, own membership, encryption) (9.7). | rooms report M9 |
 
 ### 6.7 Coverage
 
