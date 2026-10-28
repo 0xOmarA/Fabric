@@ -1205,7 +1205,10 @@ rendered while the account's `OwnershipState` is
 no second path through the inbox (attack R3-PERFORMANCE-10). A demand no scroll repeats (a focused event's
 `/context`, a jump to date, a thread's first open) answers `ownershipLost` through `LeasePagination`, the timeline
 model shows it as waiting (`EventFocus.waitingForOwner`, `DateJump.waitingForOwner`) and asks once more when
-`PaginationRequesting.untilOwned()` returns, at the coordinator's change to `owning` (CR-W10-14).
+`PaginationRequesting.untilOwned()` returns, at the coordinator's change to `owning` (CR-W10-14). The coordinator's
+state decides, not its runtime: a lease that is tearing down keeps its runtime until the teardown ends but answers
+demands as if another process owned, so ownership that comes, goes and comes back while a link waits sends one
+`/context`, after the last change to `owning`.
 
 Stable-path hold: requests of `RateClass.authentication` that refresh tokens
 (`refresh`, the OAuth token endpoint with a refresh grant) are admitted only

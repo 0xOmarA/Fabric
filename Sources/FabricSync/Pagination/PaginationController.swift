@@ -96,7 +96,7 @@ package actor PaginationController {
         }
         let key = PaginationKey(room: target.room, direction: target.plan.direction)
         guard case .leading = flights.lead(key) else {
-            return await withCheckedContinuation { flights.wait(for: key, $0) }
+            return await TrackedContinuation.wait { flights.wait(for: key, $0) }
         }
         states[key] = .loading(target.gap)
         let result = await run(demand, from: target, key: key)
@@ -218,7 +218,7 @@ package actor PaginationController {
             return .threadFailing(gap, retry.failure)
         }
         guard case .leading = threadFlights.lead(gap) else {
-            return await withCheckedContinuation { threadFlights.wait(for: gap, $0) }
+            return await TrackedContinuation.wait { threadFlights.wait(for: gap, $0) }
         }
         let result = await runThread(gap, target: target)
         threadFlights.finish(gap, with: result)

@@ -4,14 +4,17 @@ import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
 /// Jump to date through the pagination controller (DC 9.9 "Jump to date"; `room_event_by_timestamp.yaml`): the
 /// controller asks `/timestamp_to_event` with the instant and direction, focuses the event it names through `/context`,
 /// and centres the nearest message from it in that direction, paging toward it within the demand's budget when the
-/// placed rows hold none. `M_NOT_FOUND` is the typed "no event in that direction", and a message more than a day away is
-/// marked outside the range. The scripted server is the weaker oracle; `FocusIntegrationTests` jumps against tuwunel.
+/// placed rows hold none, and centring the server's event when the budget runs out first. `M_NOT_FOUND` is the typed "no
+/// event in that direction", a message more than a day away is marked outside the range, and two jumps in flight that
+/// name the same event share its one `/context`. The scripted server is the weaker oracle; `FocusIntegrationTests` jumps
+/// against tuwunel.
 ///
 /// Every room's main holds its ten newest messages (`e21` to `e30`); event `i` was sent at `1_700_000_000_000 + i` ms
 /// and event 0 is the room's `m.room.create`.
@@ -104,6 +107,63 @@ struct FocusDateTests {
         #expect(contexts == 1)
     }
 
+    /// Two jumps in flight at once that the server answers with the same event share one opening of it: the first sends
+    /// `/context`, which the server holds, and the second joins that request in `ContextLoader`'s flights instead of
+    /// sending its own; both centre the message once the answer comes.
+    @Test func concurrentFocusDateOnTheSameEventSharesOneContextRequest() async throws {
+        // Arrange
+        let room = try await DateRoom.make(tag: "dc")
+        await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(5)))
+        await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(5)))
+        let contexts = ClockFreeLatch()
+        let controller = room.controller(holdingContextsAt: contexts)
+        let id = room.room
+        let activity = Activity.tracked()
+        let first = activity.root("jump to e4") { await controller.paginate(.focusDate(id, DateRoom.sent(4), .forward)) }
+        let second = activity.root("jump to e3") { await controller.paginate(.focusDate(id, DateRoom.sent(3), .forward)) }
+        await contexts.untilHeld(atLeast: 1)
+        await activity.quiescent()
+        let sentWhileBothWaited = contexts.arrivalCount
+
+        // Act
+        contexts.open()
+        let results = [await first.value, await second.value]
+        let asked = await room.fixture.server.requests(.timestamp).count
+        let sent = await room.fixture.server.requests(.context).map(DateRoom.pathEvent)
+
+        // Assert
+        let landing = DateLanding(event: try room.id(5), role: .island, timestamp: DateRoom.sent(5), range: .withinRange)
+        #expect(sentWhileBothWaited == 1)
+        #expect(results.map(DateRoom.landing) == [landing, landing])
+        #expect(asked == 2)
+        #expect(sent == [try room.id(5).rawValue])
+    }
+
+    /// The server names a reaction whose context holds only reactions, and every page forward brings one more reaction:
+    /// the jump pages into the island's newer gap until its budget of 10 requests is spent, then centres the server's
+    /// event, which is placed, rather than paging on or failing.
+    @Test func focusDateThatSpendsItsTenRequestsCentresTheServersEvent() async throws {
+        // Arrange
+        let room = try await DateRoom.make(tag: "db")
+        let reaction = try EventId("$db-reaction-1")
+        await room.fixture.server.script(.timestamp, .body(["event_id": .string(reaction.rawValue), "origin_server_ts": 1_699_000_000_000]))
+        await room.fixture.server.script(.context, .body(room.reactionsOnlyContext(around: reaction)))
+        for page in 1...11 {
+            await room.fixture.server.script(.messages, .body(room.reactionPage(page)))
+        }
+
+        // Act
+        let result = await room.fixture.controller.paginate(.focusDate(room.room, ServerInstant(milliseconds: 1_699_000_000_000), .forward))
+        let pages = await room.fixture.server.requests(.messages)
+
+        // Assert
+        let centred: FocusPlacement? = if case .focusedDate(.nothingShownNearby(let placement)) = result { placement } else { nil }
+        #expect(centred?.event == reaction)
+        #expect(centred?.role == .island)
+        #expect(pages.count == 10)
+        #expect(pages.map { DateRoom.query(of: $0)["dir"] } == Array(repeating: "f", count: 10))
+    }
+
     /// The server names a reaction whose context holds only reactions: the scan reaches the island's newer gap, the
     /// controller pages forward into it once, and the answer centres the message that page placed.
     @Test func focusDateWhoseIslandHoldsNoMessagePagesForwardToTheNextMessage() async throws {
@@ -172,6 +232,31 @@ private struct DateRoom {
         return ["event": first, "events_before": [], "events_after": [second], "start": "react-start", "end": "react-end"]
     }
 
+    /// Page `page` forward from the reactions' island: one more reaction, from `react-end` (or the previous page's end) to
+    /// the next end.
+    func reactionPage(_ page: Int) -> JSONValue {
+        let target = "$\(fixture.room.tag)e25"
+        let reaction = event(
+            try! EventId("$db-page-\(page)"), type: "m.reaction", at: 1_699_000_020_000 + Int64(page),
+            content: ["m.relates_to": ["rel_type": "m.annotation", "event_id": .string(target), "key": .string("\(page)")]])
+        let start = page == 1 ? "react-end" : "react-end-\(page)"
+        return ["start": .string(start), "chunk": [reaction], "end": .string("react-end-\(page + 1)")]
+    }
+
+    /// A controller over the fixture's store whose `/context` requests wait at `gate` before the scripted server answers.
+    func controller(holdingContextsAt gate: ClockFreeLatch) -> PaginationController {
+        let sender = HeldContexts(server: fixture.server, gate: gate)
+        let account = fixture.schema.store.account
+        let settlement = FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads())
+        let exchange = PageExchange(
+            sender: sender, account: account, writer: fixture.writer, settlement: settlement, anomalies: fixture.anomalies, time: fixture.time)
+        let focus = ContextLoader(
+            sender: sender, account: account, readers: fixture.readers, writer: fixture.writer, settlement: settlement, time: fixture.time)
+        let threads = ThreadLoader(
+            sender: sender, account: account, readers: fixture.readers, writer: fixture.writer, settlement: settlement, time: fixture.time)
+        return PaginationController(exchange: exchange, readers: fixture.readers, focus: focus, threads: threads)
+    }
+
     /// A text message.
     func message(_ id: EventId, at timestamp: Int64) -> JSONValue {
         event(id, type: "m.room.message", at: timestamp, content: ["msgtype": "m.text", "body": "later"])
@@ -221,4 +306,26 @@ private struct DateLanding: Sendable, Equatable {
     let timestamp: ServerInstant
     /// Whether it lies within a day of the instant asked.
     let range: DateFocusRange
+}
+
+/// The scripted server with every `/context` request held at a gate until the test opens it; the gate's wait is a
+/// tracked wait, so a request held there is a parked task to the test's activity.
+private struct HeldContexts: RequestSender {
+    /// The server that answers.
+    let server: ScriptedHomeserver
+    /// Where context requests wait.
+    let gate: ClockFreeLatch
+
+    /// Sends through the server, after the gate for a context request.
+    func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        if endpoint is GetEventContext {
+            await gate.pass()
+        }
+        return try await server.send(endpoint, scope: scope, options: options)
+    }
+
+    /// The same as `send`.
+    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        try await send(endpoint, scope: scope, options: options.base)
+    }
 }

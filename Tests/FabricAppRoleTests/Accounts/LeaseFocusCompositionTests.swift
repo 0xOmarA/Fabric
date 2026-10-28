@@ -16,7 +16,9 @@ import Testing
 /// the room around the event, and the timeline model's focus state says what became of it, through the lease's
 /// pagination (`LeasePagination`) and the runtime's `ContextLoader`. A link to an unknown event reports not found; a
 /// link to a stored edit opens its original; a link opened while another process owns the account waits, sends no
-/// `/context`, and sends exactly one once this process owns it.
+/// `/context`, and sends exactly one once this process owns it, also when ownership comes, goes and comes back while the
+/// link waits. While another process owns, the lease answers a jump to date and a thread's first open in their own
+/// waiting shape and sends nothing.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LeaseFocusCompositionTests {
@@ -118,6 +120,79 @@ struct LeaseFocusCompositionTests {
         #expect(contexts == 1)
     }
 
+    /// Ownership flaps while a link to an event only the server holds waits: the app comes to own the account, loses it
+    /// before the link is asked again (the lease yields and the next acquisition waits for the sealing key), so the
+    /// link's next ask answers that another process owns and the link waits again; once the app owns the account a
+    /// second time, exactly one `/context` is sent and the event is placed.
+    @Test func ownershipFlapsDoNotDuplicateContext() async throws {
+        // Arrange
+        let clock = SceneClock()
+        let elsewhere = HeldElsewhere()
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: clock.timeSource, syncJitter: .none) { scene, account in
+            try await elsewhere.hold(account.key, in: scene)
+        }
+        let room = open.rooms[0]
+        let account = open.account.key
+        let coordinator = try #require(open.composition.process?.runtime.coordinator)
+        let sealing = open.scene.namespace.sealingKeyItem(account)
+        open.scene.transport.answer(.get, Self.contextPath(room, Self.far), status: 200, body: Self.farContext)
+        open.window.navigate(to: .event(account, room, Self.far, .main))
+        await open.scene.settle { Self.settled(Self.focus(of: open), on: Self.far) }
+        let firstWait = Self.focus(of: open)
+        elsewhere.release()
+        await open.waitUntilOwned()
+        await Self.untilFocus(of: open) { $0 == .placing(Self.far) }
+        var changes = coordinator.stateChanges().makeAsyncIterator()
+        open.scene.keychain.holdReads(of: sealing)
+        await coordinator.yield(account, reason: .requested)
+        await Self.next(&changes, of: account) { if case .yielding = $0 { true } else { false } }
+        await open.scene.settle { Self.settled(Self.focus(of: open), on: Self.far) }
+        let secondWait = Self.focus(of: open)
+        let contextsWhileWaiting = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
+
+        // Act
+        open.scene.keychain.openReads(of: sealing)
+        await Self.next(&changes, of: account) { if case .owning = $0 { true } else { false } }
+        await open.scene.settle { Self.focus(of: open) != .waitingForOwner(Self.far) && Self.settled(Self.focus(of: open), on: Self.far) }
+        let focus = Self.focus(of: open)
+        let contexts = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
+        await open.close()
+
+        // Assert
+        #expect(firstWait == .waitingForOwner(Self.far))
+        #expect(secondWait == .waitingForOwner(Self.far))
+        #expect(contextsWhileWaiting == 0)
+        #expect(focus == .placed(Self.far))
+        #expect(contexts == 1)
+    }
+
+    /// While another process owns the account, the lease answers the owner-only demands no scroll repeats in their own
+    /// waiting shape, so the model waits for the owner and asks again, and sends nothing: a jump to date answers
+    /// `focusedDate(.unavailable(.ownershipLost))` and a thread's first open `threadNotStarted(.ownershipLost)`.
+    @Test func jumpToDateAndThreadStartWhileNotOwnedAnswerOwnershipLostAndSendNothing() async throws {
+        // Arrange
+        let clock = SceneClock()
+        let elsewhere = HeldElsewhere()
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: clock.timeSource, syncJitter: .none) { scene, account in
+            try await elsewhere.hold(account.key, in: scene)
+        }
+        let room = open.rooms[0]
+        let pagination = open.session.surface.pagination
+        let target = try VisibleItemTarget(20)
+
+        // Act
+        let jump = await pagination.paginate(.focusDate(room, ServerInstant(milliseconds: 1_700_000_000_000), .forward))
+        let thread = await pagination.paginate(.threadStart(room, root: Self.far, targetReplies: target))
+        let sent = open.scene.transport.paths(.get, prefix: "/_matrix/client/v1/rooms/\(room.rawValue)/")
+        elsewhere.release()
+        await open.close()
+
+        // Assert
+        #expect(jump == .focusedDate(.unavailable(.ownershipLost)))
+        #expect(thread == .threadNotStarted(.ownershipLost))
+        #expect(sent.isEmpty)
+    }
+
     /// Whether `focus` has an outcome for `event`: anything but placing it (or no timeline yet).
     static func settled(_ focus: EventFocus?, on event: EventId) -> Bool {
         guard let focus else {
@@ -129,6 +204,30 @@ struct LeaseFocusCompositionTests {
     /// The focus state of the window's timeline.
     static func focus(of open: OpenWindow) -> EventFocus? {
         open.window.timeline.model?.focus
+    }
+
+    /// Returns once the focus state of `open`'s timeline satisfies `done`, woken by each change of it; no frame runs.
+    static func untilFocus(of open: OpenWindow, _ done: @escaping @MainActor (EventFocus?) -> Bool) async {
+        while !done(focus(of: open)), !Task.isCancelled {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                withObservationTracking {
+                    _ = focus(of: open)
+                } onChange: {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
+    /// Returns at the next ownership change of `account` that `wanted` accepts.
+    static func next(
+        _ changes: inout AsyncStream<OwnershipChange>.Iterator, of account: AccountKey, _ wanted: (OwnershipState) -> Bool
+    ) async {
+        while let change = await changes.next(isolation: #isolation) {
+            if change.account == account, wanted(change.state) {
+                return
+            }
+        }
     }
 
     /// The path of `/context` for `event` in `room`, as the wire sees it.

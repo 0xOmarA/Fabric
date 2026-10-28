@@ -52,11 +52,14 @@ package actor LeasePagination: PaginationRequesting {
         return await controller.paginate(demand)
     }
 
-    /// Returns once this process owns the account: at once when the coordinator holds its runtime, otherwise at the
-    /// first change to `owning` (the coordinator sets the runtime before it publishes that change).
+    /// Returns once this process owns the account: at once when the coordinator's state is `owning`, otherwise at the
+    /// first change to `owning` (the coordinator sets the runtime before it publishes that change). The state, not the
+    /// runtime, decides: a runtime whose lease is tearing down is still held by the coordinator until its teardown ends,
+    /// but its demands answer as if another process owned, so a wait that took it for ownership would ask again at once,
+    /// and again at every answer, until the teardown ended.
     package func untilOwned() async {
         let changes = coordinator.stateChanges()
-        guard await coordinator.runtime(of: device.account) == nil else {
+        if case .owning = await coordinator.state(of: device.account) {
             return
         }
         for await change in changes where change.account == device.account {

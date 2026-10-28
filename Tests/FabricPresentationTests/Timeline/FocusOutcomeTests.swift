@@ -14,8 +14,9 @@ import Testing
 /// takes DC's answer for the event it is focused on (placed, not found, forbidden, unavailable, waiting for the owner),
 /// ignores an answer for an anchor it left, asks again once when connectivity returns and at Try Again, and once when
 /// this process owns the account after another process did; a link to an edit centres the original; a jump to date
-/// asks `focusDate` for the start of the day and centres the message DC names; a thread with no stored order asks DC
-/// to start it. DC is a stand-in that answers when the test says so, over a real account store.
+/// asks `focusDate` for the start of the day and centres the message DC names (or the server's event when DC found no
+/// message near it), says when that message lies outside the range, waits for the owner as a focus does, and lets a newer
+/// jump supersede an older one; a thread with no stored order asks DC to start it. DC is a stand-in that answers when the test says so, over a real account store.
 @MainActor
 @Suite(.scratchDirectory)
 struct FocusOutcomeTests {
@@ -290,6 +291,148 @@ struct FocusOutcomeTests {
         await guest.store.release()
     }
 
+    /// DC centres the closest message, sent three days after the day asked for: the window shows the rows around it and
+    /// the state says it lies outside the range, with the instant it was sent.
+    @Test func focusAtDateFarFromAnyMessageShowsOutsideRangeAroundTheClosest() async throws {
+        // Arrange
+        let scene = try await FocusScene.make(versions: ["v1.6"])
+        try await scene.store.island(FocusScene.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
+        let old = try EventId("$old")
+        let threeDaysBefore = Date(timeIntervalSince1970: TimeInterval(Self.day / 1_000) - 3 * 86_400)
+        let sent = ServerInstant(milliseconds: Self.day + 2_000)
+        let landing = DateFocus(
+            placement: FocusPlacement(event: old, sequence: try SequenceID(1), role: .island), timestamp: sent,
+            asked: ServerInstant(milliseconds: Self.day - 3 * 86_400_000))
+
+        // Act
+        scene.model.focus(at: threeDaysBefore, direction: .forward)
+        await scene.pagination.untilAsked(1)
+        scene.pagination.answerOldest(with: .focusedDate(.centred(landing)))
+        await scene.pagination.untilAnswered(1)
+        let jump = scene.model.dateJump
+        let anchor = scene.model.anchor
+        if anchor == .around(old) {
+            await scene.frames.run { FocusScene.events(in: scene.model.rows).contains(old) }
+        }
+
+        // Assert
+        #expect(jump == .outsideRange(old, closest: sent))
+        #expect(anchor == .around(old))
+        #expect(FocusScene.events(in: scene.model.rows) == [try EventId("$before"), old, try EventId("$after")])
+        await scene.store.release()
+    }
+
+    /// DC placed the server's event but found no message next to it within its budget: the window centres that event
+    /// and the jump counts as landed on it.
+    @Test func focusAtDateWithNothingShownNearbyCentresTheServersEvent() async throws {
+        // Arrange
+        let scene = try await FocusScene.make(versions: ["v1.6"])
+        try await scene.store.island(FocusScene.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
+        let old = try EventId("$old")
+        let noon = Date(timeIntervalSince1970: TimeInterval(Self.day / 1_000) + 43_200)
+        let placement = FocusPlacement(event: old, sequence: try SequenceID(1), role: .island)
+
+        // Act
+        scene.model.focus(at: noon, direction: .forward)
+        await scene.pagination.untilAsked(1)
+        scene.pagination.answerOldest(with: .focusedDate(.nothingShownNearby(placement)))
+        await scene.pagination.untilAnswered(1)
+
+        // Assert
+        #expect(scene.model.dateJump == .landed(old))
+        #expect(scene.model.anchor == .around(old))
+        await scene.store.release()
+    }
+
+    /// Another process owns the account: the jump waits, shown as waiting for the owner for that day, and asks exactly
+    /// once more for the same day when this process owns the account.
+    @Test func focusAtDateWhileAnotherProcessOwnsWaitsThenAsksOnceWhenOwned() async throws {
+        // Arrange
+        let scene = try await FocusScene.make(versions: ["v1.6"])
+        let noon = Date(timeIntervalSince1970: TimeInterval(Self.day / 1_000) + 43_200)
+        let demand = PaginationDemand.focusDate(Self.room, ServerInstant(milliseconds: Self.day), .forward)
+        scene.model.focus(at: noon, direction: .forward)
+        await scene.pagination.untilAsked(1)
+        scene.pagination.answerOldest(with: .focusedDate(.unavailable(.ownershipLost)))
+        await scene.pagination.untilAnswered(1)
+        let waiting = scene.model.dateJump
+        try #require(waiting == .waitingForOwner(noon))
+        await scene.pagination.untilWaitingForOwner(1)
+        let askedBeforeOwner = scene.pagination.demands.count
+
+        // Act
+        scene.pagination.grantOwnership()
+        await scene.pagination.untilOwnerWaitsEnded(1)
+        let afterOwner = scene.model.dateJump
+        if afterOwner == .resolving(noon) {
+            await scene.pagination.untilAsked(2)
+        }
+
+        // Assert
+        #expect(askedBeforeOwner == 1)
+        #expect(afterOwner == .resolving(noon))
+        #expect(scene.pagination.demands == [demand, demand])
+        await scene.store.release()
+    }
+
+    /// The user jumps to 15 November, then to 16 November before the first answer comes: the first jump's answer, a
+    /// message of an island, is ignored, and the second jump's answer is what the state shows.
+    @Test func newerDateJumpIgnoresTheOlderJumpsAnswer() async throws {
+        // Arrange
+        let scene = try await FocusScene.make(versions: ["v1.6"])
+        try await scene.store.island(FocusScene.islandMessages, in: Self.room, focus: "$old", start: "t-start", end: "t-end")
+        let old = try EventId("$old")
+        let first = Date(timeIntervalSince1970: TimeInterval(Self.day / 1_000))
+        let second = first.addingTimeInterval(86_400)
+        let landing = DateFocus(
+            placement: FocusPlacement(event: old, sequence: try SequenceID(1), role: .island), timestamp: ServerInstant(milliseconds: Self.day + 2_000),
+            asked: ServerInstant(milliseconds: Self.day))
+        scene.model.focus(at: first, direction: .forward)
+        scene.model.focus(at: second, direction: .forward)
+        await scene.pagination.untilAsked(2)
+
+        // Act
+        scene.pagination.answer(.focusDate(Self.room, ServerInstant(milliseconds: Self.day), .forward), with: .focusedDate(.centred(landing)))
+        await scene.pagination.untilAnswered(1)
+        let afterOlder = scene.model.dateJump
+        let anchorAfterOlder = scene.model.anchor
+        scene.pagination.answer(.focusDate(Self.room, ServerInstant(milliseconds: Self.day + 86_400_000), .forward), with: .focusedDate(.noEventInDirection))
+        await scene.pagination.untilAnswered(2)
+
+        // Assert
+        #expect(afterOlder == .resolving(second))
+        #expect(anchorAfterOlder == .liveEnd)
+        #expect(scene.model.dateJump == .noEventInDirection(second))
+        #expect(scene.model.anchor == .liveEnd)
+        await scene.store.release()
+    }
+
+    /// The first jump waits for the owner when the user jumps to another day: once this process owns the account, the
+    /// first jump is not asked again and the state stays on the second.
+    @Test func newerDateJumpEndsTheOlderJumpsWaitForTheOwner() async throws {
+        // Arrange
+        let scene = try await FocusScene.make(versions: ["v1.6"])
+        let first = Date(timeIntervalSince1970: TimeInterval(Self.day / 1_000))
+        let second = first.addingTimeInterval(86_400)
+        let firstDemand = PaginationDemand.focusDate(Self.room, ServerInstant(milliseconds: Self.day), .forward)
+        let secondDemand = PaginationDemand.focusDate(Self.room, ServerInstant(milliseconds: Self.day + 86_400_000), .forward)
+        scene.model.focus(at: first, direction: .forward)
+        await scene.pagination.untilAsked(1)
+        scene.pagination.answer(firstDemand, with: .focusedDate(.unavailable(.ownershipLost)))
+        await scene.pagination.untilWaitingForOwner(1)
+        scene.model.focus(at: second, direction: .forward)
+        await scene.pagination.untilAsked(2)
+
+        // Act
+        scene.pagination.grantOwnership()
+        await scene.pagination.untilOwnerWaitsEnded(1)
+
+        // Assert
+        #expect(scene.model.dateJump == .resolving(second))
+        #expect(scene.pagination.demands == [firstDemand, secondDemand])
+        await scene.store.release()
+    }
+
     /// A thread opened from the thread list has no stored order, so its view reads no row and no gap: the model asks DC
     /// to start the thread, with no action beyond opening it.
     @Test func threadOpenedFromTheListAsksForItsRepliesWithoutAGapRow() async throws {
@@ -424,19 +567,27 @@ private final class FocusPagination: PaginationRequesting {
         state.withLock { $0.demands }
     }
 
-    /// Records `demand` and waits for its answer.
+    /// Records `demand`, waits for its answer and counts it answered. The count moves on the caller's task (the model's,
+    /// on the main actor) just before the answer returns to it, so a test waiting for the count resumes only after the
+    /// model's synchronous handling of the answer ran.
     func paginate(_ demand: PaginationDemand) async -> PaginationResult {
-        await withCheckedContinuation { (continuation: CheckedContinuation<PaginationResult, Never>) in
+        let result = await withCheckedContinuation { (continuation: CheckedContinuation<PaginationResult, Never>) in
             let ready = state.withLock { state in
                 state.demands.append(demand)
-                state.answers.append(continuation)
+                state.answers.append(PendingAnswer(demand: demand, continuation: continuation))
                 return state.readyWatchers()
             }
             ready.forEach { $0.resume() }
         }
+        let ready = state.withLock { state in
+            state.answered += 1
+            return state.readyWatchers()
+        }
+        ready.forEach { $0.resume() }
+        return result
     }
 
-    /// Waits until the test grants ownership.
+    /// Waits until the test grants ownership, then counts the wait ended, as `paginate` counts its answers.
     func untilOwned() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let ready = state.withLock { state in
@@ -445,14 +596,27 @@ private final class FocusPagination: PaginationRequesting {
             }
             ready.forEach { $0.resume() }
         }
+        let ready = state.withLock { state in
+            state.ownerWaitsEnded += 1
+            return state.readyWatchers()
+        }
+        ready.forEach { $0.resume() }
     }
 
     /// Answers the oldest pending demand with `result`.
     func answerOldest(with result: PaginationResult) {
-        let pending = state.withLock { state -> CheckedContinuation<PaginationResult, Never>? in
+        let pending = state.withLock { state -> PendingAnswer? in
             state.answers.isEmpty ? nil : state.answers.removeFirst()
         }
-        pending?.resume(returning: result)
+        pending?.continuation.resume(returning: result)
+    }
+
+    /// Answers the oldest pending `demand` with `result`, whatever was asked before it.
+    func answer(_ demand: PaginationDemand, with result: PaginationResult) {
+        let pending = state.withLock { state -> PendingAnswer? in
+            state.answers.firstIndex { $0.demand == demand }.map { state.answers.remove(at: $0) }
+        }
+        pending?.continuation.resume(returning: result)
     }
 
     /// Ends every wait for ownership.
@@ -472,6 +636,16 @@ private final class FocusPagination: PaginationRequesting {
     /// Suspends until `count` ownership waits are pending.
     func untilWaitingForOwner(_ count: Int) async {
         await until { $0.ownerWaits.count >= count }
+    }
+
+    /// Suspends until `count` answers reached the model and its handling of each ran.
+    func untilAnswered(_ count: Int) async {
+        await until { $0.answered >= count }
+    }
+
+    /// Suspends until `count` ownership waits ended and the model's handling of each ran.
+    func untilOwnerWaitsEnded(_ count: Int) async {
+        await until { $0.ownerWaitsEnded >= count }
     }
 
     /// Suspends until `condition` holds of the state.
@@ -496,9 +670,13 @@ private struct FocusPaginationState {
     /// The demands received.
     var demands: [PaginationDemand] = []
     /// The demands waiting for an answer, oldest first.
-    var answers: [CheckedContinuation<PaginationResult, Never>] = []
+    var answers: [PendingAnswer] = []
+    /// The answers handed to the model.
+    var answered = 0
     /// The waits for ownership.
     var ownerWaits: [CheckedContinuation<Void, Never>] = []
+    /// The waits for ownership that ended.
+    var ownerWaitsEnded = 0
     /// The tests waiting for a condition.
     var watchers: [FocusWatcher] = []
 
@@ -517,4 +695,12 @@ private struct FocusWatcher {
     let condition: @Sendable (FocusPaginationState) -> Bool
     /// The waiting test.
     let continuation: CheckedContinuation<Void, Never>
+}
+
+/// A demand waiting for the test's answer.
+private struct PendingAnswer {
+    /// What was asked.
+    let demand: PaginationDemand
+    /// The waiting model task.
+    let continuation: CheckedContinuation<PaginationResult, Never>
 }

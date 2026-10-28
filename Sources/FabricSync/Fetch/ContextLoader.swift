@@ -61,7 +61,7 @@ package actor ContextLoader {
     package func focus(on event: EventId, in room: RoomId, trace: TraceID) async -> FocusResult {
         let key = FocusKey(room: room, event: event)
         guard case .leading = flights.lead(key) else {
-            return await withCheckedContinuation { flights.wait(for: key, $0) }
+            return await TrackedContinuation.wait { flights.wait(for: key, $0) }
         }
         let result = await load(event, in: room, trace: trace, edits: .resolve)
         flights.finish(key, with: result)
