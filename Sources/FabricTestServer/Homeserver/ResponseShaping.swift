@@ -226,6 +226,7 @@ private enum AgeEdit {
     case remove
 }
 
+/// Saturating subtraction for ages, which an event stamped far from the server's now must not trap on.
 extension Int64 {
     /// `self - other`, saturating at the ends of the range instead of trapping.
     fileprivate func subtractingSaturating(_ other: Int64) -> Int64 {
