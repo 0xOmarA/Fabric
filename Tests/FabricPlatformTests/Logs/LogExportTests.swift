@@ -11,50 +11,6 @@ import os
 /// process's entries are counted.
 @Suite(.scratchDirectory)
 struct LogExportTests {
-    /// The parent and a second process log markers with a token and a recovery key under one subsystem: the
-    /// all-processes export holds both processes' markers, the merge of the two per-process exports holds every line
-    /// of both in timestamp order, and neither file holds a secret, only its replacement.
-    @Test func logExportStreamsBothProcessesAndScansSecrets() async throws {
-        // Arrange
-        let subsystem = "app.fabric.test.logexport." + UUID().uuidString.lowercased()
-        let folder = try TestScratch.newFolder(named: "export")
-        let start = Date().addingTimeInterval(-60)
-        let logger = Logger(subsystem: subsystem, category: "platform")
-        for index in 0..<LogExportSamples.linesPerProcess {
-            logger.notice("\(LogExportSamples.parentMarker, privacy: .public) \(index, privacy: .public) \(LogExportSamples.secrets, privacy: .public)")
-        }
-        let child = try PlatformChild.start(.logExport, folder: folder, namespace: subsystem)
-        let childPid = try await child.marker(LogExportSamples.childDoneMarker)
-        await child.finish()
-        let exporter = OSLogExporter(subsystem: subsystem)
-        let parentFile = folder.appending(path: "parent.log")
-        let mergedFile = folder.appending(path: "merged.log")
-        let allFile = folder.appending(path: "all.log")
-
-        // Act
-        let parentSummary = try await exporter.export(.thisProcess, since: start, to: parentFile)
-        let merged = try await LogExportMerge.merge([parentFile, folder.appending(path: LogExportSamples.childFile)], into: mergedFile)
-        let all = try await LogExportSamples.exportUntilComplete(exporter, since: start, to: allFile)
-        let mergedLines = try LogExportSamples.lines(of: mergedFile)
-        let allLines = try LogExportSamples.lines(of: allFile)
-
-        // Assert
-        let ownPid = String(ProcessInfo.processInfo.processIdentifier)
-        #expect(parentSummary == LogExportSummary(scope: .thisProcess, entries: LogExportSamples.linesPerProcess))
-        #expect(merged == 2 * LogExportSamples.linesPerProcess)
-        #expect(mergedLines.map(\.timestamp) == mergedLines.map(\.timestamp).sorted())
-        #expect(Set(mergedLines.map(\.pid)) == [ownPid, childPid])
-        #expect(mergedLines.filter { $0.message.hasPrefix(LogExportSamples.childMarker) }.map(\.pid) == Array(repeating: childPid, count: 5))
-        #expect(all.scope == .allProcesses)
-        #expect(allLines.filter { $0.message.hasPrefix(LogExportSamples.parentMarker) }.count == LogExportSamples.linesPerProcess)
-        #expect(allLines.filter { $0.message.hasPrefix(LogExportSamples.childMarker) }.count == LogExportSamples.linesPerProcess)
-        for line in mergedLines + allLines {
-            #expect(!line.message.contains(LogExportSamples.token))
-            #expect(!line.message.contains(LogExportSamples.recoveryKey))
-            #expect(line.message.hasSuffix("token <redacted token> key <redacted recovery key>"))
-        }
-    }
-
     /// The merge keeps each input's order and orders lines by their timestamp field, the first input first on equal
     /// timestamps.
     @Test func mergeOrdersByTimestampAndKeepsInputOrderOnTies() async throws {

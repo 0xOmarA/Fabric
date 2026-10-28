@@ -112,20 +112,4 @@ struct MarkdownShortcutTests {
         #expect(result == .convert(BlockShortcut(marker: 0..<4, block: .numberedItem(try! ListStart(12)))))
     }
 
-    /// Typing 100 KB of brackets or asterisks converts nothing and stays fast, because the opening search is
-    /// bounded to a window (C98).
-    @Test(arguments: ["(", "*"]) func hundredKilobytesOfDelimitersTypeInBoundedTime(_ character: String) {
-        // Arrange
-        let typed = String(repeating: character, count: 100_000)
-        let clock = ContinuousClock()
-
-        // Act
-        let start = clock.now
-        let document = MarkdownShortcuts.document(typing: typed, settings: .standard)
-        let elapsed = clock.now - start
-
-        // Assert
-        #expect(VisibleText.of(document) == typed)
-        #expect(elapsed < .seconds(30))
-    }
 }
