@@ -59,6 +59,39 @@ struct WorkCounterTests {
         #expect(firstSeek == secondSeek)
     }
 
+    /// A write transaction that runs nothing counts no steps even after a large fill, and two transactions running
+    /// the same insert count the same steps: the counts the statements add themselves stay within the transaction
+    /// that ran them (`WriteTransaction.statementSteps`).
+    @Test func writeTransactionCountsOnlyTheStepsOfItsOwnStatements() async throws {
+        // Arrange
+        let writer = try await StoreFixture.fresh().writer()
+        _ = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
+            txn throws(StoreFailure) in
+            try txn.execute(ProbeFill.items, Parameters(Int64(500), Self.room), effect: .bookkeeping)
+        }
+
+        // Act
+        let idle = try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
+            txn throws(StoreFailure) in txn.statementSteps
+        }.value
+        let first = try await Self.insertSteps(with: writer, label: "first")
+        let second = try await Self.insertSteps(with: writer, label: "second")
+
+        // Assert
+        #expect(idle == 0)
+        #expect(first > 0)
+        #expect(first == second)
+    }
+
+    /// The steps of one write transaction that inserts a single probe item.
+    private static func insertSteps(with writer: FencedWriter, label: String) async throws -> Int64 {
+        try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
+            txn throws(StoreFailure) in
+            try txn.execute(ProbeInsert.item, Parameters(room, label, Int64(1)), effect: .bookkeeping)
+            return txn.statementSteps
+        }.value
+    }
+
     /// Over 100 and 1,000 items a key seek counts exactly the same steps, while a full scan's steps depend on the
     /// table and grow at most linearly with it: the counter tells a bounded read from one that walks the table.
     @Test func seekStepsStayFlatWhileScanStepsGrowWithTheTable() async throws {
