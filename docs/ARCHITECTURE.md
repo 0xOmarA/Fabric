@@ -104,9 +104,9 @@ while an MCP client runs it.
 |---|---------|
 | 0 | `FabricJSON`, `FabricSQLite` (unsafe island), `WebRTC` (binary), `FabricTestScratch` (test) |
 | 1 | `FabricCore` (identifiers, `Knowledge`, failures, retry policy, wrappers, clocks, `AttentionFacts`, `SyncBatchKind`, `ReadEvidence`, `DestructiveConsent`, `LaunchRole`), `FabricTestScratchTesting` (test) |
-| 2 | `FabricProtocol`, `FabricCrypto`, `FabricStore`, `FabricMCP` (the MCP protocol, AA), `FabricMCPRelay` (AA), `FabricTestHarness` (test) |
-| 3 | `FabricAPI`, `FabricWork`, `FabricPush`, `FabricRichText`, `FabricStrings`, `FabricMCPBridge` (the bundled `fabric-mcp` helper, AA) |
-| 4 | `FabricNet`, `FabricE2EE`, `FabricAccount`, `FabricVoIP`, `FabricMedia`, `FabricTextLayout` |
+| 2 | `FabricProtocol`, `FabricCrypto`, `FabricStore`, `FabricMCP` (the MCP protocol, AA), `FabricMCPRelay` (AA), `FabricTestHarness` (test), `FabricTestTime` (test) |
+| 3 | `FabricAPI`, `FabricWork`, `FabricPush`, `FabricRichText`, `FabricStrings`, `FabricMCPBridge` (the bundled `fabric-mcp` helper, AA), `FabricTestStore` (test) |
+| 4 | `FabricNet`, `FabricE2EE`, `FabricAccount`, `FabricVoIP`, `FabricMedia`, `FabricTextLayout`, `FabricTestServer` (test) |
 | 5 | `FabricSync`, `FabricSearch`, `FabricCallMedia` |
 | 6 | `FabricNotify` |
 | 7 | `FabricRuntime` |

@@ -113,7 +113,7 @@ return {
                     push @findings, { key => $key, text => Lint::finding('L1', $rel, $line,
                         "$target imports $module, which is neither a direct dependency nor an allowed framework") };
                 }
-                if ($module eq 'Testing' && $target =~ /^(FabricTestHarness|FabricTestDoubles|FabricTestScratch)$/) {
+                if ($module eq 'Testing' && $target =~ /^(FabricTestHarness|FabricTestDoubles|FabricTestScratch|FabricTestTime|FabricTestStore|FabricTestServer)$/) {
                     push @findings, { key => $key, text => Lint::finding('L1', $rel, $line, "test-support target $target imports Testing") };
                 }
             }

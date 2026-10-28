@@ -178,7 +178,8 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// Forgets the item, its lines and its image before the row is reused for another item (ES 1.8.5); the media
-    /// interest itself follows the viewport in `TimelineMediaInterest`, not the row.
+    /// interest itself follows the viewport in `TimelineMediaInterest`, not the row, while the text's inline images are
+    /// released here with the text.
     package override func prepareForReuse() {
         super.prepareForReuse()
         configuration = nil
@@ -186,6 +187,17 @@ package final class TimelineRowView: NSTableRowView {
         media.show(box: nil, image: nil)
         accessibilityFocus = .unfocused
         hoverBar.isHidden = true
+    }
+
+    /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue
+    /// holds none (ES 1.8.5, C78).
+    package func leftTable() {
+        messageText.suspendInlineImages()
+    }
+
+    /// The row view is in the table again: its text asks again for the inline images it released when it left.
+    package func joinedTable() {
+        messageText.resumeInlineImages()
     }
 
     /// Tracks the pointer for the hover bar.

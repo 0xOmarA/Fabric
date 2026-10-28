@@ -45,7 +45,8 @@ package indirect enum RichBlock: Sendable, Hashable {
     case details(summary: [RichInline], body: [RichBlock])
     /// `hr`.
     case rule
-    /// `div data-mx-maths`: LaTeX source shown in monospace with the HTML fallback available.
+    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback; the timeline shows the fallback, or the
+    /// source in monospace when the fallback shows nothing (`MathsDisplay`).
     case maths(source: UserText, fallback: [RichBlock])
 }
 
@@ -66,7 +67,7 @@ package indirect enum RichInline: Sendable, Hashable {
     /// `img` with an `mxc` source: drawn at most two line heights tall. `kind` says whether it is a picture, with the
     /// size it declares, or a custom emote (`data-mx-emoticon`, `image_packs.md`), whose size is the specification's.
     case inlineImage(MxcUri, alt: UserText, kind: InlineImageKind)
-    /// `span data-mx-maths`.
+    /// `span data-mx-maths`: shown like the block form (`MathsDisplay`).
     case maths(source: UserText, fallback: [RichInline])
     /// `br`.
     case lineBreak
