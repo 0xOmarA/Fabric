@@ -17,16 +17,21 @@ import Testing
 /// the live per-room read over the owner's store, the power change written through the shared-document editor
 /// (DC 13), and the server's own answers to the membership intent as the agreement check that keeps the mirror and the
 /// server from diverging.
+///
+/// Every step waits on an event that is sure to come (docs/TESTING.md 2, "Waiting"): the sheet's state changes, the
+/// coordinator's ownership changes, and commits of the accounts' own stores, read until the store holds the synced fact
+/// or the intent's end whatever the capabilities answer, so a wrong answer fails an assertion instead of hanging a
+/// wait. No step polls or keeps a deadline; the runner's watchdog is the only hang guard.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1), .timeLimit(.minutes(6)))
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
 struct RoomCapabilitiesIntegrationTests {
     /// Alice creates a version 12 and a version 10 room listing a moderator at 50 and invites Bob and Carol, who join.
-    /// Bob's live read says he may send but not kick, ban or remove others' messages. Alice raises Bob to 50 through
-    /// the shared-document editor: Bob's read then allows kicking Carol (0) and still denies kicking Alice (the creator,
-    /// above every level in 12, at 100 in 10) and the other moderator (50). tuwunel agrees: Bob's kick of Carol is
-    /// accepted, and his kick of Alice, sent through the membership intent without asking the read, is refused with
-    /// `M_FORBIDDEN` in both rooms.
-    @Test func capabilitiesFollowAPromotionAndAgreeWithTheServer() async throws {
+    /// Bob's live read, once his store holds the rooms, says he may send but not kick, ban or remove others' messages.
+    /// Alice raises Bob to 50 through the shared-document editor: once Bob's store holds the new level, his read allows
+    /// kicking Carol (0) and still denies kicking Alice (the creator, above every level in 12, at 100 in 10) and the
+    /// other moderator (50). tuwunel agrees: Bob's kick of Carol is accepted, and his kick of Alice, sent through the
+    /// membership intent without asking the read, is refused with `M_FORBIDDEN` in both rooms.
+    @Test func promotionFlipsTheLiveReadAndTheServerAgreesOnTheKicks() async throws {
         try await GuestScenario.with(InstanceVariant(suite: "capabilities")) { @MainActor scenario in
             // Arrange
             let alice = try await scenario.instance.registerUser(prefix: "alice")
@@ -35,43 +40,68 @@ struct RoomCapabilitiesIntegrationTests {
             let moderator = try UserId("@moderator:\(alice.userID.server.rawValue)")
             let twelve = try await CapabilityRooms.create(version: "12", by: alice, inviting: [bob, carol], moderator: moderator, in: scenario)
             let ten = try await CapabilityRooms.create(version: "10", by: alice, inviting: [bob, carol], moderator: moderator, in: scenario)
-            for room in [twelve, ten] {
+            let rooms = [twelve, ten]
+            for room in rooms {
                 try await CapabilityRooms.join(room, as: bob, in: scenario)
                 try await CapabilityRooms.join(room, as: carol, in: scenario)
             }
             let runtime = try scenario.processRuntime()
             let running = Task { await runtime.run() }
-            let bobAccount = try MemberRuntime.account(of: try await scenario.signIn(user: bob.userID.rawValue, password: bob.password))
-            let aliceAccount = try MemberRuntime.account(of: try await scenario.signIn(user: alice.userID.rawValue, password: alice.password))
-            let bobOwner = try await scenario.owner(of: bobAccount, in: runtime)
-            let aliceOwner = try await scenario.owner(of: aliceAccount, in: runtime)
+            let bobAccount = try MemberRuntime.account(of: await scenario.signInOnTheSheet(user: bob.userID.rawValue, password: bob.password))
+            let aliceAccount = try MemberRuntime.account(of: await scenario.signInOnTheSheet(user: alice.userID.rawValue, password: alice.password))
+            let bobOwner = try await scenario.acquired(bobAccount, in: runtime)
+            let aliceOwner = try await scenario.acquired(aliceAccount, in: runtime)
             let frames = CapabilityFrames()
-            let models = [twelve, ten].map {
+            let models = rooms.map {
                 RoomCapabilitiesModel(room: $0, own: bob.userID, reader: bobOwner.readers, feed: bobOwner.feed, scheduler: frames)
             }
-            await frames.run { models.allSatisfy { CapabilityRooms.read($0.current) } }
+            let joined = try await CapabilityStore.held(in: bobOwner) { snapshot throws(StoreFailure) in
+                try CapabilityStore.capabilities(of: bob.userID, in: rooms, in: snapshot) { room, snapshot throws(StoreFailure) in
+                    try CapabilityStore.holdsJoinedPowerState(of: room, readBy: bob.userID, in: snapshot)
+                }
+            }
+            await frames.run { models.map(\.current) == joined }
             let before = models.map { CapabilityAnswers($0.current, carol: carol.userID, alice: alice.userID, moderator: moderator) }
 
             // Act
-            for room in [twelve, ten] {
-                try await CapabilityRooms.raise(bob.userID, to: 50, in: room, through: aliceOwner)
+            var raising: [IntentInRoom] = []
+            for room in rooms {
+                raising.append(IntentInRoom(intent: try await CapabilityRooms.raise(bob.userID, to: 50, in: room, through: aliceOwner), room: room))
             }
-            await frames.run { models.allSatisfy { $0.current.kick(carol.userID) == .allowed } }
+            let raises = raising
+            let raised = try await CapabilityStore.held(in: aliceOwner) { snapshot throws(StoreFailure) in
+                try CapabilityStore.ends(of: raises, in: snapshot) { room, snapshot throws(StoreFailure) in
+                    try CapabilityStore.level(of: bob.userID, in: room, readBy: alice.userID, in: snapshot) == 50
+                }
+            }
+            let promoted = try await CapabilityStore.held(in: bobOwner) { snapshot throws(StoreFailure) in
+                try CapabilityStore.capabilities(of: bob.userID, in: rooms, in: snapshot) { room, snapshot throws(StoreFailure) in
+                    try CapabilityStore.level(of: bob.userID, in: room, readBy: bob.userID, in: snapshot) == 50
+                }
+            }
+            await frames.run { models.map(\.current) == promoted }
             let after = models.map { CapabilityAnswers($0.current, carol: carol.userID, alice: alice.userID, moderator: moderator) }
-            _ = try await CapabilityRooms.kick(carol.userID, in: twelve, through: bobOwner)
-            let carolAfterKick = try await CapabilityRooms.waitForMembership(of: carol.userID, in: twelve, toBe: "leave", readBy: alice, in: scenario)
-            let refusals = [
-                try await CapabilityRooms.kick(alice.userID, in: twelve, through: bobOwner),
-                try await CapabilityRooms.kick(alice.userID, in: ten, through: bobOwner),
-            ]
-            var ends: [TerminalReason?] = []
-            for intent in refusals {
-                ends.append(try await CapabilityRooms.waitForFailure(of: intent, in: bobOwner))
+            let carolKick = IntentInRoom(intent: try await CapabilityRooms.kick(carol.userID, in: twelve, through: bobOwner), room: twelve)
+            let carolEnd = try await CapabilityStore.held(in: bobOwner) { snapshot throws(StoreFailure) in
+                try CapabilityStore.ends(of: [carolKick], in: snapshot) { room, snapshot throws(StoreFailure) in
+                    try CapabilityStore.membership(of: carol.userID, in: room, readBy: bob.userID, in: snapshot) == .leave
+                }
             }
-            let aliceAfterKicks = [
-                try await GuestRooms.membership(of: alice.userID, in: twelve, as: alice, scenario: scenario),
-                try await GuestRooms.membership(of: alice.userID, in: ten, as: alice, scenario: scenario),
-            ]
+            let carolOnServer = try await GuestRooms.membership(of: carol.userID, in: twelve, as: alice, scenario: scenario)
+            var kicking: [IntentInRoom] = []
+            for room in rooms {
+                kicking.append(IntentInRoom(intent: try await CapabilityRooms.kick(alice.userID, in: room, through: bobOwner), room: room))
+            }
+            let aliceKicks = kicking
+            let aliceEnds = try await CapabilityStore.held(in: bobOwner) { snapshot throws(StoreFailure) in
+                try CapabilityStore.ends(of: aliceKicks, in: snapshot) { room, snapshot throws(StoreFailure) in
+                    try CapabilityStore.membership(of: alice.userID, in: room, readBy: bob.userID, in: snapshot) == .leave
+                }
+            }
+            var aliceOnServer: [String] = []
+            for room in rooms {
+                aliceOnServer.append(try await GuestRooms.membership(of: alice.userID, in: room, as: alice, scenario: scenario))
+            }
             await runtime.quit(.terminating)
             await running.value
 
@@ -82,13 +112,16 @@ struct RoomCapabilitiesIntegrationTests {
                 #expect(answers.redactOthers == .denied(.belowLevel(RequiredLevel(source: .redact, level: 50))))
                 #expect(answers.sendMessage == .allowed)
             }
+            #expect(raised == [.applied, .applied])
             #expect(after.map(\.kickCarol) == [.allowed, .allowed])
             #expect(after.map(\.kickAlice) == [.denied(.targetNotOutranked(.creator)), .denied(.targetNotOutranked(.level(100)))])
             #expect(after.map(\.kickModerator) == [.denied(.targetNotOutranked(.level(50))), .denied(.targetNotOutranked(.level(50)))])
             #expect(after.map(\.aliceRole) == [.known(.creator), .known(.admin)])
-            #expect(carolAfterKick == "leave")
-            #expect(ends == [.rejected(try ErrorCode("M_FORBIDDEN")), .rejected(try ErrorCode("M_FORBIDDEN"))])
-            #expect(aliceAfterKicks == ["join", "join"])
+            #expect(carolEnd == [.applied])
+            #expect(carolOnServer == "leave")
+            let forbidden = IntentEnd.failed(.known(.rejected(try ErrorCode("M_FORBIDDEN"))))
+            #expect(aliceEnds == [forbidden, forbidden])
+            #expect(aliceOnServer == ["join", "join"])
         }
     }
 }
@@ -152,18 +185,13 @@ enum CapabilityRooms {
         ).requiring(status: 200..<300, path: "join")
     }
 
-    /// Whether a read knows the room's power inputs and the account is joined.
-    static func read(_ capabilities: RoomCapabilities) -> Bool {
-        guard case .known(_) = capabilities.powerReading, case .joined = capabilities.membership else {
-            return false
-        }
-        return true
-    }
-
-    /// Raises `user` to `level` in `room` through the shared-document editor of `owner`'s account, as Room Settings does.
-    static func raise(_ user: UserId, to level: Int64, in room: RoomId, through owner: AccountRuntime) async throws {
+    /// Raises `user` to `level` in `room` through the shared-document editor of `owner`'s account, as Room Settings
+    /// does; the intent's ID.
+    static func raise(_ user: UserId, to level: Int64, in room: RoomId, through owner: AccountRuntime) async throws -> IntentID {
         let keyed = try KeyedDocumentEdit(.powerLevels(room, .setUser(user, try PowerLevel(level)), .none))
-        _ = try await owner.submitter.submit(try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui))
+        let command = try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui)
+        _ = try await owner.submitter.submit(command)
+        return IntentID(command.id)
     }
 
     /// Submits the kick of `target` from `room` through the membership intent of `owner`'s account, without asking the
@@ -173,31 +201,132 @@ enum CapabilityRooms {
         _ = try await owner.submitter.submit(command)
         return IntentID(command.id)
     }
+}
 
-    /// Waits until `user`'s membership in `room`, as `reader` reads it from the server, is `expected`; the last one read.
-    static func waitForMembership(of user: UserId, in room: RoomId, toBe expected: String, readBy reader: TestAccount, in scenario: GuestScenario)
-        async throws -> String
-    {
-        do {
-            return try await eventuallyFinds("the membership changed", timeout: .seconds(60)) {
-                let membership = try await GuestRooms.membership(of: user, in: room, as: reader, scenario: scenario)
-                return membership == expected ? membership : nil
+/// An intent the test submitted for one room.
+struct IntentInRoom: Sendable {
+    /// The intent.
+    let intent: IntentID
+    /// The room its effect shows in.
+    let room: RoomId
+}
+
+/// How an intent the test submitted ended, as the submitting account's store shows it.
+enum IntentEnd: Sendable, Equatable {
+    /// Its effect is in the store, synced back from the server (a membership or power intent deletes its row when it
+    /// succeeds, so the effect, not the row, says it succeeded).
+    case applied
+    /// It failed for good, with its stored reason.
+    case failed(ReasonColumn<TerminalReason>)
+    /// It waits for the user or for repair, with its stored reason.
+    case parked(ReasonColumn<ParkReason>)
+    /// It was cancelled.
+    case cancelled
+}
+
+/// Why a wait on an account's store ended without its answer.
+enum CapabilityWaitFailure: Error {
+    /// The account's commit feed ended, or the test was cancelled, first.
+    case feedEnded
+}
+
+/// Reads of an account's store the test waits on, each read once now and again at every commit of the account's feed
+/// (`CommitWait`), never on a clock.
+enum CapabilityStore {
+    /// The first non-nil value of `read` over `owner`'s store, read now and after each of its commits; a store failure
+    /// ends the wait with that failure.
+    static func held<Value: Sendable>(
+        in owner: AccountRuntime, _ read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?
+    ) async throws -> Value {
+        let readers = owner.readers
+        let found = await CommitWait.until(feed: owner.feed) { () async -> Result<Value, StoreFailure>? in
+            do throws(StoreFailure) {
+                return try await readers.read { snapshot throws(StoreFailure) in try read(snapshot) }.value.map { .success($0) }
+            } catch {
+                return .failure(error)
             }
-        } catch {
-            return try await GuestRooms.membership(of: user, in: room, as: reader, scenario: scenario)
+        }
+        guard let found else {
+            throw CapabilityWaitFailure.feedEnded
+        }
+        return try found.get()
+    }
+
+    /// `user`'s capabilities in each of `rooms`, once `ready` holds for every room in this snapshot; nil before.
+    static func capabilities(
+        of user: UserId, in rooms: [RoomId], in snapshot: borrowing ReadTransaction,
+        when ready: (RoomId, borrowing ReadTransaction) throws(StoreFailure) -> Bool
+    ) throws(StoreFailure) -> [RoomCapabilities]? {
+        var read: [RoomCapabilities] = []
+        for room in rooms {
+            guard try ready(room, snapshot) else {
+                return nil
+            }
+            read.append(try RoomFacts(account: user).capabilities(of: room, in: snapshot))
+        }
+        return read
+    }
+
+    /// How each of `intents` ended, once every one of them ended in this snapshot; nil before. `applied` says whether
+    /// an intent's effect shows in its room.
+    static func ends(
+        of intents: [IntentInRoom], in snapshot: borrowing ReadTransaction, applied: (RoomId, borrowing ReadTransaction) throws(StoreFailure) -> Bool
+    ) throws(StoreFailure) -> [IntentEnd]? {
+        var ends: [IntentEnd] = []
+        for submitted in intents {
+            guard let end = try end(of: submitted.intent, applied: try applied(submitted.room, snapshot), in: snapshot) else {
+                return nil
+            }
+            ends.append(end)
+        }
+        return ends
+    }
+
+    /// How `intent` ended in this snapshot, or nil while it still runs: a kept failed, parked or cancelled row, or its
+    /// effect once the row is gone or succeeded.
+    static func end(of intent: IntentID, applied: Bool, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IntentEnd? {
+        switch try IntentRecords.header(of: intent, in: snapshot) {
+        case .found(let row):
+            switch row.state {
+            case .failed: return .failed(row.terminalReason)
+            case .parked: return .parked(row.parkReason)
+            case .cancelled: return .cancelled
+            case .succeeded: return applied ? .applied : nil
+            case .pending, .awaitingObservation: return nil
+            }
+        case .noRow:
+            return applied ? .applied : nil
         }
     }
 
-    /// Waits until `intent` failed in `owner`'s store; its terminal reason, or nil when it did not fail within 60 s.
-    static func waitForFailure(of intent: IntentID, in owner: AccountRuntime) async throws -> TerminalReason? {
-        let readers = owner.readers
-        return try? await eventuallyFinds("the kick failed", timeout: .seconds(60)) {
-            let header = try await readers.read { snapshot throws(StoreFailure) in try IntentRecords.header(of: intent, in: snapshot) }.value
-            guard case .found(let row) = header, row.state == .failed, case .known(let reason) = row.terminalReason else {
-                return nil
-            }
-            return reason
+    /// Whether `reader`'s store holds `room`'s create event and power levels and the account joined it: the facts the
+    /// capabilities read, as synced, whatever they answer.
+    static func holdsJoinedPowerState(of room: RoomId, readBy reader: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        let facts = RoomFacts(account: reader)
+        guard case .known(.joined) = try facts.ownMembership(of: room, in: snapshot),
+            case .content = try facts.state("m.room.create", of: room, in: snapshot),
+            case .content = try facts.state("m.room.power_levels", of: room, in: snapshot)
+        else {
+            return false
         }
+        return true
+    }
+
+    /// The level `room`'s stored power levels list for `user` in `reader`'s store; nil while it lists none.
+    static func level(of user: UserId, in room: RoomId, readBy reader: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64? {
+        guard case .content(let content) = try RoomFacts(account: reader).state("m.room.power_levels", of: room, in: snapshot),
+            let level = content["users"]?[JSONKey(user.rawValue)]
+        else {
+            return nil
+        }
+        return try? level.int64()
+    }
+
+    /// `user`'s membership in `room` as `reader`'s member index holds it; nil while it holds none.
+    static func membership(of user: UserId, in room: RoomId, readBy reader: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> Membership?
+    {
+        try RoomFacts(account: reader).members(of: room, in: snapshot).members.first { $0.user == user }?.membership
     }
 }
 
