@@ -13,12 +13,13 @@
 /// }
 /// ```
 package protocol BenchScenario: Sendable {
-    /// The scenario's dotted name, the key of its baseline.
+    /// The scenario's dotted name, its key in a release report.
     var name: ScenarioName { get }
     /// Warm-ups and measured runs.
     var plan: MeasurementPlan { get }
-    /// Whether a miss fails the build, and the absolute budget the scenario is held to (BB 9.1).
-    var gate: ScenarioGate { get }
+    /// The BB 9.1 target its figure is reported against, `nil` for a row that states no time (a count row or the
+    /// framework's own cost). No figure ever fails a run (TESTING rule 4); only `iterate`'s checks do.
+    var budget: Budget? { get }
     /// Builds what `iterate` needs; not timed.
     func prepare() async throws(BenchFailure)
     /// The timed operation.
@@ -31,8 +32,8 @@ extension BenchScenario {
     /// Scenarios measure with the standard plan unless they say otherwise.
     package var plan: MeasurementPlan { .standard }
 
-    /// Scenarios gate on the baseline alone unless they declare a budget or are reported rows.
-    package var gate: ScenarioGate { .gating(budget: nil) }
+    /// Scenarios state no target unless they declare one.
+    package var budget: Budget? { nil }
 
     /// Most scenarios need no setup.
     package func prepare() async throws(BenchFailure) {}
@@ -43,7 +44,7 @@ extension BenchScenario {
 
 /// The dotted name of a scenario, such as `store.fence` or `app.coldLaunch`.
 ///
-/// Names key the baseline file and the command line, so they are restricted to ASCII letters, digits and
+/// Names key the release reports and the command line, so they are restricted to ASCII letters, digits and
 /// single dots between non-empty segments: a name can be written into a path, a JSON key and a shell word
 /// without quoting.
 package struct ScenarioName: Sendable, Hashable, CustomStringConvertible {

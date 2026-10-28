@@ -64,21 +64,20 @@ import Testing
         #expect(access.queries == [.presence(.camera), .authorization(.camera), .request(.camera)])
     }
 
-    /// A refused screen-recording request fails as a screen permission problem.
-    @Test func refusedScreenRequestFailsAsScreenPermissionDenied() async {
+    /// A screen plan is kept as it is with nothing asked of the system: screen-recording access is neither
+    /// preflighted nor requested (CR-W14-17 (1)); ScreenCaptureKit reports a refusal when capture starts.
+    @Test func screenPlanIsKeptWithoutPreflightOrRequest() async throws {
         // Arrange
-        let access = TableAccess(presence: .present, authorization: .notDetermined, answer: .denied)
+        let access = TableAccess(presence: .present, authorization: .denied, answer: .denied)
         let authorizer = CaptureAuthorizer(policy: .requestWhenNeeded, access: access)
+        let plan = CapturePlan(audio: .receiveOnly, video: .screen(ScreenShareSelection(contentID: "window")))
 
         // Act
-        let failure = await #expect(throws: CallMediaFailure.self) {
-            try await authorizer.resolve(
-                CapturePlan(audio: .receiveOnly, video: .screen(ScreenShareSelection(contentID: "window"))))
-        }
+        let resolved = try await authorizer.resolve(plan)
 
         // Assert
-        #expect(failure == .permissionDenied(.screen))
-        #expect(access.queries == [.presence(.screen), .authorization(.screen), .request(.screen)])
+        #expect(resolved == plan)
+        #expect(access.queries.isEmpty)
     }
 
     /// With no camera connected the plan fails as `noDevice` before any status is read or prompt shown.
@@ -122,20 +121,20 @@ private final class TableAccess: CaptureAccessProvider {
     }
 
     /// Records and answers a presence question.
-    func presence(of kind: CaptureKind) -> DevicePresence {
-        asked.withLock { $0.append(.presence(kind)) }
+    func presence(of device: CaptureDevice) -> DevicePresence {
+        asked.withLock { $0.append(.presence(device)) }
         return presence
     }
 
     /// Records and answers a status question.
-    func authorization(for kind: CaptureKind) -> CaptureAuthorization {
-        asked.withLock { $0.append(.authorization(kind)) }
+    func authorization(for device: CaptureDevice) -> CaptureAuthorization {
+        asked.withLock { $0.append(.authorization(device)) }
         return authorization
     }
 
     /// Records and answers a prompt.
-    func requestAccess(for kind: CaptureKind) async -> AccessAnswer {
-        asked.withLock { $0.append(.request(kind)) }
+    func requestAccess(for device: CaptureDevice) async -> AccessAnswer {
+        asked.withLock { $0.append(.request(device)) }
         return answer
     }
 }
@@ -143,9 +142,9 @@ private final class TableAccess: CaptureAccessProvider {
 /// One question the authoriser asked the system.
 private enum AccessQuery: Sendable, Equatable {
     /// Whether a device exists.
-    case presence(CaptureKind)
+    case presence(CaptureDevice)
     /// The status.
-    case authorization(CaptureKind)
+    case authorization(CaptureDevice)
     /// A prompt.
-    case request(CaptureKind)
+    case request(CaptureDevice)
 }

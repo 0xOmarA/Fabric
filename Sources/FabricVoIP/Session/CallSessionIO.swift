@@ -19,6 +19,9 @@ enum CallSessionInput: Sendable {
     case engine(EngineResult)
     /// The engine reported an event of a media session.
     case media(MediaSessionID, CallMediaEvent)
+    /// Share this screen again in a call placed by sharing (the restart from the picker); the registry learns how
+    /// it went under the ticket.
+    case shareScreen(ScreenShareSelection, ShareTicket)
     /// A signalling send progressed.
     case signalling(SignalTicket, CallSignalProgress)
     /// The network epoch changed (PN's system events through the coordinator).
@@ -35,7 +38,9 @@ package enum CallUserAction: Sendable, Equatable {
     case decline
     /// Ends the call.
     case hangUp
-    /// Mutes or unmutes a track.
+    /// Mutes or unmutes a track. The screen of a call placed by sharing is only muted this way (Stop Sharing);
+    /// sharing starts again through `CallSessionRegistry.shareScreen(_:in:)`, which reports whether the capture
+    /// started, so unmuting it here is ignored.
     case setMute(LocalTrackKind, MuteState)
 }
 
@@ -54,7 +59,9 @@ struct ReceivedInvite: Sendable, Equatable {
 
     /// The invite as a session presents it.
     var incoming: IncomingInvite {
-        IncomingInvite(caller: caller, media: invite.media, offer: invite.offer, level: level, expires: expires, buffered: [])
+        IncomingInvite(
+            caller: caller, media: invite.media, offer: invite.offer, level: level, expires: expires, streams: invite.streams,
+            buffered: [])
     }
 }
 
@@ -68,6 +75,8 @@ enum EngineResult: Sendable, Equatable {
     case answerMade(MediaSessionID, SignallingPayload<SessionDescription>)
     /// `accept` applied the remote answer.
     case accepted(MediaSessionID)
+    /// `shareScreen` started the capture of the picked screen in this media session, whose track sends it again.
+    case screenShared(MediaSessionID)
     /// An operation failed.
     case failed(CallMediaFailure)
 }
@@ -86,6 +95,10 @@ enum CallSessionEffect: Sendable, Equatable {
     case addRemote(MediaSessionID, SignallingPayload<[IceCandidate]>)
     /// Mute or unmute a local track.
     case setMute(MediaSessionID, LocalTrackKind, MuteState)
+    /// Hand the peer's stream description to the engine, before the description it came with is applied.
+    case describeRemote(MediaSessionID, RemoteStreamDescription)
+    /// Share a picked screen again in a call placed by sharing; its outcome goes to the ticket's waiter.
+    case shareScreen(MediaSessionID, ScreenShareSelection, ShareTicket)
     /// Release a media session: peer connection, capture and power activity.
     case endMedia(MediaSessionID)
     /// Submit a signalling event; progress comes back under the ticket.
@@ -109,6 +122,15 @@ package struct SignalTicket: Sendable, Hashable, CustomStringConvertible {
 
     /// `signal#<n>`.
     package var description: String { "signal#\(value)" }
+}
+
+/// The handle of one `CallSessionRegistry.shareScreen(_:in:)` call, under which the engine's answer reaches it.
+struct ShareTicket: Sendable, Hashable {
+    /// The registry-wide number.
+    let value: UInt64
+
+    /// The next ticket, wrapping rather than trapping.
+    var next: ShareTicket { ShareTicket(value: value &+ 1) }
 }
 
 /// Effects collected during one transition.
