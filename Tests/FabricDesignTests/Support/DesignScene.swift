@@ -106,7 +106,8 @@ final class DesignScene {
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: systemTransport(appVersion: "design"), presenter: notifications,
             platformSignals: LocalOnlySignals(), systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(),
-            build: BuildStamp(bytes: [1, 4, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system)
+            build: BuildStamp(bytes: [1, 4, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system,
+            syncJitter: .random)
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: RecordedExports(), chooser: ChosenFile(url: exportFile), activator: RecordedActivations(),
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts,

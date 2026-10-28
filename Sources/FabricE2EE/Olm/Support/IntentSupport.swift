@@ -63,13 +63,16 @@ package enum MirrorReadiness: Sendable, Equatable {
 extension RemoteFailure {
     /// The failure of a request that failed with `failure`. A definitive rejection carries the server's code
     /// for the kind's `interpret`; an interactive-auth challenge, which no E2EE request here can satisfy, is
-    /// permanent; a cancellation is an unknown outcome, retried with the same bytes.
+    /// permanent; a locked or suspended account parks the intent `accountRestricted` (CR-W0-17); a cancellation
+    /// is an unknown outcome, retried with the same bytes.
     init(e2ee failure: NetworkFailure) {
         switch failure {
         case .rejected(let kind, _):
             self = kind.errorCode.map(RemoteFailure.rejected) ?? .classified(.permanent)
         case .interactiveAuthRequired:
             self = .classified(.permanent)
+        case .authentication(.accountRestricted):
+            self = .needsUser(.accountRestricted)
         case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .protocolViolation, .cancelled,
             .localFault:
             self = .classified(failure.failureClass ?? .outcomeUnknown)

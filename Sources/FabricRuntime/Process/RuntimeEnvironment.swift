@@ -43,6 +43,9 @@ package struct RuntimeEnvironment: Sendable {
     package let attention: AttentionSource
     /// The clocks.
     package let time: TimeSource
+    /// The backoff jitter of every owner's sync engine (backbone 4.6): `random` in every composition root; a test that
+    /// drives sync's backoff on its clock fixes it, so each delay is the exact one it advances by.
+    package let syncJitter: SyncJitter
     /// The running build's identity (the registration stamp and `added_build`).
     package let build: BuildStamp
     /// Renders notification texts.
@@ -85,8 +88,8 @@ package struct RuntimeEnvironment: Sendable {
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
-    /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields, and the account set is read from
-    /// `registry` unless a test names another source.
+    /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields, the account set is read from
+    /// `registry` unless a test names another source, and sync's jitter stays `random` unless a test fixes it.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
@@ -96,7 +99,7 @@ package struct RuntimeEnvironment: Sendable {
         registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
-        creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver()
+        creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random
     ) {
         self.role = role
         self.paths = paths
@@ -127,6 +130,7 @@ package struct RuntimeEnvironment: Sendable {
         self.boundaryYield = boundaryYield
         self.accountSet = accountSet
         self.creationRecoveries = creationRecoveries
+        self.syncJitter = syncJitter
     }
 
     /// The creation recovery of this process (EI 1.9): the app's registry and Keychain custody, skipping the creations

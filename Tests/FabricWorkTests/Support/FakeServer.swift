@@ -127,6 +127,8 @@ actor FakeServer {
             return key
         case .failBeforeDelivery(let failure):
             throw .classified(failure)
+        case .needUser(let reason):
+            throw .needsUser(reason)
         case .reject(let code):
             guard let errorCode = try? ErrorCode(code) else {
                 throw .classified(.localFault)
@@ -180,4 +182,6 @@ enum ServerReply: Sendable, Equatable {
     case failBeforeDelivery(FailureClass)
     /// Reject with this error code.
     case reject(String)
+    /// Fail before the effect with a reason the kind knows (`RemoteFailure.needsUser`).
+    case needUser(ParkReason)
 }

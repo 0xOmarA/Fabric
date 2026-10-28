@@ -1286,7 +1286,8 @@ package enum SessionPresentation: Sendable, Equatable {
     /// `soft_logout: true`, or a definitive refresh failure: re-authenticate as the same user and device,
     /// every sign-in method offered, store and keys kept (A5).
     case softLoggedOut
-    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`; work parks, nothing is deleted.
+    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`; only the refused work parks (`accountRestricted`) and resumes when
+    /// the restriction lifts, nothing is deleted.
     case restricted(AccountRestriction)
     /// The server destroyed the device (`soft_logout: false`, `invalid_grant` confirmed by `whoami`, refresh
     /// reuse revocation): EI's `retired(.deviceRevoked)`. The store is kept read-only and byte-identical;
@@ -1449,7 +1450,27 @@ hold; the session and the device ID are unchanged (C58 test).
   check (own `/keys/query` lists this device with identical keys) runs before
   parked work resumes (EI 1.11).
 - `restricted`: a banner names the restriction; `M_USER_LOCKED` cannot be
-  cleared by re-authentication (spec v1.12), so no sign-in is offered.
+  cleared by re-authentication (spec v1.12), so no sign-in is offered. Each
+  refused intent parks on its own (`accountRestricted`, backbone 5.1); the
+  rest of the account's work goes on, and the user may retry a parked item.
+  The account's `AccountRestrictionWatch` (the runtime's
+  `AccountRuntime.restrictions`, fed by every authenticated request of the
+  account through `AccountSender`, and by its uploads and downloads through
+  `AccountTransfers`) publishes `restricted(account, kind)` when
+  the server refuses a request with a restriction and `lifted(account)` when
+  it is proven lifted (CR-W0-17, CR-W0-18): a lock by the first
+  authenticated request begun after it that is answered (the sync engine
+  keeps polling at the maintenance profile); a suspension only by a later
+  answer to a request of a kind it refused (`AccountRequestKind`: the
+  operation and its path parameters bar the transaction ID, so a send into
+  another room or of another event type proves nothing), begun after that
+  refusal: the owner's probe, which reopens the oldest restricted park at the
+  owner's start and once per maintenance cap, the user's retry of a parked
+  item, or the user doing the action again, parked item deleted or nothing
+  parked at all. Either lift wakes the owner's `RestrictionReleaseLoop`,
+  which reopens every restricted park. A `/sync` that succeeds never clears a
+  suspension, which lets reading go on; the session state reads the watch's
+  signals (W12.1's `RestrictionBoard` repair).
 - UIA in operations (device deletion, password change, deactivation, 3PID
   changes, cross-signing upload): the parked intent's `UIAProgress` drives a
   sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the
@@ -2593,7 +2614,7 @@ package indirect enum RichInline: Sendable, Hashable {
   `details` counters and `VisibleText.shown(of:)` (the timeline's one-line
   text, `TimelineText.summary`) follow it. The composer and the send-time
   check (`VisibleText.of`) and every plain projection (1.7.5) read the source;
-  the row's VoiceOver label reads it too, as DESIGN [C6] and owner decision
+  the row's VoiceOver label reads it too, as DESIGN [C41] and owner decision
   16, answer 19 ask (CR-W3-16).
 - Mentions are drawn as a pill decoration behind their text in a translucent
   accent tint; links get no decoration, only the link colour (`mentions.md`).
@@ -2620,7 +2641,7 @@ package indirect enum RichInline: Sendable, Hashable {
   view shows another text or none (a reused row), and all at once when the
   timeline stops or shows another room (`releaseAll`), so no inline image
   interest outlives its row (C78). W14.5's transcript keeps this fetch and
-  adds DESIGN [C6]'s aspect-ratio re-measure and alt-text fallback
+  adds DESIGN [C41]'s aspect-ratio re-measure and alt-text fallback
   (CR-W11-25).
 - Display names are always plain text; a display name that looks like a pill
   or HTML renders literally (RENDER-11); confusable disambiguation is DC's
