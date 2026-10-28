@@ -61,9 +61,27 @@ struct SendRecording {
         case (.transmit, .sent(let event)):
             try sent(event, payload, in: &txn)
             return .succeeded
+        case (.createMedia, .refused(let failure)), (.uploadFile, .refused(let failure)), (.transmit, .refused(let failure)):
+            return try refused(failure, payload, in: &txn)
         default:
             return .failed(.localFault)
         }
+    }
+
+    /// The server refused the item for a limit: the row keeps the failure with the limit's payload (DC 12.3 `failed`,
+    /// CR-W6-16) and the intent fails with the error's code, waiting for the user's Try Again or Delete (C54).
+    private func refused(_ failure: SendFailure, _ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> Result {
+        guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
+            return .failed(.localFault)
+        }
+        let code: String
+        switch failure {
+        case .userLimited: code = SendFailure.userLimitCode
+        case .resourceLimited: code = SendFailure.resourceLimitCode
+        case .rejected, .encryptionUnsupported, .notJoined, .attachmentUnreadable, .targetGone, .localFault: return .failed(.localFault)
+        }
+        try OutgoingRows.setPhase(.failed(failure), of: record, in: &txn)
+        return .failed(SendCodes.terminal(code))
     }
 
     /// Applies `change` to the uploads and moves to the next media step, or to the freezing path once every file

@@ -82,10 +82,11 @@ extension SchemaModuleID {
 
 /// The registry's module set, declared with the module.
 extension SchemaModuleSet {
-    /// The modules of `registry.sqlite` this target knows (PN adds `device_preference` in its composition).
+    /// The modules of `registry.sqlite` this target knows, its accounts and their stored locks (PN adds
+    /// `device_preference` in its composition).
     package static var registry: SchemaModuleSet {
         get throws(SchemaModuleSetError) {
-            try SchemaModuleSet([RegistryModule.self])
+            try SchemaModuleSet([RegistryModule.self, AccountLockModule.self])
         }
     }
 }
