@@ -107,7 +107,7 @@ struct TimingSamplesTests {
     }
 
     /// A scenario that states no target writes no budget key.
-    @Test func reportWithoutATargetOmitsTheBudgetKey() throws {
+    @Test func reportWithoutATargetWritesNoTargetKey() throws {
         // Arrange
         let samples = try TimingSamples([.microseconds(3)])
         let report = ScenarioReport(scenario: try ScenarioName("store.fence"), budget: nil, samples: samples)

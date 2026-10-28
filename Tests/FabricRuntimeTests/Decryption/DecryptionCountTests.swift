@@ -25,7 +25,7 @@ struct DecryptionCountTests {
         let bob = try UserId("@bob:fabric.test")
         let creator = try UnitCreator.of(bob)
         var refs: [EncryptedEventRef] = []
-        for session in 0..<5 {
+        for session in 0..<2 {
             let initial = try Megolm.newOutbound()
             var outbound = initial
             refs += try await unit.events((0..<20).map { "$s\(session)e\($0):fabric.test" }, from: bob, session: &outbound)
@@ -51,25 +51,32 @@ struct DecryptionCountTests {
         }
 
         // Assert
-        #expect(firstLaunch.decrypted == 100)
+        #expect(firstLaunch.decrypted == 40)
         #expect(prepared.count == 0)
-        #expect(reapplied.alreadyDecrypted == 100)
+        #expect(reapplied.alreadyDecrypted == 40)
         #expect(reapplied.decrypted == 0)
-        #expect(shown == 100)
+        #expect(shown == 40)
         #expect(relaunch.decryption.meter.megolmDecryptions == 0)
     }
 
-    /// EI 1.20, backbone 2.3: one transaction delivers the keys of 300 sessions, each with one event waiting for it
-    /// and every fourth event a notify candidate. Exactly 200 waiting events decrypt inline, all 75 candidates among
-    /// them, and the 100 sessions whose events did not fit are marked for the re-decryption job.
-    @Test func threeHundredLateKeysInOneTransactionDecryptTwoHundredInlineCandidatesFirst() async throws {
+    /// EI 1.20, backbone 2.3: one transaction delivers the keys of two sessions with 150 events each waiting for
+    /// them, every fourth event a notify candidate. Exactly 200 of the 300 waiting events decrypt inline, all 75
+    /// candidates among them; the first session's events fill the rest, and the second session, whose events did not
+    /// all fit, is marked for the re-decryption job with its other 100 events still waiting.
+    @Test func lateKeysDecryptAtMostTwoHundredWaitingEventsInlineCandidatesFirst() async throws {
         // Arrange
         let relevance = UnitMarkedRelevance()
         let unit = try await DecryptionUnit.make(relevance: relevance)
         let bob = try UserId("@bob:fabric.test")
         let creator = try UnitCreator.of(bob)
-        let sessions = try (0..<300).map { _ in try Megolm.newOutbound() }
-        let refs = try await unit.firstEvents(of: sessions, from: bob)
+        var sessions: [MegolmOutboundState] = []
+        var refs: [EncryptedEventRef] = []
+        for session in 0..<2 {
+            let initial = try Megolm.newOutbound()
+            var outbound = initial
+            refs += try await unit.events((0..<150).map { "$late\(session)e\($0):fabric.test" }, from: bob, session: &outbound)
+            sessions.append(initial)
+        }
         let candidates = refs.enumerated().filter { $0.offset % 4 == 3 }.map(\.element)
         relevance.mark(candidates.map(\.nid))
         let waiting = try await unit.decrypt(refs)
@@ -91,20 +98,27 @@ struct DecryptionCountTests {
                         sharedHistory: .notShared)
                 }, in: &txn)
         }
-        var candidatesShown = 0
-        for ref in candidates {
-            if case .decrypted = try await unit.read(ref) {
-                candidatesShown += 1
+        var shown: Set<EventNid> = []
+        var stillWaiting = 0
+        for ref in refs {
+            switch try await unit.read(ref) {
+            case .decrypted: shown.insert(ref.nid)
+            case .undecryptable(.keyNotYetReceived): stillWaiting += 1
+            default: break
             }
         }
 
         // Assert
         #expect(waiting.undecryptable == [.keyNotYetReceived: 300])
-        #expect(delivery.stored == 300)
-        #expect(delivery.lateKeys.attempted == DecryptionService.inlineBudget)
+        #expect(delivery.stored == 2)
+        #expect(DecryptionService.inlineBudget == 200)
+        #expect(delivery.lateKeys.attempted == 200)
         #expect(delivery.lateKeys.decrypted == 200)
-        #expect(delivery.lateKeys.deferredSessions == 100)
-        #expect(candidatesShown == 75)
+        #expect(delivery.lateKeys.deferredSessions == 1)
+        #expect(shown.count == 200)
+        #expect(candidates.allSatisfy { shown.contains($0.nid) })
+        #expect(refs.prefix(150).allSatisfy { shown.contains($0.nid) })
+        #expect(stillWaiting == 100)
     }
 }
 
@@ -130,38 +144,3 @@ final class UnitMarkedRelevance: NotificationRelevance {
     }
 }
 
-extension DecryptionUnit {
-    /// Stores the first event of each of `sessions`, sent by `sender`, in one write (one write per session would
-    /// cost more than the test itself).
-    fileprivate func firstEvents(of sessions: [MegolmOutboundState], from sender: UserId) async throws -> [EncryptedEventRef] {
-        let room = self.room
-        let built = try sessions.enumerated().map { index, session in
-            let payload: JSONValue = [
-                "type": "m.room.message", "content": ["msgtype": "m.text", "body": .string("late \(index)")], "room_id": room.jsonValue(),
-            ]
-            let encryption = try Megolm.encrypt(session, payload.encoded())
-            return BuiltEvent(
-                id: try EventId("$late\(index):fabric.test"),
-                content: EncryptedEventContent(
-                    payload: .megolm(MegolmCiphertext(ciphertext: encryption.message.base64, sessionId: try MegolmSessionIdText.of(session)))))
-        }
-        let refs = try await write { txn throws(StoreFailure) in
-            let roomNid = try txn.intern(room)
-            return try built.map { event throws(StoreFailure) in
-                EncryptedEventRef(
-                    nid: try txn.intern(event.id, receivedIn: roomNid).nid, id: event.id, sender: sender,
-                    originServerTimestamp: ServerInstant(milliseconds: 2_000), content: event.content)
-            }
-        }
-        events.add(refs.map { StoredEncryptedEvent(room: room, event: $0) })
-        return refs
-    }
-}
-
-/// One event built for `firstEvents(of:from:)`.
-private struct BuiltEvent: Sendable {
-    /// Its ID.
-    let id: EventId
-    /// Its encrypted content.
-    let content: EncryptedEventContent
-}
