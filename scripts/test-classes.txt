@@ -33,6 +33,8 @@ FabricHostTests                          process
 FabricIntegrationTests                   integration
 FabricInteropTests                       interop
 FabricJSONTests                          unit
+FabricMCPRelayTests                      unit
+FabricMCPTests                           unit
 FabricMediaTests                         unit
 FabricNetTests                           unit
 FabricNotifyTests                        unit

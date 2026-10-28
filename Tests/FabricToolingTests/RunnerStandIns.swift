@@ -134,7 +134,8 @@ struct RunnerStandIns {
             to: scripts.appending(path: "bundle-test-driver.sh"))
         try writeExecutable("#!/bin/sh\nexit 0\n", to: bin.appending(path: "tuwunel"))
         try writeExecutable(
-            "#!/bin/sh\ncase \"$1\" in -c) exit 0 ;; esac\nexec /usr/bin/python3 \"$@\"\n", to: bin.appending(path: "python"))
+            "#!/bin/sh\ncase \"$*\" in *importlib.metadata*) echo 2.3.0; exit 0 ;; *mcp-spec.py*) exit 0 ;; esac\n"
+                + "case \"$1\" in -c) exit 0 ;; esac\nexec /usr/bin/python3 \"$@\"\n", to: bin.appending(path: "python"))
         try writeExecutable(
             """
             #!/bin/bash

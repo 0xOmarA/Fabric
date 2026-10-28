@@ -1,0 +1,70 @@
+import FabricCore
+import FabricMCPRelay
+
+/// The accept loop (agent access 2.1): one `ConnectionServer` per connection, at most `connections` at once; a
+/// connection past the bound is closed with `tooManyConnections`.
+package struct MCPServer: Sendable {
+    /// Where connections come from.
+    private let listener: any MCPListener
+    /// What serves them.
+    private let handler: any MCPHandler
+    /// The protocol bounds.
+    private let limits: MCPLimits
+    /// Most connections served at once.
+    private let connections: Int
+    /// Decides per measured peer whether it is served.
+    private let admit: @Sendable (PeerContext) async -> ConnectionAdmission
+
+    /// A server over a listener and a handler.
+    package init(
+        listener: any MCPListener, handler: any MCPHandler, limits: MCPLimits = .standard, connections: Int = 32,
+        admit: @escaping @Sendable (PeerContext) async -> ConnectionAdmission = { _ in .serve }
+    ) {
+        self.listener = listener
+        self.handler = handler
+        self.limits = limits
+        self.connections = connections
+        self.admit = admit
+    }
+
+    /// Serves until the listener stops; every connection ends with the calling task.
+    package func run() async {
+        let count = OpenConnections()
+        await withTaskGroup(of: Void.self) { group in
+            var number = 0
+            for await connection in listener.connections() {
+                guard await count.open(below: connections) else {
+                    group.addTask { await connection.close(.tooManyConnections) }
+                    continue
+                }
+                number += 1
+                let server = ConnectionServer(connection: connection, handler: handler, limits: limits, number: number, admit: admit)
+                group.addTask {
+                    await server.run()
+                    await count.closed()
+                }
+            }
+            group.cancelAll()
+        }
+    }
+}
+
+/// The number of connections being served.
+private actor OpenConnections {
+    /// Connections open now.
+    private var count = 0
+
+    /// Counts one more connection when fewer than `bound` are open.
+    func open(below bound: Int) -> Bool {
+        guard count < bound else {
+            return false
+        }
+        count += 1
+        return true
+    }
+
+    /// One connection ended.
+    func closed() {
+        count -= 1
+    }
+}
