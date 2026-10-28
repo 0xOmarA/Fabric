@@ -132,6 +132,7 @@ During the overhaul T3 is replaced by the transition rule:
 - Converted targets (listed in `.build/process/targets.json`) run in full at T2 and at landing, for every change, wide or not.
 - Legacy targets run only as area-filtered runs for the areas the non-wide part of the diff maps to. A wide-only diff runs no legacy tests at T2.
 - Cross-area regressions are left to the daily health run on develop, which bisects over merge commits.
+- Coverage gaps are tracked files that map to source paths: the pending lines of `scripts/test-verdicts.txt` (deleted tests not yet replaced) and `scripts/coverage-suspended.txt` (the functional and count clauses of Budget suites that stop gating once `bench` leaves `all`, each with its replacement package; CR-W13-16). A change touching one of those paths waits for the replacement package or brings its own deterministic tests for those clauses. The daily health run runs the Budget half of `bench`, non-gating, and turns a functional failure into a fix item.
 - A legacy test that fails on the branch runs once on the merge base. If it fails there too, it goes to flake intake. If it passes there, it blocks the change.
 
 Interim tools, until E-AFFECTED and E-ADMIT-GATE land (P0-PROCESS, CR-W13-21). They live in the untracked, shared `.tools/process` and keep their state in the main checkout's `.build/process`:

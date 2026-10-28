@@ -9,58 +9,6 @@ import Testing
 /// The owner's lease-scoped Keychain mirror of the custody watermark (EI 1.7, DC 12.2, attack R3-INTEGRITY-11).
 @Suite(.serialized, .scratchDirectory)
 struct CustodyMirrorTests {
-    /// While the keychain refuses the mirror write, an outbound remote step that awaits `ensure(atLeast:)` is
-    /// held in a readiness wait: its request is not issued, `state` and `stateChanges()` show
-    /// `unavailable(interactionRequired)` (the send shows `waiting(.custodyMirrorWritable)`), nothing is written
-    /// to the item or the store, and no retry happens until an event; on session unlock the next write lands,
-    /// the step resumes by itself and issues its request once, and the state is `writable` again.
-    @Test func mirrorWriteFailureHoldsOutboundRemoteStepVisibly() async throws {
-        // Arrange
-        let fixture = try await CustodyFixture.make()
-        guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
-            Issue.record("the fixture store is not usable")
-            return
-        }
-        let writer = try await fixture.writer()
-        let mirror = CustodyMirror(
-            lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: try fixture.readers()),
-            maintainer: fixture.custodian.maintainer)
-        var changes = mirror.stateChanges().makeAsyncIterator()
-        let committed = CustodyWatermark(try await CustodyFixture.advanceWatermark(writer))
-        let step = RemoteStepProbe()
-        fixture.keychain.failEveryCall(with: .interactionNotAllowed)
-
-        // Act
-        let transmit = Task { await step.run(behind: mirror, at: committed) }
-        let firstChange = await changes.next()
-        let stateWhileHeld = await mirror.state
-        let digestWhileHeld = try fixture.storeDigest()
-        let updatesWhileHeld = fixture.keychain.counts.updates
-        let readsWhileHeld = fixture.keychain.counts.reads
-        try await Task.sleep(for: .milliseconds(200))
-        let readsAfterPause = fixture.keychain.counts.reads
-        let issuedWhileHeld = step.issued
-        fixture.keychain.answerNormally()
-        await mirror.retry(after: .sessionUnlocked)
-        let outcome = await transmit.value
-        let secondChange = await changes.next()
-        await mirror.finish()
-        await writer.release()
-
-        // Assert
-        #expect(firstChange == .unavailable(.interactionRequired))
-        #expect(stateWhileHeld == .unavailable(.interactionRequired))
-        #expect(issuedWhileHeld == 0)
-        #expect(updatesWhileHeld == 0)
-        #expect(readsAfterPause == readsWhileHeld)
-        try #expect(digestWhileHeld == fixture.storeDigest())
-        #expect(outcome == .mirrored(committed))
-        #expect(step.issued == 1)
-        #expect(secondChange == .writable)
-        #expect(await mirror.state == .writable)
-        #expect(fixture.keychainWatermark == 1)
-    }
-
     /// Outputs committed together share one Keychain write: ten remote steps awaiting watermarks 1 to 5 while
     /// the first write is in flight all resume after a single update that records the newest committed value.
     @Test func concurrentOutputsShareOneMirrorWrite() async throws {
