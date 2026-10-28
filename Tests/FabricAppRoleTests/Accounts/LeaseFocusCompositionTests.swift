@@ -69,13 +69,18 @@ struct LeaseFocusCompositionTests {
 
         // Act
         open.window.navigate(to: .event(open.account.key, room, edit, .main))
-        await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: room, event: original)) }
+        await open.scene.settle {
+            Self.settled(Self.focus(of: open), on: edit)
+                && (open.scene.milestones.milestones.contains(.eventShown(room: room, event: original)) || Self.focus(of: open) != .placed(original))
+        }
+        let shown = open.scene.milestones.milestones.contains(.eventShown(room: room, event: original))
         let anchor = open.window.timeline.model?.anchor
         let focus = Self.focus(of: open)
         let contexts = open.scene.transport.paths(.get, prefix: "/_matrix/client/v3/rooms/\(room.rawValue)/context/").count
         await open.close()
 
         // Assert
+        #expect(shown)
         #expect(anchor == .around(original))
         #expect(focus == .placed(original))
         #expect(contexts == 0)

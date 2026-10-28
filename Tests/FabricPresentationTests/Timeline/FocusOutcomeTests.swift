@@ -73,14 +73,14 @@ struct FocusOutcomeTests {
         await scene.frames.run { scene.model.statistics.applications == 2 }
         await scene.pagination.untilAsked(1)
         scene.pagination.answerOldest(with: .focused(.unavailable(.connectivity)))
-        await untilObserved { scene.model.focus == .unavailable(old, .connectivity) }
+        await untilObserved { scene.model.focus != .placing(old) }
 
         // Act
         await scene.connectivityReturns()
         await scene.frames.run { scene.model.statistics.applications == 3 }
         await scene.pagination.untilAsked(2)
         scene.pagination.answerOldest(with: .focused(.unavailable(.connectivity)))
-        await untilObserved { scene.model.focus == .unavailable(old, .connectivity) }
+        await untilObserved { scene.model.focus != .placing(old) }
         await scene.connectivityReturns()
         let askedAfterSecondReturn = scene.pagination.demands.count
         let readAfterSecondReturn = scene.frames.hasRequests
@@ -114,7 +114,7 @@ struct FocusOutcomeTests {
         // Act
         scene.pagination.answerOldest(with: .focused(.placed(FocusPlacement(event: elsewhere, sequence: try SequenceID(1), role: .island))))
         scene.pagination.answerOldest(with: .focused(.notFound))
-        await untilObserved { scene.model.focus == .notFound(second) || scene.model.focus == .placed(elsewhere) }
+        await untilObserved { scene.model.focus != .placing(second) }
 
         // Assert
         #expect(scene.model.focus == .notFound(second))
