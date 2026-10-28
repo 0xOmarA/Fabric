@@ -1,5 +1,6 @@
 import FabricCore
 import FabricE2EE
+import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
@@ -107,13 +108,13 @@ struct InRoomVerificationIngestTests {
         #expect(flow?.phase == .done(.cancelled(by: .peer, code: .user)))
     }
 
-    /// Bob's in-room ready for a request of this device that is not recorded yet waits in an initiator placeholder.
-    /// The next live response re-delivers that ready beside a new message, which this merge places in main: the
-    /// ready is already in main, so it is not handed to EI again and the placeholder still holds it once. EI keeps
-    /// no digest for a placeholder's buffered message, so a second hand-over would buffer it twice.
+    /// Bob's in-room ready for a request of this device that is on its way and not recorded yet waits in an
+    /// initiator placeholder. The next live response re-delivers that ready beside a new message, which this merge
+    /// places in main: the ready is already in main, so it is not handed to EI again and the placeholder still holds
+    /// it once. EI keeps no digest for a placeholder's buffered message, so a second hand-over would buffer it twice.
     @Test func readyRedeliveredBesideANewEventIsNotHandedToEIAgain() async throws {
         // Arrange
-        let local = try await LocalEngine.make()
+        let local = try await LocalEngine.make(room: OwnRequestOnItsWay())
         let own = try Self.own(local)
         _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
             do {
@@ -147,7 +148,7 @@ struct InRoomVerificationIngestTests {
     /// once, not once per copy.
     @Test func readyListedTwiceInOneResponseIsHandedToEIOnce() async throws {
         // Arrange
-        let local = try await LocalEngine.make()
+        let local = try await LocalEngine.make(room: OwnRequestOnItsWay())
         let own = try Self.own(local)
         _ = try await SchemaFixture.write(local.writer) { txn throws(StoreFailure) in
             do {
@@ -267,4 +268,25 @@ private enum MainPlacement: StoreQuery {
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// An in-room transport whose every request of this device is still on its way, so an in-room event for an unknown
+/// flow waits in a placeholder (EI 1.24's fan-out race); it sends nothing.
+private struct OwnRequestOnItsWay: VerificationRoomTransport {
+    /// Queues nothing.
+    func send(_ type: VerificationEventType, content: JSONValue, to peer: UserId, in room: RoomId, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> RoomTransportOutcome
+    {
+        .unavailable
+    }
+
+    /// Queues nothing.
+    func request(_ request: InRoomVerificationRequest, to user: UserId, in txn: inout WriteTransaction) throws(StoreFailure) -> RoomTransportOutcome {
+        .unavailable
+    }
+
+    /// A request to `user` is on its way in every room.
+    func ownRequest(to user: UserId, in room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OwnRequestSend {
+        .unrecorded
+    }
 }

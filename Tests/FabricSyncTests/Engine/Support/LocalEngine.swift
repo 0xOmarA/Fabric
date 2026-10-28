@@ -32,14 +32,14 @@ struct LocalEngine: Sendable {
     let kinds: IntentKindRegistry
     /// EI's ingest.
     let crypto: CryptoIngest
-    /// EI's verification flows, which take the batches' in-room verification events (no in-room transport: these
-    /// tests send nothing).
+    /// EI's verification flows, which take the batches' in-room verification events (an in-room transport that sends
+    /// nothing: these tests send nothing).
     let verification: VerificationService
     /// The scripted server.
     let server: ScriptedSyncServer
 
-    /// A fresh store and script, with `probes` registered after DC's projections.
-    static func make(probes: [any Projection] = []) async throws -> LocalEngine {
+    /// A fresh store and script, with `probes` registered after DC's projections and `room` as EI's in-room transport.
+    static func make(probes: [any Projection] = [], room: any VerificationRoomTransport = UnavailableRoomTransport()) async throws -> LocalEngine {
         let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self])
         let fixture = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "engine"), modules: modules)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(fixture.store, as: .app, wait: .immediate)
@@ -66,7 +66,7 @@ struct LocalEngine: Sendable {
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
             crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources),
             verification: VerificationService(
-                device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport(),
+                device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: room,
                 release: BlockedSendRelease(
                     context: EncryptionContext(device: own, facts: SyncRoomFacts(account: me), homeserverClock: FixedHomeserverClock()), kinds: kinds)),
             server: server)

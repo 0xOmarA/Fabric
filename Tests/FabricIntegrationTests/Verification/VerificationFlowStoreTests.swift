@@ -14,8 +14,8 @@ import Testing
 /// store, no counterpart reads it.
 @Suite(.scratchDirectory)
 struct VerificationFlowStoreTests {
-    /// One flow per phase is written and read back unchanged, with its identity, fixed keys and deadline; the
-    /// due-deadline query names exactly the open flows past the instant.
+    /// One flow per phase (every local cancel cause among the ends) is written and read back unchanged, with its
+    /// identity, fixed keys, start and deadline; the due-deadline query names exactly the open flows past the instant.
     @Test func everyPhaseRoundTripsThroughTheStore() async throws {
         // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -59,13 +59,13 @@ struct VerificationFlowStoreTests {
             .awaitingSecrets(PendingSecrets(subjects: subjects, requested: [.crossSigningSelfSigning], received: [], selfSignature: .uploading)),
             .done(.verifiedWithoutSecrets(missing: [.crossSigningMaster, .megolmBackupV1])), .done(.cancelled(by: .peer, code: .mismatchedSas)),
             .done(.failed(.signatureRejected(try ErrorCode("M_INVALID_SIGNATURE")))), .done(.timedOut),
-        ]
+        ] + LocalCancelCause.allCases.map { .done(.cancelled(by: .local($0), code: .keyMismatch)) }
         let flows = try phases.enumerated().map { index, phase in
             StoredFlow(
                 identity: FlowIdentity(
                     id: try FlowID("flow-\(index)"), transport: .toDevice, role: .initiator, peerUser: bob, peerDevice: bobDevice, pinned: pinned),
-                state: VerificationFlowState(phase: phase, seen: [MessageDigest(message)]), expiresAt: ServerInstant(milliseconds: Int64(1_000 + index)),
-                secrets: secrets)
+                state: VerificationFlowState(phase: phase, seen: [MessageDigest(message)]), startedAt: ServerInstant(milliseconds: Int64(500 + index)),
+                expiresAt: ServerInstant(milliseconds: Int64(1_000 + index)), secrets: secrets)
         }
         try await store.write { txn throws(StoreFailure) in
             for flow in flows {
@@ -91,6 +91,7 @@ struct VerificationFlowStoreTests {
         #expect(read.map { $0?.state.seen } == flows.map(\.state.seen))
         #expect(read.map { $0?.identity } == flows.map(\.identity))
         #expect(read.map { $0?.expiresAt } == flows.map(\.expiresAt))
+        #expect(read.map { $0?.startedAt } == flows.map(\.startedAt))
         #expect(read.map { $0?.secrets.ephemeral.publicKey } == flows.map(\.secrets.ephemeral.publicKey))
         #expect(due.map(\.rawValue) == ["flow-0", "flow-1", "flow-2", "flow-3"])
     }

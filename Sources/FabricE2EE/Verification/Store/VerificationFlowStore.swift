@@ -4,8 +4,8 @@ internal import FabricJSON
 package import FabricStore
 
 /// The repository of `verification_flow` (EI 1.5, 1.24): one row per flow, keyed by its flow ID, with the
-/// sealed machine state and secrets, the keys fixed at the start, the deadline on the homeserver clock and
-/// the result once terminal.
+/// sealed machine state, the instant the flow began and its secrets, the keys fixed at the start, the deadline on
+/// the homeserver clock and the result once terminal.
 ///
 /// Every write marks `trust` at the own user's scope, which PN's ledger reads for its `verificationRequest`
 /// alert and ES re-reads for the flow on screen (PN 1.7.3).
@@ -56,8 +56,13 @@ package enum VerificationFlowStore {
     /// Writes `flow` (insert or replace) and marks `trust` at `own`.
     package static func save(_ flow: StoredFlow, own: UserId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let location = sealedLocation(of: flow.identity.id)
-        let json: JSONValue = flow.identity.transport.roomJSON.map { ["state": PhaseCoding.encode(flow.state), "room": $0] }
-            ?? ["state": PhaseCoding.encode(flow.state)]
+        var members = JSONObject()
+        members["state"] = PhaseCoding.encode(flow.state)
+        members["startedAt"] = .number(JSONNumber(flow.startedAt.milliseconds))
+        if let room = flow.identity.transport.roomJSON {
+            members["room"] = room
+        }
+        let json = JSONValue.object(members)
         let sealed = try CryptoStateCodec.seal(SealedFlow(json: json.encoded(), secrets: flow.secrets), at: location, in: txn)
         let peer = try txn.intern(flow.identity.peerUser)
         let outcome: Int64? = if case .done(let result) = flow.state.phase { result.code.rawValue } else { nil }
@@ -69,6 +74,12 @@ package enum VerificationFlowStore {
                 sealed, flow.identity.pinned.map { $0.jsonValue().encoded() } ?? JSONValue.object(JSONObject()).encoded(),
                 flow.expiresAt.milliseconds, outcome, detail),
             effect: .changes([.trust: [.user(own)]]))
+    }
+
+    /// Deletes the flow `id` and marks `trust` at `own`: a placeholder for this device's own in-room request that
+    /// expired before the request was recorded leaves nothing behind (EI 1.24).
+    package static func delete(_ id: FlowID, own: UserId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(FlowDelete.byID, id.rawValue, effect: .changes([.trust: [.user(own)]]))
     }
 
     /// Where a flow's sealed state lives.
@@ -108,7 +119,11 @@ package enum VerificationFlowStore {
                 VerificationMachine.codes(agreement: agreement, theirKey: theirKey, identity: identity, ownUser: own.user, ownDevice: own.device,
                     secrets: sealed.secrets)
             }
-            return StoredFlow(identity: identity, state: state, expiresAt: ServerInstant(milliseconds: row.expiresAt), secrets: sealed.secrets)
+            let expiresAt = ServerInstant(milliseconds: row.expiresAt)
+            let startedAt =
+                try root.decodeIfPresent(Int64.self, at: "startedAt").map(ServerInstant.init(milliseconds:))
+                ?? expiresAt.advanced(by: .zero - VerificationService.flowLifetime)
+            return StoredFlow(identity: identity, state: state, startedAt: startedAt, expiresAt: expiresAt, secrets: sealed.secrets)
         } catch {
             throw location.corrupt()
         }
@@ -121,15 +136,21 @@ package struct StoredFlow: Sendable, CustomReflectable {
     package let identity: FlowIdentity
     /// Its machine state.
     package let state: VerificationFlowState
+    /// When it began on the homeserver clock: the receipt of the request (or legacy start) for a responder, the
+    /// recording of this device's request for an initiator. No flow before its signatures runs longer than 10 minutes
+    /// from here (S9), however often it progresses. A row written before the instant was kept reads the 10 minutes
+    /// before its deadline, the latest the flow can have progressed, so it never outlives its old idle rule.
+    package let startedAt: ServerInstant
     /// Its deadline on the homeserver clock.
     package let expiresAt: ServerInstant
     /// Its secrets.
     package let secrets: FlowSecrets
 
     /// A flow from its parts.
-    package init(identity: FlowIdentity, state: VerificationFlowState, expiresAt: ServerInstant, secrets: FlowSecrets) {
+    package init(identity: FlowIdentity, state: VerificationFlowState, startedAt: ServerInstant, expiresAt: ServerInstant, secrets: FlowSecrets) {
         self.identity = identity
         self.state = state
+        self.startedAt = startedAt
         self.expiresAt = expiresAt
         self.secrets = secrets
     }
@@ -292,6 +313,21 @@ private enum FlowNextDeadline: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT expires_at FROM verification_flow WHERE outcome IS NULL AND expires_at > ? ORDER BY expires_at LIMIT 1" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Deletes one flow.
+private enum FlowDelete: StoreStatement {
+    /// By flow ID.
+    case byID
+
+    /// The flow ID.
+    typealias Bindings = String
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM verification_flow WHERE flow_id = ?" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
