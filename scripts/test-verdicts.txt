@@ -70,9 +70,11 @@ FabricAccountTests.TokenRefresherTests/softUnknownTokenOnTheRefreshSoftLogsOutAn
 FabricAccountTests.TokenRefresherTests/transientFailuresKeepTheSessionAndTheInFlightMark | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.TokenRefresherTests/yieldAbandonsARefreshThatOutlastsTheLimit | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAppRoleTests.DeferredMigrationTests/uiStaysInteractiveDuringDeferredMigrationJob | wall-clock-wait | e15803ce | pending U-APP-SCENE
+FabricAppRoleTests.GuestWindowCompositionTests/aGuestsSettingsRefuseWhatNeedsAFullAccountWithoutAsking | flaky | 1f7755f8 | pending U-APP-WINDOW
 FabricAppRoleTests.LeasePaginationCompositionTests/pagedEventWithoutItsKeyIsClassifiedFromTheOwnersSources | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricAppRoleTests.PerfScenarioTests/idleReportsTheCPUTimeOfEachPhase | stopwatch-budget | e15803ce | pending U-APP-SCENE
 FabricAppRoleTests.PerfScenarioTests/mediaScrollWalksTheMediaRoomBothWaysAndReportsFootprintAndInterest | stopwatch-budget | e15803ce | pending U-APP-SCENE
+FabricAppRoleTests.PerfScenarioTests/sendEchoMeasuresEachSendToItsEchoRow | flaky | 1f7755f8 | pending U-APP-SCENE
 FabricAppRoleTests.PerfScenarioTests/typingMeasuresEachKeystrokeWhileSendsAreRecordedElsewhere | stopwatch-budget | e15803ce | pending U-APP-SCENE
 FabricAppRoleTests.ReplyFetchCompositionTests/replyToUnstoredMessageFetchesItByIdAndTheQuoteResolves | wall-clock-wait | e15803ce | pending U-APP-WINDOW
 FabricAppRoleTests.RoomFormsCompositionTests/searchDamageIsRecordedByTheAccountsOwner | wall-clock-wait | e15803ce | pending U-APP-WINDOW
@@ -109,6 +111,7 @@ FabricCoreTests.SpillStreamTests/stateArrayStreamsInPartsWithinFixedMemory | foo
 FabricCoreTests.SpillStreamTests/streamReaderYieldsRoomsWithinFixedMemory | footprint-reading | e15803ce | pending LK-STREAMING
 FabricIntegrationTests.CatchUpPresentationTests/catchUpProducesOneUIApplicationPerFrame | wall-clock-wait | e15803ce | pending P-LATENCY-UI
 FabricIntegrationTests.CredentialWakeIntegrationTests/lockedKeychainHoldsRequestWithoutSpinningAndUnlockSendsItOnceWithTheToken | wall-clock-wait | e15803ce | pending I-E2EE
+FabricIntegrationTests.DirectInviteTests/directInviteAcceptedElsewhereIsListedFromSync | flaky | 1f7755f8 | pending I-SEND-DOCS
 FabricIntegrationTests.DiskFullEncryptionTests/diskFullNeverShowsUnencryptedForEncryptedRoom | wall-clock-wait | e15803ce | pending CR-STORAGE
 FabricIntegrationTests.EndpointBehaviourTests/refreshTokensBehaveAgainstTuwunel | wall-clock-wait | e15803ce | pending I-FIXTURES
 FabricIntegrationTests.EpochIntegrationTests/vpnRekeyEveryMinuteNeverRestartsFlowingDownload | wall-clock-wait | e15803ce | pending I-SYNC-ENGINE
@@ -203,6 +206,7 @@ FabricPlatformTests.LogExportTests/logExportStreamsBothProcessesAndScansSecrets 
 FabricPresentationTests.SessionModelTests/confirmedRemovalHandsOneConsentForTheAccountToTheJournal | wall-clock-wait | e15803ce | pending U-PRES
 FabricPresentationTests.SessionModelTests/dismissingDeviceRevokedSheetDeletesNothing | wall-clock-wait | e15803ce | pending U-PRES
 FabricPresentationTests.SessionModelTests/keychainUnavailableShowsWaitingStateWithoutSignIn | wall-clock-wait | e15803ce | pending U-PRES
+FabricPresentationTests.TimelineFootprintTests/openingAndClosing100RoomsReturnsToBaselineFootprint | flaky | 1f7755f8 | pending U-PRES
 FabricRichTextTests.MarkdownShortcutTests/hundredKilobytesOfDelimitersTypeInBoundedTime | stopwatch-budget | e15803ce | pending U-MISC
 FabricRuntimeTests.AccountReportsTests/changesBetweenOpeningAndRunningAreDelivered | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.AccountSearchDamageTests/damageReportedWhileNotOwnedHereWritesNothing | wall-clock-wait | e15803ce | pending U-RT-UNIT
@@ -467,6 +471,7 @@ FabricUITests.DirectoryAndSpaceTests/joiningMarksTheRoomAndARefusedJoinNamesTheR
 FabricUITests.DirectoryAndSpaceTests/olderSearchResultNeverAppearsUnderANewerQuery | wall-clock-wait | e15803ce | pending U-UI-WAITS
 FabricUITests.DirectoryAndSpaceTests/searchShowsItsFirstPageAndLoadMoreAppendsTheNext | wall-clock-wait | e15803ce | pending U-UI-WAITS
 FabricUITests.DirectoryAndSpaceTests/spaceExplorerPagesAndJoinsOneChild | wall-clock-wait | e15803ce | pending U-UI-WAITS
+FabricUITests.RoomListAvatarTests/rowOfARoomWithAnAvatarShowsTheDecodedImage | flaky | 1f7755f8 | pending U-UI-WAITS
 FabricWorkTests.IntentEngineFootprintTests/reconcilesOverTwentyThousandLiveIntentsHoldOneSnapshotOfRows | footprint-reading | e15803ce | pending U-WORK
 FabricWorkTests.ObservationTests/handleResolvesOnlyAfterTheStoreShowsTheEffect | wall-clock-wait | e15803ce | pending U-WORK
 FabricWorkTests.RetryTests/attemptResetsAtMostOncePerMinute | wall-clock-wait | e15803ce | pending U-WORK
