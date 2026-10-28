@@ -1,0 +1,2 @@
+L23 Sources/FabricUI/Activity.swift:5: system callback outside ExternalWait; declare the wait with ExternalWait.wait(on:) (BB 3.7) [callback#1]
+L23 Sources/FabricUI/Activity.swift:12: system callback outside ExternalWait; declare the wait with ExternalWait.wait(on:) (BB 3.7) [callback#2]
