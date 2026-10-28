@@ -3753,7 +3753,9 @@ readability handler for `ProcessOutput.lines`, and for `ProcessOutput.watchedLog
 (tuwunel) a file-system event source on the log file the program keeps
 writing, read once more at the exit. Waits register a watcher and resume on the
 line (`firstLine(from:where:)`, the `lines` stream), at the end of the stream,
-or when their task is cancelled (`HarnessFailure.cancelled`); `exited()`
+or when their task is cancelled (`HarnessFailure.cancelled`); a wait from an
+index the output has not reached yet skips every line below it, the ones still
+to come included; `exited()`
 resumes on the kernel's exit report whatever the task's cancellation (a
 cleanup whose exit is certain), `waitForExit()` also ends on cancellation (a
 test step that expects an exit). Stopping a peer lets a frozen one run, closes
