@@ -123,7 +123,8 @@ struct SentRequest: Sendable {
     }
 }
 
-/// A one-shot gate a held answer waits on, which also counts its waiters.
+/// A one-shot gate a held answer waits on, which also counts its waiters. Its wait is a tracked wait (backbone 3.7):
+/// a tracked request held here is parked, so a manual clock's `advance` and `settle` return while it is held.
 final class Gate: Sendable {
     /// Whether it opened, the parked waiters and how many arrived.
     private let state = Mutex(GateState())
@@ -140,7 +141,7 @@ final class Gate: Sendable {
 
     /// Opens the gate for every waiter, present and future.
     func open() {
-        let waiters = state.withLock { state -> [CheckedContinuation<GateExit, Never>] in
+        let waiters = state.withLock { state -> [TrackedResumer<GateExit, Never>] in
             state.open = true
             defer { state.waiters = [:] }
             return Array(state.waiters.values)
@@ -156,21 +157,23 @@ final class Gate: Sendable {
             return state.arrivals
         }
         return await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<GateExit, Never>) in
+            await TrackedContinuation.wait { (resumer: TrackedResumer<GateExit, Never>) in
                 let exit = state.withLock { state -> GateExit? in
                     if state.cancelled.remove(ticket) != nil {
                         return .cancelled
                     }
                     guard state.open else {
-                        state.waiters[ticket] = continuation
+                        state.waiters[ticket] = resumer
                         return nil
                     }
                     return .opened
                 }
-                exit.map { continuation.resume(returning: $0) }
+                if let exit {
+                    resumer.resume(returning: exit)
+                }
             }
         } onCancel: {
-            let waiter = state.withLock { state -> CheckedContinuation<GateExit, Never>? in
+            let waiter = state.withLock { state -> TrackedResumer<GateExit, Never>? in
                 guard let waiter = state.waiters.removeValue(forKey: ticket) else {
                     state.cancelled.insert(ticket)
                     return nil
@@ -197,7 +200,7 @@ private struct GateState {
     /// How many callers arrived.
     var arrivals = 0
     /// Callers waiting, by arrival number.
-    var waiters: [Int: CheckedContinuation<GateExit, Never>] = [:]
+    var waiters: [Int: TrackedResumer<GateExit, Never>] = [:]
     /// Arrivals cancelled before they parked.
     var cancelled: Set<Int> = []
 }
