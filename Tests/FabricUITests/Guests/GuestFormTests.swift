@@ -88,7 +88,7 @@ private final class RecordingDirectory: RoomDirectorySearching, @unchecked Senda
     }
 
     /// Never asked here.
-    func join(_ room: PublicRoomSummary, via server: ServerName?) async -> JoinAnswer {
+    func join(_ room: PublicRoomSummary, as action: DirectoryJoinAction, via server: ServerName?, reason: StatedReason) async -> DirectoryJoinAnswer {
         .queued
     }
 }
