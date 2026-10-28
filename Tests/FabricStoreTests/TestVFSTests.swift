@@ -1,3 +1,4 @@
+import CryptoKit
 import FabricCore
 import FabricSQLite
 import FabricStore
@@ -15,8 +16,8 @@ import Testing
 @Suite(.scratchDirectory)
 struct TestVFSTests {
     /// The shim changes nothing a file receives: the same workload of inserts, updates, deletes and a truncating
-    /// checkpoint leaves a database file byte for byte equal (by SHA-256) to the one the plain unix VFS writes,
-    /// while the shim's world saw writes of both the log and the main file.
+    /// checkpoint leaves a database file byte for byte equal (by SHA-256, header counters aside) to the one the
+    /// plain unix VFS writes, while the shim's world saw writes of both the log and the main file.
     @Test func passThroughLeavesTheSameDatabaseBytesAsThePlainUnixVFS() throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "vfs")
@@ -362,8 +363,19 @@ struct TestVFSTests {
         try connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         let rows = try count(on: connection)
         connection.close()
-        let digest = try FileBytes.digest(url)
+        let digest = try Self.contentDigest(url)
         return WorkloadResult(fileSystem: name, digest: digest, rows: rows)
+    }
+
+    /// The SHA-256 of a database file with the two header counters zeroed: the file change counter (bytes 24-27)
+    /// and the version-valid-for number (bytes 92-95). SQLite derives them from what its page cache held, so two
+    /// runs of the same workload on the plain unix VFS already differ there under load; every other byte is data.
+    private static func contentDigest(_ url: URL) throws -> String {
+        var bytes = [UInt8](try Data(contentsOf: url))
+        for offset in [24, 25, 26, 27, 92, 93, 94, 95] where offset < bytes.count {
+            bytes[offset] = 0
+        }
+        return SHA256.hash(data: bytes).map { String($0, radix: 16) }.joined(separator: ":")
     }
 
     /// A WAL database at `url` with one table, checkpointed so the file and its log are synced, at `synchronous`.
