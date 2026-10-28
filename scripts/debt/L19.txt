@@ -17,6 +17,7 @@ Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#1  # I-HARNE
 Sources/FabricTestHarness/Support/Eventually.swift:timeout-interval#2  # I-HARNESS: timeout and interval helper
 Sources/FabricTestHarness/Support/WithinDeadline.swift:within-deadline#1  # I-HARNESS: withinDeadline
 Tests/FabricAccountTests/Support/ManualClock.swift:yield-loop#1  # C-ACCOUNT-E2EE: Task.yield loop
+Tests/FabricAccountTests/TestDoubleWaitTests.swift:yield-loop#1  # U-ACCOUNT: Task.yield loop
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#1  # U-APP-SCENE: Task.yield loop
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#2  # U-APP-SCENE: Task.yield loop
 Tests/FabricAppRoleTests/Accounts/AccountFeedRelayTests.swift:yield-loop#3  # U-APP-SCENE: Task.yield loop

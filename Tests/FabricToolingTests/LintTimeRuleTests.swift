@@ -151,6 +151,24 @@ struct SiteCase: Sendable, CustomTestStringConvertible {
             output:
                 "L19 Tests/FabricCoreTests/Spin.swift:6: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#1]\n"
         ),
+        SiteCase(
+            testDescription: "a closure in a loop header leaves the body to the brace after the header's parentheses",
+            rule: "L19",
+            files: [
+                "Tests/FabricCoreTests/Drain.swift":
+                    "func drain(queue: Queue, items: [Int], model: Model) async {\n"
+                    + "    while let next = queue.first(where: { $0.ready }) {\n        await Task.yield()\n        next.run()\n    }\n"
+                    + "    for item in items.filter({ $0 > 0 }) {\n        await Task.yield()\n    }\n"
+                    + "    let ready = items.map({ value in value + 1 })\n    await Task.yield()\n"
+                    + "    while model.busy { await Task.yield() }\n"
+                    + "    repeat {\n        await Task.yield()\n    } while model.busy\n    await Task.yield()\n}\n"
+            ],
+            output:
+                "L19 Tests/FabricCoreTests/Drain.swift:3: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#1]\n"
+                + "L19 Tests/FabricCoreTests/Drain.swift:7: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#2]\n"
+                + "L19 Tests/FabricCoreTests/Drain.swift:11: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#3]\n"
+                + "L19 Tests/FabricCoreTests/Drain.swift:13: Task.yield() in a loop; wait on an event or settle the ManualTimeSource instead of yielding until something happens (docs/TESTING.md 2) [yield-loop#4]\n"
+        ),
     ]
 }
 

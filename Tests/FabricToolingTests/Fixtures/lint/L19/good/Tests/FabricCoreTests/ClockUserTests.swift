@@ -17,6 +17,10 @@ struct ClockUserTests {
         for item in work.items {
             work.handle(item)
         }
+        while let next = work.items.first(where: { $0.ready }) {
+            work.handle(next)
+        }
+        await Task.yield()
         repeat {
             work.step()
         } while !work.done

@@ -22,8 +22,8 @@ my $TIMEOUT = qr/(?<![A-Za-z0-9_])[A-Za-z0-9_]*[Tt]imeout[A-Za-z0-9_]*\s*(?:[A-Z
 my $INTERVAL = qr/(?<![A-Za-z0-9_])[A-Za-z0-9_]*[Ii]nterval[A-Za-z0-9_]*\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*)?:/a;
 # The most lines a parameter list is followed over.
 my $PARAMETER_LINES = 40;
-# The tokens of the loop scan: braces, loop keywords and the yield.
-my $TOKEN = qr/(\{|\}|(?<![A-Za-z0-9_.])for\s+(?![A-Za-z_][A-Za-z0-9_]*\s*:)|(?<![A-Za-z0-9_.])while(?![A-Za-z0-9_])|(?<![A-Za-z0-9_.])repeat\s*(?=\{)|\bTask\s*\.\s*yield\s*\()/a;
+# The tokens of the loop scan: braces, parentheses and square brackets, loop keywords and the yield.
+my $TOKEN = qr/(\{|\}|[()\[\]]|(?<![A-Za-z0-9_.])for\s+(?![A-Za-z_][A-Za-z0-9_]*\s*:)|(?<![A-Za-z0-9_.])while(?![A-Za-z0-9_])|(?<![A-Za-z0-9_.])repeat\s*(?=\{)|\bTask\s*\.\s*yield\s*\()/a;
 
 # The class of each polling helper.
 my %HELPER_CLASS = (eventually => 'eventually', eventuallyFinds => 'eventually-finds', withinDeadline => 'within-deadline');
@@ -62,7 +62,7 @@ our @OWNERS = qw(
     C-ACCOUNT-E2EE C-AGENT C-APP C-MEDIA-VOIP-NOTIFY C-NET CR-CRYPTO CR-LIFECYCLE CR-NOTIFY CR-PARITY
     CR-POWER CR-STORAGE F-PEER-HOST F-PROC-IO F-PROXY-MUX H-PROCESS-RIG H-RIG-CORE I-E2EE I-FIXTURES
     I-GUEST I-HARNESS I-PAGINATION-REPAIR I-QUIRKS I-SEND-DOCS I-SYNC-ENGINE P-LATENCY-UI S-CALLS
-    S-CATCHUP S-HANDOVER S-IDLE-RESIDUE S-PORT-REST S-REAL-PROCESS U-APP-SCENE U-APP-WINDOW U-MISC
+    S-CATCHUP S-HANDOVER S-IDLE-RESIDUE S-PORT-REST S-REAL-PROCESS U-ACCOUNT U-APP-SCENE U-APP-WINDOW U-MISC
     U-PRES U-UI-GALLERY U-UI-SURFACE U-UI-WAITS U-WORK
 );
 
@@ -85,8 +85,13 @@ return {
             my $symbol = $class . '#' . ++$ordinal{$class};
             push @findings, { text => Lint::finding('L19', $rel, $number, "$message [$symbol]"), path => $rel, symbol => $symbol };
         };
-        my @frames;
-        my $pending_loop = 0;
+        # One frame per open brace, under a frame for the file: its kind (`loop` for a loop body, `other` for any
+        # other block or closure), how many parentheses and square brackets are open inside it, and the bracket depth
+        # at which a loop keyword in it waits for its body (undef when none waits). A loop's body is the first `{`
+        # after its keyword at the keyword's own bracket depth: a `{` inside the header's parentheses, such as the
+        # closure of `while let next = queue.first(where: { $0.ready }) {`, opens an ordinary frame of its own and
+        # leaves the keyword waiting.
+        my @frames = ({ kind => 'other', depth => 0, pending => undef });
         for my $index (0 .. $#$lines) {
             my $line = $lines->[$index];
             my %helpers;
@@ -99,21 +104,26 @@ return {
                 }
             }
             my $yielded = 0;
-            my $before = '';
             while ($line =~ /$TOKEN/g) {
                 my $token = $1;
                 my $prefix = substr($line, 0, $-[0]);
+                my $frame = $frames[-1];
                 if ($token eq '{') {
-                    push @frames, $pending_loop ? 'loop' : 'other';
-                    $pending_loop = 0;
+                    my $opens = defined $frame->{pending} && $frame->{pending} == $frame->{depth};
+                    $frame->{pending} = undef if $opens;
+                    push @frames, { kind => $opens ? 'loop' : 'other', depth => 0, pending => undef };
                 } elsif ($token eq '}') {
-                    pop @frames;
+                    pop @frames if @frames > 1;
+                } elsif ($token eq '(' || $token eq '[') {
+                    $frame->{depth}++;
+                } elsif ($token eq ')' || $token eq ']') {
+                    $frame->{depth}-- if $frame->{depth} > 0;
                 } elsif ($token =~ /^(?:for|repeat)/) {
-                    $pending_loop = 1;
+                    $frame->{pending} = $frame->{depth};
                 } elsif ($token eq 'while') {
                     # The `while` of `repeat { ... } while condition` closes a loop already open; it opens none.
-                    $pending_loop = 1 unless $prefix =~ /\}\s*\z/;
-                } elsif (!$yielded && grep { $_ eq 'loop' } @frames) {
+                    $frame->{pending} = $frame->{depth} unless $prefix =~ /\}\s*\z/;
+                } elsif (!$yielded && grep { $_->{kind} eq 'loop' } @frames) {
                     $add->($index + 1, 'yield-loop', $MESSAGE{'yield-loop'});
                     $yielded = 1;
                 }
