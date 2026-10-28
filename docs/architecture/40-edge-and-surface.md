@@ -3879,6 +3879,18 @@ test checks what tuwunel forwarded; a `Process`
 controller in the harness for SIGKILL, SIGSTOP and SIGCONT of hosts at named
 crash points (backbone `CrashPoint`).
 
+Work counts (docs/TESTING.md rule 4, CR-W13-30): every `SQLiteConnection`
+counts its own work and `work` returns it as a `WorkReading` (statements
+executed, statements prepared, virtual-machine steps, full-scan steps, sorts,
+automatic-index steps, commits its WAL hook saw, pager page requests);
+`after - before` isolates one operation. Statements add their counts
+themselves when a run ends, so no caller can leave work uncounted.
+`ReadTransaction.statementSteps` and `WriteTransaction.statementSteps` count a
+snapshot's and a transaction's own steps. `WorkScaling.expectIndependent` and
+`expectAtMostLinear` (FabricTestStore) run one operation at several sizes and
+return a verdict whose `violations` name each size that broke the bound; a
+test asserts `verdict.violations == []`.
+
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
