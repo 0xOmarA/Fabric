@@ -1,6 +1,6 @@
 package import FabricCore
 internal import FabricSQLite
-internal import Foundation
+package import Foundation
 internal import os
 
 /// Creation of a new account store (backbone 2.6, 3.8; DC 22, row 22.5).
@@ -29,13 +29,8 @@ package enum AccountStoreFile {
         _ store: StoreLocation, identity storeID: StoreID, modules: SchemaModuleSet, creator: ProcessRole,
         build: BuildNumber = BuildIdentity.buildNumber
     ) throws(StoreFailure) {
-        let manager = FileManager.default
         let paths = store.paths
-        guard !manager.fileExists(atPath: paths.store.path(percentEncoded: false)) else {
-            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "an account store already exists"))
-        }
-        try prepareDirectories(paths)
-        StoreFiles.removeLeftovers(of: paths.creatingStore)
+        try prepareCreation(paths)
         let connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(creator))
             .open(paths.creatingStore, as: .writer, mode: .createIfMissing)
         defer { connection.close() }
@@ -54,15 +49,75 @@ package enum AccountStoreFile {
         try inTransaction(connection) { () throws(StoreFailure) in
             try StatementRunner.run(CoreLifecycleStatement.set, StoreLifecycle.awaitingFirstSync, on: connection)
         }
+        try install(connection, paths)
+        Log.store.notice("account store created")
+    }
+
+    /// Makes the store of `store` a copy of `template`, a closed store that `create` made and nobody has owned, with
+    /// the identity `storeID` and `creator` as its creator: the result is the store `create` would have made with
+    /// the same modules and identity (CR-W13-28).
+    ///
+    /// The copy is a clone on APFS (`FileManager` copies with `COPYFILE_CLONE`), made under `store.sqlite.creating`
+    /// and renamed into place like a created store, so only its identity and ownership rows are written: the creation
+    /// statements' own values, as `UPDATE`s. Test support (`StoreTemplates` in FabricTestStore) uses it so that each
+    /// test gets a store without running every module's DDL; FabricStoreTests' creation tests keep `create`.
+    package static func adopt(
+        template: URL, as store: StoreLocation, identity storeID: StoreID, creator: ProcessRole, build: BuildNumber
+    ) throws(StoreFailure) {
+        let paths = store.paths
+        try prepareCreation(paths)
+        do {
+            try FileManager.default.copyItem(at: template, to: paths.creatingStore)
+        } catch {
+            throw StoreFailure(FileSystemFailure(.copy, error: error))
+        }
+        let connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(creator))
+            .open(paths.creatingStore, as: .writer, mode: .existingOnly)
+        defer { connection.close() }
+        try inTransaction(connection) { () throws(StoreFailure) in
+            try requireNewlyCreated(connection)
+            try StatementRunner.run(
+                CoreCreationStatement.adoptedMeta, Parameters(storeID.bytes, StoreLifecycle.awaitingFirstSync),
+                on: connection)
+            try StatementRunner.run(
+                CoreCreationOwnershipStatement.adoptedOwnership,
+                Parameters(creator.rawValue, Int64(ProcessInfo.processInfo.processIdentifier), build), on: connection)
+        }
+        try install(connection, paths)
+        Log.store.notice("account store adopted from a template")
+    }
+
+    /// Refuses an existing store, then prepares the account directory and clears a `.creating` file an interrupted
+    /// creation left.
+    private static func prepareCreation(_ paths: AccountPaths) throws(StoreFailure) {
+        guard !FileManager.default.fileExists(atPath: paths.store.path(percentEncoded: false)) else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "an account store already exists"))
+        }
+        try prepareDirectories(paths)
+        StoreFiles.removeLeftovers(of: paths.creatingStore)
+    }
+
+    /// Checkpoints the `.creating` file into its main file, closes it and renames it into place.
+    private static func install(_ connection: SQLiteConnection, _ paths: AccountPaths) throws(StoreFailure) {
         _ = try StatementRunner.scalar("PRAGMA wal_checkpoint(TRUNCATE)", on: connection)
         connection.close()
         do {
-            try manager.moveItem(at: paths.creatingStore, to: paths.store)
+            try FileManager.default.moveItem(at: paths.creatingStore, to: paths.store)
         } catch {
             throw StoreFailure(FileSystemFailure(.rename, error: error))
         }
         StoreFiles.removeLeftovers(of: paths.creatingStore)
-        Log.store.notice("account store created")
+    }
+
+    /// A template must be a store as `create` leaves it: awaiting its first sync, no commit and no acquisition yet.
+    /// Adopting anything else would keep its rows under a new identity.
+    private static func requireNewlyCreated(_ connection: SQLiteConnection) throws(StoreFailure) {
+        let meta = try CoreQueries.single(StatementRunner.rows(CoreMetaQuery.meta, NoBindings(), on: connection))
+        let generation = try CoreQueries.single(
+            StatementRunner.rows(CoreWriterQuery.generation, NoBindings(), on: connection))
+        guard meta.lifecycle == .awaitingFirstSync, meta.commitSeq.value == 0, generation == 0 else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the template is not a newly created store"))
+        }
     }
 
     /// The account directory with `staging/spill/`, and `accounts/` excluded from backup (backbone 3.1).

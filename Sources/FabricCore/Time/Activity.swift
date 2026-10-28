@@ -42,6 +42,23 @@ package enum Activity: Sendable {
         }
     }
 
+    /// Returns at once when no tracked task is busy and none is parked at an external wait, otherwise when that next
+    /// holds (`reached`) or the calling task is cancelled (`cancelled`); an untracked activity counts nothing and is
+    /// reached at once. The answer tells a caller that races it against another wait why it returned.
+    ///
+    /// `quiescent()` returns while a request to a real server is in flight, which is right for a manual clock (time
+    /// must not wait for the outside). A wait for an outcome is different: work parked at an external wait still has
+    /// something to do once the answer comes, so only this stronger state means that nothing more happens without a
+    /// new stimulus (`CommitWait.until(feed:idle:_:)` in FabricTestStore fails at it). Called from an untracked task.
+    package func idle() async -> ActivityWaitEnd {
+        switch self {
+        case .untracked:
+            .reached
+        case .tracked(let ledger):
+            await ledger.idle()
+        }
+    }
+
     /// The counts and labels now; `nil` for an untracked activity, which counts nothing.
     package var snapshot: ActivitySnapshot? {
         switch self {
@@ -56,6 +73,14 @@ package enum Activity: Sendable {
     package static var currentLabel: String? {
         TrackedTaskMark.current?.label
     }
+}
+
+/// Why a wait for a state of an `Activity` returned.
+package enum ActivityWaitEnd: Sendable, Equatable {
+    /// The state held.
+    case reached
+    /// The waiting task was cancelled before it held.
+    case cancelled
 }
 
 /// The counts of a tracked activity at one moment (backbone 3.7): the hang report and the exact live-task count of leak
@@ -100,7 +125,7 @@ package final class ActivityLedger: Sendable {
 
     /// Removes a finished task.
     func end(_ slot: Int) {
-        let waiters = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+        let waiters = state.withLock { state -> [CheckedContinuation<ActivityWaitEnd, Never>] in
             guard let ended = state.slots.removeValue(forKey: slot) else {
                 state.imbalances += 1
                 return []
@@ -108,14 +133,14 @@ package final class ActivityLedger: Sendable {
             if ended.parks != 0 {
                 state.imbalances += 1
             }
-            return ended.parks <= 0 ? state.lowered() : []
+            return ended.parks <= 0 ? state.lowered() : state.idleWaitersIfIdle()
         }
-        waiters.forEach { $0.resume() }
+        waiters.forEach { $0.resume(returning: .reached) }
     }
 
     /// The task of `slot` reached a tracked wait; `external` names the source when the wait is external.
     func park(_ slot: Int, external: String?) {
-        let waiters = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+        let waiters = state.withLock { state -> [CheckedContinuation<ActivityWaitEnd, Never>] in
             guard var parking = state.slots[slot] else {
                 state.imbalances += 1
                 return []
@@ -125,7 +150,7 @@ package final class ActivityLedger: Sendable {
             state.slots[slot] = parking
             return parking.parks == 1 ? state.lowered() : []
         }
-        waiters.forEach { $0.resume() }
+        waiters.forEach { $0.resume(returning: .reached) }
     }
 
     /// The task of `slot` was taken by its waker and is about to run.
@@ -148,26 +173,40 @@ package final class ActivityLedger: Sendable {
 
     /// Waits for the busy count to reach zero.
     func quiescent() async {
+        _ = await wait(for: .quiescent)
+    }
+
+    /// Waits until the busy count is zero and no task is parked at an external wait.
+    func idle() async -> ActivityWaitEnd {
+        await wait(for: .idle)
+    }
+
+    /// Registers a waiter for `condition` unless it holds already or the calling task is cancelled, and parks it
+    /// until it holds or the task is cancelled.
+    private func wait(for condition: LedgerCondition) async -> ActivityWaitEnd {
         let ticket = state.withLock { state -> Int in
             state.nextWaiter += 1
             return state.nextWaiter
         }
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                let now = state.withLock { state -> Bool in
-                    if state.busy == 0 || Task.isCancelled {
-                        return true
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<ActivityWaitEnd, Never>) in
+                let now = state.withLock { state -> ActivityWaitEnd? in
+                    if state.holds(condition) {
+                        return .reached
                     }
-                    state.waiters[ticket] = continuation
-                    return false
+                    if Task.isCancelled {
+                        return .cancelled
+                    }
+                    state.waiters[ticket] = LedgerWaiter(condition: condition, continuation: continuation)
+                    return nil
                 }
-                if now {
-                    continuation.resume()
+                if let now {
+                    continuation.resume(returning: now)
                 }
             }
         } onCancel: {
             let waiter = state.withLock { $0.waiters.removeValue(forKey: ticket) }
-            waiter?.resume()
+            waiter?.continuation.resume(returning: .cancelled)
         }
     }
 
@@ -196,22 +235,57 @@ private struct LedgerState {
     var quiescences = 0
     /// Bookkeeping faults seen.
     var imbalances = 0
-    /// Quiescence waiters by ticket.
-    var waiters: [Int: CheckedContinuation<Void, Never>] = [:]
+    /// Quiescence and idleness waiters by ticket.
+    var waiters: [Int: LedgerWaiter] = [:]
     /// The last waiter ticket handed out.
     var nextWaiter = 0
 
-    /// One busy task fewer; when none is left, counts the quiescence and hands back the waiters to resume.
-    mutating func lowered() -> [CheckedContinuation<Void, Never>] {
+    /// Whether `condition` holds now.
+    func holds(_ condition: LedgerCondition) -> Bool {
+        switch condition {
+        case .quiescent: busy == 0
+        case .idle: busy == 0 && !slots.values.contains { $0.external != nil }
+        }
+    }
+
+    /// One busy task fewer; when none is left, counts the quiescence and hands back the waiters whose condition now
+    /// holds.
+    mutating func lowered() -> [CheckedContinuation<ActivityWaitEnd, Never>] {
         busy -= 1
         guard busy == 0 else {
             return []
         }
         quiescences += 1
-        let waiting = Array(waiters.values)
-        waiters = [:]
-        return waiting
+        let idle = holds(.idle)
+        return taken { $0 == .quiescent || idle }
     }
+
+    /// The idleness waiters to resume after a parked task ended (an imbalance) and took its external wait with it.
+    mutating func idleWaitersIfIdle() -> [CheckedContinuation<ActivityWaitEnd, Never>] {
+        holds(.idle) ? taken { $0 == .idle } : []
+    }
+
+    /// Removes and returns the waiters whose condition `selected` picks.
+    private mutating func taken(_ selected: (LedgerCondition) -> Bool) -> [CheckedContinuation<ActivityWaitEnd, Never>] {
+        let tickets = waiters.filter { selected($0.value.condition) }.keys
+        return tickets.compactMap { waiters.removeValue(forKey: $0)?.continuation }
+    }
+}
+
+/// What a ledger waiter waits for.
+private enum LedgerCondition: Equatable {
+    /// No tracked task is busy (`Activity.quiescent()`).
+    case quiescent
+    /// No tracked task is busy and none is parked at an external wait (`Activity.idle()`).
+    case idle
+}
+
+/// One task waiting in `Activity.quiescent()` or `Activity.idle()`.
+private struct LedgerWaiter {
+    /// What it waits for.
+    let condition: LedgerCondition
+    /// Its continuation.
+    let continuation: CheckedContinuation<ActivityWaitEnd, Never>
 }
 
 /// One tracked task.

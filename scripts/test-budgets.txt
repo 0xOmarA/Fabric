@@ -1,0 +1,15 @@
+# Time budgets of whole suites, of the whole `all` run and of lint, in seconds (docs/TESTING.md rule 6; run-17 package
+# E-REPORT). build/test-report.md sets each suite's measured total beside its budget. They are reports: a suite over
+# its budget never fails a run (durations of parallel runs include queue time), it only shows where the time goes.
+#
+#   <suite, all or lint> <seconds>
+
+unit 180
+integration 180
+system 180
+interop 60
+ui 60
+calls 30
+locale 30
+all 600
+lint 30
