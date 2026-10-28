@@ -276,6 +276,7 @@ struct OwnerParts: Sendable {
         let jobs = assembly.jobs
         let conditions = conditions
         let time = environment.time
+        let backoff = environment.syncJitter
         let contexts = environment.attention.workContexts
         let role = context.role.drainRole
         let drainWakeups = drainWakeups
@@ -284,7 +285,11 @@ struct OwnerParts: Sendable {
         let restrictions = context.restrictions
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
-                IntentLoop { IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, context: contexts) }
+                IntentLoop {
+                    IntentEngine(
+                        writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time,
+                        jitter: JitterSource { backoff.next() }, context: contexts)
+                }
             },
             Self.supervised(supervisor) {
                 DrainLoop(drain: { JobDrain(writer: writer, readers: readers, jobs: jobs, role: role, time: time, context: contexts) }, wakeups: drainWakeups)

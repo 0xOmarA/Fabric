@@ -40,6 +40,11 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         parked.forEach { $0.resume() }
     }
 
+    /// Answers the next `count` room-event `PUT`s `502 Bad Gateway`, a failure worth retrying.
+    func failTransiently(_ count: Int) {
+        state.withLock { $0.transientFailures += count }
+    }
+
     /// Refuses the next `count` room-event `PUT`s with `kind` and `status`.
     func refuse(_ count: Int, with kind: MatrixErrorKind, status: Int) {
         state.withLock { $0.refusals += Array(repeating: SendRefusal(kind: kind, status: status), count: count) }
@@ -167,9 +172,16 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         guard let put = endpoint as? SendMessage else {
             return try Self.answer(E.self, json: "{}", trace: options.trace)
         }
-        let refusal = state.withLock { state -> SendRefusal? in
+        let (transient, refusal) = state.withLock { state -> (Bool, SendRefusal?) in
             state.puts.append(ServedPut(transaction: put.txnId, eventType: put.eventType.rawValue, body: put.content.jsonValue().encoded()))
-            return state.refusals.isEmpty ? nil : state.refusals.removeFirst()
+            if state.transientFailures > 0 {
+                state.transientFailures -= 1
+                return (true, nil)
+            }
+            return (false, state.refusals.isEmpty ? nil : state.refusals.removeFirst())
+        }
+        if transient {
+            throw .serverUnavailable(status: 502)
         }
         if let refusal {
             throw .rejected(refusal.kind, status: refusal.status)
@@ -273,6 +285,8 @@ private struct SendServerState: Sendable {
     var roomCreations = 0
     /// How many more redactions lose their response.
     var lostRedactions = 0
+    /// How many more room-event `PUT`s fail with a 502.
+    var transientFailures = 0
     /// The refusals the next redactions get.
     var redactionRefusals: [SendRefusal] = []
     /// The redactions received.

@@ -43,7 +43,7 @@ struct SendFailureTests {
         try await harness.submit(send)
 
         // Act
-        try await harness.runEngine(on: ManualClock(), until: Self.settled(send.transaction))
+        try await harness.runEngine(on: ManualClock().timeSource, until: Self.settled(send.transaction))
         let row = try await harness.outgoing(send.transaction)
         let queue = try await harness.read { snapshot throws(StoreFailure) in try Self.sendQueue(of: SendHarness.room, in: snapshot) }
         let failed = try await harness.repository.failedItems().map(\.transaction)
@@ -65,7 +65,7 @@ struct SendFailureTests {
         try await harness.submit(reply)
 
         // Act
-        try await harness.runEngine(on: ManualClock(), until: Self.settled(reply.transaction))
+        try await harness.runEngine(on: ManualClock().timeSource, until: Self.settled(reply.transaction))
         let row = try await harness.outgoing(reply.transaction)
 
         // Assert
@@ -89,7 +89,7 @@ struct SendFailureTests {
         let reactionIntent = try await Self.intent(of: reaction.transaction, in: harness)
 
         // Act
-        try await harness.runEngine(on: ManualClock()) { snapshot throws(StoreFailure) in
+        try await harness.runEngine(on: ManualClock().timeSource) { snapshot throws(StoreFailure) in
             let sent = try Self.isSent(text.transaction, in: snapshot)
             guard !sent else {
                 return true
@@ -120,7 +120,7 @@ struct SendFailureTests {
         let firstIntent = try await Self.intent(of: first.transaction, in: harness)
 
         // Act
-        try await harness.runEngine(on: ManualClock()) { snapshot throws(StoreFailure) in
+        try await harness.runEngine(on: ManualClock().timeSource) { snapshot throws(StoreFailure) in
             let sent = try Self.isSent(second.transaction, in: snapshot)
             guard !sent else {
                 return true

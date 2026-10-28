@@ -43,8 +43,9 @@ package struct RuntimeEnvironment: Sendable {
     package let attention: AttentionSource
     /// The clocks.
     package let time: TimeSource
-    /// The backoff jitter of every owner's sync engine (backbone 4.6): `random` in every composition root; a test that
-    /// drives sync's backoff on its clock fixes it, so each delay is the exact one it advances by.
+    /// The backoff jitter of every owner's sync engine and intent engine (backbone 4.6): `random` in every composition
+    /// root; a test that drives sync's backoff or an intent's retries on its clock fixes it, so each delay is the exact
+    /// one it advances by.
     package let syncJitter: SyncJitter
     /// The running build's identity (the registration stamp and `added_build`).
     package let build: BuildStamp
