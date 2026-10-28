@@ -58,7 +58,7 @@ struct PresentationStore: Sendable {
     /// notification ledger included: for capability tests of what the ledger records and presentation reads.
     static func composed() async throws -> PresentationStore {
         let composition = try AccountComposition(
-            device: own, homeserverClock: ObservedHomeserverClock(continuous: PausesClock()), vocabulary: words, profile: .member)
+            device: own, homeserverClock: ObservedHomeserverClock(continuous: PausesClock()), vocabulary: words, access: .member)
         return try await make(projections: composition.projections)
     }
 

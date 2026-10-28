@@ -47,13 +47,17 @@ struct LedgerFixture: Sendable {
 
     /// The policy the ledger was built with.
     let policy: CatchUpPolicy
+    /// Whether the ledger's rings can be answered (a full account's unless a test says otherwise).
+    let incomingCalls: any IncomingCallOffer
 
-    /// A fresh store.
-    static func make(policy: CatchUpPolicy = .standard) async throws -> LedgerFixture {
+    /// A fresh store; `incomingCalls` answers whether a ring can be answered.
+    static func make(policy: CatchUpPolicy = .standard, incomingCalls: any IncomingCallOffer = AnswerableCalls()) async throws -> LedgerFixture {
         let root = try TestScratch.newFolder(named: "ledger")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         _ = try AccountStoreFile.create(store, modules: try modules(), creator: .app)
-        return try await open(store, plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(), homeserver: ControlledHomeserverClock(), policy: policy)
+        return try await open(
+            store, plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(), homeserver: ControlledHomeserverClock(), policy: policy,
+            incomingCalls: incomingCalls)
     }
 
     /// A fresh store under `root`, for a test that hands the store to a child process.
@@ -68,14 +72,14 @@ struct LedgerFixture: Sendable {
     static func adopt(_ root: URL) async throws -> LedgerFixture {
         try await open(
             StoreLocation(root: FabricPaths(root: root), account: account), plaintext: ControlledPlaintext(), authenticity: ControlledAuthenticity(),
-            homeserver: ControlledHomeserverClock(), policy: .standard)
+            homeserver: ControlledHomeserverClock(), policy: .standard, incomingCalls: AnswerableCalls())
     }
 
     /// The same store owned again by a new owner (a new writer and ledger with fresh memory), after this one released
     /// it: a kill or a handover.
     func reopened() async throws -> LedgerFixture {
         await writer.release()
-        return try await Self.open(store, plaintext: plaintext, authenticity: authenticity, homeserver: homeserver, policy: policy)
+        return try await Self.open(store, plaintext: plaintext, authenticity: authenticity, homeserver: homeserver, policy: policy, incomingCalls: incomingCalls)
     }
 
     /// The account store's modules.
@@ -86,7 +90,7 @@ struct LedgerFixture: Sendable {
     /// Acquires `store` and builds its writer, readers, projections and kinds.
     private static func open(
         _ store: StoreLocation, plaintext: ControlledPlaintext, authenticity: ControlledAuthenticity, homeserver: ControlledHomeserverClock,
-        policy: CatchUpPolicy
+        policy: CatchUpPolicy, incomingCalls: any IncomingCallOffer
     ) async throws -> LedgerFixture {
         let modules = try modules()
         let keys = FixtureKeys()
@@ -94,7 +98,7 @@ struct LedgerFixture: Sendable {
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
                 account: me, accountKey: account, plaintext: plaintext, authenticity: authenticity, homeserverClock: homeserver, vocabulary: words,
-                policy: policy))
+                policy: policy, incomingCalls: incomingCalls))
         let projections: [any Projection] = [
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
             UnreadCounts(account: me, plaintext: plaintext), CallStateProjection(ownUser: me, plaintext: plaintext), ledger,
@@ -109,7 +113,7 @@ struct LedgerFixture: Sendable {
         try kinds.register(NotificationGapFillKind(exchange: exchange, readers: readers, work: LedgerGapFillWorkSource(), throttle: GapFillThrottle()))
         return LedgerFixture(
             store: store, writer: writer, readers: readers, ledger: ledger, plaintext: plaintext, authenticity: authenticity, homeserver: homeserver, kinds: kinds,
-            projections: projections, policy: policy)
+            projections: projections, policy: policy, incomingCalls: incomingCalls)
     }
 
     /// Runs `body` in one fenced write with `origin`, the attention facts, and the receipt instant.

@@ -37,7 +37,7 @@ struct ComposedAccountUnit {
         let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "composed")), account: own.account)
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
         let composition = try AccountComposition(
-            device: own, homeserverClock: ObservedHomeserverClock(continuous: ManualClock()), vocabulary: words, profile: .member)
+            device: own, homeserverClock: ObservedHomeserverClock(continuous: ManualClock()), vocabulary: words, access: .member)
         _ = try AccountStoreFile.create(store, modules: composition.modules, creator: .app)
         let keys = FixtureSealingKey()
         let lease = try await FileLeaseAcquirer(modules: composition.modules).acquire(store, as: .app, wait: .immediate)

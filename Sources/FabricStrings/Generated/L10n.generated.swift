@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "f8139e5320a03e291e7049ba5faddf4a93c0121fc8bb705d1e69dfead380d4a0"
+    package static let baseDigest = "f830ba6421ceb86db464ce8f38259378c7aec38d4625b5ccab3d754425f30df0"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -589,6 +589,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Notice above the composer when a slash command's argument is missing or invalid; the argument is the command name.
     case composerInvalidCommand
+
+    /// Notice above the composer when /invite is refused because the user's level is below the room's invite level.
+    case composerRefusedInvite
+
+    /// Notice above the composer when /kick is refused because the user's level is below the room's kick level.
+    case composerRefusedKick
+
+    /// Notice above the composer when /kick names someone whose level is the same as the user's or higher; the argument is their name.
+    case composerRefusedKickRole
+
+    /// Notice above the composer when /ban is refused because the user's level is below the room's ban level.
+    case composerRefusedBan
+
+    /// Notice above the composer when /ban names someone whose level is the same as the user's or higher; the argument is their name.
+    case composerRefusedBanRole
+
+    /// Notice above the composer when /unban is refused because the user's level is below the room's ban or kick level.
+    case composerRefusedUnban
+
+    /// Notice above the composer when /unban names someone whose level is the same as the user's or higher; the argument is their name.
+    case composerRefusedUnbanRole
+
+    /// Notice above the composer when /topic is refused because the user can't send the room's topic.
+    case composerRefusedTopic
 
     /// Title of the prompt shown when the user sends an unknown slash command; the argument is the command name.
     case composerUnknownCommandTitle
@@ -1754,6 +1778,41 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("/"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" needs a valid argument."),
+            ])
+        case .composerRefusedInvite:
+            L10nTemplate(segments: [
+                .literal("You can't invite people to this conversation."),
+            ])
+        case .composerRefusedKick:
+            L10nTemplate(segments: [
+                .literal("You can't remove people from this conversation."),
+            ])
+        case .composerRefusedKickRole:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s role is the same as yours or higher, so you can't remove them."),
+            ])
+        case .composerRefusedBan:
+            L10nTemplate(segments: [
+                .literal("You can't ban people from this conversation."),
+            ])
+        case .composerRefusedBanRole:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s role is the same as yours or higher, so you can't ban them."),
+            ])
+        case .composerRefusedUnban:
+            L10nTemplate(segments: [
+                .literal("You can't unban people in this conversation."),
+            ])
+        case .composerRefusedUnbanRole:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s role is the same as yours or higher, so you can't unban them."),
+            ])
+        case .composerRefusedTopic:
+            L10nTemplate(segments: [
+                .literal("You can't change the topic of this conversation."),
             ])
         case .composerUnknownCommandTitle:
             L10nTemplate(segments: [
@@ -3891,6 +3950,73 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerInvalidCommand(command: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.composerInvalidCommand, arguments: [.plain(command)])
+    }
+
+    /// Notice above the composer when /invite is refused because the user's level is below the room's invite level.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerRefusedInvite(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerRefusedInvite, arguments: [])
+    }
+
+    /// Notice above the composer when /kick is refused because the user's level is below the room's kick level.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerRefusedKick(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerRefusedKick, arguments: [])
+    }
+
+    /// Notice above the composer when /kick names someone whose level is the same as the user's or higher; the argument is their name.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerRefusedKickRole(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerRefusedKickRole, arguments: [.user(member)])
+    }
+
+    /// Notice above the composer when /ban is refused because the user's level is below the room's ban level.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerRefusedBan(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerRefusedBan, arguments: [])
+    }
+
+    /// Notice above the composer when /ban names someone whose level is the same as the user's or higher; the argument is their name.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerRefusedBanRole(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerRefusedBanRole, arguments: [.user(member)])
+    }
+
+    /// Notice above the composer when /unban is refused because the user's level is below the room's ban or kick level.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerRefusedUnban(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerRefusedUnban, arguments: [])
+    }
+
+    /// Notice above the composer when /unban names someone whose level is the same as the user's or higher; the argument is their name.
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerRefusedUnbanRole(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerRefusedUnbanRole, arguments: [.user(member)])
+    }
+
+    /// Notice above the composer when /topic is refused because the user can't send the room's topic.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerRefusedTopic(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerRefusedTopic, arguments: [])
     }
 
     /// Title of the prompt shown when the user sends an unknown slash command; the argument is the command name.

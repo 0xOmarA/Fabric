@@ -5,7 +5,7 @@ package import FabricNotify
 package import FabricRichText
 internal import FabricSearch
 package import FabricStore
-package import FabricSync
+internal import FabricSync
 package import FabricVoIP
 package import FabricWork
 
@@ -35,14 +35,14 @@ package struct AccountComposition: Sendable {
     /// The composition of `context`'s account.
     package init(context: AccountContext) throws(CompositionFailure) {
         try self.init(
-            device: context.own, homeserverClock: context.homeserverClock, vocabulary: context.vocabulary, profile: context.access.dataCore)
+            device: context.own, homeserverClock: context.homeserverClock, vocabulary: context.vocabulary, access: context.access)
     }
 
     /// The composition of `device`'s account from the parts the projections read: the homeserver's clock, the words of
-    /// previews and the account's Data Core profile. `init(context:)` passes its context's parts, so a test that builds
+    /// previews and the account's access profile (its Data Core variant and whether calls are offered). `init(context:)` passes its context's parts, so a test that builds
     /// these parts registers exactly the projections a running account registers.
     package init(
-        device: OwnDevice, homeserverClock: ObservedHomeserverClock, vocabulary: ProjectionVocabulary, profile: DataCoreProfile
+        device: OwnDevice, homeserverClock: ObservedHomeserverClock, vocabulary: ProjectionVocabulary, access: AccessProfile
     ) throws(CompositionFailure) {
         do {
             modules = try Self.accountModules()
@@ -53,7 +53,8 @@ package struct AccountComposition: Sendable {
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
                 account: device.user, accountKey: device.account, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: device),
-                homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: profile))
+                homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: access.dataCore,
+                incomingCalls: access.incomingCalls))
         self.ledger = ledger
         projections = [
             RelationsIndex(ownUser: device.user, plaintext: plaintext),

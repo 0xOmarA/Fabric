@@ -106,11 +106,14 @@ package struct LedgerConfiguration: Sendable {
     package let policy: CatchUpPolicy
     /// The account's variant of DC's work, which words a guest's refused Accept (PN 1.3.7).
     package let profile: DataCoreProfile
+    /// Whether a ring can be answered and declined (ES 1.4.7): a guest not offered calls gets "Call from" instead.
+    package let incomingCalls: any IncomingCallOffer
 
-    /// A configuration from its parts; a full account's unless `profile` says otherwise.
+    /// A configuration from its parts; a full account's unless `profile` and `incomingCalls` say otherwise.
     package init(
         account: UserId, accountKey: AccountKey, plaintext: any RelationPlaintextSource, authenticity: any MessageAuthenticitySource,
-        homeserverClock: any HomeserverClock, vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: DataCoreProfile = .member
+        homeserverClock: any HomeserverClock, vocabulary: ProjectionVocabulary, policy: CatchUpPolicy = .standard, profile: DataCoreProfile = .member,
+        incomingCalls: any IncomingCallOffer = AnswerableCalls()
     ) {
         self.account = account
         self.accountKey = accountKey
@@ -120,6 +123,7 @@ package struct LedgerConfiguration: Sendable {
         self.vocabulary = vocabulary
         self.policy = policy
         self.profile = profile
+        self.incomingCalls = incomingCalls
     }
 }
 
