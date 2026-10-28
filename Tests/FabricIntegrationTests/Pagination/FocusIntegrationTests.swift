@@ -126,6 +126,9 @@ struct FocusIntegrationTests {
 /// The production timeline model over the fixture's store and pagination controller.
 @MainActor
 private enum FocusTimeline {
+    /// The device the models are composed for.
+    static let device = try! DeviceId("FOCUSLINK")
+
     /// A model of `room`'s `thread` over the fixture, asking `pagination` (the fixture's controller unless given).
     static func model(
         of room: RoomId, thread: ThreadSelection, fixture: HistoryFixture, frames: FocusFrames, pagination: (any PaginationRequesting)? = nil
@@ -133,7 +136,7 @@ private enum FocusTimeline {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
-            account: fixture.net.account, ownUser: fixture.alice, reader: fixture.readers, feed: fixture.feed, scheduler: frames,
+            account: fixture.net.account, ownUser: fixture.alice, ownDevice: device, reader: fixture.readers, feed: fixture.feed, scheduler: frames,
             pagination: pagination ?? fixture.controller, events: fixture.loader, echoes: FocusNoEchoes(), freshness: FreshnessBoard(), warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         return TimelineModel(context: context, room: room, thread: thread)

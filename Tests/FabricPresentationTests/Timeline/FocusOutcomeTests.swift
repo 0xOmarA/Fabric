@@ -515,7 +515,8 @@ private struct FocusScene {
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let known: Knowledge<SupportedVersions> = versions.isEmpty ? .unknown(.notYetLoaded) : .known(SupportedVersions(versions: versions))
         let context = TimelineContext(
-            account: PresentationStore.account, ownUser: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames,
+            account: PresentationStore.account, ownUser: PresentationStore.me, ownDevice: PresentationStore.device, reader: store.readers,
+            feed: store.feed, scheduler: frames,
             pagination: pagination, events: RecordingFetches(), echoes: NoEchoes(), freshness: board, warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")),
             capabilities: LiveCapabilities(AccountCapabilities(access: access, versions: known)))
