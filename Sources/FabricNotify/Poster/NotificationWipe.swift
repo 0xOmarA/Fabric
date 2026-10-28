@@ -26,28 +26,41 @@ package struct NotificationWipe: Sendable {
     }
 
     /// Removes every delivered notification whose identifier carries `account`'s prefix; health notices
-    /// (`fab1.h.`) and other accounts' notifications stay. Returns how many it removed.
+    /// (`fab1.h.`) and other accounts' notifications stay. Returns how many it removed, and whether the wipe was
+    /// stopped at its crash point.
     ///
     /// After the removal it reaches `notify.afterNotificationWipeBeforeDelete`, the kill between the removal and the
-    /// journal's deletion of the directory (PN-S41): the next run of the journal repeats the wipe. A `fail` rule has
-    /// nothing to undo here, since the removal is done and is the wipe's last step; the journal's
-    /// `logout.afterNotificationsRemoved` is the in-process stop at the same moment.
+    /// journal's deletion of the directory (PN-S41): the next run of the journal repeats the wipe. A `fail` or `halt`
+    /// rule there answers `interrupted`, so the journal stops before the directory leaves its place, as the kill would
+    /// have; the removal itself is done and has nothing to undo.
     @discardableResult
-    package func removeDelivered(account: AccountKey) async -> Int {
+    package func removeDelivered(account: AccountKey) async -> NotificationWipeOutcome {
         let prefix = NotificationIdentifier.accountPrefix(account)
         let delivered: [DeliveredNotification]
         do {
             delivered = try await presenter.delivered()
         } catch {
             Log.notifications.error("logout wipe could not list delivered notifications; the next start's sweep removes them")
-            return 0
+            return .removed(0)
         }
         let identifiers = delivered.map(\.identifier).filter { $0.rawValue.hasPrefix(prefix) }
         if !identifiers.isEmpty {
             await presenter.remove(identifiers)
         }
-        _ = NotifyCrashPoints.afterNotificationWipeBeforeDelete.reach()
+        if NotifyCrashPoints.afterNotificationWipeBeforeDelete.reach() == .fail {
+            Log.notifications.notice("logout wipe removed \(identifiers.count, privacy: .public) notifications and stopped at its crash point")
+            return .interrupted(removed: identifiers.count)
+        }
         Log.notifications.notice("logout wipe removed \(identifiers.count, privacy: .public) notifications")
-        return identifiers.count
+        return .removed(identifiers.count)
     }
+}
+
+/// How a logout wipe of delivered notifications ended.
+package enum NotificationWipeOutcome: Sendable, Hashable {
+    /// The wipe finished after removing this many notifications.
+    case removed(Int)
+    /// The wipe removed this many notifications and was then stopped at `notify.afterNotificationWipeBeforeDelete`;
+    /// the journal must not go on.
+    case interrupted(removed: Int)
 }
