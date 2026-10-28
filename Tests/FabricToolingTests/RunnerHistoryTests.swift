@@ -58,36 +58,37 @@ struct RunnerHistoryTests {
     }
 
     /// The attribution of a flip: `develop` when the tree is a develop commit's or the merge base's tree shows the
-    /// same test's flip (the verdict then carries the line the flake intake copies, naming the develop commit);
+    /// same test's flip (the verdict then carries the line the flake intake copies, naming that develop commit);
     /// `branch` when the flip is the branch tree's alone, including when the merge base shows another test's flip.
+    /// Every run holds both recorded bundles, so the merge base's history holds the other test too.
     @Test(arguments: Attribution.allCases)
     func flipIsAttributedToDevelopOnlyWhenDevelopShowsIt(attribution: Attribution) throws {
         // Arrange
         let history = try ScratchHistory.make()
-        let beta = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
-        let alpha = try EventStream.recorded("recorded-stable").onlyBundle(of: "RecorderAlphaTests")
+        let both = try EventStream.recorded("recorded-parallel")
         let base = CodeUnderTest.forkPoint
         switch attribution {
         case .branchOnly:
-            try history.judge([.init(label: "unit", status: 0, stream: beta)], on: base)
+            try history.judge([.init(label: "unit", status: 1, stream: both)], on: base)
         case .treeOnDevelop:
             break
         case .mergeBaseShowsTheFlip:
-            try history.judge([.init(label: "unit", status: 0, stream: beta)], on: base)
-            try history.judge([.init(label: "unit", status: 1, stream: beta.recordingFailure(of: Self.beta))], on: base)
+            try history.judge([.init(label: "unit", status: 1, stream: both)], on: base)
+            try history.judge([.init(label: "unit", status: 1, stream: both.recordingFailure(of: Self.beta))], on: base)
         case .mergeBaseShowsAnotherTestsFlip:
-            try history.judge([.init(label: "unit", status: 1, stream: alpha)], on: base)
-            try history.judge([.init(label: "unit", status: 1, stream: alpha.recordingFailure(of: Self.alpha))], on: base)
+            try history.judge([.init(label: "unit", status: 1, stream: both)], on: base)
+            try history.judge([.init(label: "unit", status: 1, stream: both.recordingFailure(of: Self.alpha))], on: base)
         }
-        let code = attribution == .treeOnDevelop ? CodeUnderTest.developTip : CodeUnderTest.branch
+        let code = attribution == .treeOnDevelop ? CodeUnderTest.developTree : CodeUnderTest.branch
 
         // Act
-        try history.judge([.init(label: "unit", status: 0, stream: beta)], on: code)
-        let flip = try history.judge([.init(label: "unit", status: 1, stream: beta.recordingFailure(of: Self.beta))], on: code)
+        try history.judge([.init(label: "unit", status: 1, stream: both)], on: code)
+        let flip = try history.judge([.init(label: "unit", status: 1, stream: both.recordingFailure(of: Self.beta))], on: code)
         let verdict = try history.verdicts().first { $0.testID == Self.beta && $0.tree == code.tree }
 
         // Assert
         #expect(flip.status == 1)
+        #expect(flip.flaky.map(\.testID) == [Self.beta])
         #expect(flip.flaky.map(\.attribution) == [attribution.expected])
         #expect(verdict?.attribution == attribution.expected)
         #expect(verdict?.commit == attribution.expectedCommit)
@@ -330,20 +331,28 @@ struct RunnerHistoryRecordingTests {
         #expect(entries.map(\.attribution) == ["branch"])
     }
 
-    /// The runner tells develop's trees from a branch's: a flip on a clean develop commit is attributed to develop
-    /// (its verdict line names that commit), one on a branch commit whose merge base shows none to the branch.
-    @Test(arguments: [RunnerCommit.develop, .branch])
+    /// The runner tells develop's trees from a branch's: a flip on a clean develop commit, or on a branch commit
+    /// whose tree a develop commit also has (its merge base shows nothing), is attributed to develop and its verdict
+    /// line names that develop commit; a flip on a branch commit of its own is attributed to the branch.
+    @Test(arguments: RunnerCommit.allCases)
     func runnerAttributesAFlipByWhereItsTreeLies(commit: RunnerCommit) throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        try repository.classify("RecorderBetaTests", as: "unit")
         let streams = try RunnerStreams(in: repository)
         if commit == .branch {
             try repository.git(["checkout", "-q", "-b", "feature"])
         }
+        try repository.classify("RecorderBetaTests", as: "unit")
         try repository.git(["commit", "-q", "-a", "-m", "Classify the recorder"])
+        let developCommit = try repository.git(["rev-parse", "develop"]).standardOutput.trimmingCharacters(in: .newlines)
+        if commit == .branchWithADevelopTree {
+            try repository.git(["checkout", "-q", "-b", "feature", "HEAD~1"])
+            try repository.classify("RecorderBetaTests", as: "unit")
+            try repository.git(["commit", "-q", "-a", "-m", "Classify the recorder on the branch"])
+        }
         let head = try repository.git(["rev-parse", "HEAD"]).standardOutput.trimmingCharacters(in: .newlines)
+        let named = commit == .branch ? head : developCommit
 
         // Act
         let first = try Tooling.run(repository.runner, arguments: ["unit"], environment: streams.passing)
@@ -354,10 +363,10 @@ struct RunnerHistoryRecordingTests {
         // Assert
         #expect(first.status == 0, "\(first.standardError)")
         #expect(second.status == 1)
-        #expect(entries.map(\.attribution) == [commit.rawValue])
-        #expect(entries.first?.commit == head)
-        #expect(entries.first?.verdictLine == (commit == .develop
-            ? "RecorderBetaTests.SharedNameTests/same | flaky | \(head.prefix(8)) | pending flake-intake" : nil))
+        #expect(entries.map(\.attribution) == [commit.attribution])
+        #expect(entries.first?.commit == named)
+        #expect(entries.first?.verdictLine == (commit == .branch
+            ? nil : "RecorderBetaTests.SharedNameTests/same | flaky | \(named.prefix(8)) | pending flake-intake"))
     }
 
     /// `report` reads the history and nothing else: it builds nothing, and asking it for anything but flaky, slow or
@@ -385,7 +394,7 @@ struct RunnerHistoryRecordingTests {
 enum Attribution: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// A branch tree whose merge base passed the test.
     case branchOnly
-    /// The tree of a first-parent develop commit.
+    /// A branch tree that is also the tree of a first-parent develop commit.
     case treeOnDevelop
     /// A branch tree whose merge base's tree already shows the same flip.
     case mergeBaseShowsTheFlip
@@ -407,7 +416,7 @@ enum Attribution: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// shows it), otherwise the branch's.
     var expectedCommit: String {
         switch self {
-        case .treeOnDevelop: CodeUnderTest.developTip.head
+        case .treeOnDevelop: CodeUnderTest.developTree.developCommit ?? ""
         case .mergeBaseShowsTheFlip: CodeUnderTest.forkPoint.head
         case .branchOnly, .mergeBaseShowsAnotherTestsFlip: CodeUnderTest.branch.head
         }
@@ -421,14 +430,21 @@ enum Attribution: String, CaseIterable, Sendable, CustomTestStringConvertible {
 }
 
 /// The commit a runner test's flip happens on.
-enum RunnerCommit: String, Sendable, CustomTestStringConvertible {
+enum RunnerCommit: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// A commit of develop itself.
     case develop
     /// A commit of a branch forked from develop.
     case branch
+    /// A commit of a branch forked before a develop commit that made the same change, so both have one tree.
+    case branchWithADevelopTree
 
     /// The case's name.
     var testDescription: String { rawValue }
+
+    /// The attribution a flip on the commit must get.
+    var attribution: String {
+        self == .branch ? "branch" : "develop"
+    }
 }
 
 /// The code a judged run claims to have tested, as scripts/test.sh passes it to the report.
@@ -439,8 +455,8 @@ struct CodeUnderTest {
     let head: String
     /// The merge base with develop, if any.
     let base: CodeUnderTest.Base?
-    /// Whether a first-parent develop commit has the tree.
-    let onDevelop: Bool
+    /// The first-parent develop commit whose tree is `tree`, if any.
+    let developCommit: String?
 
     /// A merge base: its commit and its tree.
     struct Base {
@@ -450,17 +466,20 @@ struct CodeUnderTest {
         let tree: String
     }
 
-    /// The develop commit the branch forked from, as a code of its own (a develop tree).
+    /// The develop commit the branch forked from, as a code of its own (a develop tree, its own merge base).
     static let forkPoint = CodeUnderTest(
-        tree: String(repeating: "b", count: 40), head: String(repeating: "1", count: 40), base: nil, onDevelop: true)
+        tree: String(repeating: "b", count: 40), head: String(repeating: "1", count: 40),
+        base: Base(commit: String(repeating: "1", count: 40), tree: String(repeating: "b", count: 40)),
+        developCommit: String(repeating: "1", count: 40))
     /// A branch commit whose merge base is `forkPoint`.
     static let branch = CodeUnderTest(
         tree: String(repeating: "c", count: 40), head: String(repeating: "2", count: 40),
-        base: Base(commit: forkPoint.head, tree: forkPoint.tree), onDevelop: false)
-    /// A later develop commit, its own merge base.
-    static let developTip = CodeUnderTest(
+        base: Base(commit: forkPoint.head, tree: forkPoint.tree), developCommit: nil)
+    /// A branch commit forked from `forkPoint` whose tree is also a later develop commit's (it holds the same
+    /// changes): its merge base shows nothing, the tree alone makes a flip develop's.
+    static let developTree = CodeUnderTest(
         tree: String(repeating: "d", count: 40), head: String(repeating: "3", count: 40),
-        base: Base(commit: String(repeating: "3", count: 40), tree: String(repeating: "d", count: 40)), onDevelop: true)
+        base: Base(commit: forkPoint.head, tree: forkPoint.tree), developCommit: String(repeating: "4", count: 40))
 }
 
 /// A history database in a scratch folder, and runs of scripts/test-report.py that record into it.
@@ -501,9 +520,12 @@ struct ScratchHistory {
             "--manifest", path("manifest.tsv"), "--verdicts", path("verdicts.txt"), "--classes", path("classes.txt"),
             "--budgets", path("budgets.txt"), "--json", path("report.json"), "--markdown", path("report.md"),
             "--work-items", path("work-items.json"), "--history", database.path(percentEncoded: false),
-            "--tree", code.tree, "--head", code.head, "--dirty", "no", "--on-develop", code.onDevelop ? "yes" : "no",
-            "--worktree", "/worktree", "--run-label", run.lastPathComponent,
+            "--tree", code.tree, "--head", code.head, "--dirty", "no", "--worktree", "/worktree",
+            "--run-label", run.lastPathComponent,
         ]
+        if let developCommit = code.developCommit {
+            arguments += ["--develop-commit", developCommit]
+        }
         if let base = code.base {
             arguments += ["--base-commit", base.commit, "--base-tree", base.tree]
         }

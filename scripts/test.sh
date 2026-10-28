@@ -367,24 +367,24 @@ FABRIC_MAX_SERVERS="${FABRIC_MAX_SERVERS:-$(( CPUS / 2 > 4 ? 4 : (CPUS / 2 < 1 ?
 export FABRIC_REPO_ROOT="$REPO_ROOT" FABRIC_TUWUNEL FABRIC_PYTHON FABRIC_RUN_DIR FABRIC_MAX_SERVERS
 
 # The code under test, named before anything is built (see the header): its tree hash, the commit checked out, whether
-# the work tree differed from it, whether a first-parent commit of develop has the tree, and the merge base with
-# develop and its tree (none without a local develop branch or a common ancestor). `bench` records no outcomes.
+# the work tree differed from it, the first-parent commit of develop that has the tree (the newest, if any), and the
+# merge base with develop and its tree (none without a local develop branch or a common ancestor). `bench` records no
+# outcomes.
 IDENTITY=()
 if [[ "$SUITE" != bench ]]; then
     TREE="$(tree_hash)" || fail "cannot name the code under test by its tree hash"
     HEAD_COMMIT="$(repo_git rev-parse HEAD)" || fail "cannot read HEAD"
     DIRTY=no
     [[ "$TREE" == "$(repo_git rev-parse 'HEAD^{tree}')" ]] || DIRTY=yes
-    ON_DEVELOP=no
     IDENTITY=(--tree "$TREE" --head "$HEAD_COMMIT" --dirty "$DIRTY" --worktree "$REPO_ROOT" --run-label "${FABRIC_RUN_DIR##*/}")
     if repo_git rev-parse -q --verify 'refs/heads/develop^{commit}' >/dev/null; then
-        repo_git log --first-parent --format=%T refs/heads/develop | awk -v tree="$TREE" '$0 == tree { found = 1 } END { exit !found }' \
-            && ON_DEVELOP=yes
+        DEVELOP_COMMIT="$(repo_git log --first-parent --format='%H %T' refs/heads/develop \
+            | awk -v tree="$TREE" '!found && $2 == tree { print $1; found = 1 }')" || fail "cannot read develop's history"
+        [[ -n "$DEVELOP_COMMIT" ]] && IDENTITY+=(--develop-commit "$DEVELOP_COMMIT")
         if BASE_COMMIT="$(repo_git merge-base HEAD refs/heads/develop 2>/dev/null)"; then
             IDENTITY+=(--base-commit "$BASE_COMMIT" --base-tree "$(repo_git rev-parse "$BASE_COMMIT^{tree}")")
         fi
     fi
-    IDENTITY+=(--on-develop "$ON_DEVELOP")
 fi
 
 # The platform suite's interface driver (PN 4.2), reached over the JSON-lines files of its channel folder. A check

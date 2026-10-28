@@ -31,8 +31,8 @@ keyed by the tree hash of the code under test (--tree, which scripts/test.sh com
 apart as hang items and the slow work items of a `cost` run as slow items: neither is an outcome. A test that this run
 recorded and whose history on this tree now holds both a passed and a failed outcome of one case and suite variant
 (the label without `cost-`, so each locale is its own) is FLAKY: the run fails, and a verdict row is written with its
-attribution, `develop` when the tree is the tree of a first-parent develop commit (--on-develop) or the history of the
-merge base's tree (--base-tree) already holds the same flip, `branch` otherwise. Nothing here writes a tracked file:
+attribution, `develop` when the tree is the tree of a first-parent develop commit (--develop-commit names it) or the
+history of the merge base's tree (--base-tree) already holds the same flip, `branch` otherwise. Nothing here writes a tracked file:
 the flake intake copies develop verdicts into scripts/test-verdicts.txt in the change that deletes the test.
 
 `test-report.py query flaky|slow|hang --history DB [--json]` (`scripts/test.sh report ...`) reads the history without
@@ -666,7 +666,7 @@ CREATE TABLE IF NOT EXISTS runs (
     dirty INTEGER NOT NULL CHECK (dirty IN (0, 1)),
     base_commit TEXT,
     base_tree TEXT,
-    on_develop INTEGER NOT NULL CHECK (on_develop IN (0, 1)),
+    develop_commit TEXT,
     worktree TEXT NOT NULL,
     mode TEXT NOT NULL CHECK (mode IN ('run', 'cost')),
     recorded_at REAL NOT NULL
@@ -741,7 +741,7 @@ class CodeIdentity:
     """The code a run tested, as scripts/test.sh determined it from git."""
 
     def __init__(self, arguments: argparse.Namespace) -> None:
-        missing = [name for name in ("tree", "head", "dirty", "on_develop", "worktree", "run_label")
+        missing = [name for name in ("tree", "head", "dirty", "worktree", "run_label")
                    if getattr(arguments, name) is None]
         if missing:
             raise InputError("--history needs " + ", ".join("--" + name.replace("_", "-") for name in missing))
@@ -756,7 +756,8 @@ class CodeIdentity:
         self.dirty = arguments.dirty == "yes"
         self.base_commit: str | None = arguments.base_commit
         self.base_tree: str | None = arguments.base_tree
-        self.on_develop = arguments.on_develop == "yes"
+        # The first-parent develop commit whose tree the run tested, if any.
+        self.develop_commit: str | None = arguments.develop_commit
         self.worktree: str = arguments.worktree
         self.label: str = arguments.run_label
 
@@ -799,10 +800,10 @@ def record_history(report: "Report", path: str, identity: CodeIdentity) -> None:
     try:
         connection.execute("BEGIN IMMEDIATE")
         run = connection.execute(
-            "INSERT INTO runs (label, tree, head, dirty, base_commit, base_tree, on_develop, worktree, mode, "
+            "INSERT INTO runs (label, tree, head, dirty, base_commit, base_tree, develop_commit, worktree, mode, "
             "recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (identity.label, identity.tree, identity.head, int(identity.dirty), identity.base_commit,
-             identity.base_tree, int(identity.on_develop), identity.worktree, report.mode, time.time())).lastrowid
+             identity.base_tree, identity.develop_commit, identity.worktree, report.mode, time.time())).lastrowid
         keys: set[tuple[str, str, str]] = set()
         names: dict[tuple[str, str, str], str] = {}
         files: dict[str, str | None] = {}
@@ -832,16 +833,16 @@ def record_history(report: "Report", path: str, identity: CodeIdentity) -> None:
                  item.get("targetSeconds"), item.get("ceilingSeconds")))
             items[kind] += 1
         flips = flips_on(connection, identity.tree, keys)
-        on_base = flips_on(connection, identity.base_tree, set(flips)) if identity.base_tree else {}
+        on_base = flips_on(connection, identity.base_tree, keys) if identity.base_tree else {}
         by_test: dict[str, list[tuple[str, str, str]]] = {}
         for key in sorted(flips):
             by_test.setdefault(key[1], []).append(key)
         for test_id, flipping in by_test.items():
-            develop = identity.on_develop or any(key in on_base for key in flipping)
-            attribution = "develop" if develop else "branch"
-            # The develop commit the verdict was reached on: the merge base when only its history shows the flip.
-            from_base = develop and not identity.on_develop and identity.base_commit is not None
-            commit = identity.base_commit if from_base else identity.head
+            shown_on_base = any(key in on_base for key in flipping)
+            attribution = "develop" if identity.develop_commit is not None or shown_on_base else "branch"
+            # The develop commit the verdict was reached on (the one with this tree, else the merge base whose
+            # history shows the flip); a branch verdict names the branch's commit.
+            commit = identity.develop_commit or (identity.base_commit if shown_on_base else None) or identity.head
             evidence = [
                 {"variant": key[0], "case": names[key], "passed": flips[key][0], "failed": flips[key][1]}
                 for key in flipping
@@ -873,7 +874,7 @@ def record_history(report: "Report", path: str, identity: CodeIdentity) -> None:
         connection.close()
     report.history = {
         "database": path, "run": run, "tree": identity.tree, "head": identity.head, "dirty": identity.dirty,
-        "baseTree": identity.base_tree, "onDevelop": identity.on_develop, "outcomes": outcomes,
+        "baseTree": identity.base_tree, "developCommit": identity.develop_commit, "outcomes": outcomes,
         "hangs": items["hang"], "slow": items["slow"],
     }
 
@@ -1047,7 +1048,7 @@ def main() -> int:
     parser.add_argument("--dirty", choices=("yes", "no"), help="whether the work tree differed from it")
     parser.add_argument("--base-commit", help="the merge base with develop")
     parser.add_argument("--base-tree", help="its tree hash")
-    parser.add_argument("--on-develop", choices=("yes", "no"), help="whether a first-parent develop commit has the tree")
+    parser.add_argument("--develop-commit", help="the first-parent develop commit with the tree, if one has it")
     parser.add_argument("--worktree", help="the work tree the run tested")
     parser.add_argument("--run-label", help="the run's folder name")
     arguments = parser.parse_args()
