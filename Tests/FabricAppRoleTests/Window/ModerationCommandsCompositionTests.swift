@@ -84,7 +84,7 @@ struct ModerationCommandsCompositionTests {
 
         // Act
         let failure = await Self.failure { () async throws(ModerationFailure) in try await slash.moderate(Self.carol, .kick, reason: UserText(" off topic "), in: open.rooms[0]) }
-        let memberships = try await open.payloads(of: MembershipKind.self, count: 1)
+        let memberships = failure == nil ? try await open.payloads(of: MembershipKind.self, count: 1) : []
         await open.close()
 
         // Assert
@@ -104,7 +104,7 @@ struct ModerationCommandsCompositionTests {
 
         // Act
         let failure = await Self.failure { () async throws(ModerationFailure) in try await slash.moderate(Self.carol, .kick, reason: UserText(""), in: unseen) }
-        let memberships = try await open.payloads(of: MembershipKind.self, count: 1)
+        let memberships = failure == nil ? try await open.payloads(of: MembershipKind.self, count: 1) : []
         await open.close()
 
         // Assert
@@ -144,7 +144,7 @@ struct ModerationCommandsCompositionTests {
         let refused = await unbanner.unban(Self.carol, in: open.rooms[0], reason: .none)
         let kindsAfterRefusal = try await open.scene.intentKinds(of: open.account.key)
         let queued = await unbanner.unban(Self.carol, in: open.rooms[1], reason: .stated("forgiven"))
-        let memberships = try await open.payloads(of: MembershipKind.self, count: 1)
+        let memberships = queued == .queued ? try await open.payloads(of: MembershipKind.self, count: 1) : []
         await open.close()
 
         // Assert
