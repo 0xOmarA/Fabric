@@ -158,6 +158,30 @@ struct InlineImageTests {
         #expect(!view.hasInlineImage(try MxcUri(Self.emoteSource)))
     }
 
+    /// A text view whose row left the table releases its inline images and forgets them while keeping its text; shown
+    /// the same text again (the row is back), it asks for them again and draws what arrives.
+    @Test func suspendedInlineImagesAreAskedForAgainWhenTheSameTextReturns() throws {
+        // Arrange
+        let text = try Self.prepared(Self.emoteHTML)
+        let emote = try MxcUri(Self.emoteSource)
+        let source = RecordingInlineImages(delivering: try Self.red())
+        let view = Self.view(showing: text, source: source)
+
+        // Act
+        view.suspendInlineImages()
+        let heldWhileOut = source.held
+        let imageWhileOut = view.hasInlineImage(emote)
+        view.show(text)
+
+        // Assert
+        #expect(heldWhileOut == 0)
+        #expect(!imageWhileOut)
+        #expect(view.text === text)
+        #expect(source.held == 1)
+        #expect(source.subscribed.map(\.source) == [emote, emote])
+        #expect(view.hasInlineImage(emote))
+    }
+
     /// When the timeline stops, the inline image interest of every row it showed is released, and an image delivered
     /// afterwards reaches no row.
     @Test func inlineImageInterestIsReleasedWhenTheTimelineStops() async throws {
