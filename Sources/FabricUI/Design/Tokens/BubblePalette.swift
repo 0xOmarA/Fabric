@@ -1,7 +1,8 @@
 package import AppKit
 
-/// The sent-bubble gradient of DESIGN.md 2.7 (D2): the colour of an own bubble depends on where it sits in the
-/// transcript's visible rect, from the top stop at the top to the bottom stop at the composer.
+/// The sent-bubble gradient of DESIGN.md revision 2, 2.7 (D2; revision 3 retires it, W14.16): the colour of an own
+/// bubble depends on where it sits in the transcript's visible rect, from the top stop at the top to the bottom stop
+/// at the composer.
 ///
 /// ```
 /// t = gradientSpan × clamp(y / visibleHeight, 0, 1)      gradientSpan = 0.6 dark, 1.0 light

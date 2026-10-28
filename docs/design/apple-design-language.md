@@ -3,6 +3,18 @@
 Status: design direction, research stage. Nothing here changes app code on
 `develop`.
 
+Revision 3 note (2026-10-28). The owner replaced the Messages look with a
+modern Slack (owner decision 19). DESIGN.md revision 3 takes Slack's structure:
+the rail, the sectioned list, the channel header and tabs, message rows, the
+hover bar, threads in a side card, the composer. It keeps Apple's Liquid Glass
+as the finish. This document's sections about Messages' own look (bubbles,
+the title chip, the sidebar rows, Messages' colours and metrics) no longer
+apply, and DESIGN.md wins wherever the two differ. Its guidance on glass,
+materials, vibrancy, the system controls, accessibility settings and the
+public API that draws each of them still holds. DESIGN.md 2.9 applies it to
+the new frame, with `.build/redesign/glass/design.md` and `api.md` as the
+newer references.
+
 This document describes what gives Messages on macOS 27 its look and feel, and
 the system design language around it, precisely enough to rebuild it with
 public AppKit and SwiftUI API. Messages comes first. The conventions of System
