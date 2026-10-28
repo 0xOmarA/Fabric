@@ -4356,6 +4356,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `ownMentionWithoutPillShowsTheMentionMark`); `pillWithoutHighlightHasNoTint`;
   `inlineEmoteDrawsItsImageNotAPlaceholder`; `inlineEmoteFallsBackToAltText`;
   `receivedCustomEmoteDrawsAtLineHeightWithTitleTooltip`;
+  `emoteOnlyMessageRendersLarger` (one to three emotes, emoji mixed in
+  allowed, draw on the `messageEmojiOnly` line, each emote 28 pt tall: the
+  MAY of `image_packs.md` 148);
   `mathsFormulaShowsItsLaTeXSourceOnHover`; `codeBlockCopiesPlainText`;
   `longCodeBlockShowsFifteenLinesAndShowMore`;
   `codeWithoutAKnownLanguageIsPlain`; `receivedBodyIsNeverReinterpreted`

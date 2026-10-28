@@ -69,6 +69,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// The timeline's image interest, sent to the shown account's media repository.
     package let mediaInterest = WindowMediaInterest()
+    /// The inline pictures and custom emotes of the timeline's text, sent to the shown account's media repository.
+    package let inlineImages = WindowInlineImages()
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
     /// Performs and validates Fabric's menu commands.
@@ -138,7 +140,8 @@ package final class MainWindowController: NSWindowController {
             environment: TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
                 announcer: NewMessageAnnouncer(clock: parts.clock, screenReader: SystemScreenReaderStatus(), poster: poster), poster: poster,
-                actions: actions, media: TimelineMediaInterest(source: media), locale: parts.locale,
+                actions: actions, media: TimelineMediaInterest(source: media),
+                inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }))
         pane = RoomPaneController(timeline: timeline)
         actions.target = pane
@@ -225,6 +228,7 @@ package final class MainWindowController: NSWindowController {
     package func show(session: AccountSession) {
         self.session = session
         mediaInterest.use(session.mediaInterest)
+        inlineImages.use(session.inlineImages)
         sidebar.show(session.sidebar)
         inspector.clear()
         if let window {

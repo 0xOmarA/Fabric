@@ -39,9 +39,9 @@ enum SpanGeometry {
                         x: piece.x, y: piece.line.origin.y - metrics.strikethroughRise - thickness / 2, width: piece.width,
                         height: thickness)
                 })
-            case .inlineImage(let source, let alt, let size):
+            case .inlineImage(let image, let size):
                 TextDecoration(
-                    kind: .inlineImage(InlineImage(source: source, alt: alt)),
+                    kind: .inlineImage(image),
                     rects: glyphs.pieces(covering: range).map { piece in
                         LayoutRect(x: piece.x, y: piece.line.origin.y - size.height, width: piece.width, height: size.height)
                     })

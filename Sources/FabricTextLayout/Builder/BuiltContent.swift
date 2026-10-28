@@ -138,6 +138,7 @@ enum SpanKind {
     case highlight(RGBColor)
     /// Struck-through text.
     case strikethrough
-    /// A custom emoji image of the reserved size, with its alt text, which copying puts in its place.
-    case inlineImage(MxcUri, alt: UserText, size: LayoutSize)
+    /// An inline image of the reserved size, with its alt text, which copying puts in its place, and its kind, which
+    /// names its tooltip.
+    case inlineImage(InlineImage, size: LayoutSize)
 }

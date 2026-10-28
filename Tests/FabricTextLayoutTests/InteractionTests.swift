@@ -131,4 +131,81 @@ struct InteractionTests {
         #expect(prepared.text(in: region.range) == "the butler did it")
         #expect(cover.rects == region.rects)
     }
+
+    /// A mention gets a pill decoration over exactly its region and a link gets none (`mentions.md`: mentions look
+    /// different from other links): no decoration of any kind lies over the link "run 1234".
+    @Test func mentionGetsAPillDecorationOverItsTextAndALinkGetsNone() throws {
+        // Arrange
+        let names = TableMentionNames(users: ["@alice:example.org": "Alice Liddell"])
+        let request = try LayoutFixtures.request(html: LayoutFixtures.typicalMessage, names: names)
+        let alice = try UserId("@alice:example.org")
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: request)
+
+        // Assert
+        let pills = prepared.decorations.filter { if case .pill = $0.kind { true } else { false } }
+        let mention = try #require(prepared.interactiveRegions.first { $0.target == .mention(.user(alice)) })
+        let link = try #require(prepared.interactiveRegions.first { if case .link = $0.target { true } else { false } })
+        let overLink = prepared.decorations.filter { decoration in
+            decoration.rects.contains { rect in link.rects.contains { Self.overlap(rect, $0) } }
+        }
+        #expect(pills.map(\.kind) == [.pill(.user(alice))])
+        #expect(pills.first?.rects == mention.rects)
+        #expect(prepared.text(in: mention.range) == "Alice Liddell")
+        #expect(prepared.text(in: link.range) == "run 1234")
+        #expect(overLink.isEmpty, "\(overLink.map(\.kind))")
+    }
+
+    /// A room alias link and `@room` are pills too, each with its own target.
+    @Test func roomAndAtRoomMentionsAlsoGetPills() throws {
+        // Arrange
+        let html = "join <a href=\"https://matrix.to/#/%23lobby:example.org\">the lobby</a>, @room"
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
+
+        // Assert
+        let targets = prepared.decorations.compactMap { decoration -> MentionTarget? in
+            guard case .pill(let target) = decoration.kind else {
+                return nil
+            }
+            return target
+        }
+        guard targets.count == 2, case .room(let room, _) = targets.first else {
+            Issue.record("unexpected pills \(targets)")
+            return
+        }
+        #expect(room.rawValue == "#lobby:example.org")
+        #expect(targets.last == .roomNotification)
+        #expect(prepared.decorations.filter { if case .pill = $0.kind { true } else { false } }.map(\.rects) == prepared.interactiveRegions.map(\.rects))
+    }
+
+    /// The pill of a member whose name becomes known covers the longer name: its rectangles are the mention region's,
+    /// over the name when it is known and over the link text when it is not.
+    @Test func pillRectsFollowARemeasuredName() throws {
+        // Arrange
+        let known = try LayoutFixtures.request(html: LayoutFixtures.typicalMessage, names: TableMentionNames(users: ["@alice:example.org": "Alice Pleasance Liddell"]))
+        let unknown = try LayoutFixtures.request(html: LayoutFixtures.typicalMessage)
+
+        // Act
+        let named = TextLayoutEngine.preparedText(for: known)
+        let unnamed = TextLayoutEngine.preparedText(for: unknown)
+
+        // Assert
+        let namedPill = try #require(named.decorations.first { if case .pill = $0.kind { true } else { false } })
+        let unnamedPill = try #require(unnamed.decorations.first { if case .pill = $0.kind { true } else { false } })
+        let namedRegion = try #require(named.interactiveRegions.first)
+        let unnamedRegion = try #require(unnamed.interactiveRegions.first)
+        #expect(named.text(in: namedRegion.range) == "Alice Pleasance Liddell")
+        #expect(unnamed.text(in: unnamedRegion.range) == "Alice")
+        #expect(namedPill.rects == namedRegion.rects)
+        #expect(unnamedPill.rects == unnamedRegion.rects)
+        #expect(namedPill.rects.map(\.width).reduce(0, +) > unnamedPill.rects.map(\.width).reduce(0, +) + 20)
+    }
+
+    /// Whether two rectangles share some area.
+    private static func overlap(_ a: LayoutRect, _ b: LayoutRect) -> Bool {
+        a.x < b.maxX && b.x < a.maxX && a.y < b.maxY && b.y < a.maxY
+    }
 }
