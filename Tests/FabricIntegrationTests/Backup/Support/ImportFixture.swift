@@ -313,20 +313,3 @@ enum InboundSessionCount: StoreQuery {
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
 }
-
-/// Every inbound session's ID, to read each one's provenance.
-enum InboundSessionIds: StoreQuery {
-    /// The IDs.
-    case all
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// One ID.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT session_id FROM inbound_megolm" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
-}

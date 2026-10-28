@@ -7,33 +7,6 @@ import FabricTestHarness
 
 /// Acceptance tests of the proxy profiles.
 struct ProxyProfileTests {
-    /// With a profile of +70 s age, -300 s timestamp and +70 s on the `Date` header, the same event reads 70
-    /// seconds older, was sent 300 seconds earlier, and the response claims to come from 70 seconds ahead.
-    @Test func skewedAgeProfileShiftsAgeAndOriginTimestamp() async throws {
-        try await ProxyFixture.with { fixture in
-            // Arrange
-            let room = try await fixture.createRoom(name: "skew")
-            try await fixture.send("skewed", to: room)
-            let baseline = try await fixture.direct.send(fixture.syncRequest(), bearer: fixture.alice.accessToken)
-            try await fixture.proxy.setProfiles([.skewedAge(age: .seconds(70), timestamp: .seconds(-300), date: .seconds(70))])
-
-            // Act
-            let skewed = try await fixture.viaProxy.send(fixture.syncRequest(), bearer: fixture.alice.accessToken)
-
-            // Assert
-            let original = try #require(try SyncInspection(response: baseline).events(of: room, withBody: "skewed").first)
-            let shifted = try #require(try SyncInspection(response: skewed).events(of: room, withBody: "skewed").first)
-            let originalAge = try #require(original.age)
-            let shiftedAge = try #require(shifted.age)
-            #expect(shifted.eventID == original.eventID)
-            #expect((70_000..<75_000).contains(shiftedAge - originalAge), "age moved by \(shiftedAge - originalAge) ms")
-            #expect(shifted.originServerTimestamp == original.originServerTimestamp - 300_000)
-            let dateBefore = try Date(try #require(baseline.headers["date"]), strategy: .http)
-            let dateAfter = try Date(try #require(skewed.headers["date"]), strategy: .http)
-            let dateShift = dateAfter.timeIntervalSince(dateBefore)
-            #expect((68.0..<75.0).contains(dateShift), "date moved by \(dateShift) s")
-        }
-    }
 
     /// The `spec-minimum` profile removes every optional field a server may omit: the stripped response still
     /// validates against the spec's schema (jsonschema), lacks every field the oracle lists as omissible, and

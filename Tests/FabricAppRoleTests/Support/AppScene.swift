@@ -326,6 +326,20 @@ final class AppScene {
         }
     }
 
+    /// Stores one room account-data event of `type` with `content` (a JSON object) for `room` in one live sync
+    /// commit, through the room ingest's own writer (`RoomAccountDataIngest`, DC 6.4 step 5e), as a `/sync`
+    /// response's `account_data` section delivers it to an earlier owner.
+    func syncRoomAccountData(_ room: RoomId, type: String, content: String, in account: AccountKey) async throws {
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"\#(type)","content":\#(content)}"#.utf8)).root)
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
+        try await writeAsOwner(of: account, projections: true, origin: origin) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try RoomAccountDataIngest.apply([event], room: room, account: Self.me, in: &txn)
+            }
+        }
+    }
+
     /// Runs `body` in one fenced write of `account`'s store as an earlier owner would have, with the room-list
     /// projections registered when `projections` says so, and releases the lease.
     func writeAsOwner(
