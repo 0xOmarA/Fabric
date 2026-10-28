@@ -59,8 +59,10 @@ struct EphemeralTypingTests {
     }
 
     /// Every observer of the maps gets its own wakeup for one response's typing: the room's typing line and the sidebar
-    /// both refresh (a single shared stream would wake only one of them).
-    @Test func typingFanOutReachesEveryObserver() async throws {
+    /// both refresh (a single shared stream, or a publish that wakes only one subscriber, leaves the other with nothing
+    /// buffered). Each stream is read once the engine has asked for the next response, so the response is recorded, and
+    /// the read ends the stream: a buffered wakeup is delivered, a missing one reads as the stream's end.
+    @Test func typingFanOutBuffersAWakeupForEveryObserver() async throws {
         // Arrange
         let local = try await LocalEngine.make()
         let server = GatedSyncServer()
@@ -68,22 +70,34 @@ struct EphemeralTypingTests {
         let ephemeral = EphemeralState()
         let stop = SyncStopSwitch()
         let engine = SyncEngine(parts: local.parts(sender: server, time: time, ephemeral: ephemeral), stop: stop)
-        var first = ephemeral.changes().makeAsyncIterator()
-        var second = ephemeral.changes().makeAsyncIterator()
+        let first = ephemeral.changes()
+        let second = ephemeral.changes()
         let running = Task { try await engine.run() }
 
         // Act
         server.release(Self.first(typingA: ["@alice:example.org"], typingB: []), receivedAt: time.continuousNow)
-        let firstWoke = await first.next() != nil
-        let secondWoke = await second.next() != nil
-        let typing = ephemeral.snapshot().typing[try RoomId(Self.roomA)]
+        await server.requests(atLeast: 2)
         stop.request(.terminating)
         _ = await running.result
+        let firstWoke = await Self.bufferedWakeup(in: first)
+        let secondWoke = await Self.bufferedWakeup(in: second)
+        let typing = ephemeral.snapshot().typing[try RoomId(Self.roomA)]
 
         // Assert
         #expect(firstWoke)
         #expect(secondWoke)
         #expect(typing == [try UserId("@alice:example.org")])
+    }
+
+    /// Whether `stream` holds a wakeup, read without waiting: the read runs in a cancelled task, which ends the stream,
+    /// and an ended `AsyncStream` still hands out what it buffered before it reports its end.
+    static func bufferedWakeup(in stream: AsyncStream<Void>) async -> Bool {
+        let read = Task {
+            var wakeups = stream.makeAsyncIterator()
+            return await wakeups.next() != nil
+        }
+        read.cancel()
+        return await read.value
     }
 
     /// Each user's newest report wins whole (Alice's `currently_active` goes with her older report), Bob keeps his, a
