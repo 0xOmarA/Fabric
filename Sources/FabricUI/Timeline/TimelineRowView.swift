@@ -111,7 +111,7 @@ package final class TimelineRowView: NSTableRowView {
             media.isHidden = true
         }
         configureGap(configuration)
-        hoverBar.show(TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities).filter(TimelineHoverBar.offered.contains))
+        hoverBar.show(TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room).filter(TimelineHoverBar.offered.contains))
         needsLayout = true
         needsDisplay = true
     }
@@ -227,7 +227,7 @@ package final class TimelineRowView: NSTableRowView {
             return nil
         }
         let menu = NSMenu()
-        for action in TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities) {
+        for action in TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room) {
             let entry = NSMenuItem(title: action.title, action: #selector(menuAction(_:)), keyEquivalent: "")
             entry.target = self
             entry.representedObject = TimelineMenuAction(action: action)
@@ -249,7 +249,7 @@ package final class TimelineRowView: NSTableRowView {
         guard let configuration else {
             return nil
         }
-        return TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities).map { action in
+        return TimelineRowAction.available(for: configuration.item, capabilities: configuration.context.capabilities, room: configuration.context.room).map { action in
             NSAccessibilityCustomAction(name: action.title) { [weak self] in
                 self?.perform(action)
                 return true

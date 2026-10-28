@@ -48,6 +48,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var heightsWidth = MeasuredWidth.none
     /// History state, freshness, names and locale of the rows shown.
     var rowContext: TimelineRowContext
+
+    /// The room's power rules the rows shown were configured with (tests and diagnostics).
+    package var shownRoomCapabilities: RowRoomCapabilities {
+        rowContext.room
+    }
     /// Whether a frame is asked for.
     var frameRequest = ControllerFrameRequest.idle
     /// The off-main measurement job.
@@ -201,7 +206,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let target = observedRows(of: model)
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
-            locale: environment.locale, capabilities: model.capabilities.current)
+            locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current))
         guard let width = layoutWidth else {
             return
         }
@@ -235,6 +240,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.backward
             _ = model.freshness
             _ = model.capabilities.current
+            _ = model.roomCapabilities.current
             return model.rows
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
