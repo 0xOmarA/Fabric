@@ -75,6 +75,14 @@ package enum RelationsRead {
     }
 
     /// The summary of the thread of `root`.
+    ///
+    /// Replies by senders in `ignored_user` are left out at read time (DC 9.9 "Ignored users", spec "Ignoring users":
+    /// clients de-aggregate child events of ignored users): the count loses them, the latest reply and the activity
+    /// commit are the newest shown reply's by the summary formula's own order (the greatest main-sequence key among placed
+    /// replies, else the greatest first commit and relating event), and a thread left with no shown reply reads
+    /// `noReplies`. The server's bundled `m.thread.count` already leaves ignored users out, so it is compared with the
+    /// shown count. Participation is unchanged. The stored summary never changes when the list does, so unignoring shows
+    /// the replies again; a thread without ignored replies costs one extra probe.
     package static func threadSummary(of root: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> ThreadSummaryRead
     {
@@ -83,15 +91,26 @@ package enum RelationsRead {
         else {
             return .noReplies
         }
+        var shown = ShownThread(replies: row.replyCount, latest: row.latest, activityCommit: row.activityCommit)
+        if let hidden = try snapshot.query(IgnoredThreadReplyQuery.count, Parameters(reference.nid, row.room)).first, hidden > 0 {
+            var replies: [ThreadReplyInput] = []
+            for reply in try snapshot.query(ShownThreadReplyQuery.ofRoot, Parameters(reference.nid, row.room)) {
+                replies.append(ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: snapshot)))
+            }
+            guard let summary = ThreadSummaryFormula.summary(of: reference.nid, replies: replies, rootEvent: nil, ownUser: nil) else {
+                return .noReplies
+            }
+            shown = ShownThread(replies: summary.replyCount, latest: summary.latest, activityCommit: summary.activityCommit)
+        }
         let count: ThreadReplyCount =
             switch row.serverCount {
-            case .some(let server) where server > row.replyCount: .approximate(atLeast: server)
-            case .some, .none: .exact(row.replyCount)
+            case .some(let server) where server > shown.replies: .approximate(atLeast: server)
+            case .some, .none: .exact(shown.replies)
             }
         return .summary(
             ThreadSummary(
-                replies: count, knownReplies: row.replyCount, latest: try eventID(row.latest, in: snapshot),
-                participation: row.participation, activityCommit: row.activityCommit))
+                replies: count, knownReplies: shown.replies, latest: try eventID(shown.latest, in: snapshot),
+                participation: row.participation, activityCommit: shown.activityCommit))
     }
 
     /// The timeline `event` belongs to.
@@ -322,6 +341,70 @@ private enum IgnoredAnnotationQuery: StoreQuery {
     /// `sync`.
     var module: SchemaModuleID { .sync }
     /// Runs per event with reactions in a read.
+    var heat: StatementHeat { .hot }
+}
+
+/// What a thread shows once ignored senders' replies are left out (DC 9.9).
+private struct ShownThread {
+    /// The shown valid replies.
+    let replies: Int64
+    /// The newest shown reply.
+    let latest: EventNid
+    /// The commit that first stored it.
+    let activityCommit: Int64
+}
+
+/// How many of a root's counted thread replies (valid, in the root's home: the rows `ThreadReplyInputQuery` folds) were
+/// sent by users in `ignored_user` (hot: per thread root in a timeline or thread-list read; seeks `event_relation_target`
+/// and the primary key of `ignored_user`).
+private enum IgnoredThreadReplyQuery: StoreQuery {
+    /// The count.
+    case count
+
+    /// The root, its home.
+    typealias Bindings = Parameters<EventNid, RoomNid>
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT COUNT(*) FROM event_relation AS r
+        WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
+          AND EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per thread root in a read.
+    var heat: StatementHeat { .hot }
+}
+
+/// A root's counted thread replies whose senders are not ignored, as `ThreadReplyInputQuery` reads them (hot: per thread
+/// root with an ignored reply in a read).
+private enum ShownThreadReplyQuery: StoreQuery {
+    /// The replies.
+    case ofRoot
+
+    /// The root and its home.
+    typealias Bindings = Parameters<EventNid, RoomNid>
+    /// One reply.
+    typealias Row = ThreadReplyRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT r.relating_nid, r.room_nid, r.sender_nid, e.first_commit
+        FROM event_relation AS r JOIN event AS e ON e.event_nid = r.relating_nid
+        WHERE r.target_nid = ?1 AND r.rel_type = 3 AND r.validity = 1 AND r.room_nid = ?2
+          AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per thread root with an ignored reply in a read.
     var heat: StatementHeat { .hot }
 }
 

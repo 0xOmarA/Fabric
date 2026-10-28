@@ -140,24 +140,20 @@ struct DepartureScene {
 
 /// Process signals that deliver every post to this process's subscribers, as `LoopbackSignals` does in a process.
 final class LoopbackTestSignals: ProcessSignals {
-    /// The subscribers' continuations.
-    private let subscribers = Mutex<[AsyncStream<ProcessSignal>.Continuation]>([])
+    /// The subscribers.
+    private let subscribers = TrackedFanOut<ProcessSignal>(buffering: .unbounded)
 
     /// No subscribers yet.
     init() {}
 
     /// Delivers `signal` to every subscriber.
     func post(_ signal: ProcessSignal) {
-        for subscriber in subscribers.withLock({ $0 }) {
-            subscriber.yield(signal)
-        }
+        subscribers.publish(signal)
     }
 
     /// Every later post.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        let (stream, continuation) = AsyncStream.makeStream(of: ProcessSignal.self)
-        subscribers.withLock { $0.append(continuation) }
-        return stream
+    func incoming() -> TrackedStream<ProcessSignal> {
+        subscribers.subscribe()
     }
 }
 

@@ -23,6 +23,17 @@ internal import os
 /// (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM` for the server notices room, `server_notices.md`), so the window acts on the
 /// answer rather than on the queueing. A reaction is an `m.annotation` sent like any message, with its echo rendered from the submission at once (DC 12.8).
 ///
+/// Reactions go through one headless place (`event_annotations.md`): the key is qualified with the emoji presentation
+/// selector (`ReactionKey.outgoing`), `toggleReaction` takes a reaction the user already gave with that key back (a
+/// confirmed one is redacted, one still on its way is withdrawn and never reaches the server) and otherwise adds it, and
+/// `react` adds only a key the user has not given, so Fabric never sends a second annotation with one key ("Avoiding
+/// duplicate annotations"). Whether the user gave a key is read in one snapshot of the store together with this
+/// process's submissions and the inbox (`EchoSource`), so a second click before the first reaction was imported still
+/// sees it. A reaction whose redaction is on its way counts as taken back.
+///
+/// An unsent message ([S12], `instant_messaging.md` 143 to 147) is sent again with `retryOutgoing` (Try Again) or
+/// dropped with `discardOutgoing` (Delete Message), each naming the row's `TransactionId`.
+///
 /// Mark as Unread sets the room's `m.marked_unread` room account data to `{"unread": true}` (spec `read_markers.md`,
 /// "Unread markers": clients update the marker by modifying that event and SHOULD NOT change `m.fully_read`), so it
 /// sends no receipt and leaves the read position where it is; opening the room clears it again (DC 11.3). It is plain
@@ -58,12 +69,18 @@ nonisolated package struct RoomActions: Sendable {
     private let follower: IntentFollower
     /// Removes a refused leave or decline from the room's lane once the window said why.
     private let dismissal: FailedIntentDismissal
+    /// The account's outgoing items not yet in the store (this process's submissions, the inbox) with the store's rows.
+    private let echoes: any EchoSource
 
-    /// The actions of the account of `user`, read through `readers`, submitted through `commands` and `sends`, and
-    /// followed through `feed`; a refused leave is removed through `owner`.
-    package init(user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, sends: SendSubmitter, owner: OwnerAccess) {
+    /// The actions of the account of `user`, read through `readers` and `echoes`, submitted through `commands` and
+    /// `sends`, and followed through `feed`; a refused leave is removed through `owner`.
+    package init(
+        user: UserId, readers: ReaderPool, echoes: any EchoSource, feed: ChangeFeed, commands: any CommandSubmitter, sends: SendSubmitter,
+        owner: OwnerAccess
+    ) {
         self.user = user
         self.readers = readers
+        self.echoes = echoes
         self.commands = commands
         self.sends = sends
         follower = IntentFollower(readers: readers, feed: feed)
@@ -144,8 +161,91 @@ nonisolated package struct RoomActions: Sendable {
         IntentID(try await commands.submit(try RoomCommands.command(OpenDMCommand(user: user), lane: .independent)).id)
     }
 
-    /// Room › React: annotates `event` with `key`.
+    /// Room › React: annotates `event` with `key` (qualified with the emoji presentation selector), unless the account
+    /// already reacted to it with that key, confirmed or on its way, in which case nothing is sent.
     package func react(to event: EventId, in room: RoomId, with key: String) async throws(CommandSubmitFailure) {
+        let qualified = ReactionKey.outgoing(key)
+        guard case .none = try await ownReaction(on: event, in: room, key: qualified) else {
+            return
+        }
+        try await annotate(event, in: room, key: qualified)
+    }
+
+    /// A reaction pill's click, the picker's choice and Room › React: takes back the account's reaction to `event` with
+    /// `key` when it has one (a confirmed annotation is redacted on the room's lane; one still on its way is withdrawn
+    /// with a redaction of the pending item, which cancels it while no bytes are frozen and otherwise redacts it once
+    /// sent), and adds it otherwise. Never a second annotation with one key.
+    package func toggleReaction(on event: EventId, in room: RoomId, key: String) async throws(CommandSubmitFailure) {
+        let qualified = ReactionKey.outgoing(key)
+        switch try await ownReaction(on: event, in: room, key: qualified) {
+        case .none: try await annotate(event, in: room, key: qualified)
+        case .confirmed(let annotation): try await submitRedaction(of: .event(annotation), in: room)
+        case .outgoing(let transaction): try await submitRedaction(of: .pending(transaction), in: room)
+        }
+    }
+
+    /// Takes back the reaction a pill shows as the account's: redacts its annotation, or withdraws the item on its way.
+    package func removeReaction(_ own: OwnReactionMark, in room: RoomId) async throws(CommandSubmitFailure) {
+        switch own {
+        case .none: return
+        case .reacted(let annotation): try await submitRedaction(of: .event(annotation), in: room)
+        case .sending(let transaction): try await submitRedaction(of: .pending(transaction), in: room)
+        }
+    }
+
+    /// Try Again on an unsent message ([S12]): its failed or parked send runs again with its attempts reset and the same
+    /// transaction ID and bytes (`sync.retryOutgoing`, C54), and the row shows "Sending…".
+    package func retryOutgoing(_ item: TransactionId, in room: RoomId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(RetryOutgoingCommand(room: room, item: item), lane: .independent))
+    }
+
+    /// Delete Message on an unsent message ([S12]): the item and its echo go (`sync.cancelOutgoing`, DC 12.7), and the room's
+    /// later items move up; it also dismisses a refused redaction (CR-W14-20). An item whose bytes may have reached the
+    /// server is left for a redaction.
+    package func discardOutgoing(_ item: TransactionId, in room: RoomId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: room, item: item), lane: .independent))
+    }
+
+    /// The account's reaction to `event` with the grouping key of `key`, read in one snapshot: the store's group (a
+    /// confirmed annotation whose redaction is on its way counts as none), else an outgoing reaction with that key among
+    /// this process's submissions, the inbox and the store's rows.
+    private func ownReaction(on event: EventId, in room: RoomId, key: String) async throws(CommandSubmitFailure) -> OwnReaction {
+        let grouping = ReactionKey.grouping(key)
+        let user = user
+        let stored: OwnReaction
+        do {
+            stored = try await readers.read { snapshot throws(StoreFailure) -> OwnReaction in
+                guard let group = try RelationsRead.reactions(on: event, in: snapshot).first(where: { $0.groupKey == grouping }) else {
+                    return .none
+                }
+                if case .confirmed(let annotation) = group.own,
+                    try OutgoingRedactions.pending(in: room, account: user, in: snapshot)[annotation] != nil
+                {
+                    return .none
+                }
+                return group.own
+            }.value
+        } catch {
+            throw .storage(error)
+        }
+        guard case .none = stored else {
+            return stored
+        }
+        let items: [OutgoingItem]
+        do {
+            items = try await echoes.echoes(in: room)
+        } catch {
+            throw .storage(error)
+        }
+        let pending = items.first { item in
+            item.kind == .reaction && item.target == .event(event)
+                && ReactionKey.key(ofReaction: item.content).map(ReactionKey.grouping) == grouping
+        }
+        return pending.map { .outgoing($0.transaction) } ?? .none
+    }
+
+    /// Sends the `m.annotation` of `event` with `key` as it is.
+    private func annotate(_ event: EventId, in room: RoomId, key: String) async throws(CommandSubmitFailure) {
         let reaction: EventType
         do throws(IdentifierError) {
             reaction = try EventType("m.reaction")
@@ -161,6 +261,12 @@ nonisolated package struct RoomActions: Sendable {
             content: JSONObject(members: [JSONObject.Member(key: "m.relates_to", value: .object(relation))]), kind: .reaction,
             target: .event(event))
         _ = try await sends.submit(send, origin: .ui)
+    }
+
+    /// Queues the redaction of `target` on the room's lane without a reason.
+    private func submitRedaction(of target: SendTarget, in room: RoomId) async throws(CommandSubmitFailure) {
+        let redaction = RedactCommand(room: room, target: target, reason: .none, transaction: .generate())
+        _ = try await commands.submit(try RoomCommands.command(redaction, lane: .serial(.room(room))))
     }
 
     /// A row's Delete, or a moderator's removal of another member's message: redacts `event` of `room` with `reason`, which

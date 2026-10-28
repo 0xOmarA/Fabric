@@ -169,7 +169,7 @@ struct FixtureMigrationTests {
             target.store, modules: target.modules, connections: try ReaderCount(1), profile: .host, sealing: target.keys)
         return FixtureResult(
             fixture: fixture, recordedVersion: recorded,
-            slowUnits: report.applied.filter { $0.duration >= .milliseconds(100) }.map { "\($0.module) \($0.duration)" },
+            slowUnits: report.applied.filter { $0.duration.reported >= .milliseconds(100) }.map { "\($0.module) \($0.duration)" },
             state: OpenedStore.summary(outcome), auditMismatches: audit.mismatches.count,
             events: try RawStore.integer("SELECT count(*) FROM event", on: target.store),
             samples: try await FixtureSamples.read(fixture.module, readers: readers))

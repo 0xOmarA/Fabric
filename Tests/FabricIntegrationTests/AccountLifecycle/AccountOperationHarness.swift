@@ -69,7 +69,7 @@ struct AccountOperationHarness: Sendable {
     /// Runs a fresh engine (a new owner) until `intent` is parked or gone, then stops it as a kill would.
     @discardableResult
     func run(until intent: IntentID, settles: IntentSettling) async throws -> IntentStanding {
-        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         let standing = try await eventuallyFinds("the intent \(settles)", timeout: .seconds(60)) { () async throws -> IntentStanding? in
@@ -186,7 +186,7 @@ struct AccountOperationHarness: Sendable {
         return AccountOperationHarness(
             instance: instance, proxy: proxy, alice: alice, sender: sender, store: store, kinds: kinds, context: context,
             submitter: InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: CountingSignals(), localImports: ImportTrigger()),
-            importer: CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers))
+            importer: CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: .system))
     }
 }
 

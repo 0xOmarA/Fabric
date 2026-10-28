@@ -87,7 +87,7 @@ struct SerialIndependentEngine {
     func start() -> RunningEngine {
         RunningEngine(
             IntentEngine(
-                writer: owner.writer, readers: owner.readers, feed: owner.feed, kinds: kinds, conditions: TestConditions(),
+                writer: owner.writer, readers: owner.readers, feed: owner.feed, kinds: kinds, conditions: TestConditions(), time: .system,
                 jitter: .none, limits: RemoteStepLimits(total: 8, roomLanes: 6, independent: 1, maintenance: 1)))
     }
 }

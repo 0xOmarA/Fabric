@@ -21,6 +21,8 @@ extension OwnerParts {
         let account = context.key
         let credentials = environment.credentials
         let custodian = environment.custodian
+        let poster = CommitSignalPoster(
+            feed: feed, signals: environment.signals, account: account, clock: .continuous(of: environment.time))
         var helpers: [@Sendable () async -> Void] = [
             { await owner.watchdog.watch() },
             { await owner.mirror.follow(owner.feed) },
@@ -36,7 +38,7 @@ extension OwnerParts {
                 }
             },
             { await owner.followCommits(teardown: teardown) },
-            { await CommitSignalPoster(feed: owner.feed, signals: owner.environment.signals, account: account, clock: owner.environment.time.continuous).run() },
+            { await poster.run() },
         ]
         if case .agent(let store, _) = crashLoop {
             helpers.append { await owner.publishYieldLiveness(store: store, requested: requested) }

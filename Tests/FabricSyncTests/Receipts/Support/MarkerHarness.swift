@@ -38,7 +38,7 @@ struct MarkerHarness {
             fixture.schema.store.paths, profile: ConnectionProfile(.app), sealing: fixture.schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
-        let importer = CommandImporter(inbox: inbox, writer: fixture.writer, handlers: handlers)
+        let importer = CommandImporter(inbox: inbox, writer: fixture.writer, handlers: handlers, time: .system)
         return MarkerHarness(fixture: fixture, server: server, kinds: kinds, submitter: submitter, importer: importer)
     }
 
@@ -76,7 +76,7 @@ struct MarkerHarness {
     /// Runs the intent engine until `condition` holds, then stops it.
     func runEngine(until description: String, _ condition: @Sendable () async throws -> Bool) async throws {
         let engine = IntentEngine(
-            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         let deadline = ContinuousClock.now + .seconds(20)
@@ -212,8 +212,8 @@ struct AlwaysOnline: WorkConditions {
     }
 
     /// No changes.
-    func events() -> AsyncStream<WorkConditionEvent> {
-        AsyncStream { $0.finish() }
+    func events() -> TrackedStream<WorkConditionEvent> {
+        .ended()
     }
 }
 
@@ -223,8 +223,8 @@ struct NoSignals: ProcessSignals {
     func post(_ signal: ProcessSignal) {}
 
     /// No signals arrive.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
     }
 }
 
