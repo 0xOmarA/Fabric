@@ -110,6 +110,7 @@ nonisolated package enum GuestCopy {
         case .unban: "Guest accounts can't unban people on this server."
         case .changeRoomSettings: "Guest accounts can't change a room's settings on this server."
         case .removeRoomPhoto: "Guest accounts can't remove a room photo on this server."
+        case .setRoomNickname: "Guest accounts can't change their name in one conversation on this server."
         case .editImagePack: "Guest accounts can't change a room's emoji and stickers on this server."
         case .sendText, .reply, .replyInThread, .edit, .location, .joinRoom, .acceptInvite, .joinSuccessor, .preview, .leave, .declineInvite,
             .markRead, .markUnread, .localSearch, .browseDirectory, .viewProfile, .jumpToEvent, .setDisplayName, .listDevices, .renameDevice,

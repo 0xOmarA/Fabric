@@ -1527,7 +1527,7 @@ reason in each row is EI S12's list):
 |------|--------------------|----------------------|
 | Messages | text, replies, threads, edits and location in an unencrypted room on every version (all `m.room.message`); reactions, polls, stickers from room packs and every send in an encrypted room, text included (`m.room.encrypted`), on servers that advertise v1.2 or later (`guest_access.md`: guests may send event types other than `m.room.message` only from v1.2; CR-W12-74); redaction on servers that advertise v1.18 or later (EI S13) | photos, files, voice messages and every other upload; reactions, polls, stickers and any send in an encrypted room on servers before v1.2; redaction on older servers; reports |
 | Conversations | joining a room whose guest access is `can_join` (or not yet known) from a link, an alias, a preview or the directory; accepting an invite, whose room's guest access is usually unknown (below); joining the room that replaced an upgraded one (DC 9.10); previews and peeking of world-readable rooms; leaving; declining an invite; inviting, removing, banning and unbanning people (accepting and declining someone's request to join, cancelling an invitation) as power levels allow, through the listed state write (`PUT /state/m.room.member/{userId}`, EI S12, DC 9.10), on servers that advertise v1.2 or later, where `guest_access.md` lists the state write (CR-W12-74) | inviting, removing, banning and unbanning on servers before v1.2; New Message, New Room, starting a direct chat, asking to join (knock), forgetting a room |
-| Room settings | name, topic, join rules, history visibility, guest access (turning it off asks first, below), encryption, pins, power levels and roles, the server ACL and the policy server, removing the room photo (a state write without an upload) and a room pack's removals and renames (an edit that adds no image), as power levels allow, on servers that advertise v1.2 or later (each is `PUT /rooms/{roomId}/state`, listed for guests from v1.2; CR-W12-74) | every room setting on servers before v1.2; setting a room photo (an upload), addresses and directory visibility (the directory routes are not listed), room upgrade |
+| Room settings | name, topic, join rules, history visibility, guest access (turning it off asks first, below), encryption, pins, power levels and roles, the server ACL and the policy server, removing the room photo (a state write without an upload), a room pack's removals and renames (an edit that adds no image) and a name in one conversation (`/myroomnick`), as power levels allow, on servers that advertise v1.2 or later (each is `PUT /rooms/{roomId}/state`, listed for guests from v1.2; CR-W12-74) | every room setting, and a name in one conversation (`/myroomnick`, the own `m.room.member` event), on servers before v1.2; setting a room photo (an upload), addresses and directory visibility (the directory routes are not listed), room upgrade |
 | Organising | mark as read and as unread (kept on the Mac, DC 9.10) | favourites and low priority (tags), per-room notification levels, blocking people |
 | Finding | local search, the public directory list and people's profiles where the server answers them without a token, jump to an event | server search, directory search terms, the user directory, space browsing, mutual rooms, third-party networks, jump to a date |
 | Calls | calls in two-member rooms, without a relay: a guest never asks for TURN credentials, so only direct paths connect; on servers that advertise v1.2 or later, since the `m.call.*` events are not `m.room.message` (CR-W12-74) | calls on servers before v1.2 |
@@ -1542,8 +1542,10 @@ sheet shows), while in an unencrypted room they stay offered on every version. W
 action whose two readings agree follows them and one whose readings differ is `notYetKnown` (DESIGN 3.8.5, CR-W14-20):
 the composer sends and the server decides, and Reply, Reply in Thread and Edit stay in the message menu, as they do
 while the power levels are unknown. The composer, the message menu and hover bar (`TimelineRowAction.available`),
-the composer's room commands (`SlashCommandGate`, 1.8.6 rule 10), Details' Invite and Room Settings read this one
-fact.
+the composer's room commands (`SlashCommandGate`, 1.8.6 rule 10), Details' Invite, Room Settings
+(`RoomSettingsModel.changeAvailability`: read-only and saving nothing while `changeRoomSettings` is not offered) and
+the calls (`AccountCalls`, which places no call and sends nothing while `placeCall` is not offered, and the Room
+menu's call commands) read this one fact.
 
 How the surfaces show it. Context menus and the message menu leave out a
 guest's `needsFullAccount` items, as Apple's apps leave out what does not
@@ -3115,8 +3117,8 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
     is the same as the user's or higher: the command stays in the composer,
     nothing is submitted, and the notice is that command's sentence (DESIGN
     3.11, CR-W14-22, CR-W12-73); a command the account's capabilities do not
-    offer (a guest's on a server before v1.2, 1.4.7) stays too, with the
-    explanation sheet. `SlashCommandGate` (FabricPresentation) decides, reading
+    offer (a guest's on a server before v1.2, 1.4.7, `/myroomnick` included)
+    stays too, with the explanation sheet. `SlashCommandGate` (FabricPresentation) decides, reading
     the composer's room through the timeline's live `RoomCapabilitiesModel`.
     While the capabilities are unknown the command is carried out and a refusal
     takes the sheet below: the window's `RoomModeration` reads the room's

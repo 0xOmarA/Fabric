@@ -22,6 +22,11 @@ package final class OrderedJobs {
     /// An empty queue.
     package init() {}
 
+    /// Whether every job asked for has returned (tests and diagnostics): false from `run(_:)` until the last job ends.
+    package var isIdle: Bool {
+        pending.isEmpty && !draining
+    }
+
     /// Runs `job` after every job asked for before it.
     package func run(_ job: @escaping @MainActor () async -> Void) {
         pending.append(job)

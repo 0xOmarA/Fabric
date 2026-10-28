@@ -7,7 +7,7 @@ package import FabricCore
 ///
 /// A member's capabilities offer every action; a guest's follow ES 1.4.7's table, with the entries the module added in a
 /// later version offered only on a server that advertises them: every state write (`PUT /rooms/{roomId}/state`, so
-/// invites, removals, bans, unbans and every room setting) and every send of an event type other than `m.room.message`
+/// invites, removals, bans, unbans, every room setting and a name in one room) and every send of an event type other than `m.room.message`
 /// (reactions, polls, stickers, calls, and any send in an encrypted room, `m.room.encrypted`) from v1.2
 /// (`guest_access.md`: "Guests can now send *any* event type"), removing the display name from v1.16 and redaction
 /// through `PUT /send` from v1.18 (EI S13). Text, replies, edits and location in an unencrypted room are
@@ -126,6 +126,9 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case changeRoomSettings
     /// Removing the room photo (a state write without an upload, v1.2 for a guest).
     case removeRoomPhoto
+    /// A name in one room only (`/myroomnick`): the own `m.room.member` event sent again with a new `displayname`, a
+    /// state write (`PUT /rooms/{roomId}/state`, v1.2 for a guest).
+    case setRoomNickname
     /// Setting a room photo (an upload).
     case setRoomPhoto
     /// Addresses and directory visibility.
@@ -231,7 +234,7 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
             .exportKeys, .importKeys, .showOnline, .verifyOtherDevice, .localNotificationSettings, .localSettings:
             .offered
         case .react, .poll, .sticker, .placeCall, .sendInEncryptedRoom, .invite, .removeMember, .ban, .unban, .changeRoomSettings,
-            .removeRoomPhoto, .editImagePack:
+            .removeRoomPhoto, .setRoomNickname, .editImagePack:
             .fromVersion(MatrixVersion(major: 1, minor: 2))
         case .redact:
             .fromVersion(MatrixVersion(major: 1, minor: 18))

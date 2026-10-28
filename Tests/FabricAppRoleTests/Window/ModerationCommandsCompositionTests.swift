@@ -190,6 +190,70 @@ struct ModerationCommandsCompositionTests {
         #expect(carriedOut == 0)
     }
 
+    /// A moderator at 50 typing `/kick`, `/ban` or `/unban` of Carol, also at 50, keeps the text in the composer with
+    /// that command's own sentence naming Carol (DESIGN 3.11's role rows, CR-W14-22 (8)); nothing is recorded and the
+    /// window carries out no command.
+    @Test func aTargetWhoseRoleIsTheSameKeepsTheCommandWithItsRoleNotice() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, crowdedIn: [0], state: [0: [Self.levels(#"{"@me:fabric.test":50,"@carol:fabric.test":50}"#)]])
+        try await open.showRoomWithRows(open.rooms[0])
+        let typed = ["/kick @carol:fabric.test", "/ban @carol:fabric.test spam", "/unban @carol:fabric.test"]
+        var kept: [String] = []
+        var notices: [String] = []
+
+        // Act
+        for text in typed {
+            await open.sendInComposer(text)
+            kept.append(open.window.pane.composer?.textView.string ?? "")
+            notices.append(open.window.pane.composer?.notice?.text ?? "")
+        }
+        let kinds = try await open.scene.intentKinds(of: open.account.key)
+        let carriedOut = open.window.statistics.slashCommands
+        await open.close()
+
+        // Assert
+        #expect(kept == typed)
+        #expect(
+            notices == [
+                "\u{2068}@carol:fabric.test\u{2069}'s role is the same as yours or higher, so you can't remove them.",
+                "\u{2068}@carol:fabric.test\u{2069}'s role is the same as yours or higher, so you can't ban them.",
+                "\u{2068}@carol:fabric.test\u{2069}'s role is the same as yours or higher, so you can't unban them.",
+            ])
+        #expect(kinds.contains(MembershipKind.id.rawValue) == false)
+        #expect(carriedOut == 0)
+    }
+
+    /// A `/kick` and a `/ban` the composer handed to the window (as it does while the room's rules are unknown) that the
+    /// store's rules refuse are said in the window's sheet with the composer's sentences (ES 1.8.6 rule 10): the kick
+    /// below the room's kick level of 100, the ban of Carol, whose level is the same as the user's; nothing is recorded.
+    @Test func aCommandTheStoresRulesRefuseIsSaidInTheWindowsSheet() async throws {
+        // Arrange
+        let levels = SceneState(type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":50,"@carol:fabric.test":50},"kick":100}"#)
+        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [levels]])
+        open.session.open(open.rooms[0], origin: .keyboard)
+        guard let composer = open.window.pane.composer else {
+            Issue.record("no room is shown, so there is no composer")
+            await open.close()
+            return
+        }
+
+        // Act
+        open.window.pane.composer(composer, perform: .kick(AppScene.alice, reason: UserText("")))
+        open.window.pane.composer(composer, perform: .ban(Self.carol, reason: UserText("spam")))
+        await open.scene.settle { open.window.moderations.isIdle }
+        let told = open.scene.prompts.informations
+        let kinds = try await open.scene.intentKinds(of: open.account.key)
+        await open.close()
+
+        // Assert
+        #expect(
+            told == [
+                "You can't remove people from this conversation.",
+                "\u{2068}@carol:fabric.test\u{2069}'s role is the same as yours or higher, so you can't ban them.",
+            ])
+        #expect(kinds.contains(MembershipKind.id.rawValue) == false)
+    }
+
     /// A guest on a server advertising only v1.1, in an encrypted room: the message menu of Alice's message has no Reply,
     /// Add Reaction or Reply in Thread, and text sent in the composer stays there with the explanation that the
     /// encrypted send needs a newer server; in an unencrypted room the menu keeps Reply and Reply in Thread without

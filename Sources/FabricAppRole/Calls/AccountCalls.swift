@@ -17,14 +17,17 @@ internal import os
 ///
 /// Building the parts creates no WebRTC factory (the engine creates it when a call is first prepared), so they can
 /// exist before the first frame; `runner` is what runs after it, in the composition's task tree. Calls are offered in
-/// rooms with exactly two joined members, the account's user and one other (ES 1.6.1), and placed to that user. A call
+/// rooms with exactly two joined members, the account's user and one other (ES 1.6.1), and placed to that user, only
+/// while the account's capabilities offer `placeCall`: the `m.call.*` events are not `m.room.message`, which a guest
+/// may send only from v1.2 (ES 1.4.7, `guest_access.md`), so a guest on an older server, or one whose server's
+/// versions are not known, places none and sends nothing. A call
 /// can also be placed by sharing a screen the user picked in `SCContentSharingPicker` (`startScreenShare(_:in:)`,
 /// CR-W14-17 (1), CR-W14-24): its one stream is labelled `m.screenshare` in the invite's `sdp_stream_metadata` and holds
 /// the microphone's audio and the screen's video.
 ///
 /// ```swift
 /// let calls = AccountCalls(surface: surface, media: parts.calls.media(), display: .onScreen, time: environment.time, sender: sender,
-///                          recording: recording, start: await CallIntake.start(of: surface.readers))
+///                          recording: recording, start: await CallIntake.start(of: surface.readers), capabilities: capabilities)
 /// group.addTask { await calls.runner.run() }
 /// try await calls.start(.voice, in: room)
 /// ```
@@ -46,6 +49,9 @@ package final class AccountCalls {
     package let turnRequests: TurnRequests
     /// The live sessions by room, as the registry last reported them.
     package private(set) var live: [RoomId: CallSessionSnapshot] = [:]
+    /// What the account may do (ES 1.4.7), shared with the account's session, which keeps it on the registry row and
+    /// the stored server facts: a call is placed only while it offers `placeCall`.
+    private let capabilities: LiveCapabilities
     /// The account's user.
     private let user: UserId
     /// The screens and windows the user picked, which a screen-share plan names.
@@ -58,12 +64,14 @@ package final class AccountCalls {
     private let tasks = ModelTasks()
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says, reporting phases to
-    /// `recording`, taking call events from `start` on (`CallIntake.start(of:)`); TURN credentials come through `sender`.
+    /// `recording`, taking call events from `start` on (`CallIntake.start(of:)`), placing calls only while
+    /// `capabilities` offer them; TURN credentials come through `sender`.
     package init(
         surface: AccountSurface, media: CallMediaParts, display: SurfaceDisplay, time: TimeSource, sender: any RequestSender,
-        recording: any LaunchRecording, start: CallIntakeStart
+        recording: any LaunchRecording, start: CallIntakeStart, capabilities: LiveCapabilities
     ) {
         user = surface.account.userId
+        self.capabilities = capabilities
         screens = media.screens
         readers = surface.readers
         self.recording = recording
@@ -112,8 +120,17 @@ package final class AccountCalls {
         }
     }
 
-    /// Room › Start Voice Call and Start Video Call: places a call to the room's other user.
+    /// Whether the account may place calls now (ES 1.4.7's `placeCall`).
+    package var offersCalls: Bool {
+        capabilities.offers(.placeCall)
+    }
+
+    /// Room › Start Voice Call and Start Video Call: places a call to the room's other user; nothing is sent while the
+    /// account is not offered calls.
     package func start(_ media: FabricVoIP.CallMedia, in room: RoomId) async -> CallStartOutcome {
+        guard offersCalls else {
+            return .needsFullAccount
+        }
         guard case .user(let other) = await peer(in: room) else {
             return .notOneToOne
         }
@@ -135,7 +152,7 @@ package final class AccountCalls {
     /// Share My Screen…: places a video call to the room's other user whose one stream is the screen or window
     /// `selection` names (`registerScreenContent(_:)`), with the microphone's audio and no camera (CR-W14-17 (1)).
     ///
-    /// It needs the same one-to-one room as `start(_:in:)`. A selection that names no registered content is refused
+    /// It needs the same one-to-one room and the same `placeCall` capability as `start(_:in:)`. A selection that names no registered content is refused
     /// as `captureFailed(.noDevice(.screen))` and sends nothing, so a cancelled or stale picker result never places a
     /// call without video. Screen-recording access is neither preflighted nor requested: when ScreenCaptureKit
     /// refuses the capture, nothing of the call has been sent and the outcome is `captureFailed`, with
@@ -146,7 +163,10 @@ package final class AccountCalls {
     /// reopens it: `reopen` only undoes the user's closing of a call's window, and a room the registry let a new call
     /// start in has no call whose window could be closed.
     package func startScreenShare(_ selection: ScreenShareSelection, in room: RoomId) async -> CallStartOutcome {
-        await ScreenSharePlacement(registry: registry, screens: screens).share(selection, with: await peer(in: room), in: room)
+        guard offersCalls else {
+            return .needsFullAccount
+        }
+        return await ScreenSharePlacement(registry: registry, screens: screens).share(selection, with: await peer(in: room), in: room)
     }
 
     /// Shares the screen or window `selection` names in the room's call placed by sharing: the restart from the
@@ -314,6 +334,8 @@ nonisolated package enum CallStartOutcome: Sendable, Equatable {
     case placed(CallKey)
     /// The room is not a one-to-one room.
     case notOneToOne
+    /// The account is not offered calls (a guest on a server not known to reach v1.2, ES 1.4.7); nothing was sent.
+    case needsFullAccount
     /// The registry refused it (a session in the room, another call active).
     case refused(CallStartRefusal)
     /// The capture could not start, so nothing was sent: the picked screen is unknown (`noDevice(.screen)`), the user

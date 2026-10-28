@@ -5,6 +5,8 @@ package import FabricSync
 /// Whether the composer hands a room command to the window or keeps it (ES 1.8.6 rule 10, the W2.6 repair, CR-W14-22):
 /// a `/invite`, `/kick`, `/ban`, `/unban` or `/topic` that the account's capabilities (ES 1.4.7) or the room's
 /// `RoomCapabilities` (DC 9.7) already refuse is not sent, so the text stays in the field with that command's notice.
+/// `/myroomnick` is a state write too (the own `m.room.member` event), so a guest's stays in the field on a server
+/// before v1.2; the room's rules never refuse it, since a joined member may always change its own name.
 ///
 /// Only a known denial keeps a command: while the room's rules are not read, or an answer is unknown, the command is
 /// carried out and the server decides, and a refusal then takes a sheet. `/invite` is judged on the account's power
@@ -23,6 +25,9 @@ nonisolated package enum SlashCommandGate {
     package static func verdict(for action: SlashAction, account: AccountCapabilities, room: RoomRules, names: some MentionNameLookup)
         -> SlashGateVerdict
     {
+        if case .roomNick = action, account.availability(of: .setRoomNickname) != .offered {
+            return .needsFullAccount(.setRoomNickname)
+        }
         guard let check = PoweredCheck(action) else {
             return .carryOut
         }

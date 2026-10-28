@@ -67,7 +67,8 @@ nonisolated extension AccountAction {
         switch self {
         case .sendText, .reply, .replyInThread, .edit, .location, .react, .poll, .sticker, .placeCall, .sendAttachment: true
         case .redact, .report, .joinRoom, .acceptInvite, .joinSuccessor, .preview, .leave, .declineInvite, .invite, .removeMember, .ban, .unban,
-            .startDirectChat, .createRoom, .knock, .forget, .changeRoomSettings, .removeRoomPhoto, .setRoomPhoto, .editRoomAddresses, .upgradeRoom,
+            .startDirectChat, .createRoom, .knock, .forget, .changeRoomSettings, .removeRoomPhoto, .setRoomNickname, .setRoomPhoto,
+            .editRoomAddresses, .upgradeRoom,
             .markRead, .markUnread, .tagRoom, .setRoomNotificationLevel, .ignoreUser, .localSearch, .browseDirectory, .viewProfile, .jumpToEvent,
             .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms, .thirdPartyLookup, .jumpToDate, .setDisplayName,
             .removeDisplayName, .listDevices, .renameDevice, .exportKeys, .importKeys, .showOnline, .verifyOtherDevice, .setProfilePhoto,

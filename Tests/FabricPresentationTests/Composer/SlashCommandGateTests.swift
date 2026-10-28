@@ -110,6 +110,27 @@ struct SlashCommandGateTests {
         #expect(guests == [.needsFullAccount(.invite), .needsFullAccount(.removeMember), .needsFullAccount(.ban), .needsFullAccount(.unban), .needsFullAccount(.changeRoomSettings)])
     }
 
+    /// `/myroomnick` sends the own `m.room.member` event again, a state write: a guest on v1.1, or whose server's
+    /// versions are unknown, keeps it with the explanation, while a guest on v1.2 and a member hand it to the window,
+    /// whatever their power in the room.
+    @Test func aGuestsRoomNickNeedsVersionOnePointTwo() throws {
+        // Arrange
+        let atZero = try Self.capabilities(levels: #"{"state_default":100}"#)
+        let nick = SlashAction.roomNick(UserText("Me"))
+        let accounts = [
+            AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["v1.1"]))),
+            AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded)),
+            AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["v1.1", "v1.2"]))),
+            AccountCapabilities.member,
+        ]
+
+        // Act
+        let verdicts = accounts.map { SlashCommandGate.verdict(for: nick, account: $0, room: .read(atZero), names: NoMentionNames()) }
+
+        // Assert
+        #expect(verdicts == [.needsFullAccount(.setRoomNickname), .needsFullAccount(.setRoomNickname), .carryOut, .carryOut])
+    }
+
     /// A guest's composer on v1.1 keeps `/kick` with the full-account explanation instead of handing it to the window,
     /// and records nothing.
     @Test func aGuestsComposerKeepsAKickItsServerCannotTake() async {

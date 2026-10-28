@@ -14,7 +14,7 @@ struct GuestCapabilityTests {
     static let offeredToAGuest: Set<AccountAction> = [
         .sendText, .reply, .replyInThread, .react, .edit, .poll, .location, .sticker,
         .joinRoom, .acceptInvite, .joinSuccessor, .preview, .leave, .declineInvite, .invite, .removeMember, .ban, .unban,
-        .changeRoomSettings, .removeRoomPhoto,
+        .changeRoomSettings, .removeRoomPhoto, .setRoomNickname,
         .markRead, .markUnread,
         .localSearch, .browseDirectory, .viewProfile, .jumpToEvent,
         .placeCall,
