@@ -16,9 +16,10 @@ internal import os
 ///
 /// The intent row exists from the insert's commit on, so a row that is gone afterwards means the intent succeeded (a
 /// succeeded row is deleted in its recording transaction); no timer is involved, every answer comes with the commit that
-/// made it. An account operation that failed for good is removed once its reason was read, so it never stays the failed
-/// head of `.serial(.accountSecurity)` in front of the user's next operation (C54); `follow` alone, which identity
-/// operations use, keeps a failed intent, whose retry resumes its journal (EI 1.28).
+/// made it. An account operation that failed for good, or that a lock or suspension parked (`accountRestricted`), is
+/// removed once its end was read, so it never stays the head of `.serial(.accountSecurity)` in front of the user's next
+/// operation (C54; CR-W12-72); `follow` alone, which identity operations use, keeps a failed or restricted intent, whose
+/// retry or release resumes its journal (EI 1.28), since cancelling one halfway would skip its compensation.
 ///
 /// A run whose task is cancelled before its intent ended stops changing the intent (an answer the sheet gives after the
 /// cancellation is not applied) and answers `interrupted` with how far the request got, read from the row after the
@@ -94,16 +95,21 @@ package struct OwnerOperations: AccountOperationRunner {
                 }
             }
         }
-        if case .ended(.failed) = end {
+        switch end {
+        case .ended(.failed), .ended(.parked(.accountRestricted)):
             await discard(id, control: control)
+        default:
+            break
         }
         return end
     }
 
-    /// Removes the failed intent `id` once its failure was read for the user (EI 1.34, C54): the settings show the
-    /// reason and offer no Retry (another attempt is a new operation with what the user enters then), so a failed head
-    /// left in `.serial(.accountSecurity)` would hold every later account and identity operation behind it. A removal
-    /// that cannot be written now is logged; the failed head then waits for the next cancel as any failed head does.
+    /// Removes the failed intent `id`, or one a restriction parked, once its end was read for the user (EI 1.34, C54;
+    /// CR-W12-72): the settings show the reason and offer no Retry (another attempt is a new operation with what the user
+    /// enters then), so a failed or restricted head left in `.serial(.accountSecurity)` would hold every later account
+    /// and identity operation behind it, and a restricted one would be sent again by the owner's restriction release
+    /// long after the user saw it refused. A removal that cannot be written now is logged; the head then waits for the
+    /// next cancel as any failed head does.
     private func discard(_ id: IntentID, control: IntentControl) async {
         do throws(OwnerWriteFailure) {
             try await owner.write { txn throws(StoreFailure) in

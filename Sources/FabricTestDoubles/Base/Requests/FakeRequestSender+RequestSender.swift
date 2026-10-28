@@ -74,7 +74,7 @@ extension FakeRequestSender: RequestSender {
         case .protocolViolation: .protocolViolation(.unreadable(offset: 0))
         case .credentialsRejected: .authentication(.tokenRejected(generation: .initial, softLogout: .hard))
         case .sessionEnded: .authentication(.notSignedIn)
-        case .needsUser: .authentication(.accountRestricted(.locked))
+        case .needsUser: .authentication(.accountRestricted(.locked, reason: nil))
         case .permanent: .rejected(.forbidden, status: 403)
         case .storageTransient, .storageFull, .ownershipLost, .storageFatal, .localFault:
             .localFault(.unclassifiedTransportOutcome)
@@ -94,8 +94,8 @@ extension FakeRequestSender: RequestSender {
         case (401, .some(let challenge), _): return .interactiveAuthRequired(challenge)
         case (_, _, .some(.unknownToken(let softLogout))):
             return .authentication(.tokenRejected(generation: .initial, softLogout: softLogout))
-        case (_, _, .some(.userLocked)): return .authentication(.accountRestricted(.locked))
-        case (_, _, .some(.userSuspended)): return .authentication(.accountRestricted(.suspended))
+        case (_, _, .some(.userLocked)): return .authentication(.accountRestricted(.locked, reason: error?.message))
+        case (_, _, .some(.userSuspended)): return .authentication(.accountRestricted(.suspended, reason: error?.message))
         case (_, _, .some(let kind)): return .rejected(kind, status: status)
         case (401, _, _): return .authentication(.tokenRejected(generation: .initial, softLogout: .hard))
         case (404, _, _), (405, _, _): return .rejected(.unrecognized, status: status)

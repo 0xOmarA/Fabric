@@ -70,20 +70,37 @@ struct ErrorKindTests {
     }
 
     /// The payloads of the other coded errors come out typed: the room version the server does not
-    /// support, the backup version a key upload must use, and the contact of a resource limit.
+    /// support, the backup version a key upload must use, the contact and message of a resource limit (a missing
+    /// contact is absent), and a user limit's page and upgrade (v1.18): an `https` page with `can_upgrade` true, an
+    /// absent `can_upgrade` read as the spec's `false`, and a missing, malformed or non-web `info_uri` read as no page,
+    /// still a user limit.
     @Test func payloadCodesCarryTheirMembers() throws {
         // Arrange
         let incompatible = "{\"errcode\":\"M_INCOMPATIBLE_ROOM_VERSION\",\"room_version\":\"11\"}"
         let backup = "{\"errcode\":\"M_WRONG_ROOM_KEYS_VERSION\",\"current_version\":\"42\"}"
-        let limit = "{\"errcode\":\"M_RESOURCE_LIMIT_EXCEEDED\",\"admin_contact\":\"mailto:admin@example.org\",\"limit_type\":\"monthly_active_user\"}"
+        let limit = "{\"errcode\":\"M_RESOURCE_LIMIT_EXCEEDED\",\"error\":\"Monthly users reached\",\"admin_contact\":\"mailto:admin@example.org\",\"limit_type\":\"monthly_active_user\"}"
+        let noContact = "{\"errcode\":\"M_RESOURCE_LIMIT_EXCEEDED\"}"
+        let raisable = "{\"errcode\":\"M_USER_LIMIT_EXCEEDED\",\"info_uri\":\"https://example.org/limits\",\"can_upgrade\":true}"
+        let hard = "{\"errcode\":\"M_USER_LIMIT_EXCEEDED\",\"info_uri\":\"http://example.org/limits\"}"
+        let missing = "{\"errcode\":\"M_USER_LIMIT_EXCEEDED\",\"can_upgrade\":false}"
+        let script = "{\"errcode\":\"M_USER_LIMIT_EXCEEDED\",\"info_uri\":\"javascript:x\",\"can_upgrade\":true}"
+        let malformed = "{\"errcode\":\"M_USER_LIMIT_EXCEEDED\",\"info_uri\":7,\"can_upgrade\":\"yes\"}"
 
         // Act
-        let kinds = try [incompatible, backup, limit].map { try Self.body($0).kind }
+        let kinds = try [incompatible, backup, limit, noContact, raisable, hard, missing, script, malformed].map { try Self.body($0).kind }
 
         // Assert
+        let page = try #require(URL(string: "https://example.org/limits"))
+        let plainPage = try #require(URL(string: "http://example.org/limits"))
         #expect(kinds[0] == .incompatibleRoomVersion(try RoomVersionId("11")))
         #expect(kinds[1] == .wrongRoomKeysVersion(current: try BackupVersionID("42")))
-        #expect(kinds[2] == .resourceLimitExceeded(adminContact: UserText("mailto:admin@example.org")))
+        #expect(kinds[2] == .resourceLimitExceeded(ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: UserText("Monthly users reached"))))
+        #expect(kinds[3] == .resourceLimitExceeded(ResourceLimit(adminContact: nil, message: nil)))
+        #expect(kinds[4] == .userLimitExceeded(UserLimit(info: .page(page), upgrade: .raisable)))
+        #expect(kinds[5] == .userLimitExceeded(UserLimit(info: .page(plainPage), upgrade: .hard)))
+        #expect(kinds[6] == .userLimitExceeded(UserLimit(info: .absent, upgrade: .hard)))
+        #expect(kinds[7] == .userLimitExceeded(UserLimit(info: .absent, upgrade: .raisable)))
+        #expect(kinds[8] == .userLimitExceeded(UserLimit(info: .absent, upgrade: .hard)))
     }
 
     /// A body without `errcode` is not a Matrix error, so reading it fails with the missing key and the
@@ -99,22 +116,29 @@ struct ErrorKindTests {
         #expect(failure?.failure == .missingKey("errcode"))
     }
 
-    /// Re-encoding an error body gives back the code, the message and every other member.
+    /// Re-encoding an error body gives back the code, the message and every other member, a user limit's
+    /// `info_uri` and `can_upgrade` included.
     @Test func errorBodyReencodesWithItsOtherMembers() throws {
         // Arrange
         let text = "{\"errcode\":\"M_FORBIDDEN\",\"error\":\"You are not in the room\",\"extra\":{\"a\":1}}"
+        let limited = "{\"errcode\":\"M_USER_LIMIT_EXCEEDED\",\"error\":\"Too many rooms\",\"info_uri\":\"https://example.org/limits\",\"can_upgrade\":true}"
 
         // Act
         let body = try Self.body(text)
         let encoded = body.jsonValue()
+        let limitBody = try Self.body(limited)
+        let limitEncoded = limitBody.jsonValue()
 
         // Assert
         #expect(SpecFixtures.normalised(encoded) == SpecFixtures.normalised(try JSONDocument.parse(Array(text.utf8)).root.value()))
         #expect(body.kind == .forbidden)
         #expect(body.errcode.rawValue == "M_FORBIDDEN")
+        #expect(SpecFixtures.normalised(limitEncoded) == SpecFixtures.normalised(try JSONDocument.parse(Array(limited.utf8)).root.value()))
+        #expect(limitBody.kind == .userLimitExceeded(UserLimit(info: .page(try #require(URL(string: "https://example.org/limits"))), upgrade: .raisable)))
     }
 
-    /// The members the five payload codes need so they decode into their payload case.
+    /// The members the payload codes need so they decode into their payload case; a user limit and a resource limit
+    /// decode into theirs with none.
     private static let payloadMembers = [
         "M_INCOMPATIBLE_ROOM_VERSION": ",\"room_version\":\"11\"", "M_WRONG_ROOM_KEYS_VERSION": ",\"current_version\":\"1\"",
         "M_RESOURCE_LIMIT_EXCEEDED": ",\"admin_contact\":\"mailto:a@example.org\"",

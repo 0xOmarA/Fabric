@@ -88,7 +88,7 @@ private struct TransfersRig {
     /// A rig with an empty script.
     init() {
         watch = AccountRestrictionWatch(account: account)
-        transfers = AccountTransfers(base: base, restrictions: watch)
+        transfers = AccountTransfers(base: base, restrictions: watch, limits: ResourceLimitWatch(account: account))
     }
 
     /// Downloads `download` as the account.
@@ -137,7 +137,7 @@ private final class ScriptedTransfers: TransferSender, Sendable {
     private func next() throws(NetworkFailure) {
         let answer = answers.withLock { $0.isEmpty ? ScriptedTransfer.refuse(.locked) : $0.removeFirst() }
         if case .refuse(let restriction) = answer {
-            throw .authentication(.accountRestricted(restriction))
+            throw .authentication(.accountRestricted(restriction, reason: nil))
         }
     }
 }

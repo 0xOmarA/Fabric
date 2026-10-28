@@ -2,11 +2,13 @@ package import FabricAccount
 package import FabricCore
 package import FabricNet
 internal import FabricNotify
+package import FabricPresentation
 internal import FabricRichText
 package import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
+internal import os
 
 /// The app role's process-long parts (backbone 10.3; ES 1.9, PN 1.13): the registry as the app's writer, the device
 /// preference, the pending server logouts, `agent.sqlite` (read: the agent's status, yield liveness and activation
@@ -42,6 +44,12 @@ nonisolated package struct AppProcess: Sendable {
     package let runtime: ProcessRuntime
     /// The decoding every account's media repository shares.
     package let media: SharedMedia
+    /// The one restriction board of the composition (CR-W12-72): every session model and health banner reads it. It
+    /// starts from the registry's stored locks, read here before the first frame.
+    package let restrictions: RestrictionBoard
+    /// The runtime's restriction reports, subscribed before the runtime runs, which the composition hands to the board
+    /// (`followRestrictions()`) while the runtime runs.
+    private let restrictionSignals: AsyncStream<AccountRestrictionSignal>
 
     /// Opens the process-long parts of `system` and builds the runtime over them.
     package static func open(_ system: AppSystem) async throws(AppCompositionFailure) -> AppProcess {
@@ -72,6 +80,8 @@ nonisolated package struct AppProcess: Sendable {
             throw .store(error)
         }
         let environment = Self.environment(system: system, signals: signals, registry: registry)
+        let restrictionSignals = environment.restrictions.signals()
+        let restrictions = RestrictionBoard(stored: await Self.storedLocks(in: registry))
         let runtime: ProcessRuntime
         do {
             runtime = try ProcessRuntime(environment: environment, agentStatus: .reading(agentStore), logouts: logouts)
@@ -80,7 +90,24 @@ nonisolated package struct AppProcess: Sendable {
         }
         return AppProcess(
             system: system, signals: signals, registry: registry, preferences: preferences, logouts: logouts, agentStore: agentStore,
-            uiState: uiState, sealing: sealing, environment: environment, runtime: runtime, media: SharedMedia())
+            uiState: uiState, sealing: sealing, environment: environment, runtime: runtime, media: SharedMedia(), restrictions: restrictions,
+            restrictionSignals: restrictionSignals)
+    }
+
+    /// Hands the runtime's restriction reports to the board until the calling task is cancelled.
+    package func followRestrictions() async {
+        await restrictions.follow(restrictionSignals)
+    }
+
+    /// The locks the registry stores; a registry that cannot be read is taken as storing none, which each account's
+    /// first refused request corrects.
+    private static func storedLocks(in registry: AccountRegistry) async -> [AccountKey: AccountLock] {
+        do throws(RegistryFailure) {
+            return try await registry.locks()
+        } catch {
+            Log.launch.error("the stored account locks could not be read: \(String(describing: error), privacy: .public)")
+            return [:]
+        }
     }
 
     /// The accounts the window can show: `active` or `softLoggedOut` in the registry, in registry order.
