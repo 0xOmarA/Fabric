@@ -8,21 +8,22 @@ import Testing
 /// run's start.
 @Suite(.scratchDirectory)
 struct RunnerTemporaryFolderTests {
-    /// Every tool the run starts sees the same existing run folder inside the throwaway repository and inherits
-    /// the run folder's lock, and the folder is gone once the run ended.
+    /// Every tool the run starts (in `all`: lint, the build, the bin-path query and the nine `swift test` calls)
+    /// sees the same existing run folder inside the throwaway repository and inherits the run folder's lock, and the
+    /// folder is gone once the run ended.
     @Test func runnerGivesEveryToolATemporaryFolderOfItsRunInsideTheRepositoryAndDeletesIt() throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         let testTmp = Self.testTmp(of: repository)
 
         // Act
-        let result = try Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
+        let result = try Tooling.run(repository.runner, arguments: ["all"], environment: repository.environment)
         let calls = try repository.lines(of: repository.environmentLog).map { $0.split(separator: "\t").map(String.init) }
         let left = (try? FileManager.default.contentsOfDirectory(atPath: testTmp.path(percentEncoded: false))) ?? []
 
         // Assert
         #expect(result.status == 0)
-        #expect(calls.map { $0.first ?? "" } == ["lint", "swift", "swift", "swift"])
+        #expect(calls.map { $0.first ?? "" } == ["lint"] + Array(repeating: "swift", count: 11))
         #expect(calls.allSatisfy { $0.count == 5 && $0[3] == "present" && $0[4] == "inherited" })
         let runFolders = Set(calls.compactMap { $0.count == 5 ? URL(filePath: $0[1]).deletingLastPathComponent().path() : nil })
         #expect(runFolders.count == 1)
