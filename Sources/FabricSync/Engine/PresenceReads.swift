@@ -27,7 +27,7 @@ package actor PresenceReads {
     /// The clock that dates each read's asking.
     private let time: TimeSource
     /// The callers waiting for each user's read under way, besides the one reading.
-    private var inFlight: [UserId: [CheckedContinuation<PresenceReadOutcome, Never>]] = [:]
+    private var inFlight: [UserId: [TrackedResumer<PresenceReadOutcome, Never>]] = [:]
     /// How many callers wait for each user's read under way, its reader included.
     private var callers: [UserId: Int] = [:]
     /// Callers of `awaitCallers` waiting for a number of callers.
@@ -45,8 +45,8 @@ package actor PresenceReads {
     package func refresh(_ user: UserId) async -> PresenceReadOutcome {
         if inFlight[user] != nil {
             joined(user)
-            return await withCheckedContinuation { continuation in
-                inFlight[user, default: []].append(continuation)
+            return await TrackedContinuation.wait { (resumer: TrackedResumer<PresenceReadOutcome, Never>) in
+                inFlight[user, default: []].append(resumer)
             }
         }
         inFlight[user] = []
@@ -54,8 +54,8 @@ package actor PresenceReads {
         let outcome = await Self.read(user, asked: time.continuousNow, sender: sender, scope: scope, into: ephemeral)
         let waiting = inFlight.removeValue(forKey: user) ?? []
         callers[user] = nil
-        for continuation in waiting {
-            continuation.resume(returning: outcome)
+        for resumer in waiting {
+            resumer.resume(returning: outcome)
         }
         return outcome
     }
@@ -65,8 +65,8 @@ package actor PresenceReads {
         guard callers[user, default: 0] < count else {
             return
         }
-        await withCheckedContinuation { continuation in
-            callerWaiters.append(PresenceCallerWaiter(user: user, count: count, continuation: continuation))
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            callerWaiters.append(PresenceCallerWaiter(user: user, count: count, resumer: resumer))
         }
     }
 
@@ -77,7 +77,7 @@ package actor PresenceReads {
         let reached = callerWaiters.filter { $0.user == user && $0.count <= count }
         callerWaiters.removeAll { $0.user == user && $0.count <= count }
         for waiter in reached {
-            waiter.continuation.resume()
+            waiter.resumer.resume(returning: ())
         }
     }
 
@@ -121,6 +121,6 @@ private struct PresenceCallerWaiter {
     let user: UserId
     /// The number of callers it waits for.
     let count: Int
-    /// Its continuation.
-    let continuation: CheckedContinuation<Void, Never>
+    /// Ends its tracked wait (backbone 3.7), so a test parked here is idle to a manual clock.
+    let resumer: TrackedResumer<Void, Never>
 }

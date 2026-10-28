@@ -329,9 +329,6 @@ Sources/FabricStore/Feed/ProcessSignals.swift:async-stream#1  # C-WORK-STORE: pl
 Sources/FabricStore/Files/BackgroundCheckpointer.swift:continuation#1  # C-WORK-STORE: raw continuation
 Sources/FabricStore/Ownership/FileLeaseAcquirer.swift:continuation#1  # C-WORK-STORE: raw continuation
 Sources/FabricSync/Bootstrap/BootstrapJob.swift:task-group#1  # C-SYNC: raw task group
-Sources/FabricSync/Engine/EphemeralState.swift:async-stream#1  # C-SYNC: plain AsyncStream
-Sources/FabricSync/Engine/EphemeralState.swift:async-stream#2  # C-SYNC: plain AsyncStream
-Sources/FabricSync/Engine/EphemeralState.swift:async-stream#3  # C-SYNC: plain AsyncStream
 Sources/FabricSync/Engine/SyncEngine+Response.swift:task-group#1  # C-SYNC: raw task group
 Sources/FabricSync/Engine/SyncEngine.swift:task-group#1  # C-SYNC: raw task group
 Sources/FabricSync/Engine/SyncEngineParts.swift:async-stream#1  # C-SYNC: plain AsyncStream

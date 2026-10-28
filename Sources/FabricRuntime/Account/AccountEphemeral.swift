@@ -33,7 +33,7 @@ package final class AccountEphemeral: EphemeralReading {
     }
 
     /// A stream of the caller's own, woken after each batch of changes and when a lease starts or ends.
-    package func changes() -> AsyncStream<Void> {
+    package func changes() -> TrackedStream<Void> {
         wakes.subscribe()
     }
 

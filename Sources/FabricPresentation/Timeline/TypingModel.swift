@@ -43,21 +43,21 @@ package final class TypingModel: Observable {
         let changes = source.changes()
         let memberships = feed.subscribe([.membership])
         let reading = TypingRead(source: source, room: room, account: account, readers: readers)
-        let (wakes, wake) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let wakes = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         tasks.spawn {
             for await _ in changes {
-                wake.yield()
+                wakes.continuation.yield(())
             }
         }
         tasks.spawn {
             for await _ in memberships.wakeups {
                 _ = memberships.drain()
-                wake.yield()
+                wakes.continuation.yield(())
             }
         }
         tasks.spawn { [weak self] in
             self?.apply(await reading.current())
-            for await _ in wakes {
+            for await _ in wakes.stream {
                 self?.apply(await reading.current())
             }
         }
@@ -80,8 +80,8 @@ package final class TypingModel: Observable {
         guard storedApplications < count, !Task.isCancelled else {
             return
         }
-        await withCheckedContinuation { continuation in
-            waiters.append(ApplicationWaiter(count: count, continuation: continuation))
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            waiters.append(ApplicationWaiter(count: count, resumer: resumer))
         }
     }
 
@@ -98,7 +98,7 @@ package final class TypingModel: Observable {
         let reached = waiters.filter { $0.count <= storedApplications }
         waiters.removeAll { $0.count <= storedApplications }
         for waiter in reached {
-            waiter.continuation.resume()
+            waiter.resumer.resume(returning: ())
         }
     }
 }
@@ -121,8 +121,8 @@ nonisolated package struct TypingMember: Sendable, Equatable {
 private struct ApplicationWaiter {
     /// The count it waits for.
     let count: UInt64
-    /// Its continuation.
-    let continuation: CheckedContinuation<Void, Never>
+    /// Ends its tracked wait (backbone 3.7), so a test parked here is idle to a manual clock.
+    let resumer: TrackedResumer<Void, Never>
 }
 
 /// Reads one room's typing list with names, off the main actor.

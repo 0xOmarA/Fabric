@@ -141,7 +141,7 @@ final class ScriptedEphemeral: EphemeralReading {
     }
 
     /// A stream of the caller's own.
-    func changes() -> AsyncStream<Void> {
+    func changes() -> TrackedStream<Void> {
         wakes.subscribe()
     }
 

@@ -45,7 +45,7 @@ package final class EphemeralState: EphemeralReading {
 
     /// A stream of its own for the caller: one wakeup per batch of changes, newest only; it ends when the caller stops
     /// iterating it.
-    package func changes() -> AsyncStream<Void> {
+    package func changes() -> TrackedStream<Void> {
         wakes.subscribe()
     }
 
@@ -100,8 +100,9 @@ package final class EphemeralState: EphemeralReading {
 package protocol EphemeralReading: Sendable {
     /// The current maps.
     func snapshot() -> EphemeralMaps
-    /// A stream of the caller's own, woken after each batch of changes.
-    func changes() -> AsyncStream<Void>
+    /// A stream of the caller's own, woken after each batch of changes; a tracked stream, so an observer parked on it is
+    /// idle to a manual clock (backbone 3.7).
+    func changes() -> TrackedStream<Void>
 }
 
 /// Whether an on-demand presence answer was taken.
@@ -121,20 +122,21 @@ package final class EphemeralWakes: Sendable {
     /// No subscribers.
     package init() {}
 
-    /// A new subscriber's stream.
-    package func subscribe() -> AsyncStream<Void> {
-        let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
-        let id = observers.withLock { $0.add(continuation) }
-        continuation.onTermination = { [weak self] _ in
+    /// A new subscriber's stream: a `TrackedStream`, so a subscriber parked with no wakeup is idle to a manual clock and
+    /// `publish` counts it busy again before waking it (backbone 3.7, lint L23).
+    package func subscribe() -> TrackedStream<Void> {
+        let made = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let id = observers.withLock { $0.add(made.continuation) }
+        made.continuation.onTermination = { [weak self] _ in
             self?.remove(id)
         }
-        return stream
+        return made.stream
     }
 
     /// Wakes every subscriber.
     package func publish() {
         for continuation in observers.withLock({ Array($0.continuations.values) }) {
-            continuation.yield()
+            continuation.yield(())
         }
     }
 
@@ -152,12 +154,12 @@ package final class EphemeralWakes: Sendable {
 /// The subscribers of an `EphemeralWakes`.
 private struct WakeObservers: Sendable {
     /// The continuations by subscription number.
-    var continuations: [UInt64: AsyncStream<Void>.Continuation] = [:]
+    var continuations: [UInt64: TrackedStream<Void>.Continuation] = [:]
     /// The last subscription number handed out.
     var last: UInt64 = 0
 
     /// Adds `continuation` under a new number and returns it.
-    mutating func add(_ continuation: AsyncStream<Void>.Continuation) -> UInt64 {
+    mutating func add(_ continuation: TrackedStream<Void>.Continuation) -> UInt64 {
         last &+= 1
         continuations[last] = continuation
         return last

@@ -60,8 +60,8 @@ package final class ReadersSummaryModel: Observable {
         guard storedApplications < count, !Task.isCancelled else {
             return
         }
-        await withCheckedContinuation { continuation in
-            waiters.append(ReadersWaiter(count: count, continuation: continuation))
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            waiters.append(ReadersWaiter(count: count, resumer: resumer))
         }
     }
 
@@ -78,7 +78,7 @@ package final class ReadersSummaryModel: Observable {
         let reached = waiters.filter { $0.count <= storedApplications }
         waiters.removeAll { $0.count <= storedApplications }
         for waiter in reached {
-            waiter.continuation.resume()
+            waiter.resumer.resume(returning: ())
         }
     }
 }
@@ -139,8 +139,8 @@ nonisolated package struct NamedReader: Sendable, Equatable {
 private struct ReadersWaiter {
     /// The count it waits for.
     let count: UInt64
-    /// Its continuation.
-    let continuation: CheckedContinuation<Void, Never>
+    /// Ends its tracked wait (backbone 3.7), so a test parked here is idle to a manual clock.
+    let resumer: TrackedResumer<Void, Never>
 }
 
 /// Reads the summary in one snapshot, off the main actor.

@@ -90,8 +90,8 @@ struct EphemeralTypingTests {
     }
 
     /// Whether `stream` holds a wakeup, read without waiting: the read runs in a cancelled task, which ends the stream,
-    /// and an ended `AsyncStream` still hands out what it buffered before it reports its end.
-    static func bufferedWakeup(in stream: AsyncStream<Void>) async -> Bool {
+    /// and an ended `TrackedStream` still hands out what it buffered before it reports its end.
+    static func bufferedWakeup(in stream: TrackedStream<Void>) async -> Bool {
         let read = Task {
             var wakeups = stream.makeAsyncIterator()
             return await wakeups.next() != nil
