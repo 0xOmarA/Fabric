@@ -67,6 +67,7 @@ Sources/FabricAppRole/Composition/AppComposition.swift:async-stream#2  # C-APP: 
 Sources/FabricAppRole/Composition/AppComposition.swift:continuation#1  # C-APP: raw continuation
 Sources/FabricAppRole/Composition/AppComposition.swift:task-group#1  # C-APP: raw task group
 Sources/FabricAppRole/Composition/AppComposition.swift:task-group#2  # C-APP: raw task group
+Sources/FabricAppRole/Composition/AppProcess.swift:async-stream#1  # C-APP: plain AsyncStream
 Sources/FabricAppRole/Composition/QuitConfirmation.swift:continuation#1  # C-APP: raw continuation
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:task-group#1  # C-APP: raw task group
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:continuation#1  # C-APP: raw continuation
@@ -253,8 +254,12 @@ Sources/FabricPresentation/Frame/FreshnessBoard.swift:async-stream#1  # C-UI: pl
 Sources/FabricPresentation/Frame/FreshnessBoard.swift:async-stream#2  # C-UI: plain AsyncStream
 Sources/FabricPresentation/Session/RegistrySessionFacts.swift:async-stream#1  # C-UI: plain AsyncStream
 Sources/FabricPresentation/Session/RegistrySessionFacts.swift:async-stream#2  # C-UI: plain AsyncStream
+Sources/FabricPresentation/Session/RegistrySessionFacts.swift:async-stream#3  # C-UI: plain AsyncStream
+Sources/FabricPresentation/Session/RegistrySessionFacts.swift:async-stream#4  # C-UI: plain AsyncStream
+Sources/FabricPresentation/Session/RegistrySessionFacts.swift:async-stream#5  # C-UI: plain AsyncStream
 Sources/FabricPresentation/Session/SessionFacts.swift:async-stream#1  # C-UI: plain AsyncStream
 Sources/FabricPresentation/Session/SessionFacts.swift:async-stream#2  # C-UI: plain AsyncStream
+Sources/FabricPresentation/Session/SessionFacts.swift:async-stream#3  # C-UI: plain AsyncStream
 Sources/FabricRuntime/Account/AccountRuntime+Teardown.swift:task-group#1  # C-RT-A: raw task group
 Sources/FabricRuntime/Account/AccountRuntime+Teardown.swift:task-group#2  # C-RT-A: raw task group
 Sources/FabricRuntime/Account/AccountRuntime+Teardown.swift:task-group#3  # C-RT-A: raw task group
@@ -266,7 +271,9 @@ Sources/FabricRuntime/Account/Facts/ServerFactsLoop.swift:async-stream#1  # C-RT
 Sources/FabricRuntime/Account/Facts/ServerFactsLoop.swift:task-group#1  # C-RT-B: raw task group
 Sources/FabricRuntime/Account/Operations/OwnerAccess.swift:task-group#1  # C-RT-A: raw task group
 Sources/FabricRuntime/Account/Wiring/AccountRestrictionWatch.swift:async-stream#1  # C-RT-B: plain AsyncStream
+Sources/FabricRuntime/Account/Wiring/AccountRestrictionWatch.swift:async-stream#2  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Account/Wiring/RestrictionReleaseLoop.swift:task-group#1  # C-RT-B: raw task group
+Sources/FabricRuntime/Account/Wiring/StoredLocks.swift:async-stream#1  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Deadlines/LedgerDeadlines.swift:task-group#1  # C-RT-B: raw task group
 Sources/FabricRuntime/Deadlines/LedgerDeadlines.swift:task-group#2  # C-RT-B: raw task group
 Sources/FabricRuntime/Events/SystemEvents.swift:async-stream#1  # C-RT-B: plain AsyncStream
