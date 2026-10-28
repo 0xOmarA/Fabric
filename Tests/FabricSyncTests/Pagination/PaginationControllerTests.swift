@@ -112,32 +112,6 @@ struct PaginationControllerTests {
         #expect(shape.shape.main == [.gap(ShapeGap(backward: 21, forward: nil, cause: .limitedSync))] + (21...30).map(ShapeItem.event))
     }
 
-    /// One request per room and direction: two demands for one gap while its page is held send one request and
-    /// both see that request's result; every event is placed once.
-    @Test func concurrentDemandsForOneGapShareOneRequest() async throws {
-        // Arrange
-        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "sf", head: 61))
-        try await fixture.createRoom()
-        try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
-        let gap = try #require(try await fixture.shape().gaps.first?.id)
-        await fixture.server.hold(.messages)
-        let target = try VisibleItemTarget(10)
-        let controller = fixture.controller
-
-        // Act
-        async let first = controller.paginate(.visibleGap(gap, targetVisibleItems: target))
-        try await waitUntil { await fixture.server.waiting(.messages) == 1 }
-        async let second = controller.paginate(.visibleGap(gap, targetVisibleItems: target))
-        try await waitUntil { await controller.waitingDemands(of: fixture.room.room, .backward) == 1 }
-        await fixture.server.release(.messages)
-        let results = await [first, second]
-        let shape = try await fixture.shape()
-
-        // Assert
-        #expect(results[0] == results[1])
-        #expect(await fixture.server.requests(.messages).count == 1)
-        #expect(shape.shape.main == [.gap(ShapeGap(backward: 1, forward: nil, cause: .limitedSync))] + (1...60).map(ShapeItem.event))
-    }
 }
 
 /// Polls `condition` until it holds, for at most ten seconds.

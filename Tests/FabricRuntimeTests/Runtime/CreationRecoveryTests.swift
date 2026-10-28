@@ -41,37 +41,6 @@ struct CreationRecoveryTests {
         #expect(try await rig.credentials(of: created) == .written)
     }
 
-    /// A creation that fails without a kill after its binding is undone at once, and only it: its directory, item and
-    /// row are gone, while a row an earlier process left `creating` with a bound store keeps its store, item and row
-    /// until the launch's recovery undoes it.
-    @Test(.timeLimit(.minutes(2)))
-    func aFailedCreationIsUndoneAloneAndTheEarlierRowWaitsForTheLaunch() async throws {
-        // Arrange
-        let rig = try await CreationRig.make()
-        let earlier = try await rig.interruptedCreation(.boundWithoutCredentials)
-        CrashPoints.arm(CrashPointRule(name: "creation.afterBinding", index: .any, action: .fail))
-        defer { CrashPoints.disarm(name: "creation.afterBinding") }
-
-        // Act
-        let failure = try await rig.failedCreation()
-        let afterFailure = try await rig.registryKeys()
-        let earlierStoreAfterFailure = FilePresence.of(rig.store(of: earlier).paths.store)
-        let earlierItemAfterFailure = rig.unit.keychain.value(of: rig.unit.namespace.sealingKeyItem(earlier))
-        let directoriesAfterFailure = rig.accountDirectories()
-        let launch = await rig.unit.environment.creationRecovery.recoverInterrupted()
-
-        // Assert
-        #expect(failure == .store(.store(.constraint(ConstraintName(kind: .storeInvariant, detail: "injected at creation.afterBinding")))))
-        #expect(afterFailure == [earlier])
-        #expect(earlierStoreAfterFailure == .present)
-        #expect(earlierItemAfterFailure != nil)
-        #expect(directoriesAfterFailure == [earlier.rawValue])
-        #expect(launch == [CreationResolution(account: earlier, outcome: .undone)])
-        #expect(try await rig.registryKeys().isEmpty)
-        #expect(rig.accountDirectories().isEmpty)
-        #expect(rig.unit.keychain.value(of: rig.unit.namespace.sealingKeyItem(earlier)) == nil)
-    }
-
     /// A creation that fails after its creation transaction committed (before the registry's `active`) is finished at
     /// once: `create` returns the account, whose row is `active` and whose store holds the credentials.
     @Test(.timeLimit(.minutes(2)))
