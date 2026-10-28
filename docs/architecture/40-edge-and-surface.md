@@ -2638,9 +2638,12 @@ package indirect enum RichInline: Sendable, Hashable {
   animations) for inline images as for image rows. Hovering a slot shows a
   standard tooltip: an emote's `title` (its shortcode), else the alt text,
   none when both are empty. The interest is released with the text: when the
-  view shows another text or none (a reused row), and all at once when the
-  timeline stops or shows another room (`releaseAll`), so no inline image
-  interest outlives its row (C78). W14.5's transcript keeps this fetch and
+  view shows another text or none (a reused row), when the row view leaves the
+  table (`tableView(_:didRemove:forRow:)`; AppKit may keep the view in its
+  reuse queue, so the view keeps its text, releases its images and asks again
+  when it is shown in the table again), and all at once when the timeline
+  stops or shows another room (`releaseAll`), so no inline image interest
+  outlives its row's place in the table (C78). W14.5's transcript keeps this fetch and
   adds DESIGN [C41]'s aspect-ratio re-measure and alt-text fallback
   (CR-W11-25).
 - Display names are always plain text; a display name that looks like a pill
