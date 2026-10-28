@@ -17,7 +17,7 @@ struct FailureAndFactsTests {
             .connectivity(.noPath), .outcomeUnknown(.timedOutAfterSend), .rateLimited(retryAfter: .seconds(4)),
             .rateLimited(retryAfter: nil), .serverUnavailable(status: 502),
             .authentication(.tokenRejected(generation: generation, softLogout: .soft)), .authentication(.refreshRejected),
-            .authentication(.accountRestricted(.locked)), .authentication(.notSignedIn), .interactiveAuthRequired(challenge),
+            .authentication(.accountRestricted(.locked, reason: nil)), .authentication(.notSignedIn), .interactiveAuthRequired(challenge),
             .rejected(.forbidden, status: 403), .protocolViolation(.unreadable(offset: 0)), .cancelled,
             .localFault(.unbuildableRequest(.invalidURL)),
         ]

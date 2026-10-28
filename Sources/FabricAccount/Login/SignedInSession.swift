@@ -66,7 +66,7 @@ package enum SignInFailure: Error, Sendable, Equatable {
         switch failure {
         case .rejected(.forbidden, _): self = .wrongCredentials
         case .rejected(.userDeactivated, _): self = .userDeactivated
-        case .authentication(.accountRestricted(let restriction)): self = .accountRestricted(restriction)
+        case .authentication(.accountRestricted(let restriction, _)): self = .accountRestricted(restriction)
         case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
             .rejected, .protocolViolation, .cancelled, .localFault:
             self = .network(failure)

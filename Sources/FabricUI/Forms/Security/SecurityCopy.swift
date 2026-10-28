@@ -138,6 +138,7 @@ nonisolated package enum SecurityCopy {
         case .storage(.full): "Your disk is full."
         case .storage: "Fabric could not use its storage for this."
         case .file: "The file could not be read or written."
+        case .accountRestricted(let restriction): AuthCopy.restricted(restriction)
         case .internalFault: "Something went wrong inside Fabric."
         }
     }
