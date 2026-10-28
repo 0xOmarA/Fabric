@@ -3049,6 +3049,34 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   location, call event, verification request, state-change summary, collapsed
   runs of membership and hidden events, redacted, undecryptable (with EI's typed
   reason), unsupported, gap (with fill state), day separator, read marker.
+- Per-item reads (audit A55 to A58 and A123; CR-W14-39 to CR-W14-42), each read
+  in the window's one snapshot. Edits: an event is an edit when its cleartext
+  `m.relates_to` says `m.replace` (an encrypted edit's relation is in the clear,
+  `event_replacements.md` 78 and 119); it folds into its original unless the
+  relations index refused it (`RelationInvalidReason` other than
+  `targetNotStored`), and then shows as an ordinary message of its own;
+  `m.new_content` replaces the original's content entirely, while the quote and
+  the thread stay the original's. Media items carry their caption (`filename`
+  present and different from `body`, the formatted form preferred) from the
+  shown revision. Every replying kind (message, media, sticker, location,
+  poll) carries its `ReplyMark`, and the model fetches each missing target from
+  `TimelineItemContent.reply`. Membership lines follow the `m.room.member`
+  transition table as DESIGN C11 gives it (`MembershipChange` with `reason`, the
+  knock outcomes,
+  `kickedAndBanned`, `profileChanged(ProfileChange)`, `thirdPartyInviteBound`;
+  no row for the no-change and must-never-happen cells, `leave` when
+  `prev_content` is absent); removals, bans, knocks, knock outcomes and any line
+  with a reason never fold into a collapsed run. State lines add the server ACL
+  difference, third-party invitations and their revocation, and a wiped policy
+  server. `EventHeader.authenticity` carries EI's `MessageAuthenticity` of the
+  shown content (a decrypted edit's when it applies) and `disclosure` collapses
+  a `notCrossSigned` message behind Show Message (owner decision 16, answer 5);
+  the window re-reads on any `trust` change, and only rows whose value changed
+  differ in the diff. Message and media items carry `MentionsOfYou`: the pills
+  that name the account's user (received messages only) and, apart from them,
+  whether the push rules highlighted the event, from DC's one unread
+  classification (`EventHighlights`, DC 11.2); the window re-reads on a
+  `pushRules` change.
 - Heights are measured off-main before a row is inserted; `heightOfRow` is a
   cache lookup; media rows use the reservation of 1.5.5. Cells are reused by
   kind, layer-backed (`wantsUpdateLayer`), manually framed (no Auto Layout in
@@ -4476,7 +4504,7 @@ persisted metadata (1.2.1).
 | `end_to_end_encryption.md` | Encrypted attachment I/O (1.5.6), shields, verification and recovery UI | EI everything else |
 | `event_annotations.md` | Reaction picker and rendering, byte-exact keys | DC aggregation |
 | `event_context.md` | Jump to event | DC |
-| `event_replacements.md` | Edit composer, lossless round trip | DC applies edits |
+| `event_replacements.md` | Edit composer, lossless round trip; the timeline item recognises an edit from its cleartext `m.relates_to` (an encrypted edit too) and shows one the relations index refused as an ordinary message (CR-W14-39) | DC applies edits |
 | `guest_access.md` | Guest sign-in when the server allows guest registration (`SignInFlows.signInAsGuest`, 1.4.3), stored as a guest account (EI 1.36, owner decision 13; the guest mode CR-W12-16 left open); `GuestAdmission` and the coordinator's guest rule (1.2.7, 1.3.7), so a guest token goes only with the module's 26 operations, and the entries the module added later only on servers that advertise their version; offered only on servers that advertise v1.2 or later; `AccountCapabilities`, the guest pages, the explanation sheet, the upgrade sheet, invitations, removals and bans through the listed state write (with the invite sheet's hint for a guest inviting someone on another server), the join failures and the room that stops allowing guests, and the removal's "Leave conversations", withheld while an upgrade is unresolved (1.4.7); no URL previews for a guest (1.5.8); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`), whose change away from `can_join` made by a guest asks first, because the server then removes every guest, the guest included (1.4.7) | DC (9.10), EI (1.36), PN (1.3.7) |
 | `history_visibility.md` | Room settings; "history may be shared" indicator | DC, EI |
 | `ignore_users.md` | Ignore actions and hidden rendering | DC |
@@ -4487,7 +4515,7 @@ persisted metadata (1.2.1).
 | `moderation_policies.md` | Policy events rendered as state tiles: `StateChange.policyRule(target, ModerationPolicyOutcome)` from the timeline's classifier (an empty, undecodable or redacted rule is the removal form); W14.5 draws them as system events | DC |
 | `mutual_rooms.md` | Profile "rooms in common" | |
 | `openid.md` | Endpoint only | |
-| `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer` | DC renders related state |
+| `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer`, and content that is wiped or lacks a required field as `.policyServer(nil)`, the removal (CR-W14-40) | DC renders related state |
 | `presence.md` | Presence indicators, own presence setting (interface phase; see `presence.yaml` in 3.1) | DC latest-value map |
 | `push.md` | Notification settings UI | PN evaluator and ledger, DC rules editor |
 | `read_markers.md` | Read-marker line, `AttentionFacts` publication | DC, PN `ReceiptGate` |
@@ -4495,19 +4523,19 @@ persisted metadata (1.2.1).
 | `recent_emoji.md` | Emoji picker ordering | DC account data |
 | `reference_relations.md` | Reference rendering | DC |
 | `report_content.md` | Report sheets over the `sync.roomAdmin` report actions | DC 12.1 |
-| `rich_replies.md` | Reply rendering, fallback stripping, reply composer (no fallbacks sent) | DC relation |
+| `rich_replies.md` | Reply rendering, fallback stripping, reply composer (no fallbacks sent); every replying content kind (text, media, sticker, location, poll) carries its quote, and an in-thread reply (`is_falling_back` false or absent) quotes its target (CR-W14-39) | DC relation |
 | `room_previews.md` | Room preview UI, also for a guest, whose join button follows the preview's `guest_can_join` (1.4.7) | DC peeking |
-| `room_upgrades.md` | Tombstone banner, upgrade UI | DC |
+| `room_upgrades.md` | Tombstone banner, upgrade UI; the tombstone is a timeline line naming the replacement room (`StateChange.tombstone`) | DC |
 | `search.md` | Search UI | DC FabricSearch |
 | `secrets.md` | Recovery UI | EI |
 | `send_to_device.md` | | EI, DC |
-| `server_acls.md` | Room settings display | DC |
+| `server_acls.md` | Room settings display; a timeline line describing each change against the previous content (`StateChange.serverACL`, CR-W14-40) | DC |
 | `server_notices.md` | Server notice room presentation; a refused leave or decline (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`) keeps the room and says why (CR-W12-68) | DC |
 | `spaces.md` | Spaces rail, explorer, child ordering display | DC space graph |
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
-| `stickers.md` | Sticker cells and sending from image packs | DC send |
+| `stickers.md` | Sticker cells and sending from image packs; an incoming `m.sticker` (clear or encrypted) is a sticker media row whose image the timeline requests | DC send |
 | `tags.md` | Favourites and low-priority sections in each tag's `order`; user tags (`u.*` and names without a namespace) by display name for the Tags filter, W14.4 (CR-W14-18) | DC: the namespaces (`TagName.meaning`), the sort key with the tag order and the user-tag index and per-tag query (DC 10.5, CR-W3-15) |
-| `third_party_invites.md` | Invite-by-email sheet (identity server from discovery) | DC |
+| `third_party_invites.md` | Invite-by-email sheet (identity server from discovery); timeline lines for an invitation by its `display_name`, its revocation, and the member invite that binds it (`StateChange.thirdPartyInvite`, `.thirdPartyInviteRevoked`, `MembershipChangeKind.thirdPartyInviteBound`, CR-W14-40) | DC |
 | `third_party_networks.md` | Directory protocol browser | |
 | `threading.md` | Thread panel and thread composer | DC |
 | `typing_notifications.md` | Composer typing signals, fixed typing row | DC |

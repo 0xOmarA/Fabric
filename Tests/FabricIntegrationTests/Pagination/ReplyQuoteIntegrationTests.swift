@@ -55,7 +55,7 @@ struct ReplyQuoteIntegrationTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
-            account: fixture.net.account, ownUser: fixture.alice, reader: fixture.readers, feed: fixture.feed, scheduler: frames,
+            account: fixture.net.account, ownUser: fixture.alice, ownDevice: try DeviceId("REPLYQUOTE"), reader: fixture.readers, feed: fixture.feed, scheduler: frames,
             pagination: fixture.controller, events: fixture.loader, echoes: QuoteNoEchoes(), freshness: FreshnessBoard(), warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         let timeline = TimelineModel(context: context, room: room, thread: .main)
