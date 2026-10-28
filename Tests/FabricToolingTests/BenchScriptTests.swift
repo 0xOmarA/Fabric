@@ -127,7 +127,7 @@ struct BenchScriptTests {
 
     /// A gating scenario over its budget fails even when its median is within 10% of a baseline that was
     /// recorded while it was already over budget.
-    @Test func benchCompareFailsAGatingScenarioOverBudgetWithinTenPercentOfTheBaseline() throws {
+    @Test func benchCompareFailsAGatingScenarioOverItsLimitWithinTenPercentOfTheBaseline() throws {
         // Arrange
         let fixture = try BenchFixture(baseline: ["store.fence": 6_000])
         try fixture.writeRuns(
@@ -145,7 +145,7 @@ struct BenchScriptTests {
 
     /// A gating scenario within its budget and baseline passes and shows its budget line, with the budget
     /// read from the declared statistic and not from the median.
-    @Test func benchCompareHoldsTheDeclaredStatisticToTheBudget() throws {
+    @Test func benchCompareHoldsTheDeclaredStatisticToTheLimit() throws {
         // Arrange
         let fixture = try BenchFixture(baseline: ["app.sendEcho": 8_000_000])
         try fixture.writeRuns(
@@ -164,7 +164,7 @@ struct BenchScriptTests {
 
     /// A reporting scenario that misses its budget and regresses against its baseline is printed as a
     /// reported miss and the gate still passes.
-    @Test func benchCompareOnlyReportsAReportingScenarioOverBudget() throws {
+    @Test func benchCompareOnlyReportsAReportingScenarioOverItsLimit() throws {
         // Arrange
         let fixture = try BenchFixture(baseline: ["app.firstSyncLargeAccount": 5_000_000_000])
         try fixture.writeRuns(
@@ -208,7 +208,7 @@ struct BenchScriptTests {
     }
 
     /// Recording refuses to write a baseline while a gating scenario is over its budget.
-    @Test func benchRecordFailsAGatingScenarioOverBudgetAndWritesNothing() throws {
+    @Test func benchRecordFailsAGatingScenarioOverItsLimitAndWritesNothing() throws {
         // Arrange
         let fixture = try BenchFixture(baseline: ["store.fence": 4_000])
         try fixture.writeRuns(
@@ -226,7 +226,7 @@ struct BenchScriptTests {
     }
 
     /// Recording stores a reporting scenario that misses its budget and prints the miss.
-    @Test func benchRecordStoresAReportingScenarioOverBudget() throws {
+    @Test func benchRecordStoresAReportingScenarioOverItsLimit() throws {
         // Arrange
         let fixture = try BenchFixture(baseline: ["store.fence": 1_000_000])
         try fixture.writeRuns(
@@ -247,7 +247,7 @@ struct BenchScriptTests {
     }
 
     /// A reporting report without a budget is malformed and refused, since there would be nothing to report.
-    @Test func benchCompareRefusesAReportingReportWithoutABudget() throws {
+    @Test func benchCompareRefusesAReportingReportWithoutALimit() throws {
         // Arrange
         let fixture = try BenchFixture(baseline: ["store.fence": 1_000_000])
         try fixture.writeRuns(of: "store.fence", medians: [1_000_000], gateClass: .reporting)

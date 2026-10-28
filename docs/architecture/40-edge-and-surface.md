@@ -251,7 +251,7 @@ connections the protection meant for server work).
 
 Each exchange watches its first-byte and idle deadlines with one sleep on the
 coordinator's clock, cancelled when the exchange completes. On the system clock
-that sleep is `SystemSleep`, a dispatch timer the cancellation cancels:
+that sleep is `SystemSleep` (FabricCore, BB 3.7), a dispatch timer the cancellation cancels:
 `ContinuousClock.sleep` keeps its scheduled job, a task and a timer until the
 original deadline after a cancellation, about 1.5 KB per completed request for
 up to its deadline, which W13.1's accelerated idle soak (about ten requests a
@@ -1286,7 +1286,8 @@ package enum SessionPresentation: Sendable, Equatable {
     /// `soft_logout: true`, or a definitive refresh failure: re-authenticate as the same user and device,
     /// every sign-in method offered, store and keys kept (A5).
     case softLoggedOut
-    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`; work parks, nothing is deleted.
+    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`; only the refused work parks (`accountRestricted`) and resumes when
+    /// the restriction lifts, nothing is deleted.
     case restricted(AccountRestriction)
     /// The server destroyed the device (`soft_logout: false`, `invalid_grant` confirmed by `whoami`, refresh
     /// reuse revocation): EI's `retired(.deviceRevoked)`. The store is kept read-only and byte-identical;
@@ -1449,7 +1450,27 @@ hold; the session and the device ID are unchanged (C58 test).
   check (own `/keys/query` lists this device with identical keys) runs before
   parked work resumes (EI 1.11).
 - `restricted`: a banner names the restriction; `M_USER_LOCKED` cannot be
-  cleared by re-authentication (spec v1.12), so no sign-in is offered.
+  cleared by re-authentication (spec v1.12), so no sign-in is offered. Each
+  refused intent parks on its own (`accountRestricted`, backbone 5.1); the
+  rest of the account's work goes on, and the user may retry a parked item.
+  The account's `AccountRestrictionWatch` (the runtime's
+  `AccountRuntime.restrictions`, fed by every authenticated request of the
+  account through `AccountSender`, and by its uploads and downloads through
+  `AccountTransfers`) publishes `restricted(account, kind)` when
+  the server refuses a request with a restriction and `lifted(account)` when
+  it is proven lifted (CR-W0-17, CR-W0-18): a lock by the first
+  authenticated request begun after it that is answered (the sync engine
+  keeps polling at the maintenance profile); a suspension only by a later
+  answer to a request of a kind it refused (`AccountRequestKind`: the
+  operation and its path parameters bar the transaction ID, so a send into
+  another room or of another event type proves nothing), begun after that
+  refusal: the owner's probe, which reopens the oldest restricted park at the
+  owner's start and once per maintenance cap, the user's retry of a parked
+  item, or the user doing the action again, parked item deleted or nothing
+  parked at all. Either lift wakes the owner's `RestrictionReleaseLoop`,
+  which reopens every restricted park. A `/sync` that succeeds never clears a
+  suspension, which lets reading go on; the session state reads the watch's
+  signals (W12.1's `RestrictionBoard` repair).
 - UIA in operations (device deletion, password change, deactivation, 3PID
   changes, cross-signing upload): the parked intent's `UIAProgress` drives a
   sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the
@@ -3861,7 +3882,8 @@ crash points (backbone `CrashPoint`).
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
-`unit`, `integration`, `interop`, `calls`, `system`, `ui`, `locale`,
+`unit`, `integration`, `interop`, `calls`, `system`, `ui` (FabricUITests and
+FabricAppRoleTests, which `unit` skips; CR-W13-23), `locale`,
 `keychain` (opt-in, deletes what it creates; its writes run in the signed
 bundle launched through LaunchServices, EI 4.2), `platform` (opt-in,
 unattended: the wave-0 probes of PLAN W0.7 and PN's platform tests, on a scratch
@@ -3872,19 +3894,22 @@ session), `profile` (optional, needs Xcode: `xctrace` recordings of BB 1.5; 1.10
 dispatches to `scripts/profile.sh`),
 `gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5; 1.10.1;
 dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand also runs),
-`long` (4 GB transfers, soak; the ES-B15 transfer in a `swift test` process of
-its own launched with `MallocSpaceEfficient=1`), `bench`, `design` (wave 14's verification
+`lint` (`scripts/lint.sh` alone, no build), `bench` (dispatch only, never part of `all`;
+the daily health run calls it), `design` (wave 14's verification
 harness and renders, `FabricDesignTests`, against tuwunel and the nio venv:
 offscreen windows only, no screen capture, no permission and no session
 beyond the one every AppKit test uses; its Budget suites go to `bench`;
 DESIGN.md 4.4 and 5; CR-W14-14), `all` (everything except `keychain`,
-`platform`, `gui`, `profile`, `gui-automation`, `long`, `design`, whose renders
-take minutes):
+`platform`, `gui`, `profile`, `gui-automation`, `bench`, `design`, whose renders
+take minutes). There is no `long` suite (CR-W13-23). A run whose environment sets
+`FABRIC_PROXY_PROFILE` is refused before anything starts: no whole suite runs under
+one fault-proxy profile.
 
 1. Preflight: `.tools/bin/tuwunel` runs; the venv imports `nio`, `vodozemac`,
-   `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; `scripts/lint.sh`
-   passes. A missing tool fails the run with its name; suites are never skipped
-   silently.
+   `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; for `all` and
+   `lint` only, `scripts/lint.sh` passes (a suite run, a one-test `--filter` run
+   above all, does not lint; CR-W13-23). A missing tool fails the run with its
+   name; suites are never skipped silently.
 2. Exports `FABRIC_REPO_ROOT`, `FABRIC_TUWUNEL`, `FABRIC_PYTHON`,
    `FABRIC_RUN_DIR=.tools/run/<timestamp>`, `FABRIC_MAX_SERVERS`,
    `FABRIC_HOST_BIN`.

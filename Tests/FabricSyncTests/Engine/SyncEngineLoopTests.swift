@@ -4,6 +4,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import Foundation
+import Synchronization
 import Testing
 
 /// The engine's loop over a scripted server (DC 6.3 steps 2, 4 and 6 and the failure table; 6.2, 6.8; backbone 2.3).
@@ -122,6 +123,32 @@ struct SyncEngineLoopTests {
         }
     }
 
+    /// A locked account (`M_USER_LOCKED`, which the classifier reads as `accountRestricted(.locked)` whatever its
+    /// `soft_logout`) blocks the engine for the user's action and keeps polling at the maintenance profile, the spec's
+    /// "rate-limited requests to /sync ... to detect when the lock has been lifted": ten refusals wait 2 s doubling to
+    /// 1,024 s (2,046 s in all, where `userVisible` would cap at 60 s and `mustSucceed` at 300 s), the loop never ends
+    /// with the session, and the answer after the lift commits its batch.
+    @Test func lockedAccountKeepsPollingAtTheMaintenanceRateUntilTheLockLifts() async throws {
+        // Arrange
+        let local = try await LocalEngine.make()
+        let locked = ScriptedSyncAnswer.failure(.authentication(.accountRestricted(.locked)))
+        local.server.enqueue(Array(repeating: locked, count: 10) + [.body(SyntheticSync.response(nextBatch: "s1"))])
+        let clock = ImmediateClock()
+        let observer = FirstApplyObserver(clock: clock)
+
+        // Act
+        let stop = try await local.sync(observer: observer, time: clock.timeSource) { snapshot throws(StoreFailure) in
+            try CatchUpScript.position(snapshot) == "s1"
+        }
+
+        // Assert
+        let blocked = observer.recorded.recordedActivities.filter { $0 == .blocked(.credentials(.userActionRequired)) }
+        #expect(blocked.count == 10)
+        #expect(local.server.requests.count >= 11)
+        #expect(observer.elapsedAtFirstApply == .seconds(2_046))
+        #expect(stop == .terminating)
+    }
+
     /// `M_RESOURCE_LIMIT_EXCEEDED` blocks the engine with the resource-limit health and retries; a session that ended
     /// ends the loop with its typed exit.
     @Test func resourceLimitBlocksAndEndedSessionExits() async throws {
@@ -151,4 +178,45 @@ struct SyncEngineLoopTests {
         }
         #expect(failure == .sessionEnded)
     }
+}
+
+/// Records the engine's activity, and how far the test's clock had moved when the engine first applied a response,
+/// which is exactly the backoff the refusals before it waited (the clock moves only when the engine sleeps).
+private final class FirstApplyObserver: SyncObserver {
+    /// The activity and health record.
+    let recorded = LoopObserver()
+    /// The engine's clock.
+    private let clock: ImmediateClock
+    /// The clock's movement at the first `applying`, once seen.
+    private let firstApply = Mutex<Duration?>(nil)
+
+    /// An observer reading `clock`.
+    init(clock: ImmediateClock) {
+        self.clock = clock
+    }
+
+    /// The clock's movement at the first `applying`, nil before it.
+    var elapsedAtFirstApply: Duration? {
+        firstApply.withLock { $0 }
+    }
+
+    /// Records the activity, and the clock at the first `applying`.
+    func activity(_ activity: SyncActivity) {
+        if case .applying = activity {
+            let elapsed = clock.elapsed
+            firstApply.withLock { $0 = $0 ?? elapsed }
+        }
+        recorded.activity(activity)
+    }
+
+    /// Ignored.
+    func progressed(_ progress: SyncProgress) {}
+
+    /// Records a health value.
+    func health(_ health: SyncHealth) {
+        recorded.health(health)
+    }
+
+    /// Ignored.
+    func freshness(_ freshness: StreamFreshness) {}
 }

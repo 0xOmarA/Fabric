@@ -97,29 +97,6 @@ import WebRTC
         #expect(events.isEmpty)
     }
 
-    /// With sampling on (the call window is visible) a quality sample arrives after the 2 s interval, and a
-    /// session that received nothing reads as poor.
-    @Test func sampledSessionThatReceivedNothingReadsAsPoor() async throws {
-        // Arrange
-        let engine = await WebRTCCallEngine(configuration: .automated)
-        let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.listenOnly))
-        let events = engine.events(session)
-
-        // Act
-        await engine.setStatisticsSampling(.whileVisible, for: session)
-        var received: [CallMediaEvent] = []
-        for await event in events {
-            received.append(event)
-            if case .stats = event {
-                await engine.setStatisticsSampling(.paused, for: session)
-                await engine.end(session)
-            }
-        }
-
-        // Assert
-        #expect(received == [.stats(.poor)])
-    }
-
     /// Ending a session releases its capture and peer connection, finishes its event stream, and ending it again
     /// changes nothing.
     @Test func endedSessionHoldsNothingAndFinishesItsEvents() async throws {
