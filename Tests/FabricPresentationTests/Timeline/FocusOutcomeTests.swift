@@ -131,10 +131,14 @@ struct FocusOutcomeTests {
             TestMessage.edit("$edit", of: "$orig", in: Self.room, body: "lunch at one", at: Self.day + 2_000),
         ])
         let original = try EventId("$orig")
+        let edit = try EventId("$edit")
 
         // Act
-        scene.model.focus(on: try EventId("$edit"))
-        await scene.frames.run { scene.model.anchor == .around(original) && FocusScene.events(in: scene.model.rows).contains(original) }
+        scene.model.focus(on: edit)
+        await scene.frames.run { scene.model.focus != .placing(edit) }
+        if scene.model.focus == .placed(original) {
+            await scene.frames.run { FocusScene.events(in: scene.model.rows).contains(original) }
+        }
 
         // Assert
         #expect(scene.model.focus == .placed(original))
@@ -153,13 +157,15 @@ struct FocusOutcomeTests {
             at: Self.day + 2_000)
         let scene = try await FocusScene.make(extra: [TestMessage("$orig", in: Self.room, body: "lunch at noon", at: Self.day + 1_000), sealed])
         let original = try EventId("$orig")
+        let edit = try EventId("$sealed-edit")
 
         // Act
-        scene.model.focus(on: try EventId("$sealed-edit"))
-        await scene.frames.run { scene.model.anchor == .around(original) && FocusScene.events(in: scene.model.rows).contains(original) }
+        scene.model.focus(on: edit)
+        await scene.frames.run { scene.model.focus != .placing(edit) }
 
         // Assert
         #expect(scene.model.focus == .placed(original))
+        #expect(scene.model.anchor == .around(original))
         #expect(scene.pagination.demands.isEmpty)
         await scene.store.release()
     }
@@ -178,7 +184,10 @@ struct FocusOutcomeTests {
 
         // Act
         scene.pagination.answerOldest(with: .focused(.placed(FocusPlacement(event: original, sequence: try SequenceID(1), role: .island))))
-        await scene.frames.run { scene.model.anchor == .around(original) && FocusScene.events(in: scene.model.rows).contains(original) }
+        await untilObserved { scene.model.focus != .placing(edit) }
+        if scene.model.anchor == .around(original) {
+            await scene.frames.run { FocusScene.events(in: scene.model.rows).contains(original) }
+        }
 
         // Assert
         #expect(scene.model.focus == .placed(original))
@@ -197,8 +206,10 @@ struct FocusOutcomeTests {
         await scene.frames.run { scene.model.statistics.applications == 2 }
         await scene.pagination.untilAsked(1)
         scene.pagination.answerOldest(with: .focused(.unavailable(.ownershipLost)))
-        await scene.pagination.untilWaitingForOwner(1)
+        await untilObserved { scene.model.focus != .placing(old) }
         let waiting = scene.model.focus
+        try #require(waiting == .waitingForOwner(old))
+        await scene.pagination.untilWaitingForOwner(1)
         try await scene.store.sync([TestMessage("$newer", in: Self.room, body: "still newer", at: Self.day + 10_000)])
         await scene.frames.run { scene.model.statistics.applications == 3 }
         let askedBeforeOwner = scene.pagination.demands.count
@@ -209,7 +220,6 @@ struct FocusOutcomeTests {
         await scene.pagination.untilAsked(2)
 
         // Assert
-        #expect(waiting == .waitingForOwner(old))
         #expect(askedBeforeOwner == 1)
         #expect(scene.pagination.demands == [.focus(Self.room, old), .focus(Self.room, old)])
         #expect(scene.model.focus == .placing(old))
@@ -315,13 +325,18 @@ struct FocusOutcomeTests {
         await scene.pagination.untilAsked(1)
         scene.pagination.answerOldest(with: .threadNotStarted(.ownershipLost))
         await scene.pagination.untilWaitingForOwner(1)
+        let waitingTasks = thread.runningTasks
 
         // Act
         scene.pagination.grantOwnership()
         await scene.frames.run { thread.statistics.applications == 2 }
-        await scene.pagination.untilAsked(2)
+        let askingTasks = thread.runningTasks
+        if askingTasks >= waitingTasks {
+            await scene.pagination.untilAsked(2)
+        }
 
         // Assert
+        #expect(askingTasks == waitingTasks)
         #expect(scene.pagination.demands.count == 2)
         await scene.store.release()
     }
