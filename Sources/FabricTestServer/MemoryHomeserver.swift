@@ -30,7 +30,8 @@ internal import Synchronization
 /// ```swift
 /// let time = ManualTimeSource()
 /// let server = MemoryHomeserver(time: time)
-/// let poll = time.activity.root("client") { try? await server.send(Sync(since: token, serverTimeout: .seconds(30), profile: .longPoll), scope: scope, options: options) }
+/// let sync = Sync(since: token, serverTimeout: .seconds(30), profile: .longPoll(serverTimeout: .seconds(30), attempt: 0))
+/// let poll = time.activity.root("client") { try? await server.send(sync, scope: scope, options: options) }
 /// _ = await server.awaitRequest(.sync)
 /// await time.settle()
 /// await time.advance(by: .seconds(30))   // the poll is answered empty
