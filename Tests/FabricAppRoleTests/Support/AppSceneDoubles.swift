@@ -199,6 +199,23 @@ final class CountingTransport: HTTPTransport {
     /// Nothing is open.
     func flushConnections() async {}
 
+    /// The first request that is not a `GET` and whose path starts with `prefix`, once one starts; `nil` when the calling
+    /// task is cancelled first. A test that expects one write waits for it here and checks its path and body, so a write
+    /// to the wrong place fails at once instead of the test waiting for an echo that never comes.
+    func firstWrite(under prefix: String) async -> StartedWrite? {
+        while !Task.isCancelled {
+            let generation = arrived.generation
+            let found = started.withLock { started in
+                started.first { $0.method != .get && $0.path.hasPrefix(prefix) }.map { StartedWrite(method: $0.method, path: $0.path, seen: $0.seen) }
+            }
+            if let found {
+                return found
+            }
+            await arrived.wait(since: generation)
+        }
+        return nil
+    }
+
     /// Returns once at least `requests` requests started, or when the calling task is cancelled.
     func waitForRequests(_ requests: Int) async {
         while count < requests, !Task.isCancelled {
@@ -242,6 +259,16 @@ struct SeenRequest: Sendable {
     func query(_ name: String) -> String? {
         query.first { $0.name == name }?.value
     }
+}
+
+/// A write request the wire saw start (`CountingTransport.firstWrite(under:)`).
+struct StartedWrite: Sendable {
+    /// Its method.
+    let method: HTTPMethod
+    /// Its URL path, without the query.
+    let path: String
+    /// What a test may read of it.
+    let seen: SeenRequest
 }
 
 /// A scripted answer that takes effect once its trigger request starts.

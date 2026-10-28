@@ -213,6 +213,40 @@ struct NotificationSettingsEditorTests {
         #expect(added?.body.pattern == "deploy*?")
         #expect(added?.target.rule.rawValue == "deploy*?")
     }
+
+    /// A keyword the spec forbids as a rule ID takes the unpadded URL-safe base64 of its UTF-8 bytes (`-` and `_` where
+    /// standard base64 has `+` and `/`, no `=`), so other clients that derive the same way agree on it.
+    @Test func derivedKeywordRuleIdIsUnpaddedURLSafeBase64OfTheKeyword() throws {
+        // Arrange
+        let rules = try Self.contentRules([])
+        let keywords = [".net", "c/c++", ".??", ".~~", "über/x"]
+
+        // Act
+        let ids = keywords.map { Self.added(NotificationSettingsEditor.edits(for: .addKeyword($0), rules: rules))?.target.rule.rawValue }
+
+        // Assert
+        #expect(ids == ["Lm5ldA", "Yy9jKys", "Lj8_", "Ln5-", "w7xiZXIveA"])
+    }
+
+    /// When the derived ID is already taken by a rule of another pattern, the new rule takes the first free of `-2`,
+    /// `-3` and so on after it, never replacing the rule that holds the ID.
+    @Test func derivedKeywordRuleIdTakesTheFirstFreeNumberedSuffix() throws {
+        // Arrange
+        let once = try Self.contentRules([Self.keywordRule("Lm5ldA", pattern: "dotnet")])
+        let twice = try Self.contentRules([Self.keywordRule("Lm5ldA", pattern: "dotnet"), Self.keywordRule("Lm5ldA-2", pattern: "net core")])
+        let gap = try Self.contentRules([Self.keywordRule("Lm5ldA", pattern: "dotnet"), Self.keywordRule("Lm5ldA-3", pattern: "net core")])
+
+        // Act
+        let second = Self.added(NotificationSettingsEditor.edits(for: .addKeyword(".net"), rules: once))
+        let third = Self.added(NotificationSettingsEditor.edits(for: .addKeyword(".net"), rules: twice))
+        let gapped = Self.added(NotificationSettingsEditor.edits(for: .addKeyword(".net"), rules: gap))
+
+        // Assert
+        #expect(second?.target.rule.rawValue == "Lm5ldA-2")
+        #expect(third?.target.rule.rawValue == "Lm5ldA-3")
+        #expect(gapped?.target.rule.rawValue == "Lm5ldA-2")
+        #expect([second, third, gapped].map { $0?.body.pattern } == [".net", ".net", ".net"])
+    }
 }
 
 /// One rule an edit list adds.

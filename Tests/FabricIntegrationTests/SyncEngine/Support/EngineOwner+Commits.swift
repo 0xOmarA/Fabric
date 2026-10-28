@@ -11,7 +11,8 @@ extension EngineOwner {
     /// The wait wakes only on the owner's commits (its `ChangeFeed`): the store is read once at the start and again
     /// after each commit the engine's writer publishes, never on a timer and never against a deadline, so a loaded
     /// machine slows the test down instead of failing it and nothing is polled. The engine stopping before the state
-    /// is reached ends the wait with its reason; a state that never comes is caught by the test's time limit.
+    /// is reached ends the wait with its reason. No time limit bounds the wait (docs/TESTING.md: a hang is the
+    /// runner's to report), so a test waits here only for what sync delivers, never for the read under test.
     @discardableResult
     func syncUntilCommitted(
         observer: any SyncObserver = SilentSyncObserver(), time: TimeSource? = nil,

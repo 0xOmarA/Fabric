@@ -4,6 +4,7 @@ import FabricCore
 import FabricJSON
 import FabricNet
 import FabricNotify
+import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
 import FabricUI
@@ -15,8 +16,12 @@ import Testing
 /// per-rule `PUT`, and the surface's read of the room, followed on the account's feed, shows the new state once the
 /// server's rules come back through sync. Weaker oracle: the homeserver's answers are scripted as a spec-following server
 /// sends them, each switching to the state after the write once the write's `PUT` starts.
+///
+/// No wait has a clock or a time limit: a test waits for the write's request on the wire (`firstWrite(under:)`), then
+/// for the store's own copy of the server's rules at the account's commits (`untilStored`), and reads the state under
+/// test once afterwards, so a wrong write or a wrong read fails at once.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct RoomNotificationsCompositionTests {
     /// The room, seeded without any push rule of its own.
     static let room = try! RoomId("!room0:fabric.test")
@@ -43,7 +48,8 @@ struct RoomNotificationsCompositionTests {
 
         // Act
         let outcome = await open.session.surface.notifications.apply(.mute, to: Self.room)
-        let after = try await Self.state(in: open) { $0.alertsHidden }
+        let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
+        let after = try await Self.state(in: open, afterEchoOf: write, to: Self.overridePath, ruleset: Self.ruleset(override: [mute]))
         let puts = open.scene.transport.requests(.put, Self.overridePath)
         let roomRules = open.scene.transport.count(.put, Self.roomRulePath)
         await open.close()
@@ -52,6 +58,8 @@ struct RoomNotificationsCompositionTests {
         #expect(before.setting == .defaultSetting)
         #expect(!before.alertsHidden)
         #expect(outcome == .applied)
+        #expect(write?.method == .put)
+        #expect(write?.path == Self.overridePath)
         #expect(puts.count == 1)
         let body = try JSONDocument.parse(try #require(puts.first).body).root
         #expect(try body.decode(JSONValue.self, at: "actions") == [])
@@ -61,7 +69,8 @@ struct RoomNotificationsCompositionTests {
         #expect(try conditions.first?.decode(String.self, at: "key") == "room_id")
         #expect(try conditions.first?.decode(String.self, at: "pattern") == Self.room.rawValue)
         #expect(roomRules == 0)
-        #expect(after.setting == .mute)
+        #expect(after?.setting == .mute)
+        #expect(after?.alertsHidden == true)
     }
 
     /// The room has no rule: mentions and keywords only (Hide Alerts while "Notify me when my name is mentioned" is on)
@@ -77,19 +86,23 @@ struct RoomNotificationsCompositionTests {
 
         // Act
         let outcome = await open.session.surface.notifications.apply(.mentionsAndKeywords, to: Self.room)
-        let after = try await Self.state(in: open) { $0.setting == .mentionsAndKeywords }
+        let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
+        let after = try await Self.state(in: open, afterEchoOf: write, to: Self.roomRulePath, ruleset: Self.ruleset(room: [quiet]))
         let puts = open.scene.transport.requests(.put, Self.roomRulePath)
         let overrides = open.scene.transport.count(.put, Self.overridePath)
         await open.close()
 
         // Assert
         #expect(outcome == .applied)
+        #expect(write?.method == .put)
+        #expect(write?.path == Self.roomRulePath)
         #expect(puts.count == 1)
         let body = try JSONDocument.parse(try #require(puts.first).body).root
         #expect(try body.decode(JSONValue.self, at: "actions") == [])
         #expect(try body.decodeIfPresent(JSONValue.self, at: "conditions") == nil)
         #expect(overrides == 0)
-        #expect(after.alertsHidden)
+        #expect(after?.setting == .mentionsAndKeywords)
+        #expect(after?.alertsHidden == true)
     }
 
     /// In a group room (three members) whose default is mentions-only (`.m.rule.message` and `.m.rule.encrypted`
@@ -106,24 +119,30 @@ struct RoomNotificationsCompositionTests {
                 put: Self.roomRulePath)
         }
         await open.waitUntilOwned()
-        let before = try await Self.state(in: open) { $0.defaultLevel == .mentionsAndKeywordsOnly }
+        await Self.untilStored(Self.ruleset(underride: quietDefaults), in: open)
+        let before = try await open.session.surface.notifications.state(of: Self.room)
 
         // Act
         let outcome = await open.session.surface.notifications.apply(.allMessages, to: Self.room)
-        let after = try await Self.state(in: open) { $0.setting == .allMessages }
+        let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
+        let after = try await Self.state(
+            in: open, afterEchoOf: write, to: Self.roomRulePath, ruleset: Self.ruleset(room: [loud], underride: quietDefaults))
         let puts = open.scene.transport.requests(.put, Self.roomRulePath)
         await open.close()
 
         // Assert
         #expect(before.setting == .defaultSetting)
+        #expect(before.defaultLevel == .mentionsAndKeywordsOnly)
         #expect(outcome == .applied)
+        #expect(write?.path == Self.roomRulePath)
         #expect(puts.count == 1)
         let body = try JSONDocument.parse(try #require(puts.first).body).root
         let actions = try body.member("actions").elements()
         #expect(try actions.first?.decode(String.self) == "notify")
         #expect(try actions.last?.decode(String.self, at: "set_tweak") == "sound")
-        #expect(!after.alertsHidden)
-        #expect(after.defaultLevel == .mentionsAndKeywordsOnly)
+        #expect(after?.setting == .allMessages)
+        #expect(after?.alertsHidden == false)
+        #expect(after?.defaultLevel == .mentionsAndKeywordsOnly)
     }
 
     /// Scripts the server before and after the write `PUT put`: `/sync` and the ruleset answer `before` until the
@@ -136,20 +155,28 @@ struct RoomNotificationsCompositionTests {
         transport.answer(.get, syncPath, status: 200, body: sync("s2", global: after), onceStarted: .put, put)
     }
 
-    /// Reads the room's state through the surface, and again at every commit the read says concerns the room (its
-    /// `roomInterest` on the account's feed), until `done` holds; the suite's time limit ends a wait for a state that
-    /// never comes.
-    static func state(in open: OpenWindow, until done: (RoomNotificationState) -> Bool) async throws -> RoomNotificationState {
-        let surface = open.session.surface
-        let subscription = surface.feed.subscribe(NotificationRulesReading.roomInterest)
-        var state = try await surface.notifications.state(of: room)
-        var wakeups = subscription.wakeups.makeAsyncIterator()
-        while !done(state), await wakeups.next() != nil {
-            if subscription.drain().contains(where: { NotificationRulesReading.touches($0.changes, room: room) }) {
-                state = try await surface.notifications.state(of: room)
-            }
+    /// The room's state read once after the server's rules `ruleset` reached the store, when `write` is the expected
+    /// write to `path`; `nil` without waiting when the write went elsewhere or none was seen, so a wrong write fails at
+    /// once.
+    static func state(in open: OpenWindow, afterEchoOf write: StartedWrite?, to path: String, ruleset: String) async throws -> RoomNotificationState? {
+        guard write?.path == path else {
+            return nil
         }
-        return state
+        await untilStored(ruleset, in: open)
+        return try await open.session.surface.notifications.state(of: room)
+    }
+
+    /// Returns once the store's own copy of `m.push_rules` holds the global ruleset `ruleset`, reading it now and at every
+    /// commit of the account's feed (`CommitWait`). It reads the synced document directly, not the state under test, so
+    /// the wait ends with what sync delivered and a wrong read is a failed expectation rather than a wait that never ends.
+    static func untilStored(_ ruleset: String, in open: OpenWindow) async {
+        let readers = open.session.surface.readers
+        let expected: JSONValue? = try? JSONDocument.parse(Array(#"{"global":\#(ruleset)}"#.utf8)).root.value()
+        _ = await CommitWait.until(feed: open.session.surface.feed) { () async -> Bool? in
+            let stored = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(StoredPushRulesProbe.content, NoBindings()).first }.value
+            let value: JSONValue? = stored.flatMap { $0 }.flatMap { try? JSONDocument.parse($0).root.value() }
+            return value != nil && value == expected ? true : nil
+        }
     }
 
     /// A `/sync` answer with next batch `next` whose global account data holds `m.push_rules` with the ruleset `global`.
@@ -175,4 +202,20 @@ struct RoomNotificationsCompositionTests {
     static func underride(_ id: String) -> String {
         #"{"rule_id":"\#(id)","default":true,"enabled":false,"conditions":[],"actions":["notify"]}"#
     }
+}
+
+/// The content of the global `m.push_rules` document the store holds from sync, read straight from DC's table.
+enum StoredPushRulesProbe: StoreQuery {
+    /// The one document.
+    case content
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The content bytes.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = 'm.push_rules'" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
