@@ -37,16 +37,6 @@ final class DatabaseWriteLock: Sendable {
         return probe.terminationStatus != 0
     }
 
-    /// The number of rows of `table` in the database at `file`, read by the system's `sqlite3` (only unsealed columns
-    /// are touched).
-    static func rowCount(of table: String, in file: URL) throws -> Int {
-        let lines = try values(of: "SELECT COUNT(*) FROM \(table)", in: file)
-        guard let last = lines.last, let count = Int(last) else {
-            throw HarnessFailure.malformed(what: "sqlite3 count of \(table)", reason: lines.joined(separator: "\n"))
-        }
-        return count
-    }
-
     /// The single-column rows `query` selects from the database at `file`, read by the system's `sqlite3` opened read-only,
     /// as text.
     static func values(of query: String, in file: URL) throws -> [String] {

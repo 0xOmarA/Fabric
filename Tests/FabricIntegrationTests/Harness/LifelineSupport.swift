@@ -101,46 +101,6 @@ enum CrashingChild {
         write(processesPrefix + processes.map(String.init).joined(separator: " "))
     }
 
-    /// Launches a server and the two kinds of peer with every log and database in `folder`, one after the other
-    /// as a test would, reporting each phase as it begins, and kills this process at `moment`: tuwunel on a fresh
-    /// database under its lifeline (as a template build does), then, once it listens, a nio peer and a fault
-    /// proxy reading commands.
-    ///
-    /// The harness's own entry points keep their folders below the run folder of the environment, which an exit
-    /// test shares with its parent; these launches keep everything in a folder only this child uses.
-    static func launchServerAndPeers(in folder: URL, killingAt moment: KillMoment) async throws -> LaunchedProcesses {
-        let environment = HarnessEnvironment.current
-        scheduleKill(at: moment, reached: .childStart)
-        report(phase: "server")
-        let configuration = folder.appending(path: "tuwunel.toml", directoryHint: .notDirectory)
-        try minimalConfiguration(database: folder.appending(path: "db", directoryHint: .isDirectory))
-            .write(to: configuration, atomically: true, encoding: .utf8)
-        let server = try ManagedProcess.launch(
-            ProcessSpec(
-                name: "tuwunel", executable: environment.tuwunel,
-                arguments: ["-c", configuration.path(percentEncoded: false)],
-                logFile: folder.appending(path: "tuwunel.log", directoryHint: .notDirectory), input: .lifeline))
-        scheduleKill(at: moment, reached: .serverLaunch)
-        try await eventually("tuwunel to listen", timeout: .seconds(30)) {
-            server.logTail(lines: 400).contains("Listening on")
-        }
-        report(phase: "peers")
-        let nio = try python(script: "nio/peer.py", arguments: [], name: "nio-peer", in: folder)
-        scheduleKill(at: moment, reached: .peersLaunch)
-        let proxy = try python(
-            script: "proxy/fault_proxy.py",
-            arguments: [
-                "--upstream", "http://127.0.0.1:1", "--clock", "real", "--spec-dir",
-                environment.specDirectory.path(percentEncoded: false),
-            ],
-            name: "fault-proxy", in: folder)
-        try await eventually("the proxy to listen", timeout: .seconds(30)) {
-            proxy.output.lines.contains { $0.contains("\"listening\"") }
-        }
-        report(phase: "running")
-        return LaunchedProcesses(server: server, nio: nio, proxy: proxy)
-    }
-
     /// Kills this process with `SIGKILL`.
     ///
     /// `kill` can return before a signal sent to the own process takes it down: another thread may receive it
@@ -151,15 +111,6 @@ enum CrashingChild {
         kill(getpid(), SIGKILL)
         while true {
             pause()
-        }
-    }
-
-    /// Waits for the kill that `launchServerAndPeers(in:killingAt:)` scheduled, holding `launched` so nothing
-    /// stops before the kill (a released process closes its lifeline).
-    static func waitForTheKill(holding launched: LaunchedProcesses) async -> Never {
-        while true {
-            withExtendedLifetime(launched) {}
-            try? await Task.sleep(for: .seconds(3600))
         }
     }
 
@@ -202,18 +153,6 @@ enum CrashingChild {
         """
     }
 
-    /// Kills this process with `SIGKILL` `moment.milliseconds` after `anchor`, from a thread of its own, when
-    /// `moment` counts from `anchor`.
-    private static func scheduleKill(at moment: KillMoment, reached anchor: KillAnchor) {
-        guard moment.anchor == anchor else {
-            return
-        }
-        Thread.detachNewThread {
-            Thread.sleep(forTimeInterval: Double(moment.milliseconds) / 1000)
-            killItselfNow()
-        }
-    }
-
     /// Launches the Python counterpart `script` (below `Tests/Peers`) as `PythonPeer` does, logging to `folder`.
     private static func python(
         script: String, arguments: [String], name: String, in folder: URL
@@ -249,38 +188,4 @@ struct StartedProcesses: Sendable {
     let nio: NioPeer
     /// The proxy in front of the server.
     let proxy: FaultProxy
-}
-
-/// What `CrashingChild.launchServerAndPeers(in:killingAt:)` launched.
-struct LaunchedProcesses: Sendable {
-    /// tuwunel, under its lifeline.
-    let server: ManagedProcess
-    /// The nio peer, waiting for commands.
-    let nio: ManagedProcess
-    /// The fault proxy, waiting for commands.
-    let proxy: ManagedProcess
-}
-
-/// When the child of `LifelineTests.killedTestLeavesNoProcessWhateverItWasDoing` dies: some milliseconds after
-/// one of the moments of its launch sequence.
-struct KillMoment: Codable, Sendable, CustomTestStringConvertible {
-    /// The moment the delay counts from.
-    let anchor: KillAnchor
-    /// The delay after `anchor`.
-    let milliseconds: Int
-
-    /// The moment in test output, such as `serverLaunch+5ms`.
-    var testDescription: String {
-        "\(anchor.rawValue)+\(milliseconds)ms"
-    }
-}
-
-/// A moment of the crashing child's launch sequence.
-enum KillAnchor: String, Codable, Sendable {
-    /// The child began the exit test's body.
-    case childStart
-    /// `ManagedProcess.launch` of tuwunel returned.
-    case serverLaunch
-    /// `ManagedProcess.launch` of the nio peer returned.
-    case peersLaunch
 }

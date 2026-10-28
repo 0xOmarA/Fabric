@@ -94,15 +94,4 @@ struct VerificationScenario: Sendable {
         _ = try await nio.peer.send("ext_ei_verify_drain")
         return VerifyDriver(nio: nio)
     }
-
-    /// The signatures `/keys/query` lists for `device` of `user`, by signing key ID, as the server holds them.
-    func serverSignatures(of user: UserId, device: DeviceId) async throws -> [String] {
-        let response = try await instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/keys/query", body: ["device_keys": [JSONKey(user.rawValue): .array([])]]),
-            as: alice
-        ).requiring(status: 200..<300, path: "keys/query")
-        let object = try response.document().root.member("device_keys")[JSONKey(user.rawValue)]?[JSONKey(device.rawValue)]
-        return try object?["signatures"]?[JSONKey(user.rawValue)]?.members().map(\.key.rawValue).sorted() ?? []
-    }
 }
