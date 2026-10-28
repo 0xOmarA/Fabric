@@ -135,7 +135,7 @@ nonisolated struct EventClassifier {
             return .visible(.call(CallItem(header: header, event: .rejected)))
         case .pollStart(let poll):
             return .visible(
-                .poll(PollItem(header: header, question: UserText(Self.plainText(of: poll.poll.question.value)), reply: reply(of: event))))
+                .poll(PollItem(header: header, question: UserText(poll.poll.question.plainText ?? ""), reply: reply(of: event))))
         case .member(let member):
             guard let change = MembershipTable.change(member, event: event) else {
                 return .hidden
@@ -358,24 +358,6 @@ nonisolated struct EventClassifier {
             return .missing
         }
         return .content(content.raw.bytes)
-    }
-
-    /// The plain text of an extensible-events text value: a string, or the `text/plain` (or untyped) entry of a list.
-    private static func plainText(of value: JSONValue) -> String {
-        switch value {
-        case .string(let text):
-            return text
-        case .array(let entries):
-            for case .object(let entry) in entries {
-                let mime: String? = if case .string(let type)? = entry["mimetype"] { type } else { nil }
-                if mime == nil || mime == "text/plain", case .string(let body)? = entry["body"] {
-                    return body
-                }
-            }
-            return ""
-        case .null, .bool, .number, .object:
-            return ""
-        }
     }
 
     /// The kind of entity a moderation policy rule type is about, `nil` for any other type.
