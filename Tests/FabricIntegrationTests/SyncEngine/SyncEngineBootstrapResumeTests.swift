@@ -6,6 +6,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -98,7 +99,7 @@ struct SyncEngineBootstrapResumeTests {
                 try await eventually("chunk request \(outage) answers 503 and the job backs off") {
                     try await fixture.initialRequests() - requestsBefore == outage && jobClocks.continuous.sleeperCount == 1
                 }
-                jobClocks.advanceAwake(by: .seconds(3_600))
+                await jobClocks.advance(by: .seconds(3_600))
             }
             let report = try await task.value
             let requests = try await fixture.initialRequests() - requestsBefore

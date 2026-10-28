@@ -10,17 +10,19 @@ import Foundation
 /// ES 1.3.4 in the cases the unit tests of other packages need; the real rules and their tests are
 /// FabricNet's `FailureClassifier`.
 extension FakeRequestSender: RequestSender {
-    /// Records the request the endpoint renders and answers it from the script.
+    /// Records the request the endpoint renders and answers it from the script; a held request waits for the test's
+    /// answer, and its cancellation is `NetworkFailure.cancelled`.
     package func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions)
         async throws(NetworkFailure) -> Received<E.Response>
     {
         let request = FakeRequest(Self.method(of: E.method), endpoint.target, body: Self.bytes(of: endpoint.body))
         let response: FakeResponse
         do throws(FakeRequestFailure) {
-            response = try send(request)
+            response = try await send(request)
         } catch {
             switch error {
             case .unscripted: throw .localFault(.unclassifiedTransportOutcome)
+            case .cancelled: throw .cancelled
             case .failed(let failureClass): throw Self.failure(for: failureClass)
             }
         }

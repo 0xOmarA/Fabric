@@ -7,6 +7,7 @@ import FabricProtocol
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestTime
 import Foundation
 import ImageIO
 

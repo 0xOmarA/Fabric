@@ -4,6 +4,7 @@ import FabricE2EE
 import FabricProtocol
 import FabricStore
 import FabricTestDoubles
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -29,10 +30,11 @@ struct DeadlineUnit: Sendable {
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = try await E2EEStore.create(account: account, projections: projections)
         let own = OwnDevice(user: try UserId("@alice:fabric.test"), device: try DeviceId("ALICEDEV"), account: account)
-        var kinds = IntentKindRegistry()
-        try kinds.register(UploadKeysKind(device: own, sender: FakeRequestSender(), custody: ImmediateCustody()))
-        let creator = IntentCreator(kinds: kinds)
         let continuous = TestClock()
+        var kinds = IntentKindRegistry()
+        let sender = FakeRequestSender(time: TimeSource(continuous: continuous, suspending: continuous, activity: continuous.activity))
+        try kinds.register(UploadKeysKind(device: own, sender: sender, custody: ImmediateCustody()))
+        let creator = IntentCreator(kinds: kinds)
         let clock = ObservedHomeserverClock(continuous: continuous)
         let release = BlockedSendRelease(context: EncryptionContext(device: own, facts: DCRoomFacts(account: own.user), homeserverClock: clock), kinds: kinds)
         let service = VerificationService(device: own, creator: creator, clock: clock, room: UnavailableRoomTransport(), release: release)
