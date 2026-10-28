@@ -124,13 +124,16 @@ package struct OperationContext: Sendable {
 /// The remote failures of account operations, from the coordinator's typed failure (backbone 5.1, 4.6).
 extension RemoteFailure {
     /// The failure of an operation's request that failed with `failure` (a UIA challenge never gets here: the
-    /// kind records it).
+    /// kind records it); a locked or suspended account parks the operation `accountRestricted`, so it ends for the
+    /// settings sheet instead of waiting for a prompt that never comes (CR-W0-17).
     init(operation failure: NetworkFailure) {
         switch failure {
         case .rejected(let kind, _):
             self = kind.recordedCode.map(RemoteFailure.rejected) ?? .classified(.permanent)
         case .interactiveAuthRequired:
             self = .needsUser(.interactiveAuthRequired)
+        case .authentication(.accountRestricted):
+            self = .needsUser(.accountRestricted)
         case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .protocolViolation, .cancelled,
             .localFault:
             self = .classified(failure.failureClass ?? .outcomeUnknown)

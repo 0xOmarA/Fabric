@@ -102,6 +102,9 @@ final class CountingTransport: HTTPTransport {
     private let answers = Mutex<[String: ScriptedAnswer]>([:])
     /// Answers that replace the scripted ones once a request of their trigger starts, by the trigger's method and path.
     private let deferred = Mutex<[String: [DeferredAnswer]]>([:])
+    /// The scripted answers by method and path prefix, for paths that end in a value the test does not know (the
+    /// transaction ID a producer generates); an exact answer wins.
+    private let prefixAnswers = Mutex<[String: ScriptedAnswer]>([:])
     /// How many more answers to each method and path are lost.
     private let losses = Mutex<[String: Int]>([:])
 
@@ -116,6 +119,16 @@ final class CountingTransport: HTTPTransport {
     func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String, onceStarted trigger: HTTPMethod, _ triggerPath: String) {
         let answer = DeferredAnswer(key: "\(method) \(path)", answer: ScriptedAnswer(status: status, body: Array(body.utf8)))
         deferred.withLock { $0["\(trigger) \(triggerPath)", default: []].append(answer) }
+    }
+
+    /// Answers every later `method` request whose path starts with `prefix` with `status` and the JSON text `body`.
+    func answer(_ method: HTTPMethod, pathPrefix prefix: String, status: Int, body: String) {
+        prefixAnswers.withLock { $0["\(method) \(prefix)"] = ScriptedAnswer(status: status, body: Array(body.utf8)) }
+    }
+
+    /// The `method` requests whose path starts with `prefix`, by path, in order.
+    func paths(_ method: HTTPMethod, prefix: String) -> [String] {
+        started.withLock { $0.filter { $0.method == method && $0.path.hasPrefix(prefix) }.map(\.path) }
     }
 
     /// Loses the answers of the next `times` `method` requests to `path`: they leave and their connection drops.
@@ -178,7 +191,9 @@ final class CountingTransport: HTTPTransport {
             losses[key] = left - 1
             return true
         }
-        let answer = answers.withLock { $0[key] }
+        let answer = answers.withLock { $0[key] } ?? prefixAnswers.withLock { answers in
+            answers.first { prefix, _ in key.hasPrefix(prefix) }?.value
+        }
         DispatchQueue.global().async {
             guard !lost else {
                 observer.transportFinished(.failed(.networkConnectionLost, .started))
@@ -214,6 +229,18 @@ final class CountingTransport: HTTPTransport {
             await arrived.wait(since: generation)
         }
         return nil
+    }
+
+    /// Returns once at least `requests` `method` requests whose path starts with `prefix` started, or when the calling
+    /// task is cancelled: a test waits for the request a component makes rather than for time to pass.
+    func waitForRequests(_ requests: Int, _ method: HTTPMethod, prefix: String) async {
+        while !Task.isCancelled {
+            let generation = arrived.generation
+            if paths(method, prefix: prefix).count >= requests {
+                return
+            }
+            await arrived.wait(since: generation)
+        }
     }
 
     /// Returns once at least `requests` requests started, or when the calling task is cancelled.

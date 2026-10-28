@@ -329,8 +329,9 @@ final class NotificationRemovals: NotificationWiping {
     }
 
     /// Records `account`.
-    func removeDelivered(account: AccountKey) async {
+    func removeDelivered(account: AccountKey) async -> NotificationWipeEnd {
         removed.withLock { $0.append(account) }
+        return .completed
     }
 }
 
