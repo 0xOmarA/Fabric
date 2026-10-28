@@ -363,7 +363,7 @@ struct RoomCapabilitiesTests {
     }
 
     /// The memo parses the power inputs again only when their rows change: a topic change reuses them, a new power
-    /// levels event and its redaction are parsed and change the answer.
+    /// levels event is parsed and changes the answer.
     @Test func theMemoReparsesOnlyWhenThePowerRowsChange() async throws {
         // Arrange
         let harness = try await RoomStateHarness.make()
@@ -388,6 +388,44 @@ struct RoomCapabilitiesTests {
         #expect(parsedAfterTopic == 1)
         #expect(afterDemotion == .denied(.belowLevel(RequiredLevel(source: .kick, level: 50))))
         #expect(parsedAfterDemotion == 2)
+    }
+
+    /// A redaction rewrites the power-levels row's bytes under the same event, so the memo parses the row again and
+    /// reads only the keys the room version keeps: in version 10 `invite` is stripped, so an invite level of 100 the
+    /// account did not reach falls back to 0.
+    @Test func aRedactedPowerLevelsEventIsParsedAgainFromItsRedactedBytes() async throws {
+        // Arrange
+        let fixture = try await RelationsFixture.make(rules: KnownRoomVersion.v10.rules)
+        let room = RoomID.make("redacted-power")
+        let me = RelationsFixture.alice
+        let state = try [
+            RoomEvents.state("m.room.create", "", #"{"room_version":"10"}"#, id: "$create", sender: me.rawValue, in: room),
+            RoomEvents.state("m.room.member", me.rawValue, #"{"membership":"join"}"#, id: "$me", sender: me.rawValue, in: room),
+            RoomEvents.state(
+                "m.room.power_levels", "", #"{"invite":100,"users":{"\#(me.rawValue)":50}}"#, id: EventID.make("power").rawValue,
+                sender: me.rawValue, in: room),
+        ]
+        let delta = try RoomEvents.join(RoomEvents.fullSnapshot(state), in: room)
+        let facts = RoomFacts(account: me)
+        let ingest = RoomStateIngest(account: me)
+        try await SchemaFixture.write(fixture.writer) { txn throws(StoreFailure) in
+            _ = try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
+        let memo = RoomPowerMemo()
+        let before = try await fixture.read { txn throws(StoreFailure) in try facts.capabilities(of: room, in: txn, memo: memo).invite(.notAMember) }
+        let parsedBefore = memo.computations
+
+        // Act
+        try await fixture.store([.redaction("redact-power", of: "power")], in: room)
+        let after = try await fixture.read { txn throws(StoreFailure) in try facts.capabilities(of: room, in: txn, memo: memo).invite(.notAMember) }
+
+        // Assert
+        #expect(before == .denied(.belowLevel(RequiredLevel(source: .invite, level: 100))))
+        #expect(parsedBefore == 1)
+        #expect(after == .allowed)
+        #expect(memo.computations == 2)
     }
 }
 
