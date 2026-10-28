@@ -22,7 +22,7 @@ extension LedgerHistoryFixture {
 
     /// An intent engine over the fixture's kinds, running until stopped.
     func startIntents() -> RunningIntents {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         return RunningIntents(engine: engine, task: Task { try await engine.run() })
     }
 

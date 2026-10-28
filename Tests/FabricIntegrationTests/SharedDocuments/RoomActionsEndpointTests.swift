@@ -3,6 +3,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPresentation
 import FabricProtocol
 import FabricRuntime
 import FabricStore
@@ -21,15 +22,15 @@ import Testing
 /// carried it.
 ///
 /// Nothing here waits on the clock: each step waits, at every commit of the owner's feed, until every command the
-/// actions submitted has ended and the store holds the server's echo of the result (`ActionSettling`); the test's time
-/// limit only ends a run that never gets there.
+/// actions submitted has ended and the store holds the server's echo of the result (`ActionSettling`); the runner's no-progress
+/// watchdog only ends a run that never gets there.
 @Suite(.serialized, .scratchDirectory)
 struct RoomActionsEndpointTests {
     /// Mark as Unread lands `{"unread": true}` through `PUT .../account_data/m.marked_unread`; Pin at 0.25 lands
     /// `m.favourite` with that order; Move to Low Priority on the pinned room deletes `m.favourite` and puts
     /// `m.lowpriority`; Pin on that Low Priority room deletes `m.lowpriority` again; Remove from Low Priority and Unpin
     /// delete their tags; a removal of a tag the room does not hold sends no request.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(1)))
+    @Test(.engineGate(.shared), .reservedServerSlots(1))
     func roomActionsReachTheTagAndMarkerEndpoints() async throws {
         try await RuntimeScenario.with(time: .system) { scenario in
             // Arrange
@@ -41,7 +42,9 @@ struct RoomActionsEndpointTests {
             let owner = try await Self.owner(of: device, in: runtime, changes: changes)
             let submitted = RecordingSubmitter(base: owner.submitter)
             let actions = RoomActions(
-                user: device.user.userID, readers: owner.readers, feed: owner.feed, commands: submitted,
+                user: device.user.userID, readers: owner.readers,
+                echoes: OutgoingRepository(readers: owner.readers, submissions: OutgoingSubmissions(), inbox: .none), feed: owner.feed,
+                commands: submitted,
                 sends: SendSubmitter(submitter: submitted, submissions: OutgoingSubmissions()),
                 owner: OwnerAccess(
                     account: device.account.key, coordinator: runtime.coordinator, attention: scenario.environment.attention,

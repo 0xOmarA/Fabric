@@ -497,6 +497,15 @@ final class HandFrames: FrameSourceMaking {
         }
         await source.run(until: done)
     }
+
+    /// Runs a refresh of the newest window's source each time the scheduler asks for one until `done` holds after one;
+    /// it waits on the scheduler's resume signal between frames, so it ends on events only.
+    func refreshAsRequested(until done: () -> Bool) async {
+        guard let source = sources.last else {
+            return
+        }
+        await source.refreshAsRequested(until: done)
+    }
 }
 
 /// A frame source the test drives by hand: the scheduler resumes it when a client asks for a frame and pauses it when
@@ -548,7 +557,17 @@ final class HandFrameSource: FrameSource {
         }
     }
 
-    /// Suspends until the scheduler wants a refresh (at once when it does) or the test's time limit cancels it.
+    /// Runs one refresh each time the scheduler asks for one until `done` holds, or the test is cancelled. Between
+    /// frames it suspends on the scheduler's resume signal (a real request) and never yields in a loop, so the wait ends
+    /// on the frames the window's clients asked for, not on how often other work got to run.
+    func refreshAsRequested(until done: () -> Bool) async {
+        while !done(), !Task.isCancelled {
+            await untilRunning()
+            refresh()
+        }
+    }
+
+    /// Suspends until the scheduler wants a refresh (at once when it does) or the test is cancelled.
     private func untilRunning() async {
         guard !running, !Task.isCancelled else {
             return
@@ -814,4 +833,58 @@ final class RecordedSettingsPanes: SystemSettingsOpening {
     func open(_ pane: SystemSettingsPane) {
         opened.append(pane)
     }
+}
+
+/// The operating system's events as a test posts them (PN 1.3.6): what the process sees of the network path, so a test
+/// takes the Mac offline and back without a real interface changing. A new subscriber first hears the path last
+/// posted, as `NWPathMonitor` reports its current status first.
+final class ScriptedSystemEvents: SystemEvents {
+    /// The subscribers and the path last posted.
+    private let state = Mutex(ScriptedSystemEventsState())
+
+    /// A source that has posted nothing.
+    init() {}
+
+    /// The events from now on, after the path last posted.
+    func events() -> AsyncStream<SystemEvent> {
+        let (stream, continuation) = AsyncStream<SystemEvent>.makeStream()
+        state.withLock { state in
+            state.subscribers.append(continuation)
+            if let path = state.path {
+                continuation.yield(.path(path))
+            }
+        }
+        return stream
+    }
+
+    /// Delivers `event` to every subscriber.
+    func post(_ event: SystemEvent) {
+        let subscribers = state.withLock { state -> [AsyncStream<SystemEvent>.Continuation] in
+            if case .path(let path) = event {
+                state.path = path
+            }
+            return state.subscribers
+        }
+        for subscriber in subscribers {
+            subscriber.yield(event)
+        }
+    }
+
+    /// The Mac has no network path.
+    func goOffline() {
+        post(.path(.unsatisfied))
+    }
+
+    /// The Mac has a path again, through Wi-Fi.
+    func goOnline() {
+        post(.path(.satisfied(PrimaryInterface(name: "en0"))))
+    }
+}
+
+/// The subscribers of a `ScriptedSystemEvents` and the path it last posted.
+private struct ScriptedSystemEventsState: Sendable {
+    /// Every stream handed out.
+    var subscribers: [AsyncStream<SystemEvent>.Continuation] = []
+    /// The path last posted, if any.
+    var path: FabricRuntime.PathStatus?
 }

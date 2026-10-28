@@ -77,8 +77,7 @@ package struct Migrator: Sendable {
         let dataMigrations = dataMigrations
         let interval = Signposts.begin(.storeMigrationStep)
         defer { interval.end() }
-        let clock = ContinuousClock()
-        let started = clock.now
+        let stopwatch = Stopwatch.start()
         let outcome = try await writer.write(.job(.schemaMigration, trace), context: context) { txn throws(StoreFailure) in
             let outcome = try txn.applySchemaWork(work)
             if case .applied = outcome, case .dataJob(let job) = work.followUp {
@@ -87,7 +86,7 @@ package struct Migrator: Sendable {
             try CrashSite.reach(CrashPoint("migration.inStep", index: position))
             return outcome
         }.value
-        let duration = clock.now - started
+        let duration = stopwatch.elapsed()
         guard case .applied = outcome else {
             return nil
         }
@@ -99,7 +98,7 @@ package struct Migrator: Sendable {
 }
 
 /// What a migration run did (DC 2.7 step 3).
-package struct MigrationReport: Sendable, Equatable {
+package struct MigrationReport: Sendable {
     /// The units applied by this run, in order.
     package let applied: [AppliedSchemaWork]
 
@@ -120,13 +119,14 @@ package struct MigrationReport: Sendable, Equatable {
 }
 
 /// One unit of schema work a run applied.
-package struct AppliedSchemaWork: Sendable, Equatable {
+package struct AppliedSchemaWork: Sendable {
     /// The module concerned.
     package let module: SchemaModuleID
     /// What was done to it.
     package let kind: AppliedSchemaWorkKind
-    /// The transaction's wall time, held to 100 ms on a 100,000-event store (backbone 3.8).
-    package let duration: Duration
+    /// The transaction's real time, for logs and the migration bench (backbone 3.8's 100 ms on a 100,000-event
+    /// store): a `Stopwatch` reading, never an input to a decision and never compared by a gating test.
+    package let duration: DiagnosticDuration
 }
 
 /// What a unit of schema work did to its module.

@@ -122,40 +122,29 @@ private struct CustodyWaiter: Sendable {
 /// The engine's path as a test switches it (backbone 4.6 `waitForConnectivity`): every engine run gets its own
 /// event stream, and a switch reaches every live stream.
 final class SwitchedConditions: WorkConditions {
-    /// The path and the live streams.
-    private let state = Mutex(ConditionState())
+    /// The path.
+    private let path = Mutex(PathStatus.satisfied)
+    /// The live streams.
+    private let streams = TrackedFanOut<WorkConditionEvent>(buffering: .unbounded)
 
     /// A satisfied path.
     init() {}
 
     /// The path now.
     func current() -> WorkConditionSnapshot {
-        WorkConditionSnapshot(path: state.withLock { $0.path }, credentials: CredentialEpoch(1))
+        WorkConditionSnapshot(path: path.withLock { $0 }, credentials: CredentialEpoch(1))
     }
 
     /// A stream of the changes from now on.
-    func events() -> AsyncStream<WorkConditionEvent> {
-        let (stream, continuation) = AsyncStream<WorkConditionEvent>.makeStream()
-        state.withLock { $0.streams.append(continuation) }
-        return stream
+    func events() -> TrackedStream<WorkConditionEvent> {
+        streams.subscribe()
     }
 
     /// Switches the path.
     func set(_ path: PathStatus) {
-        let streams = state.withLock { state -> [AsyncStream<WorkConditionEvent>.Continuation] in
-            state.path = path
-            return state.streams
-        }
-        streams.forEach { $0.yield(.path(path)) }
+        self.path.withLock { $0 = path }
+        streams.publish(.path(path))
     }
-}
-
-/// The switched path and its streams.
-private struct ConditionState: Sendable {
-    /// The path.
-    var path = PathStatus.satisfied
-    /// The streams of live engines.
-    var streams: [AsyncStream<WorkConditionEvent>.Continuation] = []
 }
 
 /// The server's upload limit as a test sets it.
@@ -244,7 +233,7 @@ struct SendQuietSignals: ProcessSignals {
     func post(_ signal: FabricStore.ProcessSignal) {}
 
     /// No signals arrive.
-    func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
+        .ended()
     }
 }

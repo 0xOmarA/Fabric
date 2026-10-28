@@ -51,6 +51,8 @@ enum HostComposer {
         case .sent: return "sent"
         case .restored(_, let failure): return "restored: \(failure)"
         case .action(let action): return "action: \(action)"
+        case .refused(let refusal): return "refused: \(refusal.command)"
+        case .needsFullAccount(let action): return "needsFullAccount: \(action)"
         case .confirmSendAsText(let name): return "confirmSendAsText: \(name)"
         case .busy: return "busy"
         }

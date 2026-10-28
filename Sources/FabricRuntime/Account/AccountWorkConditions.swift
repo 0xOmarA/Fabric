@@ -1,5 +1,6 @@
 package import FabricAPI
 package import FabricCore
+internal import FabricStore
 package import FabricWork
 internal import Synchronization
 
@@ -22,7 +23,7 @@ package final class AccountWorkConditions: WorkConditions {
     /// The account's credential epoch.
     private let epoch: Mutex<CredentialEpoch>
     /// Every change, for the engine.
-    private let changes = RuntimeBroadcast<WorkConditionEvent>()
+    private let changes = TrackedFanOut<WorkConditionEvent>(buffering: .bufferingNewest(64))
 
     /// Conditions of one account over `process`, starting at credential `generation`.
     package init(process: ProcessConditions, generation: CredentialEpoch) {
@@ -36,7 +37,7 @@ package final class AccountWorkConditions: WorkConditions {
     }
 
     /// Path, wake and credential changes as they happen.
-    package func events() -> AsyncStream<WorkConditionEvent> {
+    package func events() -> TrackedStream<WorkConditionEvent> {
         changes.subscribe()
     }
 

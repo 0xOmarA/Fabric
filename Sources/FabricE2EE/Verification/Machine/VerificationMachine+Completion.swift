@@ -17,7 +17,7 @@ extension VerificationMachine {
     static func confirmSas(_ display: SasDisplay, context: VerificationContext) -> VerificationTransition {
         let phase = VerificationPhase.sasComparing(display)
         guard let ours = ourMac(agreement: display.agreement, theirKey: display.theirKey, context: context) else {
-            return cancelling(.keyMismatch, in: phase, context: context)
+            return cancelling(.keyMismatch, cause: .protocolViolation, in: phase, context: context)
         }
         let sending: [VerificationEffect] = [.send(.mac(ours), to: .peer)]
         if let early = display.earlyMac {
@@ -68,7 +68,7 @@ extension VerificationMachine {
             return .ignoring(phase, .notApplicable)
         }
         guard let code = try? VerificationQRCode(decoding: bytes), code.flowId == context.flow.id.rawValue else {
-            return cancelling(.keyMismatch, in: phase, context: context)
+            return cancelling(.keyMismatch, cause: .scannedCodeIncorrect, in: phase, context: context)
         }
         let pinned: PinnedKeys
         switch fixKeys(device: device, context: context) {
@@ -78,7 +78,7 @@ extension VerificationMachine {
             pinned = keys
         }
         guard let subjects = scannedSubjects(code, pinned: pinned, context: context) else {
-            return cancelling(.keyMismatch, in: phase, context: context)
+            return cancelling(.keyMismatch, cause: .scannedCodeIncorrect, in: phase, context: context)
         }
         let reciprocate = VerificationBody.start(
             VerificationStart(fromDevice: context.own.device, method: .reciprocateV1(secret: code.sharedSecret.base64)))
@@ -92,10 +92,10 @@ extension VerificationMachine {
     /// scan; another secret is an attack attempt and cancels.
     static func reciprocated(secret: String, in phase: VerificationPhase, context: VerificationContext) -> VerificationTransition {
         guard case .ready(let ready) = phase, let code = ready.shownCode, let device = context.flow.peerDevice else {
-            return cancelling(.unknownMethod, in: phase, context: context)
+            return cancelling(.unknownMethod, cause: .protocolViolation, in: phase, context: context)
         }
         guard case .equal = code.sharedSecret.matches(base64: secret) else {
-            return cancelling(.keyMismatch, in: phase, context: context)
+            return cancelling(.keyMismatch, cause: .reciprocateSecretMismatch, in: phase, context: context)
         }
         switch fixKeys(device: device, context: context) {
         case .failure(let refusal):
@@ -109,7 +109,7 @@ extension VerificationMachine {
     static func confirmScan(_ exchange: QRExchange, context: VerificationContext) -> VerificationTransition {
         let phase = VerificationPhase.qrExchanging(exchange)
         guard let pinned = context.flow.pinned, let claimed = try? Ed25519PublicKey(validating: exchange.shownCode.secondKey.bytes) else {
-            return cancelling(.keyMismatch, in: phase, context: context)
+            return cancelling(.keyMismatch, cause: .protocolViolation, in: phase, context: context)
         }
         let subjects: VerifiedSubjects =
             switch exchange.shownCode.mode {
@@ -328,7 +328,7 @@ extension VerificationMachine {
     private static func keyMismatch(sending: [VerificationEffect], in phase: VerificationPhase, context: VerificationContext)
         -> VerificationTransition
     {
-        let cancel = cancelling(.keyMismatch, in: phase, context: context)
+        let cancel = cancelling(.keyMismatch, cause: .sasMacMismatch, in: phase, context: context)
         return .moving(to: cancel.phase, sending + cancel.effects)
     }
 

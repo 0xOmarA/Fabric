@@ -25,6 +25,17 @@ package protocol VerificationRoomTransport: Sendable {
     /// Queues a verification request to `user` in their DM (creating it first when there is none).
     func request(_ request: InRoomVerificationRequest, to user: UserId, in txn: inout WriteTransaction)
         throws(StoreFailure) -> RoomTransportOutcome
+    /// Whether this device's request to `user` in `room` is queued or in flight with its event ID not recorded yet: the
+    /// only case in which an in-room event for an unknown flow may belong to this device (EI 1.24, the fan-out race).
+    func ownRequest(to user: UserId, in room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OwnRequestSend
+}
+
+/// Whether this device has an in-room request on its way whose event ID it does not know yet.
+package enum OwnRequestSend: Sendable, Equatable {
+    /// A request to that user in that room is queued or in flight; its event ID is not recorded.
+    case unrecorded
+    /// None: every request this device sent there is recorded, failed, or was never queued.
+    case absent
 }
 
 /// Whether the transport queued an event.
@@ -57,6 +68,11 @@ package struct UnavailableRoomTransport: VerificationRoomTransport {
         throws(StoreFailure) -> RoomTransportOutcome
     {
         .unavailable
+    }
+
+    /// Nothing is ever queued, so no request is on its way.
+    package func ownRequest(to user: UserId, in room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OwnRequestSend {
+        .absent
     }
 }
 

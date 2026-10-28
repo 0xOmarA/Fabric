@@ -276,7 +276,7 @@ struct SearchStore {
     /// would run it); returns every pass's chunks. Throws `drainDidNotSettle` after `passLimit` passes that all
     /// committed work, so a job that keeps re-creating its own work fails the test instead of hanging it.
     func drain(passLimit: Int = 1_000) async throws -> [JobName] {
-        let drain = JobDrain(writer: writer, readers: readers, jobs: try jobs(), role: .app)
+        let drain = JobDrain(writer: writer, readers: readers, jobs: try jobs(), role: .app, time: .system)
         var chunks: [JobName] = []
         for _ in 0..<passLimit {
             let pass = try await drain.drainAvailable()

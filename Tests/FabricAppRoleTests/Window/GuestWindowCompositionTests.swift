@@ -26,7 +26,8 @@ import Testing
 struct GuestWindowCompositionTests {
     /// A guest's message menu has no Delete on a server whose versions are not known to reach v1.18; File › New Message
     /// and New Room explain that they need a full account instead of asking for a person or opening the form; Room Info
-    /// has no Report Room and a profile neither Send Message nor Report User. A member gets all of them.
+    /// has no Report Room, nor Invite on a server not known to reach v1.2 (N03), and a profile neither Send Message nor
+    /// Report User. A member gets all of them.
     @Test(arguments: [WindowAccess.member, .guest])
     func theWindowOffersAnAccountOnlyWhatItsAccessAllows(_ access: WindowAccess) async throws {
         // Arrange
@@ -323,7 +324,8 @@ struct GuestWindowCompositionTests {
         #expect(told.isEmpty)
     }
 
-    /// Room › Start Voice Call in a room of the account's user and Alice places a call from the production window, its
+    /// Room › Start Voice Call in a room of the account's user and Alice, on a server advertising v1.2 (from which a
+    /// guest may send the `m.call.*` events, N03), places a call from the production window, its
     /// invite going out as `sync.sendRoomEvent` (`PUT /send`, on `guest_access.md`'s list). A guest's call uses direct
     /// paths only and asks no TURN credentials (`GET /voip/turnServer` is not on the list, ES 1.4.7); a member's call asks
     /// for them before its invite. The calls' policy says so too, since the coordinator's guest refusal would keep a
@@ -332,7 +334,13 @@ struct GuestWindowCompositionTests {
     @Test(arguments: [WindowAccess.member, .guest])
     func aCallPlacedFromTheWindowAsksForTURNOnlyForAMember(_ access: WindowAccess) async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, access: access.token)
+        let facts = try MediaEndpointCompositionTests.facts(versions: ["v1.1", "v1.2"])
+        let open = try await OpenWindow.launch(rooms: 1, access: access.token) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         open.session.open(open.rooms[0], origin: .keyboard)
         await open.scene.settle { open.session.callPeer == .known(open.rooms[0], .user(AppScene.alice)) }
         let offered = open.window.canPerform(.startVoiceCall)
@@ -394,7 +402,7 @@ struct WindowAccess: Sendable, CustomTestStringConvertible {
         case .guest:
             WindowExpectations(
                 deletes: false, personPrompts: 0, forms: 0,
-                told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [.invite, .gallery],
+                told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [.gallery],
                 profile: [.verify], attachments: 0, toldForPaste: ["Guest accounts can't send photos or files."],
                 ownLeaveLine: "This room no longer allows guests.", profileName: "Alice Liddell", asksTurn: false)
         }

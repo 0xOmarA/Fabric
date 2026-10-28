@@ -251,7 +251,7 @@ final class RecordedPlatform: ProcessSignals {
     }
 
     /// No other process.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
     }
 }
