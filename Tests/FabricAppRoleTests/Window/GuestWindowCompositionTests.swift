@@ -26,7 +26,8 @@ import Testing
 struct GuestWindowCompositionTests {
     /// A guest's message menu has no Delete on a server whose versions are not known to reach v1.18; File › New Message
     /// and New Room explain that they need a full account instead of asking for a person or opening the form; Room Info
-    /// has no Report Room and a profile neither Send Message nor Report User. A member gets all of them.
+    /// has no Report Room, nor Invite on a server not known to reach v1.2 (N03), and a profile neither Send Message nor
+    /// Report User. A member gets all of them.
     @Test(arguments: [WindowAccess.member, .guest])
     func theWindowOffersAnAccountOnlyWhatItsAccessAllows(_ access: WindowAccess) async throws {
         // Arrange
@@ -394,7 +395,7 @@ struct WindowAccess: Sendable, CustomTestStringConvertible {
         case .guest:
             WindowExpectations(
                 deletes: false, personPrompts: 0, forms: 0,
-                told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [.invite, .gallery],
+                told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [.gallery],
                 profile: [.verify], attachments: 0, toldForPaste: ["Guest accounts can't send photos or files."],
                 ownLeaveLine: "This room no longer allows guests.", profileName: "Alice Liddell", asksTurn: false)
         }
