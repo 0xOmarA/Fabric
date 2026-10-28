@@ -31,20 +31,30 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         .timeline, .relations, .redactions, .decryption, .receipts, .membership, .summary, .health, .pushRules,
     ]
 
-    /// The inputs a timeline row is made of, account data, which concerns it only when marked at its room, and trust,
-    /// which concerns it wherever it is marked: authenticity is computed at read time and never stored (EI 1.23), so a
-    /// verification, an identity change or a deleted device anywhere re-reads the window, and only the rows whose
-    /// authenticity changed differ (PERF-15).
+    /// The inputs a timeline row is made of, account data, which concerns it only when marked at its room, outgoing
+    /// items, which concern it only when they relate to one of its room's events, and trust, which concerns it wherever
+    /// it is marked: authenticity is computed at read time and never stored (EI 1.23), so a verification, an identity
+    /// change or a deleted device anywhere re-reads the window, and only the rows whose authenticity changed differ
+    /// (PERF-15).
     package var interest: Set<InputKind> {
-        Self.rowInputs.union([.accountData, .trust])
+        Self.rowInputs.union([.accountData, .outgoing, .trust])
     }
 
-    /// Changes of a row input inside the window's room (or account-wide), account data marked at the window's room
-    /// (an ignored-user change, DC 9.9), and any trust change concern it.
+    /// Changes of a row input inside the window's room (or account-wide), account data marked at the window's room (an
+    /// ignored-user change, DC 9.9), outgoing items marked at one of the room's events (a redaction queued, sending,
+    /// cancelled, refused or placed: the row's pending redaction, CR-W14-20), and any trust change concern it. An
+    /// outgoing change marked only at the room (a message's own phase) does not: the echoes are read apart from the
+    /// window.
     package func touches(_ changes: DirtySet, parameters: TimelineParameters) -> Bool {
         ChangeMatch.touches(changes, kinds: Self.rowInputs, room: parameters.room)
             || !changes.restricted(to: [.accountData], .room(parameters.room)).isEmpty
             || ChangeMatch.touches(changes, kinds: [.trust])
+            || changes.scopes(of: .outgoing).contains { scope in
+                guard case .event(let room, _) = scope else {
+                    return false
+                }
+                return room == parameters.room
+            }
     }
 
     /// The window and its rows' relations, decryptions, authenticity, highlights and sender names, in one snapshot.

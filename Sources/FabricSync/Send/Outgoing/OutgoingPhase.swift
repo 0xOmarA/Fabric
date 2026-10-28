@@ -2,6 +2,7 @@ package import FabricAPI
 package import FabricCore
 package import FabricJSON
 internal import FabricStore
+package import FabricWork
 
 /// The send state of an outgoing item, persisted in `outgoing.phase` with its detail (DC 12.3, sending mode 6).
 ///
@@ -107,6 +108,9 @@ package enum SendBlock: Sendable, Hashable, JSONCodable {
 
 /// Why a send failed for good (DC 12.3 `failed`).
 ///
+/// A room or call send's definitive failure writes it from the intent's terminal reason (`SendFailure.of(_:)`), unless
+/// a local step already wrote a more specific one.
+///
 /// A refusal for a limit keeps what the error said (CR-W6-16), so a message, an upload or a media ID the server
 /// refused shows the limit's link or contact after a restart: it is stored as `rejected` with its code and the error's
 /// own members beside it (`info_uri` and `can_upgrade`, or `admin_contact` and `error`), which a row written before
@@ -118,6 +122,10 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
     case userLimited(UserLimit)
     /// The server refused it for a limit on its resources (`M_RESOURCE_LIMIT_EXCEEDED`).
     case resourceLimited(ResourceLimit)
+    /// The server kept failing (errors, no answer) until the room-send retry profile gave up after its bounded backoff
+    /// (`RetryProfile.roomSend`, `instant_messaging.md` "Recommendations when sending messages"): the message is unsent
+    /// and the user may send it again.
+    case noAnswer
     /// The room is encrypted with an algorithm Fabric does not implement: never sent in clear (C62).
     case encryptionUnsupported(algorithm: String)
     /// The user is not (or no longer) a member who may send in the room.
@@ -129,10 +137,21 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
     /// A Fabric bug stopped it.
     case localFault
 
+    /// The failure an intent's terminal reason means for its item: a rejection keeps the server's code, a give-up is
+    /// `noAnswer`, anything else (a local fault, a cancel that raced the failure) is a fault on this Mac.
+    package static func of(_ reason: TerminalReason) -> SendFailure {
+        switch reason {
+        case .rejected(let code): .rejected(code)
+        case .gaveUp: .noAnswer
+        case .localFault, .cancelled, .concurrentEditing, .preconditionFailed: .localFault
+        }
+    }
+
     /// Decodes `{"failure": "<case>", ...}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         switch try json.decode(String.self, at: "failure") {
         case "rejected": self = Self.rejection(code: try json.decode(ErrorCode.self, at: "code"), members: json)
+        case "noAnswer": self = .noAnswer
         case "encryptionUnsupported": self = .encryptionUnsupported(algorithm: try json.decode(String.self, at: "algorithm"))
         case "notJoined": self = .notJoined
         case "attachmentUnreadable": self = .attachmentUnreadable
@@ -148,6 +167,7 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
         case .rejected(let code): ["failure": "rejected", "code": code.jsonValue()]
         case .userLimited(let limit): Self.rejection(Self.userLimitCode, members: limit.jsonMembers)
         case .resourceLimited(let limit): Self.rejection(Self.resourceLimitCode, members: limit.jsonMembers)
+        case .noAnswer: ["failure": "noAnswer"]
         case .encryptionUnsupported(let algorithm): ["failure": "encryptionUnsupported", "algorithm": .string(algorithm)]
         case .notJoined: ["failure": "notJoined"]
         case .attachmentUnreadable: ["failure": "attachmentUnreadable"]

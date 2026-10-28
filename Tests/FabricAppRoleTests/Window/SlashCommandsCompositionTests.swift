@@ -19,6 +19,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
 struct SlashCommandsCompositionTests {
+    /// Power levels making the account an admin, so the room's rules (DC 9.7) let it moderate and set the topic.
+    static let admin = SceneState(type: "m.room.power_levels", content: #"{"users":{"@me:fabric.test":100}}"#)
+
     /// `/invite @user` queues the invitation of that person to the composer's room and empties the composer.
     @Test func inviteCommandQueuesTheInvitationOfTheNamedPerson() async throws {
         // Arrange
@@ -63,10 +66,10 @@ struct SlashCommandsCompositionTests {
         #expect(told == ["That person does not accept invitations from you."])
     }
 
-    /// `/topic text` records the room's `m.room.topic` with the typed text, the change Room Info makes.
+    /// `/topic text` typed by an admin records the room's `m.room.topic` with the typed text, the change Room Info makes.
     @Test func topicCommandRecordsTheTypedTopic() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.admin]])
         open.session.open(open.rooms[0], origin: .keyboard)
 
         // Act
@@ -119,11 +122,11 @@ struct SlashCommandsCompositionTests {
         #expect(kinds.contains(SetStateKind.id.rawValue) == false)
     }
 
-    /// `/ban @user reason` and `/kick @user` queue the moderation of that member on the room, the ban with the typed reason
-    /// and the kick without one.
+    /// `/ban @user reason` and `/kick @user` typed by an admin queue the moderation of that member on the room, the ban
+    /// with the typed reason and the kick without one.
     @Test func banAndKickCommandsQueueTheModerationWithTheTypedReason() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0])
+        let open = try await OpenWindow.launch(rooms: 1, crowdedIn: [0], state: [0: [Self.admin]])
         open.session.open(open.rooms[0], origin: .keyboard)
         let carol = try UserId("@carol:fabric.test")
 

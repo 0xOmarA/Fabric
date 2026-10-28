@@ -171,14 +171,16 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     }
 
     /// The actions a row offers to an account of `capabilities` in a room of `room`: those of `available(for:)` that the
-    /// account may take (ES 1.4.7: a guest's message menu leaves out what it is not offered, such as Delete on a server
-    /// before v1.18) and that the room's power rules allow (DC 9.7: Delete only once the account may redact its own
-    /// events, `redaction.yaml`; while the rules are not known it is left out).
+    /// account may take in this room (ES 1.4.7: a guest's message menu leaves out what it is not offered, such as Delete
+    /// on a server before v1.18, and on a server before v1.2 reactions everywhere and Reply, Reply in Thread and Edit in
+    /// an encrypted room; N03) and that the room's power rules allow (DC 9.7: Delete only once the account may redact its
+    /// own events, `redaction.yaml`; while the rules are not known it is left out). While the room's encryption is not
+    /// known, the items that open the composer stay, as the composer does (DESIGN 3.8.5).
     package static func available(for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities) -> [TimelineRowAction] {
         everyAction(for: item).filter { action in
             let account =
                 switch action.reach {
-                case .account(let taken): capabilities.availability(of: taken) == .offered
+                case .account(let taken): capabilities.availability(of: taken, in: room.encryption) != .needsFullAccount
                 case .local: true
                 }
             return account && room.allows(action)
@@ -247,6 +249,14 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
     case notRead
     /// The shown room's rules.
     case read(RoomCapabilities)
+
+    /// The room's encryption, which decides a guest's sends (ES 1.4.7); unknown while no rules were read.
+    var encryption: CapabilityEncryption {
+        switch self {
+        case .notRead: .unknown
+        case .read(let capabilities): capabilities.encryption
+        }
+    }
 
     /// Whether the room's rules allow `action`: Delete (an own event's redaction) only when the account may redact
     /// its own events, a known answer, so it stays out while the rules are not read or the answer is unknown (DC 9.7's

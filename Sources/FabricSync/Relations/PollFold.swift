@@ -11,7 +11,10 @@ package import FabricStore
 /// `origin_server_ts` (ties by event ID) counts; responses after the earliest end event by the poll's
 /// sender are ignored; selections keep only the poll's answer IDs, once each, up to `max_selections`
 /// (one when absent); a response with no valid selection is spoiled and counts for no answer. Encrypted
-/// responses that have not decrypted are reported, so results can say they may be incomplete.
+/// responses that have not decrypted are reported, so results can say they may be incomplete. References sent by users
+/// in `ignored_user` are left out before any of these rules (DC 9.9 "Ignored users": clients de-aggregate child events
+/// of ignored users), so an ignored voter's response neither counts nor hides an earlier one; the poll's own sender is
+/// never left out, so an end event keeps ending the poll. Unignoring counts them again: nothing is stored.
 ///
 /// ```swift
 /// let read = try PollFold(ownUser: account, plaintext: payloads).tally(of: poll, in: snapshot)
@@ -46,8 +49,8 @@ package struct PollFold: Sendable {
         }
         var references: [PollReference] = []
         var undecrypted = 0
-        for nid in try snapshot.query(PollReferenceQuery.ofTarget, reference.nid) {
-            guard let event = try formulas.event(nid, in: snapshot) else {
+        for row in try snapshot.query(PollReferenceQuery.ofTarget, reference.nid) {
+            guard let event = try formulas.event(row.relating, in: snapshot), !row.ignoredSender || event.sender == start.sender else {
                 continue
             }
             guard let content = try content(of: event, formulas: &formulas, in: snapshot) else {
@@ -236,7 +239,8 @@ private enum PollEventKind: Equatable {
     }
 }
 
-/// The valid references of one event (hot: per displayed poll).
+/// The valid references of one event, each with whether its sender is in `ignored_user` (hot: per displayed poll; the
+/// primary key of `ignored_user`).
 private enum PollReferenceQuery: StoreQuery {
     /// The referencing events.
     case ofTarget
@@ -244,15 +248,32 @@ private enum PollReferenceQuery: StoreQuery {
     /// The poll start.
     typealias Bindings = EventNid
     /// A referencing event.
-    typealias Row = EventNid
+    typealias Row = PollReferenceRow
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT relating_nid FROM event_relation WHERE target_nid = ? AND rel_type = 4 AND validity = 1 ORDER BY relating_nid"
+        """
+        SELECT r.relating_nid, EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = r.sender_nid)
+        FROM event_relation AS r WHERE r.target_nid = ? AND r.rel_type = 4 AND r.validity = 1 ORDER BY r.relating_nid
+        """
     }
 
     /// `sync`.
     var module: SchemaModuleID { .sync }
     /// Runs per displayed poll.
     var heat: StatementHeat { .hot }
+}
+
+/// One valid reference of a poll.
+private struct PollReferenceRow: SQLRowDecodable {
+    /// The referencing event.
+    let relating: EventNid
+    /// Whether its sender is ignored.
+    let ignoredSender: Bool
+
+    /// Decodes `relating_nid, ignored`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        relating = try RelationColumns.event(row, 0)
+        ignoredSender = try row.int64(1) != 0
+    }
 }

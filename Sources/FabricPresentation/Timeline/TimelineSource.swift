@@ -98,6 +98,9 @@ nonisolated package struct SourceEvent: Sendable {
     package let highlight: PushHighlight
     /// The member an `m.room.member` event is about, with the room's name for them.
     package let memberSubject: MemberSubject
+    /// A redaction of it still queued or sending (CR-W14-20): a timeline page sets it from the room's queue in the page's
+    /// snapshot; a quoted event or a thread-list root has none.
+    package var pendingRedaction: PendingRedactionMark
 }
 
 /// Whether an event is an edit (`m.relates_to.rel_type` `m.replace`), read from its cleartext content only: an encrypted
@@ -229,15 +232,14 @@ nonisolated struct TimelineSnapshot {
             windowRows = try centre.map { centre throws(StoreFailure) in try around(centre.position, count: count, in: snapshot) } ?? []
         }
         let liveEdge = Self.liveEdge(of: windowRows, main: main)
+        let redactions = try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot)
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
         var names = SenderNames()
         var rows: [SourceRow] = []
         rows.reserveCapacity(windowRows.count)
         for row in windowRows {
-            rows.append(
-                SourceRow(
-                    id: row.id, cursor: .main(row.cursor),
-                    content: try content(of: row, room: parameters.room, names: &names, highlights: highlights, in: snapshot)))
+            let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, in: snapshot)
+            rows.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: Self.marking(content, with: redactions)))
         }
         let readPosition: ReadMarkerSource =
             switch try ReadPosition.effective(room: roomNid, scope: .main, account: account, in: snapshot) {
@@ -257,6 +259,7 @@ nonisolated struct TimelineSnapshot {
             return TimelinePage(rows: [], liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: .untagged, focused: nil)
         }
         let threadRows = try snapshot.query(ThreadRowsQuery.latest, Parameters(reference.nid.value, Int64(parameters.rows.value))).reversed()
+        let redactions = try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot)
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
         var names = SenderNames()
         var rows: [SourceRow] = []
@@ -268,7 +271,7 @@ nonisolated struct TimelineSnapshot {
                 let event = try SourceEventReader(room: parameters.room, own: own, names: names)
                     .read(columns.event, nid: columns.nid, highlights: highlights, in: snapshot)
                 names = event.names
-                rows.append(SourceRow(id: .event(columns.id), cursor: .thread(row.order), content: .event(event.event)))
+                rows.append(SourceRow(id: .event(columns.id), cursor: .thread(row.order), content: Self.marking(.event(event.event), with: redactions)))
             }
         }
         let serverNotices: ServerNoticeRoom =
@@ -277,6 +280,15 @@ nonisolated struct TimelineSnapshot {
             case .notInterned: .untagged
             }
         return TimelinePage(rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices, focused: nil)
+    }
+
+    /// `content` with the pending redaction of its event, when `redactions` holds one.
+    private static func marking(_ content: SourceContent, with redactions: [EventId: PendingRedaction]) -> SourceContent {
+        guard case .event(var event) = content, let redaction = redactions[event.id] else {
+            return content
+        }
+        event.pendingRedaction = .pending(redaction)
+        return .event(event)
     }
 
     /// The rows around a placed event in any sequence of the room, `main` or an island (DC 7.5): half before it, the
@@ -439,7 +451,7 @@ nonisolated struct SourceEventReader {
             thread: rowRelations ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies,
             assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply,
             replacement: try Self.replacement(of: columns, relation: relation, in: snapshot), authenticity: decryption.authenticity,
-            highlight: highlight, memberSubject: memberSubject)
+            highlight: highlight, memberSubject: memberSubject, pendingRedaction: .none)
         return SourceEventRead(event: event, names: names)
     }
 
