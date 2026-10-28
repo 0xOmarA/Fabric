@@ -383,6 +383,18 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         return view
     }
 
+    /// A row view left the table (scrolled away, or the rows were reloaded): its text's inline image interest goes with
+    /// it at once (ES 1.8.5, C78), not when AppKit next reuses the view.
+    package func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
+        (rowView as? TimelineRowView)?.leftTable()
+    }
+
+    /// A row view joined the table: a view AppKit brings back without configuring it again asks again for the inline
+    /// images it released when it left.
+    package func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
+        (rowView as? TimelineRowView)?.joinedTable()
+    }
+
     /// Rows have no cell views; the row view draws everything.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         nil

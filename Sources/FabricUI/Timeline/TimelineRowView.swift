@@ -189,6 +189,17 @@ package final class TimelineRowView: NSTableRowView {
         hoverBar.isHidden = true
     }
 
+    /// The row view left the table: its text's inline image interest goes, so a view waiting in AppKit's reuse queue
+    /// holds none (ES 1.8.5, C78).
+    package func leftTable() {
+        messageText.suspendInlineImages()
+    }
+
+    /// The row view is in the table again: its text asks again for the inline images it released when it left.
+    package func joinedTable() {
+        messageText.resumeInlineImages()
+    }
+
     /// Tracks the pointer for the hover bar.
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()

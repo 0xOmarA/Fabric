@@ -78,15 +78,35 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
 
     /// Shows `text`, or nothing while it is being prepared; a new text clears the selection and the revealed spoilers,
     /// releases the inline images of the old text and asks for those of the new one (ES 1.8.5: a reused row holds no
-    /// interest of the text it showed before).
+    /// interest of the text it showed before). Showing the same text again asks again for its inline images if they
+    /// were suspended.
     package func show(_ text: PreparedText?) {
         guard text !== prepared else {
+            resumeInlineImages()
             return
         }
         releaseInlineImages(from: inlineImages)
         prepared = text
         selection = .none
         revealed = []
+        requestInlineImages()
+        needsDisplay = true
+    }
+
+    /// Releases the inline image interest of the shown text and forgets its images and tooltips, keeping the text: the
+    /// row view left the table and waits in AppKit's reuse queue, where it must hold no interest (ES 1.8.5, C78).
+    package func suspendInlineImages() {
+        releaseInlineImages(from: inlineImages)
+        inline.interest = .suspended
+    }
+
+    /// Asks again for the inline images of the shown text after `suspendInlineImages` (the row view is back in the
+    /// table); a view whose interest was never suspended keeps what it holds.
+    package func resumeInlineImages() {
+        guard case .suspended = inline.interest else {
+            return
+        }
+        inline.interest = .held
         requestInlineImages()
         needsDisplay = true
     }
@@ -474,6 +494,16 @@ private struct ShownInlineImages {
     var images: [MxcUri: CGImage] = [:]
     /// The tooltip views.
     var tips: [InlineImageTipView] = []
+    /// Whether the interests are held or were suspended while the view is out of the table.
+    var interest = InlineInterest.held
+}
+
+/// Whether a text view holds the interest of its text's inline images.
+private enum InlineInterest {
+    /// Held (or nothing to hold): the view is in the table.
+    case held
+    /// Released while the view is out of the table; asked for again when it comes back.
+    case suspended
 }
 
 /// One distinct inline image of a text and the largest slot it fills, in points.

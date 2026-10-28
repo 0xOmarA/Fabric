@@ -185,6 +185,63 @@ struct InlineImageTests {
         await store.release()
     }
 
+    /// Scrolling a room of 80 emote messages from the live edge to the top and back, twice, holds exactly the inline
+    /// image interest of the row views the table has loaded: the rows that leave the table release theirs at once,
+    /// even while AppKit keeps their views for reuse (C78), and the same rows ask again when they come back.
+    ///
+    /// Nothing yields between the steps, so only the rows the first display prepared (at the live edge) have text: the
+    /// top of the room holds no interest and every return to the live edge asks for the same images again.
+    @Test func inlineImageInterestFollowsTheRowsInTheTableWhileScrolling() async throws {
+        // Arrange
+        let room = try RoomId("!scroll:example.org")
+        let store = try await ListsStore.make()
+        try await store.join(room, name: "Emotes", members: [ListsStore.alice])
+        try await store.sync((0..<80).map { index in
+            ListsMessage("$e\(index)", in: room, from: ListsStore.alice, type: "m.room.message", content: Self.emoteContent(index), at: 1_700_000_100_000 + Int64(index))
+        })
+        let source = RecordingInlineImages(delivering: nil)
+        let inline = TimelineInlineImages(source: source, scale: 2)
+        let window = TimelineWindow(store: store, inlineImages: inline)
+        _ = await window.show(room)
+        let table = window.timeline.table
+        let clip = try #require(window.timeline.view.subviews.compactMap { $0 as? NSScrollView }.first).contentView
+        let bottom = table.bounds.height - clip.bounds.height
+        var steps = [Self.step(window, inline: inline, source: source)]
+
+        // Act
+        for y in [0, bottom, 0, bottom] {
+            clip.scroll(to: NSPoint(x: 0, y: y))
+            window.layout()
+            steps.append(Self.step(window, inline: inline, source: source))
+        }
+        let mostHeld = inline.statistics.mostHeld
+        window.close()
+        await store.release()
+
+        // Assert
+        let atLiveEdge = steps[0].held
+        #expect(bottom > 4 * clip.bounds.height)
+        #expect(steps.allSatisfy { $0.held == $0.loadedEmoteRows && $0.sourceHeld == $0.held }, "\(steps)")
+        #expect(atLiveEdge > 0)
+        #expect(steps.map(\.held) == [atLiveEdge, 0, atLiveEdge, 0, atLiveEdge], "\(steps)")
+        #expect(source.subscribed.count == 3 * atLiveEdge)
+        #expect(mostHeld == atLiveEdge)
+        #expect(source.held == 0)
+    }
+
+    /// The interest `inline` and `source` hold now and the loaded rows of `window` whose text shows an emote.
+    static func step(_ window: TimelineWindow, inline: TimelineInlineImages, source: RecordingInlineImages) -> InlineScrollStep {
+        let loaded = window.rowViews().values.filter { view in
+            view.textView.text?.decorations.contains { if case .inlineImage = $0.kind { true } else { false } } ?? false
+        }
+        return InlineScrollStep(held: inline.heldCount, loadedEmoteRows: loaded.count, sourceHeld: source.held)
+    }
+
+    /// A received `m.room.message` content holding one custom emote whose source is numbered `index`.
+    static func emoteContent(_ index: Int) -> String {
+        #"{"msgtype":"m.text","body":":e\#(index):","format":"org.matrix.custom.html","formatted_body":"<img data-mx-emoticon src=\"mxc://s/e\#(index)\" alt=\"e\#(index)\" title=\"e\#(index)\" height=\"32\">"}"#
+    }
+
     /// The repository is asked for the plain server thumbnail of the content bucket that covers the slot, fetched
     /// automatically at visible priority (an inline image is never encrypted).
     @Test func inlineImageRequestIsThePlainThumbnailBucketOfItsRect() throws {
@@ -254,5 +311,21 @@ final class RecordingInlineImages: InlineImageSource {
         for deliver in deliveries {
             deliver(image)
         }
+    }
+}
+
+/// What one scroll step of the timeline held: the timeline's inline image interest, the loaded rows showing an emote,
+/// and the interest the source still holds.
+struct InlineScrollStep: CustomStringConvertible {
+    /// Interest the timeline's inline images hold.
+    let held: Int
+    /// Loaded row views whose text shows an emote.
+    let loadedEmoteRows: Int
+    /// Subscriptions the source has not seen released.
+    let sourceHeld: Int
+
+    /// The three counts, for a failure message.
+    var description: String {
+        "held \(held), rows \(loadedEmoteRows), source \(sourceHeld)"
     }
 }
