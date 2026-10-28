@@ -75,10 +75,11 @@ extension MainWindowController {
         }
     }
 
-    /// `/ban`, `/kick` and `/unban`: a refusal the store's rules give now (the composer carried the command out while
-    /// they were unknown, or they changed since) is said in a sheet with the composer's sentence for it.
+    /// `/ban`, `/kick` and `/unban`, recorded in the order they were typed: a refusal the store's rules give now (the
+    /// composer carried the command out while they were unknown, or they changed since) is said in a sheet with the
+    /// composer's sentence for it.
     private func moderate(_ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId, through slash: RoomSlashCommands) {
-        tasks.spawn { [weak self] in
+        moderations.run { [weak self] in
             do throws(ModerationFailure) {
                 try await slash.moderate(user, moderation, reason: reason, in: room)
             } catch {

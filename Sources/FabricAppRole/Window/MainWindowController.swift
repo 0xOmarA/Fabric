@@ -104,6 +104,8 @@ package final class MainWindowController: NSWindowController {
     private let input: InputActivityMonitor
     /// Navigations waiting for another account's session, and the work the window's commands start.
     let tasks = ModelTasks()
+    /// The composer's moderation commands, recorded in the order they were typed.
+    let moderations = OrderedJobs()
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
 
