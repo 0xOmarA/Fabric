@@ -4,26 +4,35 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
 
 1. **Basis.** Fabric's look and feel follows Messages as it ships with macOS 27, Liquid Glass included, tuned only where Matrix needs it.
    Surfaces Messages lacks follow the matching Apple app.
+   Superseded on 2026-10-28 by decision 19.
 2. **References are not features.** Messages screenshots guide the look, feel, interactions and placement only. Features come only from
    the Matrix specification and Fabric's design documents (REQUIREMENTS, PLAN section 2, the architecture documents). Anything Messages
    shows that those do not cover is not added and never hacked in (DESIGN.md 1.4 lists them).
+   Stands. Since 2026-10-28 it applies to the Slack references in the same way (decision 19).
 3. **Light mode.** No light-mode captures will come. Light mode uses Apple's standard light palette: system semantic colours, materials and
    glass. Light values are never invented.
+   Superseded on 2026-10-28 by decision 19: light is designed from Slack's light captures (DESIGN.md D34).
 4. **Settings (D13).** Fabric's Settings follows Messages' own classic form (capture 45a): tabbed toolbar, right-aligned labels,
    checkboxes, pop-ups and sliders. It does not use System Settings' grouped sidebar style.
+   Superseded on 2026-10-28 by decision 19 and retired with the Messages look. Settings uses Slack's Preferences layout (DESIGN.md D13, 3.24).
 5. **Sent bubbles.** Use Messages' position-dependent gradient (light cyan near the top of the transcript to system blue near the
    composer), as measured in DESIGN.md. The flat system blue is only the Reduce Transparency / Increase Contrast fallback where the spec
    already calls for one.
+   Retired on 2026-10-28 with the bubbles (decision 19; DESIGN.md D2).
 6. **Monograms (D35).** Dark mode uses the measured violet-grey gradient. Light mode uses the system's standard grey monogram treatment.
    The dark gradient is never reused in light mode.
+   Replaced on 2026-10-28 by decision 21.
 7. **Schedule.** The redesign is its own phase, W14. It runs after W13.1 (engine and agent hardening). The UI-dependent final gates move to
    W13.2 after W14. The owner delegated the scheduling, so this split stands as planned. On 2026-10-27 decision 18 lifted the
    W13.1 gate: wave 14 no longer waits for W13.1, whose checks move into the test overhaul in deterministic form.
 
 8. **Checkpoint 1.** The direction shown in the prototype renders (main window dark and light, a group conversation, Details,
    Settings, sign-in) is approved. The [CP1] defaults of DESIGN.md 1.7 that the owner did not change stand.
+   Superseded on 2026-10-28 by decision 19. The defaults it approved that survive are the decisions DESIGN.md 1.7 marks as standing.
 9. **Green bubbles (D3).** Own messages in a conversation without end-to-end encryption use the green bubble pair.
+   Replaced on 2026-10-28 by decision 24.
 10. **Spaces (D8).** Spaces are scopes in the sidebar's Filter menu. There is no spaces rail.
+    Replaced on 2026-10-28 by decision 20.
 
 11. **Tests catch gaps.** Every behaviour and edge case is covered by tests that fail when the code is wrong; gaps must surface as
     failing tests, not in audits. Line coverage is not a measure of test strength (it shows only code that no test runs). Wiring is
@@ -336,3 +345,29 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
     - **Every change is checked by tier** (`docs/TESTING.md` section 6 and PLAN section 0, "Checks and merging"): T0 for
       docs, T1 while building, T2 once per round by the verifier, T3 at landing, with the overhaul's transition rule until
       it exits. The overhaul exits after 10 green `all` runs on one tree (PLAN section 0, "Overhaul exit").
+
+19. **Direction: a modern Slack.** Use an aubergine field holding the rail, the
+    list pane and opaque cards that float on 8 pt of it, with glass only on the controls; on narrow windows, or if the
+    on-screen check fails, the cards go edge to edge with the same colours. Slack guides the look, feel, layout and
+    interaction only. Features still come only from the Matrix specification and Fabric's documents, so nothing
+    Slack-only is added (workflows, apps, canvases, lists, Clips, reminders, scheduled send, Slack AI, huddle notes),
+    and nothing of Slack's ships (logo, icons, illustrations, sounds, fonts); symbols are SF Symbols. Supersedes
+    decisions 1, 3, 4, 5 and 8. DESIGN.md revision 3, D37 and D38.
+20. **Spaces.** Spaces are tiles in the left strip, like Slack's workspaces. Replaces decision 10. DESIGN.md D8.
+21. **Monograms.** People without a photo get coloured rounded-square monograms, the colour taken from the Matrix ID,
+    so a person has the same colour everywhere. Replaces decision 6. DESIGN.md D23 and D35.
+22. **One theme.** Aubergine only, in light and dark, with no theme picker. Themes are stored as data, so another can
+    be added later without layout work. DESIGN.md D41.
+23. **Dark mode, after the first renders.** Dark follows Slack's dark Aubergine theme as its captures measure it:
+    neutral graphite content (about #1A1D21, hover #222529), a near-black plum list pane, a deep dark aubergine band
+    and rail, and a muted selection no lighter and no more saturated than Slack's. Colours are matched to measured
+    captures of the real product, one appearance at a time. DESIGN.md D42 and principle 14. Use dark aubergine for the light appearance sidebar with white text and a white selection pill (D43).
+
+24. **Unencrypted rooms.** A room without end-to-end encryption shows a "Not encrypted" badge after its name, the line
+    "Messages here are not encrypted." at the top of its history, and "(not encrypted)" at the end of the composer
+    placeholder. Own messages look like any other row. Replaces decision 9. DESIGN.md D3 and D4.
+25. **Padlocks and shields.** A padlock marks a room people must be invited to or ask to join (invite, knock,
+    knock_restricted). Encryption never uses a padlock; it uses shields. DESIGN.md D40.
+
+The product owner's other calls of 2026-10-28 (D39 and D44 to D54) and the rulings that settled the drafts of
+revision 3 are in DESIGN.md 1.7 and Appendix C. The owner questions still open are DESIGN.md Appendix B.
