@@ -282,8 +282,14 @@ final class ScriptedSyncServer: RequestSender {
         joinedRoomsReads.withLock { $0 }
     }
 
-    /// Answers `/sync` and bootstrap chunks from the script.
+    /// Answers `/sync` and bootstrap chunks from the script, dated as `dateAnswers` set.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        let answered = try await undated(endpoint, options: options)
+        return Received(value: answered.value, receivedAt: answered.receivedAt, serverDate: date.withLock { $0 }, trace: answered.trace)
+    }
+
+    /// The scripted answer to `endpoint`, without a `Date`.
+    private func undated<E: Endpoint>(_ endpoint: E, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let answer: ScriptedSyncAnswer?
         if let sync = endpoint as? Sync {
             let request = ScriptedSyncRequest(
@@ -312,8 +318,7 @@ final class ScriptedSyncServer: RequestSender {
         case .body(let bytes):
             do {
                 let response = try E.decode(HTTPResponse(status: 200, body: .memory(bytes)))
-                return Received(
-                    value: response, receivedAt: ContinuousClock.now, serverDate: date.withLock { $0 }, trace: RequestTrace(id: options.trace, attempt: 1))
+                return Received(value: response, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
             } catch {
                 throw .protocolViolation(error)
             }

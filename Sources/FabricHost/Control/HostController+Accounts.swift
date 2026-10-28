@@ -41,17 +41,7 @@ extension HostController {
             access: AccessToken(try arguments.required(String.self, "accessToken", of: "provision")),
             refresh: RefreshTokenGrant(try arguments.optional(String.self, "refreshToken", of: "provision").map(RefreshToken.init)),
             lifetime: TokenLifetime(milliseconds: try arguments.optional(Int64.self, "expiresInMilliseconds", of: "provision")), issuedAt: issuedAt)
-        let policy: ProvisionedSharingPolicy
-        switch try arguments.optional(String.self, "sharingPolicy", of: "provision") {
-        case .none: policy = .chosen(.crossSignedOrIdentityless)
-        case "default": policy = .accountDefault
-        case .some(let name):
-            do {
-                policy = .chosen(try SharingPolicy(name: name))
-            } catch {
-                throw .badRequest("provision has an unknown sharingPolicy: \(name)")
-            }
-        }
+        let policy = try ProvisionedSharingPolicy(member: try arguments.optional(String.self, "sharingPolicy", of: "provision"))
         let request = ProvisionRequest(
             user: try arguments.required(UserId.self, "user", of: "provision"),
             device: try arguments.required(DeviceId.self, "device", of: "provision"), tokens: tokens, homeserver: homeserver, policy: policy)

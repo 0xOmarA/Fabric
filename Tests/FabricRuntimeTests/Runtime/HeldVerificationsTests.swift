@@ -237,7 +237,9 @@ private struct HeldUnit {
         let flows = VerificationService(
             device: own, creator: creator, clock: ObservedHomeserverClock(continuous: ContinuousClock()), room: UnavailableRoomTransport(),
             release: BlockedSendRelease(
-                context: EncryptionContext(device: own, facts: DataCoreRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: ObservedHomeserverClock(continuous: ContinuousClock())),
+                context: EncryptionContext(
+                    device: own, facts: DataCoreRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless),
+                    homeserverClock: UnreadHomeserverClock()),
                 kinds: kinds))
         try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: flows, creator: creator))
         return HeldUnit(
@@ -464,4 +466,12 @@ private enum RecordedRefusals: StoreQuery {
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
+}
+
+/// The homeserver clock of the release's share checks, which never read the time.
+private struct UnreadHomeserverClock: HomeserverClock {
+    /// Unknown: nothing here dates anything.
+    func now() -> Knowledge<ServerInstant> {
+        .unknown(.notYetLoaded)
+    }
 }

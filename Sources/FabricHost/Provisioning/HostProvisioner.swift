@@ -186,6 +186,24 @@ enum ProvisionedSharingPolicy: Sendable, Equatable {
     case accountDefault
     /// The account chose this policy.
     case chosen(SharingPolicy)
+
+    /// The policy the line's `sharingPolicy` member names: `default` for the account default, a `SharingPolicy` name
+    /// for that choice, and no member for `crossSignedOrIdentityless`, the choice the system suites' nio peers need
+    /// (they never cross-sign; owner decision 15). Any other name is refused.
+    init(member: String?) throws(ControlFailure) {
+        switch member {
+        case .none:
+            self = .chosen(.crossSignedOrIdentityless)
+        case "default":
+            self = .accountDefault
+        case .some(let name):
+            do {
+                self = .chosen(try SharingPolicy(name: name))
+            } catch {
+                throw .badRequest("provision has an unknown sharingPolicy: \(name)")
+            }
+        }
+    }
 }
 
 /// The custody the creation transaction's kind registry names: the creation only queues the first key upload and runs
