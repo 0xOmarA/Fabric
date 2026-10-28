@@ -95,7 +95,7 @@ enum AgentMain {
     }
 
     /// Re-reads the standing on every signal that may change it.
-    private static func forwardSignals(_ signals: AsyncStream<ProcessSignal>, to events: AgentEventFeed) async {
+    private static func forwardSignals(_ signals: TrackedStream<ProcessSignal>, to events: AgentEventFeed) async {
         for await signal in signals {
             switch signal {
             case .accountsChanged, .agentStatusChanged:

@@ -135,7 +135,7 @@ struct CoreDevice: Sendable {
 
     /// An engine over this device's store and kinds.
     private func makeEngine() -> IntentEngine {
-        IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: CoreOnline(), jitter: .none)
+        IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: CoreOnline(), time: .system, jitter: .none)
     }
 }
 
@@ -192,8 +192,8 @@ struct CoreOnline: WorkConditions {
     }
 
     /// No changes.
-    func events() -> AsyncStream<WorkConditionEvent> {
-        AsyncStream { $0.finish() }
+    func events() -> TrackedStream<WorkConditionEvent> {
+        .ended()
     }
 }
 

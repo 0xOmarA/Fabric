@@ -221,18 +221,19 @@ package final class CrashPause: Sendable {
     /// A pause that has not been reached.
     package init() {}
 
-    /// The first boundary that parked here; suspends until one does.
+    /// The first boundary that parked here; suspends until one does. The wait is a tracked wait (backbone 3.7): a
+    /// tracked caller is idle until the reaching thread hands it the boundary.
     package func arrival() async -> CrashBoundary {
-        await withCheckedContinuation { (continuation: CheckedContinuation<CrashBoundary, Never>) in
+        await TrackedContinuation.wait { (resumer: TrackedResumer<CrashBoundary, Never>) in
             let arrived: CrashBoundary? = state.withLock { pause in
                 guard let boundary = pause.arrived else {
-                    pause.waiters.append(continuation)
+                    pause.waiters.append(resumer)
                     return nil
                 }
                 return boundary
             }
             if let arrived {
-                continuation.resume(returning: arrived)
+                resumer.resume(returning: arrived)
             }
         }
     }
@@ -252,7 +253,7 @@ package final class CrashPause: Sendable {
 
     /// Parks the calling thread at `boundary` until the release; the first arrival wakes `arrival()`.
     func park(at boundary: CrashBoundary) {
-        let waiters: [CheckedContinuation<CrashBoundary, Never>] = state.withLock { pause in
+        let waiters: [TrackedResumer<CrashBoundary, Never>] = state.withLock { pause in
             guard pause.arrived == nil else {
                 return []
             }
@@ -278,7 +279,7 @@ private struct CrashPauseState {
     /// Whether the test released the pause.
     var released = false
     /// Tasks waiting in `arrival()`.
-    var waiters: [CheckedContinuation<CrashBoundary, Never>] = []
+    var waiters: [TrackedResumer<CrashBoundary, Never>] = []
 }
 
 /// The mutable part of a scope.

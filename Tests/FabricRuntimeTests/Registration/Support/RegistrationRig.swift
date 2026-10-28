@@ -246,8 +246,8 @@ final class RecordedSignals: ProcessSignals {
     }
 
     /// No signals from other processes.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
     }
 }
 

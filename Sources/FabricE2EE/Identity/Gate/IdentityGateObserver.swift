@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricStore
 
 /// The owner's wait for a confirmed identity gate (EI 1.7): the gate half of `OutboundCustody`'s
