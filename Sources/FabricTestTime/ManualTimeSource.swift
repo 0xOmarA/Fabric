@@ -69,7 +69,7 @@ package final class ManualTimeSource: Sendable {
     package var nextDeadline: ManualDeadline? {
         sleepers.first.map { first in
             let position = clock(of: first.clock).now.offset
-            return ManualDeadline(clock: first.clock, at: first.deadline, after: first.deadline - position)
+            return ManualDeadline(on: first.clock, at: first.deadline, after: first.deadline - position)
         }
     }
 

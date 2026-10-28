@@ -67,7 +67,7 @@ struct ManualTimeSourceTests {
         await time.advance(by: .seconds(10))
 
         // Assert
-        #expect(first == ManualDeadline(clock: .suspending, at: .seconds(3), after: .seconds(3)))
+        #expect(first == ManualDeadline(on: .suspending, at: .seconds(3), after: .seconds(3)))
         #expect(
             journal.value == [
                 "suspending+3 at \(Duration.seconds(3))", "continuous+3 at \(Duration.seconds(103))",
@@ -172,7 +172,7 @@ struct ManualTimeSourceTests {
         // Assert
         #expect(afterOneHour == 12)
         #expect(afterThreeHours == 36)
-        #expect(next == ManualDeadline(clock: .continuous, at: .seconds(11_100), after: .seconds(300)))
+        #expect(next == ManualDeadline(on: .continuous, at: .seconds(11_100), after: .seconds(300)))
         #expect(time.sleeperCount == 0)
         #expect(time.activity.snapshot?.live == 0)
     }
@@ -240,24 +240,25 @@ struct ManualTimeSourceTests {
         #expect(time.activity.snapshot?.live == 0)
     }
 
-    /// The source hands components its two clocks and its tracked activity, and a clock made alone counts its own.
+    /// The source hands components its two clocks and its tracked activity, and a clock made on its own counts its own
+    /// activity.
     @Test func timeSourceCarriesBothClocksAndTheTrackedActivity() async throws {
         // Arrange
         let time = ManualTimeSource()
-        let alone = ManualClock()
+        let single = ManualClock()
 
         // Act
         let source = time.timeSource
         await time.sleepMachine(for: .seconds(5))
-        await alone.advance(by: .seconds(2))
+        await single.advance(by: .seconds(2))
 
         // Assert
         #expect(try #require(source.continuous as? ManualClock).now.offset == .seconds(5))
         #expect(try #require(source.suspending as? ManualClock).now.offset == .zero)
         #expect(source.activity.snapshot == time.activity.snapshot)
         #expect(source.activity.snapshot != nil)
-        #expect(alone.now.offset == .seconds(2))
-        #expect(alone.activity.snapshot?.live == 0)
+        #expect(single.now.offset == .seconds(2))
+        #expect(single.activity.snapshot?.live == 0)
         #expect(time.continuous.continuousInstant == source.continuousNow)
     }
 

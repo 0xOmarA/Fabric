@@ -111,7 +111,7 @@ package final class ManualClock: ContinuousInstantClock, Sendable {
     package var nextDeadline: ManualDeadline? {
         state.withLock { state in
             state.sleepers.min(by: SleeperOrder.deadlineThenTicket.precedes).map {
-                ManualDeadline(clock: kind, at: $0.deadline, after: $0.deadline - state.now)
+                ManualDeadline(on: kind, at: $0.deadline, after: $0.deadline - state.now)
             }
         }
     }
@@ -274,9 +274,9 @@ package struct ManualDeadline: Sendable, Hashable {
     /// How far the clock must move to reach it: the exact `advance` a test makes to wake it.
     package let after: Duration
 
-    /// The deadline `at` on `clock`, `after` from the clock's position: tests compare `nextDeadline` with one.
-    package init(clock: ManualClockKind, at: Duration, after: Duration) {
-        self.clock = clock
+    /// The deadline `at` on the clock `kind`, `after` from the clock's position: tests compare `nextDeadline` with one.
+    package init(on kind: ManualClockKind, at: Duration, after: Duration) {
+        clock = kind
         self.at = at
         self.after = after
     }
