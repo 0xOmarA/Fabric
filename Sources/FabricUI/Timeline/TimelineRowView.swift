@@ -178,7 +178,8 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// Forgets the item, its lines and its image before the row is reused for another item (ES 1.8.5); the media
-    /// interest itself follows the viewport in `TimelineMediaInterest`, not the row.
+    /// interest itself follows the viewport in `TimelineMediaInterest`, not the row, while the text's inline images are
+    /// released here with the text.
     package override func prepareForReuse() {
         super.prepareForReuse()
         configuration = nil

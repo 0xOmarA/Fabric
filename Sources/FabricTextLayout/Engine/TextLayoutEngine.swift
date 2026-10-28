@@ -63,10 +63,10 @@ package enum TextLayoutEngine {
             SpanGeometry.blockDecorations(of: layout.typeset.frames, width: layout.width, metrics: layout.metrics)
             + SpanGeometry.inlineDecorations(of: spans, glyphs: glyphs, boundaries: layout.boundaries, metrics: layout.metrics)
         let objects = spans.compactMap { span -> InlineObjectText? in
-            guard case .inlineImage(_, let alt, _) = span.kind else {
+            guard case .inlineImage(let image, _) = span.kind else {
                 return nil
             }
-            return InlineObjectText(offset: span.range.lowerBound, alt: alt)
+            return InlineObjectText(offset: span.range.lowerBound, alt: image.alt)
         }
         return PreparedText(
             lines: lines, size: LayoutSize(width: layout.width, height: layout.typeset.height),

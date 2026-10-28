@@ -144,6 +144,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.history = history
         if replaced {
             environment.media?.releaseAll()
+            environment.inlineImages?.releaseAll()
             gapRequests = [:]
             displayed = []
             heights = [:]
@@ -156,8 +157,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         requestFrame()
     }
 
-    /// Stops showing a timeline: every image interest and decoded image goes (ES 1.8.5, C78; no viewport change would
-    /// release them, since a hidden timeline never scrolls), focus is dropped and the attention publisher is told none
+    /// Stops showing a timeline: every image interest and decoded image goes, inline images included (ES 1.8.5, C78; no
+    /// viewport change would release them, since a hidden timeline never scrolls), focus is dropped and the attention publisher is told none
     /// is visible.
     package func hide() {
         model = nil
@@ -166,6 +167,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         visibility.reset()
         focus = .none
         environment.media?.releaseAll()
+        environment.inlineImages?.releaseAll()
         table.reloadData()
         environment.publisher.timelineChanged(.none)
     }
@@ -374,6 +376,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         }
         let identifier = TimelineRowMetrics.kind(of: configuration.item).reuseIdentifier
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
+        view.textView.inlineImages = environment.inlineImages
         view.configure(configuration)
         view.tableKeyboardFocus = table.keyboardFocus
         statistics.rowConfigurations += 1
@@ -416,6 +419,9 @@ package struct TimelineEnvironment {
     package let actions: any TimelineActionHandling
     /// Media interest of the viewport, when media is shown.
     package let media: TimelineMediaInterest?
+    /// The inline pictures and custom emotes of the rows' text, when media is shown; without it their slots keep the
+    /// placeholder.
+    package let inlineImages: TimelineInlineImages?
     /// The locale lists are formatted in.
     package let locale: Locale
     /// Where typing in the timeline goes (the focus coordinator's forwarding to the composer).
@@ -425,7 +431,7 @@ package struct TimelineEnvironment {
     package init(
         scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
-        locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition
+        inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition
     ) {
         self.scheduler = scheduler
         self.textLayout = textLayout
@@ -435,6 +441,7 @@ package struct TimelineEnvironment {
         self.poster = poster
         self.actions = actions
         self.media = media
+        self.inlineImages = inlineImages
         self.locale = locale
         self.typing = typing
     }
