@@ -4,16 +4,18 @@ import FabricCrypto
 import FabricJSON
 import FabricMedia
 import FabricTestScratch
+import FabricTestTime
 import Foundation
 import Synchronization
 
-/// A media repository over a fake transfer sender, a scratch cache and a manual clock, with its `run()` loop
-/// running for the duration of a test body.
+/// A media repository over a fake transfer sender, a scratch cache and a manual time source, with its `run()` loop
+/// running as a tracked root of the source's activity for the duration of a test body, so `time.settle()` and
+/// `time.advance(by:)` return once everything the repository set in motion has reached its next wait.
 struct RepositoryHarness: Sendable {
     /// The scratch folder holding the cache and the temporary area.
     let root: URL
-    /// Both repository clocks.
-    let clock: ManualClock
+    /// The repository's clocks and the activity its work is counted in.
+    let time: ManualTimeSource
     /// The scripted downloads.
     let transfers: FakeTransfers
     /// Fabric's own staged uploads.
@@ -36,7 +38,7 @@ struct RepositoryHarness: Sendable {
         budgets: CacheBudgets = CacheBudgets(), generation: MediaEndpointGeneration = .authenticated, _ body: @Sendable (RepositoryHarness) async throws -> Result
     ) async throws -> Result {
         try await withScratchDirectory(named: "media-repository") { root in
-            let clock = ManualClock()
+            let time = ManualTimeSource()
             let transfers = FakeTransfers()
             let outgoing = FakeOutgoing()
             let cache = DiskMediaCache(directory: root.appending(path: "cache/media", directoryHint: .isDirectory), budgets: budgets)
@@ -46,21 +48,20 @@ struct RepositoryHarness: Sendable {
                 MediaDependencies(
                     scope: .account(try AccountKey("00112233445566778899aabbccddeeff")), homeserver: try ServerName(server),
                     generation: generation, transfers: transfers, cache: cache, decoded: decoded, gate: DecodeGate(),
-                    outgoing: outgoing, temporary: area, time: clock.timeSource))
+                    outgoing: outgoing, temporary: area, time: time.timeSource))
             let harness = RepositoryHarness(
-                root: root, clock: clock, transfers: transfers, outgoing: outgoing, cache: cache, decoded: decoded, area: area,
+                root: root, time: time, transfers: transfers, outgoing: outgoing, cache: cache, decoded: decoded, area: area,
                 repository: repository)
-            return try await withThrowingTaskGroup(of: Void.self) { group in
-                group.addTask { await repository.run(memoryPressure: AsyncStream { $0.finish() }) }
-                do {
-                    let result = try await body(harness)
-                    group.cancelAll()
-                    return result
-                } catch {
-                    group.cancelAll()
-                    throw error
-                }
+            let loop = time.activity.root("media.repository") { await repository.run(memoryPressure: MemoryPressureFeed.none()) }
+            let outcome: Swift.Result<Result, any Error>
+            do {
+                outcome = .success(try await body(harness))
+            } catch {
+                outcome = .failure(error)
             }
+            loop.cancel()
+            await loop.value
+            return try outcome.get()
         }
     }
 
@@ -178,13 +179,6 @@ struct FixtureBytes: JSONByteSource {
     /// A range.
     func read(_ range: Range<Int>) throws(JSONByteSourceError) -> [UInt8] {
         Array(data[range])
-    }
-}
-
-/// Yields until `condition` holds: a wait on state another task changes, never on time.
-func until(_ condition: () -> Bool) async {
-    while !condition() {
-        await Task.yield()
     }
 }
 

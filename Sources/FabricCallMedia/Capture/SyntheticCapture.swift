@@ -6,30 +6,38 @@ internal import WebRTC
 /// Synthetic call video for tests and the host (ES 1.6.5 `VideoCapture.synthetic`): 30 frames a second of the
 /// frame-counter picture, fed into the session's video source like a camera would.
 ///
-/// A dispatch timer on the main queue drives it, so the frames are made in the engine's domain, which owns the
-/// non-`Sendable` source; drawing one 320 × 240 frame is a few hundred row fills in the unsafe island
-/// (`SyntheticFrameSource`). Each frame carries the next counter, wrapping at 65,535, so the receiving side can
-/// tell which frames arrived. `stop()` cancels the timer; a cancelled main-queue timer runs no handler after it,
-/// so no frame is produced once the session released its capture.
+/// A tick loop on the engine's injected clock drives it, a main-actor tracked root of the time source's activity that
+/// the capture owns (BB 6.4, 3.7), so the frames are made in the engine's domain, which owns the non-`Sendable`
+/// source; drawing one 320 × 240 frame is a few hundred row fills in the unsafe island (`SyntheticFrameSource`). Frame
+/// `n` is due `n / 30` s after `start()` and carries that reading of the clock as its timestamp, so a test on a manual
+/// clock counts exactly the frames of the duration it advanced. Each frame carries the next counter, wrapping at
+/// 65,535, so the receiving side can tell which frames arrived. `stop()` cancels the loop, and a frame is drawn only
+/// while the capture runs, so no frame is produced once the session released its capture.
 @MainActor
 final class SyntheticCapture {
     /// Frames per second.
     static let framesPerSecond = 30
 
+    /// The time between two frames.
+    static let frameInterval = Duration.seconds(1) / framesPerSecond
+
     /// The source the frames go to.
     private let source: RTCVideoSource
+    /// The clock the frames are timed and stamped on and the activity the loop is counted in.
+    private let time: TimeSource
     /// The capturer WebRTC expects as the frames' origin.
     private let capturer: RTCVideoCapturer
-    /// The timer while running.
+    /// The loop while running.
     private var timer: TimerState = .stopped
     /// The counter of the next frame.
     private var nextCounter: UInt16 = 0
     /// Frames handed to the source so far.
     private(set) var framesProduced = 0
 
-    /// A capture feeding `source`.
-    init(source: RTCVideoSource) {
+    /// A capture feeding `source`, timed on `time`.
+    init(source: RTCVideoSource, time: TimeSource) {
         self.source = source
+        self.time = time
         capturer = RTCVideoCapturer(delegate: source)
     }
 
@@ -46,28 +54,39 @@ final class SyntheticCapture {
         guard case .stopped = timer else {
             return
         }
-        let source = DispatchSource.makeTimerSource(queue: .main)
-        source.schedule(deadline: .now(), repeating: .nanoseconds(1_000_000_000 / Self.framesPerSecond))
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated {
-                self?.produceFrame()
-            }
+        let clock = OpenedClock.continuous(of: time)
+        let task = time.activity.root("callMedia.syntheticFrames") { [self] in
+            await self.produceFrames(on: clock)
         }
-        source.resume()
-        timer = .running(source)
+        timer = .running(task)
+    }
+
+    /// Draws frame `n` when `clock` reads `n / 30` s, from now until the loop is cancelled (`stop()`, which the
+    /// session's release calls).
+    private func produceFrames(on clock: OpenedClock) async {
+        var due = clock.now
+        while true {
+            do {
+                try await clock.sleep(until: due)
+            } catch {
+                return
+            }
+            produceFrame(at: due)
+            due = due.advanced(by: Self.frameInterval)
+        }
     }
 
     /// Stops producing frames.
     func stop() {
-        guard case .running(let source) = timer else {
+        guard case .running(let task) = timer else {
             return
         }
-        source.cancel()
+        task.cancel()
         timer = .stopped
     }
 
-    /// Draws the next frame and hands it to the source.
-    private func produceFrame() {
+    /// Draws the next frame, stamped with the clock reading `due` it was due at, and hands it to the source.
+    private func produceFrame(at due: ClockReading) {
         guard case .running = timer else {
             return
         }
@@ -80,17 +99,17 @@ final class SyntheticCapture {
             Log.voip.error("synthetic frame not drawn: \(String(describing: error), privacy: .public)")
             return
         }
-        let timestamp = Int64(clamping: DispatchTime.now().uptimeNanoseconds)
+        let timestamp = Int64(clamping: due.sinceOrigin.attoseconds / 1_000_000_000)
         let frame = RTCVideoFrame(buffer: RTCCVPixelBuffer(pixelBuffer: buffer), rotation: ._0, timeStampNs: timestamp)
         source.capturer(capturer, didCapture: frame)
         framesProduced += 1
     }
 }
 
-/// The frame timer, while running.
+/// The frame loop, while running.
 private enum TimerState {
-    /// No timer.
+    /// No loop.
     case stopped
-    /// The running timer.
-    case running(any DispatchSourceTimer)
+    /// The running loop.
+    case running(Task<Void, Never>)
 }

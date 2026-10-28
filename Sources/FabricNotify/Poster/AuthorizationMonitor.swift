@@ -38,10 +38,10 @@ package actor AuthorizationMonitor {
     private let awake: AwakeTimeline
     /// Where changes are published.
     private let sink: (any AuthorizationSink)?
-    /// Due requests, consumed by `run()`.
-    private let requests: AsyncStream<Void>
+    /// Due requests, consumed by `run()`; a tracked stream, so the loop parks as a tracked wait (backbone 3.7).
+    private let requests: TrackedStream<Void>
     /// Feeds `requests`.
-    private let requestFeed: AsyncStream<Void>.Continuation
+    private let requestFeed: TrackedStream<Void>.Continuation
     /// The last value read, and when.
     private var last: AuthorizationReading?
     /// Where this instance's request stands.
@@ -59,7 +59,9 @@ package actor AuthorizationMonitor {
         self.presence = presence
         self.sink = sink
         awake = AwakeTimeline(clock: time.suspending)
-        (requests, requestFeed) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let due = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        requests = due.stream
+        requestFeed = due.continuation
     }
 
     /// Reads the permission for `trigger`, publishes a change, and marks a request due when the role's rule says so.
@@ -137,11 +139,11 @@ package actor AuthorizationMonitor {
         switch (role, trigger, request) {
         case (.interface, .activation, _), (.interface, .onboarding, _):
             due = .due
-            requestFeed.yield()
+            requestFeed.yield(())
         case (.headless, _, .notRequested) where presence.idleNow() <= AttentionFacts.focusInputRecency:
             request = .requested(0)
             due = .due
-            requestFeed.yield()
+            requestFeed.yield(())
         case (.interface, _, _), (.headless, _, _):
             return
         }

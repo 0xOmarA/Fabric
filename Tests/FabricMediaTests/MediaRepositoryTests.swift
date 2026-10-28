@@ -3,6 +3,7 @@ import FabricCore
 import FabricCrypto
 import FabricMedia
 import FabricProtocol
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -38,7 +39,7 @@ struct MediaRepositoryTests {
 
     /// A download nobody wants any more is cancelled 2 s after the last view released it, and not before:
     /// a view that comes back within the delay keeps it running.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func scrolledAwayDownloadIsCancelledAfterTwoSecondsUnlessViewReturns() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -48,23 +49,25 @@ struct MediaRepositoryTests {
                 key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file,
                 priority: .visible, demand: .automatic)
             let first = await harness.repository.subscribe(request, for: MediaConsumer())
-            await harness.transfers.waitForRequests(1)
+            await harness.time.settle()
+            let requestsWhileHeld = harness.transfers.requests.count
             await harness.repository.release(first)
-            await harness.clock.waitForSleeper(dueWithin: .seconds(2))
-            await harness.clock.advance(by: .milliseconds(1_500), step: .milliseconds(500))
+            await harness.time.settle()
+            await harness.time.advance(by: .milliseconds(1_500))
             let returned = await harness.repository.subscribe(request, for: MediaConsumer())
-            await harness.clock.advance(by: .seconds(5), step: .milliseconds(500))
+            await harness.time.settle()
+            await harness.time.advance(by: .seconds(5))
             let cancellationsWhileWanted = harness.transfers.cancellations
 
             // Act
             await harness.repository.release(returned)
-            await harness.clock.waitForSleeper(dueWithin: .seconds(2))
-            await harness.clock.advance(by: .milliseconds(1_900), step: .milliseconds(100))
+            await harness.time.settle()
+            await harness.time.advance(by: .milliseconds(1_999))
             let cancellationsBeforeDelay = harness.transfers.cancellations
-            await harness.clock.advance(by: .milliseconds(200), step: .milliseconds(100))
-            await settle()
+            await harness.time.advance(by: .milliseconds(1))
 
             // Assert
+            #expect(requestsWhileHeld == 1)
             #expect(cancellationsWhileWanted == 0)
             #expect(cancellationsBeforeDelay == 0)
             #expect(harness.transfers.cancellations == 1)
@@ -74,7 +77,7 @@ struct MediaRepositoryTests {
 
     /// A thumbnail that answers 500 is requested at most five times in an hour of awake time; a network epoch
     /// forgets the budget and requests it again at once (C75, MEDIA-03).
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func thumbnailAnswering500IsRequestedAtMostFiveTimesPerHourAndAgainAfterEpoch() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -85,16 +88,13 @@ struct MediaRepositoryTests {
                 key: try MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(.scale320x240, .still)), role: .content,
                 target: .image(try TargetPixels(320)), priority: .visible, demand: .automatic)
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
-            await harness.transfers.waitForRequests(1)
+            await harness.time.settle()
 
             // Act
-            for _ in 0..<59 {
-                await harness.clock.advance(by: .seconds(60), step: .seconds(60))
-                await settle()
-            }
+            await harness.time.advance(by: .seconds(59 * 60))
             let withinTheHour = harness.transfers.requests.count
             await harness.repository.networkChanged()
-            await harness.transfers.waitForRequests(withinTheHour + 1)
+            await harness.time.settle()
             let state = await firstState(of: subscription, where: isFailed)
 
             // Assert
@@ -208,7 +208,7 @@ struct MediaRepositoryTests {
 
     /// `M_NOT_YET_UPLOADED` is shown as such with a retry instant, and the next attempt after that instant
     /// fetches the bytes once the uploader finished.
-    @Test(.timeLimit(.minutes(1)))
+    @Test
     func notYetUploadedRetriesAndLoadsOnceUploaded() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -219,11 +219,12 @@ struct MediaRepositoryTests {
                 key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file,
                 priority: .visible, demand: .automatic)
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
+            await harness.time.settle()
             let pending = await firstState(of: subscription, where: isFailed)
 
             // Act
             harness.transfers.answer(path, with: .bytes(Data("finished".utf8)))
-            await harness.clock.advance(by: .seconds(3), step: .seconds(1))
+            await harness.time.advance(by: .seconds(3))
             let ready = await firstState(of: subscription, where: isReady)
 
             // Assert

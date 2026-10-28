@@ -51,7 +51,6 @@ Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:async-stream#3  # C-APP: p
 Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:async-stream#4  # C-APP: plain AsyncStream
 Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:async-stream#5  # C-APP: plain AsyncStream
 Sources/FabricAppRole/Accounts/AccountFeedRelay.swift:async-stream#6  # C-APP: plain AsyncStream
-Sources/FabricAppRole/Accounts/AccountMedia.swift:async-stream#1  # C-APP: plain AsyncStream
 Sources/FabricAppRole/Accounts/AccountMedia.swift:task-group#1  # C-APP: raw task group
 Sources/FabricAppRole/Accounts/DeferredAccounts.swift:continuation#1  # C-APP: raw continuation
 Sources/FabricAppRole/AppDelegate.swift:async-stream#1  # C-APP: plain AsyncStream
@@ -79,16 +78,6 @@ Sources/FabricAppRole/Settings/AgentStatusBoard.swift:async-stream#1  # C-APP: p
 Sources/FabricAppRole/Settings/AgentStatusBoard.swift:async-stream#2  # C-APP: plain AsyncStream
 Sources/FabricAppRole/Window/ComposingCommands.swift:async-stream#1  # C-APP: plain AsyncStream
 Sources/FabricAppRole/Window/Forms/RoomFormBackends.swift:task-group#1  # C-APP: raw task group
-Sources/FabricCallMedia/Capture/CameraCapture.swift:callback#1  # C-MEDIA-VOIP-NOTIFY: system callback outside ExternalWait
-Sources/FabricCallMedia/Capture/SyntheticCapture.swift:callback#1  # C-MEDIA-VOIP-NOTIFY: system callback outside ExternalWait
-Sources/FabricCallMedia/Engine/WebRTCCallEngine+Surface.swift:async-stream#1  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricCallMedia/Engine/WebRTCCallEngine+Surface.swift:async-stream#2  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricCallMedia/Engine/WebRTCCallEngine+Surface.swift:async-stream#3  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricCallMedia/Engine/WebRTCCallEngine.swift:async-stream#1  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricCallMedia/Engine/WebRTCCallEngine.swift:async-stream#2  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricCallMedia/Engine/WebRTCCallEngine.swift:async-stream#3  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricCallMedia/Engine/WebRTCCallEngine.swift:async-stream#4  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricCallMedia/Observation/StatisticsSampler.swift:callback#1  # C-MEDIA-VOIP-NOTIFY: system callback outside ExternalWait
 Sources/FabricCore/Debug/CrashScope.swift:continuation#1  # C-WORK-STORE: raw continuation
 Sources/FabricE2EE/Export/Requests/KeyTransfers.swift:async-stream#1  # C-ACCOUNT-E2EE: plain AsyncStream
 Sources/FabricE2EE/Export/Requests/KeyTransfers.swift:async-stream#2  # C-ACCOUNT-E2EE: plain AsyncStream
@@ -163,18 +152,6 @@ Sources/FabricMCPRelay/Pump/RelayPump.swift:task-group#2  # C-AGENT: raw task gr
 Sources/FabricMCPRelay/Pump/RelayPump.swift:continuation#1  # C-AGENT: raw continuation
 Sources/FabricMCPTesting/ProtocolOnlyHandler.swift:async-stream#1  # C-AGENT: plain AsyncStream
 Sources/FabricMCPTesting/ProtocolOnlyHandler.swift:async-stream#2  # C-AGENT: plain AsyncStream
-Sources/FabricMedia/Cache/MemoryPressureFeed.swift:async-stream#1  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricMedia/Cache/MemoryPressureFeed.swift:async-stream#2  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricMedia/Cache/MemoryPressureFeed.swift:callback#1  # C-MEDIA-VOIP-NOTIFY: system callback outside ExternalWait
-Sources/FabricMedia/Decode/DecodeGate.swift:continuation#1  # C-MEDIA-VOIP-NOTIFY: raw continuation
-Sources/FabricMedia/Fetch/CancellationSwitch.swift:continuation#1  # C-MEDIA-VOIP-NOTIFY: raw continuation
-Sources/FabricMedia/Fetch/MediaDependencies.swift:async-stream#1  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricMedia/Fetch/MediaRepository+Pipeline.swift:task-group#1  # C-MEDIA-VOIP-NOTIFY: raw task group
-Sources/FabricMedia/Fetch/MediaRepository.swift:async-stream#1  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricMedia/Fetch/MediaRepository.swift:async-stream#2  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricMedia/Fetch/MediaRepository.swift:async-stream#3  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricMedia/Fetch/MediaRepository.swift:task-group#1  # C-MEDIA-VOIP-NOTIFY: raw task group
-Sources/FabricMedia/Fetch/MediaRepository.swift:async-stream#4  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
 Sources/FabricNet/Admission/RateClassGate.swift:continuation#1  # C-NET: raw continuation
 Sources/FabricNet/Coordinator/ChangeSignal.swift:continuation#1  # C-NET: raw continuation
 Sources/FabricNet/Coordinator/ChangeSignal.swift:async-stream#1  # C-NET: plain AsyncStream
@@ -203,13 +180,6 @@ Sources/FabricNet/Transport/URLSessionTransport.swift:callback#4  # C-NET: syste
 Sources/FabricNet/Transport/URLSessionTransport.swift:callback#5  # C-NET: system callback outside ExternalWait
 Sources/FabricNet/Transport/URLSessionTransport.swift:callback#6  # C-NET: system callback outside ExternalWait
 Sources/FabricNet/Transport/URLSessionTransport.swift:callback#7  # C-NET: system callback outside ExternalWait
-Sources/FabricNotify/Poster/AuthorizationMonitor.swift:async-stream#1  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricNotify/Poster/AuthorizationMonitor.swift:async-stream#2  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricNotify/Poster/PresentationReconciler.swift:task-group#1  # C-MEDIA-VOIP-NOTIFY: raw task group
-Sources/FabricNotify/Poster/PresentationReconciler.swift:task-group#2  # C-MEDIA-VOIP-NOTIFY: raw task group
-Sources/FabricNotify/Poster/PresentationReconciler.swift:continuation#1  # C-MEDIA-VOIP-NOTIFY: raw continuation
-Sources/FabricNotify/Poster/PresentationReconciler.swift:task-group#3  # C-MEDIA-VOIP-NOTIFY: raw task group
-Sources/FabricNotify/Poster/ReconcileSignal.swift:continuation#1  # C-MEDIA-VOIP-NOTIFY: raw continuation
 Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:async-stream#1  # C-APP: plain AsyncStream
 Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:async-stream#2  # C-APP: plain AsyncStream
 Sources/FabricPlatform/AgentAccess/XPCAccessListener.swift:async-stream#3  # C-APP: plain AsyncStream
@@ -347,11 +317,6 @@ Sources/FabricSync/Pagination/PaginationController.swift:continuation#2  # C-SYN
 Sources/FabricSync/Send/Event/SendReadiness.swift:task-group#1  # C-SYNC: raw task group
 Sources/FabricSync/Send/Event/SendReadiness.swift:async-stream#1  # C-SYNC: plain AsyncStream
 Sources/FabricTestDoubles/Base/Crash/CrashPointDriver.swift:continuation#1  # C-WORK-STORE: raw continuation
-Sources/FabricTestDoubles/PN/RecordingPresenter.swift:continuation#1  # C-MEDIA-VOIP-NOTIFY: raw continuation
-Sources/FabricTestDoubles/PN/RecordingPresenter.swift:async-stream#1  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricTestDoubles/PN/RecordingPresenter.swift:async-stream#2  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricTestDoubles/PN/RecordingPresenter.swift:async-stream#3  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricTestDoubles/PN/RecordingPresenter.swift:async-stream#4  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
 Sources/FabricTextLayout/Engine/TextLayoutEngine.swift:task-group#1  # C-UI: raw task group
 Sources/FabricUI/Attention/WindowAttentionTracker.swift:callback#1  # C-UI: system callback outside ExternalWait
 Sources/FabricUI/Attention/WindowAttentionTracker.swift:callback#2  # C-UI: system callback outside ExternalWait
@@ -366,14 +331,6 @@ Sources/FabricUI/Design/DisplayOptions.swift:callback#1  # C-UI: system callback
 Sources/FabricUI/Forms/Support/StateModel.swift:continuation#1  # C-UI: raw continuation
 Sources/FabricUI/RoomList/RoomListViewController.swift:callback#1  # C-UI: system callback outside ExternalWait
 Sources/FabricUI/Timeline/TimelineViewController.swift:callback#1  # C-UI: system callback outside ExternalWait
-Sources/FabricVoIP/Media/CallMediaEngine.swift:async-stream#1  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricVoIP/Registry/CallSessionRegistry+Effects.swift:continuation#1  # C-MEDIA-VOIP-NOTIFY: raw continuation
-Sources/FabricVoIP/Registry/CallSessionRegistry.swift:async-stream#1  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricVoIP/Registry/CallSessionRegistry.swift:async-stream#2  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricVoIP/Registry/CallSessionRegistry.swift:task-group#1  # C-MEDIA-VOIP-NOTIFY: raw task group
-Sources/FabricVoIP/Registry/CallSessionRegistry.swift:async-stream#3  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricVoIP/Registry/CallSessionRegistry.swift:async-stream#4  # C-MEDIA-VOIP-NOTIFY: plain AsyncStream
-Sources/FabricVoIP/Turn/TurnCredentialCache.swift:continuation#1  # C-MEDIA-VOIP-NOTIFY: raw continuation
 Sources/FabricWork/Commands/InboxCommandSubmitter.swift:async-stream#1  # C-WORK-STORE: plain AsyncStream
 Sources/FabricWork/Commands/InboxCommandSubmitter.swift:async-stream#2  # C-WORK-STORE: plain AsyncStream
 Sources/FabricWork/Engine/EngineMailbox.swift:async-stream#1  # C-WORK-STORE: plain AsyncStream

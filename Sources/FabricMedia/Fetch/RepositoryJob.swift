@@ -1,4 +1,5 @@
 internal import FabricAPI
+internal import FabricCore
 internal import FabricProtocol
 
 /// Work the repository's `run()` loop executes as a child task: every fetch, decode and timer, because no
@@ -9,7 +10,7 @@ enum RepositoryJob: Sendable {
     /// Decode cached bytes at one size.
     case decode(DecodeOrder)
     /// Run a resource again when its retry time comes (awake clock).
-    case wake(MediaResourceKey, at: MediaInstant, token: FetchToken)
+    case wake(MediaResourceKey, at: ClockReading, token: FetchToken)
     /// Cancel a fetch whose interest stayed at zero for the linger time (continuous clock).
     case linger(MediaResourceKey, token: FetchToken)
 }
@@ -55,7 +56,7 @@ enum FetchOutcome: Sendable {
     /// The demand forbids a download; the resource waits for the user.
     case awaitingUser(DeclaredByteCount)
     /// The hourly attempt budget is spent until this instant.
-    case deferred(MediaInstant)
+    case deferred(ClockReading)
     /// The download failed.
     case network(NetworkFailure)
     /// A local step failed.
@@ -77,7 +78,7 @@ enum AttemptGrant: Sendable {
     /// Yes; it was counted.
     case granted
     /// Not before this instant.
-    case deferred(MediaInstant)
+    case deferred(ClockReading)
     /// The fetch is no longer current.
     case stale
 }
