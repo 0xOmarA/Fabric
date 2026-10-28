@@ -3994,7 +3994,7 @@ Fabric's logging rules apply unchanged (REQUIREMENTS "Logging", BB 7).
 
 New BB 9.1 rows, measured by Budget suites in `bench` (release build, `--no-parallel`) and `long`, through the
 production composition (`FabricHost --host-role agent`) with the Python SDK as client; AA-B1 also runs on the bundled
-agent in `gui`. Baselines are recorded, and `scripts/bench.sh --compare`'s 10% gate applies.
+agent in `gui`. Their figures go into the release report (`scripts/bench.sh --report`), which never fails a run (CR-W13-26).
 
 | # | Budget | How |
 |---|--------|-----|

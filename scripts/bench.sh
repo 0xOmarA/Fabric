@@ -1,70 +1,87 @@
 #!/usr/bin/env bash
-# The benchmark gate (BB 9.1 Law 22, ES 1.10): runs each FabricBench scenario several times in release mode,
-# takes the median of the runs' medians and compares it with the committed baseline of this host, and holds
-# the median of the runs' budgeted statistic (median, p95 or p99) to the scenario's declared budget.
+# The release report of FabricBench (BB 9.1 Law 22, ES 1.10; owner decision 18, docs/TESTING.md rule 4): runs each
+# FabricBench scenario several times in release mode, takes the median of the runs' figures and prints them beside the
+# scenario's BB 9.1 target and the previous release milestone's figure. A figure never fails the run: a slow or loaded
+# machine changes the numbers, not the exit status. A figure over its target, or more than 10% worse than the previous
+# milestone, is marked WORK ITEM for the owner to read (its fix adds the counted test that would have caught it).
 #
-# Usage: scripts/bench.sh [--compare | --record] [options]
+# Usage: scripts/bench.sh [--report] [--commit-milestone NAME] [options]
 #
-#   --compare            fail when a gating scenario's median is more than 10% above its baseline, has no
-#                        baseline, or exceeds its budget (the default)
-#   --record             write the measured medians into the baseline file, unless a gating scenario
-#                        exceeds its budget, which fails with nothing written; the change is committed in a
-#                        reviewed diff, never by an automated run
-#   --scenario NAME      measure only NAME (repeatable); the default is every scenario FabricBench lists
-#   --runs N             FabricBench runs per scenario (default 5)
-#   --baseline FILE      the baseline file (default .build/benchmarks/baselines/<host>.json)
-#   --measurements DIR   do not build or run anything: read the FabricBench reports (*.json, any depth) under
-#                        DIR instead; the tests of the gate itself use this
-#   --scratch-path DIR   SwiftPM build folder (the FABRIC_SCRATCH_PATH environment value does the same)
+#   --report                  measure and print the report (the default and only mode)
+#   --commit-milestone NAME   also write the report to .build/benchmarks/reports/<host>/NAME.json, in local storage at a
+#                             release milestone; refused when that file exists, and nothing is written when a scenario
+#                             failed. NAME is letters, digits, dots, dashes and underscores
+#   --scenario NAME           measure only NAME (repeatable); the default is every scenario FabricBench lists
+#   --runs N                  FabricBench runs per scenario (default 5)
+#   --include DIR             also read the figures the `*ReportTests` suites wrote (*.json, any depth) under DIR;
+#                             repeatable. They join the report like FabricBench scenarios, one file per run
+#   --measurements DIR        do not build or run FabricBench: read its reports (*.json, any depth) under DIR instead;
+#                             the tests of the script itself use this
+#   --reports-root DIR        the folder of the milestone reports (default .build/benchmarks/reports)
+#   --scratch-path DIR        SwiftPM build folder (the FABRIC_SCRATCH_PATH environment value does the same)
 #
-# A scenario is gating or reporting, as its report says (ES-B18 and ES-B19 report). A reporting scenario that
-# exceeds its budget or regresses is printed with "(reported)" and never changes the exit status.
+# One run's figure file (FabricBench's ScenarioReport, and what a `*ReportTests` suite writes):
+#   {"formatVersion": 3, "scenario": "<name>", "unit": "nanoseconds" | "bytes" | "partsPerMillion" | "count", "runs": N,
+#    "minimum": N, "median": N, "p95": N, "p99": N, "maximum": N,
+#    "budget": {"statistic": "median" | "p95" | "p99", "limit": N}}        (budget only when the row states a target)
+# A milestone report, .build/benchmarks/reports/<host>/<milestone>.json:
+#   {"formatVersion": 1, "host": "<host>", "milestone": "<name>", "recordedAt": "<UTC ISO 8601>", "commit": "<sha>" | null,
+#    "scenarios": {"<name>": {"unit": .., "runs": N, "median": N, "p95": N, "p99": N, "budget": {..}}}}
+# (p95, p99 and budget may be absent: the first report was converted from the medians-only baseline file.) The previous
+# milestone is the report of this host with the latest recordedAt.
 #
-# Baseline file: {"formatVersion": 1, "host": "<host>", "scenarios": {"<name>": {"medianNanoseconds": N}}}.
-# Environment: FABRIC_BENCH_HOST names the host in the default baseline path, FABRIC_BENCH_BIN uses an existing
-# FabricBench binary instead of building one.
-# Exit status: 0 gate passed or baseline recorded, 1 gate failed, 64 bad arguments, 70 a tool or a scenario
-# failed.
+# Environment: FABRIC_BENCH_HOST names the host folder, FABRIC_BENCH_BIN uses an existing FabricBench binary instead of
+# building one, FABRIC_BENCH_RECORDED_AT replaces the recording time (the script's tests use it).
+# Exit status: 0 the report was printed (and written), 64 bad arguments, 70 a scenario's functional check failed (its
+# run exited non-zero), a figure file was malformed or a tool failed. Never 1: no figure fails a run.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 SWIFTPM_CACHE="$REPO_ROOT/.tools/swiftpm-cache"
-BASELINE_FORMAT=1
-REPORT_FORMAT=2
-TOLERANCE_PERCENT=10
+FIGURE_FORMAT=3
+MILESTONE_FORMAT=1
+WORK_ITEM_PERCENT=10
 
 usage_error() { echo "bench.sh: $*" >&2; exit 64; }
 internal_error() { echo "bench.sh: $*" >&2; exit 70; }
 
-MODE=compare
 RUNS=5
-BASELINE=""
+MILESTONE=""
 MEASUREMENTS=""
+REPORTS_ROOT="$REPO_ROOT/.build/benchmarks/reports"
 SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 SCENARIOS=()
+INCLUDES=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --compare) MODE=compare; shift ;;
-        --record) MODE=record; shift ;;
+        --report) shift ;;
+        --commit-milestone)
+            [[ $# -ge 2 && "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || usage_error "--commit-milestone needs a name of letters, digits, dots, dashes and underscores"
+            MILESTONE="$2"; shift 2 ;;
         --scenario)
             [[ $# -ge 2 ]] || usage_error "--scenario needs a name"
             SCENARIOS+=("$2"); shift 2 ;;
         --runs)
             [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || usage_error "--runs needs a positive number"
             RUNS="$2"; shift 2 ;;
-        --baseline)
-            [[ $# -ge 2 ]] || usage_error "--baseline needs a file"
-            BASELINE="$2"; shift 2 ;;
+        --include)
+            [[ $# -ge 2 ]] || usage_error "--include needs a folder"
+            [[ -d "$2" ]] || usage_error "no such folder to include: $2"
+            INCLUDES+=("$2"); shift 2 ;;
         --measurements)
             [[ $# -ge 2 ]] || usage_error "--measurements needs a folder"
             MEASUREMENTS="$2"; shift 2 ;;
+        --reports-root)
+            [[ $# -ge 2 ]] || usage_error "--reports-root needs a folder"
+            REPORTS_ROOT="$2"; shift 2 ;;
         --scratch-path)
             [[ $# -ge 2 ]] || usage_error "--scratch-path needs a folder"
             SCRATCH_PATH="$2"; shift 2 ;;
         *) usage_error "unknown argument $1" ;;
     esac
 done
+[[ -z "$MEASUREMENTS" || -d "$MEASUREMENTS" ]] || usage_error "no such measurements folder: $MEASUREMENTS"
 
 command -v jq >/dev/null 2>&1 || internal_error "required tool jq is missing from PATH"
 
@@ -73,12 +90,12 @@ host_name() {
     echo "$raw" | tr -c 'A-Za-z0-9._\n-' '-'
 }
 HOST="$(host_name)"
-[[ -n "$BASELINE" ]] || BASELINE="$REPO_ROOT/.build/benchmarks/baselines/$HOST.json"
-
-# A gate with nothing to compare against fails before the scenarios spend minutes running.
-if [[ "$MODE" == compare && ! -f "$BASELINE" ]]; then
-    echo "bench.sh: no baseline at $BASELINE; record one with scripts/bench.sh --record" >&2
-    exit 1
+HOST_REPORTS="$REPORTS_ROOT/$HOST"
+DESTINATION=""
+if [[ -n "$MILESTONE" ]]; then
+    DESTINATION="$HOST_REPORTS/$MILESTONE.json"
+    # A milestone is recorded once; refusing before the scenarios spend minutes running.
+    [[ ! -e "$DESTINATION" ]] || usage_error "milestone $MILESTONE is already recorded at $DESTINATION"
 fi
 
 # The run's files stay in the repository this script belongs to, never in the per-user temporary folder (which
@@ -146,7 +163,9 @@ build_bench() {
     echo "$bin_dir/FabricBench"
 }
 
-# Run every requested scenario RUNS times, leaving one report per run under $WORK/reports.
+# Run every requested scenario RUNS times, leaving one report per run under $WORK/reports. A run that fails (its
+# functional checks, or its preparation) is noted in $WORK/failed and the other scenarios still run, so one broken
+# scenario does not hide the figures of the rest.
 measure() {
     local bin names name run
     bin="$(build_bench)" || exit $?
@@ -160,149 +179,144 @@ measure() {
     mkdir -p "$WORK/reports"
     for name in "${names[@]}"; do
         for run in $(seq 1 "$RUNS"); do
-            "$bin" run "$name" --out "$WORK/reports/$name.$run.json" >&2 || internal_error "scenario $name failed on run $run"
+            if ! "$bin" run "$name" --out "$WORK/reports/$name.$run.json" >&2; then
+                rm -f "$WORK/reports/$name.$run.json"
+                echo "$name (run $run)" >> "$WORK/failed"
+                break
+            fi
         done
     done
 }
 
 if [[ -n "$MEASUREMENTS" ]]; then
-    [[ -d "$MEASUREMENTS" ]] || usage_error "no such measurements folder: $MEASUREMENTS"
-    REPORTS_DIR="$MEASUREMENTS"
+    SOURCES=("$MEASUREMENTS")
 else
     measure
-    REPORTS_DIR="$WORK/reports"
+    SOURCES=("$WORK/reports")
+fi
+SOURCES+=(${INCLUDES[@]+"${INCLUDES[@]}"})
+
+# Per scenario: the median of the runs' median, p95 and p99, and, when the scenario states a target, the median of
+# the runs' figures for its statistic with the verdict on it. Files in a format this script does not know, or without
+# the keys the report reads, are refused rather than skipped.
+FIGURE_FILES=()
+for source in "${SOURCES[@]}"; do
+    [[ -d "$source" ]] || continue
+    while IFS= read -r file; do FIGURE_FILES+=("$file"); done < <(find "$source" -type f -name '*.json' | sort)
+done
+if [[ ${#FIGURE_FILES[@]} -eq 0 ]]; then
+    [[ -s "$WORK/failed" ]] && { sed 's/^/bench.sh: FAILED /' "$WORK/failed" >&2; exit 70; }
+    internal_error "no figures under ${SOURCES[*]}"
 fi
 
-# Per scenario: the median of the runs' medians, the gate class, and the budget with the median of the runs'
-# figures for its statistic and the verdict on it. Reports in a format this script does not know, or without
-# the keys the gate reads, are refused rather than skipped.
-REPORT_FILES=()
-while IFS= read -r file; do REPORT_FILES+=("$file"); done < <(find "$REPORTS_DIR" -type f -name '*.json' | sort)
-[[ ${#REPORT_FILES[@]} -gt 0 ]] || internal_error "no reports under $REPORTS_DIR"
-
 MEASURED="$WORK/measured.json"
-jq -s --argjson format "$REPORT_FORMAT" '
+jq -s --argjson format "$FIGURE_FORMAT" '
     def middle($values):
         ($values | sort) as $sorted
         | ($sorted | length) as $count
         | if $count % 2 == 1 then $sorted[($count - 1) / 2]
           else (($sorted[$count / 2 - 1] + $sorted[$count / 2]) / 2 | floor) end;
-    def statisticKey: {median: "medianNanoseconds", p95: "p95Nanoseconds", p99: "p99Nanoseconds"}[.statistic];
+    def number: type == "number";
     def wellFormed:
         .formatVersion == $format
         and (.scenario | type == "string")
-        and (.medianNanoseconds | type == "number")
-        and (.gateClass == "gating" or .gateClass == "reporting")
-        and (
-            if .budget == null then .gateClass == "gating"
-            else
-                (.budget.limitNanoseconds | type == "number")
-                and (.budget | statisticKey) != null
-                and (.[.budget | statisticKey] | type == "number")
-            end);
+        and (.unit == "nanoseconds" or .unit == "bytes" or .unit == "partsPerMillion" or .unit == "count")
+        and (.runs | number) and (.median | number) and (.p95 | number) and (.p99 | number)
+        and (.budget == null
+            or ((.budget.statistic == "median" or .budget.statistic == "p95" or .budget.statistic == "p99")
+                and (.budget.limit | number)));
     if all(.[]; wellFormed)
     then
         group_by(.scenario)
         | map(
             . as $runs
             | $runs[0] as $first
-            | if all($runs[]; .gateClass == $first.gateClass and .budget == $first.budget) | not
-              then error("reports of \($first.scenario) disagree on gateClass or budget") else . end
-            | ($first.budget) as $budget
+            | if all($runs[]; .unit == $first.unit and .budget == $first.budget) | not
+              then error("figures of \($first.scenario) disagree on unit or budget") else . end
             | {
                 key: $first.scenario,
-                value: {
-                    medianNanoseconds: middle($runs | map(.medianNanoseconds)),
+                value: ({
+                    unit: $first.unit,
                     runs: ($runs | length),
-                    gateClass: $first.gateClass,
-                    budget: (
-                        if $budget == null then null
-                        else
-                            middle($runs | map(.[$budget | statisticKey])) as $measured
-                            | $budget + {
-                                measuredNanoseconds: $measured,
-                                verdict: (if $measured > $budget.limitNanoseconds then "OVER BUDGET" else "within budget" end)
-                            }
-                        end)
-                }
+                    median: middle($runs | map(.median)),
+                    p95: middle($runs | map(.p95)),
+                    p99: middle($runs | map(.p99))
+                } + (if $first.budget == null then {} else {budget: $first.budget} end))
             })
         | from_entries
-    else error("a report is not formatVersion \($format) with scenario, medianNanoseconds, gateClass and a budget its statistic can be read for") end
-' "${REPORT_FILES[@]}" > "$MEASURED" || internal_error "cannot read the reports under $REPORTS_DIR"
+    else error("a figure file is not formatVersion \($format) with scenario, unit, runs, median, p95, p99 and a well-formed budget") end
+' "${FIGURE_FILES[@]}" > "$MEASURED" || internal_error "cannot read the figures under ${SOURCES[*]}"
 
-# Prints one line per budgeted scenario and returns 1 when a gating scenario is over its budget. A reporting
-# scenario over its budget is printed with "(reported)" and does not change the result.
-report_budgets() {
-    jq -r 'to_entries[] | select(.value.budget != null) | .key as $name | .value | .budget as $budget
-        | "\($name)\tbudget \($budget.statistic) \($budget.limitNanoseconds) ns\tmeasured \($budget.measuredNanoseconds) ns\t\($budget.verdict)\(if $budget.verdict != "within budget" and .gateClass == "reporting" then " (reported)" else "" end)"' "$MEASURED"
-    jq -e 'all(.[]; .gateClass == "reporting" or .budget == null or .budget.verdict == "within budget")' "$MEASURED" >/dev/null
-}
+# The previous milestone of this host: the report with the latest recordedAt, or none.
+PREVIOUS="$WORK/previous.json"
+PREVIOUS_FILES=()
+if [[ -d "$HOST_REPORTS" ]]; then
+    while IFS= read -r file; do PREVIOUS_FILES+=("$file"); done < <(find "$HOST_REPORTS" -maxdepth 1 -type f -name '*.json' | sort)
+fi
+if [[ ${#PREVIOUS_FILES[@]} -gt 0 ]]; then
+    jq -s --argjson format "$MILESTONE_FORMAT" '
+        if all(.[]; .formatVersion == $format and (.milestone | type == "string") and (.recordedAt | type == "string")
+                and (.scenarios | type == "object"))
+        then sort_by(.recordedAt, .milestone) | last
+        else error("a milestone report is not formatVersion \($format)") end
+    ' "${PREVIOUS_FILES[@]}" > "$PREVIOUS" || internal_error "cannot read the milestone reports under $HOST_REPORTS"
+else
+    echo 'null' > "$PREVIOUS"
+fi
 
-record() {
-    if ! report_budgets; then
-        echo "bench.sh: gate failed: a gating scenario exceeds its budget; nothing was recorded" >&2
-        exit 1
-    fi
-    mkdir -p "$(dirname "$BASELINE")" || internal_error "cannot create $(dirname "$BASELINE")"
-    local previous="$WORK/previous.json"
-    if [[ -f "$BASELINE" ]]; then
-        cp "$BASELINE" "$previous"
-    else
-        echo '{"scenarios": {}}' > "$previous"
-    fi
-    jq -S --slurpfile measured "$MEASURED" --arg host "$HOST" --argjson format "$BASELINE_FORMAT" '
+# One line per scenario: figure, previous milestone's figure, change, target and verdict, and WORK ITEM when the
+# figure is over its target or more than WORK_ITEM_PERCENT worse than the previous milestone.
+LINES="$WORK/lines.json"
+jq --slurpfile previous "$PREVIOUS" --argjson percent "$WORK_ITEM_PERCENT" '
+    def short: {nanoseconds: "ns", bytes: "B", partsPerMillion: "ppm", count: "times"}[.];
+    ($previous[0]) as $milestone
+    | to_entries
+    | map(
+        .key as $name
+        | .value as $figure
+        | ($milestone.scenarios[$name] // null) as $before
+        | (if $before == null or $before.unit != $figure.unit then null else $before.median end) as $base
+        | (if $figure.budget == null then null else $figure[$figure.budget.statistic] end) as $measuredAgainst
+        | (if $figure.budget == null then "no target"
+           elif $measuredAgainst > $figure.budget.limit then "over target"
+           else "within target" end) as $verdict
+        | (if $base == null or $base == 0 then null else ((($figure.median - $base) * 1000 / $base) | round / 10) end) as $change
+        | {
+            scenario: $name,
+            figure: $figure,
+            verdict: $verdict,
+            workItem: ($verdict == "over target" or ($base != null and $figure.median * 100 > $base * (100 + $percent))),
+            line: "\($name)\tmedian \($figure.median) \($figure.unit | short)\tprevious \($base // "none")\t\($change // "n/a")%\t\(if $figure.budget == null then "no target" else "\($figure.budget.statistic) \($measuredAgainst) of \($figure.budget.limit) \($figure.unit | short), \($verdict)" end)"
+        })
+' "$MEASURED" > "$LINES" || internal_error "cannot compare with the previous milestone"
+
+PREVIOUS_NAME="$(jq -r '.milestone // "none"' "$PREVIOUS")"
+echo "bench.sh: release report of $HOST against the previous milestone $PREVIOUS_NAME (figures never fail the run)"
+jq -r '.[] | "\(.line)\(if .workItem then "\tWORK ITEM" else "" end)"' "$LINES"
+WORK_ITEMS="$(jq '[.[] | select(.workItem)] | length' "$LINES")"
+[[ "$WORK_ITEMS" -eq 0 ]] || echo "bench.sh: $WORK_ITEMS figure(s) need a work item: over target, or more than ${WORK_ITEM_PERCENT}% worse than $PREVIOUS_NAME"
+
+if [[ -s "$WORK/failed" ]]; then
+    sed 's/^/bench.sh: FAILED /' "$WORK/failed" >&2
+    echo "bench.sh: a scenario's functional check failed; nothing was recorded" >&2
+    exit 70
+fi
+
+if [[ -n "$DESTINATION" ]]; then
+    mkdir -p "$HOST_REPORTS" || internal_error "cannot create $HOST_REPORTS"
+    RECORDED_AT="${FABRIC_BENCH_RECORDED_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+    COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
+    jq -S --arg host "$HOST" --arg milestone "$MILESTONE" --arg recordedAt "$RECORDED_AT" --arg commit "$COMMIT" \
+        --argjson format "$MILESTONE_FORMAT" '
         {
             formatVersion: $format,
             host: $host,
-            scenarios: ((.scenarios // {}) + ($measured[0] | map_values({medianNanoseconds})))
-        }' "$previous" > "$WORK/baseline.json" || internal_error "cannot build the baseline"
-    mv "$WORK/baseline.json" "$BASELINE" || internal_error "cannot write $BASELINE"
-    echo "bench.sh: recorded $(jq 'length' "$MEASURED") scenario(s) in $BASELINE"
-}
-
-# Compares each measured scenario with the baseline and its budget: a table on standard output, and a
-# non-zero exit when a gating scenario is more than TOLERANCE_PERCENT above its baseline, has none, or
-# exceeds its budget. Reporting scenarios are printed with "(reported)" and never fail.
-compare() {
-    [[ -f "$BASELINE" ]] || {
-        echo "bench.sh: no baseline at $BASELINE; record one with scripts/bench.sh --record" >&2
-        exit 1
-    }
-    jq -e --argjson format "$BASELINE_FORMAT" '.formatVersion == $format and (.scenarios | type == "object")' "$BASELINE" >/dev/null \
-        || internal_error "$BASELINE is not a formatVersion $BASELINE_FORMAT baseline"
-    local verdicts="$WORK/verdicts.json"
-    jq --slurpfile baseline "$BASELINE" --argjson tolerance "$TOLERANCE_PERCENT" '
-        to_entries
-        | map(
-            .key as $name
-            | .value.medianNanoseconds as $measured
-            | .value.gateClass as $class
-            | ($baseline[0].scenarios[$name].medianNanoseconds // null) as $base
-            | (
-                if $base == null then "no baseline"
-                elif $measured * 100 > $base * (100 + $tolerance) then "REGRESSION"
-                else "ok" end) as $verdict
-            | {
-                scenario: $name,
-                measured: $measured,
-                baseline: $base,
-                gateClass: $class,
-                verdict: $verdict,
-                label: (if $verdict != "ok" and $class == "reporting" then "\($verdict) (reported)" else $verdict end),
-                changePercent: (if $base == null or $base == 0 then null else ((($measured - $base) * 1000 / $base) | round / 10) end)
-            })
-    ' "$MEASURED" > "$verdicts" || internal_error "cannot compare against $BASELINE"
-    jq -r '.[] | "\(.scenario)\tbaseline \(.baseline // "none") ns\tmeasured \(.measured) ns\t\(.changePercent // "n/a")%\t\(.label)"' "$verdicts"
-    local within_budget=0
-    report_budgets || within_budget=1
-    if [[ $within_budget -eq 0 ]] && jq -e 'all(.[]; .gateClass == "reporting" or .verdict == "ok")' "$verdicts" >/dev/null; then
-        return 0
-    fi
-    echo "bench.sh: gate failed: a gating scenario is more than ${TOLERANCE_PERCENT}% above its baseline, has none, or exceeds its budget" >&2
-    exit 1
-}
-
-case "$MODE" in
-    record) record ;;
-    compare) compare ;;
-esac
+            milestone: $milestone,
+            recordedAt: $recordedAt,
+            commit: (if $commit == "" then null else $commit end),
+            scenarios: .
+        }' "$MEASURED" > "$WORK/milestone.json" || internal_error "cannot build the milestone report"
+    mv "$WORK/milestone.json" "$DESTINATION" || internal_error "cannot write $DESTINATION"
+    echo "bench.sh: recorded $(jq 'length' "$MEASURED") scenario(s) in $DESTINATION"
+fi
+exit 0
