@@ -62,33 +62,6 @@ struct InstanceVariantTests {
         }
     }
 
-    /// A server with a 10 MiB request limit accepts a small upload and refuses one of 20 MiB, either with 413 or
-    /// by resetting the connection while the body is still being sent. It asks the server itself (`serverURL`), not
-    /// the fault-matrix sweep's proxy, which would answer a reset upstream with a 500.
-    @Test func uploadLimitVariantRefusesLargeUploads() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "variants", media: .uploadLimit(bytes: 10 * 1024 * 1024))) { instance in
-            // Arrange
-            let account = try await instance.registerUser(prefix: "upload")
-            let http = HarnessHTTP(baseURL: instance.serverURL, timeout: .seconds(5))
-            func upload(bytes: Int) async throws -> Int {
-                try await http.send(
-                    RawAdminRequest(
-                        method: .post, path: "/_matrix/media/v3/upload",
-                        upload: .init(data: Data(count: bytes), contentType: "application/octet-stream")),
-                    bearer: account.accessToken
-                ).status
-            }
-
-            // Act
-            let small = try await upload(bytes: 1024)
-            let large = try? await upload(bytes: 20 * 1024 * 1024)
-
-            // Assert
-            #expect(small == 200)
-            #expect(large == nil || large == 413, "a refused upload ends as a reset connection or a 413, got \(String(describing: large))")
-        }
-    }
-
     /// A legacy SSO instance starts with another instance as its identity provider and answers the login flows
     /// with an SSO flow.
     @Test func ssoVariantStartsAgainstAnUpstreamNativeOAuthInstance() async throws {

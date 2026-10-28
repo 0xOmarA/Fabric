@@ -3,25 +3,24 @@ import FabricTestHarness
 import Foundation
 import Testing
 
-/// Runs a footprint workload of the `long` suite in an exit-test child and returns what the child measured, so a
-/// footprint budget measures one process that does nothing but its workload.
+/// Runs a footprint workload in an exit-test child and returns what the child measured, so a footprint reading
+/// measures one process that does nothing but its workload.
 ///
-/// `FootprintSampler` reads a whole process. In the test process, the other suites of the target run at the same
-/// time (`scripts/test.sh long` starts `MediaTransferLongTests` and `KeyImportFootprintLongTests` together), and
-/// whatever they allocate between a baseline and a peak counts against the budget being measured: the key import's
-/// setup once added about 9.5 MiB to the 4 GB transfer's growth and failed ES-B15. The child runs nothing else, so
-/// its growth is the workload's alone. `.serialized` would not do: it orders only the tests of one suite.
+/// `FootprintSampler` reads a whole process, and in the test process the other suites of the target run at the same
+/// time, so whatever they allocate between a baseline and a peak would count against the reading. The child runs
+/// nothing else. The `long` suite's workloads that measured here (ES-B15's 4 GB transfer, EI 1.33's 300 MB import) were
+/// deleted as nondeterministic (`scripts/test-verdicts.txt`); their replacements count held bytes instead of reading a
+/// footprint, and the package that adds them removes this child (run-17 LK-STREAMING).
 ///
 /// The child inherits this process's environment, and with it the system allocator's mode (`AllocatorMode`), which the
-/// allocator reads when a process starts; the measurement names that mode, so a budget that is read in one mode (ES-B15,
-/// the space-efficient mode `scripts/test.sh long` launches its process in) can refuse a reading taken in the other.
+/// allocator reads when a process starts; the measurement names that mode.
 ///
 /// The workload is named by a `FootprintWorkload`, the one value the child takes from its parent; the child prints
 /// its `FootprintChildReport` behind `reportMarker`, and reports a thrown error there too, so the parent shows why a
 /// workload failed instead of a bare exit status.
 ///
 /// ```swift
-/// let report = try await FootprintChild.measure(.mediaTransfer4G)
+/// let report = try await FootprintChild.measure(.idle)
 /// ```
 enum FootprintChild {
     /// The prefix of the stdout line that carries the child's JSON report.
@@ -45,10 +44,6 @@ enum FootprintChild {
     static func run(_ workload: FootprintWorkload) async -> FootprintChildReport {
         do {
             switch workload {
-            case .mediaTransfer4G:
-                return .measured(try await MediaTransferWorkload.run())
-            case .keyImport300MB:
-                return .measured(try await KeyImportLongWorkload.run())
             case .idle:
                 let probe = FootprintSampler()
                 let baseline = try probe.physicalFootprint()
@@ -63,10 +58,6 @@ enum FootprintChild {
 
 /// Which workload a footprint child runs.
 enum FootprintWorkload: Codable, Sendable {
-    /// ES-B15: the 4 GB encrypted file prepared, uploaded and downloaded (`MediaTransferWorkload`).
-    case mediaTransfer4G
-    /// EI 1.33: the 300 MB key export imported (`KeyImportLongWorkload`).
-    case keyImport300MB
     /// Nothing between the baseline and the peak: what `FootprintChildTests` measures to show the child's process is
     /// not the test's.
     case idle
@@ -126,10 +117,6 @@ enum AllocatorMode: String, Codable, Sendable, Equatable {
 
 /// What a measured workload produced, for the parent's assertions.
 enum FootprintOutcome: Codable, Sendable, Equatable {
-    /// The 4 GB round trip: the source's SHA-256 and what the download produced.
-    case transferred(source: Data, result: TransferResult)
-    /// The key import's counts.
-    case imported(KeyImportLongCounts)
     /// The idle workload produced nothing.
     case idle
 }

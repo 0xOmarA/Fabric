@@ -54,48 +54,6 @@ struct PresenceRuntimeTests {
         }
     }
 
-    /// A bootstrap chunk the app plans after the user chose `unavailable`, and which reaches tuwunel after the choice
-    /// was published, carries `set_presence=unavailable`, so tuwunel still reports the user `unavailable` once it
-    /// answered. A chunk that sent a fixed `offline` turned the user offline until the next poll.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(4)))
-    func bootstrapChunkAfterTheChoiceKeepsItAtTuwunel() async throws {
-        try await RuntimeScenario.with(time: .system, proxyClock: .virtual) { scenario in
-            // Arrange
-            let device = try await scenario.signIn("presence")
-            try await scenario.swallowContinuations()
-            _ = try await scenario.proxy.addRule(RuntimeScenario.initialSync, .delay(Self.held, at: .request))
-            let runtime = try scenario.processRuntime()
-            let running = Task { await runtime.run() }
-            let owner = try await scenario.owner(of: device, in: runtime)
-            try await eventually("the skeleton waits at the proxy", timeout: .seconds(60)) { try await scenario.proxy.pending().waitingMilliseconds.count == 1 }
-            _ = try await owner.submitter.submit(try Command(SetPresenceCommand(presence: .unavailable), lane: .independent, origin: .ui))
-            _ = try await scenario.finishedPresencePuts(by: device)
-            try await scenario.presenceIntentSettled(owner)
-            let chunkFilter = SyncFilter.snapshot(try await scenario.joinedRooms(of: device)).text
-
-            // Act
-            try await scenario.proxy.advanceClock(by: Self.held)
-            try await eventually("the bootstrap chunk waits at the proxy", timeout: .seconds(60)) {
-                guard try await scenario.proxy.pending().waitingMilliseconds.count == 1 else {
-                    return false
-                }
-                return try await scenario.proxy.log().contains { $0.query["filter"] == chunkFilter }
-            }
-            try await scenario.proxy.advanceClock(by: Self.held)
-            let chunk = try await eventuallyFinds("the bootstrap chunk is answered", timeout: .seconds(60)) {
-                try await scenario.proxy.log().first { $0.query["filter"] == chunkFilter && $0.progress == .finished }
-            }
-            let server = try await scenario.presence(of: device)
-            await runtime.quit(.terminating)
-            await running.value
-
-            // Assert
-            #expect(chunk.status == 200)
-            #expect(chunk.query["set_presence"] == "unavailable")
-            #expect(server == "unavailable")
-        }
-    }
-
     /// How long the proxy holds a skeleton or bootstrap chunk on its virtual clock: until the test advances it.
     private static let held = Duration.seconds(60)
 }

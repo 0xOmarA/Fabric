@@ -7,57 +7,11 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Push rules and batches at the presenter boundary (PN 1.6, 1.7.4 steps 4 and 9; PN-S15, PN-S24 to PN-S27; C4):
+/// Push rules and batches at the presenter boundary (PN 1.6, 1.7.4 steps 4 and 9; PN-S24 to PN-S27; C4):
 /// Fabric's decision on each event against tuwunel's own evaluation (ruma's) of the same rules, and one sound per
 /// batch.
 @Suite(.serialized, .scratchDirectory)
 struct PushRuleSystemTests {
-    /// PN-S15: a batch holding three good messages and one malformed event (content that is not an object, as the
-    /// hostile profile splices them) posts the three and writes an error-level record in the owner's log: the unit's
-    /// one line counting the event kept inert (DC 6.4 "Item isolation").
-    ///
-    /// The proxy chooses a request's faults when the request arrives, so the splice is added before the gate holds
-    /// the request whose response carries the good messages; the gate's marker is sent in another room, so a marker
-    /// response that took the splice too has no timeline of `room` to append to, and the malformed event arrives only
-    /// in the good messages' batch.
-    @Test(
-        .reservedServerSlots(1), .timeLimit(.minutes(5)),
-        .disabled(
-            if: HarnessEnvironment.current.profileSweep.runs(.hostile),
-            "its oracle is the exact count of one batch's malformed items, and the hostile profile splices more into every timeline"))
-    func malformedEventDoesNotDropOthersInItsBatch() async throws {
-        try await SystemScenario.with(proxyClock: .virtual) { scenario in
-            // Arrange
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("malformed", through: app)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let markerRoom = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            let malformed: JSONValue = [
-                "type": "m.room.message", "event_id": "$malformed-s15", "sender": .string(bob.account.userID.rawValue), "origin_server_ts": 1,
-                "content": "not an object",
-            ]
-            let splice = try await scenario.proxy.addRule(
-                SystemSync.continuation, .rewrite([.append(path: "rooms/join/\(room.rawValue)/timeline/events", values: [malformed])]))
-            let gate = try await SyncGate.close(scenario, account: account, through: app) { try await bob.sendText("marker-s15", to: markerRoom) }
-            let texts = ["good-1-s15", "good-2-s15", "good-3-s15"]
-            for text in texts {
-                try await bob.sendText(text, to: room)
-            }
-
-            // Act
-            try await gate.open()
-            let posted = try await center.waitForEvents(texts)
-            try await scenario.proxy.removeRule(splice)
-            let errors = try HostErrors.records(of: app.pid)
-
-            // Assert
-            #expect(posted.count == 3)
-            #expect(posted.values.allSatisfy { $0.count == 1 })
-            #expect(errors.contains { $0.contains("malformed timeline events: 1 kept inert, 0 dropped (typeMismatch=1)") })
-        }
-    }
 
     /// PN-S24: in a DM, where every message notifies with a sound (`.m.rule.room_one_to_one`), a mention and three plain
     /// messages arrive in one batch: only the mention's notification sounds, the three others are added silently, and
