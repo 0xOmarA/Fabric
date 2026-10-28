@@ -87,3 +87,5 @@ Sources/FabricHost/Control/HostController+Window.swift
 Sources/FabricAppRole/Calls/RoomCallSignals.swift
 # FabricRuntime: the one file that puts a people search's typed term into `POST /user_directory/search` (DC 14.6).
 Sources/FabricRuntime/Account/Wiring/ServerPeopleDirectory.swift
+# FabricTestStore: the Keychain double, whose items tests place and read back as bytes (CR-W13-32).
+Sources/FabricTestStore/MemoryKeychain.swift
