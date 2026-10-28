@@ -4,6 +4,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestDoubles
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The `now` of the owner's notification jobs is the injected continuous clock's reading (backbone 3.7, CR-W6-4): the
@@ -26,7 +27,7 @@ struct JobClockTests {
         try await fixture.reconciler.pass()
         try fixture.center.dismiss(try await fixture.identifier(of: try EventId("$m1"), in: Self.room))
         let start = fixture.time.timeSource.continuousNow
-        fixture.time.sleepMachine(for: .seconds(3_600))
+        await fixture.time.sleepMachine(for: .seconds(3_600))
 
         // Act
         let outcome = try await fixture.reconciler.pass()
