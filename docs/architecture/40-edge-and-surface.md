@@ -2987,6 +2987,15 @@ the alias is resolved by a server query before the event opens, because
 - Badges from DC's counts: `exact(n)` shows n, `atLeast(n)` shows "n+"; a
   room in degraded health renders its last good summary with a repair marker
   and never empties the list (C88).
+- Previews: DC's summary preview, except that a latest message from a device
+  its owner has not cross-signed is never previewed: the read asks EI's
+  `TrustReader` for the latest event's authenticity (`LatestMessageReader`,
+  so `RoomListDefinition(own:)` and `RoomListModel(own:)` take this device and
+  listen to `decryption` and `trust`), and a `notCrossSigned` message shows as
+  `RoomPreview.fromUnverifiedDevice(sender)`, "Alice sent a message from an
+  unverified device", as its notification does (owner decision 16, answer 5;
+  PN 1.7.10; CR-W7-22). A device cross-signed later shows the text again at
+  the next read.
 - The filter field queries DC's local room index off-main, cancelled per
   keystroke, under one frame for 5,000 rooms (SEARCH-06/07).
 
@@ -2996,7 +3005,10 @@ the alias is resolved by a server query before the event opens, because
   from the store, gap items explicit). The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
-  location, call event, verification request, state-change summary, collapsed
+  location, call event (an incoming invite whose ring PN suppressed is
+  `CallEventKind.ignored` with its reason, read from PN's `notify_ring_ignored`:
+  a public conversation, the notification settings, or another member the call
+  was for; PN 1.9, CR-W7-21), verification request, state-change summary, collapsed
   runs of membership and hidden events, redacted, undecryptable (with EI's typed
   reason), unsupported, gap (with fill state), day separator, read marker.
 - Heights are measured off-main before a row is inserted; `heightOfRow` is a

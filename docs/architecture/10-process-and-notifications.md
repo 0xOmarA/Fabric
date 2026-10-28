@@ -1256,8 +1256,11 @@ whose event was redacted since is left out, and each record carries the room,
 the event and its thread, so a row opens the message (`Destination.event`).
 FabricPresentation's `MentionsDefinition` is the list's live query. Each
 account's store holds its own history; a surface that lists every account
-merges the accounts' reads by time. Eviction keeps the integers a record names
-(its event and thread root, `LedgerEvictionParticipant`).
+merges the accounts' reads by time (DESIGN 3.28 lists one Mentions list per
+account). Eviction keeps a record and the integers it names (its event and
+thread root, `LedgerEvictionParticipant`), since the server still holds the
+message; a forgotten room's records go with its events (DC 16), so no list
+names a conversation the user forgot.
 
 Retention (deferred job `notify.prune`, owner only, 50 ms chunks) runs on one
 clock, `decision_seq`, so no row an identifier depends on can be pruned before
@@ -1757,6 +1760,11 @@ package struct PresentationRequest: Sendable, Equatable, JSONCodable {
 package enum NotificationText: Sendable, Equatable, JSONCodable {
     /// A message: room label, sender label, preview.
     case message(room: RoomLabel, sender: SenderLabel, preview: MessagePreview)
+    /// A message whose session another user's cross-signed device created (a bridge): the
+    /// claimed sender, the session's owner the warning names, and the preview (CR-W7-22).
+    case messageViaOtherUsersDevice(room: RoomLabel, sender: SenderLabel, owner: SessionOwner, preview: MessagePreview)
+    /// A message from a device its owner has not cross-signed: never any preview (CR-W7-22).
+    case messageFromUnverifiedDevice(room: RoomLabel, sender: SenderLabel)
     /// A placeholder for an undecryptable message.
     case newMessage(room: RoomLabel, sender: SenderLabel)
     /// An invite, built from stripped state.
@@ -1806,6 +1814,31 @@ package enum MessagePreview: Sendable, Equatable, JSONCodable {
 | `full` (default) | room, or sender in two-member rooms | sender in group rooms | preview |
 | `senderOnly` | room or sender | sender | "New message" |
 | `hidden` | "Fabric" | none | "New activity" |
+
+Authenticity exceptions (CR-W7-22; spec `end_to_end_encryption.md` lines 81
+to 91; owner decision 16, answer 5; EI 1.23). For a decrypted message the
+builder reads EI's authenticity of the event whose content the notification
+shows (`MessageAuthenticitySource`, in production `StoredMessageAuthenticity`:
+EI's stored decryption evaluated by `TrustGraph` in the ledger's transaction),
+the original and, when the effective content is an encrypted edit's, that
+edit too; the stricter of the two applies (`notCrossSigned` over
+`otherUsersDevice` over the rest):
+
+| Authenticity | `full` | `senderOnly` | `hidden` |
+|--------------|--------|--------------|----------|
+| `otherUsersDevice(owner)` | `messageViaOtherUsersDevice`: body "Unconfirmed sender, via" the owner's user ID, then the preview on its own line | the warning alone | "New activity" |
+| `notCrossSigned` | `messageFromUnverifiedDevice`: body "Alice sent a message from an unverified device"; no preview of any kind (text, emote, file name, poll question, media kind) is built, so none reaches the presented row | the same | "New activity" |
+| the seven others (`verified`, `crossSignedUnverifiedUser`, `identitylessDevice`, `unauthenticatedSource`, `sharedByInviter`, `deletedDevice`, `senderIdentityChanged`) and clear events | the table above | the table above | "New activity" |
+
+The owner is named by user ID, which no display name can imitate; the
+`SessionOwner` also carries DC's label, which W14.14 may show where DESIGN
+3.27 allows. A placeholder whose event decrypts later takes the exception of
+its decryption in its silent update (1.7.6). A posted notification keeps its
+exception when trust changes later: an update (an edit, a resolved sender
+name) is built from the authenticity its posted text carries, made stricter
+only by an encrypted edit's own, so a `messageFromUnverifiedDevice`
+notification never gains its content and a warning is never removed. The room
+list follows the same rule for its preview (ES 1.8.4, `RoomPreview.fromUnverifiedDevice`).
 
 Content is built at commit time by `NotificationContentBuilder` from the room
 summary label (DC), the disambiguated sender label (DC, a `Knowledge<SenderLabel>`,
@@ -2315,6 +2348,7 @@ package enum RingOutcome: Int, Sendable, Equatable {
 | Encrypted DM | An undecryptable event's type is unknown, so it cannot be recognised as a call before decryption. It follows 1.7.6: within 8 s a key turns it into a ring; after 8 s the DM placeholder (sound by `.m.rule.encrypted_room_one_to_one`) alerts at once and is replaced by the ring when the key arrives inside the lifetime. The ring's remaining lifetime is the Start row's, counted from the invite's receipt, never from the key's: the owner keeps the arrival instant behind the placeholder until the placeholder is replaced, updated or withdrawn (CR-W7-16). |
 | Not v1.19 | MatrixRTC notifications (`m.rtc.notification`, `org.matrix.msc4075.*`) are ordinary events: no ring, category `unsupportedCall` when the rules notify. |
 | Foreground app | The system ring is the only ringing sound; ES's in-app call panel is silent. |
+| Ignored | An incoming invite whose ring the decision suppressed because the room is public (`publicRoom`), the push rules are silent for it (`silentByRules`: `.m.rule.call` off or the room muted) or it names another member as `invitee` (`notForMe`) is recorded in `notify_ring_ignored` with that reason, in the transaction that decided it (CR-W7-21; spec `voip_events.md` "Invitees": a client that suppresses ringing still shows the invite and annotates that it was ignored). The row is written once and never rewritten when the join rule or the rules change later. `ownCall`, `alreadySettled`, `expired`, `unknownAgeOutsideLive` and `catchUpArrival` invites, invites that rang, and invites from history fetched below the horizon have none. ES's timeline reads it for the invite's row (`IgnoredRings.reason`, `CallEventKind.ignored`: "Call from Alice · Silenced", or "Call from Alice to Bob" for another member); `notify.prune` keeps the newest 2,000 rows and a forgotten room's rows go with its events. |
 
 ### 1.10 Delivery health and "notifications paused"
 
