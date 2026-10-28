@@ -45,6 +45,36 @@ struct ForgottenRoomTests {
         await store.release()
     }
 
+    /// A forgotten room where Alice changed the topic and sent messages, each placed in the main sequence and each a
+    /// notification candidate, leaves the projection audit clean once its history is gone: the messages' candidates go
+    /// with their events, the topic event stays as state while its placement goes with the timeline, and with the main
+    /// sequence deleted no placement is left to need a candidate, so the candidate the journal keeps for the topic is
+    /// no longer audited (PN 1.7.11) and the audit asks for no repair; before the compaction the room's candidates
+    /// match its placements.
+    @Test func forgottenRoomLeavesTheLedgerAuditClean() async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let forgotten = try RoomId("!gone:example.org")
+        try await store.join(forgotten)
+        let events = [TestEvent.topic("$topic", "Gone soon", at: 1_700_000_050_000)]
+            + (0..<3).map { TestEvent.message("$x\($0)", body: "x word\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        try await store.syncBatches(events, prefix: "x", in: forgotten)
+        let before = try await store.audit([forgotten])
+        try await store.forget(forgotten)
+        let policy = CompactionPolicy.standard.lowered(keptNewestEvents: 5_000, evictableRooms: .every, budget: .fixed(try StoreBytes(1 << 40)))
+
+        // Act
+        _ = try await store.drain(store.job(policy: policy))
+        let after = try await store.audit([forgotten])
+        let sequences = try await store.count(.sequences, in: forgotten)
+
+        // Assert
+        #expect(before.isEmpty)
+        #expect(sequences == 0)
+        #expect(after.isEmpty, "\(after.map(\.projection))")
+        await store.release()
+    }
+
     /// Law 11, DC 17 "Job chunk transaction": two forgotten rooms of 1,200 messages each, one with 2 members and one
     /// with 6,000 member events it keeps as state, each in a store of its own. Every chunk of the forgotten-rooms
     /// phase reads at most 500 of the room's rows, so the costliest chunk of the large room runs no more
