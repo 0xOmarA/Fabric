@@ -47,6 +47,28 @@ import WebRTC
         #expect(second.media == RemoteMedia(userMedia: .present(audio: .playing, video: .drawn), screenShare: .present(audio: .playing, video: .muted)))
     }
 
+    /// A peer that does not describe its streams, as the aiortc peer of the calls suite: its first stream's video
+    /// feeds the camera's view, where the first-frame watcher and the frame probes are, and its audio plays; its second
+    /// stream feeds no view and its audio is disabled.
+    @Test func peerWithoutMetadataHasItsFirstStreamDrawnAsTheCamera() async throws {
+        // Arrange
+        let engine = WebRTCCallEngine(configuration: .automated)
+        let peer = try OfferingPeer(factory: engine.ensureFactory(), streams: [("first", .audio), ("first", .video), ("second", .audio), ("second", .video)])
+        let offer = try await peer.offer()
+        let session = try await engine.prepare(MediaSessionRequest(iceServers: [], capture: Self.listenOnly))
+
+        // Act
+        _ = try await engine.answer(session, SignallingPayload(SessionDescription(type: .offer, sdp: offer)))
+        let observed = try Self.observe(engine, session, offer: offer)
+        await engine.end(session)
+        peer.close()
+
+        // Assert
+        #expect(observed.views == ["first": .userMedia])
+        #expect(observed.playing == ["first": true, "second": false])
+        #expect(observed.media == RemoteMedia(userMedia: .present(audio: .playing, video: .drawn), screenShare: .absent))
+    }
+
     /// A Fabric offer labels its tracks with the stream the capture plan describes.
     @Test func offerLabelsItsTracksWithThePlansStream() async throws {
         // Arrange

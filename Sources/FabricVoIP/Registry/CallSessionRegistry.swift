@@ -260,11 +260,12 @@ enum ShareProgress {
         finished.last { $0.call == call }?.reason
     }
 
-    /// What the registry still holds: live and retiring sessions, attached media sessions and the wake-up.
+    /// What the registry still holds: live and retiring sessions, attached media sessions, screen shares whose outcome
+    /// has not reached their caller, and the wake-up.
     package func activity() -> RegistryActivity {
         RegistryActivity(
             liveSessions: rooms.count, retiringSessions: slots.count - rooms.count, attachedMedia: mediaOwners.count,
-            wake: timer == nil ? .idle : .scheduled)
+            pendingShares: shares.count, wake: timer == nil ? .idle : .scheduled)
     }
 
     /// Every session change from now on, ending with each session's `ended` snapshot; an observer whose stream
@@ -337,11 +338,15 @@ package struct RegistryActivity: Sendable, Equatable {
     package let retiringSessions: Int
     /// Media sessions the engine prepared and the registry has not released.
     package let attachedMedia: Int
+    /// Restarts from the picker (`shareScreen(_:in:)`) whose outcome has not reached their caller; a ticket left here
+    /// would be a caller waiting for ever.
+    package let pendingShares: Int
     /// Whether a deadline wake-up is scheduled.
     package let wake: WakeState
 
-    /// Nothing held: no session, no media, no wake-up.
-    package static let quiescent = RegistryActivity(liveSessions: 0, retiringSessions: 0, attachedMedia: 0, wake: .idle)
+    /// Nothing held: no session, no media, no pending share, no wake-up.
+    package static let quiescent = RegistryActivity(
+        liveSessions: 0, retiringSessions: 0, attachedMedia: 0, pendingShares: 0, wake: .idle)
 }
 
 /// Whether the registry's deadline wake-up is scheduled.
