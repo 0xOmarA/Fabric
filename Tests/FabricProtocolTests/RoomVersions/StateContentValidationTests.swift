@@ -7,7 +7,8 @@ import FabricProtocol
 /// State content validation before it enters the state map (DC 6.6; spec event schemas).
 struct StateContentValidationTests {
     /// Content its type's decoder refuses, or with a checked member absent or unreadable, is invalid, so a
-    /// redacted topic or name reads as removed; version 12 checks `additional_creators` and earlier versions
+    /// redacted topic or name reads as removed; a pinned list that is an array stays valid with an entry that is not an
+    /// event ID, which readers skip (DC 9.12), while a `pinned` that is not an array is invalid; version 12 checks `additional_creators` and earlier versions
     /// ignore it; types without a rule are not checked.
     @Test(arguments: [
         ValidityCase(type: "m.room.topic", content: #"{"topic":"t"}"#, expected: .valid),
@@ -19,11 +20,11 @@ struct StateContentValidationTests {
             expected: .invalid(
                 .undecodable(JSONDecodingError(path: [.key("name")], failure: .typeMismatch(expected: .string, found: .number))))),
         ValidityCase(type: "m.room.member", content: #"{"membership":"join"}"#, expected: .valid),
+        ValidityCase(type: "m.room.pinned_events", content: #"{"pinned":["$a",1]}"#, expected: .valid),
         ValidityCase(
-            type: "m.room.pinned_events", content: #"{"pinned":["$a",1]}"#,
+            type: "m.room.pinned_events", content: #"{"pinned":"$a"}"#,
             expected: .invalid(
-                .undecodable(
-                    JSONDecodingError(path: [.key("pinned"), .index(1)], failure: .typeMismatch(expected: .string, found: .number))))),
+                .undecodable(JSONDecodingError(path: [.key("pinned")], failure: .typeMismatch(expected: .array, found: .string))))),
         ValidityCase(type: "m.room.tombstone", content: #"{"body":"b","replacement_room":"!new:fabric.test"}"#, expected: .valid),
         ValidityCase(type: "m.space.child", content: "{}", expected: .invalid(.missingField("via"))),
         ValidityCase(type: "m.space.child", content: #"{"via":[5]}"#, expected: .invalid(.unreadableField("via"))),

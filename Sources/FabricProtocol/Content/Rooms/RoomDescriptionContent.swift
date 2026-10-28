@@ -209,31 +209,21 @@ package struct PinnedEventsContent: JSONCodable, Sendable, Hashable {
         self.extensions = extensions
     }
 
-    /// Decodes a pinned list; a missing or malformed `pinned` fails the item.
+    /// Decodes a pinned list; a missing `pinned`, or one that is not an array, fails the item. An entry that is not an
+    /// event ID is skipped (the spec leaves it to clients to decide which pins are displayable), so one malformed entry
+    /// never hides the room's other pins. The shared-document merge edits the raw list and keeps such entries (DC 13.3).
     package init(json: JSONView) throws(JSONDecodingError) {
         var fields = try ContentFields(json)
-        pinned = try fields.required("pinned", as: [EventId].self)
+        pinned = try fields.required("pinned", as: PinnedEntries.self).events
         extensions = try fields.extensions()
     }
 
-    /// The pins of a stored `m.room.pinned_events` content as a reader lists them (`m.room.pinned_events.yaml`: "the order
-    /// of the pinned events is guaranteed and based upon the order supplied in the event"): every entry that is an event
-    /// ID, in the event's order, a later copy of one already listed dropped. Unlike `init(json:)`, which refuses a list
-    /// holding anything but event IDs, one malformed entry never hides the other pins; an absent or malformed `pinned`
-    /// lists none.
-    package static func displayOrder(of content: JSONView?) -> [EventId] {
-        guard let entries = try? content?["pinned"]?.elements() else {
-            return []
-        }
+    /// The pins as a reader lists them (`m.room.pinned_events.yaml`: "the order of the pinned events is guaranteed and
+    /// based upon the order supplied in the event"): `pinned` in its order, a later copy of an event already listed
+    /// dropped.
+    package var displayOrder: [EventId] {
         var seen = Set<EventId>()
-        var pins: [EventId] = []
-        for entry in entries {
-            guard let event = try? EventId(json: entry), seen.insert(event).inserted else {
-                continue
-            }
-            pins.append(event)
-        }
-        return pins
+        return pinned.filter { seen.insert($0).inserted }
     }
 
     /// Encodes the pinned list.
@@ -241,6 +231,17 @@ package struct PinnedEventsContent: JSONCodable, Sendable, Hashable {
         var writer = ContentWriter()
         writer.write("pinned", pinned)
         return writer.finish(extensions: extensions)
+    }
+}
+
+/// The `pinned` array of `m.room.pinned_events` read entry by entry: the event IDs among its entries, in order.
+private struct PinnedEntries: JSONDecodable {
+    /// The entries that are event IDs.
+    let events: [EventId]
+
+    /// Decodes an array, skipping entries that are not event IDs; anything but an array fails.
+    init(json: JSONView) throws(JSONDecodingError) {
+        events = try json.elements().compactMap { try? EventId(json: $0) }
     }
 }
 

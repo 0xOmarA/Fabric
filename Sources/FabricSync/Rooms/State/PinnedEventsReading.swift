@@ -5,7 +5,7 @@ package import FabricStore
 
 /// A room's pinned events as DC reads them (DC 9.12; `m.room.pinned_events.yaml`, `server_notices.md`): the current
 /// `m.room.pinned_events` list in the event's order, later copies of an entry and entries that are not event IDs
-/// dropped (`PinnedEventsContent.displayOrder`), each entry with what the store knows of it.
+/// dropped (`PinnedEventsContent`, `displayOrder`), each entry with what the store knows of it.
 ///
 /// Every entry is classified by `PinClassifier`, the one classifier the active server notices read too
 /// (`ActiveServerNoticesReading`), so the Pinned Messages list and the notices banner can never both show, or both
@@ -34,7 +34,8 @@ package struct PinnedEventsReading: Sendable {
         let content = try RoomSettingsReading.stateContent(room: roomNid, type: StateTypes.pinnedEvents, stateKey: "", in: snapshot)
         let noticesRoom = try ServerNoticeRoom.of(roomNid, in: snapshot)
         var entries: [PinnedEntry] = []
-        for event in PinnedEventsContent.displayOrder(of: content) {
+        let pinned = content.flatMap { try? PinnedEventsContent(json: $0) }?.displayOrder ?? []
+        for event in pinned {
             entries.append(PinnedEntry(event: event, standing: try classifier.standing(of: event, in: room, roomNid: roomNid, noticesRoom: noticesRoom, snapshot)))
         }
         return RoomPins(room: room, entries: entries)
@@ -119,6 +120,12 @@ package struct StoredPin: Sendable, Equatable {
     package let sender: UserId
     /// Its `origin_server_ts` in milliseconds.
     package let originServerTimestamp: Int64
+
+    /// A stored pin.
+    package init(sender: UserId, originServerTimestamp: Int64) {
+        self.sender = sender
+        self.originServerTimestamp = originServerTimestamp
+    }
 }
 
 /// Why a pinned event is not displayable (`m.room.pinned_events.yaml`: "clients are responsible for determining if a
@@ -151,6 +158,16 @@ package struct ActiveServerNotice: Sendable, Equatable {
     package let adminContact: String?
     /// Its `limit_type`, when given.
     package let limitType: UsageLimitType?
+
+    /// A notice from its members.
+    package init(room: RoomId, event: EventId, body: UserText, noticeType: ServerNoticeType, adminContact: String?, limitType: UsageLimitType?) {
+        self.room = room
+        self.event = event
+        self.body = body
+        self.noticeType = noticeType
+        self.adminContact = adminContact
+        self.limitType = limitType
+    }
 }
 
 /// The one classification of a pinned event (DC 9.12), shared by the pinned list and the active server notices: the

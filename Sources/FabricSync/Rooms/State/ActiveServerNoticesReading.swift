@@ -78,6 +78,12 @@ package struct PinnedEventReference: Sendable, Hashable {
     package let room: RoomId
     /// The pinned event.
     package let event: EventId
+
+    /// The pin of `event` in `room`.
+    package init(room: RoomId, event: EventId) {
+        self.room = room
+        self.event = event
+    }
 }
 
 /// One joined room's stored `m.tag` content.
