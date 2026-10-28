@@ -243,7 +243,8 @@ struct MemoryHomeserverTests {
     }
 
     /// A stateful route answers on arrival and, in the same step, answers a parked `/sync` with what the request
-    /// changed; a route that passes leaves the request to the next one.
+    /// changed, before anything else could (the server shuts down right after); a route that passes leaves the request
+    /// to the next one.
     @Test func routeAnswersOnArrivalAndAnswersAParkedSyncInTheSameStep() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -266,6 +267,7 @@ struct MemoryHomeserverTests {
 
         // Act
         let sent = await server.exchange(send)
+        server.shutDown()
         let synced = await syncer.value
 
         // Assert
@@ -278,7 +280,8 @@ struct MemoryHomeserverTests {
             ])
     }
 
-    /// A stimulus from outside the request flow answers parked requests through `update`.
+    /// A stimulus from outside the request flow answers parked requests through `update`, before anything else could
+    /// (the server shuts down right after).
     @Test func stimulusAnswersParkedRequestsThroughUpdate() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -293,6 +296,7 @@ struct MemoryHomeserverTests {
                 context.answer(parked.exchange, with: .response(.ok(["next_batch": "s9"])))
             }
         }
+        server.shutDown()
         let synced = await syncer.value
 
         // Assert
