@@ -2,14 +2,15 @@ package import FabricAPI
 package import FabricCore
 internal import FabricJSON
 
-/// The reads of account management (EI 3.1, ES 3.1): what Settings and the moderation sheet show before the user
-/// changes anything, read through the request coordinator under the account's token.
+/// The reads of account management (EI 3.1, ES 3.1): what Settings and FabricAppRole's `AdminModeration` adapter (the
+/// person panel's and member rows' server administration, W14.8) show before the user changes anything, read through
+/// the request coordinator under the account's token.
 ///
 /// Changes are intents (`AccountOperation`); these are plain reads, so a failure is the coordinator's typed
 /// `NetworkFailure` and nothing is stored: one device of the Sessions view after a rename (`GET /devices/{deviceId}`),
 /// the account's email addresses and phone numbers (`GET /account/3pid`), and for a server administrator the
 /// moderated user's devices (`GET /admin/whois/{userId}`) and whether that user is locked or suspended
-/// (`GET /admin/lock/{userId}`, `GET /admin/suspend/{userId}`), so the sheet offers the switch that changes the
+/// (`GET /admin/lock/{userId}`, `GET /admin/suspend/{userId}`), so the adapter offers the switch that changes the
 /// current state.
 ///
 /// ```swift
@@ -90,7 +91,7 @@ package struct WhoIsReport: Sendable, Equatable {
     package let devices: [WhoIsDevice]
 
     /// The report of `answer` about `user`.
-    init(user: UserId, answer: GetWhoIsResponse) {
+    package init(user: UserId, answer: GetWhoIsResponse) {
         self.user = user
         let entries = answer.devices?.entries ?? [:]
         devices = entries.map { key, value in

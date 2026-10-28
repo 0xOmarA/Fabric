@@ -335,7 +335,9 @@ package final class AppComposition {
         if let open = sessions[account] {
             return open
         }
-        let capabilities = LiveCapabilities(AccountCapabilities(access: surface.account.access, versions: surface.serverFacts.values.versions))
+        let capabilities = LiveCapabilities(
+            AccountCapabilities(
+                access: surface.account.access, versions: surface.serverFacts.values.versions, policy: AccountManagementPolicy(surface.serverFacts)))
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), display: parts.callDisplay, time: process.environment.time,
             sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities)

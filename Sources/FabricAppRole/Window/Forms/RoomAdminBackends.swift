@@ -70,7 +70,7 @@ nonisolated package struct RoomAdminBackends: Sendable {
     package func people(for capabilities: AccountCapabilities) -> any PeopleFinding {
         switch capabilities.availability(of: .searchUsers) {
         case .offered: searches.people
-        case .needsFullAccount: PeopleSearch(directory: searches.directory, server: ProfilesOnly(profiles: searches.profiles))
+        case .needsFullAccount, .notOfferedByServer: PeopleSearch(directory: searches.directory, server: ProfilesOnly(profiles: searches.profiles))
         }
     }
 

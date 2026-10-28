@@ -197,6 +197,16 @@ private enum LegacyRoute {
     case capability(AccountCapability, KeyPath<ServerCapabilities, BooleanCapability?>)
 }
 
+/// The profile keys Fabric edits for the user (`profile.yaml`; `m.tz` from v1.16).
+package enum ProfileKey {
+    /// `displayname`.
+    package static let displayName = "displayname"
+    /// `avatar_url`, an `mxc://` URI.
+    package static let avatarURL = "avatar_url"
+    /// `m.tz`, an IANA time zone name.
+    package static let timeZone = "m.tz"
+}
+
 /// Whether the user may change one profile field.
 package enum FieldEditability: Sendable, Equatable {
     /// The user may set it, and remove it when `FieldRemoval` offers that.
