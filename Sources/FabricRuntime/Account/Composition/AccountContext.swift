@@ -32,6 +32,9 @@ package struct AccountContext: Sendable {
     /// Whether the server restricts the account, learned from its requests (CR-W0-17); one per context, so it
     /// outlives each lease.
     package let restrictions: AccountRestrictionWatch
+    /// Whether the server holds the account to a resource limit, learned from its requests (CR-W6-16); one per context,
+    /// so it outlives each lease.
+    package let limits: ResourceLimitWatch
     /// Uploads and downloads, reporting to the restriction watch as `sender` does.
     package let transfers: any TransferSender
     /// The coordinator's received byte counts, for the watchdog and the sync engine.
@@ -55,8 +58,8 @@ package struct AccountContext: Sendable {
     /// The data migrations the owner registers as jobs (`current` outside suite bundles and tests).
     package let migrations: DataMigrationSet
 
-    /// The context of `account` in a process of `role`.
-    package init(account: RegisteredAccount, role: RuntimeRole, environment: RuntimeEnvironment) {
+    /// The context of `account` in a process of `role`, whose restriction watch starts from the registry's `lock`.
+    package init(account: RegisteredAccount, role: RuntimeRole, environment: RuntimeEnvironment, lock: StoredLock = .unlocked) {
         self.account = account
         own = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
         self.role = role
@@ -66,10 +69,12 @@ package struct AccountContext: Sendable {
         let estimate = ServerClockEstimate(time: environment.time)
         homeserverClock = clock
         self.estimate = estimate
-        let restrictions = AccountRestrictionWatch(account: account.key)
+        let restrictions = AccountRestrictionWatch(account: account.key, reports: environment.restrictions, stored: lock)
         self.restrictions = restrictions
-        sender = AccountSender(base: environment.network.sender, clock: clock, estimate: estimate, restrictions: restrictions)
-        transfers = AccountTransfers(base: environment.network.transfers, restrictions: restrictions)
+        let limits = ResourceLimitWatch(account: account.key)
+        self.limits = limits
+        sender = AccountSender(base: environment.network.sender, clock: clock, estimate: estimate, restrictions: restrictions, limits: limits)
+        transfers = AccountTransfers(base: environment.network.transfers, restrictions: restrictions, limits: limits)
         bytes = environment.network.bytes
         vocabulary = environment.vocabulary
         temporary = environment.temporary

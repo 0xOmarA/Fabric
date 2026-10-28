@@ -26,7 +26,7 @@ struct GalleryContentTests {
     ) -> GalleryModel {
         GalleryModel(
             context: GalleryContext(
-                ownUser: GalleryStore.me, reader: store.readers, feed: store.feed, scheduler: frames, pagination: pagination,
+                own: GalleryStore.own, reader: store.readers, feed: store.feed, scheduler: frames, pagination: pagination,
                 eviction: eviction, formatter: GalleryTests.formatter),
             room: Self.room, filter: filter)
     }

@@ -1411,7 +1411,7 @@ Sync-specific interpretation of `NetworkFailure` (on top of backbone 5.1):
 | `outcomeUnknown`, `serverUnavailable`, `rateLimited`, 404 or 405 without a Matrix body (a proxy misconfiguration) | Retry under `RetryProfile.userVisible`; health `serverUnreachable` after 3 attempts; never terminal (C52, server report mode 5). |
 | `protocolViolation` (2xx, document not parseable) | Retry with backoff; after 5 identical failures `SyncHealth.unreadableResponses`, keep retrying at the cap (backbone 2.7). |
 | `rejected` with `M_UNKNOWN_POS`, or `M_INVALID_PARAM`/`M_UNKNOWN` on a request that carried `since`, three times in a row with backoff | Continuity loss (6.8). |
-| `rejected(M_RESOURCE_LIMIT_EXCEEDED)` | `blocked` with the server's message as an account health state; retry under `maintenance` profile. |
+| `rejected(M_RESOURCE_LIMIT_EXCEEDED)` | `blocked(.resourceLimit)`, `SyncHealth.resourceLimited(ResourceLimit)` with the server's message and `admin_contact`; retry under `maintenance` profile. The account's `ResourceLimitWatch` (fed by `AccountSender` from every request of the account, `/sync` included) makes it the `resourceLimited(limit, retry: .syncRetrying)` health fact (PN 1.10.1) until a later state-changing request (its endpoint's `EffectClass` is a write, never a `GET` or a query `POST` such as `/keys/query`) or a request of a refused kind (the next `/sync` the server answers) succeeds; a refused send or upload makes it `retry: .awaitingUser` (CR-W6-16). |
 | `authentication`, `interactiveAuthRequired` | `blocked(.credentials)`; EI's credential recovery decides (backbone 5.1). |
 
 ### 6.4 Pipeline
@@ -2151,7 +2151,7 @@ package enum LiveEdgeState: Sendable, Equatable {
 |------|-----------|
 | Bounded memory | Windows hold at most 400 rows, read in pages of 100; moving the anchor re-queries; far rows are dropped from memory, not from the store (timeline mode 13). |
 | One query per window | `SELECT ... FROM timeline_item JOIN event ... LEFT JOIN event_effective ... WHERE sequence_id = ? AND order_key BETWEEN ? AND ? ORDER BY order_key`, plus one query for decrypted payloads (EI reader) and one for reaction aggregates of the window's events (PERF-07). |
-| Displayable items | `DisplayRules.classify(event, effective, thread)` decides shown, hidden (collapsed into a run summary row), or thread-only; hidden runs never count toward pagination targets. |
+| Displayable items | `DisplayRules.classify(event, effective, thread)` decides shown, hidden (collapsed into a run summary row), or thread-only; hidden runs never count toward pagination targets. An edit is hidden by its cleartext `m.relates_to` (encrypted or not) unless its `event_relation` row is invalid for a reason other than `targetNotStored`, and then it is shown as an ordinary message (spec: invalid relations are shown independently); a membership event follows the `m.room.member` transition table as DESIGN C11 gives it (previous membership from `unsigned.prev_content`, `leave` when absent), with no row for its no-change and must-never-happen cells (CR-W14-39, CR-W14-40). |
 | Gaps rendered | A gap is a row; no window ever presents events on both sides of a gap as contiguous (C44). |
 | Anchors | Presentation keeps scroll position as (item identity, offset); windows are diffed by identity (timeline mode 5, mode 10). |
 
@@ -2597,7 +2597,7 @@ predecessor is read (rooms M8, unread U11).
 | Report content | `POST /rooms/{roomId}/report[/{eventId}]`, `POST /users/{userId}/report`: `userVisible` intents. |
 | Jump to date | `GET /rooms/{roomId}/timestamp_to_event` then the focused-view path (7.5). |
 | Mutual rooms | `GET /mutual_rooms` paged read, merged with local `room_member` knowledge. |
-| Third-party invites | `POST /rooms/{roomId}/invite` with `id_server`/`medium`: membership intent; `m.room.third_party_invite` state parsed (third_party_invites.md). |
+| Third-party invites | `POST /rooms/{roomId}/invite` with `id_server`/`medium`: membership intent; `m.room.third_party_invite` state parsed (third_party_invites.md) and shown as a timeline line by its `display_name`, an emptied one as the revocation named from the previous content, and an `m.room.member` invite carrying `third_party_invite` as the binding of that invitation (CR-W14-40). |
 | Third-party networks | `/thirdparty/*` reads for the directory. |
 
 ### 9.10 Guest accounts (DC side)
@@ -2832,8 +2832,11 @@ space filter (R12).
 ### 11.2 What counts as unread
 
 `UnreadRules.counts(event, effective, thread, ownUser, ignored)` is the one
-classification, used by counts (which the room list shows), the ledger (PN) and
-receipt targeting:
+classification, used by counts (which the room list shows), the ledger (PN),
+receipt targeting and the timeline's mention mark: `EventHighlights` asks it, for
+each row of a timeline window, whether the push rules highlight the event, so
+the mark, "mentions you" and PN's highlight records hold the same messages
+(DESIGN C6, CR-W14-42):
 
 | Event | Counts |
 |-------|--------|
@@ -3068,6 +3071,18 @@ package enum Prerequisite: Sendable, Equatable {
     case custodyMirrorWritable
 }
 ```
+
+`SendFailure` keeps the server's code (`rejected(ErrorCode)`), except for the
+two limits whose members the user must see, which keep them: `userLimited(UserLimit)`
+(`M_USER_LIMIT_EXCEEDED`: `info_uri` when it is an `http` or `https` URL,
+`can_upgrade`) and `resourceLimited(ResourceLimit)`
+(`M_RESOURCE_LIMIT_EXCEEDED`: `admin_contact`, the error's `error` text). A
+media ID, a file upload or a `transmit` the server refuses with one of them
+answers the remote step with the refusal, and its recording sets
+`failed(...)` and fails the intent with the code (C54). The detail JSON stays
+`{"failure": "rejected", "code": ...}` with the error's own members beside the
+code (`info_uri`, `can_upgrade`, or `admin_contact`, `error`), so a row written
+before the members existed still decodes (CR-W6-16).
 
 `RoomSummary.send_queue` is `failed` when any outgoing item of the room is
 `blocked` or `failed`, `pending` when any is in another phase (in-room
@@ -3936,7 +3951,7 @@ names state scenario and outcome; assertions check returned data.
 | Tool | Faults |
 |------|--------|
 | Fault proxy (`FabricTestHarness.FaultProxy`) | delay (including delaying the first byte of a response by N seconds), black-hole without RST, drop response after forwarding, replace status and body (HTML 5xx, 52x, 429 with and without `Retry-After`, 200 HTML), throttle to N KB/s, duplicate responses, rewrite JSON (flip `limited`, strip fields and `state_after`, inject malformed items, move rooms between sections, rewrite timestamps and counts), hold a response until a condition (a nio event stored), count concurrent requests per path and token (separating requests that carry `since`), record bytes; profiles `spec-minimum`, `lazy-everywhere`, `hostile` (6.10) and `skewed-age` (shifts `unsigned.age`, `origin_server_ts` and optionally the `Date` header per event, the way federation skew appears on tuwunel, backbone F21) |
-| Crash points (`CrashPoint`, debug builds) | Named: `sync.afterParse`, `sync.afterNormalize`, `sync.inRoom(k)`, `sync.afterSegment(k)`, `sync.afterStatePart(k)`, `sync.beforeProjections`, `sync.beforeCommit`, `sync.afterCommitBeforePublish`, `intent.afterLocalCommit`, `intent.afterRequestBeforeRecord`, `import.afterImportBeforeInboxDelete`, `job.inChunk`, `migration.inStep(k)`, `bootstrap.inChunk(k)`, `repair.inStateChunk(k)`, `search.inIndexChunk`. Generic commit boundaries (`CommitBoundary`, FabricStore), each carrying the database file it writes: `store.beforeCommit` and `store.afterCommit` around the `COMMIT` of `FencedWriter.write` (after it, before the change feed publishes, so a `fail` there leaves the commit in the file unpublished); `shared.<kind>.beforeCommit` and `shared.<kind>.afterCommit` around every `SharedDatabase` transaction, the schema steps of opening included (`<kind>` is `inbox`, `registry`, `agentStatus`, `uiState` or `accountStore`); `lease.afterBump` after `FileLeaseAcquirer`'s generation bump commits, before the lease is handed back. Arming: a test arms its own tasks only, through `CrashPoints.withRules` (a task-local `CrashScope`, inherited by child and unstructured tasks; `CrashPoints.bound` carries it onto a thread of its own, as the acquirer's lock thread does). The scope owns a world, the root folder of the stores it simulates; it counts every reach by name, so a boundary without an index has a world ordinal (`CrashScopeMatch.occurrence(k)`, listed as `name#k`), and its actions are `fail`, `halt` (the world dies: its handler runs once and every later point of the world fails) and `pause` (the reaching thread parks until released). A reach of a generic boundary outside every scope whose file lies under a live world's root is recorded as a fault of that world (`CrashScope.faults`, one per file), never a trap; a file under no live root is ignored, so parallel tests never touch each other. Named points carry no file and get no such check. Process-wide arming (`CrashPoints.arm`, `FABRIC_CRASH_POINTS` with `fail` and `terminate`) stays for spawned hosts; `halt` and `pause` never parse from the environment. Release builds return a constant `.proceed` without reading any arming (CR-W13-20) |
+| Crash points (`CrashPoint`, debug builds) | Named: `sync.afterParse`, `sync.afterNormalize`, `sync.inRoom(k)`, `sync.afterSegment(k)`, `sync.afterStatePart(k)`, `sync.beforeProjections`, `sync.beforeCommit`, `sync.afterCommitBeforePublish`, `intent.afterLocalCommit`, `intent.afterRequestBeforeRecord`, `import.afterImportBeforeInboxDelete`, `job.inChunk`, `migration.inStep(k)`, `bootstrap.inChunk(k)`, `repair.inStateChunk(k)`, `search.inIndexChunk`. Generic commit boundaries (`CommitBoundary`, FabricStore), each carrying the database file it writes: `store.beforeCommit` and `store.afterCommit` around the `COMMIT` of `FencedWriter.write` (after it, before the change feed publishes, so a `fail` there leaves the commit in the file unpublished); `shared.<kind>.beforeCommit` and `shared.<kind>.afterCommit` around every `SharedDatabase` transaction, the schema steps of opening included (`<kind>` is `inbox`, `registry`, `agentStatus`, `uiState` or `accountStore`); `lease.afterBump` after `FileLeaseAcquirer`'s generation bump commits, before the lease is handed back. Arming: a test arms its own tasks only, through `CrashPoints.withRules` (a task-local `CrashScope`, inherited by child and unstructured tasks; `CrashPoints.bound` carries it onto a thread of its own, as the acquirer's lock thread does). The scope owns a world, the root folder of the stores it simulates; it counts every reach by name, so a boundary without an index has a world ordinal (`CrashScopeMatch.occurrence(k)`, listed as `name#k`), and its actions are `fail`, `halt` (the world dies: its handler runs once and every later point of the world fails) and `pause` (the reaching thread parks until released). A reach of a generic boundary outside every scope whose file lies under a live world's root is recorded as a fault of that world (`CrashScope.faults`, one per file), never a trap; a file under no live root is ignored, so parallel tests never touch each other. Named points carry no file and get no such check. Process-wide arming (`CrashPoints.arm`, `FABRIC_CRASH_POINTS` with `fail` and `terminate`) stays for spawned hosts; `halt` and `pause` never parse from the environment. Release builds return a constant `.proceed` without reading any arming (CR-W13-20). A `halt` kills a crash world (`CrashWorld`, FabricTestStore, CR-W13-32): one simulated process per incarnation over a root; at the kill the root is cloned under the test VFS world lock without `-shm` and `.lock` files, every later SQLite call and every call of the dead incarnation to a double that outlives it (`MemoryKeychain`; `CrashWorld.current`) is dropped, its tasks are cancelled and awaited, and the clone replaces the root for the successor. `CrashMatrix` kills an operation at every boundary its two identical dry runs list, once and again in recovery, and judges each recovered state; a declared named point missing from the list, a missed kill or an out-of-scope fault fails it. Keychain item lanes carry the caller's scope onto their threads |
 | Disk | 64 MB APFS image (`hdiutil`) holding the account directory |
 | SQLite I/O (test VFS, ES 1.13.5, CR-W13-31) | Every test process's connections run on `SQLiteTestVFS`, which never flushes and records each world's writes, truncates, syncs (role, `FULL` or `NORMAL`) and deletes by I/O ordinal in a sync ledger. Faults by ordinal: `kill` (the world's root is cloned at that instant under the world's lock and every later call is dropped), `full`, `fullUntilReleased` (`SQLITE_FULL` until released) and `ioError` (`SQLITE_IOERR_WRITE`, `_TRUNCATE`, `_FSYNC`, `_DELETE`). Power loss: an image of the root with every unsynced write lost, a seeded subset lost or one write torn inside a 512-byte sector. Trust boundary: that `F_FULLFSYNC` reaches the medium and APFS orders its metadata is Apple's and SQLite's promise; Fabric proves that it issues the syncs and orders its files |
 | Store damage | Byte flips in the closed database file (FTS shadow pages, a `room_state` page), deleted rows through a test-only writer (`FabricTestDoubles`), schema version set above the build |

@@ -1,0 +1,5 @@
+L23 Sources/FabricNet/Transport.swift:7: system callback outside ExternalWait; declare the wait with ExternalWait.wait(on:) (BB 3.7) [callback#1]
+L23 Sources/FabricNet/Transport.swift:8: system callback outside ExternalWait; declare the wait with ExternalWait.wait(on:) (BB 3.7) [callback#2]
+L23 Sources/FabricNet/Transport.swift:9: system callback outside ExternalWait; declare the wait with ExternalWait.wait(on:) (BB 3.7) [callback#3]
+L23 Sources/FabricNet/Transport.swift:14: system callback outside ExternalWait; declare the wait with ExternalWait.wait(on:) (BB 3.7) [callback#4]
+L23 Sources/FabricNet/Transport.swift:18: system callback outside ExternalWait; declare the wait with ExternalWait.wait(on:) (BB 3.7) [callback#5]

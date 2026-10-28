@@ -14,6 +14,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation

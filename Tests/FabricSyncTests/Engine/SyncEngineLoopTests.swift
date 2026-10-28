@@ -131,7 +131,7 @@ struct SyncEngineLoopTests {
     @Test func lockedAccountKeepsPollingAtTheMaintenanceRateUntilTheLockLifts() async throws {
         // Arrange
         let local = try await LocalEngine.make()
-        let locked = ScriptedSyncAnswer.failure(.authentication(.accountRestricted(.locked)))
+        let locked = ScriptedSyncAnswer.failure(.authentication(.accountRestricted(.locked, reason: nil)))
         local.server.enqueue(Array(repeating: locked, count: 10) + [.body(SyntheticSync.response(nextBatch: "s1"))])
         let clock = ImmediateClock()
         let observer = FirstApplyObserver(clock: clock)
@@ -149,12 +149,13 @@ struct SyncEngineLoopTests {
         #expect(stop == .terminating)
     }
 
-    /// `M_RESOURCE_LIMIT_EXCEEDED` blocks the engine with the resource-limit health and retries; a session that ended
-    /// ends the loop with its typed exit.
+    /// `M_RESOURCE_LIMIT_EXCEEDED` blocks the engine with the resource-limit health, which carries the contact and the
+    /// message the server sent (DC 6.3; CR-W6-16), and retries; a session that ended ends the loop with its typed exit.
     @Test func resourceLimitBlocksAndEndedSessionExits() async throws {
         // Arrange
+        let limit = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: UserText("This server has exceeded its monthly user limit"))
         let limited = try await LocalEngine.make()
-        limited.server.answer(since: nil, with: .failure(.rejected(.resourceLimitExceeded(adminContact: UserText("admin")), status: 403)))
+        limited.server.answer(since: nil, with: .failure(.rejected(.resourceLimitExceeded(limit), status: 403)))
         let ended = try await LocalEngine.make()
         ended.server.answer(since: nil, with: .failure(.authentication(.notSignedIn)))
         let limitedObserver = LoopObserver()
@@ -170,7 +171,7 @@ struct SyncEngineLoopTests {
 
         // Assert
         #expect(limitedObserver.recordedActivities.contains(.blocked(.resourceLimit)))
-        #expect(limitedObserver.recordedHealth.first == .resourceLimited)
+        #expect(limitedObserver.recordedHealth.first == .resourceLimited(limit))
         #expect((try? limitedOutcome.get()) == .terminating)
         guard case .failure(let failure) = endedOutcome else {
             Issue.record("the loop did not end with the session")

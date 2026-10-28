@@ -2,6 +2,7 @@
 # Fabric lint rules (BB 1.7; docs/TESTING.md section 3). Any finding fails the run.
 #
 # Usage: scripts/lint.sh [--root DIR] [--rules L1,L5,...] [--changed] [--gate] [--base REV] [--rule-dir DIR]
+#        scripts/lint.sh [--root DIR] [--rules ...] --debt-owner PACKAGE
 #        scripts/lint.sh --list-rules
 #
 #   --root DIR      repository root to check (default: the repository this script lives in); the tests of this
@@ -13,6 +14,10 @@
 #                   not have is a finding, so debt only shrinks
 #   --base REV      the revision of --changed and --gate (default: develop)
 #   --rule-dir DIR  rule modules (L<n>.pm) besides scripts/lint/rules; lint's own tests use it
+#   --debt-owner PACKAGE
+#                   list the debt entries of the selected rules that PACKAGE owns (the first word of the entry's
+#                   reason, `path  # C-NET: why`) instead of linting; exit 0 when there are none, 1 when there are,
+#                   64 when no selected rule names PACKAGE among the owners of its debt
 #   --list-rules    print the rule ids, one per line, and exit
 #
 # This script parses the arguments, takes the run folder's locks and execs scripts/lint/engine.pl, which reads every
@@ -47,7 +52,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --root) ROOT="$(cd "$2" 2>/dev/null && pwd -P)" || { echo "lint: --root $2 is not a folder" >&2; exit 64; }; shift 2 ;;
         --rules) [[ $# -ge 2 ]] || { echo "lint: --rules needs a list" >&2; exit 64; }; RULES="$2"; shift 2 ;;
-        --base | --rule-dir)
+        --base | --rule-dir | --debt-owner)
             [[ $# -ge 2 ]] || { echo "lint: $1 needs a value" >&2; exit 64; }
             ENGINE_ARGS+=("$1" "$2"); shift 2 ;;
         --changed | --gate) ENGINE_ARGS+=("$1"); shift ;;

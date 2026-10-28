@@ -32,7 +32,7 @@ struct ThreadListTests {
 
         // Act
         let threads = ThreadListModel(
-            room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
+            room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
             history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches())
         let main = TimelineModel(context: context, room: Self.room, thread: .main)
         await frames.run { threads.statistics.applications == 1 && main.statistics.applications == 1 }
@@ -69,7 +69,7 @@ struct ThreadListTests {
 
         // Act
         let threads = ThreadListModel(
-            room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
+            room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: context.formatter,
             history: ScriptedThreadHistory([.notOwned]), events: store.loader(server: server))
         await frames.run { threads.statistics.applications == 1 }
         let placeholder = Self.items(of: threads).first?.root
@@ -107,7 +107,7 @@ struct ThreadListTests {
 
         // Act
         let threads = ThreadListModel(
-            room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames,
+            room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames,
             formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches())
         await untilChanged({ threads.fetch }, from: .fetching)
 
@@ -129,7 +129,7 @@ struct ThreadListTests {
 
         // Act
         let threads = ThreadListModel(
-            room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames,
+            room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames,
             formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches())
         await untilChanged({ threads.fetch }, from: .fetching)
 
@@ -150,7 +150,7 @@ struct ThreadListTests {
 
         // Act
         let threads = ThreadListModel(
-            room: Self.room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames,
+            room: Self.room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames,
             formatter: store.timelineContext(frames: frames).formatter, history: history, events: RecordingFetches())
         await untilChanged({ threads.fetch }, from: .fetching)
 

@@ -90,15 +90,15 @@ struct SessionFixture: Sendable {
     }
 
     /// A relaunched process's session facts: a fresh custodian, reader pool and credential store with the account
-    /// attached, before any custody check of this process published the sealing key.
-    func relaunch() throws -> RelaunchedProcess {
+    /// attached, before any custody check of this process published the sealing key, reading `restrictions`.
+    func relaunch(restrictions: RestrictionBoard = RestrictionBoard()) throws -> RelaunchedProcess {
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: .system)
         let credentials = CredentialStore(registry: registry)
         let readers = try ReaderPool(
             store: StoreLocation(root: paths, account: account), connections: ReaderCount(1), profile: .host, sealing: custodian.sealingKey(for: account))
         return RelaunchedProcess(
             fixture: self, custodian: custodian, credentials: credentials, readers: readers,
-            facts: RegistrySessionFacts(registry: registry, credentials: credentials, signals: signals, restrictions: RestrictionBoard()))
+            facts: RegistrySessionFacts(registry: registry, credentials: credentials, signals: signals, restrictions: restrictions))
     }
 
     /// The SHA-256 of every data file under the account's directory, by name: the databases and their write-ahead

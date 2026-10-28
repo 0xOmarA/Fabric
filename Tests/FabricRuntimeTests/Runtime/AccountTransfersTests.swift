@@ -9,7 +9,9 @@ import Testing
 /// restriction watch (client-server API "Account locking" and "Account suspension"; CR-W0-17, CR-W0-18): an upload
 /// refused with `M_USER_SUSPENDED` marks the account suspended, and only a later answer of an upload to the same
 /// media ID proves the suspension lifted; a lock lifts when a download the account's token authenticates is answered,
-/// never when an unauthenticated legacy download is.
+/// never when an unauthenticated legacy download is. The same uploads teach the account's resource-limit watch
+/// (CR-W6-16): an upload refused with `M_RESOURCE_LIMIT_EXCEEDED` makes the account `resourceLimited`, and a later upload
+/// the server answers, which changes the server's state, proves the limit lifted.
 @Suite
 struct AccountTransfersTests {
     /// The media ID the refused upload goes to.
@@ -39,6 +41,24 @@ struct AccountTransfersTests {
         #expect(rig.watch.lifts.generation == 1)
     }
 
+    /// An upload refused with `M_RESOURCE_LIMIT_EXCEEDED` makes the account `resourceLimited` with the error's contact and
+    /// message, waiting for the user; an upload to another media ID answered afterwards, a state change the limit would
+    /// have refused, clears it.
+    @Test func uploadRefusedForAResourceLimitLimitsTheAccountUntilAnotherUploadIsAnswered() async throws {
+        // Arrange
+        let rig = TransfersRig()
+        rig.base.script([.limit(Self.limit), .answer])
+        _ = try? await rig.transfers.upload(Self.upload(to: Self.refusedUpload, as: rig.account), progress: Self.progress)
+        let whileLimited = rig.limits.current
+
+        // Act
+        _ = try await rig.transfers.upload(Self.upload(to: Self.otherUpload, as: rig.account), progress: Self.progress)
+
+        // Assert
+        #expect(whileLimited == .problem(.resourceLimited(Self.limit, retry: .awaitingUser)))
+        #expect(rig.limits.current == .clear)
+    }
+
     /// A download refused with `M_USER_LOCKED` marks the account locked; a legacy download, which carries no token,
     /// answered afterwards proves nothing, and an authenticated download answered lifts the lock.
     @Test func lockLiftsOnlyWhenADownloadTheTokenAuthenticatesIsAnswered() async throws {
@@ -62,6 +82,9 @@ struct AccountTransfersTests {
         #expect(rig.watch.lifts.generation == 1)
     }
 
+    /// The limit the scripted engine refuses with.
+    static let limit = ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: UserText("Media quota reached"))
+
     /// The progress identity of every transfer here.
     static let progress = TransferID(owner: "transfer", part: .original)
 
@@ -80,15 +103,18 @@ private struct TransfersRig {
     let account = try! AccountKey("0123456789abcdef0123456789abcdef")
     /// The scripted engine.
     let base = ScriptedTransfers()
-    /// The watch under test.
+    /// The restriction watch under test.
     let watch: AccountRestrictionWatch
+    /// The resource-limit watch under test.
+    let limits: ResourceLimitWatch
     /// The sender under test.
     let transfers: AccountTransfers
 
     /// A rig with an empty script.
     init() {
         watch = AccountRestrictionWatch(account: account)
-        transfers = AccountTransfers(base: base, restrictions: watch)
+        limits = ResourceLimitWatch(account: account)
+        transfers = AccountTransfers(base: base, restrictions: watch, limits: limits)
     }
 
     /// Downloads `download` as the account.
@@ -103,6 +129,8 @@ private struct TransfersRig {
 private enum ScriptedTransfer: Sendable {
     /// Refused with the restriction.
     case refuse(AccountRestriction)
+    /// Refused `403 M_RESOURCE_LIMIT_EXCEEDED` with the limit.
+    case limit(ResourceLimit)
     /// Answered.
     case answer
 }
@@ -133,11 +161,16 @@ private final class ScriptedTransfers: TransferSender, Sendable {
         return DownloadReceipt(file: target.destination, byteCount: 5, contentType: .none, serverDate: .unknown(.notReportedByServer))
     }
 
-    /// Takes the next answer: returns for an answer, throws the restriction's refusal.
+    /// Takes the next answer: returns for an answer, throws the restriction's or the limit's refusal.
     private func next() throws(NetworkFailure) {
         let answer = answers.withLock { $0.isEmpty ? ScriptedTransfer.refuse(.locked) : $0.removeFirst() }
-        if case .refuse(let restriction) = answer {
-            throw .authentication(.accountRestricted(restriction))
+        switch answer {
+        case .answer:
+            return
+        case .refuse(let restriction):
+            throw .authentication(.accountRestricted(restriction, reason: nil))
+        case .limit(let limit):
+            throw .rejected(.resourceLimitExceeded(limit), status: 403)
         }
     }
 }
