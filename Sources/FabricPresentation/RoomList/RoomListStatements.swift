@@ -26,22 +26,24 @@ nonisolated enum RoomListPageQuery: StoreQuery {
         case .all:
             """
             SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
             FROM room_list_entry AS e
             JOIN room_ref AS r ON r.room_nid = e.room_nid
             JOIN room_summary AS s ON s.room_nid = e.room_nid
             LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
             ORDER BY e.sort_key
             LIMIT ?1
             """
         case .unread:
             """
             SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
             FROM room_list_entry AS e
             JOIN room_ref AS r ON r.room_nid = e.room_nid
             JOIN room_summary AS s ON s.room_nid = e.room_nid
             JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
             WHERE u.unread > 0 OR u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2
             ORDER BY e.sort_key
             LIMIT ?1
@@ -49,11 +51,12 @@ nonisolated enum RoomListPageQuery: StoreQuery {
         case .direct:
             """
             SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
             FROM room_list_entry AS e
             JOIN room_ref AS r ON r.room_nid = e.room_nid
             JOIN room_summary AS s ON s.room_nid = e.room_nid
             LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
             WHERE s.directness = 2
             ORDER BY e.sort_key
             LIMIT ?1
@@ -85,11 +88,12 @@ nonisolated enum KeyedRoomListQuery: StoreQuery {
         case .section:
             """
             SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
             FROM room_list_entry AS e
             JOIN room_ref AS r ON r.room_nid = e.room_nid
             JOIN room_summary AS s ON s.room_nid = e.room_nid
             LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
             WHERE e.section = ?1
             ORDER BY e.sort_key
             LIMIT ?2
@@ -97,11 +101,12 @@ nonisolated enum KeyedRoomListQuery: StoreQuery {
         case .space:
             """
             SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
             FROM room_list_entry AS e
             JOIN room_ref AS r ON r.room_nid = e.room_nid
             JOIN room_summary AS s ON s.room_nid = e.room_nid
             LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
             WHERE e.room_nid IN (SELECT c.room_nid FROM space_closure AS c WHERE c.space_nid = ?1)
             ORDER BY e.sort_key
             LIMIT ?2
