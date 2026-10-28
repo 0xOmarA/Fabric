@@ -5,7 +5,7 @@ internal import Foundation
 ///
 /// The runner owns the sequence, not the scenario: `prepare` once, the warm-ups, the measured runs, then
 /// `teardown` whether or not a run failed. A run that throws fails the whole measurement, because a
-/// duration taken from a failed operation would pass a gate it should not.
+/// duration taken from a failed operation would be reported as if the operation had worked.
 ///
 /// ```swift
 /// let report = try await BenchRunner().measure(scenario)
@@ -37,7 +37,7 @@ package struct BenchRunner: Sendable {
             try await runAll(scenario)
         }
         do {
-            return ScenarioReport(scenario: scenario.name, gate: scenario.gate, samples: try TimingSamples(samples))
+            return ScenarioReport(scenario: scenario.name, budget: scenario.budget, samples: try TimingSamples(samples))
         } catch {
             throw .iteration(.noMeasuredRuns)
         }
