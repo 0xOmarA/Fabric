@@ -364,7 +364,7 @@ struct WindowCommandsTests {
             Issue.record("the directory is not shown")
             return
         }
-        let room = PublicRoomSummary(id: try RoomId("!public:fabric.test"), name: nil, topic: nil, alias: nil, memberCount: 3, worldReadable: true)
+        let room = PublicRoomSummary(id: try RoomId("!public:fabric.test"), name: nil, topic: nil, alias: nil, memberCount: 3, worldReadable: true, joinRule: nil)
 
         // Act
         model.join(room)
