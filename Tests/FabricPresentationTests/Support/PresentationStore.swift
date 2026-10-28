@@ -41,18 +41,35 @@ struct PresentationStore: Sendable {
 
     /// A new store under a scratch folder.
     static func make() async throws -> PresentationStore {
+        let plaintext = NoPlaintext()
+        return try await make(
+            projections: [
+                RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
+                UnreadCounts(account: me, plaintext: plaintext), RoomListOrder(), SpaceGraph(),
+                SearchIndex(
+                    ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
+            ])
+    }
+
+    /// A new store whose writer runs every projection a running account registers (`AccountComposition`), the
+    /// notification ledger included: for capability tests of what the ledger records and presentation reads.
+    static func composed() async throws -> PresentationStore {
+        let composition = try AccountComposition(
+            device: own, homeserverClock: ObservedHomeserverClock(continuous: PausesClock()), vocabulary: words, profile: .member)
+        return try await make(projections: composition.projections)
+    }
+
+    /// The words previews insert.
+    static let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
+
+    /// A new store under a scratch folder whose writer runs `projections`.
+    private static func make(projections: [any Projection]) async throws -> PresentationStore {
         let root = try TestScratch.newFolder(named: "presentation")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         let modules = try AccountComposition.accountModules()
         _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
         let keys = PresentationKeys()
-        let plaintext = NoPlaintext()
-        let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
-        let registry = try ProjectionRegistry([
-            RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
-            UnreadCounts(account: me, plaintext: plaintext), RoomListOrder(), SpaceGraph(),
-            SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
-        ])
+        let registry = try ProjectionRegistry(projections)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let feed = ChangeFeed()
         let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: feed)
@@ -61,13 +78,16 @@ struct PresentationStore: Sendable {
     }
 
     /// Joins `room` named `name` with the account and `members` joined; with `lazyMembers` the snapshot carries
-    /// lazily loaded members, so the member list stays partial.
-    func join(_ room: RoomId, name: String, members: [UserId] = [], lazyMembers: MemberLoading = .complete) async throws {
+    /// lazily loaded members, so the member list stays partial; `extra` adds state events (JSON) to the snapshot.
+    func join(_ room: RoomId, name: String, members: [UserId] = [], lazyMembers: MemberLoading = .complete, state extra: [String] = []) async throws {
         let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
         var state = [
             try Self.event(#"{"event_id":"$\#(local)-create","type":"m.room.create","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"room_version":"11"}}"#, in: room),
             try Self.event(#"{"event_id":"$\#(local)-name","type":"m.room.name","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"name":"\#(name)"}}"#, in: room),
         ]
+        for json in extra {
+            state.append(try Self.event(json, in: room))
+        }
         for (index, user) in ([Self.me] + members).enumerated() {
             let display = String(user.rawValue.dropFirst().prefix { $0 != ":" }).capitalized
             state.append(
