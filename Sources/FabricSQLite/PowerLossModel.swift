@@ -12,8 +12,9 @@ package enum PowerLossModel: Sendable, Hashable {
     /// Each unsynced write or truncate is lost or kept by a coin the seed decides, independently of the others;
     /// kept ones land in their original order. The same seed loses the same changes.
     case seededSubsetLost(seed: UInt64)
-    /// The changes before one unsynced write (picked by the seed) are kept, the changes after it are lost, and of
-    /// that write only a prefix landed, ending inside a 512-byte sector: a torn sector.
+    /// The changes before one unsynced write of more than two bytes (picked by the seed) are kept, the changes
+    /// after it are lost, and of that write only a prefix landed, ending inside a 512-byte sector of the file: a
+    /// torn sector. With no such write every unsynced change is lost.
     case tornSector(seed: UInt64)
 }
 
@@ -88,19 +89,19 @@ struct UnsyncedChanges: Sendable {
     /// The fates of the torn-sector model: kept up to the torn write, a prefix of it, nothing after it.
     private func tornFates(seed: UInt64) -> [ChangeFate] {
         let writes = changes.indices.filter { index in
-            if case .write(_, let written, _) = changes[index].kind { written.count > 1 } else { false }
+            if case .write(_, let written, _) = changes[index].kind { written.count > 2 } else { false }
         }
         guard !writes.isEmpty else {
             return changes.map { _ in .lost }
         }
         var generator = SplitMix64(seed: seed)
         let torn = writes[Int(truncatingIfNeeded: generator.next() % UInt64(writes.count))]
-        guard case .write(_, let written, _) = changes[torn].kind else {
+        guard case .write(let offset, let written, _) = changes[torn].kind else {
             return changes.map { _ in .lost }
         }
         var prefix = 1 + Int(truncatingIfNeeded: generator.next() % UInt64(written.count - 1))
-        if prefix % Self.sectorBytes == 0 {
-            prefix -= 1
+        if (offset + Int64(prefix)) % Int64(Self.sectorBytes) == 0 {
+            prefix = prefix > 1 ? prefix - 1 : prefix + 1
         }
         return changes.indices.map { index in
             if index < torn {
