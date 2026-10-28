@@ -126,8 +126,8 @@ struct Span {
 enum SpanKind {
     /// A link.
     case link(LinkTarget)
-    /// A pill.
-    case mention(MentionTarget)
+    /// A pill, with the action a `matrix:` URI asked for (`RichInline.mention`), so a click carries the intent.
+    case mention(MentionTarget, action: MatrixURIAction?)
     /// A spoiler.
     case spoiler(SpoilerID)
     /// A `details` summary that opens or closes the block.

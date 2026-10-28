@@ -222,6 +222,26 @@ struct RoomLinksCompositionTests {
         #expect(open.scene.prompts.confirmations.map(\.message) == [AppCopy.chatQuestion(carol), AppCopy.chatQuestion(carol)])
     }
 
+    /// A pill of a message whose `matrix:` URI asked for `action=chat` carries the intent when activated: the window asks
+    /// before starting a chat with nobody to reuse, rather than showing the profile a plain user pill opens.
+    @Test func chatPillActivationAsksBeforeStartingADirectChat() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let carol = try UserId("@carol:fabric.test")
+        open.scene.prompts.confirmation = .cancelled
+
+        // Act
+        open.window.pane.open(.mention(.user(carol), action: .chat), in: open.timelineKey)
+        await open.scene.settle { !open.scene.prompts.confirmations.isEmpty || open.window.inspector.content == .profile(carol) }
+        let profileShown = open.window.inspector.content == .profile(carol)
+        await open.close()
+
+        // Assert
+        #expect(!profileShown)
+        #expect(open.scene.prompts.confirmations.map(\.message) == [AppCopy.chatQuestion(carol)])
+    }
+
     /// A `matrix:` URI handed to `application(_:open:)` reaches the production window for the shown account: a user URI
     /// opens the profile.
     @Test func externalMatrixUriNavigatesTheProductionWindow() async throws {

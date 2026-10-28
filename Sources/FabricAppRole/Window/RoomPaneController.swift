@@ -304,8 +304,8 @@ extension RoomPaneController: TimelineActionHandling {
     /// A pill opens its destination in the timeline's account; a web link opens in the default browser.
     package func open(_ target: RegionTarget, in timeline: TimelineKey) {
         switch target {
-        case .mention(let mention):
-            navigate(DestinationParser.resolve(mention, in: timeline.account))
+        case .mention(let mention, let action):
+            navigate(DestinationParser.resolve(MatrixLink(target: mention, action: action), in: timeline.account))
         case .link(let link):
             navigate(.external(link.url))
         case .spoiler, .disclosure:

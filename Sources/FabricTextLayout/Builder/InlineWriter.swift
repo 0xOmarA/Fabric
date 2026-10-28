@@ -25,10 +25,10 @@ extension DocumentWriter {
             let start = output.markStart()
             inlines(children, attributes.colored(.link))
             output.addSpan(.link(target), from: start)
-        case .mention(let target, let children, _):
+        case .mention(let target, let children, let action):
             let start = output.markStart()
             output.append(pillText(target, children), attributes)
-            output.addSpan(.mention(target), from: start)
+            output.addSpan(.mention(target, action: action), from: start)
         case .colored(let colors, let children):
             let start = output.markStart()
             inlines(children, colors.foregroundColor.map { attributes.colored(.declared($0)) } ?? attributes)
