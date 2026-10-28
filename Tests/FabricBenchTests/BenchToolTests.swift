@@ -74,7 +74,9 @@ import Testing
         #expect(status == .success)
         #expect(report.scenario == "framework.syncBodyGeneration")
         #expect(report.runs == MeasurementPlan.standard.measuredRuns)
-        #expect(report.medianNanoseconds > 0)
+        #expect(report.unit == .nanoseconds)
+        #expect(report.minimum <= report.median)
+        #expect(report.median <= report.maximum)
     }
 
     /// An unknown scenario exits with the failure status and writes no report.

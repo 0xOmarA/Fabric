@@ -24,4 +24,6 @@ package enum BenchFailureCause: Error, Sendable, Equatable {
     case unexpectedCount(expected: Int, actual: Int)
     /// The measurement ended with no recorded runs.
     case noMeasuredRuns
+    /// The input `prepare` builds (an encoded image) could not be made, or a run found none.
+    case inputUnavailable
 }
