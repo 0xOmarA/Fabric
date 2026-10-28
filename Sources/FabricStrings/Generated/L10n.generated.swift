@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "1add6c55e4529b4f983a5d51edce44f2053a9a63019286034fe6222f6c40df59"
+    package static let baseDigest = "2fa7088c0cfa7d815982cbbbfe6f344bbcbae0d2a57109a34ed2d4598a42e634"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -850,6 +850,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Room preview of a latest message that is an attachment without text.
     case roomPreviewAttachment
+
+    /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.
+    case roomPreviewFromUnverifiedDevice
 
     /// Part of a room's VoiceOver label: how many mentions are unread.
     case a11yMentionCount
@@ -2132,6 +2135,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomPreviewAttachment:
             L10nTemplate(segments: [
                 .literal("Attachment"),
+            ])
+        case .roomPreviewFromUnverifiedDevice:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" sent a message from an unverified device"),
             ])
         case .a11yMentionCount:
             L10nTemplate(segments: [
@@ -4552,6 +4560,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomPreviewAttachment(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomPreviewAttachment, arguments: [])
+    }
+
+    /// Room preview of a latest message from a device its owner has not verified; the message itself is never shown.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewFromUnverifiedDevice(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewFromUnverifiedDevice, arguments: [.user(sender)])
     }
 
     /// Part of a room's VoiceOver label: how many mentions are unread.

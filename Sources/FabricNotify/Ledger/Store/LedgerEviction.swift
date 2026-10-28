@@ -10,7 +10,9 @@ package import FabricSync
 ///   back sorts below it and is never a notification candidate again (PN-S47, PN-T14);
 /// - a candidate not yet pruned keeps its event's integer (`event_ref`), since its notification identifier names it;
 /// - a history record keeps its event's and its thread root's integers, since the Mentions list opens the message by
-///   them (CR-W7-19).
+///   them (CR-W7-19);
+/// - a forgotten room's history records and suppressed-ring rows go with its events, so the Mentions list and the
+///   timeline never name a conversation the user forgot, and their integers are released (CR-W7-19, CR-W7-21).
 ///
 /// ```swift
 /// let participants: [any EvictionParticipant] = [LedgerEvictionParticipant(), ...]
@@ -39,6 +41,21 @@ package struct LedgerEvictionParticipant: EvictionParticipant {
             }
         }
         return named
+    }
+
+    /// Deletes the history records and suppressed-ring rows of a forgotten room's deleted events; an evicted event's
+    /// record stays, since the server still holds the message and the Mentions list opens it from there.
+    package func eventsDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {
+        switch deletion.cause {
+        case .eviction:
+            return
+        case .forgottenRoom:
+            for event in deletion.events {
+                for statement in ForgottenRowsDelete.allCases {
+                    try txn.execute(statement, Parameters(deletion.roomNid, event), effect: CandidateStore.effect(deletion.room))
+                }
+            }
+        }
     }
 
     /// Moves the room's horizon up to the first kept item, unless it is already there or above.
@@ -81,6 +98,27 @@ enum CandidateReferenceProbe: StoreQuery, CaseIterable {
         case .threadRoot: "SELECT 1 FROM notify_candidate WHERE room_nid = ?1 AND thread_kind = 2 AND thread_root_nid = ?2 LIMIT 1"
         case .historyEvent: "SELECT 1 FROM notify_history WHERE event_nid = ?2 AND room_nid = ?1 LIMIT 1"
         case .historyThreadRoot: "SELECT 1 FROM notify_history WHERE thread_kind = 2 AND thread_root_nid = ?2 AND room_nid = ?1 LIMIT 1"
+        }
+    }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
+}
+
+/// Deletes the rows of a forgotten room's deleted event.
+enum ForgottenRowsDelete: StoreStatement, CaseIterable {
+    /// Its history record.
+    case history
+    /// Its suppressed-ring row.
+    case ignoredRing
+
+    /// The room and the event.
+    typealias Bindings = Parameters<RoomNid, EventNid>
+
+    /// The SQL; through `notify_history`'s unique event key and `notify_ring_ignored`'s primary key.
+    var sql: StaticString {
+        switch self {
+        case .history: "DELETE FROM notify_history WHERE event_nid = ?2 AND room_nid = ?1"
+        case .ignoredRing: "DELETE FROM notify_ring_ignored WHERE invite_nid = ?2 AND room_nid = ?1"
         }
     }
     /// `notify`.

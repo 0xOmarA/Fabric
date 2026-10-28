@@ -921,6 +921,10 @@
 /* Room preview of a latest message that is an attachment without text. */
 "roomPreviewAttachment" = "Attachment";
 
+/* Room preview of a latest message from a device its owner has not verified; the message itself is never shown. */
+/* @args sender:user */
+"roomPreviewFromUnverifiedDevice" = "%1$@ sent a message from an unverified device";
+
 /* Part of a room's VoiceOver label: how many mentions are unread. */
 /* @args count:text */
 "a11yMentionCount" = "%1$@ mentions";

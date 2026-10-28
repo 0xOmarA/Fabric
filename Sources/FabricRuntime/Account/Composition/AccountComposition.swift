@@ -2,9 +2,10 @@ internal import FabricAccount
 package import FabricCore
 package import FabricE2EE
 package import FabricNotify
+package import FabricRichText
 internal import FabricSearch
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 package import FabricVoIP
 package import FabricWork
 
@@ -33,6 +34,16 @@ package struct AccountComposition: Sendable {
 
     /// The composition of `context`'s account.
     package init(context: AccountContext) throws(CompositionFailure) {
+        try self.init(
+            device: context.own, homeserverClock: context.homeserverClock, vocabulary: context.vocabulary, profile: context.access.dataCore)
+    }
+
+    /// The composition of `device`'s account from the parts the projections read: the homeserver's clock, the words of
+    /// previews and the account's Data Core profile. `init(context:)` passes its context's parts, so a test that builds
+    /// these parts registers exactly the projections a running account registers.
+    package init(
+        device: OwnDevice, homeserverClock: ObservedHomeserverClock, vocabulary: ProjectionVocabulary, profile: DataCoreProfile
+    ) throws(CompositionFailure) {
         do {
             modules = try Self.accountModules()
         } catch {
@@ -41,20 +52,19 @@ package struct AccountComposition: Sendable {
         let plaintext = DecryptedRelationPlaintext()
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: context.user, accountKey: context.key, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: context.own),
-                homeserverClock: LedgerHomeserverClock(clock: context.homeserverClock), vocabulary: context.vocabulary,
-                profile: context.access.dataCore))
+                account: device.user, accountKey: device.account, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: device),
+                homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: profile))
         self.ledger = ledger
         projections = [
-            RelationsIndex(ownUser: context.user, plaintext: plaintext),
-            RoomSummary(ownUser: context.user, plaintext: plaintext, previewWords: context.vocabulary),
-            UnreadCounts(account: context.user, plaintext: plaintext),
-            CallStateProjection(ownUser: context.user, plaintext: DecryptedCallPlaintext()),
+            RelationsIndex(ownUser: device.user, plaintext: plaintext),
+            RoomSummary(ownUser: device.user, plaintext: plaintext, previewWords: vocabulary),
+            UnreadCounts(account: device.user, plaintext: plaintext),
+            CallStateProjection(ownUser: device.user, plaintext: DecryptedCallPlaintext()),
             ledger,
-            NotificationAlertSources(ledger: ledger, device: context.own),
+            NotificationAlertSources(ledger: ledger, device: device),
             RoomListOrder(),
             SpaceGraph(),
-            SearchIndex(ownUser: context.user, plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: context.homeserverClock)),
+            SearchIndex(ownUser: device.user, plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: homeserverClock)),
         ]
         do {
             registry = try ProjectionRegistry(projections)

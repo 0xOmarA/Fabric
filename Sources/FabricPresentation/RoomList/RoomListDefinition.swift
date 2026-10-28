@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 package import FabricSync
 package import Foundation
@@ -7,14 +8,21 @@ package import Foundation
 /// order, filtered, with each row's summary; the builder makes the cells' items and the diff by room ID.
 ///
 /// It listens to the projections the rows are made of (summaries, counts, list order, the space graph, outgoing
-/// items, room health), never to timelines, so a busy room costs the list one read per frame at most.
+/// items, room health), never to timelines, so a busy room costs the list one read per frame at most; and to
+/// decryption and trust, since a latest message from a device its owner has not cross-signed is not previewed (owner
+/// decision 16, answer 5; CR-W7-22), which the read decides through EI's `TrustReader` and this device.
 nonisolated package struct RoomListDefinition: LiveQueryDefinition {
-    /// The definition.
-    package init() {}
+    /// This device of the account, for the authenticity of its own user's messages.
+    package let own: OwnDevice
 
-    /// The projections a list row is made of.
+    /// The definition for `own`'s account.
+    package init(own: OwnDevice) {
+        self.own = own
+    }
+
+    /// The projections a list row is made of, and the decryption and trust its preview's authenticity is read from.
     package var interest: Set<InputKind> {
-        [.summary, .unreadCounts, .roomListOrder, .spaceGraph, .outgoing, .health]
+        [.summary, .unreadCounts, .roomListOrder, .spaceGraph, .outgoing, .health, .decryption, .trust]
     }
 
     /// Any change of those projections concerns the list, whichever room it is in.
@@ -41,8 +49,15 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         let page = ValuePage(fetched: rows, limit: limit, cursor: \.cursor)
         var entries: [RoomListEntry] = []
         entries.reserveCapacity(page.items.count)
+        let latest = LatestMessageReader(own: own)
         for row in page.items {
-            entries.append(RoomListEntry(row: row, summary: try RoomSummaryRead.summary(of: row.room, in: snapshot)))
+            let summary = try RoomSummaryRead.summary(of: row.room, in: snapshot)
+            let source: LatestMessageSource
+            switch summary {
+            case .summarised(let record): source = try latest.source(of: record, in: row.room, snapshot: snapshot)
+            case .notSummarised: source = .ordinary
+            }
+            entries.append(RoomListEntry(row: row, summary: summary, latest: source))
         }
         return RoomListPage(entries: entries, continuation: page.continuation)
     }
@@ -71,7 +86,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         case .summarised(let summary):
             return RoomListItem(
                 id: row.room, section: row.section, title: RoomTitle(summary.displayName, locale: locale),
-                avatar: summary.avatar.map(RoomAvatar.media) ?? .none, preview: preview(of: summary), badge: RoomBadge(row.unread),
+                avatar: summary.avatar.map(RoomAvatar.media) ?? .none, preview: preview(of: summary, latest: entry.latest), badge: RoomBadge(row.unread),
                 directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
@@ -83,9 +98,13 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         }
     }
 
-    /// The second line of a summarised room.
-    private static func preview(of summary: RoomSummaryRecord) -> RoomPreview {
-        switch (summary.preview, summary.latest) {
+    /// The second line of a summarised room: never the text or media of a message from a device its owner has not
+    /// cross-signed.
+    private static func preview(of summary: RoomSummaryRecord, latest: LatestMessageSource) -> RoomPreview {
+        if case .unverifiedDevice(let sender) = latest {
+            return .fromUnverifiedDevice(sender)
+        }
+        return switch (summary.preview, summary.latest) {
         case (.text(let text), _): .text(text)
         case (.undecryptable, _): .undecryptable
         case (.redacted, _): .redacted
@@ -141,6 +160,8 @@ nonisolated package struct RoomListEntry: Sendable {
     package let row: RoomListRow
     /// The summary.
     package let summary: RoomSummaryLookup
+    /// Where the summary's latest message came from, for its preview.
+    package let latest: LatestMessageSource
 }
 
 /// What the room list's builder produces.
