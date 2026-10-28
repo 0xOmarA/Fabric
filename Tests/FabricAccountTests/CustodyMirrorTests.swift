@@ -48,42 +48,46 @@ struct CustodyMirrorTests {
         #expect(fixture.keychainWatermark == 5)
     }
 
-    /// The post-commit hook writes the mirror right after a commit that advanced the watermark, so a later
-    /// remote step finds it written and waits for no Keychain call; after `finish()` a waiting step returns
-    /// `leaseEnded` and issues nothing.
-    @Test func postCommitHookMirrorsAheadOfTheRemoteStepAndFinishEndsWaits() async throws {
+    /// The post-commit hook (`commitObserved()`, which `follow(_:)` runs after every commit) writes the mirror right
+    /// after a commit that advanced the watermark, so a later remote step finds it written and waits for no Keychain
+    /// call; once a later write fails on a locked keychain a step waiting for the next watermark returns `leaseEnded`
+    /// after `finish()` and issues nothing. The custodian's deadlines are on a manual clock that never moves, so every
+    /// write ends with the keychain's own answer.
+    @Test func aCommitIsMirroredBeforeTheRemoteStepAndFinishEndsAStepWaitingOnALockedItem() async throws {
         // Arrange
-        let fixture = try await CustodyFixture.make()
+        let time = ManualTimeSource()
+        let fixture = try await CustodyFixture.make(time: time.timeSource)
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
             return
         }
-        let feed = ChangeFeed()
-        let writer = try await fixture.writer(feed: feed)
+        let writer = try await fixture.writer()
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: try fixture.readers()),
             maintainer: fixture.custodian.maintainer)
-        let hook = Task { await mirror.follow(feed) }
 
         // Act
         let committed = CustodyWatermark(try await CustodyFixture.advanceWatermark(writer))
-        try await Eventually.holds { fixture.keychainWatermark == 1 }
+        await mirror.commitObserved()
+        let mirroredByTheHook = fixture.keychainWatermark
         let updatesBeforeStep = fixture.keychain.counts.updates
         let ready = await mirror.ensure(atLeast: committed)
         let updatesAfterStep = fixture.keychain.counts.updates
         fixture.keychain.failEveryCall(with: .interactionNotAllowed)
         let next = CustodyWatermark(try await CustodyFixture.advanceWatermark(writer))
+        await mirror.commitObserved()
+        let stateAfterTheLockedWrite = await mirror.state
         let held = Task { await mirror.ensure(atLeast: next) }
-        try await Eventually.holds { await mirror.state == .unavailable(.interactionRequired) }
         await mirror.finish()
         let ended = await held.value
-        hook.cancel()
         await writer.release()
 
         // Assert
+        #expect(mirroredByTheHook == 1)
         #expect(ready == .mirrored(committed))
         #expect(updatesBeforeStep == 1)
         #expect(updatesAfterStep == 1)
+        #expect(stateAfterTheLockedWrite == .unavailable(.interactionRequired))
         #expect(ended == .leaseEnded)
         #expect(fixture.keychainWatermark == 1)
     }
