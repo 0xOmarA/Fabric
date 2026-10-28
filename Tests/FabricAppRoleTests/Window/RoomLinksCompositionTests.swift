@@ -5,6 +5,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricRichText
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
@@ -75,12 +76,17 @@ struct RoomLinksCompositionTests {
     }
 
     /// A link to a room the account is not in, by matrix.to and by `matrix:` URI, asks first: cancelled, nothing is
-    /// queued or sent; agreed, the join is queued and sent to `POST /join/{roomId}` through the link's server.
+    /// queued or sent; agreed, the join is queued and sent to `POST /join/{roomId}` through the link's server, and once
+    /// sync shows the account joined the window shows the room.
     @Test func roomIdLinkToUnjoinedRoomAsksThenJoinsThroughVia() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        await open.waitUntilOwned()
+        let room = try RoomId("!elsewhere:a.example")
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+            scene.transport.answer(.post, joinPath, status: 200, body: #"{"room_id":"!elsewhere:a.example"}"#)
+        }
+        await open.waitUntilOwned()
         open.scene.prompts.confirmation = .cancelled
         let first = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example?via=b.example", in: open.account.key))
@@ -96,6 +102,10 @@ struct RoomLinksCompositionTests {
             try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
             await open.scene.settle { open.scene.transport.count(.post, joinPath) >= 1 }
         }
+        let joined = LinkMark(open)
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.joinedResponse(room, timeline: []))
+        await Self.settle(open, since: joined, expecting: .room(open.account.key, room)) { open.session.shownRoom == room }
+        let shown = open.session.shownRoom
         let joins = open.scene.transport.requests(.post, joinPath)
         await open.close()
 
@@ -103,17 +113,24 @@ struct RoomLinksCompositionTests {
         #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm, AppCopy.joinConfirm])
         #expect(!intentsAfterCancel.contains("sync.membership"))
         #expect(joins.first?.query.filter { $0.name == "via" }.map(\.value) == ["b.example"])
+        #expect(shown == room)
+        #expect(open.scene.milestones.milestones.dropFirst(joined.milestones).contains(.navigated(.room(open.account.key, room))))
     }
 
-    /// A permalink to an event of a room the account is not in keeps its `via`: the question comes first, and the join it
-    /// queues is sent through the link's server.
+    /// A permalink to an event of a room the account is not in keeps its `via`: the question comes first, the join it
+    /// queues is sent through the link's server, and once sync shows the account joined the window opens the room's
+    /// timeline around the linked event rather than at its live end.
     @Test func roomIdEventLinkKeepsViaAndJoins() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        await open.waitUntilOwned()
+        let room = try RoomId("!elsewhere:a.example")
+        let event = try EventId("$ev:a.example")
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+            scene.transport.answer(.post, joinPath, status: 200, body: #"{"room_id":"!elsewhere:a.example"}"#)
+        }
+        await open.waitUntilOwned()
         open.scene.prompts.confirmation = .confirmed
-
         let mark = LinkMark(open)
 
         // Act
@@ -123,12 +140,22 @@ struct RoomLinksCompositionTests {
             try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
             await open.scene.settle { open.scene.transport.count(.post, joinPath) >= 1 }
         }
+        let joined = LinkMark(open)
+        let message = #"{"event_id":"$ev:a.example","type":"m.room.message","sender":"@alice:a.example","origin_server_ts":1700000600000,"content":{"msgtype":"m.text","body":"linked"}}"#
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.joinedResponse(room, timeline: [message]))
+        await Self.settle(open, since: joined, expecting: .event(open.account.key, room, event)) {
+            open.session.shownRoom == room && open.scene.milestones.milestones.contains(.eventShown(room: room, event: event))
+        }
+        let shown = open.session.shownRoom
         let joins = open.scene.transport.requests(.post, joinPath)
         await open.close()
 
         // Assert
         #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm])
         #expect(joins.first?.query.filter { $0.name == "via" }.map(\.value) == ["c.example", "b.example"])
+        #expect(shown == room)
+        #expect(open.scene.milestones.milestones.dropFirst(joined.milestones).contains(.navigated(.event(open.account.key, room, event))))
+        #expect(open.scene.milestones.milestones.contains(.eventShown(room: room, event: event)))
     }
 
     /// A link to a joined room opens it without a question, and a permalink into it opens around its event.
@@ -248,6 +275,34 @@ struct RoomLinksCompositionTests {
         #expect(open.scene.prompts.confirmations.map(\.message) == [AppCopy.chatQuestion(carol), AppCopy.chatQuestion(carol)])
     }
 
+    /// `matrix:u/…?action=chat` with a direct chat already shared with that user (listed in `m.direct`, the two of them
+    /// its only members) reuses it, as the spec appendix asks of clients with a form of canonical DMs: the window shows
+    /// that room at once, asks nothing and starts no new chat.
+    @Test func chatActionReusesTheExistingDirectChatWithoutAsking() async throws {
+        // Arrange
+        let carol = try UserId("@carol:fabric.test")
+        let direct = try RoomId("!carol-direct:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.directChatResponse(direct, with: carol))
+        }
+        await open.scene.settle { open.session.listModel.content.items.contains { $0.id == direct && $0.directness == .direct } }
+        open.scene.prompts.confirmation = .confirmed
+        let mark = LinkMark(open)
+
+        // Act
+        open.window.pane.navigate(DestinationParser.resolve("matrix:u/carol:fabric.test?action=chat", in: open.account.key))
+        await Self.settle(open, since: mark, expecting: .room(open.account.key, direct)) { open.session.shownRoom == direct }
+        let shown = open.session.shownRoom
+        let intents = try await open.scene.intentKinds(of: open.account.key)
+        await open.close()
+
+        // Assert
+        #expect(shown == direct)
+        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(open.scene.milestones.milestones.dropFirst(mark.milestones).contains(.navigated(.room(open.account.key, direct))))
+        #expect(!intents.contains("sync.openDM"))
+    }
+
     /// A pill of a message whose `matrix:` URI asked for `action=chat` carries the intent when activated: the window asks
     /// before starting a chat with nobody to reuse, rather than showing the profile a plain user pill opens.
     @Test func chatPillActivationAsksBeforeStartingADirectChat() async throws {
@@ -322,6 +377,35 @@ struct RoomLinksCompositionTests {
         #expect(shown?.action == .join)
         #expect(unstable.map { $0.query.filter { $0.name == "via" }.map(\.value) } == [["b.example"]])
         #expect(stableCount == 0)
+    }
+
+    /// The path of every `/sync` request, as the wire sees it.
+    static let syncPath = "/_matrix/client/v3/sync"
+
+    /// A `/sync` answer that shows the account joined to `room` (created by Alice of `a.example`, who is joined too),
+    /// with the event JSON texts `timeline` after the membership.
+    static func joinedResponse(_ room: RoomId, timeline: [String]) -> String {
+        let create =
+            #"{"event_id":"$elsewhere-create:a.example","type":"m.room.create","state_key":"","sender":"@alice:a.example","origin_server_ts":1700000500000,"content":{"creator":"@alice:a.example","room_version":"10"}}"#
+        let alice =
+            #"{"event_id":"$elsewhere-alice:a.example","type":"m.room.member","state_key":"@alice:a.example","sender":"@alice:a.example","origin_server_ts":1700000500001,"content":{"membership":"join"}}"#
+        let me =
+            #"{"event_id":"$elsewhere-me:a.example","type":"m.room.member","state_key":"\#(AppScene.me.rawValue)","sender":"\#(AppScene.me.rawValue)","origin_server_ts":1700000500002,"content":{"membership":"join"}}"#
+        let events = ([me] + timeline).joined(separator: ",")
+        return #"{"next_batch":"s2","rooms":{"join":{"\#(room.rawValue)":{"state":{"events":[\#(create),\#(alice)]},"timeline":{"events":[\#(events)],"limited":false}}}}}"#
+    }
+
+    /// A `/sync` answer that lists `room` in `m.direct` as the direct chat with `user`, the room's only members the
+    /// account's user and `user`.
+    static func directChatResponse(_ room: RoomId, with user: UserId) -> String {
+        let create =
+            #"{"event_id":"$direct-create:fabric.test","type":"m.room.create","state_key":"","sender":"\#(AppScene.me.rawValue)","origin_server_ts":1700000500000,"content":{"creator":"\#(AppScene.me.rawValue)","room_version":"10"}}"#
+        let me =
+            #"{"event_id":"$direct-me:fabric.test","type":"m.room.member","state_key":"\#(AppScene.me.rawValue)","sender":"\#(AppScene.me.rawValue)","origin_server_ts":1700000500001,"content":{"membership":"join"}}"#
+        let other =
+            #"{"event_id":"$direct-other:fabric.test","type":"m.room.member","state_key":"\#(user.rawValue)","sender":"\#(user.rawValue)","origin_server_ts":1700000500002,"content":{"membership":"join"}}"#
+        let direct = #"{"type":"m.direct","content":{"\#(user.rawValue)":["\#(room.rawValue)"]}}"#
+        return #"{"next_batch":"s1","account_data":{"events":[\#(direct)]},"rooms":{"join":{"\#(room.rawValue)":{"state":{"events":[\#(create),\#(me),\#(other)]},"timeline":{"events":[],"limited":false}}}}}"#
     }
 
     /// Runs the window's frames until `done` holds, or until the window answered the link some other way since `mark`:
