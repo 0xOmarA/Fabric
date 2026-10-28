@@ -61,6 +61,7 @@ FabricAccountTests.TokenRefresherTests/softUnknownTokenOnTheRefreshSoftLogsOutAn
 FabricAccountTests.TokenRefresherTests/transientFailuresKeepTheSessionAndTheInFlightMark | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.TokenRefresherTests/yieldAbandonsARefreshThatOutlastsTheLimit | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAppRoleTests.DeferredMigrationTests/uiStaysInteractiveDuringDeferredMigrationJob | wall-clock-wait | e15803ce | pending U-APP-SCENE
+FabricAppRoleTests.LeasePaginationCompositionTests/pagedEventWithoutItsKeyIsClassifiedFromTheOwnersSources | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricAppRoleTests.PerfScenarioTests/idleReportsTheCPUTimeOfEachPhase | stopwatch-budget | e15803ce | pending U-APP-SCENE
 FabricAppRoleTests.PerfScenarioTests/mediaScrollWalksTheMediaRoomBothWaysAndReportsFootprintAndInterest | stopwatch-budget | e15803ce | pending U-APP-SCENE
 FabricAppRoleTests.PerfScenarioTests/typingMeasuresEachKeystrokeWhileSendsAreRecordedElsewhere | stopwatch-budget | e15803ce | pending U-APP-SCENE
@@ -214,7 +215,6 @@ FabricRuntimeTests.LeaseCensusTests/auditReportsAComponentThatOutlivedItsLeaseOn
 FabricRuntimeTests.LeaseCensusTests/handoverLeavesNothingOfThePreviousLease | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.LeaseCensusTests/ownerComponentsAreGoneOnceTheLeaseEnded | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.LeaseEventLoaderTests/fetchedEncryptedTargetIsStoredUnplacedAndClassifiedFromTheOwnersSources | wall-clock-wait | e15803ce | pending U-RT-UNIT
-FabricRuntimeTests.LeasePaginationCompositionTests/pagedEventWithoutItsKeyIsClassifiedFromTheOwnersSources | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.LeasePaginationDecryptionTests/pagedEventWithoutItsKeyIsClassifiedFromTheOwnersSources | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.LeaseScopedTests/everyCallerOfALeaseGetsTheOneValueBuiltOnce | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricRuntimeTests.LeaseScopedTests/handoverLeavesNothingOfALeaseThatKeptAValue | wall-clock-wait | e15803ce | pending U-RT-UNIT
