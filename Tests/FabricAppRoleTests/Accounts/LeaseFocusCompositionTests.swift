@@ -105,7 +105,8 @@ struct LeaseFocusCompositionTests {
 
         // Act
         elsewhere.release()
-        await open.scene.settle { Self.focus(of: open) != waiting && Self.settled(Self.focus(of: open), on: Self.far) }
+        await open.waitUntilOwned()
+        await open.scene.settle { Self.focus(of: open) != .waitingForOwner(Self.far) && Self.settled(Self.focus(of: open), on: Self.far) }
         let focus = Self.focus(of: open)
         let contexts = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
         await open.close()

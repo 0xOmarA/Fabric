@@ -8,6 +8,7 @@ import FabricTestHarness
 import FabricTestScratchTesting
 import Foundation
 import Observation
+import Synchronization
 import Testing
 
 /// Focused windows, jump to date and a thread's first open against tuwunel (DC 7.5, 8.5, 9.9): Bob (nio) writes the
@@ -125,13 +126,15 @@ struct FocusIntegrationTests {
 /// The production timeline model over the fixture's store and pagination controller.
 @MainActor
 private enum FocusTimeline {
-    /// A model of `room`'s `thread` over the fixture.
-    static func model(of room: RoomId, thread: ThreadSelection, fixture: HistoryFixture, frames: FocusFrames) -> TimelineModel {
+    /// A model of `room`'s `thread` over the fixture, asking `pagination` (the fixture's controller unless given).
+    static func model(
+        of room: RoomId, thread: ThreadSelection, fixture: HistoryFixture, frames: FocusFrames, pagination: (any PaginationRequesting)? = nil
+    ) -> TimelineModel {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
             account: fixture.net.account, ownUser: fixture.alice, reader: fixture.readers, feed: fixture.feed, scheduler: frames,
-            pagination: fixture.controller, events: fixture.loader, echoes: FocusNoEchoes(), freshness: FreshnessBoard(), warm: WarmTimelines(),
+            pagination: pagination ?? fixture.controller, events: fixture.loader, echoes: FocusNoEchoes(), freshness: FreshnessBoard(), warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         return TimelineModel(context: context, room: room, thread: thread)
     }
@@ -159,12 +162,18 @@ private enum FocusTimeline {
         return ShownFocus(focus: timeline.focus, anchor: timeline.anchor, text: text)
     }
 
-    /// Opens the thread of `root` and runs frames until it shows `count` rows; a fill places its replies and stores their
-    /// relations in one commit, so the rows read then show the relations too.
+    /// Opens the thread of `root`, waits for the model's demand to start it to end, and when that placed `count` replies
+    /// runs frames until the view shows them; a fill places its replies and stores their relations in one commit, so the
+    /// rows read then show the relations too.
     static func openThread(_ root: EventId, in room: RoomId, rows count: Int, fixture: HistoryFixture) async throws -> [ShownReply] {
         let frames = FocusFrames()
-        let timeline = model(of: room, thread: .thread(root: root), fixture: fixture, frames: frames)
-        await frames.run { replies(of: timeline).count >= count }
+        let pagination = AnsweredPagination(controller: fixture.controller)
+        let timeline = model(of: room, thread: .thread(root: root), fixture: fixture, frames: frames, pagination: pagination)
+        await frames.run { timeline.statistics.applications >= 1 }
+        let result = await pagination.firstAnswer()
+        if case .paged(let report) = result, report.placed >= count {
+            await frames.run { replies(of: timeline).count >= count }
+        }
         return replies(of: timeline)
     }
 
@@ -236,6 +245,59 @@ private struct ShownReaction: Sendable, Equatable {
     let key: String
     /// How many reacted.
     let count: Int64
+}
+
+/// The fixture's controller, with the first answer it gave a timeline, awaited by the test.
+private final class AnsweredPagination: PaginationRequesting {
+    /// The controller.
+    private let controller: PaginationController
+    /// The first answer, and the test waiting for it.
+    private let answer = Mutex(FirstAnswer.pending([]))
+
+    /// Answers through `controller`.
+    init(controller: PaginationController) {
+        self.controller = controller
+    }
+
+    /// Runs `demand` on the controller and hands its first answer to the waiting test.
+    func paginate(_ demand: PaginationDemand) async -> PaginationResult {
+        let result = await controller.paginate(demand)
+        let waiting = answer.withLock { state -> [CheckedContinuation<PaginationResult, Never>] in
+            guard case .pending(let waiting) = state else {
+                return []
+            }
+            state = .answered(result)
+            return waiting
+        }
+        waiting.forEach { $0.resume(returning: result) }
+        return result
+    }
+
+    /// The first answer, once there is one.
+    func firstAnswer() async -> PaginationResult {
+        await withCheckedContinuation { (continuation: CheckedContinuation<PaginationResult, Never>) in
+            let ready = answer.withLock { state -> PaginationResult? in
+                switch state {
+                case .answered(let result):
+                    return result
+                case .pending(let waiting):
+                    state = .pending(waiting + [continuation])
+                    return nil
+                }
+            }
+            if let ready {
+                continuation.resume(returning: ready)
+            }
+        }
+    }
+}
+
+/// Where the first answer stands.
+private enum FirstAnswer {
+    /// None yet; these tests wait for it.
+    case pending([CheckedContinuation<PaginationResult, Never>])
+    /// Given.
+    case answered(PaginationResult)
 }
 
 /// No outgoing items.
