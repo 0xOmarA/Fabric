@@ -79,10 +79,14 @@ nonisolated package struct RegistrySessionFacts: SessionFactsSource {
 }
 
 /// The restrictions the network layer reported per account (`M_USER_LOCKED`, `M_USER_SUSPENDED`), which the
-/// session state renders as `restricted` until a request succeeds again.
+/// session state renders as `restricted` until the restriction is proven lifted.
 ///
 /// The app's composition root reports from the coordinator's classified failures; nothing is persisted, because a
-/// restriction is re-learned at the next request after a relaunch.
+/// restriction is re-learned at the next request after a relaunch. The runtime's `AccountRestrictionWatch` signals
+/// both ends (CR-W0-17, CR-W0-18): `restricted` when a request is refused, `lifted` when a locked account answers a
+/// request begun after the lock, or when a suspended account's request of a kind the suspension refused is answered
+/// (the owner's probe, the user's retry or the same action done again). A suspension must be cleared only by that
+/// `lifted`, never by a request that merely succeeds: a suspended account's `/sync` and reads keep succeeding.
 nonisolated package final class RestrictionBoard: Sendable {
     /// The reported restrictions.
     private let reported = Mutex<[AccountKey: AccountRestriction]>([:])
@@ -100,7 +104,7 @@ nonisolated package final class RestrictionBoard: Sendable {
         reported.withLock { $0[account] = restriction }
     }
 
-    /// Records that a request of `account` succeeded, which ends any restriction.
+    /// Records that `account`'s restriction was proven lifted (`AccountRestrictionSignal.lifted`).
     package func clear(_ account: AccountKey) {
         _ = reported.withLock { $0.removeValue(forKey: account) }
     }
