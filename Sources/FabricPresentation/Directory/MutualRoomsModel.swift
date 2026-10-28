@@ -10,12 +10,15 @@ internal import Observation
 /// - Rows already shown keep their place: the store's rooms come first in the order it gave, a room the server then
 ///   also lists is marked as known to both where it stands, and the rooms only the server lists follow in its order.
 /// - The server is asked only when it serves the list (v1.19 or later, and an account allowed to ask, ES 1.4.7); one
-///   that does not, or that cannot answer now, leaves the store's list in place with that stated, so the profile never
-///   shows less than the store knows.
+///   that does not leaves the store's list alone, and one that cannot answer (`M_UNRECOGNIZED`, an expired `from`, no
+///   connection) leaves it in place with that stated, so the profile never shows less than the store knows.
 /// - The count is the larger of the server's `count` and the rows shown while pages remain, and the rows shown once the
 ///   list is complete or the server is out of the picture (`MutualRoomsList.count`).
 /// - While some joined room's member list is partial, the store's list may miss a shared room, which the list says
-///   (`MutualLocalCoverage.partial`), so the page can caption it "Showing conversations on this Mac."
+///   (`MutualLocalCoverage.partial`), so the page can caption the store's list alone "Showing conversations on this
+///   Mac." (`MutualRoomsList.caption`).
+/// - `rooms` keeps arrival order for the open page; `grouped` is DESIGN 3.13.11's order for the next opening: rooms both
+///   sources know, then the store's alone, then the server's alone.
 ///
 /// ```swift
 /// let common = surface.makeMutualRooms(with: bob, capabilities: capabilities)
@@ -178,14 +181,32 @@ package struct MutualRoomsList {
         }
     }
 
-    /// Whether the page shows the store's list alone with "Showing conversations on this Mac.": the server does not serve
-    /// the list or cannot answer, or some member list is partial.
-    package var showsThisMacOnly: Bool {
+    /// The rows in DESIGN 3.13.11's grouped order, for the next time the page opens: rooms both sources know, then
+    /// those only the store knows, then those only the server lists, each group in the order shown.
+    package var grouped: [MutualRoom] {
+        rooms.filter { $0.source == .both } + rooms.filter { $0.source == .local } + rooms.filter { $0.source == .server }
+    }
+
+    /// The caption under the list (DESIGN 3.13.11): the server's failure while it cannot answer; otherwise, while the
+    /// list is the store's alone (no server page yet, or a server without v1.19) and some member list is partial, that
+    /// it shows this Mac's conversations; none once the server's answer stands or the store's list is the full answer.
+    package var caption: MutualRoomsCaption {
         switch (server, local) {
-        case (.notServed, _), (.unavailable, _), (_, .partial): true
-        case (.loading, .complete), (.complete, .complete), (.more, .complete): false
+        case (.unavailable, _): .serverDidNotList
+        case (.notServed, .partial), (.loading(total: .none), .partial): .thisMacOnly
+        case (.notServed, .complete), (.loading(total: .none), .complete), (.loading(total: .some), _), (.more, _), (.complete, _): .none
         }
     }
+}
+
+/// The caption under the Shared Conversations list (DESIGN 3.13.11).
+package enum MutualRoomsCaption: Sendable, Equatable {
+    /// No caption: the list is the full answer.
+    case none
+    /// "Showing conversations on this Mac.": the store's list alone, which may miss a conversation.
+    case thisMacOnly
+    /// "Your server didn't list shared conversations; showing the ones on this Mac." with Try Again.
+    case serverDidNotList
 }
 
 /// How far the server's list has been read.
@@ -198,8 +219,8 @@ package enum MutualServerList {
     case more(total: Int64, next: String)
     /// The server could not answer; the list shows what the store knows.
     case unavailable(RoomPreviewFailure)
-    /// The server does not serve the list (no v1.19, `M_UNRECOGNIZED`, or an account that may not ask); the list shows
-    /// what the store knows, and nothing was or will be asked.
+    /// The server does not serve the list (no v1.19, or an account that may not ask); the list shows what the store
+    /// knows, and nothing was or will be asked.
     case notServed
 
     /// The server's count, when it has given one.

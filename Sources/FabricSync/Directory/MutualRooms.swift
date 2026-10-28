@@ -132,8 +132,7 @@ package enum MutualLocalCoverage: Sendable, Hashable {
 package enum MutualRoomsRead: Sendable, Equatable {
     /// A page of the server's list.
     case page(MutualRoomsPage)
-    /// The server does not serve the list: it advertises no v1.19, so nothing was sent, or it answered the request
-    /// with `M_UNRECOGNIZED` or a 404 (the specification defines neither for this endpoint).
+    /// The server does not serve the list: it advertises no v1.19, so nothing was sent.
     case notServed
 }
 
@@ -144,19 +143,16 @@ extension DirectoryReader {
 
     /// A page of the rooms the user shares with `other`, after the page that ended at `from`, from a server that
     /// advertises v1.19 or later; a server advertising less is sent nothing (FEATURES FOLLOW THE SERVER, owner
-    /// decision 15) and reads as not serving the list, as does one that answers `M_UNRECOGNIZED` or 404.
+    /// decision 15) and reads as not serving the list. A refusal (`M_UNRECOGNIZED` or a 404 from a server that
+    /// advertised the version, an expired `from`) is thrown, so the profile says the server did not list them.
     package func mutualRooms(with other: UserId, from: String? = nil, trace: TraceID = .random()) async throws(NetworkFailure) -> MutualRoomsRead {
         guard try await supportedVersions(trace: trace).advertises(atLeast: Self.mutualRoomsVersion) else {
             return .notServed
         }
-        do {
-            let response = try await sender.read(
-                GetMutualRooms(userId: other, from: from), scope: device.scope, options: Self.options(trace: trace, remote: nil, caching: .off)
-            ).value
-            return .page(MutualRoomsPage(rooms: response.joined, total: response.count, next: response.nextBatch))
-        } catch .rejected(.unrecognized, status: _), .rejected(_, status: 404) {
-            return .notServed
-        }
+        let response = try await sender.read(
+            GetMutualRooms(userId: other, from: from), scope: device.scope, options: Self.options(trace: trace, remote: nil, caching: .off)
+        ).value
+        return .page(MutualRoomsPage(rooms: response.joined, total: response.count, next: response.nextBatch))
     }
 }
 

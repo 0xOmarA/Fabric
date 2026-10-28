@@ -25,8 +25,8 @@ struct SharedConversationsTests {
     /// A room only the server lists.
     nonisolated static let remote = try! RoomId("!remote:example.org")
 
-    /// A server advertising v1.18 is sent no `GET /mutual_rooms`: the list is the store's two rooms, its count 2, shown
-    /// as the conversations on this Mac.
+    /// A server advertising v1.18 is sent no `GET /mutual_rooms`: the list is the store's two rooms, its count 2, with no
+    /// caption while every member list is complete.
     @Test func sharedConversationsAskNothingBeforeV119() async throws {
         // Arrange
         let store = try await Self.store()
@@ -41,13 +41,18 @@ struct SharedConversationsTests {
         #expect(server.targets.isEmpty)
         #expect(list?.rooms.map(\.room) == Self.mine)
         #expect(list?.count == 2)
-        #expect(list?.showsThisMacOnly == true)
+        #expect(list?.caption == MutualRoomsCaption.none)
+        guard case .notServed = list?.server else {
+            Issue.record("the server's list is not marked as not served: \(String(describing: list?.server))")
+            return
+        }
         await store.release()
     }
 
     /// Two pages whose `count` is 4 over the store's two rooms: while the second page remains the count is the server's 4
     /// (more than the 3 rows shown), and once the list is complete it is the 4 rows; the rows already shown keep their
-    /// places and the second request asks for the same user `from` the first page's `next_batch`.
+    /// places and the second request asks for the same user `from` the first page's `next_batch`; the grouped order
+    /// for the next opening puts the room both sources know first.
     @Test func sharedConversationsCountMatchesTheList() async throws {
         // Arrange
         let store = try await Self.store()
@@ -68,7 +73,8 @@ struct SharedConversationsTests {
         #expect(first?.count == 4)
         #expect(complete?.rooms.map(\.room) == Self.mine + [Self.remote, second])
         #expect(complete?.count == 4)
-        #expect(complete?.showsThisMacOnly == false)
+        #expect(complete?.grouped.map(\.room) == [Self.mine[1], Self.mine[0], Self.remote, second])
+        #expect(complete?.caption == MutualRoomsCaption.none)
         await store.release()
         #expect(server.targets == [
             "/_matrix/client/v1/mutual_rooms?user_id=%40bob%3Aexample.org", "/_matrix/client/v1/mutual_rooms?user_id=%40bob%3Aexample.org&from=p2",
@@ -96,7 +102,8 @@ struct SharedConversationsTests {
         await store.release()
     }
 
-    /// A v1.19 server that answers `M_UNRECOGNIZED` 404 does not serve the list: the store's rooms stay, as this Mac's.
+    /// A v1.19 server that answers `M_UNRECOGNIZED` 404 does not list them: the store's rooms stay, the server's part reads
+    /// unavailable and the caption says the server did not list them.
     @Test func serverWithoutMutualRoomsShowsLocalOnly() async throws {
         // Arrange
         let store = try await Self.store()
@@ -110,22 +117,22 @@ struct SharedConversationsTests {
         // Assert
         #expect(server.targets.count == 1)
         #expect(list?.rooms.map(\.room) == Self.mine)
-        guard case .notServed = list?.server else {
-            Issue.record("the server's list is not marked as not served: \(String(describing: list?.server))")
+        #expect(list?.caption == .serverDidNotList)
+        guard case .unavailable = list?.server else {
+            Issue.record("the server's list is not marked unavailable: \(String(describing: list?.server))")
             return
         }
-        #expect(list?.showsThisMacOnly == true)
         await store.release()
     }
 
-    /// A joined room whose member list is partial makes the store's list possibly short: the list says it shows this
-    /// Mac's conversations even though the server served its list.
-    @Test func sharedConversationsSayTheyShowThisMacWhileAMemberListIsPartial() async throws {
+    /// On a server without v1.19 the store's list stands alone, and a joined room whose member list is partial makes it
+    /// possibly short: the list is captioned as this Mac's conversations.
+    @Test func sharedConversationsCaptionTheStoreListWhileAMemberListIsPartial() async throws {
         // Arrange
         let store = try await Self.store()
         try await store.join(try RoomId("!lazy:example.org"), name: "Lazy", members: [PresentationStore.alice], lazyMembers: .lazy)
-        let server = MutualRoomsServer(pages: [nil: Self.page(Self.mine, count: 2, next: nil)])
-        let model = Self.model(store: store, server: server, versions: ["v1.19"])
+        let server = MutualRoomsServer(pages: [:])
+        let model = Self.model(store: store, server: server, versions: ["v1.18"])
 
         // Act
         model.load()
@@ -133,8 +140,9 @@ struct SharedConversationsTests {
 
         // Assert
         #expect(list?.local == .partial)
-        #expect(list?.showsThisMacOnly == true)
+        #expect(list?.caption == .thisMacOnly)
         #expect(list?.count == 2)
+        #expect(server.targets.isEmpty)
         await store.release()
     }
 

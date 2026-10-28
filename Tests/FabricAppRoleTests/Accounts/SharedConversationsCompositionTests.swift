@@ -49,7 +49,7 @@ struct SharedConversationsCompositionTests {
     }
 
     /// The server refuses the list with `M_UNRECOGNIZED` 404: `!room0` stays listed from the store, and the server's part
-    /// reads as not served, so the page shows the conversations on this Mac.
+    /// reads unavailable, so the page says the server did not list them.
     @Test func sharedConversationsKeepTheLocalListWhenTheServerRefuses() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
@@ -67,10 +67,10 @@ struct SharedConversationsCompositionTests {
 
         // Assert
         #expect(list?.rooms == [MutualRoom(room: open.rooms[0], source: .local)])
-        #expect(list?.showsThisMacOnly == true)
+        #expect(list?.caption == .serverDidNotList)
         #expect(requests == 1)
-        guard case .notServed = list?.server else {
-            Issue.record("the server's part is not marked as not served: \(String(describing: list?.server))")
+        guard case .unavailable = list?.server else {
+            Issue.record("the server's part is not marked unavailable: \(String(describing: list?.server))")
             return
         }
     }
