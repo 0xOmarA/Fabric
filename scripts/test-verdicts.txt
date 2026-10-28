@@ -26,6 +26,8 @@
 #   dead-support       a test of support code deleted with the tests it served
 #   retired-gate       a test of the FabricBench baseline gate (`bench.sh --compare`, `--record`, ScenarioGate), which
 #                      owner decision 18 retired for the release report (P-BENCH-REPORT)
+#   flaky              passed and failed on one develop tree (the outcome history's verdict, E-HISTORY); the flake
+#                      intake copies the line `scripts/test.sh report flaky` prints and names the replacing package
 FabricAccountTests.AccountDepartureRaceTests/departureAfterTheSessionEndedSendsNothing | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.AccountDepartureRaceTests/deviceRemovedWhileNothingCouldTakeEffectEntersNothing | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.AccountDepartureRaceTests/refusalAfterTheDeviceWasRemovedEntersNothing | wall-clock-wait | e15803ce | pending U-ACCOUNT
