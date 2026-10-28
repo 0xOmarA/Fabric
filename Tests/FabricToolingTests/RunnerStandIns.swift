@@ -3,10 +3,10 @@ import Foundation
 /// A throwaway repository holding the real `scripts/test.sh` next to stand-ins for everything it calls, so the runner's
 /// own logic is tested without building, linting or touching the Mac.
 ///
-/// `swift` records every invocation in `swiftLog`, and again in `allocatorLog` behind the `MallocSpaceEfficient` it was
-/// launched with (`unset` without one; `<value><TAB><arguments>`), `scripts/lint.sh` records the build folder it was given in
-/// `lintLog`, both record the temporary folders they were given in `environmentLog` (`<tool><TAB><TMPDIR><TAB>
-/// <FABRIC_TEST_SCRATCH_ROOT><TAB><whether both folders existed><TAB><whether descriptor 9 is the run lock>`),
+/// `swift` records every invocation in `swiftLog`, `scripts/lint.sh` records the build folder it was given in `lintLog`
+/// (followed by a tab and its arguments when it was given any), both record the temporary folders they were given in
+/// `environmentLog` (`<tool><TAB><TMPDIR><TAB><FABRIC_TEST_SCRATCH_ROOT><TAB><whether both folders existed><TAB>
+/// <whether descriptor 9 is the run lock>`),
 /// `scripts/bench.sh` records its arguments in `benchLog`, and the fetch, tuwunel and Python stand-ins succeed. For the
 /// platform suite, `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and
 /// `open` starts `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written
@@ -30,9 +30,8 @@ struct RunnerStandIns {
     let runner: URL
     /// One line per `swift` invocation, written by the stand-in compiler driver.
     let swiftLog: URL
-    /// One line per `swift` invocation with the allocator mode variable it was launched with.
-    let allocatorLog: URL
-    /// One line per lint run, holding the build folder the lint script was given.
+    /// One line per lint run, holding the build folder the lint script was given and, after a tab, its arguments
+    /// when it was given any.
     let lintLog: URL
     /// One line per `swift` or lint call, holding the temporary folders it was given and whether they existed.
     let environmentLog: URL
@@ -85,7 +84,6 @@ struct RunnerStandIns {
         try [scripts, bin, home].forEach { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
         try FileManager.default.copyItem(at: Tooling.script("test.sh"), to: scripts.appending(path: "test.sh"))
         let swiftLog = scratch.appending(path: "swift.log")
-        let allocatorLog = scratch.appending(path: "allocator.log")
         let lintLog = scratch.appending(path: "lint.log")
         let environmentLog = scratch.appending(path: "environment.log")
         let benchLog = scratch.appending(path: "bench.log")
@@ -94,7 +92,12 @@ struct RunnerStandIns {
         let lsregisterLog = scratch.appending(path: "lsregister.log")
         let launchServicesDatabase = scratch.appending(path: "launch-services.tsv")
         try writeExecutable(
-            "#!/bin/sh\necho \"${FABRIC_SCRATCH_PATH-unset}\" >> \"$LINT_LOG\"\n\(recordEnvironment("lint"))",
+            """
+            #!/bin/sh
+            if [ $# -gt 0 ]; then printf '%s\\t%s\\n' "${FABRIC_SCRATCH_PATH-unset}" "$*"; else echo "${FABRIC_SCRATCH_PATH-unset}"; fi \\
+                >> "$LINT_LOG"
+            \(recordEnvironment("lint"))
+            """,
             to: scripts.appending(path: "lint.sh"))
         try writeExecutable("#!/bin/sh\nexit 0\n", to: scripts.appending(path: "fetch-webrtc.sh"))
         try writeExecutable("#!/bin/sh\necho \"$*\" >> \"$BENCH_LOG\"\n", to: scripts.appending(path: "bench.sh"))
@@ -108,7 +111,6 @@ struct RunnerStandIns {
             """
             #!/bin/bash
             echo "$*" >> "$SWIFT_LOG"
-            printf '%s\t%s\n' "${MallocSpaceEfficient-unset}" "$*" >> "$ALLOCATOR_LOG"
             \(recordEnvironment("swift"))
             case "$*" in *--show-bin-path*) echo /nonexistent/bin ;; esac
             latest() {
@@ -200,12 +202,12 @@ struct RunnerStandIns {
             to: bin.appending(path: "lsregister"))
         let path = "\(bin.path()):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
         return RunnerStandIns(
-            scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog, allocatorLog: allocatorLog,
+            scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog,
             lintLog: lintLog,
             environmentLog: environmentLog, benchLog: benchLog, bundleLog: bundleLog, driverLog: driverLog,
             lsregisterLog: lsregisterLog, launchServicesDatabase: launchServicesDatabase, home: home,
             environment: [
-                "PATH": path, "SWIFT_LOG": swiftLog.path(), "ALLOCATOR_LOG": allocatorLog.path(percentEncoded: false),
+                "PATH": path, "SWIFT_LOG": swiftLog.path(),
                 "LINT_LOG": lintLog.path(),
                 "ENVIRONMENT_LOG": environmentLog.path(percentEncoded: false), "BENCH_LOG": benchLog.path(),
                 "BUNDLE_LOG": bundleLog.path(),

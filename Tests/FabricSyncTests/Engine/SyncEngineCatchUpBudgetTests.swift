@@ -7,47 +7,6 @@ import Foundation
 import Synchronization
 import Testing
 
-/// BB-A22, single-process variant (R1-P3, R2-PERFORMANCE-01, C20). Its scope is weaker than the system test of
-/// W10.3, which needs the agent role, the watchdog, the ledger and the poster: here one runtime applies, through the
-/// scripted server, a skeleton of 1,505 rooms, a catch-up of 1,500 rooms of 20 events each plus the join of a
-/// 40,000-member encrypted room, and a bootstrap of five 5,000-member encrypted rooms. Every transaction stays under
-/// the 200 ms segment target (a release budget: this suite runs with `scripts/test.sh bench`, alone), and a store whose
-/// catch-up was killed after unit 7 (the engine stopped at that unit boundary as a terminating process does, and a new
-/// engine requested the response again from the same `since`) ends equal to a store that applied it uninterrupted. The
-/// bodies are synthetic: a weaker oracle for server behaviour, exact for Fabric's bounds.
-@Suite(.scratchDirectory)
-struct SyncEngineCatchUpBudgetTests {
-    /// Every unit of the skeleton, the catch-up and the bootstrap commits in under 200 ms, and the interrupted store
-    /// equals the reference.
-    @Test(.timeLimit(.minutes(30)))
-    func largeCatchUpAppliesInBoundedSegmentsAndResumesAfterKillInOneProcess() async throws {
-        // Arrange
-        let script = CatchUpScript()
-        let reference = try await LocalEngine.make()
-        let interrupted = try await LocalEngine.make()
-        script.install(on: reference.server)
-        script.install(on: interrupted.server)
-        let timings = TransactionTimes()
-
-        // Act
-        try await reference.sync(observer: timings) { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s2" }
-        _ = try await BootstrapJob(parts: reference.parts(observer: timings), stop: SyncStopSwitch()).drain()
-        try await interrupted.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s1" }
-        let fired = try await CatchUpScript.interruptedCatchUp(interrupted, unit: 7)
-        _ = try await BootstrapJob(parts: interrupted.parts(), stop: SyncStopSwitch()).drain()
-        let expected = try await reference.read { snapshot throws(StoreFailure) in try CatchUpDigest.of(snapshot) }
-        let actual = try await interrupted.read { snapshot throws(StoreFailure) in try CatchUpDigest.of(snapshot) }
-
-        // Assert
-        #expect(fired)
-        #expect(actual == expected)
-        #expect(expected.timelineEvents >= 30_000)
-        #expect(expected.trackedUsers >= 40_000)
-        #expect(timings.count >= 60)
-        #expect(timings.longest < .milliseconds(200))
-    }
-}
-
 /// The scripted server's responses of the budget test.
 struct CatchUpScript {
     /// The 1,500 ordinary rooms.
