@@ -74,10 +74,11 @@ package final class RepositoryInlineImages: InlineImageSource {
             }
             self.subscriptions[token] = .active(subscription)
             for await state in subscription.states {
-                switch state {
-                case .ready(.still(let decoded)): deliver(decoded.image)
-                case .ready(.animated(let animated)): deliver(animated.first.image)
-                default: continue
+                if case .ready(.still(let decoded)) = state {
+                    deliver(decoded.image)
+                }
+                if case .ready(.animated(let animated)) = state {
+                    deliver(animated.first.image)
                 }
             }
         }
@@ -117,6 +118,9 @@ nonisolated private enum InlineImageSlot {
 /// inline.release(token)
 /// ```
 package final class TimelineInlineImages {
+    /// The largest side in pixels asked for; a slot is at most a few line heights, so only a corrupt size reaches it,
+    /// and the conversion to an integer can never trap.
+    private static let largestSide: CGFloat = 16_384
     /// Where interest is registered.
     private let source: any InlineImageSource
     /// Backing pixels per point.
@@ -148,7 +152,8 @@ package final class TimelineInlineImages {
         held[token] = .asking
         statistics.subscriptions += 1
         statistics.mostHeld = max(statistics.mostHeld, held.count)
-        let pixels = Int((CGFloat(points) * scale).rounded(.up))
+        let scaled = (CGFloat(points) * scale).rounded(.up)
+        let pixels = scaled.isFinite ? Int(min(max(scaled, 1), Self.largestSide)) : 1
         let issued = source.subscribe(image, pixels: pixels) { [weak self] decoded in
             guard self?.held[token] != nil else {
                 return
