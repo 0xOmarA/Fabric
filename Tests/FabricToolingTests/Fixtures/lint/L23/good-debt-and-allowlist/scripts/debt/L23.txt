@@ -1,0 +1,3 @@
+# Debt of the fixture.
+Sources/FabricSync/Debt.swift:async-stream#1  # C-SYNC: plain AsyncStream
+Sources/FabricSync/Debt.swift:task-group#1  # C-SYNC: raw task group

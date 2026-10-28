@@ -62,6 +62,8 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 - Arm with `CrashPoints.withRules` (task-local `CrashScope`). The scope records its world: the root folder it owns. Process-wide arming exists only for spawned hosts.
 - Actions: `fail` (the transaction throws and rolls back), `halt` (kill the crash world: clone the root at that instant, drop later effects), `pause` (park until released).
 - Generic boundaries carry the file they write (`store.beforeCommit(path)`). In debug builds an out-of-scope reach of a boundary whose file lies under a live world's root is recorded as a fault of that world. A reach on another test's store is ignored. So parallel tests never trip each other.
+- `CrashWorld(root:)` (FabricTestStore) is one simulated process per incarnation: `run(rules:_:)` runs the body in a scope over the root, `process.spawn` starts its tasks and `process.onEnd` closes its stores. A `halt` clones the root under the TestVFS world lock (no `-shm`, no `.lock` files), drops every later SQLite call of the incarnation, cancels its tasks and swaps the clone in for the successor, which opens the same paths.
+- Doubles of state that outlives a process (the Keychain, a server, the notification center) check `CrashWorld.current` and drop the calls of a dead incarnation. `MemoryKeychain` (FabricTestStore; its `KeychainBackend` conformance is in FabricTestDoubles) does.
 - `CrashMatrix.run` dry-runs twice to list every boundary, kills at each, runs the successor, then runs a double-kill pass. It fails when a boundary fires other than exactly once, when the two dry runs differ, when a named point the scenario declares is missing from the list (lost task-local propagation), or when its world recorded an out-of-scope fault.
 - Disk full, I/O errors and power loss are TestVFS faults by I/O ordinal.
 
@@ -101,7 +103,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set is L29: the lint engine (CR-W13-24) moved its module, fixtures and messages, and BB 1.7 renumbered its row.
 
-Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`).
+Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`); the debt list a new rule brings with it is its seed. A debt entry's reason starts with the package that converts it (`path:symbol  # C-NET: why`), and `lint.sh --debt-owner <package>` lists that package's entries (exit 1 while any remain). L23's symbols are `<kind>#<n>`, the n-th site of that kind in the file: converting a site leaves the highest number stale, so its line is deleted.
 
 ## 4. The flake rule, mechanically
 

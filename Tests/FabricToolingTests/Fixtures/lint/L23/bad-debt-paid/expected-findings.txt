@@ -1,0 +1,1 @@
+L23 scripts/debt/L23.txt:2: stale debt entry Sources/FabricNet/Waiter.swift:continuation#2: the debt is paid; delete it

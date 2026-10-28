@@ -1,0 +1,1 @@
+L23 Sources/FabricNet/Waiter.swift:8: raw continuation outside FabricCore/Time; use TrackedContinuation.wait or ExternalWait.wait(on:) (BB 3.7) [continuation#2]

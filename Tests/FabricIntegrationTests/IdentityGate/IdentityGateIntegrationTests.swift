@@ -3,8 +3,10 @@ import FabricAccount
 import FabricCore
 import FabricE2EE
 import FabricJSON
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricWork
 import Foundation
 import Testing
