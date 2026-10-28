@@ -16544,7 +16544,8 @@ also share before the call. The two kinds of call lay out their streams differen
   - Streams. Before an answer Fabric cannot know whether the peer reads `sdp_stream_metadata`, and a peer that does
     not uses only the first incoming stream. So the invite sends exactly one stream, purpose `m.screenshare`, holding
     the microphone's audio track and the screen's video track. No camera track is negotiated. The stream has the
-    share's own ID, not the user-media ID (`LocalMedia.streamID`, `fabric-usermedia`, today), set by the A105 repair.
+    share's own ID, `fabric-screenshare`, not the user-media ID (`fabric-usermedia`), set by the A105 repair
+    (`CapturePlan.stream`, CR-W14-36).
     The microphone control reports through that stream's `audio_muted`, and stopping and restarting the share through
     its `video_muted`. A peer without metadata hears the microphone and sees the screen; a peer with metadata draws a
     shared screen.
