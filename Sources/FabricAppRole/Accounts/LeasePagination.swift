@@ -8,7 +8,10 @@ package import FabricSync
 /// Where a timeline asks for history (DC 7.4, ES 1.8.5): the account's `PaginationController` while this process owns
 /// the account. Pages are owner work (they commit through the fenced writer), so a demand made while another process
 /// owns answers `failing(.ownershipLost)`; the timeline shows the gap as waiting and asks again at its next scroll,
-/// which after the handover reaches this process's own controller.
+/// which after the handover reaches this process's own controller. A demand no scroll repeats answers the same
+/// failure in its own shape (a focus `unavailable(.ownershipLost)`, a jump to date likewise, a thread's first open
+/// `threadNotStarted(.ownershipLost)`), and the model waits on `untilOwned()`, which returns when the coordinator
+/// reports this process owning the account, and asks once more (ES 1.3.7).
 ///
 /// The controller of a lease is the runtime's (`AccountRuntime.paginationController`): the lease's writer, readers and
 /// intent kinds, with DC's settlement decrypting through the lease's own decryption service and its owner sources, so a
@@ -49,6 +52,20 @@ package actor LeasePagination: PaginationRequesting {
         return await controller.paginate(demand)
     }
 
+    /// Returns once this process owns the account: at once when the coordinator holds its runtime, otherwise at the
+    /// first change to `owning` (the coordinator sets the runtime before it publishes that change).
+    package func untilOwned() async {
+        let changes = coordinator.stateChanges()
+        guard await coordinator.runtime(of: device.account) == nil else {
+            return
+        }
+        for await change in changes where change.account == device.account {
+            if case .owning = change.state {
+                return
+            }
+        }
+    }
+
     /// What a demand answers while another process owns the account.
     private static func notOwned(_ demand: PaginationDemand) -> PaginationResult {
         switch demand {
@@ -56,7 +73,13 @@ package actor LeasePagination: PaginationRequesting {
             .failing(gap, .ownershipLost)
         case .threadGap(let gap, _):
             .threadFailing(gap, .ownershipLost)
-        case .unreadGap, .searchBackfill, .focus:
+        case .focus:
+            .focused(.unavailable(.ownershipLost))
+        case .focusDate:
+            .focusedDate(.unavailable(.ownershipLost))
+        case .threadStart:
+            .threadNotStarted(.ownershipLost)
+        case .unreadGap, .searchBackfill:
             .nothingToFill
         }
     }
