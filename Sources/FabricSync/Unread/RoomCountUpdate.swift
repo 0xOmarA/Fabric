@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricProtocol
 internal import FabricStore
 
 /// The incremental update of one room's counts for one `UnreadCounts.apply` (DC 11.4).

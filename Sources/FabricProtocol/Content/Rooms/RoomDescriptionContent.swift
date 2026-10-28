@@ -53,6 +53,13 @@ package struct RoomTopicContent: JSONCodable, Sendable, Hashable {
         extensions = try fields.extensions()
     }
 
+    /// The plain-text topic as the spec ranks its renderings (`m.room.topic`): the body of the first `text/plain`
+    /// rendering of `m.topic` (a rendering without a MIME type is `text/plain`), else `topic`. Server search matches
+    /// either (`search.md`), so a result shows this text.
+    package var plainText: String {
+        richTopic?.text?.first { ($0.mimeType ?? "text/plain") == "text/plain" }?.body ?? topic
+    }
+
     /// Encodes the topic.
     package func jsonValue() -> JSONValue {
         var writer = ContentWriter()
