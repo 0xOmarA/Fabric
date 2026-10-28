@@ -79,7 +79,7 @@ struct RunnerScratchPathTests {
     /// targets use `@testable import`) in the build folder's `budget-release` subfolder, runs only the Budget
     /// suites from that build one at a time, never builds debug, and hands the arguments after `--` to the
     /// benchmark gate alone.
-    @Test func benchSuiteRunsTheBudgetSuitesFromATestableReleaseBuild() throws {
+    @Test func benchSuiteRunsTheWallClockSuitesFromATestableReleaseBuild() throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }

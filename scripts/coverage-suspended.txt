@@ -1,0 +1,49 @@
+# Budget clauses that no longer gate (run-17 P0-BUDGET-NAMES; docs/TESTING.md; BB 10.6 CR-W13-16).
+#
+# scripts/test.sh leaves every test whose ID contains `Budget` (module, suite, test or file name) to `bench`.
+# Besides their wall-clock or footprint bounds, many of those tests assert functional or count clauses. Once `bench`
+# leaves `all` (P0-RUNNER), those clauses stop gating any change. Each such suite has one line here, until the
+# replacement package moves its clauses into gating deterministic tests and removes the line.
+#
+# Format, one suite per line, fields separated by ` | `:
+#
+#   Module.Suite[/test][ (deleteNow)] | clauses that no longer gate | source paths they guard | pending <package id>[, <package id>]
+#
+# - Clauses are separated by `;`. Paths are separated by `, `, relative to the repository root; a path ending in `/`
+#   covers its folder.
+# - Lease rule (P0-PROCESS): a change touching one of these paths waits for the replacement package, or brings its
+#   own deterministic tests for the clauses of that line.
+# - The daily health run (P0-PROCESS) runs the Budget half of `bench` on develop, non-gating, and turns a functional
+#   failure into a fix item. Until then nothing else runs these clauses.
+# - `/test` narrows a line to one test where the suite's other tests are listed apart or have no such clause.
+#   `(deleteNow)` marks a test the plan deletes at once. Its line stays until the replacement lands, beside its
+#   scripts/test-verdicts.txt line.
+# - Not listed, because they assert only time: FabricSyncTests.RoomListBudgetTests and
+#   FabricSyncTests.FixtureMigrationTests/everyFixtureMigratesUnderBudget, whose correctness half is
+#   everyFixtureMigratesAndReadsBack in `unit`. The tests whose names held `Budget` but asserted no time were
+#   renamed and run in `unit` (CR-W13-16).
+# - X-DEBTS requires this file to hold no line except comments.
+FabricSyncTests.SummaryBudgetTests | a 100-room segment of 20 messages per room leaves the last room's preview at its newest message ("catch-up 19") | Sources/FabricSync/Summaries/, Sources/FabricSync/RoomList/ | pending P-STORE-COUNTS
+FabricSyncTests.SyncEngineCatchUpBudgetTests (deleteNow) | a catch-up killed at the unit-7 boundary and asked again from the same since ends with a store equal to the uninterrupted one (CatchUpDigest equality; the kill fired); the reference holds at least 30,000 timeline events and 40,000 tracked users; at least 60 committed units | Sources/FabricSync/Engine/, Sources/FabricSync/Normalize/, Sources/FabricSync/Bootstrap/ | pending P-STORE-COUNTS, U-SYNC-ENGINE
+FabricSyncTests.RepairBudgetTests | a 20,000-member repair succeeds; its snapshot is applied in at least 10 applyState chunks; the room holds all 20,002 state keys afterwards | Sources/FabricSync/Repair/ | pending P-STORE-COUNTS
+FabricPushTests.GlobMatcherBudgetTests | `*a*a*a*a*a*a*b` matches no run of 25,000 or 100,000 `a`; `ex*ple?` matches no word of a 25,000- or 100,000-character body in word-bounded mode | Sources/FabricPush/Matching/ | pending P-STORE-COUNTS
+FabricWorkTests.IntentEngineHandoverBudgetTests | 2,900 pending independent intents all succeed (no live intent left); a cancelled engine stops while another writer commits: commits happened and the rooms created stay between 500 and 2,899 (cancel stops further plans) | Sources/FabricWork/Engine/ | pending P-STORE-COUNTS
+FabricNotifyTests.LedgerReductionBudgetTests | a segment marking all 1,500 rooms and moving the receipt over 10 messages of the first room withdraws exactly those 10 and keeps the other 29,990 candidates shown | Sources/FabricNotify/Ledger/ | pending P-STORE-COUNTS
+FabricRuntimeTests.CompactionChunkBudgetTests | evicting a 5,600-message room down to 5,000 beside a forgotten 1,200-message room with a 1-byte budget runs in at least 8 chunk transactions | Sources/FabricSync/Compaction/ | pending P-STORE-COUNTS
+FabricRuntimeTests.BackupVersionChangeBudgetTests | each of 21 backup version changes writes exactly one row; all 400,000 sessions stay eligible afterwards | Sources/FabricE2EE/Backup/State/, Sources/FabricE2EE/Backup/Version/ | pending P-STORE-COUNTS
+FabricStoreTests.WriteTransactionBudgetTests | 2,000 isolated rooms of 10 events commit 2,000 summary scopes and 22,000 timeline scopes in one transaction; one room in 2,000 parts commits 1 summary scope and 20,001 timeline scopes; 20,000 users interned inside a savepoint that rewrote 100,000 rows get 20,000 distinct nids and the last reads back as interned | Sources/FabricStore/Transactions/, Sources/FabricStore/Isolation/, Sources/FabricStore/Projections/, Sources/FabricStore/Schema/Interning/ | pending P-STORE-COUNTS
+FabricSearchTests.SearchBudgetTests (deleteNow) | over 1,000,000 indexed events the account-wide first page of a common term and of a two-term query is a full page; the first page of a term in 60% of messages scoped to one quiet room is a full page of that room only, warm and on a reopened store | Sources/FabricSearch/Query/, Sources/FabricSearch/Index/ | pending U-SEARCH-STORE, P-STORE-COUNTS
+FabricIntegrationTests.ReconcilerBudgetTests | 40 passes after 20 new messages each add exactly 800 notifications; with 500 delivered a pass adds, removes and records nothing; 20 reopened owners prepare over 10,000 delivered notifications and keep all 10,000 delivered | Sources/FabricNotify/Poster/ | pending P-STORE-COUNTS
+FabricIntegrationTests.SendEchoBudgetTests | 10 messages submitted during a 300-room catch-up each show their echo in the outgoing repository; each reaches the store's outgoing row once imported | Sources/FabricSync/Send/, Sources/FabricStore/Inbox/, Sources/FabricWork/Commands/ | pending P-LATENCY-UI
+FabricIntegrationTests.CatchUpPresentationBudgetTests | after a 300-room catch-up applied at 60 Hz the room list shows all 300 rooms, each with its missed message as its preview | Sources/FabricPresentation/RoomList/, Sources/FabricPresentation/Frame/ | pending P-LATENCY-UI
+FabricIntegrationTests.TuwunelTemplateStartBudgetTests | an instance cloned from the prepared template answers /versions with 200 (TuwunelInstanceTests also asserts it) | Sources/FabricTestHarness/Instance/ | pending P-BENCH-REPORT
+FabricCallMediaTests.CallSetupBudgetTests | 20 sequential video calls to the aiortc peer each reach a first remote frame, and after each hang-up the registry returns to quiescent | Sources/FabricCallMedia/, Sources/FabricVoIP/ | pending P-BENCH-REPORT
+FabricAppRoleTests.AppLaunchBudgetTests | each of the 12 measured launches on 2,000 cached rooms makes 0 requests before the first frame; each shows exactly RoomListModel.pageRows rooms in its first frame | Sources/FabricAppRole/Launch/, Sources/FabricAppRole/Composition/, Sources/FabricPresentation/RoomList/ | pending P-LATENCY-UI
+FabricUITests.TimelineBudgetTests | scrolling the 400-row window of a 10,000-message room from the live edge to the top takes more than 500 frames (the scroll reaches the top through the window's pages) | Sources/FabricUI/Timeline/, Sources/FabricPresentation/Timeline/ | pending P-LATENCY-UI
+FabricUITests.ComposerBudgetTests | typing 306 characters with `@` mentions against 10,000 members sends autocomplete requests, none on the main thread (typingStaysWithinItsKeystrokeBudget, deleteNow); 60 sends leave the composer empty when Return returns and the inbox holds all 60 commands | Sources/FabricUI/Composer/, Sources/FabricPresentation/Composer/, Sources/FabricStore/Inbox/ | pending P-LATENCY-UI
+FabricSystemTests.HandoverBudgetTests/killedOwnerIsReplacedWithinOneSecond | the app's generation follows the agent's by one; after the app is killed the standing-by agent owns with the next generation | Sources/FabricRuntime/Ownership/, Sources/FabricStore/Ownership/ | pending P-LATENCY-UI
+FabricSystemTests.HandoverBudgetTests/yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse (deleteNow) | apps launched against a black-holed long poll and a first-byte-delayed request both own; a 5 MB response flowing to the yielding agent is delivered in full once (one entry of at least 4 MB, status 200) | Sources/FabricRuntime/Ownership/, Sources/FabricSync/Engine/, Sources/FabricNet/ | pending S-HANDOVER, P-LATENCY-UI
+FabricSystemTests.LargeCatchUpBudgetTests (deleteNow) | the agent's catch-up and the app's bootstrap commit transactions; an app launched during the 40,000-member join owns and holds at least 40,000 joined members; the throttled 40,000-member join response is delivered in full once (one entry of at least 4 MB, status 200) | Sources/FabricSync/Engine/, Sources/FabricSync/Normalize/, Sources/FabricSync/Bootstrap/, Sources/FabricRuntime/Ownership/ | pending S-CATCHUP, S-HANDOVER
+FabricSystemTests.AgentSoakBudgetTests (deleteNow) | the 10,000-event soak completes every planned handover round | Sources/FabricAgentRole/, Sources/FabricRuntime/Ownership/ | pending S-IDLE-RESIDUE
+FabricSystemTests.AppGuiBudgetTests | opt-in gui only, never gated: cold launch of the bench bundle shows 60 rooms; media scroll reaches the oldest and the newest item and holds at most 5 screens of row interest | Sources/FabricUI/, Sources/FabricAppRole/ | pending P-LATENCY-UI, P-BENCH-REPORT
+FabricSystemTests.AgentSoakGuiTests/agentStaysWithinBudgetsOverAMillionEventsAndTwoHundredHandovers | opt-in gui only, never gated: every handover round is sampled; no owner component outlives its lease; the idle window makes no request but long polls, within the held and early poll bounds | Sources/FabricAgentRole/, Sources/FabricRuntime/Ownership/ | pending S-IDLE-RESIDUE, P-BENCH-REPORT

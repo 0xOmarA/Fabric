@@ -6,6 +6,7 @@ import FabricNet
 import FabricNotify
 import FabricRuntime
 import FabricStore
+import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
@@ -81,7 +82,8 @@ final class AppSurfaceScenario {
             keychain: MemoryKeychain(), transport: URLSessionTransport(appVersion: "test"),
             presenter: RecordingPresenter(center: SharedNotificationCenter(), build: BuildStamp(bytes: [9, 2]), label: "app"),
             platformSignals: CountingSignals(), systemEvents: NoSystemEvents(), inputIdle: ScenarioInput(), host: LogoutHost(),
-            build: BuildStamp(bytes: [9, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system)
+            build: BuildStamp(bytes: [9, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system,
+            syncJitter: .random)
         let process = try await AppProcess.open(system)
         let changes = process.runtime.coordinator.stateChanges()
         let running = Task { await process.runtime.run() }
