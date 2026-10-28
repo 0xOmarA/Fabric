@@ -56,12 +56,29 @@ import Testing
         #expect(buffer.watcherCount == 0)
     }
 
-    /// Cancelling the waiting task ends the wait as cancelled and takes its watcher out, so a hundred cancelled waits
-    /// leave exactly none behind.
+    /// Cancelling the waiting task ends the wait as cancelled and takes its watcher out, so a hundred waits cancelled
+    /// once they watch leave exactly none behind. Each wait signals when its predicate saw the buffered `probe` line,
+    /// which happens while it registers its watcher, so every cancellation comes after the registration began.
     @Test func cancelledLineWaitsEndCancelledAndLeaveNoWatcher() async {
         // Arrange
         let buffer = LineBuffer()
-        let waits = (0..<100).map { _ in Task { await buffer.firstLine { $0 == "never" } } }
+        buffer.append(Data("probe\n".utf8))
+        let (watching, signal) = AsyncStream.makeStream(of: Void.self)
+        let waits = (0..<100).map { _ in
+            Task {
+                await buffer.firstLine { line in
+                    signal.yield()
+                    return line == "never"
+                }
+            }
+        }
+        var started = 0
+        for await _ in watching {
+            started += 1
+            if started == waits.count {
+                break
+            }
+        }
 
         // Act
         waits.forEach { $0.cancel() }
