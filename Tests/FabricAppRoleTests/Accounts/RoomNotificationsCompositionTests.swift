@@ -1,4 +1,5 @@
 import FabricAPI
+import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
@@ -8,6 +9,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
 import FabricUI
+import FabricWork
 import Testing
 
 /// The per-room notification backend composed into the production window (`AccountSurface.notifications`; PN 1.12,
@@ -155,16 +157,23 @@ struct RoomNotificationsCompositionTests {
         transport.answer(.get, syncPath, status: 200, body: sync("s2", global: after), onceStarted: .put, put)
     }
 
-    /// The room's state read once after the server's rules `ruleset` reached the store, when `write` is the expected
-    /// write to `path`; `nil` without waiting when the write went elsewhere or none was seen, so a wrong write fails at
-    /// once.
+    /// The room's state read once after the server's rules `ruleset` reached the store and no shared-document edit row
+    /// is still at work (a succeeded edit deletes its row; the echo comes only after the write started, so the edit
+    /// existed by then), when `write` is the expected write to `path`; `nil` without waiting when the write went
+    /// elsewhere or none was seen, so a wrong write fails at once. After it the count of writes is final.
     static func state(in open: OpenWindow, afterEchoOf write: StartedWrite?, to path: String, ruleset: String) async throws -> RoomNotificationState? {
         guard write?.path == path else {
             return nil
         }
         await untilStored(ruleset, in: open)
+        _ = try await open.scene.waitForIntentStates("sync.sharedDocumentEdit", of: open.account.key, feed: open.session.surface.feed) { states in
+            !states.contains { liveIntentStates.contains($0) }
+        }
         return try await open.session.surface.notifications.state(of: room)
     }
+
+    /// The intent states of a row still at work: pending or awaiting its observation.
+    static let liveIntentStates = Set([IntentState.pending, .awaitingObservation].map(\.rawValue))
 
     /// Returns once the store's own copy of `m.push_rules` holds the global ruleset `ruleset`, reading it now and at every
     /// commit of the account's feed (`CommitWait`). It reads the synced document directly, not the state under test, so
@@ -185,8 +194,8 @@ struct RoomNotificationsCompositionTests {
     }
 
     /// A global ruleset of the given rules per kind (JSON texts).
-    static func ruleset(override: [String] = [], room: [String] = [], underride: [String] = []) -> String {
-        #"{"override":[\#(override.joined(separator: ","))],"content":[],"room":[\#(room.joined(separator: ","))],"sender":[],"underride":[\#(underride.joined(separator: ","))]}"#
+    static func ruleset(override: [String] = [], content: [String] = [], room: [String] = [], underride: [String] = []) -> String {
+        #"{"override":[\#(override.joined(separator: ","))],"content":[\#(content.joined(separator: ","))],"room":[\#(room.joined(separator: ","))],"sender":[],"underride":[\#(underride.joined(separator: ","))]}"#
     }
 
     /// The room's mute override as the server holds it after the write.
