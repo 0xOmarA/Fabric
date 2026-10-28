@@ -11,9 +11,12 @@ package import FabricSync
 /// - a candidate not yet pruned keeps its event's integer (`event_ref`), since its notification identifier names it;
 /// - a history record keeps no integer: it names its message and thread root by event ID, so an evicted message's
 ///   integer is released like any other (DC 16 "Interning") and its record still opens it from the server (CR-W7-19);
-/// - a forgotten room's history records (all of them, those of messages evicted before as well) and its deleted
-///   events' suppressed-ring rows go when its events go, so the Mentions list and the timeline never name a
-///   conversation the user forgot (CR-W7-19, CR-W7-21).
+/// - a forgotten room's deleted events' suppressed-ring rows go with them, and its history records (all of them,
+///   those of messages evicted before as well) go after its events, at most a chunk's row bound at a time, so the
+///   room waits until none is left and the Mentions list never keeps a conversation the user forgot (CR-W7-19,
+///   CR-W7-21); the reads leave out a room while it waits (`NotificationHistory`);
+/// - the history records and suppressed rings, which outlive their events, are trimmed to the budget in force's share
+///   in every compaction run (`LedgerRetention`), so they shrink with the store budget as events do.
 ///
 /// ```swift
 /// let participants: [any EvictionParticipant] = [LedgerEvictionParticipant(), ...]
@@ -44,21 +47,48 @@ package struct LedgerEvictionParticipant: EvictionParticipant {
         return named
     }
 
-    /// Deletes a forgotten room's history records and its deleted events' suppressed-ring rows; an evicted event's
-    /// record stays, since the server still holds the message and the Mentions list opens it from there.
-    ///
-    /// The room's records go at its first chunk, through `notify_history_room`, since the records of messages evicted
-    /// earlier name no event the chunk deletes; later chunks find none.
+    /// Deletes a forgotten room's deleted events' suppressed-ring rows; an evicted event's history record stays, since
+    /// the server still holds the message and the Mentions list opens it from there, and a forgotten room's records go
+    /// in `forgottenRoomRowsDeleted`, since the records of messages evicted earlier name no event a chunk deletes.
     package func eventsDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {
         switch deletion.cause {
         case .eviction:
             return
         case .forgottenRoom:
-            try txn.execute(ForgottenRoomHistoryDelete.ofRoom, deletion.roomNid, effect: CandidateStore.effect(deletion.room))
             for event in deletion.events {
                 try txn.execute(ForgottenRingDelete.ofEvent, Parameters(deletion.roomNid, event), effect: CandidateStore.effect(deletion.room))
             }
         }
+    }
+
+    /// Deletes at most `chunk.limit` of a forgotten room's history records, through `notify_history_room`.
+    package func forgottenRoomRowsDeleted(_ chunk: ForgottenRoomChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
+        let records = try txn.query(ForgottenRoomHistoryQuery.ofRoom, Parameters(chunk.roomNid, Int64(chunk.limit)))
+        for record in records {
+            try txn.execute(HistoryDelete.row, record, effect: CandidateStore.effect(chunk.room))
+        }
+        return records.count
+    }
+
+    /// Deletes at most `chunk.limit` of the oldest history records of each kind and suppressed rings beyond what the
+    /// budget in force pays for (`LedgerRetention.under`).
+    package func budgetTrimmed(_ chunk: BudgetTrimChunk, in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
+        let retention = LedgerRetention.under(chunk.budget)
+        var deleted = 0
+        for kind in HistoryKind.allCases where deleted < chunk.limit {
+            for record in try txn.query(HistoryPruneQuery.oldest, Parameters(kind, retention.recordsPerKind, Int64(chunk.limit &- deleted))) {
+                try txn.execute(HistoryDelete.row, record, effect: .bookkeeping)
+                deleted &+= 1
+            }
+        }
+        guard deleted < chunk.limit else {
+            return deleted
+        }
+        for invite in try txn.query(IgnoredRingPruneQuery.oldest, Parameters(retention.ignoredRings, Int64(chunk.limit &- deleted))) {
+            try txn.execute(IgnoredRingDelete.row, invite, effect: .bookkeeping)
+            deleted &+= 1
+        }
+        return deleted
     }
 
     /// Moves the room's horizon up to the first kept item, unless it is already there or above.
@@ -100,16 +130,18 @@ enum CandidateReferenceProbe: StoreQuery, CaseIterable {
     var module: SchemaModuleID { .notify }
 }
 
-/// Deletes a forgotten room's history records.
-enum ForgottenRoomHistoryDelete: StoreStatement {
-    /// Every record of the room, of either kind.
+/// Reads a forgotten room's history records.
+enum ForgottenRoomHistoryQuery: StoreQuery {
+    /// At most a count of the room's records, of either kind.
     case ofRoom
 
-    /// The room.
-    typealias Bindings = RoomNid
+    /// The room and the count.
+    typealias Bindings = Parameters<RoomNid, Int64>
+    /// The record.
+    typealias Row = Int64
 
     /// The SQL; through `notify_history_room`, one seek per kind.
-    var sql: StaticString { "DELETE FROM notify_history WHERE kind IN (1, 2) AND room_nid = ?1" }
+    var sql: StaticString { "SELECT record_id FROM notify_history WHERE kind IN (1, 2) AND room_nid = ?1 LIMIT ?2" }
     /// `notify`.
     var module: SchemaModuleID { .notify }
 }

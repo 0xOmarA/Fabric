@@ -1268,9 +1268,12 @@ account). A record names its message and thread root by event ID, so eviction
 keeps the record and still releases the event's integer (DC 16 "Interning";
 every message from another member of a notifying room is a record, so records
 naming integers would keep up to 10,000 of them per account), and the record
-opens the message from the server; a forgotten room's records go at its first
-deletion chunk, those of messages evicted before included (DC 16), so no list
-names a conversation the user forgot.
+opens the message from the server. A forgotten room's records, those of
+messages evicted before included, go after its events and before its
+timeline, at most the chunk's 500 rows a chunk, so the room stays waiting
+until none is left (DC 16 "Forgotten rooms", Law 11); while its compaction
+mark waits the reads leave the room out, so no list names a conversation the
+user forgot.
 
 Retention (deferred job `notify.prune`, owner only, 50 ms chunks) runs on one
 clock, `decision_seq`, so no row an identifier depends on can be pruned before
@@ -1283,8 +1286,18 @@ the presented rows that carry the identifier (round 3: R3-NOTIFICATIONS-03):
 | `notify_summary`, `notify_alert` of kind `quarantinedActivity` | never: one small row per room keeps the room's generation counter, so a generation is never reused; deleted only with the room's rows when the room is forgotten |
 | terminal candidates, ended rings | older than the newest 10,000 commits (nothing derives an identifier from them: candidate and ring identifiers use event nids, which are never reused) |
 | `notify_episode` | in the transaction that leaves it applied with no gap work (1.7.5) |
-| `notify_history` | beyond the newest 5,000 records of its kind by `origin_ts` (each kind counted on its own, so notify records never push a highlight out; CR-W7-19) |
-| `notify_ring_ignored` | beyond the newest 2,000 invites (CR-W7-21) |
+| `notify_history` | beyond the newest 5,000 records of its kind by `origin_ts` (each kind counted on its own, so notify records never push a highlight out; CR-W7-19); fewer under a smaller store budget, below |
+| `notify_ring_ignored` | beyond the newest 2,000 invites (CR-W7-21); fewer under a smaller store budget, below |
+
+The history and the suppressed rings outlive their events, so eviction never
+shrinks them; they take a share of the store budget instead (DC 16 "Store
+budget", `LedgerRetention`). In every compaction run the pruning phase trims
+them, oldest first and at most 500 rows a chunk, to what the budget in force
+pays for: one record of each kind per 800,000 bytes and one suppressed ring
+per 2,000,000 bytes, never more than the counts above. At the default 4 GB the
+two bounds agree (5,000 and 2,000, under 0.1% of the budget); a thousandth of
+the budget keeps a thousandth of the rows, so the store's residue scales with
+its budget as its events do (`simulatedYearStaysUnderTheStoreLimit`).
 
 Every input of the prune is in the same power-safe store, so no prune can
 outrun a cursor kept elsewhere (round 2: R2-INTEGRITY-04). No row is needed to

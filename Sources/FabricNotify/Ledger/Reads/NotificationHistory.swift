@@ -11,8 +11,10 @@ package import FabricSync
 /// became of the notification (shown, summarised, suppressed because the conversation was in front, read on another
 /// device first, too old, or delivery off), in every room including encrypted ones once the event decrypted. Each
 /// account's store holds its own history; a surface listing every account merges the accounts' reads by time. A record
-/// whose event was redacted since is never returned. The newest 5,000 records of each kind are kept
-/// (`retainedPerKind`), so the list does not lose a mention when its notification is pruned.
+/// whose event was redacted since is never returned, nor one of a room the user forgot whose deletion waits (its
+/// compaction mark, DC 16 "Forgotten rooms"): the room's records go only after its events. The newest 5,000 records of
+/// each kind are kept (`retainedPerKind`), fewer under a smaller store budget (`LedgerRetention`), so the list does not
+/// lose a mention when its notification is pruned.
 ///
 /// ```swift
 /// let page = try NotificationHistory.highlights(.every, page: HistoryPage(limit: limit, after: nil), in: snapshot)
@@ -20,7 +22,10 @@ package import FabricSync
 /// ```
 package enum NotificationHistory {
     /// The records of each kind `notify.prune` keeps.
-    package static let retainedPerKind: Int64 = 5_000
+    package static let retainedPerKind: Int64 = LedgerRetention.counted.recordsPerKind
+
+    /// The job whose marks name the forgotten rooms waiting for deletion.
+    private static let forgottenMarks = CompactionJob.name.rawValue
 
     /// The highlight records of `rooms`, newest first (the event's `origin_server_ts`, then the order of recording),
     /// one page at a time.
@@ -31,7 +36,8 @@ package enum NotificationHistory {
         let stored: [StoredHistoryRecord]
         switch rooms {
         case .every:
-            stored = try snapshot.query(HistoryHighlightsQuery.every, Parameters(start.time, start.record, Int64(page.limit.value)))
+            stored = try snapshot.query(
+                HistoryHighlightsQuery.every, Parameters(start.time, start.record, Int64(page.limit.value), forgottenMarks))
         case .only(let chosen):
             var nids: [Int64] = []
             for room in chosen.sorted(by: { $0.rawValue < $1.rawValue }) {
@@ -43,7 +49,8 @@ package enum NotificationHistory {
                 return []
             }
             stored = try snapshot.query(
-                HistoryRoomHighlightsQuery.rooms, Parameters(start.time, start.record, Int64(page.limit.value), RoomNidSet(nids)))
+                HistoryRoomHighlightsQuery.rooms,
+                Parameters(start.time, start.record, Int64(page.limit.value), RoomNidSet(nids), forgottenMarks))
         }
         var records: [HistoryRecord] = []
         records.reserveCapacity(stored.count)
@@ -70,7 +77,7 @@ package enum NotificationHistory {
         -> [HistoryConversation]
     {
         var conversations: [HistoryConversation] = []
-        for row in try snapshot.query(HistoryConversationsQuery.newest, Int64(limit.value)) {
+        for row in try snapshot.query(HistoryConversationsQuery.newest, Parameters(Int64(limit.value), forgottenMarks)) {
             guard case .interned(let room) = try snapshot.identifier(of: row.room) else {
                 continue
             }
@@ -204,22 +211,26 @@ struct RoomNidSet: SQLBindable {
     }
 }
 
-/// Reads highlight records of every room newest first, after a cursor, leaving out records whose event was redacted.
+/// Reads highlight records of every room newest first, after a cursor, leaving out records whose event was redacted
+/// and records of a forgotten room waiting for deletion.
 enum HistoryHighlightsQuery: StoreQuery {
     /// In every room.
     case every
 
-    /// The cursor's time and record, and the limit.
-    typealias Bindings = Parameters<Int64, Int64, Int64>
+    /// The cursor's time and record, the limit, and the compaction job's name.
+    typealias Bindings = Parameters<Int64, Int64, Int64, String>
     /// One record.
     typealias Row = StoredHistoryRecord
 
-    /// The SQL; walks `notify_history_newest` from the cursor, and DC's `event_ref` by its unique ID and `event` by primary key for the redaction.
+    /// The SQL; walks `notify_history_newest` from the cursor, DC's `event_ref` by its unique ID and `event` by primary
+    /// key for the redaction, and `room_ref` and `job_mark` by primary key for the forget.
     var sql: StaticString {
         """
         SELECT h.record_id, h.room_nid, h.event_id, h.thread_kind, h.thread_root_id, h.kind, h.origin_ts
         FROM notify_history AS h LEFT JOIN event_ref AS r ON r.event_id = h.event_id LEFT JOIN event AS e ON e.event_nid = r.event_nid
         WHERE h.kind = 1 AND (h.origin_ts < ?1 OR (h.origin_ts = ?1 AND h.record_id < ?2)) AND coalesce(e.redaction, 1) <> 2
+          AND NOT EXISTS (
+            SELECT 1 FROM room_ref AS f JOIN job_mark AS m ON m.job = ?4 AND m.item = CAST(f.room_id AS BLOB) WHERE f.room_nid = h.room_nid)
         ORDER BY h.origin_ts DESC, h.record_id DESC LIMIT ?3
         """
     }
@@ -227,23 +238,27 @@ enum HistoryHighlightsQuery: StoreQuery {
     var module: SchemaModuleID { .notify }
 }
 
-/// Reads highlight records of chosen rooms newest first, after a cursor, leaving out records whose event was redacted.
+/// Reads highlight records of chosen rooms newest first, after a cursor, leaving out records whose event was redacted
+/// and records of a forgotten room waiting for deletion.
 enum HistoryRoomHighlightsQuery: StoreQuery {
     /// In the rooms of a JSON array.
     case rooms
 
-    /// The cursor's time and record, the limit, and the rooms.
-    typealias Bindings = Parameters<Int64, Int64, Int64, RoomNidSet>
+    /// The cursor's time and record, the limit, the rooms, and the compaction job's name.
+    typealias Bindings = Parameters<Int64, Int64, Int64, RoomNidSet, String>
     /// One record.
     typealias Row = StoredHistoryRecord
 
-    /// The SQL; walks `notify_history_room` per room from the cursor, and DC's `event_ref` and `event` by key.
+    /// The SQL; walks `notify_history_room` per room from the cursor, DC's `event_ref` and `event` by key, and
+    /// `room_ref` and `job_mark` by primary key for the forget.
     var sql: StaticString {
         """
         SELECT h.record_id, h.room_nid, h.event_id, h.thread_kind, h.thread_root_id, h.kind, h.origin_ts
         FROM notify_history AS h LEFT JOIN event_ref AS r ON r.event_id = h.event_id LEFT JOIN event AS e ON e.event_nid = r.event_nid
         WHERE h.kind = 1 AND h.room_nid IN (SELECT value FROM json_each(?4))
           AND (h.origin_ts < ?1 OR (h.origin_ts = ?1 AND h.record_id < ?2)) AND coalesce(e.redaction, 1) <> 2
+          AND NOT EXISTS (
+            SELECT 1 FROM room_ref AS f JOIN job_mark AS m ON m.job = ?5 AND m.item = CAST(f.room_id AS BLOB) WHERE f.room_nid = h.room_nid)
         ORDER BY h.origin_ts DESC, h.record_id DESC LIMIT ?3
         """
     }
@@ -256,18 +271,22 @@ enum HistoryConversationsQuery: StoreQuery {
     /// The newest first, at most a count.
     case newest
 
-    /// The limit.
-    typealias Bindings = Int64
+    /// The limit and the compaction job's name.
+    typealias Bindings = Parameters<Int64, String>
     /// One conversation.
     typealias Row = StoredHistoryConversation
 
-    /// The SQL; at most `retainedPerKind` highlight records are grouped.
+    /// The SQL; at most `retainedPerKind` highlight records are grouped, and a forgotten room waiting for deletion is
+    /// left out (`room_ref` and `job_mark` by primary key, once per conversation).
     var sql: StaticString {
         """
         SELECT h.room_nid, max(h.origin_ts) AS latest FROM notify_history AS h
         LEFT JOIN event_ref AS r ON r.event_id = h.event_id LEFT JOIN event AS e ON e.event_nid = r.event_nid
         WHERE h.kind = 1 AND coalesce(e.redaction, 1) <> 2
-        GROUP BY h.room_nid ORDER BY latest DESC, max(h.record_id) DESC LIMIT ?1
+        GROUP BY h.room_nid
+        HAVING NOT EXISTS (
+          SELECT 1 FROM room_ref AS f JOIN job_mark AS m ON m.job = ?2 AND m.item = CAST(f.room_id AS BLOB) WHERE f.room_nid = h.room_nid)
+        ORDER BY latest DESC, max(h.record_id) DESC LIMIT ?1
         """
     }
     /// `notify`, reading DC's `event_ref` and `event`.

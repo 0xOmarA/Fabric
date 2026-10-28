@@ -17,7 +17,9 @@ package import FabricWork
 /// | suppressed-ring rows (`notify_ring_ignored`) | beyond the newest 2,000 invites (CR-W7-21) |
 ///
 /// The history and the suppressed rings are counted, not aged: neither is derived from a presented row, and the
-/// Mentions list and the timeline's annotations keep their newest rows however long the account was idle.
+/// Mentions list and the timeline's annotations keep their newest rows however long the account was idle. These counts
+/// are those of the default store budget (`LedgerRetention.counted`); the compaction job's pruning phase trims both
+/// further to a smaller budget's share (`LedgerRetention.under`, DC 16 "Store budget").
 ///
 /// Every input is in the same power-safe store, so no prune can outrun a cursor kept elsewhere.
 ///
@@ -46,7 +48,8 @@ package struct NotifyPruneJob: DeferredJob {
     /// A prune with PN 1.7.1's retention; tests lower the windows and counts.
     package init(
         retainedDecisions: Int64 = 10_000, retainedCommits: Int64 = 10_000, chunkRows: Int64 = 500,
-        retainedRecords: Int64 = NotificationHistory.retainedPerKind, retainedIgnoredRings: Int64 = 2_000
+        retainedRecords: Int64 = LedgerRetention.counted.recordsPerKind,
+        retainedIgnoredRings: Int64 = LedgerRetention.counted.ignoredRings
     ) {
         self.retainedDecisions = retainedDecisions
         self.retainedCommits = retainedCommits

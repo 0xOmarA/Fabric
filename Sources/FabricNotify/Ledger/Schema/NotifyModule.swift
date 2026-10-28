@@ -33,7 +33,8 @@ package import FabricStore
 /// - `notify_history` (CR-W7-19): the stored, bounded history of highlight and notify decisions the Mentions list
 ///   and the Dock's Mentions section read (owner decision 16, answer 17). It is kept apart from `notify_presented`,
 ///   whose terminal rows `notify.prune` removes after 10,000 decisions, so a mention outlives its notification; it
-///   keeps the newest 5,000 records of each kind by the event's `origin_server_ts`.
+///   keeps the newest 5,000 records of each kind by the event's `origin_server_ts`, fewer under a smaller store budget
+///   (`LedgerRetention`).
 /// - `notify_ring_ignored` (CR-W7-21): why the ring of an incoming call invite was suppressed (a public room, the
 ///   push rules, or an invite for another user), written once in the transaction that decided it, so the timeline
 ///   can annotate the invite (spec `voip_events.md` "Invitees").
