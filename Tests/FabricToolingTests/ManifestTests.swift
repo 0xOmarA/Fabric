@@ -47,6 +47,31 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
                 #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricTestDoubles"])"#,
             expectedMessage: "bundled executable links test support"),
     ]
+
+    /// The start of the agent role's row in the checked-in manifest, up to its dependency list, so the edits below
+    /// hold however that list grows.
+    private static let agentRoleDeps = #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["#
+
+    /// The start of the app role's row in the checked-in manifest, up to its dependency list.
+    private static let appRoleDeps = #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["#
+
+    /// CR-W13-18: FabricTestTime is in G3's forbidden set and G4's test-support set, so neither role can link it.
+    /// It depends on nothing else forbidden, so each edit fails only through its own entry. FabricTestStore and
+    /// FabricTestServer have no such cases: they depend on FabricTestTime (and the store on FabricTestScratch), so
+    /// an edit adding them fails through that dependency whatever their own entries say, and
+    /// `TestSupportLayeringTests` pins those dependencies.
+    static let manualClockSupport: [ManifestViolation] = [
+        ManifestViolation(
+            name: "FabricTestTime added to FabricAgentRole",
+            original: agentRoleDeps,
+            replacement: agentRoleDeps + #""FabricTestTime", "#,
+            expectedMessage: "agent role reaches app-only code"),
+        ManifestViolation(
+            name: "FabricTestTime added to FabricAppRole",
+            original: appRoleDeps,
+            replacement: appRoleDeps + #""FabricTestTime", "#,
+            expectedMessage: "bundled executable links test support"),
+    ]
 }
 
 /// BB-A20: the manifest refuses layering, agent-closure and dispatch violations, and lint L15 refuses a
@@ -72,6 +97,23 @@ struct ManifestGraphTests {
     /// `Fabric` dependency) must fail evaluation with the rule's own message.
     @Test(arguments: ManifestViolation.all)
     func manifestRejectsLayeringAndAgentClosureViolations(violation: ManifestViolation) throws {
+        // Arrange
+        let manifest = try checkedInManifest()
+        let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
+
+        // Act
+        let result = try evaluate(manifest: edited)
+
+        // Assert
+        #expect(edited != manifest)
+        #expect(result.status != 0)
+        #expect(result.standardError.contains(violation.expectedMessage))
+    }
+
+    /// CR-W13-18: adding the manual clocks to either role fails evaluation with that role's rule, G3 for the agent
+    /// role and G4 for the app role the executable bundles.
+    @Test(arguments: ManifestViolation.manualClockSupport)
+    func manifestKeepsTheManualClockSupportOutOfBothRoles(violation: ManifestViolation) throws {
         // Arrange
         let manifest = try checkedInManifest()
         let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
