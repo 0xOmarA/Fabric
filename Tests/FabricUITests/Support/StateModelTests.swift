@@ -1,3 +1,5 @@
+import FabricCore
+import FabricTestTime
 import Observation
 import Testing
 
@@ -6,6 +8,32 @@ import Testing
 /// A model with two states, for the base class tests.
 @MainActor
 private final class Switch: StateModel<Bool> {}
+
+/// A form with one attempt runner registered with its settle hook, whose operation waits for `release`.
+@MainActor
+private final class Attempting: StateModel<Int> {
+    /// The registered runner.
+    private let runner: AttemptRunner<Int>
+
+    /// A form at 0 timing its attempts on `time`.
+    init(time: TimeSource) {
+        runner = AttemptRunner(time: time)
+        super.init(0)
+        settles(on: runner)
+    }
+
+    /// Starts an attempt that answers `value` once `release` opens and moves the form to it.
+    func attempt(answering value: Int, after release: EventLatch) {
+        runner.start(limit: .seconds(30)) {
+            await release.wait()
+            return value
+        } ended: { [weak self] end in
+            if case .finished(let answered) = end {
+                self?.move(to: answered)
+            }
+        }
+    }
+}
 
 /// Counts how often observation reported a change.
 @MainActor
@@ -57,5 +85,59 @@ struct StateModelTests {
         // Assert
         #expect(model.state == true)
         #expect(counter.count == 0)
+    }
+
+    /// `settled()` returns once the registered runner's operation has answered and its state is applied, and not while
+    /// the operation still runs; a model with nothing running is settled at once.
+    @Test func settledWaitsForTheRegisteredRunner() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let model = Attempting(time: time.timeSource)
+        let release = EventLatch()
+        let settled = EventLatch()
+        let idleBefore = model.isSettled
+        model.attempt(answering: 5, after: release)
+        let settler: @MainActor () async -> Void = {
+            await model.settled()
+            settled.open()
+        }
+        time.timeSource.activity.root("settler", operation: settler)
+        await time.settle()
+
+        // Act
+        let whileRunning = settled.isOpen
+        release.open()
+        await time.settle()
+
+        // Assert
+        #expect(idleBefore)
+        #expect(whileRunning == false)
+        #expect(settled.isOpen)
+        #expect(model.state == 5)
+        #expect(model.isSettled)
+    }
+
+    /// `change(from:)` returns at the model's next move, not before, and at once when the model already moved.
+    @Test func changeFromSeenReturnsAtTheNextMove() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let model = Switch(false)
+        let changed = EventLatch()
+        let watcher: @MainActor () async -> Void = {
+            await model.change(from: false)
+            changed.open()
+        }
+        time.timeSource.activity.root("watcher", operation: watcher)
+        await time.settle()
+
+        // Act
+        let beforeMove = changed.isOpen
+        model.move(to: true)
+        await time.settle()
+        await model.change(from: false)
+
+        // Assert
+        #expect(beforeMove == false)
+        #expect(changed.isOpen)
     }
 }

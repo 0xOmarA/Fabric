@@ -17,7 +17,7 @@ internal import Observation
 /// in memory: nothing is written to the account store, so a preview never touches the room's membership epochs.
 ///
 /// ```swift
-/// let preview = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader))
+/// let preview = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader), time: time)
 /// preview.open(.alias(alias), via: [])
 /// ```
 package final class RoomPreviewModel: Observable {

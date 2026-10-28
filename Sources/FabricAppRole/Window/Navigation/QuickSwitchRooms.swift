@@ -14,7 +14,7 @@ internal import os
 /// Titles come from the room summaries of the same snapshot, formatted as the room list formats them.
 ///
 /// ```swift
-/// let switcher = QuickSwitcherController(source: QuickSwitchRooms(readers: readers, directory: searches.directory, listed: list.displayed, locale: locale))
+/// let switcher = QuickSwitcherController(source: QuickSwitchRooms(readers: readers, directory: searches.directory, listed: list.displayed, locale: locale), presentation: .onScreen)
 /// ```
 nonisolated package struct QuickSwitchRooms: QuickSwitcherSource {
     /// The account's reader pool.
@@ -65,7 +65,7 @@ nonisolated package struct QuickSwitchRooms: QuickSwitcherSource {
         }
         let locale = locale
         return await MainActor.run {
-            names.map { QuickSwitcherItem(room: $0.room, title: RoomListText.title(RoomTitle($0.name, locale: locale), locale: locale)) }
+            names.map { QuickSwitcherItem(room: $0.room, title: RoomListText.title(RoomTitle($0.name, locale: locale), locale: locale), presentation: .onScreen) }
         }
     }
 }

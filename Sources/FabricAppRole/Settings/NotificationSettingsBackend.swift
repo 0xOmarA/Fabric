@@ -19,7 +19,7 @@ internal import os
 /// pane's snapshot follows the store.
 ///
 /// ```swift
-/// let model = NotificationSettingsModel(snapshot: snapshot, controller: NotificationSettingsBackend(...))
+/// let model = NotificationSettingsModel(snapshot: snapshot, controller: NotificationSettingsBackend(...), time: time)
 /// ```
 nonisolated package struct NotificationSettingsBackend: NotificationSettingsControlling {
     /// Records push-rule settings, as the per-room backend does (`PushRuleEditSubmitter`).

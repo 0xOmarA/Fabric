@@ -17,7 +17,7 @@ internal import os
 /// through the account's change feed and answer only once the server did (`IntentFollower`).
 ///
 /// ```swift
-/// let invite = InviteModel(room: room, inviter: admin.inviter, people: admin.people(for: capabilities.current))
+/// let invite = InviteModel(room: room, inviter: admin.inviter, people: admin.people(for: capabilities.current), time: time)
 /// ```
 nonisolated package struct RoomAdminBackends: Sendable {
     /// The account.
