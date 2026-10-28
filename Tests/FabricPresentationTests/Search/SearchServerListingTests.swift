@@ -88,7 +88,7 @@ struct SearchServerListingTests {
         await store.release()
     }
 
-    /// After a server page, loading the next local page keeps the server-only hit beside the local ones.
+    /// After a server page, loading the next local page (the last one) keeps the server-only hit beside the local ones.
     @Test func serverOnlyHitsSurviveLoadMore() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -108,7 +108,7 @@ struct SearchServerListingTests {
 
         // Act
         search.loadMore()
-        await untilChanged({ search.resultEvents.count }, from: afterServer.count)
+        await untilChanged({ search.hasMoreLocalResults }, from: true)
 
         // Assert
         #expect(afterServer.count == 31)
@@ -175,6 +175,14 @@ enum OfferCase: CaseIterable, Sendable {
 }
 
 extension SearchModel {
+    /// Whether the shown results have another local page.
+    var hasMoreLocalResults: Bool {
+        guard case .results(let results) = state, case .more = results.continuation else {
+            return false
+        }
+        return true
+    }
+
     /// What each shown hit emphasises.
     var resultEmphasis: [SearchEmphasis] {
         if case .results(let results) = state { results.hits.map(\.emphasis) } else { [] }

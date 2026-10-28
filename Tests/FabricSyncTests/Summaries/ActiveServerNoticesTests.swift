@@ -68,11 +68,12 @@ struct ActiveServerNoticesTests {
         #expect(notices == .none)
     }
 
-    /// A pinned `m.server_notice` in a room without the tag is no notice.
+    /// A pinned `m.server_notice` in a room whose tags do not include `m.server_notice` is no notice.
     @Test func pinnedNoticeInAnUntaggedRoomIsNotANotice() async throws {
         // Arrange
         let fixture = try await PinsFixture.make()
         try await fixture.setState(of: Self.room, pinned: #"["$limit"]"#)
+        try await fixture.tag(Self.room, ["m.favourite"])
 
         // Act
         try await fixture.sync(Self.room, [PinsFixture.notice("$limit")])
