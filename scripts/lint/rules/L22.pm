@@ -131,8 +131,8 @@ return {
             }
             next unless @loops;
             my $quoted = quotemeta $name;
-            while ($body =~ /(?<![A-Za-z0-9_])$quoted\s*\.\s*addTask(?:UnlessCancelled)?\b/ga) {
-                my $at = $open + $-[0];
+            while ($body =~ /(?<![A-Za-z0-9_])$quoted\s*\.\s*(addTask(?:UnlessCancelled)?)\b/ga) {
+                my ($at, $call) = ($open + $-[0], $1);
                 next unless outside($at, \@nested);
                 for my $loop (grep { $at > $_->{open} && $at < $_->{close} } @loops) {
                     my $fine = $loop->{kind} eq 'async'
@@ -145,7 +145,7 @@ return {
                     my $function = Lint::SwiftText::function_before($string, $at);
                     push @findings, {
                         line => $line, order => scalar @findings,
-                        text => Lint::finding('L22', $file->rel, $line, "`$name.addTask` in $function, $message"),
+                        text => Lint::finding('L22', $file->rel, $line, "`$name.$call` in $function, $message"),
                         path => $file->rel, symbol => $function,
                     };
                     last;
