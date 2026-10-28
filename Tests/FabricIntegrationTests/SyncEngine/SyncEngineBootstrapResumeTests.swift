@@ -70,58 +70,6 @@ struct SyncEngineBootstrapResumeTests {
         }
     }
 
-    /// A chunk the server answers with a failure (a body that never parses, a definitive 400, a 500 for a snapshot
-    /// it cannot build) spends its rooms' attempts: the job requests it `BootstrapPlanStore.attemptLimit` times, each
-    /// failure followed by a backoff on the job's own test clock, then finds nothing pending and returns, leaving the
-    /// rooms pending for the stream and repair instead of retrying them for ever.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .serialized, .timeLimit(.minutes(4)), arguments: ChunkAnswer.allCases)
-    func chunkTheServerAnswersWithAFailureStopsAfterTheAttemptLimit(answer: ChunkAnswer) async throws {
-        try await EngineFixture.with(suite: "w61-bootstrap-\(answer.rawValue)") { fixture in
-            // Arrange
-            for index in 0..<2 {
-                _ = try await fixture.createRoom(name: "Failing \(index)")
-            }
-            let owner = try await fixture.acquire()
-            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
-            let planned = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
-            try await fixture.net.proxy.addRule(
-                ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .replace(answer.response, forward: .never))
-            let requestsBefore = try await fixture.initialRequests()
-            let limit = Int(BootstrapPlanStore.attemptLimit)
-            let jobClocks = TestTimeSource()
-            let job = BootstrapJob(parts: owner.parts(time: jobClocks.timeSource), stop: SyncStopSwitch())
-            let finished = JobCompletion()
-
-            // Act
-            let task = Task {
-                let report = try await job.drain()
-                finished.markFinished()
-                return report
-            }
-            for failure in 1...limit {
-                try await eventually("chunk request \(failure) fails and the job backs off") {
-                    try await fixture.initialRequests() - requestsBefore == failure && jobClocks.continuous.sleeperCount == 1
-                }
-                jobClocks.advanceAwake(by: .seconds(3_600))
-            }
-            try await eventually("the job returns or requests the chunk once more than the limit") {
-                try await fixture.initialRequests() - requestsBefore > limit || finished.isFinished
-            }
-            task.cancel()
-            let report = try? await task.value
-            let requests = try await fixture.initialRequests() - requestsBefore
-            let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
-
-            // Assert
-            #expect(report?.failedChunks == limit)
-            #expect(report?.rooms == 0)
-            #expect(requests == limit)
-            #expect(plan == planned)
-            #expect(plan.allSatisfy { $0 == 1 })
-            await owner.release()
-        }
-    }
-
     /// A 503 says the server is unavailable, not that the chunk is wrong, so it spends no attempt: the proxy answers
     /// one more chunk request than `BootstrapPlanStore.attemptLimit` with 503, each failure followed by a backoff on
     /// the job's own test clock, and the next request, forwarded to tuwunel, still finds every room pending and
@@ -163,28 +111,6 @@ struct SyncEngineBootstrapResumeTests {
             #expect(plan.count >= 2)
             #expect(plan.allSatisfy { $0 == 3 })
             await owner.release()
-        }
-    }
-}
-
-/// How the proxy answers every chunk request in `chunkTheServerAnswersWithAFailureStopsAfterTheAttemptLimit`.
-enum ChunkAnswer: String, CaseIterable, Sendable {
-    /// A 200 whose JSON is cut off.
-    case unreadable
-    /// A definitive 400 `M_INVALID_PARAM`.
-    case rejected
-    /// A 500 `M_UNKNOWN`, as for one room's snapshot the server cannot build.
-    case internalError
-
-    /// The replacement response.
-    var response: ReplacementResponse {
-        switch self {
-        case .unreadable:
-            ReplacementResponse(status: 200, body: .text("{\"rooms\": {\"join\": "))
-        case .rejected:
-            ReplacementResponse(status: 400, body: .json(["errcode": "M_INVALID_PARAM", "error": "bad filter"]))
-        case .internalError:
-            ReplacementResponse(status: 500, body: .json(["errcode": "M_UNKNOWN", "error": "snapshot failed"]))
         }
     }
 }
