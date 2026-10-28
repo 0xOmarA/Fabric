@@ -37,11 +37,10 @@ package enum NotificationRulesReading {
     /// say for any room, one without a rule included, and the level the account's defaults give it, so the window can
     /// show and change Hide Alerts and Notify for Every Message for every conversation. Reads the store only.
     ///
-    /// The default level is the one underride the spec's defaults apply to the room's messages:
-    /// `.m.rule.encrypted_room_one_to_one` or `.m.rule.room_one_to_one` when the room has exactly two joined members,
-    /// `.m.rule.encrypted` or `.m.rule.message` otherwise, the encrypted variant in an encrypted room. A room whose
-    /// joined count is not known is read as a group, as `room_member_count == 2` does not hold until the count is known,
-    /// and a room whose encryption is not known yet as unencrypted.
+    /// The default level is what push evaluation of a plain message in the room reaches among the default underrides
+    /// (`defaultLevel(of:rules:)`). A room whose joined count is not known is read as a group, as
+    /// `room_member_count == 2` does not hold until the count is known, and a room whose encryption is not known yet as
+    /// unencrypted.
     package static func room(_ room: RoomId, of account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> RoomNotificationState
     {
@@ -67,20 +66,32 @@ package enum NotificationRulesReading {
         !changes.restricted(to: roomInterest, .room(room)).isEmpty || roomInterest.contains { changes.scopes(of: $0).contains(.account) }
     }
 
-    /// The level the spec's default underride for a room of `shape` gives: every message when that rule is enabled and
-    /// notifies, mentions and keywords only otherwise.
+    /// The level the account's default underrides give a plain message in a room of `shape`, as push evaluation reaches
+    /// it (spec push rules, PN 1.6.2): the underrides in the account's order, disabled ones skipped (a disabled rule
+    /// never matches), and the first enabled default whose shape matches decides, every message when it notifies and
+    /// mentions and keywords only when it does not. A rule the ruleset lacks is never reached, and when no default
+    /// matches the message does not notify. So with the one-to-one rules off (Direct chats off), a two-member room's
+    /// messages still reach `.m.rule.message` or `.m.rule.encrypted`.
     static func defaultLevel(of shape: RoomShape, rules: PushRuleset) -> RoomDefaultLevel {
-        let id: String =
-            switch (shape.size, shape.envelope) {
-            case (.twoMembers, .encrypted): ".m.rule.encrypted_room_one_to_one"
-            case (.twoMembers, .clear): ".m.rule.room_one_to_one"
-            case (.other, .encrypted): ".m.rule.encrypted"
-            case (.other, .clear): ".m.rule.message"
-            }
-        guard let rule = rules.underride.first(where: { $0.ruleId.rawValue == id }) else {
-            return .everyMessage
+        guard let rule = rules.underride.first(where: { $0.enablement == .enabled && matchesMessages(of: shape, rule: $0) }) else {
+            return .mentionsAndKeywordsOnly
         }
-        return rule.enablement == .enabled && rule.actions.notify == .notify ? .everyMessage : .mentionsAndKeywordsOnly
+        return rule.actions.notify == .notify ? .everyMessage : .mentionsAndKeywordsOnly
+    }
+
+    /// Whether the default underride `rule` matches a plain message in a room of `shape`, by the conditions the spec
+    /// fixes for its ID (clients change only a predefined rule's actions and enablement): the one-to-one rules need
+    /// `room_member_count == 2`, and `m.room.encrypted` or `m.room.message` picks the encrypted or the clear rule.
+    /// `.m.rule.call` (`m.call.invite`) and any rule that is not a default underride do not decide a room's level;
+    /// user-defined underrides are left out because their conditions need the event itself, and Fabric writes none.
+    private static func matchesMessages(of shape: RoomShape, rule: PushRule) -> Bool {
+        switch rule.ruleId.rawValue {
+        case ".m.rule.encrypted_room_one_to_one": shape.size == .twoMembers && shape.envelope == .encrypted
+        case ".m.rule.room_one_to_one": shape.size == .twoMembers && shape.envelope == .clear
+        case ".m.rule.encrypted": shape.envelope == .encrypted
+        case ".m.rule.message": shape.envelope == .clear
+        default: false
+        }
     }
 
     /// The room's joined member count, read as the ledger reads it (`RoomPushFacts.joinedCount`); a room the store never
@@ -173,7 +184,8 @@ package struct RoomNotificationState: Sendable, Equatable {
 package enum RoomDefaultLevel: Sendable, Equatable {
     /// Every message.
     case everyMessage
-    /// Only mentions and keywords: the room's default underride is disabled or does not notify.
+    /// Only mentions and keywords: the first enabled default underride that matches the room's messages does not
+    /// notify, or none matches.
     case mentionsAndKeywordsOnly
 }
 

@@ -20,9 +20,9 @@ struct NotificationRulesReadingTests {
     static let group = try! RoomId("!group:example.org")
 
     /// A predefined underride of `id` with its spec conditions left out (the reading looks at its ID, state and
-    /// actions), enabled or not.
-    static func underride(_ id: String, enabled: Bool) -> JSONValue {
-        ["rule_id": .string(id), "default": true, "enabled": .bool(enabled), "conditions": [], "actions": ["notify"]]
+    /// actions), enabled or not, with `actions` (`notify` unless given).
+    static func underride(_ id: String, enabled: Bool, actions: JSONValue = ["notify"]) -> JSONValue {
+        ["rule_id": .string(id), "default": true, "enabled": .bool(enabled), "conditions": [], "actions": actions]
     }
 
     /// The mute override of `room` as Fabric and other clients write it.
@@ -115,7 +115,7 @@ struct NotificationRulesReadingTests {
         #expect(!notifying.alertsHidden)
     }
 
-    /// The default level comes from the one underride the spec's defaults apply to the room: with the encrypted
+    /// The default level comes from the default underride a room's messages reach: with the encrypted
     /// one-to-one and the encrypted group rules disabled and the clear ones enabled, a two-member encrypted room and an
     /// encrypted group read mentions-only while a two-member clear room and a clear group read every message; once
     /// `.m.rule.message` is disabled, the clear group reads mentions-only too.
@@ -149,6 +149,59 @@ struct NotificationRulesReadingTests {
         // Assert
         #expect(levels == [.mentionsAndKeywordsOnly, .everyMessage, .everyMessage, .mentionsAndKeywordsOnly])
         #expect(groupAfter == .mentionsAndKeywordsOnly)
+    }
+
+    /// With the one-to-one underrides disabled (Fabric's own Direct chats off) and `.m.rule.message` and
+    /// `.m.rule.encrypted` enabled, push evaluation falls through the disabled rules (spec: disabled rules never match),
+    /// so a two-member clear room's messages notify through `.m.rule.message` and a two-member encrypted room's through
+    /// `.m.rule.encrypted`: both read every message, and Notify for Every Message is not offered there.
+    @Test func disabledOneToOneRulesFallThroughToTheMessageAndEncryptedRules() async throws {
+        // Arrange
+        let directEncrypted = try RoomId("!direct-encrypted:example.org")
+        let directClear = try RoomId("!direct-clear:example.org")
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(directEncrypted, members: [Self.alice])
+        try await fixture.createRoom(directClear, members: [Self.alice])
+        try await Self.encrypt(directEncrypted, in: fixture)
+        let underrides: [JSONValue] = [
+            Self.underride(".m.rule.encrypted_room_one_to_one", enabled: false), Self.underride(".m.rule.room_one_to_one", enabled: false),
+            Self.underride(".m.rule.message", enabled: true), Self.underride(".m.rule.encrypted", enabled: true),
+        ]
+        try await Self.store(["underride": .array(underrides)], in: fixture)
+
+        // Act
+        let encrypted = try await Self.state(of: directEncrypted, in: fixture).defaultLevel
+        let clear = try await Self.state(of: directClear, in: fixture).defaultLevel
+        await fixture.release()
+
+        // Assert
+        #expect(encrypted == .everyMessage)
+        #expect(clear == .everyMessage)
+    }
+
+    /// The first enabled default underride that matches decides, as in push evaluation: an enabled
+    /// `.m.rule.room_one_to_one` without `notify` stops a two-member clear room at mentions and keywords only although
+    /// `.m.rule.message` after it notifies, while a group room, which the one-to-one rule does not match, reaches
+    /// `.m.rule.message` and reads every message.
+    @Test func firstMatchingDefaultUnderrideDecidesEvenWithoutNotify() async throws {
+        // Arrange
+        let directClear = try RoomId("!direct-clear:example.org")
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(directClear, members: [Self.alice])
+        try await fixture.createRoom(Self.group, members: [Self.alice, Self.bob])
+        let underrides: [JSONValue] = [
+            Self.underride(".m.rule.room_one_to_one", enabled: true, actions: []), Self.underride(".m.rule.message", enabled: true),
+        ]
+        try await Self.store(["underride": .array(underrides)], in: fixture)
+
+        // Act
+        let direct = try await Self.state(of: directClear, in: fixture).defaultLevel
+        let group = try await Self.state(of: Self.group, in: fixture).defaultLevel
+        await fixture.release()
+
+        // Assert
+        #expect(direct == .mentionsAndKeywordsOnly)
+        #expect(group == .everyMessage)
     }
 
     /// A commit concerns a room's state when it marks push rules (account-wide), or membership or room state inside that
