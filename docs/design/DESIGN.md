@@ -9371,7 +9371,11 @@ Each item's own gate, applied after the general rules:
   absent there and ⇧⌘R is disabled; Reply on a message in the card answers within the same thread (an `m.thread`
   relation to the root, `m.in_reply_to` naming the message and `is_falling_back` false, `threading.md` "Replies within
   threads"). On a root whose thread already exists, Reply in Thread opens that thread.
-- No advertised version gates Reply, Reply in Thread, Edit Message or adding a reaction. Threads and edits entered the
+- No advertised version gates Reply, Reply in Thread, Edit Message or adding a reaction for a full account. A guest's
+  are gated (ES 1.4.7, CR-W12-74): `guest_access.md` lets a guest send event types other than `m.room.message` only
+  from v1.2, so on an older server a guest's menus and hover bar have no Add Reaction, and in an encrypted room (every
+  message `m.room.encrypted`) no Reply, Reply in Thread or Edit Message either, and its composer keeps what it sends
+  there with the explanation sheet; while the room's encryption is unknown they follow the composer (the rule above). Threads and edits entered the
   spec in v1.4 (`threading.md`, `event_replacements.md`), annotations in v1.7, and replies to any event kind in v1.3,
   but each is an ordinary room event whose relation sits in its content, which servers of every version store and
   relay. DC builds threads, edits and reaction groups from the events it holds and treats bundled aggregations as
@@ -10264,8 +10268,9 @@ Return and Escape reach it through `doCommand(by:)` only while it is visible.
   where `RoomCapabilities` lets the user invite, kick, ban or send `m.room.topic` in this room, and while the answer is
   unknown. `/unban` is listed only where the room lets the user unban (the user's level reaches both `ban` and `kick`,
   Room Settings' Unban gate [S18]; CR-W14-19), and W14.3's `RoomSlashCommands` runs it. A typed `/invite`, `/kick`,
-  `/ban` or `/topic` that the room's rules refuse is not sent (the W2.6 repair); the text stays in the field and the
-  notice row says why, one sentence per case:
+  `/ban`, `/unban` or `/topic` that the room's rules refuse is not sent (the W2.6 repair, CR-W12-73); the text stays in
+  the field and the notice row says why, one sentence per case (a guest's command its server cannot take, before v1.2,
+  stays too, with the explanation sheet, ES 1.4.7):
 
 | Typed | Refused because | Notice row |
 |-------|-----------------|------------|
@@ -10274,6 +10279,8 @@ Return and Escape reach it through `doCommand(by:)` only while it is visible.
 | `/kick` | the target's level is the same as the user's or higher | "Ava Chen's role is the same as yours or higher, so you can't remove them." |
 | `/ban` | the user's level is below `ban` | "You can't ban people from this conversation." |
 | `/ban` | the target's level is the same as the user's or higher | "Ava Chen's role is the same as yours or higher, so you can't ban them." |
+| `/unban` | the user's level is below `ban` or `kick` | "You can't unban people in this conversation." |
+| `/unban` | the target's level is the same as the user's or higher | "Ava Chen's role is the same as yours or higher, so you can't unban them." |
 | `/topic` | the user can't send `m.room.topic` | "You can't change the topic of this conversation." |
 
   This is rule 10's handling of a command Fabric can tell is invalid before sending it. A command that was carried
@@ -13268,7 +13275,10 @@ Three cards: Banned People, Blocked Servers and Policy Server.
   every version): the user's power must be at or above the ban level and at or above the kick level, and the banned
   person's power must be below the user's (in version 12, a creator outranks everyone and no one outranks a creator).
   `RoomCapabilities` answers the three facts together for each row; when any fails the row has no Unban. Unban asks no
-  confirmation (it can be undone) and queues `sync.membership` unban. The composer's slash suggestions list /unban
+  confirmation (it can be undone) and queues `sync.membership` unban (`RoomAdminBackends.unbanner`, which reads the
+  three facts from the store again and queues nothing when they deny it; CR-W12-73). The card pages
+  `RoomFacts.bannedMembers` (DC 9.3), newest ban first, each with the name from before the ban, the reason, who banned
+  and when. The composer's slash suggestions list /unban
   next to /ban under the same gate (3.11 lists it, W14.3's `RoomSlashCommands` runs it; CR-W14-19). With no bans the
   card reads "No one is banned." in 14 pt `metaText`.
 - Blocked Servers lists the `deny` patterns of `m.room.server_acl`, with the edit bar. + takes a server name or
