@@ -11,8 +11,8 @@ import Foundation
 import Synchronization
 
 /// The send pipeline over a fresh store and a scripted homeserver (DC 12): DC's modules and EI's `e2ee` module (a sent
-/// in-room verification request becomes a flow) with the relations index,
-/// the send kinds and their handlers, the inbox with its submitter and importer, and an intent engine run on demand.
+/// in-room verification request becomes a flow) with the relations index, EI's history share (an invite to an encrypted
+/// room creates one, EI 1.30), the send kinds and their handlers, the inbox with its submitter and importer, and an intent engine run on demand.
 /// The room `room` is joined from a complete snapshot, so its encryption is confirmed unencrypted.
 struct SendHarness {
     /// The account.
@@ -69,11 +69,15 @@ struct SendHarness {
         let editor = SharedDocumentEditor(account: me, accountKey: schema.store.account, sender: server)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
-        let encryptionContext = EncryptionContext(device: own, facts: facts, homeserverClock: FixedHomeserverClock())
+        let encryptionContext = EncryptionContext(device: own, facts: facts, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: FixedHomeserverClock())
         let encryption = EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds))
         let verification = VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: encryptionContext, kinds: kinds))
+        try kinds.register(
+            ShareHistoryKind(
+                device: own, sender: server, facts: facts, staging: staging, readers: readers,
+                decryption: DecryptionService(device: own, creator: IntentCreator(kinds: kinds), sources: .detached), creator: IntentCreator(kinds: kinds)))
         let context = SendContext(
             device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
             readers: readers, feed: feed,

@@ -8,12 +8,16 @@ internal import os
 /// transaction.
 ///
 /// Per user: a server named in `failures` makes the user `failing` (unless a newer dirty mark wants another
-/// query); otherwise every listed device is validated and stored (a malformed or badly signed device is
-/// refused alone and logged), devices the server no longer lists are marked deleted, the cross-signing keys
-/// are checked and stored, the user's master key is compared with its pin (`IdentityPins.observe`, EI 1.23:
-/// the previous key survives only in the pin), and the user becomes `fresh` at this commit only if its dirty
-/// generation did not move since the query was issued. Sessions and decrypted events of the answered users that recorded a
-/// pending sender evidence are upgraded to the device the list now names (`PendingEvidence`, EI 1.16 step 4).
+/// query). A user whose dirty generation moved since the query was issued is left exactly as it is: the answer
+/// predates a change the server reported, a later query (or another query already answered) holds the newer list,
+/// and writing the older one would mark a newer device deleted or bring back a removed one (spec "Tracking the
+/// device list for a user": the client MUST guard against an earlier request completing last). Otherwise every
+/// listed device is validated and stored (a malformed or badly signed device is refused alone and logged),
+/// devices the server no longer lists are marked deleted, the cross-signing keys are checked and stored, the
+/// user's master key is compared with its pin (`IdentityPins.observe`, EI 1.23: the previous key survives only in
+/// the pin), and the user becomes `fresh` at this commit. Sessions and decrypted events of the answered users that
+/// recorded a pending sender evidence are upgraded to the device the list now names (`PendingEvidence`, EI 1.16
+/// step 4).
 ///
 /// ```swift
 /// let summary = try DeviceQueryApplication.apply(result, to: batch, validation: .at(serverDate), in: &txn)
@@ -30,6 +34,10 @@ package enum DeviceQueryApplication {
             guard !result.failedServers.contains(query.user.server.rawValue) else {
                 try TrackedUserStore.recordFailure(query, in: &txn)
                 summary.failed += 1
+                continue
+            }
+            guard try isCurrent(query, in: txn) else {
+                summary.stillDirty += 1
                 continue
             }
             answered[query.nid] = query.user
@@ -54,6 +62,15 @@ package enum DeviceQueryApplication {
             "device query applied: \(summary.fresh, privacy: .public) fresh, \(summary.stillDirty, privacy: .public) still dirty, \(summary.failed, privacy: .public) failing, \(summary.refused, privacy: .public) devices refused, \(summary.conflicts, privacy: .public) key changes refused"
         )
         return summary
+    }
+
+    /// Whether `query` still carries the user's dirty generation, so its answer is the newest list asked for; a user
+    /// with no tracking row (never tracked) has no generation to move and takes the answer.
+    private static func isCurrent(_ query: PendingQuery, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        switch try TrackedUserStore.user(query.nid, in: txn) {
+        case .found(let record): record.generation == query.generation
+        case .confirmedAbsent: true
+        }
     }
 
     /// Validates and stores one listed device.

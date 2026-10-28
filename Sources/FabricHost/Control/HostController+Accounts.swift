@@ -16,6 +16,10 @@ extension HostController {
     /// `accessToken`, and when the server issued them `refreshToken`, `expiresInMilliseconds` (`expires_in_ms`) and
     /// `issuedAt` (the answer's `Date` header), which together schedule the proactive refresh at half the lifetime (EI
     /// 1.10); without `issuedAt` the issue instant is unknown and the token is refreshed only at its first rejection.
+    /// `sharingPolicy` names the account's sharing policy (EI 1.18): a `SharingPolicy` name, or `default` for an account
+    /// that never chose (the spec's default, owner decision 15); without it the account shares with every device of a
+    /// user who publishes no cross-signing identity (`crossSignedOrIdentityless`), the choice the system tests' nio peers,
+    /// which never cross-sign, need, so a test of the default names `default`.
     func provision(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let text = try arguments.required(String.self, "homeserver", of: "provision")
         let homeserver: HomeserverURL
@@ -37,9 +41,20 @@ extension HostController {
             access: AccessToken(try arguments.required(String.self, "accessToken", of: "provision")),
             refresh: RefreshTokenGrant(try arguments.optional(String.self, "refreshToken", of: "provision").map(RefreshToken.init)),
             lifetime: TokenLifetime(milliseconds: try arguments.optional(Int64.self, "expiresInMilliseconds", of: "provision")), issuedAt: issuedAt)
+        let policy: ProvisionedSharingPolicy
+        switch try arguments.optional(String.self, "sharingPolicy", of: "provision") {
+        case .none: policy = .chosen(.crossSignedOrIdentityless)
+        case "default": policy = .accountDefault
+        case .some(let name):
+            do {
+                policy = .chosen(try SharingPolicy(name: name))
+            } catch {
+                throw .badRequest("provision has an unknown sharingPolicy: \(name)")
+            }
+        }
         let request = ProvisionRequest(
             user: try arguments.required(UserId.self, "user", of: "provision"),
-            device: try arguments.required(DeviceId.self, "device", of: "provision"), tokens: tokens, homeserver: homeserver)
+            device: try arguments.required(DeviceId.self, "device", of: "provision"), tokens: tokens, homeserver: homeserver, policy: policy)
         let account = try await HostProvisioner(environment: environment).provision(request)
         return ["account": .string(account.rawValue)]
     }

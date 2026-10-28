@@ -55,7 +55,7 @@ final class GateOwner: Sendable {
         let creator = IntentCreator(kinds: kinds)
         gate = IdentityGate(creator: creator)
         let context = EncryptionContext(
-            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: DefaultSharingPolicy(), homeserverClock: device.clock)
+            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock)
         service = EncryptionService(context: context, creator: creator)
         ingest = CryptoIngest(device: device.own, creator: creator, sources: .detached)
         keys = KeyMaintenance(creator: creator)
@@ -73,7 +73,7 @@ final class GateOwner: Sendable {
         let custody = GateCustody(gate: IdentityGateObserver(readers: readers, feed: feed), mirror: mirror)
         var kinds = try coreKinds(own: device.own, sender: device.sender, custody: custody)
         let context = EncryptionContext(
-            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: DefaultSharingPolicy(), homeserverClock: device.clock)
+            device: device.own, facts: DCRoomFacts(account: device.own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: device.clock)
         try kinds.register(CompleteSharesKind(context: context, creator: IntentCreator(kinds: kinds)))
         let editor = SharedDocumentEditor(account: device.own.user, accountKey: device.own.account, sender: device.sender)
         try kinds.register(

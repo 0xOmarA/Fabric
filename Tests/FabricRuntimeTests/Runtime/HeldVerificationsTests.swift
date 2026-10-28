@@ -237,7 +237,7 @@ private struct HeldUnit {
         let flows = VerificationService(
             device: own, creator: creator, clock: ObservedHomeserverClock(continuous: ContinuousClock()), room: UnavailableRoomTransport(),
             release: BlockedSendRelease(
-                context: EncryptionContext(device: own, facts: DataCoreRoomFacts(account: own.user), homeserverClock: ObservedHomeserverClock(continuous: ContinuousClock())),
+                context: EncryptionContext(device: own, facts: DataCoreRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: ObservedHomeserverClock(continuous: ContinuousClock())),
                 kinds: kinds))
         try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: flows, creator: creator))
         return HeldUnit(

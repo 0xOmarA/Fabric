@@ -66,7 +66,7 @@ final class AlertDevice: Sendable {
         try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
-        let encryption = EncryptionContext(device: own, facts: DCRoomFacts(account: user), homeserverClock: clock)
+        let encryption = EncryptionContext(device: own, facts: DCRoomFacts(account: user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: clock)
         let reporting = VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: clock, room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: encryption, kinds: kinds))

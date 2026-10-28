@@ -123,7 +123,10 @@ final class RuntimeScenario: Sendable {
                 accessToken: try login.decode(String.self, at: "access_token"), password: user.password))
     }
 
-    /// `user`'s device enrolled as a new Fabric device: store, binding, Olm account, sealed token, `active` row.
+    /// `user`'s device enrolled as a new Fabric device: store, binding, Olm account, sealed token, `active` row. The
+    /// account shares with every device of a user who publishes no cross-signing identity (`crossSignedOrIdentityless`,
+    /// owner decision 15: a test whose peers do not cross-sign chooses the policy), since the scenarios' nio peers never
+    /// cross-sign.
     private func enroll(_ user: TestAccount) async throws -> RuntimeDevice {
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let store = StoreLocation(root: paths, account: account)
@@ -153,6 +156,7 @@ final class RuntimeScenario: Sendable {
         _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
             _ = try keys.createAccount(for: own, in: &txn)
             try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
+            try SharingPolicyStore.setAccount(.crossSignedOrIdentityless, in: &txn)
         }
         await writer.release()
         let row = try await registry.create(NewRegistration(key: account, userId: user.userID, deviceId: user.deviceID, homeserver: homeserver))

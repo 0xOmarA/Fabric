@@ -22,8 +22,8 @@ struct DeviceQueryTests {
         DeviceKeysQueryResult(failedServers: [], devices: [user: devices], masterKeys: [:], selfSigningKeys: [:], userSigningKeys: [:])
     }
 
-    /// A query issued before the user was marked dirty again stores its devices but leaves the list dirty;
-    /// the next query, carrying the new generation, makes it fresh. A later listing that presents other keys
+    /// A query issued before the user was marked dirty again stores nothing and leaves the list dirty; the next
+    /// query, carrying the new generation, stores the devices and makes the list fresh. A later listing that presents other keys
     /// for a known device ID keeps the first keys and marks the conflict, and a device no longer listed is
     /// kept as deleted.
     @Test func overlappingQueryLeavesListDirtyAndKeyChangesAreRefused() async throws {
@@ -66,5 +66,75 @@ struct DeviceQueryTests {
             return
         }
         #expect(devices.last?.ed25519.base64 == original.ed25519Key)
+    }
+
+    /// The spec's /keys/query race (end_to_end_encryption.md, "Tracking the device list for a user"): a query issued
+    /// at generation G that completes after a query of G+1 already made the list fresh writes nothing, so the device
+    /// only the newer list holds is neither marked deleted nor changed, and the list stays fresh at G+1.
+    @Test func staleDeviceQueryNeverOverwritesANewerList() async throws {
+        // Arrange
+        let unit = try await CoreUnitStore.make()
+        let tracker = DeviceTracker(creator: unit.creator)
+        let bob = try UserId("@bob:fabric.test")
+        let phone = try DeviceId("PHONE")
+        let laptop = try DeviceId("LAPTOP")
+        let older = Self.result(bob, [phone: try Self.listed(bob, phone)])
+        let newer = Self.result(bob, [phone: try Self.listed(bob, phone), laptop: try Self.listed(bob, laptop)])
+        let issued = try await unit.write { txn throws(StoreFailure) in
+            _ = try tracker.track([bob], in: &txn)
+            return try TrackedUserStore.pendingQueries(limit: 10, in: txn)
+        }
+        try await unit.write { txn throws(StoreFailure) in
+            _ = try tracker.markDirty([bob], in: &txn)
+            let reissued = try TrackedUserStore.pendingQueries(limit: 10, in: txn)
+            _ = try DeviceQueryApplication.apply(newer, to: reissued, validation: .at(ServerInstant(milliseconds: 7)), in: &txn)
+        }
+        let before = try await unit.read { txn throws(StoreFailure) in try Self.state(of: bob, in: txn) }
+
+        // Act
+        let summary = try await unit.write { txn throws(StoreFailure) in
+            try DeviceQueryApplication.apply(older, to: issued, validation: .at(ServerInstant(milliseconds: 9)), in: &txn)
+        }
+
+        // Assert
+        let after = try await unit.read { txn throws(StoreFailure) in try Self.state(of: bob, in: txn) }
+        #expect(summary.stillDirty == 1)
+        #expect(summary.stored == 0)
+        #expect(after.devices.map(\.id) == [laptop, phone])
+        #expect(after.devices.map(\.listing) == [.listed, .listed])
+        #expect(after.devices.map(\.ed25519) == before.devices.map(\.ed25519))
+        #expect(after.isFresh)
+        #expect(after.tracked?.generation == before.tracked?.generation)
+        #expect(after.tracked?.generation != issued.first?.generation)
+        #expect(after.tracked?.validation == .at(ServerInstant(milliseconds: 7)))
+    }
+
+    /// `user`'s stored devices and tracking row.
+    private static func state(of user: UserId, in source: borrowing ReadTransaction) throws(StoreFailure) -> TrackedState {
+        guard case .interned(let nid) = try source.lookup(user) else {
+            return TrackedState(devices: [], tracked: nil)
+        }
+        let tracked: TrackedUserRecord? =
+            switch try TrackedUserStore.user(nid, in: source) {
+            case .found(let record): record
+            case .confirmedAbsent: nil
+            }
+        return TrackedState(devices: try DeviceStore.devices(of: nid, in: source), tracked: tracked)
+    }
+}
+
+/// One user's stored devices and tracking row.
+private struct TrackedState: Sendable {
+    /// The devices, by ID.
+    let devices: [StoredDevice]
+    /// The tracking row, if any.
+    let tracked: TrackedUserRecord?
+
+    /// Whether the row says the list is fresh.
+    var isFresh: Bool {
+        guard case .fresh = tracked?.listState else {
+            return false
+        }
+        return true
     }
 }

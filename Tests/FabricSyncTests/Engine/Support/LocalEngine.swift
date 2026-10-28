@@ -68,7 +68,7 @@ struct LocalEngine: Sendable {
             verification: VerificationService(
                 device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport(),
                 release: BlockedSendRelease(
-                    context: EncryptionContext(device: own, facts: SyncRoomFacts(account: me), homeserverClock: FixedHomeserverClock()), kinds: kinds)),
+                    context: EncryptionContext(device: own, facts: SyncRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: FixedHomeserverClock()), kinds: kinds)),
             server: server)
     }
 
@@ -207,9 +207,16 @@ final class ScriptedSyncServer: RequestSender {
     private let memberState = Mutex<ScriptedMemberState>(.unscripted)
     /// The member state reads received, answered or failed.
     private let memberStateReads = Mutex(0)
+    /// The `Date` every answer carries: none unless a case dates them (EI E9: the homeserver's clock).
+    private let date = Mutex<Knowledge<ServerInstant>>(.unknown(.notReportedByServer))
 
     /// An empty script.
     init() {}
+
+    /// Dates every later answer `instant`, as a server's `Date` header does.
+    func dateAnswers(_ instant: ServerInstant) {
+        date.withLock { $0 = .known(instant) }
+    }
 
     /// Appends ordered answers.
     func enqueue(_ answers: [ScriptedSyncAnswer]) {
@@ -305,7 +312,8 @@ final class ScriptedSyncServer: RequestSender {
         case .body(let bytes):
             do {
                 let response = try E.decode(HTTPResponse(status: 200, body: .memory(bytes)))
-                return Received(value: response, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+                return Received(
+                    value: response, receivedAt: ContinuousClock.now, serverDate: date.withLock { $0 }, trace: RequestTrace(id: options.trace, attempt: 1))
             } catch {
                 throw .protocolViolation(error)
             }
