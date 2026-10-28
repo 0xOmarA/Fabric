@@ -19,7 +19,7 @@ internal import os
 /// ```
 nonisolated package struct RoomLinks: Sendable {
     /// The directory reader of the account's device.
-    private let directory: DirectoryReader
+    package let directory: DirectoryReader
     /// The account's user.
     private let user: UserId
     /// The account's reader pool.
@@ -48,6 +48,81 @@ nonisolated package struct RoomLinks: Sendable {
             Log.ui.notice("a room address could not be resolved: \(String(describing: error), privacy: .public)")
             return .unresolved
         }
+    }
+
+    /// Where a link leads for the account, the one membership-aware reading every room and event link goes through
+    /// (ES 1.8.2): an alias is resolved by the server first (its servers join the link's `via`), then the store's own
+    /// membership decides: joined, invited (shown as the invite, never joined silently), or not joined, which the window
+    /// offers for joining through `via` (and W14's preview pane opens in `makeRoomPreview()`'s model).
+    package func state(of link: RoomLink) async -> LinkedRoomState {
+        let room: RoomId
+        let via: [ServerName]
+        switch link.room {
+        case .room(let id):
+            room = id
+            via = link.via
+        case .alias(let alias):
+            switch await resolve(alias) {
+            case .room(let id, let servers):
+                room = id
+                via = Self.unique(link.via + servers)
+            case .unresolved:
+                return .unresolved
+            }
+        }
+        switch await ownMembership(of: room) {
+        case .known(.joined): return .joined(room)
+        case .known(.invited): return .invited(room)
+        case .known(.knocked), .known(.left), .known(.banned), .confirmedAbsent, .unknown, .unavailable: return .notJoined(room, via: via)
+        }
+    }
+
+    /// The direct chat a `matrix:` URI's `action=chat` reuses (spec appendices: "Clients supporting a form of Canonical
+    /// DMs should reuse existing DMs"): the most recently active room shared with `user` alone in which the account is
+    /// joined or invited (DC 9.5's lookup), or none, when the window offers to start one.
+    package func directChat(with user: UserId) async -> DirectChatLookup {
+        let account = self.user
+        do {
+            let lookup = try await readers.read { snapshot throws(StoreFailure) in
+                try DirectRooms.existing(with: user, account: account, presence: .joinedOrInvited, in: snapshot)
+            }.value
+            switch lookup {
+            case .existing(let room): return .existing(room)
+            case .none: return .none
+            }
+        } catch {
+            Log.ui.error("a direct chat could not be looked up: \(String(describing: error), privacy: .public)")
+            return .none
+        }
+    }
+
+    /// The servers of a link to `room` (spec appendices, "Routing"; `PermalinkServers`), from the room's joined members,
+    /// power levels and server ACL as the store holds them; none when the store cannot be read.
+    package func permalinkServers(of room: RoomId) async -> [ServerName] {
+        let facts = RoomFacts(account: user)
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try PermalinkServers.read(of: room, facts: facts, in: snapshot) }.value
+        } catch {
+            Log.ui.error("a link's servers could not be read: \(String(describing: error), privacy: .public)")
+            return []
+        }
+    }
+
+    /// The account's own membership of `room` as the store holds it; unknown when it cannot be read.
+    private func ownMembership(of room: RoomId) async -> Knowledge<OwnMembershipFact> {
+        let facts = RoomFacts(account: user)
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try facts.ownMembership(of: room, in: snapshot) }.value
+        } catch {
+            Log.ui.error("a room's membership could not be read: \(String(describing: error), privacy: .public)")
+            return .unknown(.notYetLoaded)
+        }
+    }
+
+    /// `servers` without repetitions, first occurrence kept.
+    private static func unique(_ servers: [ServerName]) -> [ServerName] {
+        var seen: Set<ServerName> = []
+        return servers.filter { seen.insert($0).inserted }
     }
 
     /// Whether the store shows the account joined to `room`.
@@ -93,6 +168,27 @@ nonisolated package enum AliasResolution: Sendable, Equatable {
     case room(RoomId, via: [ServerName])
     /// The server does not know the alias, or could not be asked.
     case unresolved
+}
+
+/// Where a room or event link leads for the account.
+nonisolated package enum LinkedRoomState: Sendable, Equatable {
+    /// The account is joined: the room opens at once.
+    case joined(RoomId)
+    /// The account is invited: the room opens as its invite, which the user accepts or declines there.
+    case invited(RoomId)
+    /// The account is not in the room (never seen, left, knocked or banned): it can be previewed, or joined through
+    /// `via` once the user agreed.
+    case notJoined(RoomId, via: [ServerName])
+    /// The link named an alias the server does not know or could not be asked about.
+    case unresolved
+}
+
+/// The direct chat a `matrix:` URI's `action=chat` names.
+nonisolated package enum DirectChatLookup: Sendable, Equatable {
+    /// The existing chat with the user.
+    case existing(RoomId)
+    /// None exists: the window asks before starting one.
+    case none
 }
 
 /// Whether the account is joined to a linked room.

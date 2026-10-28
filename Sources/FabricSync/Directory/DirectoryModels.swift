@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricCore
 package import FabricProtocol
+internal import FabricJSON
 
 /// What the user asks a server's public room directory (`list_public_rooms.yaml`).
 ///
@@ -156,6 +157,22 @@ package struct RoomPreviewSummary: Sendable, Equatable {
         self.roomType = roomType
         self.roomVersion = roomVersion
         self.membership = membership
+    }
+
+    /// The summary of an answer at MSC3266's unstable path, whose room version a server may still send under the
+    /// prefixed names the MSC mentions (`im.nheko.summary.room_version`, the older `im.nheko.summary.version`).
+    init(unstable response: GetRoomSummaryResponse) {
+        let stable = RoomPreviewSummary(response)
+        let prefixed = ["im.nheko.summary.room_version", "im.nheko.summary.version"].lazy.compactMap { key -> String? in
+            guard case .string(let version)? = response.extensions[JSONKey(key)] else {
+                return nil
+            }
+            return version
+        }.first
+        self.init(
+            id: stable.id, name: stable.name, topic: stable.topic, alias: stable.alias, joinedMembers: stable.joinedMembers,
+            worldReadable: stable.worldReadable, guestsCanJoin: stable.guestsCanJoin, avatar: stable.avatar, joinRule: stable.joinRule,
+            allowedRooms: stable.allowedRooms, roomType: stable.roomType, roomVersion: stable.roomVersion ?? prefixed, membership: stable.membership)
     }
 
     /// The summary a server's answer describes.
