@@ -1250,13 +1250,22 @@ attack R2-INTEGRITY-05).
 - Subscribers get a `ChangeSubscription`: a `Mutex`-guarded pending list plus a
   `bufferingNewest(1)` wakeup stream (F15). Consumers drain everything at once
   and coalesce, so a burst of 300 commits during catch-up produces one UI
-  application per frame (Law 21).
+  application per frame (Law 21). The wakeup stream is a `TrackedStream` (3.7):
+  a subscriber parked on it is idle for a manual clock, and a publish counts it
+  busy before it runs (CR-W13-38). `subscribed(atLeast:)` waits until that many
+  subscriptions are live, so a test publishes only once the code under test
+  listens.
 - There is no persisted change log, and no consumer in the design keeps a
   cursor over another file: a consumer of derived rows (the owner's
   presentation reconciler) converges on rows in the same store, read in a
   snapshot (3.6).
 - The owner posts `storeCommitted` at most once per 100 ms per account
-  (trailing edge). A lost wakeup costs latency, never correctness.
+  (trailing edge). A lost wakeup costs latency, never correctness. The poster
+  subscribes when it is made, so a commit made before its loop starts is
+  posted too (CR-W13-38).
+- `ProcessSignals.incoming()` hands out a `TrackedStream`; implementations fan
+  out through FabricStore's `TrackedFanOut`, which the intent engine's
+  `WorkConditions.events()` also uses (CR-W13-38).
 
 ```swift
 /// Delivery of commit records to in-process subscribers, from the writer or the watcher.
@@ -1265,12 +1274,14 @@ package final class ChangeFeed: Sendable {
     package func publish(_ record: CommitRecord)
     /// Registers a subscriber; it owns the returned subscription and cancels it in deinit.
     package func subscribe(_ interest: Set<InputKind>) -> ChangeSubscription
+    /// Returns once at least `count` subscriptions are live, `cancelled` when the caller is cancelled first (CR-W13-38).
+    package func subscribed(atLeast count: Int) async -> ActivityWaitEnd
 }
 
 /// One subscriber's coalescing mailbox.
 package final class ChangeSubscription: Sendable {
-    /// At most one buffered wakeup.
-    package let wakeups: AsyncStream<Void>
+    /// At most one buffered wakeup; waiting for one is a tracked wait (3.7, CR-W13-38).
+    package let wakeups: TrackedStream<Void>
     /// Takes every pending record.
     package func drain() -> [CommitRecord]
 }
@@ -1281,8 +1292,8 @@ package final class ChangeSubscription: Sendable {
 package protocol ProcessSignals: Sendable {
     /// Posts a signal to every Fabric process of this user.
     func post(_ signal: ProcessSignal)
-    /// Signals posted by other processes.
-    func incoming() -> AsyncStream<ProcessSignal>
+    /// Signals posted by other processes; waiting for one is a tracked wait (3.7, CR-W13-38).
+    func incoming() -> TrackedStream<ProcessSignal>
 }
 
 /// The closed set of wakeups (additions through 10.5).
@@ -2275,7 +2286,21 @@ command submitted (any process, inbox commit, echo visible)
   every request is also subject to the coordinator's rate classes.
 - Handles: `IntentHandle.outcome() async -> IntentOutcome` resolves when the
   intent reaches a terminal state or parks; it is how "create the DM, then send"
-  waits for the room to exist in the store (C35, C50).
+  waits for the room to exist in the store (C35, C50). `IntentEngine.watch(_:)`
+  registers such a wait on the engine before it returns (`IntentWatch`, with
+  `outcome()` and the non-blocking `settled`), so a caller that acts afterwards
+  never races it; a stopped engine hands out watches resolved `engineStopped`
+  (CR-W13-38).
+- Quiescence (3.7, CR-W13-38): the engine's loop, its plans, checks and timers
+  are tracked tasks of its `TimeSource`'s activity and every wait among them is
+  tracked. `runUntilQuiescent()` starts the loop as a tracked root unless it
+  runs, and returns once the activity is quiescent (`EngineQuiescence`:
+  `waiting`, or `stopped` with the reason); it refuses (`QuiescenceRefusal`) on
+  untracked clocks, for a loop `run()` started on an untracked task, and for a
+  tracked caller. `stop()` ends a loop it started. The engine, the job drain and
+  the command importer take their `time:` without a default; the importer's
+  page size (`ImportPageSize`, 256 in production) is injectable so paging is
+  tested with a handful of rows.
 - Freezing just in time: a `.local(.freezesRequest)` step runs only when the
   remote step it prepares can be issued at once (lane head, satisfied path, no
   retry delay pending, dependencies done, and every readiness condition the
@@ -3578,3 +3603,4 @@ what replaced each one.
 | CR-W13-28 | run-17 F-STORE-TEMPLATES (test overhaul), W0.2, W0.3, W12.5, W12.11 | Frozen API, additive (FabricCore, FabricStore); production behaviour unchanged. (1) FabricCore: `Activity.idle() async -> ActivityWaitEnd` (`reached`, `cancelled`) returns when no tracked task is busy and none is parked at an external wait (3.7); the ledger keeps its quiescence and idleness waiters in one table, and a task that ends while parked at an external wait (an imbalance) releases the idleness waiters it held back. (2) FabricStore: `AccountStoreFile.adopt(template:as:identity:creator:build:) throws(StoreFailure)` copies a closed store that `create` made and nobody owned (lifecycle `awaitingFirstSync`, commit 0, generation 0, else `storeInvariant` "the template is not a newly created store") to `store.sqlite.creating` (`FileManager`, a clone on APFS), rewrites the `store_meta` and `ownership` rows with `CoreCreationStatement.adoptedMeta` and `CoreCreationOwnershipStatement.adoptedOwnership` (the creation statements' values as `UPDATE`s) in one power-safe transaction, checkpoints and renames it into place like a created store; `create` and `adopt` share the preparation (refuse an existing store, account directory, leftovers) and the installation; `FileOperation.copy` (code 778); `StoreID.random()` is package; `SchemaModuleSet` is `Hashable` by its module types in order (types, since tests declare different modules under one ID). (3) `CommitWait` moves unchanged from FabricRuntime (`Account/Operations`) to FabricStore (`Feed/`), next to `ChangeFeed`, so FabricTestStore can extend the same type; W12.11 no longer moves it to FabricRuntime/Feeds, and every caller already imports FabricStore. (4) FabricTestStore: `StoreTemplates.createAccountStore(_:modules:creator:build:)` and `(_:identity:modules:creator:build:)` (async, `StoreTemplateFailure`: `scratch`, `store`) and `template(modules:build:)`: one template per module set and build per process, created by the real `create` in `store-templates/<n>/` of the process scratch folder on a thread of its own (concurrent first requests wait for one build; a failed build is reported to its waiters and forgotten), then cloned per request by `adopt` on a thread of its own, the caller at an external wait; `CommitIdleSource` (`untilIdle() async -> ActivityWaitEnd`, `Activity` conforms through `idle()`), `CommitWaitFailure<ReadFailure>` (`idle`, `feedEnded`, `cancelled`, `read`) and `CommitWait.until(feed:idle:_:)`, which reads now and at every commit of the feed, races that against the idle source on an untracked group, and after idleness reads once more and fails `idle` if the value is still missing. Tests: `StoreTemplateEquivalenceTests` (schema, persistent pragmas, catalog, meta, ownership, row counts and directory equal to a created store's; distinct identities; the lease acquires at generation 1 and writes; templates per module types and build; an owned store refused as a template), `CommitWaitIdleTests`, `ActivityIdleTests`; FabricStoreTests' creation tests keep `create`. | Creating an account store per test runs every module's DDL, a `VACUUM` and power-safe commits about a thousand times per unit run; a clone gives the same file for one transaction. A wait for a commit that never comes hung until the suite's time limit; failing at idleness needs a state that `quiescent()` does not give, since work parked at an external wait still commits once the answer comes. A second `CommitWait` in test support would have been ambiguous in every test that imports FabricRuntime. |
 | CR-W13-34 | run-17 L-RULE-TRACKING (BB 1.7, 3.7; W13.1) | Tooling only (no production behaviour or frozen API changed). Lint gains L23 (untracked concurrency, `scripts/lint/rules/L23.pm`; the rule row of 1.7): raw task groups, `async let`, raw continuations, plain `AsyncStream`/`AsyncThrowingStream` and system callbacks outside `ExternalWait.wait(` are findings in `Sources/` outside FabricCore/Time, each with the symbol `<kind>#<n>` (the n-th line of that kind in its file), so debt entries survive unrelated edits and a new site is a number no entry names. `scripts/debt/L23.txt` is seeded with every site of the tree when it lands (about 200 plain streams, 80 task groups, 56 continuations, 40 callbacks and 5 `async let`), each owned by one clock package; `scripts/allow/L23.txt` holds the FabricTestHarness, FabricTestDriver and FabricBench files. The engine gains debt owners: a rule's `lists` may name `owners`, a debt entry of such a rule whose reason does not start with one of them and a colon is a finding, and `scripts/lint.sh --debt-owner <package>` lists a package's entries (exit 1 while any remain, 64 for an unknown package). `--gate` takes the debt list of a rule that the base has neither the module nor the debt list of whole, as the seed that introduces the rule; every later change can only shrink it. Fixtures `Tests/FabricToolingTests/Fixtures/lint/L23/` (with `expected-findings.txt`) and `LintTrackingRuleTests`. |
 | CR-W13-29 | W13.1 (test overhaul, run 17: F-MANUAL-CLOCK), W0.6 | Test support only; no frozen API or production behaviour changed. FabricTestTime gains `ManualClock` (a `ContinuousInstantClock` whose sleeps are tracked waits labelled by the sleeping task; `advance(by:order:)` async; `sleepers(atLeast:)`, `sleepers`, `sleeperCount`, `nextDeadline: ManualDeadline?`, `holdWakeups()`, async `releaseWakeups()`, `report: ClockReport`) and `ManualTimeSource` (two clocks and one tracked `Activity`; `timeSource`, async `advance(by:order:)` for awake time and `sleepMachine(for:order:)`, `settle()`, `nextDeadline`, `sleepers`, `report`), `WakeOrder` (`registration`, `reverse`), `ManualClockKind`, `SleeperInfo`, `DrivePhase`, and the waiters `CountWaiters`, `EventLatch`, `ClockFreeLatch` (3.7). Each step of an advance moves the clocks to the earliest due deadline, wakes one sleeper and awaits quiescence. FabricTestDoubles' `TestClock`, `TestClockKind` and `TestTimeSource` become type aliases of them; `advanceAwake(by:)` is now `advance(by:)`, every advance is async, and `waitForSleepers` with its 100,000-yield loop and `SleeperWait` are deleted (callers use `sleepers(atLeast:)`). `FakeRequestSender.init(time:)` has no default; `enqueueHold(for:)`, `pendingRequests`, `untilPending(atLeast:)` and `answerPending(_:with:)` keep a request pending as a tracked wait, and a cancelled one throws `FakeRequestFailure.cancelled` (`NetworkFailure.cancelled` through the `RequestSender` conformance). FabricIntegrationTests' `TestTimeSourceTests` are replaced by FabricCoreTests' `ManualTimeSourceTests` and `TestWaitersTests` under new names. |
+| CR-W13-38 | run-17 C-WORK-STORE (test overhaul; W0.3, W0.4, W8.x, W12.x) | Frozen API changed (FabricStore, FabricWork; 2.5, 3.7, 4.2, 4.4); production behaviour unchanged except where noted. FabricStore: `ChangeSubscription.wakeups`, `ProcessSignals.incoming()` and every implementation hand out `TrackedStream` instead of `AsyncStream`; `TrackedFanOut` (`subscribe()`, `publish`, `finish`, `subscriberCount`) and `TrackedStream.ended()` are the shared fan-out; `ChangeFeed.subscribed(atLeast:)` answers `ActivityWaitEnd`; `CommitSignalPoster` takes `clock: OpenedClock` and subscribes in its initializer (the owner builds it with the lease's helpers, so a commit made before its loop starts is posted too); `CrossProcessCommitWatcher` takes `time:` instead of `clock:` and runs its three loops in a tracked group (`AccountFeedRelay` likewise takes `time:`); the lease thread (`DedicatedThread`, external wait `store.lock`), `BackgroundCheckpointer.settled()` (external `store.checkpoint`) and the crash-point driver's child (external `crash.child`) are external waits; `CrashPause.arrival()` is a tracked wait; `Migrator` times steps with `Stopwatch`, so `AppliedSchemaWork.duration` is a `DiagnosticDuration` and `MigrationReport` is no longer `Equatable`. FabricWork: `EngineClock` is gone (`OpenedClock`); `IntentEngine`, `JobDrain` and `CommandImporter` take `time: TimeSource` without a default, run their children in tracked groups with labels (`work.engine.*`, `work.intent.*`, `work.drain.*`, `work.import.*`) and wait on `TrackedStream`s (the engine's mailbox, `ImportTrigger.wakeups`); `CommandImporter.run(wakeups:safetyNet:)` and `JobDrain.run(wakeups:)` take any `AsyncSequence<Void, Never>` and the safety net's clock comes from the importer's `time` (`ImportLoop` loses `clock:`); `ImportPageSize` (`standard` 256, refusing fewer than one row, `ImportPageSizeError`) replaces `CommandImporter.batchSize`; `WorkConditions.events()` returns `TrackedStream`; `WriteContextSource.withoutAttention` stamps its instants from the writing component's continuous clock (`context(on:)`; `RestrictionProbe` takes `time:`), not `ContinuousClock.now`; `IntentEngine` gains `watch(_:) -> IntentWatch` (`outcome()`, `settled`), `runUntilQuiescent() async throws(QuiescenceRefusal) -> EngineQuiescence` (`waiting`, `stopped(EngineStop)`; refusals `untrackedTime`, `untrackedLoop`, `trackedCaller`) and `stop()`; handles are tracked waits. Every L23 debt entry of C-WORK-STORE is paid, as are the AsyncStream sites of other modules that only carried these types (agent role, app relay, host signals and standing, platform signals, session facts, account work conditions, loopback signals); the default clocks L18 lists for FabricWork and FabricStore are gone. Tests: `EngineQuiescenceTests`, `ImportPagingTests` (FabricWorkTests), `ChangeFeedTrackingTests`, `LeaseWaitTests` (FabricStoreTests), each with a mutation proof; they also carry the gating clauses of `IntentEngineHandoverBudgetTests` (every pending intent succeeds; a stopped engine starts no further plan), the import wake path, and the lease's next generation for the paths this change touches. | Run-17 C-WORK-STORE: the work and store loops must be drivable by a manual clock with no polling (owner decision 18), so every wait in them must be tracked or declared external and no clock may default to the system's; engine tests need a deterministic quiescence point and a race-free wait for outcomes (analyses G38, G65). |
