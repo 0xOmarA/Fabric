@@ -54,6 +54,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 - Unit fixtures get account stores from `StoreTemplates`: a per-process template cloned with clonefile and given a fresh StoreID.
 - Test processes register TestVFS as the default SQLite VFS. It forwards every call except `xSync`, which it records in the sync ledger. Pragmas stay production. Durability is asserted through the ledger: a power-safe commit makes exactly one FULL sync of the WAL.
+- Get a ledger with `TestStorage.world(at: root)` (FabricTestStore) before opening the store under `root`; only files opened afterwards join the world. Compare `world.ledger.since(before)`, never the whole ledger. Debug builds refuse a test-process store connection on any other VFS.
 - Never run blocking store creation on the cooperative pool or the main actor.
 
 ### Crash injection
