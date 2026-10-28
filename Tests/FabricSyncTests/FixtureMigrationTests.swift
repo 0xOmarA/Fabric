@@ -185,12 +185,12 @@ struct FixtureResult: Sendable {
 
 /// Grows a fixture to the event count the schema-step budget is defined on (backbone 3.8).
 enum FixtureGrowth {
-    /// Adds synthetic events until the store holds `count`; the statements are those of `sync` version 1, which version
-    /// 2 keeps for `event` (it only adds two guest tables), and a fixture of a later `sync` version needs its own growth
-    /// statements here.
+    /// Adds synthetic events until the store holds `count`; the statements are those of `sync` version 1, which versions
+    /// 2 and 3 keep for `event` (they add guest, held-room, user-tag and rekey tables and change only the room list's sort
+    /// key), and a fixture of a later `sync` version needs its own growth statements here.
     static func growEvents(to count: Int64, in store: StoreLocation) throws {
         let syncVersion = try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: store)
-        guard syncVersion == 1 || syncVersion == 2 else {
+        guard (1...3).contains(syncVersion) else {
             throw FixtureGrowthError.unknownSyncVersion(syncVersion)
         }
         let missing = count - (try RawStore.integer("SELECT count(*) FROM event", on: store))

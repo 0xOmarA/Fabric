@@ -198,9 +198,9 @@ package struct MembershipKind: IntentKind {
 
     /// Applies the user's own change at once, then waits for the store to show the change. A join that accepts a
     /// direct invite queues the `m.direct` edit listing the room under its inviter (DC 9.5), read before the join
-    /// deletes the invite. A forget the server accepted schedules the room's local history for deletion by the
-    /// compaction job (DC 16 "Forgotten rooms"); the user confirmed the forget where the command was submitted
-    /// (backbone 5.4).
+    /// deletes the invite. A forget the server accepted ends the room's hold in the list (DC 10.5) and schedules the
+    /// room's local history for deletion by the compaction job (DC 16 "Forgotten rooms"); the user confirmed the
+    /// forget where the command was submitted (backbone 5.4).
     package func record(_ step: MembershipStep, _ response: MembershipAnswer, _ payload: MembershipCommand, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<MembershipStep, MembershipCommand>
     {
@@ -215,6 +215,7 @@ package struct MembershipKind: IntentKind {
         case .leave: _ = try ingest.applyOwnMembership(.left, room: payload.room, in: &txn)
         case .knock: _ = try ingest.applyOwnMembership(.knocked, room: payload.room, in: &txn)
         case .forget:
+            try HeldRooms.release(payload.room, in: &txn)
             try ForgottenRooms.schedule(payload.room, in: &txn)
             return .succeeded
         case .invite, .kick, .ban, .unban: break
