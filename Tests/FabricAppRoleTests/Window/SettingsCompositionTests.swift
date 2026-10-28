@@ -89,6 +89,92 @@ struct SettingsCompositionTests {
         #expect(links?.supports(.devicesList) == true)
     }
 
+    /// "Sign in another device" on a server whose `/capabilities` enables `m.get_login_token`: the account's owner records
+    /// the capability, Settings offers the action, generating asks for the password in the window's authentication sheet,
+    /// and the token the server issues is shown with its lifetime; the request carried the password the user entered.
+    @Test func signInAnotherDeviceTokenIsOfferedAndIssuedThroughTheAuthenticationSheet() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":true}"))
+            scene.transport.answer(.post, Self.getToken, status: 401, body: Self.passwordChallenge)
+        }
+        open.window.openSettings(.accounts)
+        let tokens = open.session.settings.loginTokens
+        await open.scene.settle { tokens.offered }
+
+        // Act
+        tokens.generate()
+        await open.scene.settle { if case .authentication = open.window.form?.kind { true } else { false } }
+        let sheetKind = open.window.form?.kind
+        open.scene.transport.answer(.post, Self.getToken, status: 200, body: #"{"login_token":"syt_settings_token","expires_in_ms":120000}"#)
+        open.session.settings.stages.submitPassword("correct horse")
+        await open.scene.settle { if case .showing = tokens.state.activity { true } else { false } }
+        let activity = tokens.state.activity
+        let requests = open.scene.transport.count(.post, Self.getToken)
+        await open.close()
+
+        // Assert
+        guard case .authentication(let shown) = sheetKind else {
+            Issue.record("the authentication sheet was not shown: \(String(describing: sheetKind))")
+            return
+        }
+        #expect(shown === open.session.settings.stages)
+        #expect(activity == .showing(LoginTokenText("syt_settings_token"), remaining: .seconds(120)))
+        #expect(requests == 2)
+    }
+
+    /// On a server whose `/capabilities` leaves `m.get_login_token` out, or lists it disabled, Settings does not offer
+    /// "Sign in another device", and asking for a token anyway sends nothing.
+    @Test(arguments: [nil, "{\"enabled\":false}"])
+    func signInAnotherDeviceIsNotOfferedWithoutTheEnabledCapability(capability: String?) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: Self.capabilities(getLoginToken: capability))
+            scene.transport.answer(.post, Self.getToken, status: 401, body: Self.passwordChallenge)
+        }
+        open.window.openSettings(.accounts)
+        let tokens = open.session.settings.loginTokens
+        await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
+
+        // Act
+        tokens.generate()
+        let state = tokens.state
+        let requests = open.scene.transport.count(.post, Self.getToken)
+        await open.close()
+
+        // Assert
+        #expect(state == LoginTokenState(availability: .unavailable(capability == nil ? .notAdvertised : .disabled), activity: .idle))
+        #expect(!tokens.offered)
+        #expect(requests == 0)
+    }
+
+    /// An account signed in through the OAuth 2.0 API is not offered "Sign in another device" even where the server's
+    /// `/capabilities` enables `m.get_login_token`, since the endpoint's UIA belongs to the legacy API; asking anyway sends
+    /// no `POST /login/get_token`.
+    @Test func signInAnotherDeviceIsNotOfferedToAnAccountSignedInThroughOAuth() async throws {
+        // Arrange
+        let endpoint = try EndpointURL("https://auth.offline.invalid/oauth2/token")
+        let session = OAuthSession(issuer: "https://auth.offline.invalid/", clientId: "client-1", tokenEndpoint: endpoint, revocationEndpoint: nil)
+        let open = try await OpenWindow.launch(rooms: 1, api: .oauth(session)) { scene, _ in
+            scene.transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":true}"))
+            scene.transport.answer(.post, Self.getToken, status: 401, body: Self.passwordChallenge)
+        }
+        open.window.openSettings(.accounts)
+        let tokens = open.session.settings.loginTokens
+        await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
+
+        // Act
+        tokens.generate()
+        let state = tokens.state
+        let requests = open.scene.transport.count(.post, Self.getToken)
+        await open.close()
+
+        // Assert
+        #expect(state == LoginTokenState(availability: .unavailable(.signedInThroughOAuth), activity: .idle))
+        #expect(!tokens.offered)
+        #expect(requests == 0)
+    }
+
     /// A push-rule setting of the notification pane (calls off) is recorded as a shared-document edit of the push rules.
     @Test func turningCallNotificationsOffRecordsThePushRuleEdit() async throws {
         // Arrange
@@ -328,6 +414,14 @@ struct SettingsCompositionTests {
 
     /// The server's interactive-authentication challenge for the password stage.
     static let passwordChallenge = #"{"flows":[{"stages":["m.login.password"]}],"params":{},"session":"uia-session"}"#
+    /// The path of `POST /login/get_token`.
+    static let getToken = "/_matrix/client/v1/login/get_token"
+
+    /// A `/capabilities` body listing the room versions and, when given, `m.get_login_token` with the JSON `getLoginToken`.
+    static func capabilities(getLoginToken: String?) -> String {
+        let token = getLoginToken.map { #","m.get_login_token":"# + $0 } ?? ""
+        return #"{"capabilities":{"m.room_versions":{"default":"11","available":{"11":"stable"}}"# + token + "}}"
+    }
 }
 
 /// Capture permissions that are all granted.

@@ -602,6 +602,96 @@ struct SignInModelTests {
         #expect(back == .choosing(Self.shown(Self.passwordAndSSO), nil))
         #expect(ssoOnly.model.state == .choosing(SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .sso)])), nil))
     }
+
+    /// A server whose password flow comes with an `m.login.token` flow saying `get_login_token: true` takes a code from
+    /// another device; with no token flow, or one whose flag is false or absent, the option is off and a code is never
+    /// sent. Where it is on, the pasted code is sent once, without the spaces around it, and the session becomes the account.
+    @Test(.timeLimit(.minutes(1))) func signInCodeIsOfferedOnlyWhenTheTokenFlowAdvertisesGetLoginToken() async throws {
+        // Arrange
+        let session = try AuthFixtures.session()
+        var script = ScriptedSignInBackend.Script()
+        script.loginToken = { _ in session }
+        let flows: [[LoginFlow]] = [
+            [LoginFlow(type: .password)],
+            [LoginFlow(type: .password), LoginFlow(type: .token)],
+            [LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: false)],
+            [LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)],
+        ]
+        var harnesses: [SignInHarness] = []
+        for list in flows {
+            harnesses.append(await Self.harness(script, profile: AuthFixtures.legacyProfile(list)))
+        }
+
+        // Act
+        for harness in harnesses {
+            harness.model.signIn(code: "  syt_code_1234 \n")
+        }
+        let offering = try #require(harnesses.last)
+        let ended = await awaitState(of: offering.model) { if case .signedIn = $0 { true } else { false } }
+
+        // Assert
+        #expect(flows.map { SignInOptions(AuthFixtures.legacyProfile($0)).acceptsSignInCode } == [false, false, false, true])
+        #expect(harnesses.dropLast().allSatisfy { harness in !harness.backend.calls.contains { if case .loginToken = $0 { true } else { false } } })
+        #expect(harnesses.dropLast().allSatisfy { if case .choosing(_, nil) = $0.model.state { true } else { false } })
+        #expect(offering.backend.calls.filter { if case .loginToken = $0 { true } else { false } } == [.loginToken("syt_code_1234")])
+        #expect(ended == .signedIn(Self.account))
+        #expect(offering.accounts.sessions == [session])
+    }
+
+    /// A server whose single sign-on flow sets `oauth_aware_preferred: true` takes Fabric down the OAuth path only, so its
+    /// token flow's `get_login_token: true` does not offer codes and a code is never sent; the same flows without the flag
+    /// offer them.
+    @Test(.timeLimit(.minutes(1))) func signInCodeIsNotOfferedWhereAFlowPrefersOAuth() async throws {
+        // Arrange
+        let preferred = JSONObject(members: [JSONObject.Member(key: "oauth_aware_preferred", value: .bool(true))])
+        let flows: [[LoginFlow]] = [
+            [LoginFlow(type: .sso, extensions: preferred), LoginFlow(type: .token, getLoginToken: true)],
+            [LoginFlow(type: .sso), LoginFlow(type: .token, getLoginToken: true)],
+        ]
+        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: AuthFixtures.legacyProfile(flows[0]))
+
+        // Act
+        harness.model.signIn(code: "syt_code_1234")
+        let options = flows.map { SignInOptions(AuthFixtures.legacyProfile($0)).acceptsSignInCode }
+
+        // Assert
+        #expect(options == [false, true])
+        #expect(!harness.backend.calls.contains { if case .loginToken = $0 { true } else { false } })
+        #expect(harness.model.state == .choosing(SignInOptions(AuthFixtures.legacyProfile(flows[0])), nil))
+    }
+
+    /// A code the server refuses (`M_FORBIDDEN`, classified as wrong credentials) returns to the methods with the
+    /// sign-in code's own notice, not the password's.
+    @Test(.timeLimit(.minutes(1))) func refusedSignInCodeShowsTheCodeRejection() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.loginToken = { (_: String) throws(SignInFailure) -> SignedInSession in throw .wrongCredentials }
+        let profile = AuthFixtures.legacyProfile([LoginFlow(type: .token, getLoginToken: true)])
+        let harness = await Self.harness(script, profile: profile)
+
+        // Act
+        harness.model.signIn(code: "used-code")
+        let state = await awaitState(of: harness.model) { if case .choosing(_, .some) = $0 { true } else { false } }
+
+        // Assert
+        #expect(state == .choosing(SignInOptions(profile), .signInCodeRejected))
+        #expect(SignInOptions(profile).offersAnything)
+        #expect(harness.accounts.sessions.isEmpty)
+    }
+
+    /// A blank code sends nothing, even where codes are taken.
+    @Test(.timeLimit(.minutes(1))) func blankSignInCodeSendsNothing() async throws {
+        // Arrange
+        let profile = AuthFixtures.legacyProfile([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)])
+        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: profile)
+
+        // Act
+        harness.model.signIn(code: " \n\t ")
+
+        // Assert
+        #expect(harness.model.state == .choosing(SignInOptions(profile), nil))
+        #expect(harness.backend.calls.count == 1)
+    }
 }
 
 /// A model with the scripted backend and account completion it runs against.

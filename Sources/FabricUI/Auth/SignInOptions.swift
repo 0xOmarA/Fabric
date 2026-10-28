@@ -23,6 +23,11 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
     package let password: Bool
     /// The single sign-on choices of `m.login.sso`, in server order; empty when it is not offered.
     package let singleSignOn: [SingleSignOnChoice]
+    /// Whether the server takes a code generated on another signed-in device: its `m.login.token` flow says
+    /// `get_login_token: true` (`login.yaml`, `login_token.yaml`), so a client that is not signed in can tell the server
+    /// supports `POST /login/get_token`, and no flow carries `oauth_aware_preferred: true`, since an OAuth 2.0 aware
+    /// client then takes only the OAuth path (v1.18, EI S14); without it no code is ever sent.
+    package let acceptsSignInCode: Bool
     /// The OAuth authorisation server, when the homeserver delegates to one.
     package let oauth: OAuthOffer?
     /// How the sheet offers to create an account; absent when it offers no way.
@@ -53,6 +58,7 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
         }
         password = methods.password
         singleSignOn = methods.singleSignOn
+        acceptsSignInCode = methods.signInCode
         accountCreation = AccountCreationRoute(oauth: oauth, password: methods.password)
         passwordReset = password ? .checking : .notOffered
         resetHosts = ValidationHosts(profile)
@@ -63,6 +69,7 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
         homeserver = options.homeserver
         password = options.password
         singleSignOn = options.singleSignOn
+        acceptsSignInCode = options.acceptsSignInCode
         oauth = options.oauth
         accountCreation = options.accountCreation
         guest = options.guest
@@ -101,7 +108,7 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
 
     /// Whether any way to sign in remains.
     package var offersAnything: Bool {
-        password || !singleSignOn.isEmpty || oauth != nil
+        password || !singleSignOn.isEmpty || oauth != nil || acceptsSignInCode
     }
 
     /// The controls the methods screen shows, in order: the password fields with the legacy Create Account after them,
@@ -164,34 +171,43 @@ nonisolated package enum AccountCreationRoute: Sendable, Equatable {
     }
 }
 
-/// The password and single sign-on methods of a legacy flow list.
+/// The password, single sign-on and sign-in code methods of a legacy flow list.
 nonisolated private struct LegacyMethods {
     /// Whether `m.login.password` is offered.
     let password: Bool
     /// The single sign-on choices.
     let singleSignOn: [SingleSignOnChoice]
+    /// Whether `m.login.token` is offered with `get_login_token: true` and no flow prefers OAuth.
+    let signInCode: Bool
 
     /// The legacy methods offered beside the OAuth API: those of `flows` when the server lists some, and none when its
     /// `m.login.sso` sets `oauth_aware_preferred`, because the OAuth API is then the only path offered (spec v1.18).
     init(beside flows: LoginFlows?) {
         guard let flows, !flows.prefersOAuth else {
-            self.init(password: false, singleSignOn: [])
+            self.init(password: false, singleSignOn: [], signInCode: false)
             return
         }
-        self.init(password: flows.flow(of: .password) != nil, singleSignOn: Self.singleSignOn(of: flows))
+        self.init(password: flows.flow(of: .password) != nil, singleSignOn: Self.singleSignOn(of: flows), signInCode: Self.signInCode(of: flows))
     }
 
     /// The legacy methods of a server without the OAuth API: only the single sign-on when its `m.login.sso` sets
     /// `oauth_aware_preferred` (an OAuth 2.0 aware client offers only that flow, spec v1.18), otherwise every one.
     init(alone flows: LoginFlows) {
         let password = !flows.prefersOAuth && flows.flow(of: .password) != nil
-        self.init(password: password, singleSignOn: Self.singleSignOn(of: flows))
+        self.init(password: password, singleSignOn: Self.singleSignOn(of: flows), signInCode: !flows.prefersOAuth && Self.signInCode(of: flows))
     }
 
     /// The given methods.
-    private init(password: Bool, singleSignOn: [SingleSignOnChoice]) {
+    private init(password: Bool, singleSignOn: [SingleSignOnChoice], signInCode: Bool) {
         self.password = password
         self.singleSignOn = singleSignOn
+        self.signInCode = signInCode
+    }
+
+    /// Whether `flows` lists `m.login.token` with `get_login_token: true`, the sign a client that is not signed in reads
+    /// to learn that the server issues codes through `POST /login/get_token` (`login.yaml`).
+    private static func signInCode(of flows: LoginFlows) -> Bool {
+        flows.flow(of: .token)?.getLoginToken == true
     }
 
     /// The single sign-on choices of `flows`: its named providers, or the server's own page when it names none.

@@ -59,6 +59,8 @@ enum BackendCall: Equatable {
     case resetCode(String)
     /// A reset to this password text, with this choice for the other sessions.
     case reset(String, OtherSessions)
+    /// A sign-in with this login token (a code from another device).
+    case loginToken(String)
 }
 
 /// A sign-in backend whose every answer the test scripts, and which records what it was asked.
@@ -93,6 +95,8 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var resetCode: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission = { _ in .wrongCode }
         /// The reset, given the session it was asked with.
         var reset: @Sendable (PasswordResetSession) async throws(NetworkFailure) -> PasswordResetOutcome = { _ in .notOffered }
+        /// The sign-in with a login token, given the token.
+        var loginToken: @Sendable (String) async throws(SignInFailure) -> SignedInSession = { _ in throw .wrongCredentials }
 
         /// A script that answers every call with a failure.
         init() {}
@@ -201,6 +205,12 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     {
         log.withLock { $0.append(.reset(newPassword.revealForAuthentication(), otherSessions)) }
         return try await script.reset(session)
+    }
+
+    /// Records and answers a sign-in with a login token.
+    func signIn(loginToken: String, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure) -> SignedInSession {
+        log.withLock { $0.append(.loginToken(loginToken)) }
+        return try await script.loginToken(loginToken)
     }
 }
 
