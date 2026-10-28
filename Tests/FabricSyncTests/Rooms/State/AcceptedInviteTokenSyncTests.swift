@@ -42,18 +42,20 @@ struct AcceptedInviteTokenSyncTests {
         #expect(invites.pending.first?.content == .invitation(displayName: "d…@e…"))
     }
 
-    /// The invitation `tok-c` is pending after the first response; the next response's timeline carries Carol's leave,
-    /// whose `prev_content` is the join with `tok-c`, and nothing else: the invitation is no longer pending.
+    /// The invitation `tok-c` is pending after the first response (the server then has nothing new); the next response,
+    /// scripted only once the first was read, carries in its timeline Carol's leave, whose `prev_content` is the join with
+    /// `tok-c`, and nothing else: the invitation is no longer pending.
     @Test func leaveInTheTimelineAfterTheInvitationEndsIt() async throws {
         // Arrange
         let local = try await LocalEngine.make()
         let state = Self.baseState + [Self.invitation("tok-c", name: "c…@e…")]
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [])])))
+        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
+        try await Self.sync(local, until: "s1")
+        let before = try await Self.invites(local)
         let leave = Self.member(Self.carol, content: #"{"membership":"leave"}"#, previous: Self.boundJoin("tok-c"), id: "$carol-left")
         local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s2", joined: [SyntheticSync.room(Self.room, state: [], timeline: [leave])])))
         local.server.answer(since: "s2", with: .body(SyntheticSync.response(nextBatch: "s2")))
-        try await Self.sync(local, until: "s1")
-        let before = try await Self.invites(local)
 
         // Act
         try await Self.sync(local, until: "s2")

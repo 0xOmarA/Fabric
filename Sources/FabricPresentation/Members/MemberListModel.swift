@@ -62,6 +62,11 @@ package final class MemberListModel: Observable {
         }
     }
 
+    /// Whether this model asked for the room's whole member list (tests and diagnostics).
+    package var wholeListRequest: MemberLoadRequest {
+        loadRequest
+    }
+
     /// The query's counts (tests and diagnostics).
     package var statistics: LiveQueryStatistics {
         query.statistics
@@ -109,7 +114,7 @@ package protocol MemberListLoading: Sendable {
 }
 
 /// Whether a member list asked for its room's whole list.
-nonisolated enum MemberLoadRequest: Sendable, Equatable {
+nonisolated package enum MemberLoadRequest: Sendable, Equatable {
     /// Not yet: no read found the list partial.
     case notAsked
     /// Asked once; the members arrive through the feed.

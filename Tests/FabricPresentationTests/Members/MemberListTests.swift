@@ -54,11 +54,16 @@ struct MemberListTests {
         let lazyList = MemberListModel(room: lazy, reader: store.readers, feed: store.feed, scheduler: frames, loading: lazyLoading)
         let fullList = MemberListModel(room: full, reader: store.readers, feed: store.feed, scheduler: frames, loading: fullLoading)
         await frames.run { lazyList.statistics.applications == 1 && fullList.statistics.applications == 1 }
-        await lazyLoading.untilRequests(1)
+        let lazyAsked = lazyList.wholeListRequest
+        if case .asked = lazyAsked {
+            await lazyLoading.untilRequests(1)
+        }
         try await store.join(lazy, name: "Lazy", members: [PresentationStore.alice, PresentationStore.bob], lazyMembers: .lazy)
         await frames.run { lazyList.statistics.applications == 2 }
 
         // Assert
+        #expect(lazyAsked == .asked)
+        #expect(fullList.wholeListRequest == .notAsked)
         #expect(lazyList.coverage == .partial(.partialData))
         #expect(lazyLoading.rooms == [lazy])
         #expect(fullList.coverage == .complete)
