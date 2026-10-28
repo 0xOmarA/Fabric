@@ -80,6 +80,19 @@ nonisolated package struct AccountSurface: Sendable {
         RoomPreviewModel(source: DirectoryReaderPreviews(reader: links.directory))
     }
 
+    /// The rooms the account shares with `user` (Shared Conversations, ES 1.8.1, `mutual_rooms.md`; R045, R091): the store's
+    /// list at once and the server's pages through the account's directory reader, which asks only a server advertising
+    /// v1.19 and only for an account `capabilities` let ask (a guest sends nothing, ES 1.4.7).
+    package func mutualRooms(capabilities: AccountCapabilities) -> DirectoryReaderMutualRooms {
+        DirectoryReaderMutualRooms(reader: links.directory, readers: readers, account: account.userId, capabilities: capabilities)
+    }
+
+    /// A Shared Conversations model of the rooms the account shares with `user`, over `mutualRooms(capabilities:)`.
+    @MainActor
+    package func makeMutualRooms(with user: UserId, capabilities: AccountCapabilities) -> MutualRoomsModel {
+        MutualRoomsModel(user: user, source: mutualRooms(capabilities: capabilities))
+    }
+
     /// Opens the surface of `account` over `process`, or says why its store cannot be read.
     ///
     /// The store's sealing key is read first, off the main actor, within the launch path's 50 ms Keychain bound

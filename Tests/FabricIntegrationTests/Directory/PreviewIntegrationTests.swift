@@ -173,8 +173,12 @@ struct PreviewIntegrationTests {
             try await scenario.join(alsoShared, as: scenario.bob)
 
             // Act
-            let page = try await scenario.aliceReader.mutualRooms(with: scenario.bob.userID)
-            let none = try await scenario.aliceReader.mutualRooms(with: try UserId("@nobody:\(scenario.instance.serverName)"))
+            let read = try await scenario.aliceReader.mutualRooms(with: scenario.bob.userID)
+            let noneRead = try await scenario.aliceReader.mutualRooms(with: try UserId("@nobody:\(scenario.instance.serverName)"))
+            guard case .page(let page) = read, case .page(let none) = noneRead else {
+                Issue.record("tuwunel, which advertises v1.19, did not serve the list: \(read), \(noneRead)")
+                return
+            }
             let merged = MutualRooms.merged(local: [shared], server: page.rooms)
 
             // Assert

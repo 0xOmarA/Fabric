@@ -49,7 +49,7 @@ package enum MutualRoomSource: Sendable, Hashable {
 ///
 /// ```swift
 /// let local = try MutualRooms.local(with: bob, as: me, in: snapshot)
-/// let page = try await reader.mutualRooms(with: bob, from: nil)
+/// guard case .page(let page) = try await reader.mutualRooms(with: bob, from: nil) else { showStoreListAlone() }
 /// let shown = MutualRooms.merged(local: local, server: page.rooms)
 /// ```
 package enum MutualRooms {
@@ -66,6 +66,35 @@ package enum MutualRooms {
             }
         }
         return rooms
+    }
+
+    /// Whether the store's list may miss shared rooms: some room the account is joined to has a partial member list
+    /// (DC 9.3), so the other user's membership there is not known. The profile then says it shows the conversations
+    /// on this Mac until every member list is complete.
+    package static func localCoverage(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MutualLocalCoverage {
+        try snapshot.query(PartialJoinedRoomProbe.any, NoBindings()).isEmpty ? .complete : .partial
+    }
+
+    /// `shown` extended by the store's rooms `local` and a server page `server`, every row shown keeping its place
+    /// (CR-W14-21): a shown room either list names again is marked as known to the other source where it stands, the
+    /// store's new rooms follow, then the server's new rooms, each in the order its source gave.
+    package static func extended(_ shown: [MutualRoom], local: [RoomId], server: [RoomId]) -> [MutualRoom] {
+        let localSet = Set(local)
+        let serverSet = Set(server)
+        var rows = shown.map { row in
+            switch row.source {
+            case .local where serverSet.contains(row.room), .server where localSet.contains(row.room): MutualRoom(room: row.room, source: .both)
+            case .both, .local, .server: row
+            }
+        }
+        var seen = Set(rows.map(\.room))
+        for room in local where seen.insert(room).inserted {
+            rows.append(MutualRoom(room: room, source: serverSet.contains(room) ? .both : .local))
+        }
+        for room in server where seen.insert(room).inserted {
+            rows.append(MutualRoom(room: room, source: .server))
+        }
+        return rows
     }
 
     /// The union of the two lists: rooms both know first, then the local-only ones, then the server-only ones,
@@ -91,15 +120,60 @@ package enum MutualRooms {
     }
 }
 
+/// Whether the store's shared rooms are complete.
+package enum MutualLocalCoverage: Sendable, Hashable {
+    /// Every room the account is joined to has its whole member list.
+    case complete
+    /// Some joined room's member list is partial, so a shared room may be missing.
+    case partial
+}
+
+/// What the server answered for the shared rooms.
+package enum MutualRoomsRead: Sendable, Equatable {
+    /// A page of the server's list.
+    case page(MutualRoomsPage)
+    /// The server does not serve the list: it advertises no v1.19, so nothing was sent, or it answered the request
+    /// with `M_UNRECOGNIZED` or a 404 (the specification defines neither for this endpoint).
+    case notServed
+}
+
 /// The server's list, as one page.
 extension DirectoryReader {
-    /// A page of the rooms the user shares with `other`, after the page that ended at `from`.
-    package func mutualRooms(with other: UserId, from: String? = nil, trace: TraceID = .random()) async throws(NetworkFailure) -> MutualRoomsPage {
-        let response = try await sender.read(
-            GetMutualRooms(userId: other, from: from), scope: device.scope, options: Self.options(trace: trace, remote: nil, caching: .off)
-        ).value
-        return MutualRoomsPage(rooms: response.joined, total: response.count, next: response.nextBatch)
+    /// The first specification version whose servers serve `GET /mutual_rooms` (`mutual_rooms.md`, added in v1.19).
+    package static let mutualRoomsVersion = MatrixVersion(major: 1, minor: 19)
+
+    /// A page of the rooms the user shares with `other`, after the page that ended at `from`, from a server that
+    /// advertises v1.19 or later; a server advertising less is sent nothing (FEATURES FOLLOW THE SERVER, owner
+    /// decision 15) and reads as not serving the list, as does one that answers `M_UNRECOGNIZED` or 404.
+    package func mutualRooms(with other: UserId, from: String? = nil, trace: TraceID = .random()) async throws(NetworkFailure) -> MutualRoomsRead {
+        guard try await supportedVersions(trace: trace).advertises(atLeast: Self.mutualRoomsVersion) else {
+            return .notServed
+        }
+        do {
+            let response = try await sender.read(
+                GetMutualRooms(userId: other, from: from), scope: device.scope, options: Self.options(trace: trace, remote: nil, caching: .off)
+            ).value
+            return .page(MutualRoomsPage(rooms: response.joined, total: response.count, next: response.nextBatch))
+        } catch .rejected(.unrecognized, status: _), .rejected(_, status: 404) {
+            return .notServed
+        }
     }
+}
+
+/// Whether any joined room's member list is partial.
+private enum PartialJoinedRoomProbe: StoreQuery {
+    /// Any one.
+    case any
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// A room integer.
+    typealias Row = Int64
+
+    /// The SQL: `room_meta` holds one row per room the store knows, a small table.
+    var sql: StaticString { "SELECT room_nid FROM room_meta WHERE own_membership = 1 AND member_coverage = 1 LIMIT 1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// The rooms two users are both joined to, by integers.
