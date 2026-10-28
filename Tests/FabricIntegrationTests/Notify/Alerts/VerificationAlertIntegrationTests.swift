@@ -49,7 +49,7 @@ struct VerificationAlertIntegrationTests {
             await driver.nio.stop()
 
             // Assert
-            let text = NotificationText.verificationRequest(account: AccountLabel(user: scenario.alice.userID), requester: .ownDevice(driver.account.deviceID))
+            let text = NotificationText.verificationRequest(account: AccountLabel(user: scenario.alice.userID), requester: .ownDevice(driver.account.deviceID), supportedMethod: true)
             #expect(whileCancelledRequested.presented.map(\.state) == [.pending])
             #expect(whileCancelledRequested.presented.map { $0.request?.text } == [text])
             #expect(whileCancelledRequested.presented.map { $0.request?.category } == [.verificationRequest])

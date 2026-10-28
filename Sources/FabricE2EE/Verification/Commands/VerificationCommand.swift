@@ -158,7 +158,7 @@ extension VerificationService {
             }
         let flow = StoredFlow(
             identity: FlowIdentity(id: id, transport: .toDevice, role: .initiator, peerUser: peer, peerDevice: nil, pinned: nil),
-            state: VerificationFlowState(phase: .done(.failed(failure)), seen: []), expiresAt: now, secrets: try Self.freshSecrets())
+            state: VerificationFlowState(phase: .done(.failed(failure)), seen: []), startedAt: now, expiresAt: now, secrets: try Self.freshSecrets())
         try create(flow, effects: [], in: &txn)
     }
 }

@@ -26,8 +26,10 @@ package enum NotificationText: Sendable, Equatable {
     case summary(room: RoomLabel, count: SummaryCount)
     /// Content withheld by the privacy setting.
     case activity(AccountLabel)
-    /// Another own device (or a user in a room) asks to verify (PN 1.7.3, EI 1.24).
-    case verificationRequest(account: AccountLabel, requester: VerificationRequester)
+    /// Another own device (or a user in a room) asks to verify (PN 1.7.3, EI 1.24); `supportedMethod` is false when the
+    /// request offers no method Fabric supports, which W14.14's `verificationRequestUnsupported` category posts with
+    /// Ignore only (PN 1.7.10, CR-W14-23).
+    case verificationRequest(account: AccountLabel, requester: VerificationRequester, supportedMethod: Bool)
     /// A message sent from a notification reply could not be sent and waits in the app.
     case responseNotSent(room: RoomLabel, reason: NotSentReason)
     /// New activity in a room whose latest batch Fabric could not process (repair running).
