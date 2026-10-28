@@ -113,7 +113,7 @@ package struct OwnerOperations: AccountOperationRunner {
     private func discard(_ id: IntentID, control: IntentControl) async {
         do throws(OwnerWriteFailure) {
             try await owner.write { txn throws(StoreFailure) in
-                _ = try control.cancel(id, in: &txn)
+                _ = try control.dismiss(id, in: &txn)
             }
         } catch {
             Log.ui.error("a failed account operation could not be removed: \(String(describing: error), privacy: .public)")

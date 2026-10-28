@@ -55,6 +55,11 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.lostRedactions += count }
     }
 
+    /// Refuses every upload with `kind` and `status`, as a server over a quota does (CR-W6-16).
+    func refuseUploads(with kind: MatrixErrorKind, status: Int) {
+        state.withLock { $0.uploadRefusal = SendRefusal(kind: kind, status: status) }
+    }
+
     /// Answers every `POST /media/v1/create` with `M_UNRECOGNIZED`, as a server without `create` does.
     func refuseMediaCreation() {
         state.withLock { $0.createsMedia = false }
@@ -196,8 +201,12 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         return try Self.answer(E.self, json: #"{"chunk":[]}"#, trace: options.base.trace)
     }
 
-    /// Accepts every upload: a `PUT` at its created media ID, a `POST` at a media ID the server allocates.
+    /// Accepts every upload, unless uploads are refused: a `PUT` at its created media ID, a `POST` at a media ID the server
+    /// allocates.
     func upload(_ request: UploadRequest, progress: TransferID) async throws(NetworkFailure) -> UploadReceipt {
+        if let refusal = state.withLock({ $0.uploadRefusal }) {
+            throw .rejected(refusal.kind, status: refusal.status)
+        }
         let uri: MxcUri
         let method: UploadMethod
         do {
@@ -270,6 +279,8 @@ private struct SendServerState: Sendable {
     var mediaCreations = 0
     /// The uploads received.
     var uploads: [ServedUpload] = []
+    /// The refusal of every upload, when the test refuses them.
+    var uploadRefusal: SendRefusal?
     /// The room's member list, when the test keeps one.
     var members: MemberList?
 }
