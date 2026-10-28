@@ -196,12 +196,13 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         var shown: [ShownRoot] = []
         var scanned = 0
         scan: for page in 0..<Self.scanPages {
-            let rows = try snapshot.query(ThreadRootsQuery.ofRoom, FabricStore.Parameters(nid.value, Int64(limit), Int64(page * limit)))
+            let offset = Int64(page) &* Int64(limit)
+            let rows = try snapshot.query(ThreadRootsQuery.ofRoom, FabricStore.Parameters(nid.value, Int64(limit), offset))
             for row in rows {
-                if shown.count >= limit, let last = Self.newestFirst(shown).dropFirst(limit - 1).first, row.activityCommit <= last.summary.activityCommit {
+                if shown.count >= limit, let last = Self.newestFirst(shown).dropFirst(limit &- 1).first, row.activityCommit <= last.summary.activityCommit {
                     break scan
                 }
-                scanned += 1
+                scanned &+= 1
                 guard case .summary(let summary) = try RelationsRead.threadSummary(of: row.root, in: snapshot) else {
                     continue
                 }
