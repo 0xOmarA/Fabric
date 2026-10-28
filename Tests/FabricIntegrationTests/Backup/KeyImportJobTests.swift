@@ -26,7 +26,7 @@ struct KeyImportJobTests {
         // Arrange
         let harness = try await ImportHarness.create()
         let written = try harness.writeExport(sessions: 680)
-        try #require(written.bytes > UInt64(KeyFileReader.pieceSize) && written.bytes < 2 * UInt64(KeyFileReader.pieceSize))
+        try #require(written.bytes > UInt64(KeyImportLimits.standard.pieceBytes) && written.bytes < 2 * UInt64(KeyImportLimits.standard.pieceBytes))
         let jobs = try harness.jobs()
 
         // Act
@@ -96,7 +96,7 @@ struct KeyImportJobTests {
         // Arrange
         let harness = try await ImportHarness.create()
         let written = try harness.writeExport(sessions: 1_500)
-        try #require(written.bytes > 4 * UInt64(KeyFileReader.pieceSize))
+        try #require(written.bytes > 4 * UInt64(KeyImportLimits.standard.pieceBytes))
         let file = harness.file
         let trailer = try ImportFixture.trailerOffset(of: file)
         let alteration = Alteration()

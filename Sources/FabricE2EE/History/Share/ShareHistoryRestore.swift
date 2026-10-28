@@ -23,13 +23,14 @@ internal import os
 /// restore and the share builds its bundle from what the store holds.
 ///
 /// ```swift
-/// let restore = ShareHistoryRestore(device: own, sender: coordinator, readers: readers, decryption: service, fetches: fetches)
+/// let restore = ShareHistoryRestore(
+///     sessionsPerCommit: 250, device: own, sender: coordinator, readers: readers, decryption: service, fetches: fetches)
 /// let outcome = try await restore.fetch(room, options: options)     // runRemote(.restore)
 /// return try restore.merge(progress, of: payload, in: &txn)          // runLocal(.merge)
 /// ```
 struct ShareHistoryRestore {
-    /// Copies merged per transaction, as many as a restore chunk (EI 1.27).
-    static let sessionsPerCommit = BackupRestoreJob.sessionsPerCommit
+    /// Copies merged per transaction, as many as a restore chunk (EI 1.27): `ShareHistoryKind`'s restore limits.
+    let sessionsPerCommit: Int
 
     /// This device.
     let device: OwnDevice
@@ -115,7 +116,7 @@ struct ShareHistoryRestore {
             return .next(.restore, payload.at(.restoring(ShareRestore(counts: restore.counts, position: .fetching))))
         }
         let start = min(cursor.merged, sessions.count)
-        let end = start + min(Self.sessionsPerCommit, sessions.count - start)
+        let end = start + min(sessionsPerCommit, sessions.count - start)
         let counts = try BackupImport(decryption: decryption).apply(
             Array(sessions[start..<end]), room: room, version: cursor.version, generation: state.generation, in: &txn)
         let total = RestoreRoomCounts(imported: restore.counts.imported + counts.imported, rejected: restore.counts.rejected + counts.rejected)
