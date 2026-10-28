@@ -40,6 +40,16 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         parked.forEach { $0.resume() }
     }
 
+    /// Answers the next `count` room-event `PUT`s `502 Bad Gateway`, a failure worth retrying.
+    func failTransiently(_ count: Int) {
+        state.withLock { $0.transientFailures += count }
+    }
+
+    /// Fails the next `count` room-event `PUT`s before they leave, as a Mac without a network path does.
+    func failWithoutPath(_ count: Int) {
+        state.withLock { $0.pathFailures += count }
+    }
+
     /// Refuses the next `count` room-event `PUT`s with `kind` and `status`.
     func refuse(_ count: Int, with kind: MatrixErrorKind, status: Int) {
         state.withLock { $0.refusals += Array(repeating: SendRefusal(kind: kind, status: status), count: count) }
@@ -48,6 +58,11 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     /// Refuses every `POST /createRoom` with `kind` and `status`.
     func refuseRoomCreations(with kind: MatrixErrorKind, status: Int) {
         state.withLock { $0.creationAnswer = .refused(SendRefusal(kind: kind, status: status)) }
+    }
+
+    /// Refuses the next `count` redactions with `kind` and `status`; the refused redactions are logged like the others.
+    func refuseRedactions(_ count: Int, with kind: MatrixErrorKind, status: Int) {
+        state.withLock { $0.redactionRefusals += Array(repeating: SendRefusal(kind: kind, status: status), count: count) }
     }
 
     /// Applies the next `count` redactions but loses their responses (the connection drops after the request).
@@ -109,6 +124,11 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.puts }
     }
 
+    /// How many room-event `PUT`s failed without a network path.
+    var pathlessAttempts: Int {
+        state.withLock { $0.pathlessAttempts }
+    }
+
     /// How many `PUT`s wait in `hold()`.
     var held: Int {
         state.withLock { $0.parked.count }
@@ -135,14 +155,20 @@ final class ScriptedSendServer: RequestSender, TransferSender {
             return try Self.answer(E.self, json: #"{"room_id":"\#(join.roomIdOrAlias.rawValue)"}"#, trace: options.trace)
         }
         if let redaction = endpoint as? RedactEvent {
-            let lost = state.withLock { state -> Bool in
+            let (lost, refusal) = state.withLock { state -> (Bool, SendRefusal?) in
                 state.redactions.append(
                     ServedRedaction(event: redaction.eventId, transaction: redaction.txnId, reason: redaction.request.reason))
+                if !state.redactionRefusals.isEmpty {
+                    return (false, state.redactionRefusals.removeFirst())
+                }
                 guard state.lostRedactions > 0 else {
-                    return false
+                    return (false, nil)
                 }
                 state.lostRedactions -= 1
-                return true
+                return (true, nil)
+            }
+            if let refusal {
+                throw .rejected(refusal.kind, status: refusal.status)
             }
             if lost {
                 throw .outcomeUnknown(.connectionLostAfterSend)
@@ -171,9 +197,27 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         guard let put = endpoint as? SendMessage else {
             return try Self.answer(E.self, json: "{}", trace: options.trace)
         }
-        let refusal = state.withLock { state -> SendRefusal? in
+        let noPath = state.withLock { state -> Bool in
+            guard state.pathFailures > 0 else {
+                return false
+            }
+            state.pathFailures -= 1
+            state.pathlessAttempts += 1
+            return true
+        }
+        if noPath {
+            throw .connectivity(.noPath)
+        }
+        let (transient, refusal) = state.withLock { state -> (Bool, SendRefusal?) in
             state.puts.append(ServedPut(transaction: put.txnId, eventType: put.eventType.rawValue, body: put.content.jsonValue().encoded()))
-            return state.refusals.isEmpty ? nil : state.refusals.removeFirst()
+            if state.transientFailures > 0 {
+                state.transientFailures -= 1
+                return (true, nil)
+            }
+            return (false, state.refusals.isEmpty ? nil : state.refusals.removeFirst())
+        }
+        if transient {
+            throw .serverUnavailable(status: 502)
         }
         if let refusal {
             throw .rejected(refusal.kind, status: refusal.status)
@@ -281,6 +325,14 @@ private struct SendServerState: Sendable {
     var roomCreations = 0
     /// How many more redactions lose their response.
     var lostRedactions = 0
+    /// How many more room-event `PUT`s fail with a 502.
+    var transientFailures = 0
+    /// How many more room-event `PUT`s fail without a network path.
+    var pathFailures = 0
+    /// How many room-event `PUT`s failed without a network path.
+    var pathlessAttempts = 0
+    /// The refusals the next redactions get.
+    var redactionRefusals: [SendRefusal] = []
     /// The redactions received.
     var redactions: [ServedRedaction] = []
     /// How `create` is answered.

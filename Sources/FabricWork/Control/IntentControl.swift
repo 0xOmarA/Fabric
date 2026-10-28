@@ -144,7 +144,7 @@ extension IntentEngine {
         let control = IntentControl(kinds: kinds)
         beginControl(of: id)
         defer { endControl(of: id) }
-        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context()) {
+        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context(on: time)) {
             txn throws(StoreFailure) in try control.cancel(id, in: &txn)
         }.value
         if case .cancelled = outcome {
@@ -156,7 +156,7 @@ extension IntentEngine {
     /// Reopens a parked or failed intent (see `IntentControl.reopen`).
     package func reopen(_ id: IntentID) async throws(StoreFailure) -> ReopenOutcome {
         let control = IntentControl(kinds: kinds)
-        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context()) {
+        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context(on: time)) {
             txn throws(StoreFailure) in try control.reopen(id, in: &txn)
         }.value
         poke()
@@ -168,7 +168,7 @@ extension IntentEngine {
         _ id: IntentID, as kind: Kind.Type, _ change: @escaping @Sendable (Kind.Payload) -> Kind.Payload
     ) async throws(StoreFailure) -> AmendOutcome {
         let control = IntentControl(kinds: kinds)
-        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context()) {
+        let outcome = try await writer.write(.intent(id, TraceID.random()), context: context.context(on: time)) {
             txn throws(StoreFailure) in try control.amend(id, as: kind, in: &txn, change)
         }.value
         poke()

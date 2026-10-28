@@ -9,7 +9,7 @@ package import FabricWork
 internal import os
 
 /// The composer's room commands that carry typed text (ES 1.8.6 rule 10): `/topic`, `/myroomnick`, and the reason of
-/// `/ban` and `/kick`, each one command of the account recorded through whichever process owns it (backbone 3.4) on the
+/// `/ban`, `/kick` and `/unban`, each one command of the account recorded through whichever process owns it (backbone 3.4) on the
 /// room's lane, so it works offline like the menus' commands (DC 12.1).
 ///
 /// The text the user typed goes into a state event or a request's reason, so this is the one file of the app role that
@@ -95,26 +95,13 @@ nonisolated package struct RoomSlashCommands: Sendable {
         }
     }
 
-    /// `/ban @user reason` and `/kick @user reason`: `sync.membership` on the room's lane, with the reason when one was
-    /// typed.
-    package func moderate(_ member: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId) async throws(CommandSubmitFailure) {
-        let action: MembershipAction =
-            switch moderation {
-            case .ban: .ban(member)
-            case .kick: .kick(member)
-            }
+    /// `/ban @user reason`, `/kick @user reason` and `/unban @user reason`: `sync.membership` on the room's lane, with the
+    /// reason when one was typed, unless the room's rules already refuse it (`RoomModeration`, the W2.6 repair).
+    package func moderate(_ member: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId) async throws(ModerationFailure) {
         let typed = reason.revealForDisplay().trimmingCharacters(in: .whitespacesAndNewlines)
         let stated: StatedReason = typed.isEmpty ? .none : .stated(typed)
-        _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: action, reason: stated), lane: .serial(.room(room))))
+        try await RoomModeration(user: user, commands: commands, readers: readers).moderate(member, moderation, reason: stated, in: room)
     }
-}
-
-/// Which moderation a slash command asks for.
-nonisolated package enum Moderation: Sendable, Equatable {
-    /// `/ban`: the member is removed and cannot join again until unbanned.
-    case ban
-    /// `/kick`: the member is removed and may join again.
-    case kick
 }
 
 /// Why `/myroomnick` changed nothing.

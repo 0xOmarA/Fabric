@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricStore
 
 /// The process signals as every component of one process sees them (backbone 2.5): each post goes to the platform
@@ -18,7 +19,7 @@ package final class LoopbackSignals: ProcessSignals {
     /// The platform's signals.
     private let platform: any ProcessSignals
     /// This process's subscribers.
-    private let local = RuntimeBroadcast<ProcessSignal>()
+    private let local = TrackedFanOut<ProcessSignal>(buffering: .bufferingNewest(64))
 
     /// A loopback over `platform`.
     package init(platform: any ProcessSignals) {
@@ -32,7 +33,7 @@ package final class LoopbackSignals: ProcessSignals {
     }
 
     /// Every later signal, posted here or by another process.
-    package func incoming() -> AsyncStream<ProcessSignal> {
+    package func incoming() -> TrackedStream<ProcessSignal> {
         local.subscribe()
     }
 
@@ -53,7 +54,7 @@ package struct LocalOnlySignals: ProcessSignals {
     package func post(_ signal: ProcessSignal) {}
 
     /// No signals from other processes.
-    package func incoming() -> AsyncStream<ProcessSignal> {
-        AsyncStream { $0.finish() }
+    package func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
     }
 }
