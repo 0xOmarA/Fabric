@@ -343,17 +343,20 @@ struct SendQueueCompositionTests {
 
     // MARK: Ignored users (A64)
 
-    /// The open threads panel lists alice's thread; once sync delivers an `m.ignored_user_list` ignoring her (only account
-    /// data changes, no event), its commit marks account data at the room (DC 9.9) and the panel's next read, the first
-    /// at or after that commit, no longer lists the thread.
-    @Test func threadListReadAfterTheIgnoreCommitLeavesTheIgnoredRootOut() async throws {
+    /// The open threads panel lists alice's thread while the Mac is offline, so `/sync` waits for the path; once the Mac
+    /// is online, the next sync delivers an `m.ignored_user_list` ignoring her (only account data changes, no event), its
+    /// commit marks account data at the room (DC 9.9) and the panel's next read, the first at or after that commit, no
+    /// longer lists the thread. The network change, not a backoff, decides when that sync goes out.
+    @Test func ignoringTheRootSenderOnceOnlineDropsTheThreadFromTheOpenList() async throws {
         // Arrange
         let reply = SceneMessage(
             room: Self.room, id: "$reply:fabric.test", type: "m.room.message",
             content: #"{"msgtype":"m.text","body":"in the thread","m.relates_to":{"rel_type":"m.thread","event_id":"\#(Self.received.rawValue)"}}"#,
             timestamp: 1_700_000_200_000, sender: AppScene.me)
         let ignoring = #"{"next_batch":"ignored","account_data":{"events":[{"type":"m.ignored_user_list","content":{"ignored_users":{"@alice:fabric.test":{}}}}]}}"#
-        let open = try await Self.launch(extra: [reply]) { transport in
+        let events = ScriptedSystemEvents()
+        events.goOffline()
+        let open = try await Self.launch(extra: [reply], systemEvents: events) { transport in
             transport.answer(.get, "/_matrix/client/v1/rooms/!room0:fabric.test/threads", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"No"}"#)
         }
         open.session.open(Self.room, origin: .keyboard)
@@ -362,9 +365,10 @@ struct SendQueueCompositionTests {
         await open.scene.frames.refreshAsRequested { threads.displayed.count == 1 }
         let listed = threads.displayed.map(\.id)
         let commits = open.session.surface.feed.subscribeToEveryCommit()
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: ignoring)
 
         // Act
-        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: ignoring)
+        events.goOnline()
         let ignore = try #require(await Self.ignoreCommit(of: open, among: commits))
         await open.scene.frames.refreshAsRequested { Self.shows(threads, readAtOrAfter: ignore) }
         let afterwards = threads.displayed.map(\.id)
