@@ -12,7 +12,8 @@ import Foundation
 /// `scripts/test-report.py` judges the run; the real test classes and budgets sit beside it, and `test-verdicts.txt` is
 /// `verdicts` (`listInVerdicts(_:)`), empty at first. `swift test` writes the event stream it is asked for: the file
 /// `FAKE_SWIFT_EVENTS` names, none when that is `none`, otherwise a run without tests; it exits with
-/// `FAKE_SWIFT_TEST_STATUS` (default 0). For the
+/// `FAKE_SWIFT_TEST_STATUS` (default 0); each `swift test` call also records, in `eventFieldsLog`, the value it was
+/// given for `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` (`unset` without one). For the
 /// platform suite, `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and
 /// `open` starts `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written
 /// before it started and writes a `hello` status from `FAKE_DRIVER_ACCESSIBILITY`, `FAKE_DRIVER_JOURNAL` (the
@@ -40,6 +41,9 @@ struct RunnerStandIns {
     let lintLog: URL
     /// One line per `swift` or lint call, holding the temporary folders it was given and whether they existed.
     let environmentLog: URL
+    /// One line per `swift test` call, holding its `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` or `unset`: without
+    /// the variable a real stream carries no case IDs, so `cost` could not measure each case.
+    let eventFieldsLog: URL
     /// One line per run of the stand-in benchmark gate, holding its arguments.
     let benchLog: URL
     /// One line per call of the stand-in driver assembly script.
@@ -109,6 +113,7 @@ struct RunnerStandIns {
         let swiftLog = scratch.appending(path: "swift.log")
         let lintLog = scratch.appending(path: "lint.log")
         let environmentLog = scratch.appending(path: "environment.log")
+        let eventFieldsLog = scratch.appending(path: "event-fields.log")
         let benchLog = scratch.appending(path: "bench.log")
         let bundleLog = scratch.appending(path: "bundle.log")
         let driverLog = scratch.appending(path: "driver.log")
@@ -154,6 +159,7 @@ struct RunnerStandIns {
                     >> "$LAUNCH_SERVICES_DATABASE"
             fi
             if [[ "$1" == test ]]; then
+                echo "${SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED-unset}" >> "$EVENT_FIELDS_LOG"
                 stream=""
                 previous=""
                 for argument; do
@@ -244,12 +250,13 @@ struct RunnerStandIns {
         return RunnerStandIns(
             scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog,
             lintLog: lintLog,
-            environmentLog: environmentLog, benchLog: benchLog, bundleLog: bundleLog, driverLog: driverLog,
+            environmentLog: environmentLog, eventFieldsLog: eventFieldsLog, benchLog: benchLog, bundleLog: bundleLog, driverLog: driverLog,
             lsregisterLog: lsregisterLog, launchServicesDatabase: launchServicesDatabase, home: home, verdicts: verdicts,
             environment: [
                 "PATH": path, "SWIFT_LOG": swiftLog.path(),
                 "LINT_LOG": lintLog.path(),
-                "ENVIRONMENT_LOG": environmentLog.path(percentEncoded: false), "BENCH_LOG": benchLog.path(),
+                "ENVIRONMENT_LOG": environmentLog.path(percentEncoded: false),
+                "EVENT_FIELDS_LOG": eventFieldsLog.path(percentEncoded: false), "BENCH_LOG": benchLog.path(),
                 "BUNDLE_LOG": bundleLog.path(),
                 "DRIVER_LOG": driverLog.path(), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
                 "LAUNCH_SERVICES_DATABASE": launchServicesDatabase.path(percentEncoded: false),

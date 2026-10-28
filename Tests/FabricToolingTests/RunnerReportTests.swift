@@ -208,6 +208,102 @@ struct RunnerReportTests {
         #expect(judged.workItems.isEmpty)
     }
 
+    /// A process killed right after its run started leaves tests the stream discovered (their `test` records) and
+    /// never started: each is unfinished and an unfinished work item, never passed, while the bundle that ended
+    /// before keeps its outcome.
+    @Test func discoveredTestThatNeverStartedIsUnfinished() throws {
+        // Arrange
+        let stream = try EventStream.recorded("recorded-parallel").cutAfterRunStarted(ofBundle: "RecorderAlphaTests")
+
+        // Act
+        let judged = try ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 137, stream: stream)])
+        let outcomes = Dictionary(uniqueKeysWithValues: judged.report.tests.map { ($0.id, $0.outcome) })
+
+        // Assert
+        let alpha = [
+            "RecorderAlphaTests.OutcomeTests/cases(value:)", "RecorderAlphaTests.OutcomeTests/fails()",
+            "RecorderAlphaTests.OutcomeTests/skipped()", "RecorderAlphaTests.OutcomeTests/knownIssue()",
+            "RecorderAlphaTests.OutcomeTests/crashes()", "RecorderAlphaTests.OtherSuiteTests/same()",
+            "RecorderAlphaTests.SharedNameTests/same()",
+        ]
+        #expect(judged.status == 1)
+        #expect(outcomes == Dictionary(uniqueKeysWithValues: alpha.map { ($0, "unfinished") } + [
+            ("RecorderBetaTests.SharedNameTests/same()", "passed")
+        ]))
+        #expect(judged.workItems.filter { $0.kind == "unfinished" }.map(\.testID).sorted() == alpha.sorted())
+    }
+
+    /// A suite whose started event no ended event answers (the process died between its last test and the suite's
+    /// end) fails the run although every test of it passed and the run itself ended.
+    @Test func suiteThatStartedAndNeverEndedFailsTheRun() throws {
+        // Arrange
+        let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
+            .droppingEnd(of: "RecorderBetaTests.SharedNameTests")
+
+        // Act
+        let judged = try ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 0, stream: stream)])
+
+        // Assert
+        #expect(judged.status == 1)
+        #expect(judged.report.failures == ["unit: the suite RecorderBetaTests.SharedNameTests started and never ended"])
+        #expect(judged.report.tests.map(\.outcome) == ["passed"])
+    }
+
+    /// A stream line that is not an event-stream record (text a crashing process wrote half of, or JSON without a
+    /// payload) means the stream cannot vouch for the call: the run fails naming the line, and the rest is still read.
+    @Test(arguments: ["{\"kind\":\"event\",\"payload\":{\"instant\":", "{\"kind\":\"event\",\"version\":\"6.4.0\"}"])
+    func unreadableStreamLineFailsTheRun(line: String) throws {
+        // Arrange
+        let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests").inserting(line, at: 2)
+
+        // Act
+        let judged = try ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 0, stream: stream)])
+
+        // Assert
+        #expect(judged.status == 1)
+        #expect(judged.report.failures == ["unit: line 3 of the event stream is not an event-stream record"])
+        #expect(judged.report.tests.map(\.outcome) == ["passed"])
+    }
+
+    /// An xUnit report that names more failed tests than the call's stream shows the stream lost events: the run
+    /// fails although every test in the stream passed and `swift test` exited 0.
+    @Test func xUnitReportNamingMoreFailuresThanTheStreamFailsTheRun() throws {
+        // Arrange
+        let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
+        let xunit = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <testsuites><testsuite name="TestResults" errors="0" tests="1" failures="1" skipped="0" time="0.01">\
+            <testcase classname="RecorderBetaTests.SharedNameTests" name="same()" time="0.01">\
+            <failure message="Expectation failed" /></testcase></testsuite></testsuites>
+
+            """
+
+        // Act
+        let judged = try ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 0, stream: stream, xunit: xunit)])
+
+        // Assert
+        #expect(judged.status == 1)
+        #expect(judged.report.failures == ["unit: the xUnit report names 1 failed tests, the event stream 0"])
+    }
+
+    /// A cost run measuring a test of a module that no row of the class file covers fails, naming the test: a
+    /// target added without its class row can never pass `cost` unjudged.
+    @Test func costTestThatNoClassRowCoversFailsTheRun() throws {
+        // Arrange
+        let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
+
+        // Act
+        let judged = try ReportRun.judge(
+            mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)],
+            classes: "class unit 1 10\nRecorderAlphaTests unit\n")
+
+        // Assert
+        #expect(judged.status == 1)
+        #expect(judged.report.failures == [
+            "UNCLASSIFIED RecorderBetaTests.SharedNameTests/same() (cost-unit): no row of scripts/test-classes.txt covers it"
+        ])
+    }
+
     /// Every test target of Package.swift has a module row in scripts/test-classes.txt, so `cost` classifies every
     /// test, and every module row names a test target that exists.
     @Test func everyTestTargetHasAClassAndEveryClassRowATarget() throws {
@@ -254,6 +350,47 @@ struct RunnerEventStreamTests {
         #expect(Set(reports).count == 3 && reports.allSatisfy { $0.hasSuffix(".xml") })
         #expect(FileManager.default.fileExists(atPath: repository.repositoryRoot.appending(path: "build/test-report.md").path()))
         #expect(FileManager.default.fileExists(atPath: repository.repositoryRoot.appending(path: "build/test-work-items.json").path()))
+    }
+
+    /// Every `swift test` call, of an ordinary run and of a cost run alike, gets
+    /// `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1`: without it a real stream carries no case IDs, so cases that
+    /// run in parallel could not be paired and `cost` could not measure each case.
+    @Test(arguments: [["locale"], ["cost", "unit"]])
+    func everySwiftTestCallEnablesTheCaseFieldsOfTheStream(arguments: [String]) throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+
+        // Act
+        let result = try Tooling.run(repository.runner, arguments: arguments, environment: repository.environment)
+        let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
+        let fields = try repository.lines(of: repository.eventFieldsLog)
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(!calls.isEmpty)
+        #expect(fields == Array(repeating: "1", count: calls.count))
+    }
+
+    /// `cost` without a suite measures every suite of `all` but lint, each serially and labelled as a cost call.
+    @Test func costWithoutASuiteMeasuresEverySuiteOfAll() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+
+        // Act
+        let result = try Tooling.run(repository.runner, arguments: ["cost"], environment: repository.environment)
+        let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
+        let streams = calls.compactMap { $0.word(after: "--event-stream-output-path") }.map { URL(filePath: $0).lastPathComponent }
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(streams == [
+            "events-cost-unit.jsonl", "events-cost-integration.jsonl", "events-cost-interop.jsonl",
+            "events-cost-calls.jsonl", "events-cost-system.jsonl", "events-cost-ui.jsonl",
+            "events-cost-locale-tr_TR.jsonl", "events-cost-locale-ar_EG.jsonl", "events-cost-locale-fa_IR.jsonl",
+        ])
+        #expect(calls.allSatisfy { $0.contains("--no-parallel") })
     }
 
     /// A stream holding a failed test fails the run even when `swift test` exited 0, and a call that wrote no
@@ -441,6 +578,31 @@ struct EventStream {
         return EventStream(lines: result)
     }
 
+    /// The stream as the process wrote it up to and including the `runStarted` event of the bundle whose `test`
+    /// records describe `module`'s tests, as if the process died before any of them started.
+    func cutAfterRunStarted(ofBundle module: String) throws -> EventStream {
+        let described = try lines.firstIndex { try Self.object($0).testID?.hasPrefix(module + ".") == true } ?? lines.count
+        let started = try lines.indices.first { index in
+            try index > described && Self.object(lines[index]).payloadKind == "runStarted"
+        }
+        return EventStream(lines: Array(lines.prefix(through: started ?? lines.count - 1)))
+    }
+
+    /// The stream without the `testEnded` event of the suite or function whose test ID is exactly `id`.
+    func droppingEnd(of id: String) throws -> EventStream {
+        EventStream(lines: try lines.filter { line in
+            let record = try Self.object(line)
+            return !(record.payloadKind == "testEnded" && record.testID == id)
+        })
+    }
+
+    /// The stream with `line` inserted before its line at `index` (zero-based).
+    func inserting(_ line: String, at index: Int) -> EventStream {
+        var result = lines
+        result.insert(line, at: min(index, result.count))
+        return EventStream(lines: result)
+    }
+
     /// Writes the stream to `url`.
     func write(to url: URL) throws {
         try lines.map { $0 + "\n" }.joined().write(to: url, atomically: true, encoding: .utf8)
@@ -495,13 +657,16 @@ struct ReportRun {
         let file: URL?
         /// The stream to write there first, if any.
         let stream: EventStream?
+        /// The Swift Testing xUnit report to write where SwiftPM writes it (`<xUnit path>-swift-testing.xml`), if any.
+        let xunit: String?
 
-        /// A call whose stream is written before the report runs.
-        init(label: String, status: Int32, stream: EventStream) {
+        /// A call whose stream, and xUnit report when given, are written before the report runs.
+        init(label: String, status: Int32, stream: EventStream, xunit: String? = nil) {
             self.label = label
             self.status = status
             self.file = nil
             self.stream = stream
+            self.xunit = xunit
         }
 
         /// A call whose manifest names `file`, which may not exist.
@@ -510,6 +675,7 @@ struct ReportRun {
             self.status = status
             self.file = file
             self.stream = nil
+            self.xunit = nil
         }
     }
 
@@ -538,6 +704,7 @@ struct ReportRun {
         for (index, call) in streams.enumerated() {
             let file = call.file ?? folder.appending(path: "events-\(index).jsonl")
             try call.stream?.write(to: file)
+            try call.xunit?.write(to: folder.appending(path: "xunit-\(index)-swift-testing.xml"), atomically: true, encoding: .utf8)
             manifest += "\(call.label)\t\(call.status)\t\(file.path(percentEncoded: false))\t1\t\(folder.appending(path: "xunit-\(index).xml").path(percentEncoded: false))\n"
         }
         let files = ["manifest.tsv": manifest, "verdicts.txt": verdicts, "classes.txt": classes, "budgets.txt": "unit 180\n"]
