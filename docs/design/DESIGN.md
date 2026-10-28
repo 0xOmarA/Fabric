@@ -1083,7 +1083,7 @@ One folder, `Sources/FabricUI/Design/`, owned by W14.1, holds every token, the t
 W14.1's layout stays: `Tokens/` for the token types, `Components/` for the components of 2.11, `Gallery/` for the
 component gallery, and `DisplayOptions.swift`, `ReferenceMeasurements.swift` and `LegacyStyle.swift` at the top. No
 other file in FabricUI or FabricAppRole may hard-code a colour, a font size, a spacing, a radius or a symbol name for
-a role listed in section 2; lint L29 (BB 1.7; `scripts/lint.sh` prints it as L17 until the lint engine's port, `docs/TESTING.md`) and `ColourAudit` (5.5) enforce it.
+a role listed in section 2; lint L29 (BB 1.7, `docs/TESTING.md`; numbered L17 until CR-W13-24) and `ColourAudit` (5.5) enforce it.
 
 | Type | Holds |
 |------|-------|
@@ -19129,7 +19129,7 @@ pass or a fail with its numbers to the run's verdict file, and the captures go t
 | `GlassScreenCheck` | the nine items of 2.9.11 | opt-in `platform` suite |
 | `designCorpusSeedsEveryListedState`, `designCorpusScriptsMatchTuwunel`, `designSceneEndsQuiescent` | 5.2 | `design`; FabricInteropTests |
 | Harness self-tests | each audit flags its planted mistakes; `rendersAreSRGBAndWindowsNeverShow`; `sidecarRecordsFramesColoursAndLabels`; `renderMatrixCoversEveryStateTable` (every row of every state table in section 3 has a render key in set A, and every key names a row); `criticPacketNeverIncludesReferencesInTheRepository` | `design` (`Harness/`) |
-| Lint | L29 (printed as L17 by `scripts/lint.sh` until the lint engine's port, `docs/TESTING.md`): no literal colour, font size, radius, spacing or symbol name for a role of section 2 outside `Design/` in FabricUI and FabricAppRole; no `NSVisualEffectView(`, SwiftUI `Material`, `.ultraThinMaterial` style or `tintColor` assignment on glass in `Sources/` (2.9.13); ES4 labels; the reference-leak rule: no tracked file lies under `.build/design-refs/` or carries a file name from any `index.json` there (principle 19) | `lint` |
+| Lint | L29 (numbered L17 until CR-W13-24, `docs/TESTING.md`): no literal colour, font size, radius, spacing or symbol name for a role of section 2 outside `Design/` in FabricUI and FabricAppRole; no `NSVisualEffectView(`, SwiftUI `Material`, `.ultraThinMaterial` style or `tintColor` assignment on glass in `Sources/` (2.9.13); ES4 labels; the reference-leak rule: no tracked file lies under `.build/design-refs/` or carries a file name from any `index.json` there (principle 19) | `lint` |
 | Work counts | the ES rows each package names, as deterministic counts | `ui`; FabricBench reports |
 
 Design regions. A view names its region through its identifier (`fabric.design.<region>`); the snapshot gives the

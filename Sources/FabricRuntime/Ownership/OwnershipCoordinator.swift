@@ -132,7 +132,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         let key = registered.key
         let slot = AccountSlot()
         slots[key] = slot
-        let context = AccountContext(account: registered, role: environment.role, environment: environment)
+        let context = AccountContext(account: registered, role: environment.role, environment: environment, lock: await storedLock(of: key))
         while !Task.isCancelled, !slot.quitting {
             let generation = slot.changed.generation
             switch await attempt(context: context, slot: slot) {
@@ -153,6 +153,17 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         }
         set(.observing(.lowerPriority), for: key)
         slots[key] = nil
+    }
+
+    /// The lock the registry stores for `account` (CR-W12-72), which its restriction watch starts from; a registry that
+    /// cannot be read is taken as storing none, which the account's next refused request corrects.
+    private func storedLock(of account: AccountKey) async -> StoredLock {
+        do throws(RegistryFailure) {
+            return try await environment.registry.lock(of: account)
+        } catch {
+            Log.ownership.error("the stored account lock could not be read: \(String(describing: error), privacy: .public)")
+            return .unlocked
+        }
     }
 
     /// One acquisition attempt and, when it succeeds, the lease's run.

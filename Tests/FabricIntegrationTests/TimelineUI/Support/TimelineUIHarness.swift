@@ -43,7 +43,7 @@ final class TimelineUIHarness {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
-            account: account, ownUser: me, reader: readers, feed: feed, scheduler: scheduler, pagination: pagination, events: TimelineUINoFetches(),
+            account: account, ownUser: me, ownDevice: try! DeviceId("TIMELINEUI"), reader: readers, feed: feed, scheduler: scheduler, pagination: pagination, events: TimelineUINoFetches(),
             echoes: TimelineUINoEchoes(),
             freshness: FreshnessBoard(), warm: WarmTimelines(), formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         model = TimelineModel(context: context, room: room, thread: .main)

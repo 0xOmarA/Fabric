@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "52918d910e76285ba7358844d93c398612a42e5f20242d9be32aa56063dce8bb"
+    package static let baseDigest = "d0ef052f308a946bbe2f458c8c2c5f682663d665de889facd3dc45948408d2a3"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -745,6 +745,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Timeline row of a membership change Fabric does not know.
     case memberChanged
+
+    /// Timeline row of a member asking again to join after an invitation (invite to knock).
+    case memberKnockedAgain
+
+    /// Timeline row of a request to join being accepted with an invitation (knock to invite).
+    case memberKnockAccepted
+
+    /// Timeline row of a member withdrawing their own request to join (knock to leave by the member).
+    case memberKnockWithdrawn
+
+    /// Timeline row of a request to join being declined by someone else (knock to leave by another member).
+    case memberKnockDeclined
+
+    /// Timeline row of a joined member being removed and banned in one step (join to ban).
+    case memberRemovedAndBanned
+
+    /// Timeline row of a third-party invitation going to the member it was bound to: the invitation's display name, then the member.
+    case memberThirdPartyInviteBound
+
+    /// Timeline row of a change to the servers that may take part in the room (server access rules).
+    case stateServerACLChanged
+
+    /// Timeline row of a third-party invitation: who invited, and the name the invitation gives (never an address).
+    case stateThirdPartyInvite
+
+    /// Timeline row of a third-party invitation being cancelled: who cancelled it, and the name it had.
+    case stateThirdPartyInviteRevoked
+
+    /// Timeline row of a third-party invitation being cancelled when its name is not known.
+    case stateThirdPartyInviteRevokedUnnamed
 
     /// VoiceOver announcement of one new message in the focused room.
     case announceNewMessage
@@ -1954,6 +1984,60 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("'s membership changed"),
+            ])
+        case .memberKnockedAgain:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" asked to join again"),
+            ])
+        case .memberKnockAccepted:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s request to join was accepted"),
+            ])
+        case .memberKnockWithdrawn:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" withdrew the request to join"),
+            ])
+        case .memberKnockDeclined:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s request to join was declined"),
+            ])
+        case .memberRemovedAndBanned:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" was removed and banned"),
+            ])
+        case .memberThirdPartyInviteBound:
+            L10nTemplate(segments: [
+                .literal("The invitation to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" went to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .stateServerACLChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed which servers can take part"),
+            ])
+        case .stateThirdPartyInvite:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" invited "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .stateThirdPartyInviteRevoked:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" cancelled the invitation for "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .stateThirdPartyInviteRevokedUnnamed:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" cancelled an invitation"),
             ])
         case .announceNewMessage:
             L10nTemplate(segments: [
@@ -4202,6 +4286,99 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func memberChanged(member: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.memberChanged, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a member asking again to join after an invitation (invite to knock).
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberKnockedAgain(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberKnockedAgain, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a request to join being accepted with an invitation (knock to invite).
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberKnockAccepted(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberKnockAccepted, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a member withdrawing their own request to join (knock to leave by the member).
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberKnockWithdrawn(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberKnockWithdrawn, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a request to join being declined by someone else (knock to leave by another member).
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberKnockDeclined(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberKnockDeclined, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a joined member being removed and banned in one step (join to ban).
+    ///
+    /// - Parameters:
+    ///   - member: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberRemovedAndBanned(member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberRemovedAndBanned, arguments: [.user(member)])
+    }
+
+    /// Timeline row of a third-party invitation going to the member it was bound to: the invitation's display name, then the member.
+    ///
+    /// - Parameters:
+    ///   - invitation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - member: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func memberThirdPartyInviteBound(invitation: UserText, member: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.memberThirdPartyInviteBound, arguments: [.user(invitation), .user(member)])
+    }
+
+    /// Timeline row of a change to the servers that may take part in the room (server access rules).
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateServerACLChanged(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateServerACLChanged, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a third-party invitation: who invited, and the name the invitation gives (never an address).
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - invitee: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateThirdPartyInvite(sender: UserText, invitee: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateThirdPartyInvite, arguments: [.user(sender), .user(invitee)])
+    }
+
+    /// Timeline row of a third-party invitation being cancelled: who cancelled it, and the name it had.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - invitee: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateThirdPartyInviteRevoked(sender: UserText, invitee: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateThirdPartyInviteRevoked, arguments: [.user(sender), .user(invitee)])
+    }
+
+    /// Timeline row of a third-party invitation being cancelled when its name is not known.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stateThirdPartyInviteRevokedUnnamed(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stateThirdPartyInviteRevokedUnnamed, arguments: [.user(sender)])
     }
 
     /// VoiceOver announcement of one new message in the focused room.
