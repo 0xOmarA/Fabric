@@ -35,8 +35,10 @@ package enum RegionTarget: Sendable, Hashable {
     /// A web link; its disclosure says whether the shown text names another host, so opening it confirms the real
     /// target first (ES 1.7.4).
     case link(LinkTarget)
-    /// A pill: a user, room, event or `@room`.
-    case mention(MentionTarget)
+    /// A pill: a user, room, event or `@room`, with the action a `matrix:` URI asked for where it applies (`join` on a
+    /// room, `chat` on a user), so activating it carries the intent to the window's link path; Fabric's own pills have
+    /// none.
+    case mention(MentionTarget, action: MatrixURIAction? = nil)
     /// A spoiler, revealed in place; revealing changes no geometry because the text is laid out either way.
     case spoiler(SpoilerID)
     /// The summary of a `details` block; activating it re-lays out the item with the block toggled.

@@ -80,11 +80,11 @@ enum Sanitizer {
         guard case .outside = link, let href = element.attribute("href") else {
             return children
         }
-        if let target = MentionTarget.fromLink(href) {
+        if let link = MatrixLink.parse(href) {
             guard !children.isEmpty else {
-                return [.inline(.mention(target, []))]
+                return [.inline(.mention(link.target, [], action: link.action))]
             }
-            return Flow.wrap(children, nested: .unwrap) { .mention(target, $0) }
+            return Flow.wrap(children, nested: .unwrap) { .mention(link.target, $0, action: link.action) }
         }
         guard let url = try? LinkURL(href) else {
             return children

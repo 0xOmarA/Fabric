@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricNotify
@@ -121,6 +122,57 @@ struct ActivationQueueTests {
         #expect(window.destinations.isEmpty)
     }
 
+    /// `matrix:` URIs opened from outside Fabric open in the account the window shows, with their `via` and action: a
+    /// room alias, a room ID with `via` and `action=join`, an event, a user's profile and a user with `action=chat`; one
+    /// that arrives before the window is ready waits for it like any other destination.
+    @Test func externalMatrixUriOpensTheDestination() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        let rows = try await Rows()
+        await queue.open(urls: ["matrix:r/plans:a.example"])
+        let openedBeforeReady = window.destinations.count
+        await queue.windowReady(Self.services(window, rows: rows))
+        let room = try RoomId("!r:a.example")
+        let via = [try ServerName("b.example")]
+        let alice = try UserId("@alice:a.example")
+
+        // Act
+        await queue.open(urls: [
+            "matrix:roomid/r:a.example?via=b.example&action=join", "MATRIX:roomid/r:a.example/e/ev?via=b.example", "matrix:u/alice:a.example",
+            "matrix:u/alice:a.example?action=chat",
+        ])
+
+        // Assert
+        #expect(openedBeforeReady == 0)
+        #expect(
+            window.destinations == [
+                .link(Self.account, RoomLink(room: .alias(try RoomAlias("#plans:a.example")), event: nil, via: [], intent: .open)),
+                .link(Self.account, RoomLink(room: .room(room), event: nil, via: via, intent: .join)),
+                .link(Self.account, RoomLink(room: .room(room), event: try EventId("$ev"), via: via, intent: .open)),
+                .user(Self.account, alice), .chat(Self.account, alice),
+            ])
+        #expect(queue.statistics.refusedURLs == 0)
+    }
+
+    /// A `matrix:` URL that names nothing Fabric opens, or arrives while no account is shown, is counted as refused and
+    /// opens nothing, rather than being dropped silently.
+    @Test func malformedOrAccountlessMatrixUriIsCountedAsRefused() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        await queue.windowReady(Self.services(window, rows: try await Rows()))
+
+        // Act
+        await queue.open(urls: ["matrix:x/thing", "matrix:u/", "matrix:r/plans:a.example"])
+
+        // Assert
+        #expect(queue.statistics.refusedURLs == 3)
+        #expect(queue.statistics.opened == 0)
+        #expect(window.destinations.isEmpty)
+    }
+
     /// The services of a queue over `window` and `rows`, resolving URLs directly.
     static func services(_ window: RecordingNavigator, rows: Rows) -> ActivationServices {
         ActivationServices(navigator: window, requests: rows, resolver: DirectResolver(), activator: RecordedActivations())
@@ -144,6 +196,8 @@ struct ActivationQueueTests {
 /// A window that records what it was asked to open.
 @MainActor
 final class RecordingNavigator: DestinationNavigating {
+    /// The account the window shows; none unless a test signs one in.
+    var shownAccount: AccountKey?
     /// The destinations opened, in order.
     private(set) var destinations: [Destination] = []
     /// How often the last state was shown.
