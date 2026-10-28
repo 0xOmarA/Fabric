@@ -1,0 +1,2 @@
+L23 Sources/FabricNet/Facts.swift:3: async let outside FabricCore/Time starts an untracked child; use withTrackedTaskGroup (BB 3.7) [async-let#1]
+L23 Sources/FabricNet/Facts.swift:4: async let outside FabricCore/Time starts an untracked child; use withTrackedTaskGroup (BB 3.7) [async-let#2]

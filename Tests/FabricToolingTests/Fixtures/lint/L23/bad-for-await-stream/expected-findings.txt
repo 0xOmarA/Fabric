@@ -1,0 +1,2 @@
+L23 Sources/FabricRuntime/Loop.swift:3: plain AsyncStream outside FabricCore/Time; waiting on it is untracked, use TrackedStream (BB 3.7) [async-stream#1]
+L23 Sources/FabricRuntime/Loop.swift:6: plain AsyncStream outside FabricCore/Time; waiting on it is untracked, use TrackedStream (BB 3.7) [async-stream#2]

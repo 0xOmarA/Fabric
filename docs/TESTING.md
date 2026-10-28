@@ -101,7 +101,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set is L29: the lint engine (CR-W13-24) moved its module, fixtures and messages, and BB 1.7 renumbered its row.
 
-Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`).
+Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`); the debt list a new rule brings with it is its seed. A debt entry's reason starts with the package that converts it (`path:symbol  # C-NET: why`), and `lint.sh --debt-owner <package>` lists that package's entries (exit 1 while any remain). L23's symbols are `<kind>#<n>`, the n-th site of that kind in the file: converting a site leaves the highest number stale, so its line is deleted.
 
 ## 4. The flake rule, mechanically
 
