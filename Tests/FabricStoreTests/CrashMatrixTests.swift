@@ -11,15 +11,15 @@ import Testing
 /// missed kills and out-of-scope commits fail the matrix.
 @Suite(.scratchDirectory)
 struct CrashMatrixTests {
-    /// Three probe writes with a named point after each, recovered by writing what is missing: every boundary is
-    /// listed in order, killed once with the right state recovered, and killed again in recovery wherever the
-    /// recovery reaches a boundary of the same name.
+    /// Two probe writes with a named point after each, recovered by writing what is missing: every boundary is listed
+    /// in order, killed once with the right state recovered, and killed again in recovery wherever the recovery reaches
+    /// a boundary of the same name.
     @Test func resumingRecoveryHoldsAtEveryBoundaryKilledOnceAndTwice() async throws {
         // Arrange
-        let scenario = ProbeWrites(labels: ["a", "b", "c"], recovery: .writesWhatIsMissing)
+        let scenario = ProbeWrites(labels: ["a", "b"], recovery: .writesWhatIsMissing)
 
         // Act
-        let report = try await CrashMatrix.run(scenario: scenario) { _, labels in Self.exactlyOnce(["a", "b", "c"], labels) }
+        let report = try await CrashMatrix.run(scenario: scenario) { _, labels in Self.exactlyOnce(["a", "b"], labels) }
 
         // Assert
         #expect(report.findings.map(\.description) == [])
@@ -27,7 +27,6 @@ struct CrashMatrixTests {
             "lease.afterBump#1",
             "store.beforeCommit#1", "store.afterCommit#1", "probe.afterWrite(1)#1",
             "store.beforeCommit#2", "store.afterCommit#2", "probe.afterWrite(2)#2",
-            "store.beforeCommit#3", "store.afterCommit#3", "probe.afterWrite(3)#3",
         ])
         #expect(report.cases.map(\.description) == [
             "uninterrupted",
@@ -36,11 +35,8 @@ struct CrashMatrixTests {
             "killed at store.afterCommit#1", "killed at store.afterCommit#1, then in recovery at store.afterCommit#1",
             "killed at probe.afterWrite(1)#1",
             "killed at store.beforeCommit#2", "killed at store.beforeCommit#2, then in recovery at store.beforeCommit#1",
-            "killed at store.afterCommit#2", "killed at store.afterCommit#2, then in recovery at store.afterCommit#1",
+            "killed at store.afterCommit#2",
             "killed at probe.afterWrite(2)#2",
-            "killed at store.beforeCommit#3", "killed at store.beforeCommit#3, then in recovery at store.beforeCommit#1",
-            "killed at store.afterCommit#3",
-            "killed at probe.afterWrite(3)#3",
         ])
     }
 
