@@ -1,14 +1,18 @@
+package import FabricCore
+
 /// The conditions outside the store that decide when remote steps may run (backbone 4.4, 4.6): the network
 /// path, the credential generation and system wakes. FabricRuntime implements it over `NWPathMonitor`, the
 /// credential store and the OS sleep and wake events; tests drive it directly.
 ///
 /// The engine reads `current()` when it needs a value now and consumes `events()` for changes; a lost event
-/// costs latency only, because every wait is re-evaluated against `current()`.
+/// costs latency only, because every wait is re-evaluated against `current()`. The engine's wait for the next event
+/// is a tracked wait (`TrackedStream`, backbone 3.7), so implementations hand out their streams through
+/// `TrackedFanOut`.
 package protocol WorkConditions: Sendable {
     /// The conditions now.
     func current() -> WorkConditionSnapshot
     /// Changes as they happen, for as long as the engine listens.
-    func events() -> AsyncStream<WorkConditionEvent>
+    func events() -> TrackedStream<WorkConditionEvent>
 }
 
 /// The conditions at one moment.

@@ -140,6 +140,10 @@ nonisolated package enum RoomCopy {
     package static let encryptionConfirmBody = "Once encryption is on, it cannot be turned off for this room. Messages sent before stay readable as they were."
     /// The confirm button.
     package static let encryptionConfirmButton = "Turn On Encryption"
+    /// A read-only switch that is on (the settings of an account not offered changes, ES 1.4.7).
+    package static let settingOn = "On"
+    /// A read-only switch that is off.
+    package static let settingOff = "Off"
 
     /// The label of a join rule.
     package static func joinRule(_ rule: RoomJoinRule) -> String {

@@ -29,6 +29,9 @@ nonisolated package enum LaunchMilestone: Sendable, Equatable {
     case signedIn(AccountKey, DeviceId)
     /// The call of a room moved to this phase.
     case callPhase(room: RoomId, phase: CallPhaseName)
+    /// A call invite for the account arrived in this room and was not presented, because the account is not offered
+    /// calls (ES 1.4.7: a guest on a server not known to advertise v1.2), so nothing could answer or decline it.
+    case callNotOffered(room: RoomId)
 }
 
 /// What a navigation opened, as the suite report names it.
@@ -141,6 +144,7 @@ nonisolated extension LaunchMilestone {
         case .selfTest: "selfTest"
         case .signedIn: "signedIn"
         case .callPhase: "callPhase"
+        case .callNotOffered: "callNotOffered"
         }
     }
 
@@ -177,6 +181,8 @@ nonisolated extension LaunchMilestone {
         case .callPhase(let room, let phase):
             object["room"] = .string(room.rawValue)
             object["phase"] = .string(phase.rawValue)
+        case .callNotOffered(let room):
+            object["room"] = .string(room.rawValue)
         }
         return .object(object)
     }

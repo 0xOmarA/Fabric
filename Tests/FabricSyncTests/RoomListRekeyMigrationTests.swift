@@ -42,7 +42,7 @@ struct RoomListRekeyMigrationTests {
         let afterStep = try await Self.listedRooms(target)
         var jobs = DeferredJobRegistry()
         try jobs.register(RoomListRekeyJob())
-        let drained = try await JobDrain(writer: writer, readers: try target.readers(), jobs: jobs, role: .app).drainAvailable()
+        let drained = try await JobDrain(writer: writer, readers: try target.readers(), jobs: jobs, role: .app, time: .system).drainAvailable()
         await writer.release()
         let rekeyed = try RoomListRekeyState.read(target.store)
         let afterJob = try await Self.listedRooms(target)

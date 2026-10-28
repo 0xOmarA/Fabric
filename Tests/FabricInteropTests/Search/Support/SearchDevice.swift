@@ -145,7 +145,7 @@ struct SearchDevice: Sendable {
     func drain() async throws {
         var jobs = DeferredJobRegistry()
         try jobs.register(SearchIndexJob(plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(Self.receiveLimit)))
-        let drain = JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app)
+        let drain = JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app, time: .system)
         while try await !drain.drainAvailable().chunks.isEmpty {}
     }
 
