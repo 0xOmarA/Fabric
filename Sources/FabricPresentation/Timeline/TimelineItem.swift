@@ -63,6 +63,20 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
     case readMarker
     /// The user's own message on its way (or failed), shown after the live end until its event is placed.
     case outgoing(OutgoingEchoItem)
+
+    /// The event this row replies to, whatever its content kind (`rich_replies.md`: any event may reply since v1.3),
+    /// so the model fetches every quoted target the store lacks from one place.
+    package var reply: ReplyMark {
+        switch self {
+        case .message(let item): item.reply
+        case .media(let item): item.reply
+        case .location(let item): item.reply
+        case .poll(let item): item.reply
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap,
+            .boundary, .daySeparator, .readMarker, .outgoing:
+            .none
+        }
+    }
 }
 
 /// An outgoing item as its echo row shows it (DC 7.7, 12.3): it keeps its transaction identity from the user's
@@ -100,6 +114,35 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     package let reactions: [ReactionItem]
     /// The thread the event roots.
     package let thread: ThreadMark
+    /// How far the shown content can be trusted: decrypted events carry EI's `MessageAuthenticity`, re-read at every
+    /// read so a verification or a better copy of a session shows on the next frame (EI 1.23).
+    package let authenticity: AuthenticityMark
+
+    /// Whether the row shows its content or collapses it behind Show Message (owner decision 16, answer 5): a message
+    /// from a device its owner has not cross-signed collapses (spec "messages sent from non-cross-signed devices
+    /// cannot be trusted and SHOULD NOT be displayed"); its authenticity stays readable, so the shield still shows.
+    package var disclosure: MessageDisclosure {
+        switch authenticity {
+        case .decrypted(.notCrossSigned): .collapsedUnverifiedDevice
+        case .notEncrypted, .decrypted: .shown
+        }
+    }
+}
+
+/// How far a row's content can be trusted (EI 1.23, `end_to_end_encryption.md` lines 68 to 90 and 1677 to 1679).
+nonisolated package enum AuthenticityMark: Sendable, Equatable {
+    /// The event was sent in the clear: nothing to authenticate.
+    case notEncrypted
+    /// The shown content was decrypted; how far its session and sending device can be trusted.
+    case decrypted(MessageAuthenticity)
+}
+
+/// Whether a row shows its content at once.
+nonisolated package enum MessageDisclosure: Sendable, Hashable {
+    /// The content shows.
+    case shown
+    /// The content is from a device its owner has not cross-signed: the row says so and offers Show Message.
+    case collapsedUnverifiedDevice
 }
 
 /// A sender as shown.
@@ -170,6 +213,72 @@ nonisolated package struct MessageItem: Sendable, Equatable {
     package let mentions: DocumentMentions
     /// The event it replies to.
     package let reply: ReplyMark
+    /// Which of its pills name the account's user and whether the push rules highlighted it (A123).
+    package let mentionsOfYou: MentionsOfYou
+}
+
+/// How a message mentions the account's user (owner decision 16, answer 6; DESIGN C6): two facts kept apart. The pills
+/// that name the user decide the accent colour; whether the push rules highlighted the message decides the mention
+/// mark, "mentions you" and the Mentions list's highlight records, which hold the same messages. A pill alone highlights
+/// nothing since v1.17, and a bridged message whose `m.mentions` leaves the user out keeps its accent pill without the
+/// mark; an `m.mentions`-only message the rules highlighted gets the mark without an accent pill.
+nonisolated package struct MentionsOfYou: Sendable, Equatable {
+    /// The pills that name the account's user.
+    package let pills: OwnPills
+    /// Whether the account's push rules highlighted the message.
+    package let highlight: PushHighlight
+
+    /// The facts from their parts.
+    package init(pills: OwnPills, highlight: PushHighlight) {
+        self.pills = pills
+        self.highlight = highlight
+    }
+
+    /// Nothing mentions the user: the account's own messages, and every row that is not a message.
+    package static let unmentioned = MentionsOfYou(pills: .none, highlight: .notHighlighted)
+
+    /// Whether the message mentions the user at all (DESIGN C6's own-mention flag): a pill names the user or the rules
+    /// highlighted it.
+    package var ownMention: OwnMention {
+        switch (pills, highlight) {
+        case (.naming, _), (_, .highlighted): .mentionsYou
+        case (.none, .notHighlighted): .doesNotMentionYou
+        }
+    }
+}
+
+/// Which pills of a received message name the account's user.
+nonisolated package enum OwnPills: Sendable, Hashable {
+    /// None does (or the message is the account's own, whose pills keep the text colour).
+    case none
+    /// The pills of this user (the account's) name the user and draw in the accent colour.
+    case naming(UserId)
+
+    /// Whether the pill of `target` names the account's user.
+    package func names(_ target: MentionTarget) -> Bool {
+        guard case .naming(let user) = self, case .user(let named) = target else {
+            return false
+        }
+        return named == user
+    }
+}
+
+/// Whether the account's push rules highlighted an event: the `highlight` tweak of the one evaluation PN's ledger
+/// and the unread counts make (DC 11.2, PN 1.6.3).
+nonisolated package enum PushHighlight: Sendable, Hashable {
+    /// A rule with the `highlight` tweak matched (a user or room mention the rules accept, a keyword, any other
+    /// highlight rule).
+    case highlighted
+    /// No highlight rule matched, or the event is the account's own.
+    case notHighlighted
+}
+
+/// Whether a message mentions the account's user in either way.
+nonisolated package enum OwnMention: Sendable, Hashable {
+    /// A pill names the user or the push rules highlighted the message.
+    case mentionsYou
+    /// Neither.
+    case doesNotMentionYou
 }
 
 /// How a message's text is styled.
@@ -241,8 +350,23 @@ nonisolated package struct MediaItem: Sendable, Equatable {
     package let kind: MediaKind
     /// The media fields as sent: source, file name, declared metadata (untrusted, ES 1.5.5).
     package let media: MediaMessage
-    /// The body (file name or description).
+    /// The body: the file name or description, or the caption when `caption` is present.
     package let body: UserText
+    /// The caption (`instant_messaging.md` 355 to 389): present when `filename` is present, non-empty and differs from
+    /// `body`, with its formatted form preferred; read from the shown revision, so an edited caption shows.
+    package let caption: MessageCaption?
+    /// The event it replies to (a reply may be any event type since v1.3, `rich_replies.md`).
+    package let reply: ReplyMark
+    /// Which of the caption's pills name the account's user and whether the push rules highlighted the event.
+    package let mentionsOfYou: MentionsOfYou
+}
+
+/// A media caption as the bubble shows it.
+nonisolated package struct MessageCaption: Sendable, Equatable {
+    /// The sanitised caption document, from `formatted_body` when the sender gave one.
+    package let document: RichDocument
+    /// The mentions the caption makes: its `m.mentions`, or its pills when it carries none.
+    package let mentions: DocumentMentions
 }
 
 /// A kind of media.
@@ -267,6 +391,8 @@ nonisolated package struct LocationItem: Sendable, Equatable {
     package let body: UserText
     /// The `geo:` URI.
     package let geoUri: String
+    /// The event it replies to.
+    package let reply: ReplyMark
 }
 
 /// A call event.
@@ -316,6 +442,8 @@ nonisolated package struct PollItem: Sendable, Equatable {
     package let header: EventHeader
     /// The question's text.
     package let question: UserText
+    /// The event it replies to.
+    package let reply: ReplyMark
 }
 
 /// A state change.
@@ -355,44 +483,171 @@ nonisolated package enum StateChange: Sendable, Equatable {
     /// A moderation policy rule of a policy list (`moderation_policies.md`): the rule in force, or its removal (an
     /// event that names no entity, or one that was redacted).
     case policyRule(PolicyRuleTarget, ModerationPolicyOutcome)
-    /// The room's policy server (`policy_servers.md`): its name, absent when the event removes it.
+    /// The room's policy server (`policy_servers.md`): its name, absent when the event removes it, which includes content
+    /// that is wiped or lacks a required field (lines 19 to 21 and 77 to 79: such a room uses no policy server).
     case policyServer(UserText?)
+    /// The room's server access rules changed (`server_acls.md` 34 to 35: clients should describe the change).
+    case serverACL(ServerACLChange)
+    /// A third-party invitation (`m.room.third_party_invite`): the name the inviter's client gave the invitee, never its
+    /// address.
+    case thirdPartyInvite(UserText)
+    /// A third-party invitation revoked (its content emptied): the name it had, when the previous content is known.
+    case thirdPartyInviteRevoked(UserText?)
+}
+
+/// What an `m.room.server_acl` event changed, against its previous content (DESIGN C11).
+nonisolated package struct ServerACLChange: Sendable, Equatable {
+    /// Whether the change has a previous ACL to compare with.
+    package let baseline: ServerACLBaseline
+    /// Servers now kept out: added to `deny` or taken off `allow`; with no previous rules, the `deny` list.
+    package let notAllowed: [UserText]
+    /// Servers let back in: taken off `deny` or added to `allow`.
+    package let allowedAgain: [UserText]
+    /// Whether servers addressed by an IP literal may take part, when that changed.
+    package let ipLiterals: IPLiteralChange
+
+    /// A change from its parts.
+    package init(baseline: ServerACLBaseline, notAllowed: [UserText], allowedAgain: [UserText], ipLiterals: IPLiteralChange) {
+        self.baseline = baseline
+        self.notAllowed = notAllowed
+        self.allowedAgain = allowedAgain
+        self.ipLiterals = ipLiterals
+    }
+}
+
+/// What a server ACL change is compared with.
+nonisolated package enum ServerACLBaseline: Sendable, Hashable {
+    /// The event's `unsigned.prev_content`.
+    case previousRules
+    /// No previous content: the first ACL, or one whose previous content the server did not send. The line is the
+    /// summary form.
+    case noPreviousRules
+}
+
+/// A change of `allow_ip_literals`.
+nonisolated package enum IPLiteralChange: Sendable, Hashable {
+    /// Unchanged (or left at the default, allowed).
+    case unchanged
+    /// Servers addressed by IP may take part again.
+    case allowed
+    /// Servers addressed by IP may not take part.
+    case notAllowed
 }
 
 /// One member's change.
 nonisolated package struct MembershipChange: Sendable, Equatable {
     /// The member the event is about.
     package let subject: UserId
-    /// The member's name in the event, when it carries one.
+    /// The member's name: the event's `displayname`, else its previous content's, else the room's name for the member.
     package let subjectName: UserText?
     /// What happened.
     package let kind: MembershipChangeKind
+    /// The `reason` the content gives (a removal's, a ban's, a declined request's).
+    package let reason: UserText?
+
+    /// A change from its parts.
+    package init(subject: UserId, subjectName: UserText?, kind: MembershipChangeKind, reason: UserText?) {
+        self.subject = subject
+        self.subjectName = subjectName
+        self.kind = kind
+        self.reason = reason
+    }
+
+    /// Whether the change may fold into a collapsed run (DESIGN C11): joins, a member's own leave or declined invitation,
+    /// invites, cancelled invitations and profile changes do, each without a reason; removals, bans, unbans, knocks, knock
+    /// outcomes and any change carrying a reason are acts a person reads, so they stand alone and end the run before them.
+    package var folding: MembershipFolding {
+        guard reason == nil else {
+            return .standsAlone
+        }
+        switch kind {
+        case .joined, .left, .invited, .declinedInvite, .inviteWithdrawn, .profileChanged, .thirdPartyInviteBound, .other: return .folds
+        case .kicked, .banned, .kickedAndBanned, .unbanned, .knocked, .knockedAgain, .knockAccepted, .knockWithdrawn, .knockDeclined:
+            return .standsAlone
+        }
+    }
 }
 
-/// What happened to a member.
+/// Whether a membership change may join a collapsed run.
+nonisolated package enum MembershipFolding: Sendable, Hashable {
+    /// It may.
+    case folds
+    /// It is a line of its own.
+    case standsAlone
+}
+
+/// What happened to a member: one case per line of the `m.room.member` transition table (`m.room.member.yaml`; DESIGN
+/// C11). The "No change" and "Must never happen" cells have no case: they show no line.
 nonisolated package enum MembershipChangeKind: Sendable, Hashable {
-    /// Joined.
+    /// leave → join or invite → join.
     case joined
-    /// Left.
+    /// join → leave, sent by the member.
     case left
-    /// Was invited.
+    /// leave → invite.
     case invited
-    /// Declined an invite.
+    /// invite → leave, sent by the member.
     case declinedInvite
-    /// Had an invite withdrawn.
+    /// invite → leave, sent by someone else (the invitation was cancelled).
     case inviteWithdrawn
-    /// Was removed by someone else.
+    /// join → leave, sent by someone else.
     case kicked
-    /// Was banned.
+    /// leave, invite or knock → ban.
     case banned
-    /// Was unbanned.
+    /// join → ban.
+    case kickedAndBanned
+    /// ban → leave.
     case unbanned
-    /// Asked to join.
+    /// leave → knock.
     case knocked
-    /// Changed display name or avatar.
-    case profileChanged
+    /// invite → knock (re-knocking).
+    case knockedAgain
+    /// knock → invite.
+    case knockAccepted
+    /// knock → leave, sent by the member.
+    case knockWithdrawn
+    /// knock → leave, sent by someone else.
+    case knockDeclined
+    /// join → join: the display name or avatar changed.
+    case profileChanged(ProfileChange)
+    /// leave → invite carrying `third_party_invite`: the invitee's server bound a third-party invitation to the member;
+    /// the name is the invitation's `display_name`. This line replaces the table's invite line for such an event.
+    case thirdPartyInviteBound(UserText)
     /// A membership this build does not know.
     case other
+}
+
+/// What a join → join changed.
+nonisolated package struct ProfileChange: Sendable, Hashable {
+    /// The display name.
+    package let name: ProfileNameChange
+    /// The avatar.
+    package let avatar: ProfileAvatarChange
+
+    /// A change from its parts.
+    package init(name: ProfileNameChange, avatar: ProfileAvatarChange) {
+        self.name = name
+        self.avatar = avatar
+    }
+}
+
+/// How a member's display name changed.
+nonisolated package enum ProfileNameChange: Sendable, Hashable {
+    /// It did not.
+    case unchanged
+    /// It is now this name; the previous one when there was one.
+    case set(UserText, previous: UserText?)
+    /// It was removed; the previous one.
+    case removed(previous: UserText)
+}
+
+/// How a member's avatar changed.
+nonisolated package enum ProfileAvatarChange: Sendable, Hashable {
+    /// It did not.
+    case unchanged
+    /// It was set or replaced.
+    case changed
+    /// It was removed.
+    case removed
 }
 
 /// A run of collapsed rows.

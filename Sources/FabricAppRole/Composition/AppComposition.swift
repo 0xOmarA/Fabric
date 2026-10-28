@@ -302,8 +302,8 @@ package final class AppComposition {
             settings: SettingsContext(environment: environment, preferences: process.preferences, agent: agent, scheduler: window.scheduler, discovery: flows),
             health: HealthInputs(
                 board: environment.board, registry: process.registry, credentials: environment.credentials, signals: process.signals,
-                journal: process.runtime.journal, preferences: process.preferences, agent: agent, systemEvents: process.system.systemEvents,
-                time: environment.time),
+                restrictions: process.restrictions, journal: process.runtime.journal, preferences: process.preferences, agent: agent,
+                systemEvents: process.system.systemEvents, time: environment.time),
             reauthentication: reauthentication)
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
@@ -419,6 +419,10 @@ package final class AppComposition {
             }
             group.addTask {
                 await receipts.run()
+                return .helper
+            }
+            group.addTask {
+                await process.followRestrictions()
                 return .helper
             }
             group.addTask {

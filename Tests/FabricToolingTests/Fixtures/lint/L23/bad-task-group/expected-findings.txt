@@ -1,0 +1,2 @@
+L23 Sources/FabricNet/Fetch.swift:3: raw task group outside FabricCore/Time; use withTrackedTaskGroup or a sibling (BB 3.7) [task-group#1]
+L23 Sources/FabricNet/Fetch.swift:12: raw task group outside FabricCore/Time; use withTrackedTaskGroup or a sibling (BB 3.7) [task-group#2]

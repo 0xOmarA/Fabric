@@ -9,6 +9,7 @@ import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
+import FabricWork
 import Foundation
 
 /// One owned account store with every module of the production composition and DC's room-list projections
@@ -27,8 +28,10 @@ struct PresentationStore: Sendable {
     static let bob = try! UserId("@bob:example.org")
     /// The account's key.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
-    /// The account's device.
-    static let own = OwnDevice(user: me, device: try! DeviceId("LISTDEVICE"), account: account)
+    /// This device of the account.
+    static let device = try! DeviceId("PRESENTATION")
+    /// This device as EI names it.
+    static let own = OwnDevice(user: me, device: device, account: account)
 
     /// The store's location.
     let store: StoreLocation
@@ -41,7 +44,7 @@ struct PresentationStore: Sendable {
 
     /// A new store under a scratch folder.
     static func make() async throws -> PresentationStore {
-        let plaintext = NoPlaintext()
+        let plaintext = DecryptedRelationPlaintext()
         return try await make(
             projections: [
                 RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
@@ -188,6 +191,18 @@ struct PresentationStore: Sendable {
         }
     }
 
+    /// Stores the global `m.push_rules` document `content` (a JSON object) in a live sync commit through the sync
+    /// pipeline's own writer (`GlobalAccountData`), which marks `pushRules` at the account. Rules the document leaves out
+    /// are the spec's defaults (`PushRuleset`).
+    func syncPushRules(_ content: String) async throws {
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"m.push_rules","content":\#(content)}"#.utf8)).root)
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
+        _ = try await writer.write(origin, context: Self.context) { txn throws(StoreFailure) in
+            try GlobalAccountData.write([event], creator: IntentCreator(kinds: IntentKindRegistry()), trace: TraceID.random(), in: &txn)
+        }
+    }
+
     /// Places `messages` (oldest first) of `room` as the island a `/context` answer focused on `focus` leaves (DC 7.5),
     /// bounded by the answer's `start` and `end` tokens, in one focus pagination commit.
     func island(_ messages: [TestMessage], in room: RoomId, focus: String, start: String, end: String) async throws {
@@ -310,22 +325,6 @@ struct TestMessage: Sendable {
 enum PresentationStoreError: Error {
     /// A test event did not decode.
     case undecodable(String)
-}
-
-/// Decrypted payloads: none, every test event is clear.
-final class NoPlaintext: RelationPlaintextSource {
-    /// No payloads.
-    init() {}
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
-    }
-
-    /// Not decrypted.
-    func plaintext(of event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RelationPlaintext {
-        .notDecrypted
-    }
 }
 
 /// A sealing key source holding one fixed key.

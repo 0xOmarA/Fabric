@@ -65,7 +65,7 @@ package enum MatrixErrorKind: Sendable, Hashable {
     /// `M_PROFILE_TOO_LARGE`.
     case profileTooLarge
     /// `M_RESOURCE_LIMIT_EXCEEDED`.
-    case resourceLimitExceeded(adminContact: UserText)
+    case resourceLimitExceeded(ResourceLimit)
     /// `M_ROOM_IN_USE`.
     case roomInUse
     /// `M_SERVER_NOT_TRUSTED`.
@@ -101,7 +101,7 @@ package enum MatrixErrorKind: Sendable, Hashable {
     /// `M_USER_IN_USE`.
     case userInUse
     /// `M_USER_LIMIT_EXCEEDED`.
-    case userLimitExceeded
+    case userLimitExceeded(UserLimit)
     /// `M_USER_LOCKED`.
     case userLocked
     /// `M_USER_SUSPENDED`.
@@ -166,7 +166,6 @@ package enum MatrixErrorKind: Sendable, Hashable {
         case "M_URL_NOT_SET": .urlNotSet
         case "M_USER_DEACTIVATED": .userDeactivated
         case "M_USER_IN_USE": .userInUse
-        case "M_USER_LIMIT_EXCEEDED": .userLimitExceeded
         case "M_USER_LOCKED": .userLocked
         case "M_USER_SUSPENDED": .userSuspended
         case "M_WEAK_PASSWORD": .weakPassword

@@ -229,7 +229,7 @@ let suiteTests: [Target] = [
     testTarget("FabricBenchTests", depending: ["FabricBench"]),
     testTarget("FabricTestDriverTests", depending: ["FabricTestDriver"]),
     testTarget("FabricHostTests", depending: ["FabricHost"]),
-    testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricMedia", "FabricPresentation", "FabricUI", "FabricAppRole"]),
+    testTarget("FabricIntegrationTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricTestStore", "FabricMedia", "FabricPresentation", "FabricUI", "FabricAppRole"]),
     testTarget("FabricInteropTests", depending: ["FabricRuntime", "FabricCrypto", "FabricRichText", "FabricTestHarness", "FabricTestDoubles"]),
     testTarget("FabricSystemTests", depending: ["FabricRuntime", "FabricTestHarness", "FabricTestDoubles", "FabricMedia", "FabricPresentation"]),
     testTarget(

@@ -66,7 +66,7 @@ struct FakeRequestSenderEndpointTests {
             failures == [
                 .rateLimited(retryAfter: .milliseconds(2500)), .rateLimited(retryAfter: nil),
                 .authentication(.tokenRejected(generation: .initial, softLogout: .soft)),
-                .authentication(.accountRestricted(.locked)),
+                .authentication(.accountRestricted(.locked, reason: nil)),
                 .interactiveAuthRequired(UIAChallenge(session: try UIASessionID("s"), flows: [UIAFlow(stages: [.dummy])])),
                 .serverUnavailable(status: 502), .rejected(.unrecognized, status: 404), .rejected(.notFound, status: 404),
             ])

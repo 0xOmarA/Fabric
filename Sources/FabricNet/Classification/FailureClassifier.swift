@@ -119,9 +119,9 @@ package enum FailureClassifier {
     {
         switch (status, body.matrixError?.kind, authorization) {
         case (_, .some(.userLocked), _):
-            return .authentication(.accountRestricted(.locked))
+            return .authentication(.accountRestricted(.locked, reason: body.matrixError?.message))
         case (_, .some(.userSuspended), _):
-            return .authentication(.accountRestricted(.suspended))
+            return .authentication(.accountRestricted(.suspended, reason: body.matrixError?.message))
         case (401, .some(.unknownToken(let softLogout)), .token(let generation)):
             return .authentication(.tokenRejected(generation: generation, softLogout: softLogout))
         case (401, .none, .token(let generation)):

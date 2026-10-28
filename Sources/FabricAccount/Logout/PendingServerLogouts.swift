@@ -83,8 +83,8 @@ package actor PendingServerLogouts {
         }
     }
 
-    /// Ends the journal of `account`: deletes its pending row and its account row in one transaction, if the
-    /// account row still holds `loggingOut(.serverLogout)` at `expected`.
+    /// Ends the journal of `account`: deletes its pending row, its account row, its owed guest leaves and its stored
+    /// lock in one transaction, if the account row still holds `loggingOut(.serverLogout)` at `expected`.
     package func complete(_ account: AccountKey, expected: StageSequence) async throws(StoreFailure) -> JournalCompletion {
         try await database.write { txn throws(StoreFailure) in
             guard let current = try txn.query(RegistryRowQuery.byKey, account.rawValue).first?.account else {
@@ -96,6 +96,7 @@ package actor PendingServerLogouts {
             try txn.execute(PendingLogoutDelete.byKey, account.rawValue)
             try txn.execute(RegistryRemoveStatement.remove, Parameters(account.rawValue, expected.value))
             try txn.execute(PendingGuestLeaveClear.all, account.rawValue)
+            try txn.execute(AccountLockClear.one, account.rawValue)
             return .removed
         }
     }

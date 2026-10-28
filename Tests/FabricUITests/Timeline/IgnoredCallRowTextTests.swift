@@ -56,7 +56,8 @@ struct IgnoredCallRowTextTests {
         let id = try EventId("$call:example.org")
         let header = EventHeader(
             event: id, sender: try UserId("@alice:example.org"), senderLabel: .named(UserText("Alice")), authorship: .others,
-            timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: .unedited, reactions: [], thread: .none)
+            timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: .unedited, reactions: [], thread: .none,
+            authenticity: .notEncrypted)
         return .call(CallItem(header: header, event: event))
     }
 }
