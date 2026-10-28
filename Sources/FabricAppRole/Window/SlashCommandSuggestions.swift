@@ -9,7 +9,7 @@ package import FabricUI
 /// ```
 nonisolated package struct SlashCommandSuggestions: AutocompleteSource {
     /// The commands `ComposerIntent` reads, in the order they are offered.
-    package static let commands = ["me", "shrug", "plain", "spoiler", "myroomnick", "topic", "invite", "join", "leave", "ban", "kick"]
+    package static let commands = ["me", "shrug", "plain", "spoiler", "myroomnick", "topic", "invite", "join", "leave", "ban", "unban", "kick"]
 
     /// The source.
     package init() {}

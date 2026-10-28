@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricJSON
+package import FabricNotify
 internal import FabricRuntime
 package import FabricStore
 package import FabricVoIP
@@ -15,6 +16,11 @@ internal import os
 /// or catch-up sync, so history reached by pagination or context never reaches a session. An encrypted event without
 /// its key yet is looked at again on later commits for as long as an invite could still be answered (`decryptionWait`);
 /// once its key arrived its call signal goes to the registry with the time it waited added to its age.
+///
+/// An invite goes to the registry only while `admission` answers `answerable` for its room: the account's calls ask
+/// whether the account is offered calls (ES 1.4.7), since a presented invite offers Answer and Decline, which send
+/// `m.call.*` events a guest on a server before v1.2 may not send. An invite refused there never reaches a session, so
+/// no ring mirror, call window or Join shows it; the room's timeline still does.
 ///
 /// ```swift
 /// let intake = CallIntake(readers: readers, feed: feed, registry: registry, turn: turn, time: time, start: await CallIntake.start(of: readers))
@@ -38,10 +44,14 @@ nonisolated package struct CallIntake: Sendable {
     private let time: TimeSource
     /// Where the intake starts.
     private let start: CallIntakeStart
+    /// Whether an invite in a room is presented (asked for each invite as it is delivered).
+    private let admission: CallInviteAdmission
 
-    /// An intake reading `readers` at the commits of `feed` into `registry` from `start` on, telling `turn` of rings.
+    /// An intake reading `readers` at the commits of `feed` into `registry` from `start` on, telling `turn` of rings,
+    /// presenting the invites `admission` admits (every invite unless it says otherwise).
     package init(
-        readers: ReaderPool, feed: ChangeFeed, registry: CallSessionRegistry, turn: TurnCredentialCache?, time: TimeSource, start: CallIntakeStart
+        readers: ReaderPool, feed: ChangeFeed, registry: CallSessionRegistry, turn: TurnCredentialCache?, time: TimeSource, start: CallIntakeStart,
+        admission: @escaping CallInviteAdmission = { _ in .answerable }
     ) {
         self.readers = readers
         self.feed = feed
@@ -49,6 +59,7 @@ nonisolated package struct CallIntake: Sendable {
         self.turn = turn
         self.time = time
         self.start = start
+        self.admission = admission
     }
 
     /// Where an intake of `readers` starts when the account's calls are built: after the newest event stored then, so an
@@ -114,11 +125,20 @@ nonisolated package struct CallIntake: Sendable {
         }
     }
 
-    /// Hands one item to the registry.
+    /// Whether an invite arriving in `room` now would be presented: the answer of the intake's `admission`, which reports
+    /// a refusal as it would for a real invite.
+    package func admits(inviteIn room: RoomId) async -> IncomingCallAvailability {
+        await admission(room)
+    }
+
+    /// Hands one item to the registry; an invite only when `admission` admits it.
     private func deliver(_ item: IntakeItem) async {
         switch item {
         case .signal(let signal, let room, let age):
             if case .invite = signal.kind {
+                guard await admits(inviteIn: room) == .answerable else {
+                    return
+                }
                 await turn?.ringArrived()
             }
             await registry.receive(signal, in: room, age: age)
@@ -243,6 +263,10 @@ nonisolated package enum CallIntakeStart: Sendable, Equatable {
         }
     }
 }
+
+/// Whether the account's calls present an invite that arrived in a room: `answerable` hands it to the registry,
+/// `notOffered` drops it (ES 1.4.7). Asked on the main actor, where the account's capabilities live.
+package typealias CallInviteAdmission = @MainActor @Sendable (RoomId) -> IncomingCallAvailability
 
 /// One thing for the registry.
 nonisolated private enum IntakeItem: Sendable {

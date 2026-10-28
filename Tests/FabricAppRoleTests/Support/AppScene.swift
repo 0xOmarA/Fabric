@@ -77,11 +77,13 @@ final class AppScene {
     let parts: InterfaceParts
 
     /// A scene over a new scratch root whose accounts register `migrations`, posting through `presenter`, its process
-    /// on the clocks of `time` with sync's backoff jitter `syncJitter` (the system's clocks and random jitter unless a
-    /// test drives a delay, such as sync's backoff, on a test clock, where fixed jitter makes the delay exact).
+    /// on the clocks of `time` with the backoff jitter `syncJitter` of its sync and intent engines (the system's clocks
+    /// and random jitter unless a test drives a delay, such as sync's backoff or a send's retries, on a test clock, where
+    /// fixed jitter makes the delay exact), observing the operating system's events from `systemEvents` (none unless a
+    /// test changes the network path).
     init(
         migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: TimeSource = .system,
-        syncJitter: SyncJitter = .random
+        syncJitter: SyncJitter = .random, systemEvents: any SystemEvents = NoSystemEvents()
     ) throws {
         let root = try TestScratch.newFolder(named: "app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
@@ -90,7 +92,7 @@ final class AppScene {
         exportFile = try TestScratch.newFolder(named: "export").appending(path: "fabric-logs.txt")
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: transport, presenter: presenter, platformSignals: LocalOnlySignals(),
-            systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: NoHolderProbe(),
+            systemEvents: systemEvents, inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: NoHolderProbe(),
             registration: .skipped, migrations: migrations, time: time, syncJitter: syncJitter)
         parts = InterfaceParts(
             frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
