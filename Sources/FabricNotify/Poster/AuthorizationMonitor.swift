@@ -59,6 +59,7 @@ package actor AuthorizationMonitor {
         self.presence = presence
         self.sink = sink
         awake = AwakeTimeline(clock: time.suspending)
+        /// The due-request signal `run()` reads, keeping one pending marking.
         let due = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         requests = due.stream
         requestFeed = due.continuation

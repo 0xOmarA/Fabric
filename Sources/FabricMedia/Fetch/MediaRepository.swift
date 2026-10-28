@@ -55,6 +55,7 @@ package actor MediaRepository {
         awake = OpenedClock.suspending(of: dependencies.time)
         continuous = OpenedClock.continuous(of: dependencies.time)
         generation = dependencies.generation
+        /// The job queue `run()` reads and its feeding side.
         let jobPair = TrackedStream<RepositoryJob>.makeStream()
         jobs = jobPair.stream
         jobInput = jobPair.continuation

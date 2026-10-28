@@ -80,6 +80,7 @@ package actor CallSessionRegistry {
         self.iceServers = iceServers
         clock = OpenedClock.continuous(of: time)
         tasks = time.activity
+        /// The job queue `run()` reads and its feeding side.
         let jobPair = TrackedStream<RegistryJob>.makeStream()
         jobs = jobPair.stream
         jobSink = jobPair.continuation
