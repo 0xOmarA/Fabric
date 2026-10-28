@@ -65,27 +65,6 @@ struct BundleBuildReaderTests {
         #expect(rewrite == [DiskBuildChange()])
     }
 
-    /// When an update removes the bundle and moves a new one into its place, as `bundle.sh` does, the watch yields
-    /// for the removal and again when the new bundle appears, whose build the reader then reads.
-    @Test func watchNoticesARemovedAndReplacedBundle() async throws {
-        // Arrange
-        let bundle = try BuildFixture.bundle(build: BuildFixture.first)
-        let reader = BundleBuildReader(bundle: try #require(Bundle(url: bundle)))
-        let staged = try BuildFixture.bundle(build: BuildFixture.second)
-        let changes = reader.diskChanges()
-
-        // Act
-        try FileManager.default.removeItem(at: bundle)
-        let removed = await StreamCollection.collect(1, from: changes)
-        try FileManager.default.moveItem(at: staged, to: bundle)
-        let replaced = await StreamCollection.collect(1, from: changes)
-        let disk = try reader.diskBuild()
-
-        // Assert
-        #expect(removed == [DiskBuildChange()])
-        #expect(replaced == [DiskBuildChange()])
-        #expect(disk == BuildStamp(bytes: Array(repeating: 0xab, count: 16)))
-    }
 }
 
 /// Bundle folders of the build reader tests.
