@@ -1,8 +1,9 @@
 package import FabricCore
+package import FabricProtocol
 package import FabricStore
 
 /// The room list's page queries (DC 2.7 step 2, 10.6): one indexed read of `room_list_entry` in `sort_key`
-/// order joined with `room_summary` and the room-total `room_unread` row.
+/// order joined with `room_summary`, the room-total `room_unread` row and the room's hold (`held_room`).
 ///
 /// This is the query the first frame waits for (5 ms for 2,000 rooms, 350 ms to the first frame, backbone
 /// 9.1), so it reads exactly the rows it shows and never scans a large table (`hotStatementsNeverScanLargeTables`).
@@ -40,6 +41,30 @@ package struct RoomListPages: Sendable {
                 limit: limit, cursor: \.cursor)
         }
     }
+
+    /// The account's user tags, by display name (`UserTagReads.tags(in:)`).
+    package func userTags() async throws(StoreFailure) -> RepositoryRead<[UserTag]> {
+        try await reader.read { snapshot throws(StoreFailure) in try UserTagReads.tags(in: snapshot) }
+    }
+
+    /// The first `limit` rows under the user tag `tag`, in that tag's `order`.
+    package func firstPage(tagged tag: TagName, limit: PageLimit) async throws(StoreFailure)
+        -> RepositoryRead<ValuePage<RoomListRow, RoomListCursor>>
+    {
+        try await reader.read { snapshot throws(StoreFailure) in
+            ValuePage(fetched: try UserTagReads.rooms(tagged: tag, probe: limit.probe, in: snapshot), limit: limit, cursor: \.cursor)
+        }
+    }
+
+    /// The `limit` rows under the user tag `tag` that follow `cursor`.
+    package func page(tagged tag: TagName, after cursor: RoomListCursor, limit: PageLimit) async throws(StoreFailure)
+        -> RepositoryRead<ValuePage<RoomListRow, RoomListCursor>>
+    {
+        try await reader.read { snapshot throws(StoreFailure) in
+            ValuePage(
+                fetched: try UserTagReads.rooms(tagged: tag, after: cursor, probe: limit.probe, in: snapshot), limit: limit, cursor: \.cursor)
+        }
+    }
 }
 
 /// One row of the room list.
@@ -58,6 +83,17 @@ package struct RoomListRow: Sendable, Hashable {
     package let health: SummaryHealth
     /// The room-total counts.
     package let unread: RoomListUnread
+    /// Whether the row is a member's or a room held after a removal or a ban (DC 10.5).
+    package let standing: RoomListStanding
+}
+
+/// Why a room is in the list (DC 10.5): the user belongs to it, or the list holds it after a removal or a ban until
+/// it is forgotten or removed from the list (`HeldRooms`; the kind, sender and reason are `RoomFacts.hold`'s).
+package enum RoomListStanding: Sendable, Hashable {
+    /// Joined, invited or knocked.
+    case member
+    /// Held after a removal or a ban.
+    case held(HeldKind)
 }
 
 /// A room-list position: the row's `sort_key` (memcmp order of section, activity and room, DC 10.5).
@@ -114,11 +150,12 @@ private enum RoomListFirstPageQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
         FROM room_list_entry AS e
         JOIN room_ref AS r ON r.room_nid = e.room_nid
         JOIN room_summary AS s ON s.room_nid = e.room_nid
         LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+        LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
         ORDER BY e.sort_key
         LIMIT ?
         """
@@ -144,11 +181,12 @@ private enum RoomListPageAfterQuery: StoreQuery {
     var sql: StaticString {
         """
         SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
         FROM room_list_entry AS e
         JOIN room_ref AS r ON r.room_nid = e.room_nid
         JOIN room_summary AS s ON s.room_nid = e.room_nid
         LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+        LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
         WHERE e.sort_key > ?
         ORDER BY e.sort_key
         LIMIT ?
@@ -177,6 +215,15 @@ extension RoomListRow: SQLRowDecodable {
         sendQueue = try row.code(SendQueueState.self, 4)
         health = try row.code(SummaryHealth.self, 5)
         unread = try RoomListUnread(row: row)
+        switch try row.optionalInt64(11) {
+        case .none:
+            standing = .member
+        case .some(let code):
+            guard let kind = HeldKind(rawValue: code) else {
+                throw row.failure(11, .unknownCode(code))
+            }
+            standing = .held(kind)
+        }
     }
 }
 

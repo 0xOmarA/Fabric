@@ -13,7 +13,9 @@ import Testing
 /// than this build is refused for writing and left byte-identical.
 @Suite(.serialized, .scratchDirectory)
 struct EISchemaFixtureTests {
-    /// Each fixture of every version of `account` and `e2ee` migrates to the current version; afterwards the
+    /// Each fixture of every version of `account` and `e2ee` migrates to the current version, and the owner reports
+    /// steps exactly when one of the store's modules (its own, the other EI module or a data-core module a later
+    /// build moved) was missing or behind; afterwards the
     /// `e2ee` fixture's Olm session and inbound Megolm session decrypt the ciphertexts vodozemac encrypted for
     /// them at generation time (EI 4.1 L2), its outbound session continues at the stored index (weaker
     /// oracle: checked by Fabric's own inbound copy from the stored index-0 key), its keys open with their
@@ -53,7 +55,7 @@ struct EISchemaFixtureTests {
         #expect(migrations.count == cases.count)
         for migration in migrations {
             #expect(migration.versionAfter == migration.current.value, "\(migration.fixture)")
-            #expect(migration.outcome == .upToDate || migration.fixture.version < migration.current || migration.behindModules > 0, "\(migration.fixture)")
+            #expect((migration.outcome == .upToDate) == (migration.behindModules == 0), "\(migration.fixture)")
         }
         #expect(e2ee.olmPlaintext == Array(try Base64.decode(e2eeSidecar.olm.plaintext)))
         #expect(e2ee.megolmPlaintext == Array(try Base64.decode(e2eeSidecar.megolm.plaintext)))
@@ -143,16 +145,23 @@ struct FixtureMigration: Sendable {
     let outcome: MigrationOutcome
     /// The module's catalog version afterwards.
     let versionAfter: Int64
-    /// How many of EI's modules the fixture recorded below this build's version (the `account` fixture of a release
-    /// before `e2ee` reached a later version holds `e2ee` at its first version).
-    let behindModules: Int64
+    /// How many of the store's registered modules the fixture lacks or recorded below this build's version: its own
+    /// module at an older version, `e2ee` at its first version in an `account` fixture of an earlier release, or a
+    /// data-core module (`sync`, ...) a later build moved on. The owner migrates exactly when this is above zero.
+    let behindModules: Int
 
     /// Copies the fixture into a fresh root, acquires it and runs every pending schema step.
     static func run(_ fixture: FixtureCase) async throws -> FixtureMigration {
         let store = try CryptoStore.copyOfFixture(fixture.module, fixture.version)
-        let behind = try RawFile.integer(
-            "SELECT count(*) FROM schema_module WHERE (module = 'account' AND version < \(AccountModule.currentVersion.value)) "
-                + "OR (module = 'e2ee' AND version < \(E2EEModule.currentVersion.value))", on: store.store.paths.store)
+        var behind = 0
+        for module in CryptoStore.moduleTypes {
+            let current = try RawFile.integer(
+                "SELECT count(*) FROM schema_module WHERE module = '\(module.id.rawValue)' AND version >= \(module.currentVersion.value)",
+                on: store.store.paths.store)
+            if current == 0 {
+                behind += 1
+            }
+        }
         let writer = try await store.writer()
         let outcome = try await writer.runPendingMigrations(store.modules, trace: TraceID.random(), context: CryptoStore.context)
         await writer.release()

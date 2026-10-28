@@ -13,7 +13,8 @@ internal import os
 /// is never ahead of an effect, Law 1); (2, 3) head units: to-device events strictly in server order, then key
 /// metadata; (4) global account data, push rules first; (5) rooms, each inside `txn.isolated(.room(id))` with its
 /// projections (`RoomIngest`); a room whose savepoint throws an isolatable failure is quarantined behind a gap and
-/// its residue kept (DC 6.9), and every other room still commits; a malformed timeline event never fails its room,
+/// its residue kept (DC 6.9), and every other room still commits; a skeleton's left room the store has never seen
+/// stays out unless the user was removed or banned from it (`HeldRooms`, DC 6.5); a malformed timeline event never fails its room,
 /// and the unit's malformed events are counted in `UnitOutcome.malformedTimeline`, which the caller logs in one
 /// `error` line once the unit committed (backbone 7.1, 8.2; PN-S15); (5a) a state part
 /// of an oversized room as its own unit; (7) the final unit writes the new position and, for a new store's skeleton, `initialized`. The writer then
@@ -124,6 +125,9 @@ package struct BatchApplier: Sendable {
             if let failure = ledger.failedRooms[unit.delta.room] {
                 return try isolate(failure, delta: unit.delta, raw: unit.raw.bytes, delivery: delivery, in: &txn)
             }
+            if try leavesOut(unit.delta, delivery: delivery, in: txn) {
+                return .applied(MalformedTimelineItems())
+            }
             let current = ledger
             do {
                 let outcome = try txn.isolated(.room(unit.delta.room)) { txn throws(StoreFailure) in
@@ -142,6 +146,19 @@ package struct BatchApplier: Sendable {
                 return try isolate(error, delta: unit.delta, raw: unit.raw.bytes, delivery: delivery, in: &txn)
             }
         }
+    }
+
+    /// Whether a skeleton's `leave` room stays out of the store: a room the store has never seen, unless its own member
+    /// event removed or banned the user over a `join` (DC 6.5, 10.5). The skeleton asks for left rooms
+    /// (`include_leave`) only to learn the rooms the list holds; a room the user left, or never joined, is not one.
+    private func leavesOut(_ delta: RoomDelta, delivery: ApplyDelivery, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .stream(let response) = delivery, case .skeleton = response.kind, case .leave = delta.section else {
+            return false
+        }
+        if case .interned(let nid) = try txn.lookup(delta.room), case .known = try RoomMetaStore.presence(of: nid, in: txn) {
+            return false
+        }
+        return !HeldRooms.keepsUnseenLeave(StateSections(delta, room: delta.room).ownMembershipEvent(of: account), account: account)
     }
 
     /// One state part; a failure is remembered so the room's later parts are skipped and its final part quarantined.

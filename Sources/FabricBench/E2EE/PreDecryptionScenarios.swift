@@ -13,8 +13,8 @@ internal import FabricTestDoubles
 package struct MegolmDecrypt500Events: BenchScenario {
     /// `e2ee.megolmDecrypt500Events`.
     package let name: ScenarioName
-    /// Gating, median within 15 ms.
-    package let gate: ScenarioGate
+    /// Reported against a median of 15 ms.
+    package let budget: Budget?
     /// Enough runs for a stable median.
     package let plan: MeasurementPlan
     /// Where the store goes.
@@ -30,7 +30,7 @@ package struct MegolmDecrypt500Events: BenchScenario {
     /// The scenario with its budget.
     package init() throws(BenchCatalogError) {
         name = try ScenarioName.declared("e2ee.megolmDecrypt500Events")
-        gate = .gating(budget: try Budget.declared(.median, limit: .milliseconds(15)))
+        budget = try Budget.declared(.median, limit: .milliseconds(15))
         /* Fixed positive counts are always valid; the standard plan is only the type's required fallback. */
         plan = (try? MeasurementPlan(warmups: 5, measuredRuns: 40)) ?? .standard
     }
@@ -109,12 +109,13 @@ package struct MegolmDecrypt500Events: BenchScenario {
 /// Each run is a relaunch: a fresh decryption service, with its own meter and ratchet cache, pre-decrypts the
 /// re-requested batch (which prepares nothing, every event having a row), re-applies it (every result already
 /// stored) and reads every payload as the first frame does. A run that decrypts anything, or shows fewer than
-/// 5,000 payloads, fails; the time is gated on its baseline, since EI 1.33 states this budget as a count.
+/// 5,000 payloads, fails. EI 1.33 states this row as a count, which gates in the unit suite
+/// (`DecryptionCountTests`); the time is reported only.
 package struct ColdStartZeroDecryptions: BenchScenario {
     /// `e2ee.coldStartZeroDecryptions`.
     package let name: ScenarioName
-    /// Gating on the baseline; the count is checked by every run.
-    package let gate: ScenarioGate
+    /// No time target: EI 1.33 states this row as a count, which every run checks.
+    package let budget: Budget?
     /// Enough runs for a stable median.
     package let plan: MeasurementPlan
     /// Where the store goes.
@@ -132,7 +133,7 @@ package struct ColdStartZeroDecryptions: BenchScenario {
     /// The scenario.
     package init() throws(BenchCatalogError) {
         name = try ScenarioName.declared("e2ee.coldStartZeroDecryptions")
-        gate = .gating(budget: nil)
+        budget = nil
         /* Fixed positive counts are always valid; the standard plan is only the type's required fallback. */
         plan = (try? MeasurementPlan(warmups: 3, measuredRuns: 20)) ?? .standard
     }

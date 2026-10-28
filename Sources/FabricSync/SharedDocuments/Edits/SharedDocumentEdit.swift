@@ -47,7 +47,7 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
     case roomTags(RoomId, TagPatch)
 
     /// The document's key; an event type that does not validate (never the case for the types Fabric
-    /// names, all non-empty constants or a validated ID appended to one) throws.
+    /// names, all non-empty constants or a validated ID appended to one), or a room tag longer than 255 bytes, throws.
     package func documentKey() throws(IdentifierError) -> SharedDocumentKey {
         switch self {
         case .direct: .globalAccountData(try EventType("m.direct"))
@@ -66,8 +66,22 @@ package enum SharedDocumentEdit: Sendable, Hashable, JSONCodable {
         case .spaceChild(let space, let child, _): .state(space, try EventType("m.space.child"), StateKey(child.rawValue))
         case .topic(let room, _): .state(room, try EventType("m.room.topic"), StateKey(""))
         case .pushRule(let target, _): .pushRule(target.kind, target.rule)
-        case .roomTags(let room, _): .roomTags(room)
+        case .roomTags(let room, let patch): .roomTags(try Self.withinTagLimit(room, patch))
         }
+    }
+
+    /// `room`, once `patch` names a tag within the spec's 255 bytes (`tags.md`): a longer name is refused before any
+    /// command carries it, so nothing the spec forbids reaches the server.
+    private static func withinTagLimit(_ room: RoomId, _ patch: TagPatch) throws(IdentifierError) -> RoomId {
+        let name: TagName =
+            switch patch {
+            case .add(let tag, _), .remove(let tag): tag
+            }
+        let bytes = name.wireValue.utf8.count
+        guard bytes <= TagName.maximumBytes else {
+            throw .tooLong(bytes: bytes, limit: TagName.maximumBytes)
+        }
+        return room
     }
 
     /// Decodes `[document, parts..., patch]`.

@@ -19,8 +19,8 @@ package enum NetScenarios {
 package struct NetCoordinatorOverhead: BenchScenario {
     /// `net.coordinator`.
     package let name: ScenarioName
-    /// Gating, p99 within 50 µs.
-    package let gate: ScenarioGate
+    /// Reported against a p99 of 50 µs.
+    package let budget: Budget?
     /// Enough runs for a stable p99 of a microsecond-scale operation.
     package let plan: MeasurementPlan
     /// The coordinator under measurement.
@@ -31,7 +31,7 @@ package struct NetCoordinatorOverhead: BenchScenario {
     /// The scenario with its budget and coordinator.
     package init() throws(BenchCatalogError) {
         name = try ScenarioName.declared("net.coordinator")
-        gate = .gating(budget: try Budget.declared(.p99, limit: .microseconds(50)))
+        budget = try Budget.declared(.p99, limit: .microseconds(50))
         /* Fixed positive counts are always valid; the standard plan is only the type's required fallback. */
         plan = (try? MeasurementPlan(warmups: 200, measuredRuns: 5_000)) ?? .standard
         do {

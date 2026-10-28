@@ -4,7 +4,8 @@ package import FabricProtocol
 package import FabricStore
 
 /// Applies a room's state section inside its room savepoint (DC 6.4 step 5 (a) and (b), 6.6, 9.1): the own
-/// membership transition, then the state, then the coverage the delta proves.
+/// membership transition, then the state, then the coverage the delta proves, and the room list's hold of a room the
+/// user was removed or banned from (`HeldRooms`, DC 10.5).
 ///
 /// The rules it enforces are the ones the state model rests on:
 /// - only snapshots replace: with `state_after` the timeline's state events never touch the state map;
@@ -66,6 +67,10 @@ package struct RoomStateIngest: Sendable {
             try finishSnapshot(selection, firstCommit: firstCommit, context: context, in: &txn)
         }
         let refresh = try writeMembership(decision, delta: delta, meta: meta, scope: scope, delivery: delivery, context: context, in: &txn)
+        if case .transition(let transition) = decision {
+            let event = sections.ownMembershipEvent(of: account).flatMap { $0.membership == transition.to ? $0 : nil }
+            try HeldRooms.follow(transition, event: event, account: account, room: delta.room, nid: nid, in: &txn)
+        }
         if case .stream = delivery {
             try checkMemberCounts(delta.hints.summary, context: context, in: &txn)
             try RoomMetaStore.touch(nid: nid, commit: commit, in: &txn)
@@ -119,7 +124,8 @@ package struct RoomStateIngest: Sendable {
     }
 
     /// Applies a definitive own membership: an intent's recorded outcome (Law 16) or the own member event read
-    /// back after a mismatch (DC 9.1). A join resets coverage and seals the live end exactly as a synced join.
+    /// back after a mismatch (DC 9.1). A join resets coverage and seals the live end exactly as a synced join. It
+    /// names no sender, so it never starts a hold of the room list; an active membership ends one (`HeldRooms`).
     package func applyOwnMembership(_ membership: OwnMembership, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure)
         -> OwnMembershipDecision
     {
@@ -133,6 +139,7 @@ package struct RoomStateIngest: Sendable {
             if transition.entersJoined {
                 try OwnMembershipWriter.resetCoverageForJoin(room: room, nid: nid, commit: commit, in: &txn)
             }
+            try HeldRooms.follow(transition, event: nil, account: account, room: room, nid: nid, in: &txn)
         }
         return decision
     }
