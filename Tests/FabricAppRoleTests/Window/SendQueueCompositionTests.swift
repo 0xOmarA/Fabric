@@ -163,6 +163,38 @@ struct SendQueueCompositionTests {
         #expect(reactions.isEmpty)
     }
 
+    /// Room › React with a key the account already gave (synced) sends nothing; once that reaction is being taken back
+    /// (its redaction queued), reacting again queues one new annotation behind the redaction, and reacting once more
+    /// sends nothing.
+    @Test func reactingAgainWhileTheReactionIsBeingTakenBackQueuesOneNewAnnotation() async throws {
+        // Arrange
+        let annotation = SceneMessage(
+            room: Self.room, id: "$thumb-me:fabric.test", type: "m.reaction",
+            content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"\#(Self.received.rawValue)","key":"👍️"}}"#,
+            timestamp: 1_700_000_200_000, sender: AppScene.me)
+        let events = ScriptedSystemEvents()
+        events.goOffline()
+        let open = try await Self.launch(extra: [annotation], systemEvents: events)
+        let actions = open.session.actions
+        try await actions.react(to: Self.received, in: Self.room, with: "👍")
+        let whileConfirmed = try await Self.reactions(in: open)
+        try await actions.toggleReaction(on: Self.received, in: Self.room, key: "👍")
+        _ = await Self.storedItem(where: { $0.kind == .redaction }, in: open)
+
+        // Act
+        try await actions.react(to: Self.received, in: Self.room, with: "👍")
+        _ = await Self.storedItem(where: { $0.kind == .reaction }, in: open)
+        try await actions.react(to: Self.received, in: Self.room, with: "👍")
+        let reactions = try await Self.reactions(in: open)
+        let redactions = try await Self.repository(open).items(in: Self.room).filter { $0.kind == .redaction }
+        await open.close()
+
+        // Assert
+        #expect(whileConfirmed.isEmpty)
+        #expect(redactions.map(\.target) == [.event(try EventId("$thumb-me:fabric.test"))])
+        #expect(reactions.compactMap { ReactionKey.key(ofReaction: $0.content) } == ["👍\u{FE0F}"])
+    }
+
     /// Toggling a reaction still queued offline withdraws it: its row and intent go, and no redaction or send is made.
     @Test func togglingAnOutgoingOwnReactionCancelsIt() async throws {
         // Arrange
@@ -378,9 +410,10 @@ struct SendQueueCompositionTests {
         }.value
     }
 
-    /// The account's reactions among the store's outgoing items of the room.
+    /// The account's reactions among the room's outgoing items as the window reads them: the store's rows, the inbox
+    /// and this process's submissions.
     static func reactions(in open: OpenWindow) async throws -> [OutgoingItem] {
-        try await repository(open).items(in: room).filter { $0.kind == .reaction }
+        try await open.session.surface.echoes.echoes(in: room).filter { $0.kind == .reaction }
     }
 
     /// The first non-nil `read`, read now and after every commit of the window's feed; the runner's no-progress watchdog
