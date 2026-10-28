@@ -2,6 +2,7 @@ import FabricAccount
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -134,8 +135,8 @@ struct CustodyMirrorTests {
     /// writes it at the same time (EI 1.7, backbone 3.3).
     @Test(.timeLimit(.minutes(1))) func finishWaitsForAMirrorWriteThatOutlivedItsDeadline() async throws {
         // Arrange
-        let clock = ManualClock()
-        let fixture = try await CustodyFixture.make(time: clock.timeSource)
+        let time = ManualTimeSource()
+        let fixture = try await CustodyFixture.make(time: time.timeSource)
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
             return
@@ -153,14 +154,14 @@ struct CustodyMirrorTests {
         // Act
         let held = Task { await mirror.ensure(atLeast: committed) }
         try await Eventually.holds { fixture.keychain.counts.updates == 1 }
-        await clock.waitForSleepers(atLeast: 1)
-        clock.advance(by: .seconds(2))
+        await time.continuous.sleepers(atLeast: 1)
+        await time.advance(by: .seconds(2))
         try await Eventually.holds { await mirror.state == .unavailable(.interactionRequired) }
-        let finishing = Task {
+        let finishing = time.activity.root("test.finish") {
             await mirror.finish()
             events.record(.finishReturned)
         }
-        await settle()
+        await time.settle()
         let eventsBeforeRelease = events.entries
         release.signal()
         await finishing.value
@@ -180,8 +181,8 @@ struct CustodyMirrorTests {
     /// reaches the item after its writer closed.
     @Test(.timeLimit(.minutes(1))) func finishWithdrawsAMirrorWriteQueuedBehindABlockedRead() async throws {
         // Arrange
-        let clock = ManualClock()
-        let fixture = try await CustodyFixture.make(time: clock.timeSource)
+        let time = ManualTimeSource()
+        let fixture = try await CustodyFixture.make(time: time.timeSource)
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
             return
@@ -199,8 +200,8 @@ struct CustodyMirrorTests {
         let dialog = Task { await fixture.custodian.readSealingItem(fixture.account, deadline: .userInitiated) }
         try await Eventually.holds { fixture.keychain.counts.reads == readsBefore + 1 }
         let held = Task { await mirror.ensure(atLeast: committed) }
-        await clock.waitForSleepers(atLeast: 1)
-        clock.advance(by: .seconds(2))
+        await time.continuous.sleepers(atLeast: 1)
+        await time.advance(by: .seconds(2))
         try await Eventually.holds { await mirror.state == .unavailable(.interactionRequired) }
         await mirror.finish()
         let heldOutcome = await held.value

@@ -54,6 +54,8 @@ FabricAccountTests.RegistryJournalTests/serverLogoutRetriesAfterBackoffAndThenCo
 FabricAccountTests.RegistryJournalTests/unavailableSecretStoreInWipeLeavesTheStepAndTheNextPassFinishes | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.RegistryJournalTests/wipeStepUsesProvidedLeaseAndNeverOpensTheLockFile | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.StoreCustodyTests/keychainUnavailableNeverWritesOrDeletes | wall-clock-wait | e15803ce | pending U-ACCOUNT
+FabricAccountTests.TestDoubleWaitTests/clockSleeperWaitReturnsOnlyAfterTheSleeperParks | dead-support | 92743b94 | replaced-by FabricCoreTests.ManualTimeSourceTests/sleepersAtLeastResumesTheWaiterWhenTheNthSleeperParks
+FabricAccountTests.TestDoubleWaitTests/gateArrivalWaitReturnsOnlyAfterTheArrival | dead-support | 92743b94 | replaced-by FabricCoreTests.TestWaitersTests/countWaitersResumeEachWaiterWhenTheCountReachesItsTarget
 FabricAccountTests.TokenRefresherTests/concurrentRejectionsOfOneGenerationSendOneRefresh | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.TokenRefresherTests/knownExpiredTokenIsRefreshedBeforeTheFirstRequest | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.TokenRefresherTests/lostAnswerIsResentWithTheSameRefreshToken | wall-clock-wait | e15803ce | pending U-ACCOUNT
