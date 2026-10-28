@@ -11,14 +11,15 @@ import Testing
 @Suite(.scratchDirectory)
 struct SearchPageFillTests {
     /// Five rooms of 60 messages, every one holding "common" and three in five "alpha": the account-wide pages of
-    /// "common" and "common alpha" are full, and so is the sparse room's page of "alpha", which lists only that room and
+    /// "common" and "common alpha" are full, and so is the page of "alpha" scoped to the room with the oldest messages, which
+    /// the account's newer hits would fill if the scope leaked; it lists only that room and
     /// the same events once the store is opened again.
     @Test func firstPagesAreFullAccountWideAndScopedToTheSparseRoomWarmAndReopened() async throws {
         // Arrange
         let store = try await SearchStore.make()
         let busy = (0..<4).map { TestIDs.room("busy\($0)") }
         let sparse = TestIDs.room("sparse")
-        for (index, room) in (busy + [sparse]).enumerated() {
+        for (index, room) in ([sparse] + busy).enumerated() {
             let events = (0..<60).map { number in
                 TestEvent.text("r\(index)m\(number)", number % 5 < 3 ? "common alpha \(number)" : "common \(number)", at: Int64(1_000 * index + number))
             }
