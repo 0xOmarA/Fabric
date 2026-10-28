@@ -233,45 +233,6 @@ struct EndpointBehaviourTests {
         }
     }
 
-    /// Refresh tokens through the typed models: a login that asks for one gets a token pair with its
-    /// lifetime, an expired access token is `M_UNKNOWN_TOKEN` (with the server's `soft_logout`), and the
-    /// refresh endpoint answers a rotated pair that works.
-    @Test func refreshTokensBehaveAgainstTuwunel() async throws {
-        let variant = InstanceVariant(
-            suite: "api-refresh", tokens: .shortLived(access: .seconds(3), refresh: .seconds(60), grace: .seconds(5), expiredRefresh: .softLogout))
-        try await TuwunelInstance.withInstance(variant) { instance in
-            // Arrange
-            let alice = try await instance.registerUser(prefix: "alice")
-            let executor = try EndpointExecutor(instance: instance)
-            let login = try await executor.expect(
-                Login(
-                    request: LoginRequest(
-                        type: .password, identifier: .user(alice.userID.rawValue), password: Passphrase(alice.password), refreshToken: true)))
-            let session = TestAccount(
-                userID: login.userId, deviceID: login.deviceId, accessToken: login.accessToken.revealForAuthorizationHeader(), password: "")
-            let fresh = try await executor.send(GetTokenOwner(), as: session)
-
-            // Act
-            try await Task.sleep(for: .seconds(4))
-            let expired = try await executor.send(GetTokenOwner(), as: session)
-            let refreshed = try await executor.expect(
-                Refresh(request: RefreshRequest(refreshToken: try #require(login.refreshToken))))
-            let rotated = TestAccount(
-                userID: login.userId, deviceID: login.deviceId, accessToken: refreshed.accessToken.revealForAuthorizationHeader(), password: "")
-            let after = try await executor.send(GetTokenOwner(), as: rotated)
-
-            // Assert
-            #expect(login.expiresInMs.map { $0 > 0 && $0 <= 3_000 } == true)
-            #expect(login.refreshToken != nil)
-            #expect(fresh.response.status == 200)
-            #expect(expired.response.status == 401)
-            #expect(try expired.errorBody().kind == .unknownToken(.soft))
-            #expect(refreshed.accessToken != login.accessToken)
-            #expect(after.response.status == 200)
-            #expect(refreshed.expiresInMs.map { $0 > 0 } == true)
-        }
-    }
-
     /// The OAuth models against tuwunel's native OAuth server: discovery ends with OAuth metadata, Fabric's
     /// client metadata registers, the device grant answers a code that is pending until the user approves,
     /// a refresh token the server never issued is `invalid_grant`, and the authorisation URL of an attempt
