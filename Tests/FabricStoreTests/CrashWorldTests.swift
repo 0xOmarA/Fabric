@@ -133,9 +133,9 @@ struct CrashWorldTests {
             let writer = try await fixture.writer(checkpoints: .manual)
             process.onEnd { await writer.release() }
             _ = try? await writer.insertProbe(label: "one")
-            return keychain.add(item, bytes: [1])
+            return keychain.add(item, value: SecretBytes([1]))
         }
-        let successor = try await world.run { _ in keychain.add(item, bytes: [2]) }
+        let successor = try await world.run { _ in keychain.add(item, value: SecretBytes([2])) }
 
         // Assert
         #expect(try killed.outcome.get() == .interactionNotAllowed)

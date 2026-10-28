@@ -10,19 +10,19 @@ extension MemoryKeychain: KeychainBackend {
     /// Reads the item.
     package func read(_ item: KeychainItemName) -> KeychainRead {
         switch read(MemoryKeychainItem(item)) {
-        case .found(let bytes): .found(SecretBytes(bytes))
+        case .found(let value): .found(value)
         case .failed(let status): .failed(KeychainStatus(status))
         }
     }
 
     /// Adds without replacing.
     package func add(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        KeychainStatus(add(MemoryKeychainItem(item), bytes: value.withSecretBytes { $0 }))
+        KeychainStatus(add(MemoryKeychainItem(item), value: value))
     }
 
     /// Replaces an existing item.
     package func update(_ item: KeychainItemName, value: SecretBytes) -> KeychainStatus {
-        KeychainStatus(update(MemoryKeychainItem(item), bytes: value.withSecretBytes { $0 }))
+        KeychainStatus(update(MemoryKeychainItem(item), value: value))
     }
 
     /// Deletes the item.
@@ -41,6 +41,7 @@ extension MemoryKeychain: KeychainBackend {
     }
 }
 
+/// Names of the double's items made from FabricAccount's.
 extension MemoryKeychainItem {
     /// The double's name of a Keychain item.
     package init(_ item: KeychainItemName) {
@@ -48,6 +49,7 @@ extension MemoryKeychainItem {
     }
 }
 
+/// The double's statuses as the system Keychain's `OSStatus` values.
 extension KeychainStatus {
     /// The `OSStatus` the system Keychain returns for a double's status.
     package init(_ status: MemoryKeychainStatus) {

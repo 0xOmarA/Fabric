@@ -1,3 +1,4 @@
+package import FabricCore
 internal import Synchronization
 
 /// A Keychain in memory with the system's add, update, read and delete semantics, which a test can lock, and which
@@ -26,12 +27,13 @@ package final class MemoryKeychain: Sendable {
 
     /// Writes an item as login left it, whatever the lock and the caller (test set-up, not a Keychain call).
     package func place(_ item: MemoryKeychainItem, bytes: [UInt8]) {
-        state.withLock { $0.items[item] = bytes }
+        state.withLock { $0.items[item] = SecretBytes(bytes) }
     }
 
-    /// The item's value, if any, whatever the lock (a test's look at the Keychain, not a Keychain call).
+    /// The item's value, if any, whatever the lock (a test's look at the Keychain, not a Keychain call): the one place
+    /// the double reveals what it holds.
     package func value(of item: MemoryKeychainItem) -> [UInt8]? {
-        state.withLock { $0.items[item] }
+        state.withLock { $0.items[item] }?.withSecretBytes { $0 }
     }
 
     /// Locks or unlocks: a locked keychain answers every call `interactionNotAllowed`.
@@ -54,23 +56,23 @@ package final class MemoryKeychain: Sendable {
     }
 
     /// Adds an item without replacing an existing one.
-    package func add(_ item: MemoryKeychainItem, bytes: [UInt8]) -> MemoryKeychainStatus {
+    package func add(_ item: MemoryKeychainItem, value: SecretBytes) -> MemoryKeychainStatus {
         call { state in
             guard state.items[item] == nil else {
                 return .duplicateItem
             }
-            state.items[item] = bytes
+            state.items[item] = value
             return .success
         } refused: { $0 }
     }
 
     /// Replaces an existing item.
-    package func update(_ item: MemoryKeychainItem, bytes: [UInt8]) -> MemoryKeychainStatus {
+    package func update(_ item: MemoryKeychainItem, value: SecretBytes) -> MemoryKeychainStatus {
         call { state in
             guard state.items[item] != nil else {
                 return .itemNotFound
             }
-            state.items[item] = bytes
+            state.items[item] = value
             return .success
         } refused: { $0 }
     }
@@ -116,9 +118,9 @@ package struct MemoryKeychainItem: Sendable, Hashable {
 }
 
 /// What a read of a `MemoryKeychain` answered.
-package enum MemoryKeychainRead: Sendable, Equatable {
-    /// The item's bytes.
-    case found([UInt8])
+package enum MemoryKeychainRead: Sendable {
+    /// The item's value.
+    case found(SecretBytes)
     /// A status other than success.
     case failed(MemoryKeychainStatus)
 }
@@ -146,7 +148,7 @@ package enum MemoryKeychainLock: Sendable, Equatable {
 /// The mutable part of a `MemoryKeychain`.
 private struct MemoryKeychainState: Sendable {
     /// Item values.
-    var items: [MemoryKeychainItem: [UInt8]] = [:]
+    var items: [MemoryKeychainItem: SecretBytes] = [:]
     /// The lock.
     var lock = MemoryKeychainLock.unlocked
     /// Calls dropped because their incarnation was dead.
