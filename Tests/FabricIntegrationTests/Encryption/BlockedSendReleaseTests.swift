@@ -3,6 +3,7 @@ import FabricE2EE
 import FabricStore
 import FabricTestDoubles
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing

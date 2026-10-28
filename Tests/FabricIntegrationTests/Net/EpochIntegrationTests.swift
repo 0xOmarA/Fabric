@@ -6,6 +6,7 @@ import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -129,7 +130,7 @@ struct EpochIntegrationTests {
             try await eventually("the proxy swallows the computed request") { try await fixture.proxy.pending().blackHoles == 1 }
 
             // Act
-            fixture.clocks.sleepMachine(for: .seconds(40))
+            await fixture.clocks.sleepMachine(for: .seconds(40))
             let wokeAt = ContinuousClock.now
             try await fixture.observe(.wake)
             let cancelled = await beforeSleep.networkFailure
