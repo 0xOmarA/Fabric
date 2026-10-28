@@ -55,6 +55,13 @@ struct EngineHarness {
         self.time = time
     }
 
+    /// An engine over the owner that has not started, with `limits` on its remote steps.
+    func engine(limits: RemoteStepLimits = .standard) -> IntentEngine {
+        IntentEngine(
+            writer: owner.writer, readers: owner.readers, feed: owner.feed, kinds: kinds, conditions: conditions,
+            time: time, jitter: .none, limits: limits)
+    }
+
     /// Starts an engine over the owner.
     func startEngine() -> RunningEngine {
         RunningEngine(
