@@ -528,7 +528,7 @@ lint rule (section 5.5) enforce it.
 | `ReferenceMeasurements` | The table of section 2.12 as data, used by W14.1's measurement test. |
 | Components | `AvatarView`, `MonogramRenderer`, `CompositeAvatarView`, `UnreadMarkView`, `BubbleShape`, `BubbleLayer`, `TapbackGlyphRenderer`, `TapbackClusterView`, `GlassCircleButton`, `GlassCapsuleField`, `GroupedBoxView`, `ContentCardView`, `StatusFooterView`, `SkeletonView`, `TextOnlyEmptyStateView`, and the SwiftUI `FabricUnavailableView` wrapper over `ContentUnavailableView`. |
 | Gallery | `ComponentGallery` (every W14.1 component in every state, by the enumerations that define the states), `GalleryRenderer` (offscreen renders of each sheet in four appearances, 5.4) and `GallerySidecar` (W14.1, CR-W14-31). |
-| `LegacyStyle` | The colours, fonts and symbols of surfaces wave 14 has not redesigned yet, kept exactly as they were so lint L17 holds over the whole tree; each entry names the package whose redesign removes it, and nothing new is added (CR-W14-31). |
+| `LegacyStyle` | The colours, fonts and symbols of surfaces wave 14 has not redesigned yet, kept exactly as they were so lint L29 (numbered L17 until CR-W13-24) holds over the whole tree; each entry names the package whose redesign removes it, and nothing new is added (CR-W14-31). |
 
 SwiftUI forms use the system's own styles, so they need only the colour roles,
 which SwiftUI reads through `Color(nsColor:)`.

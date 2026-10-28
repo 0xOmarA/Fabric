@@ -8,7 +8,8 @@ import Testing
 /// ends, and the folder of a killed run goes at the next run's start.
 @Suite(.scratchDirectory)
 struct LintTemporaryFolderTests {
-    /// A throwaway repository holding a copy of the lint script, so its `.build/lint-tmp` is the test's own.
+    /// A throwaway repository holding a copy of the lint script and its engine, so its `.build/lint-tmp` is the
+    /// test's own.
     private struct LintCopy {
         /// The copied repository's root.
         let repository: URL
@@ -18,13 +19,15 @@ struct LintTemporaryFolderTests {
         var lintTmp: URL { repository.appending(path: ".build/lint-tmp", directoryHint: .isDirectory) }
     }
 
-    /// Copies `scripts/lint.sh` into a fresh repository folder of the test's scratch scope.
+    /// Copies `scripts/lint.sh` and its engine (`scripts/lint/`) into a fresh repository folder of the test's
+    /// scratch scope.
     private func makeLintCopy() throws -> LintCopy {
         let repository = try Tooling.makeScratchDirectory().appending(path: "repository", directoryHint: .isDirectory)
         let scripts = repository.appending(path: "scripts", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
         let script = scripts.appending(path: "lint.sh")
         try FileManager.default.copyItem(at: Tooling.script("lint.sh"), to: script)
+        try FileManager.default.copyItem(at: Tooling.script("lint"), to: scripts.appending(path: "lint"))
         return LintCopy(repository: repository, script: script)
     }
 
