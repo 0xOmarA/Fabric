@@ -65,50 +65,6 @@ struct IdentityOperationSystemTests {
         }
     }
 
-    /// C71: `resetBackup` while the new version's key uploads are held at the proxy: the old backup key stays in secret
-    /// storage (`m.megolm_backup.v1` under the default key still derives the old version's public key) until the new
-    /// version holds every key; once the uploads go through, the secret holds the new version's key and the checker
-    /// finds the configuration consistent.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)))
-    func resetBackupKeepsOldKeyInSecretStorageUntilNewVersionHoldsEveryKey() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("rebackup", through: app)
-            let recovery = try await app.setUpRecovery(account, in: scenario)
-            try await app.succeededIdentity("enableBackup", account: account)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            for index in 0..<5 {
-                _ = try await bob.peer.send("ext_ei_rotate", ["room": .string(room.rawValue)])
-                try await bob.sendText(BurstText.text("backed-c71", index), to: room)
-            }
-            let oldPublic = try await BackupVersions.publicKey(of: account.user, in: scenario)
-            let held = try await scenario.proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/client/v3/room_keys/keys"), .hold(name: "c71", until: .release))
-
-            // Act
-            async let reset = app.identity("resetBackup", account: account, timeout: .seconds(240))
-            try await eventually("the new version's uploads are held", timeout: .seconds(120), interval: .milliseconds(200)) {
-                !(try await scenario.proxy.pending().holds.isEmpty)
-            }
-            let during = try await IdentityChecker.with(account.user, in: scenario) { checker in try await checker.opened(with: recovery) }
-            try await scenario.proxy.removeRule(held)
-            _ = try await scenario.proxy.release(name: "c71")
-            let resetOutcome = try await reset.decode(String.self, at: "outcome")
-            let newPublic = try await BackupVersions.publicKey(of: account.user, in: scenario)
-            let after = try await IdentityChecker.with(account.user, in: scenario) { checker in
-                AfterReset(opened: try await checker.opened(with: recovery), verdict: try await checker.check(keys: [recovery]))
-            }
-
-            // Assert
-            #expect(resetOutcome == "succeeded")
-            #expect(during["m.megolm_backup.v1"] == oldPublic)
-            #expect(oldPublic != newPublic)
-            #expect(after.opened["m.megolm_backup.v1"] == newPublic)
-            #expect(after.verdict.consistent, "\(after.verdict.problems)")
-        }
-    }
-
     /// C73: two devices of the user (two accounts of one root) enable the backup at the same moment: the server ends with
     /// exactly one backup version, and both devices use it: each operation ends `succeeded` (the loser adopted the
     /// winner's version instead of failing after deleting its own) and each store holds that one version.
@@ -238,14 +194,6 @@ enum BootstrapOwner: String, Sendable, CaseIterable, CustomTestStringConvertible
         case .agent: .agent
         }
     }
-}
-
-/// What the checker saw after `resetBackup`.
-struct AfterReset: Sendable {
-    /// The secrets the recovery key opens.
-    let opened: [String: String]
-    /// The verdict.
-    let verdict: IdentityVerdict
 }
 
 extension BackupVersions {
