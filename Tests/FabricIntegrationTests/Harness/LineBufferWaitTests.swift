@@ -113,4 +113,24 @@ import Testing
         #expect(received == ["one", "two", "three"])
         #expect(buffer.watcherCount == 0)
     }
+
+    /// A stream from an index beyond the lines buffered so far skips the new lines below that index as well: a wait
+    /// for a process's fifth line while it printed one gets the fifth line, not the second.
+    @Test func streamFromAnIndexNotReachedYetSkipsTheNewLinesBelowIt() async {
+        // Arrange
+        let buffer = LineBuffer()
+        buffer.append(Data("zero\n".utf8))
+        let stream = buffer.stream(from: 3)
+
+        // Act
+        buffer.append(Data("one\ntwo\nthree\nfour\n".utf8))
+        buffer.close()
+        var received: [String] = []
+        for await line in stream {
+            received.append(line)
+        }
+
+        // Assert
+        #expect(received == ["three", "four"])
+    }
 }

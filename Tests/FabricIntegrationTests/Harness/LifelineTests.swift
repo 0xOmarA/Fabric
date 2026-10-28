@@ -101,9 +101,9 @@ struct LifelineTests {
         let process = try ManagedProcess.launch(
             ProcessSpec(
                 name: "ticker", executable: URL(filePath: "/bin/sh"),
-                arguments: ["-c", "echo ready; while :; do sleep 0.05; done"],
+                arguments: ["-c", "echo ready; exec sleep 86400"],
                 logFile: folder.appending(path: "ticker.log", directoryHint: .notDirectory), output: .lines))
-        try await eventually("the program to run") { process.output.lines == ["ready"] }
+        let ready = await process.output.firstLine { $0 == "ready" }
 
         // Act
         process.closeInput()
@@ -111,6 +111,7 @@ struct LifelineTests {
         LeftoverProcesses.discard(folder, when: true)
 
         // Assert
+        #expect(ready == .found("ready"))
         #expect(exit == .signaled(SIGTERM))
     }
 }

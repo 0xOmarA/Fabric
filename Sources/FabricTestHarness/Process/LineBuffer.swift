@@ -28,8 +28,11 @@ package final class LineBuffer: Sendable {
             while let newline = state.pending.firstIndex(of: UInt8(ascii: "\n")) {
                 let line = String(decoding: state.pending[..<newline], as: UTF8.self)
                 state.pending.removeSubrange(...newline)
+                let index = state.lines.count
                 state.lines.append(line)
-                state.watchers = state.watchers.filter { _, watcher in watcher.onLine(line) == .keepWatching }
+                state.watchers = state.watchers.filter { _, entry in
+                    index < entry.firstIndex || entry.watcher.onLine(line) == .keepWatching
+                }
             }
         }
     }
@@ -42,7 +45,7 @@ package final class LineBuffer: Sendable {
             }
             state.end = .closed
             defer { state.watchers = [:] }
-            return Array(state.watchers.values)
+            return state.watchers.values.map(\.watcher)
         }
         for watcher in ended {
             watcher.onEnd()
@@ -72,7 +75,8 @@ package final class LineBuffer: Sendable {
 
     /// Calls `watcher` with every line from `index` on (the ones already buffered first, then each new one as it
     /// arrives) until it answers `LineWatchStep.stopWatching`, and with the end of the stream; returns the
-    /// token that `unwatch(_:)` takes.
+    /// token that `unwatch(_:)` takes. An `index` beyond the buffered lines skips the new lines below it too, so a
+    /// wait for the fifth line of a process that printed two so far gets the fifth, not the third.
     ///
     /// The calls happen inside the buffer's lock, on the appending thread or, for the lines already buffered,
     /// on the caller's: a watcher records or hands on what it sees and must not call back into the buffer.
@@ -86,7 +90,7 @@ package final class LineBuffer: Sendable {
             guard state.end == .open else {
                 return true
             }
-            state.watchers[token] = watcher
+            state.watchers[token] = RegisteredWatcher(watcher: watcher, firstIndex: index)
             return false
         }
         if ended {
@@ -169,7 +173,15 @@ package final class LineBuffer: Sendable {
         /// Whether the writer closed the pipe.
         var end = StreamEnd.open
         /// The watchers still interested in new lines, by token.
-        var watchers: [LineWatchToken: LineWatcher] = [:]
+        var watchers: [LineWatchToken: RegisteredWatcher] = [:]
+    }
+
+    /// A watcher with the index of the first line it asked for.
+    private struct RegisteredWatcher {
+        /// What to call.
+        let watcher: LineWatcher
+        /// The index `watch(from:_:)` was given; lines below it are not the watcher's.
+        let firstIndex: Int
     }
 }
 

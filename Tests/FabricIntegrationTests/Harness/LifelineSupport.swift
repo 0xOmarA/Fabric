@@ -82,19 +82,21 @@ enum CrashingChild {
     /// The line prefix of the processes the child started, reported just before it kills itself.
     static let processesPrefix = "PROCESSES "
 
-    /// The server variant of the crash test, starting from `database`.
+    /// The server variant of the crash test, starting from `database`. It keeps the default server name, so its
+    /// template is the one most server tests of the run share and is usually built already.
     static func variant(database: DatabaseSource) -> InstanceVariant {
-        InstanceVariant(suite: "lifeline", serverName: "crash.test", database: database)
+        InstanceVariant(suite: "lifeline", database: database)
     }
 
     /// Starts what a server test starts, through the harness's own entry points: a tuwunel instance cloned from
     /// `template` (the parent built it, so the child builds none), a registered user, a nio peer and a fault proxy.
+    /// The peer and the proxy start side by side: neither needs the other.
     static func startServerPeerAndProxy(template: URL) async throws -> StartedProcesses {
         let instance = try await TuwunelInstance.start(variant(database: .prebuilt(template)))
         let account = try await instance.registerUser(prefix: "crash")
-        let nio = try await NioPeer.start(account: account, homeserver: instance.baseURL)
-        let proxy = try await FaultProxy.start(upstream: instance.baseURL)
-        return StartedProcesses(instance: instance, nio: nio, proxy: proxy)
+        async let nio = NioPeer.start(account: account, homeserver: instance.baseURL)
+        async let proxy = FaultProxy.start(upstream: instance.baseURL)
+        return StartedProcesses(instance: instance, nio: try await nio, proxy: try await proxy)
     }
 
     /// Reports every process `started` consists of: the server and the processes below it (its lifeline reader
