@@ -405,11 +405,11 @@ package final class SignInModel: StateModel<SignInState> {
         guard let limit else {
             return await backend.probePasswordReset(on: homeserver, whenOffline: whenOffline)
         }
-        return await withTaskGroup(of: ResetProbeAnswer?.self) { group in
-            group.addTask {
+        return await withTrackedTaskGroup(in: .untracked, of: ResetProbeAnswer?.self) { group in
+            group.addTask("signIn.resetProbe") {
                 await backend.probePasswordReset(on: homeserver, whenOffline: whenOffline)
             }
-            group.addTask {
+            group.addTask("signIn.resetProbe.limit") {
                 do {
                     try await clock.sleep(for: limit)
                     return .temporary(.unavailable)
@@ -417,7 +417,7 @@ package final class SignInModel: StateModel<SignInState> {
                     return nil
                 }
             }
-            for await answer in group {
+            while let answer = await group.next() {
                 if let answer {
                     group.cancelAll()
                     return answer
