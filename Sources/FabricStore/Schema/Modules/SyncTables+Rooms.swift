@@ -2,6 +2,10 @@ extension SyncTables {
     /// DC 3.2: the stream position, per-room metadata, current state, members, encryption, invites and
     /// server hints.
     ///
+    /// `held_room` keeps a room the user was removed or banned from in the room list until it is forgotten or removed
+    /// from the list (DC 10.5, owner decision 16, answer 18): the kind, the sender of the membership event and its
+    /// stated reason, as the room list, the Conversation menu, Details and the composer bar show them.
+    ///
     /// `room_encryption`'s `rotation_period_ms` and `rotation_period_msgs` (backbone 10.6, CR-W2-1) hold the
     /// rotation limits of the room's first valid `m.room.encryption`, captured when the room becomes encrypted.
     /// A redaction rewrites the settings event's stored bytes in place (DC 8.7), so limits read back from those
@@ -60,6 +64,15 @@ extension SyncTables {
           CHECK ((live_state = 2) = (live_epoch IS NOT NULL)),
           CHECK ((state_coverage = 3) = (state_stale_reason IS NOT NULL)),
           CHECK ((member_coverage = 1) = (member_partial_reason IS NOT NULL))
+        ) STRICT
+        """,
+        """
+        CREATE TABLE held_room (
+          room_nid      INTEGER PRIMARY KEY,
+          kind          INTEGER NOT NULL,         -- HeldKind
+          sender_nid    INTEGER NOT NULL,
+          reason        TEXT,                     -- present iff the membership event states a string reason
+          held_commit   INTEGER NOT NULL
         ) STRICT
         """,
         """

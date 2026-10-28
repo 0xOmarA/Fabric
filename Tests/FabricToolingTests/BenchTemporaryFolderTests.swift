@@ -2,7 +2,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// `scripts/bench.sh` run on its own (`--record`, the compare gate) keeps every temporary file inside the
+/// `scripts/bench.sh` run on its own (`--report`, with or without `--commit-milestone`) keeps every temporary file inside the
 /// repository it belongs to: its work folder and the `TMPDIR` of every tool it starts (`swift build` of FabricBench
 /// writes `TemporaryDirectory.*` folders and lock files there) live in a folder of the run under
 /// `.build/bench-tmp`, deleted when the run ends, and the folder of a killed run goes at the next run's start.
@@ -46,7 +46,7 @@ struct BenchTemporaryFolderTests {
         return folder
     }
 
-    /// The `swift build` of `bench.sh --record` sees a `TMPDIR` inside the run's folder under `.build/bench-tmp`,
+    /// The `swift build` of `bench.sh --report` sees a `TMPDIR` inside the run's folder under `.build/bench-tmp`,
     /// never the caller's, and that folder, with what SwiftPM left in it, is gone once the run ended.
     @Test func benchGivesSwiftATemporaryFolderOfItsRunInsideTheRepositoryAndDeletesIt() throws {
         // Arrange
@@ -58,7 +58,7 @@ struct BenchTemporaryFolderTests {
 
         // Act
         let result = try Tooling.run(
-            copy.script, arguments: ["--record", "--scenario", "store.fence", "--runs", "1"],
+            copy.script, arguments: ["--report", "--scenario", "store.fence", "--runs", "1"],
             environment: [
                 "PATH": path, "TMPDIR": callerTemporaryFolder.path(percentEncoded: false), "FABRIC_BENCH_HOST": "test-host",
             ])
@@ -86,13 +86,10 @@ struct BenchTemporaryFolderTests {
         let copy = try makeBenchCopy()
         let reports = try Tooling.makeScratchDirectory()
         let report = """
-            {"formatVersion": 2, "scenario": "store.fence", "runs": 20, "gateClass": "gating", \
-            "medianNanoseconds": 1000, "p95Nanoseconds": 1000, "p99Nanoseconds": 1000}
+            {"formatVersion": 3, "scenario": "store.fence", "unit": "nanoseconds", "runs": 20, "minimum": 1000, \
+            "median": 1000, "p95": 1000, "p99": 1000, "maximum": 1000}
             """
         try report.write(to: reports.appending(path: "store.fence.1.json"), atomically: true, encoding: .utf8)
-        let baseline = try Tooling.makeScratchDirectory().appending(path: "baseline.json")
-        try #"{"formatVersion": 1, "host": "test-host", "scenarios": {"store.fence": {"medianNanoseconds": 1000}}}"#
-            .write(to: baseline, atomically: true, encoding: .utf8)
         let killed = copy.benchTmp.appending(path: "run-killed", directoryHint: .isDirectory)
         let live = copy.benchTmp.appending(path: "run-live", directoryHint: .isDirectory)
         let halfMade = copy.benchTmp.appending(path: "run-halfmade", directoryHint: .isDirectory)
@@ -103,9 +100,7 @@ struct BenchTemporaryFolderTests {
         try Data().write(to: killed.appending(path: "run.lock"))
         try Data().write(to: live.appending(path: "run.lock"))
         let holder = try FlockHolder.start(holding: live.appending(path: "run.lock"))
-        let arguments = [
-            "--compare", "--measurements", reports.path(percentEncoded: false), "--baseline", baseline.path(percentEncoded: false),
-        ]
+        let arguments = ["--report", "--measurements", reports.path(percentEncoded: false)]
 
         // Act
         let whileAlive = try Tooling.run(copy.script, arguments: arguments)
@@ -116,7 +111,7 @@ struct BenchTemporaryFolderTests {
 
         // Assert
         #expect(whileAlive.status == 0)
-        #expect(whileAlive.standardOutput.contains("store.fence\tbaseline 1000 ns\tmeasured 1000 ns\t0%\tok"))
+        #expect(whileAlive.standardOutput.contains("store.fence\tmedian 1000 ns\tprevious none\tn/a%\tno target"))
         #expect(leftWhileAlive == [".runs.lock", "run-live"])
         #expect(afterwards.status == 0)
         #expect(leftAfterwards == [".runs.lock"])
