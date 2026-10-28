@@ -16,14 +16,12 @@ internal import Synchronization
 package final class EphemeralState: Sendable {
     /// The maps.
     private let maps = Mutex(EphemeralMaps())
-    /// The change wakeups.
-    private let wakeups: AsyncStream<Void>
-    /// Their continuation.
-    private let wake: AsyncStream<Void>.Continuation
+    /// The change wakeups, a tracked stream (backbone 3.7): a reader parked on them is idle for a manual clock.
+    private let wakeups: TrackedStreamPair<Void>
 
     /// Empty maps.
     package init() {
-        (wakeups, wake) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        wakeups = TrackedStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     }
 
     /// The current maps.
@@ -32,8 +30,8 @@ package final class EphemeralState: Sendable {
     }
 
     /// One wakeup per batch of changes, newest only.
-    package func changes() -> AsyncStream<Void> {
-        wakeups
+    package func changes() -> TrackedStream<Void> {
+        wakeups.stream
     }
 
     /// Records one response's typing reports and presence events.
@@ -47,7 +45,7 @@ package final class EphemeralState: Sendable {
                 maps.presence[event.sender] = PresenceReport(content: event.content)
             }
         }
-        wake.yield()
+        wakeups.continuation.yield(())
     }
 }
 

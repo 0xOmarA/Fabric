@@ -103,17 +103,10 @@ struct CoordinatorBytes: ResponseByteSource {
         await coordinator.hasResponseBytes(trace: trace)
     }
 
-    /// The totals of `trace`.
-    func receivedBytes(of trace: TraceID) -> AsyncStream<Int> {
-        let board = coordinator.progress.receivedBytes(of: trace)
-        return AsyncStream { continuation in
-            let task = Task {
-                for await received in board {
-                    continuation.yield(received.total)
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
+    /// The totals of `trace`, from the coordinator's progress board.
+    func forwardReceivedBytes(of trace: TraceID, to receive: @Sendable (Int) -> Void) async {
+        for await received in coordinator.progress.receivedBytes(of: trace) {
+            receive(received.total)
         }
     }
 }

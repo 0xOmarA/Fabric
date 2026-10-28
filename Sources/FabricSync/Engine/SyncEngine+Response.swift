@@ -24,22 +24,22 @@ extension SyncEngine {
         let observer = parts.observer
         let stop = self.stop
         let endpoint = plan.endpoint
-        let result = await withTaskGroup(of: IssueEvent.self) { group -> IssueResult in
-            group.addTask {
+        let result = await withTrackedTaskGroup(in: parts.time.activity, of: IssueEvent.self) { group -> IssueResult in
+            group.addTask("sync.request") {
                 do throws(NetworkFailure) {
                     return .answered(try await sender.send(endpoint, scope: scope, options: SendOptions(priority: .userInitiated, trace: trace)))
                 } catch {
                     return .failed(error)
                 }
             }
-            group.addTask {
-                for await total in bytes.receivedBytes(of: trace) {
+            group.addTask("sync.request.bytes") {
+                await bytes.forwardReceivedBytes(of: trace) { total in
                     watch.record(total)
                     observer.progressed(.responseBytes(total))
                 }
                 return .bytesEnded
             }
-            group.addTask {
+            group.addTask("sync.request.stop") {
                 await stop.waitForStop()
                 return .stopRequested
             }
@@ -88,7 +88,7 @@ extension SyncEngine {
         let jitter = parts.jitter.next()
         let reader: JSONStreamReader
         do {
-            reader = try await Self.indexBody(received.value.body, layout: SegmentBudget.standard.streamLayout)
+            reader = try await Self.indexBody(received.value.body, layout: parts.budget.streamLayout)
         } catch {
             return .failed(failures.unreadableResponse(jitter: jitter))
         }
@@ -111,7 +111,7 @@ extension SyncEngine {
         let response = StreamResponse(
             kind: kind, planned: plan.planned, nextBatch: cursor.head.nextBatch, filterDigest: liveDigest, issuedAtCommit: plan.issuedAt,
             serverTime: received.serverDate, trace: received.trace.id, receipt: receipt)
-        if Self.isCatchUp(window) {
+        if isCatchUp(window) {
             report(freshness: .catchingUp(since: commitAtIssue))
         }
         let outcome = await applyUnits(&cursor, response: response, digest: digest, receivedAt: received.receivedAt, jitter: jitter)
@@ -150,7 +150,7 @@ extension SyncEngine {
             let current = ledger
             let delivery = ApplyDelivery.stream(response)
             let prepared = await readBackMemberships(of: unit, trace: response.trace)
-            let began = ContinuousClock.now
+            let watch = Stopwatch.start()
             do {
                 let committed = try await parts.writer.write(
                     .syncBatch(response.trace, response.kind, unit.batchSegment, position: digest), context: parts.context(receivedAt: receivedAt)
@@ -158,11 +158,11 @@ extension SyncEngine {
                     try applier.apply(unit, delivery: delivery, ledger: current, prepared: prepared, in: &txn)
                 }
                 ledger = committed.value.ledger
-                committed.value.malformedTimeline.log(trace: response.trace)
+                committed.value.malformedTimeline.report(trace: response.trace, to: parts.observer, log: parts.log)
             } catch {
                 return .failed(failures.storage(error, jitter: jitter))
             }
-            parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: began.duration(to: ContinuousClock.now)))
+            parts.observer.progressed(.segmentCommitted(index: unit.index, transaction: watch.elapsed().reported))
             let point: CrashPoint =
                 switch unit.content {
                 case .statePart: SyncCrashPoints.afterStatePart(unit.index)
@@ -257,11 +257,11 @@ extension SyncEngine {
         case .skeleton:
             ResponseFrame(
                 continuity: .initial(previous: nil), scope: .complete(plan.filter.completeSelection), timelineLimit: try plan.filter.timelineLimit(),
-                account: parts.user, ordering: .activityRank(receivedAt: serverDate), budget: .standard)
+                account: parts.user, ordering: .activityRank(receivedAt: serverDate), budget: parts.budget)
         case .incremental(let since, _):
             ResponseFrame(
                 continuity: .incremental(since: since), scope: .delta, timelineLimit: try plan.filter.timelineLimit(), account: parts.user,
-                ordering: .received, budget: .standard)
+                ordering: .received, budget: parts.budget)
         }
     }
 
@@ -274,10 +274,11 @@ extension SyncEngine {
         }
     }
 
-    /// Whether a response's window shows a catch-up rather than a live response.
-    private static func isCatchUp(_ window: ObservationWindow) -> Bool {
+    /// Whether a response's window shows a catch-up rather than a live response: longer than two long polls and
+    /// 15 s.
+    private func isCatchUp(_ window: ObservationWindow) -> Bool {
         switch window {
-        case .continuous(let span): span > RequestTiming.pollTimeout * 2 + .seconds(15)
+        case .continuous(let span): span > timing.pollTimeout * 2 + .seconds(15)
         case .unobserved: true
         }
     }

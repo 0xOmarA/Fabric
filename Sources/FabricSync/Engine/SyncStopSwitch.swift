@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import Synchronization
 
 /// The stop an owner's runtime sets for its sync engine (DC 6.3 step 5; backbone 3.3; attacks R3-PERFORMANCE-01,
@@ -18,8 +19,10 @@ internal import Synchronization
 /// stop.request(.requested)       // the app launched: yield
 /// ```
 package final class SyncStopSwitch: Sendable {
-    /// The requested stop and the engine's waiters.
-    private let state = Mutex(StopSwitchState())
+    /// The requested stop.
+    private let state = Mutex(SyncStopState.running)
+    /// Notified by every request, so the engine's waits for a stop are tracked waits (backbone 3.7, CR-W13-37).
+    private let requested = WakeSignal()
 
     /// A switch with no stop requested.
     package init() {}
@@ -27,57 +30,40 @@ package final class SyncStopSwitch: Sendable {
     /// Requests a stop; a stronger reason replaces a weaker one (`fenced` over `loggingOut` over `terminating` over
     /// `requested`), never the other way.
     package func request(_ reason: SyncStopReason) {
-        let waiters = state.withLock { state -> [CheckedContinuation<Void, Never>] in
-            switch state.stop {
+        state.withLock { stop in
+            switch stop {
             case .stopping(let current) where current.strength >= reason.strength:
                 break
             case .stopping, .running:
-                state.stop = .stopping(reason)
+                stop = .stopping(reason)
             }
-            let waiting = Array(state.waiters.values)
-            state.waiters = [:]
-            return waiting
         }
-        waiters.forEach { $0.resume() }
+        requested.notify()
     }
 
     /// Whether a stop is requested, and why.
     package var current: SyncStopState {
-        state.withLock { $0.stop }
+        state.withLock { $0 }
     }
 
-    /// Returns when a stop is requested (at once when one already is) or the calling task is cancelled.
+    /// Returns when a stop is requested (at once when one already is) or the calling task is cancelled. The
+    /// generation is read before the state, so a request between the two moves it and the wait returns at once.
     func waitForStop() async {
-        let ticket = state.withLock { state -> Int in
-            state.nextTicket += 1
-            return state.nextTicket
+        let generation = requested.generation
+        if case .stopping = current {
+            return
         }
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                let resumeNow = state.withLock { state -> Bool in
-                    if case .stopping = state.stop {
-                        return true
-                    }
-                    if state.cancelled.remove(ticket) != nil {
-                        return true
-                    }
-                    state.waiters[ticket] = continuation
-                    return false
-                }
-                if resumeNow {
-                    continuation.resume()
-                }
-            }
-        } onCancel: {
-            let waiter = state.withLock { state -> CheckedContinuation<Void, Never>? in
-                guard let waiter = state.waiters.removeValue(forKey: ticket) else {
-                    state.cancelled.insert(ticket)
-                    return nil
-                }
-                return waiter
-            }
-            waiter?.resume()
+        await requested.wait(since: generation)
+    }
+
+    /// Waits `delay` on `clock` or until a stop is requested, whichever comes first, as one tracked race
+    /// (`OpenedClock.wait(for:or:since:)`); `.cancelled` when the calling task was cancelled.
+    func sleep(for delay: Duration, on clock: OpenedClock) async -> TimedWake {
+        let generation = requested.generation
+        if case .stopping = current {
+            return .signalled
         }
+        return await clock.wait(for: delay, or: requested, since: generation)
     }
 }
 
@@ -117,16 +103,4 @@ package enum SyncStopState: Sendable, Equatable {
     case running
     /// A stop for this reason.
     case stopping(SyncStopReason)
-}
-
-/// The switch's mutable state.
-private struct StopSwitchState {
-    /// The requested stop.
-    var stop = SyncStopState.running
-    /// Waiters by ticket.
-    var waiters: [Int: CheckedContinuation<Void, Never>] = [:]
-    /// Tickets whose task was cancelled before they waited.
-    var cancelled: Set<Int> = []
-    /// The last ticket handed out.
-    var nextTicket = 0
 }

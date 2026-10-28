@@ -82,7 +82,7 @@ enum ReplyOwner {
             encryption: EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds)),
             verification: verification,
             custody: custody, readers: readers,
-            feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit))
+            feed: feed, staging: staging, temporary: setup.temporary, uploadLimit: FixedUploadLimit(limit: setup.uploadLimit), time: .system)
         let pipeline = SendPipeline(context: context)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()

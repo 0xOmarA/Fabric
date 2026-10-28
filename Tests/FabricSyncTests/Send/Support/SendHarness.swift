@@ -77,7 +77,8 @@ struct SendHarness {
         let context = SendContext(
             device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
             readers: readers, feed: feed,
-            staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: UnknownUploadLimit())
+            staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: UnknownUploadLimit(),
+            time: .system)
         let pipeline = SendPipeline(context: context, profile: profile)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()

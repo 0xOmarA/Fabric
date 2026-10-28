@@ -56,7 +56,7 @@ struct AdminHarness {
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
         let pipeline = RoomAdminPipeline(
-            context: RoomAdminContext(device: own, sender: server, readers: readers, feed: feed), successorWait: successorWait)
+            context: RoomAdminContext(device: own, sender: server, readers: readers, feed: feed, time: .system), successorWait: successorWait)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
