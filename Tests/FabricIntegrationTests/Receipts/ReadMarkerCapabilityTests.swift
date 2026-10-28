@@ -56,9 +56,15 @@ struct ReadMarkerCapabilityTests {
 
     /// Another device of the account moved `m.fully_read` to Bob's third message, and the app synced it. A fully-read
     /// command for the first message, as a relaunched window's gate submits it for the rows it shows (its in-memory
-    /// marker positions start empty), is imported without desiring anything: no marker reaches the outbox, the stored
-    /// marker stays at the third message and so does the server's, read back by the other device (U10, PN 1.11.3).
-    @Test func fullyReadBehindAnotherDevicesMarkerIsNeverPublished() async throws {
+    /// marker positions start empty), is imported without desiring anything: no fully-read marker reaches the outbox,
+    /// the stored marker stays at the third message and so does the server's, read back by the other device (U10,
+    /// PN 1.11.3).
+    ///
+    /// The import is known to have happened once a read receipt submitted after the command is desired: the importer
+    /// takes the inbox in submission order, and the receipt's outbox row stays. (The command's `imported_command`
+    /// tombstone does not: the next import call prunes it once the inbox row is gone, so a wait for it could miss it
+    /// and never end.)
+    @Test func fullyReadBehindAnotherDevicesMarkerIsNeverDesired() async throws {
         try await AppSurfaceScenario.with(InstanceVariant(suite: "a69-marker"), user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
@@ -73,15 +79,19 @@ struct ReadMarkerCapabilityTests {
             try await Self.untilStored(surface, "the other device's marker") { snapshot throws(StoreFailure) in
                 try snapshot.query(ResolvedFullyReadProbe.ofRoom, room.rawValue).first == third.rawValue ? true : nil
             }
-            let command = try Command(SetFullyReadCommand(room: room, event: first), lane: .independent, origin: .ui)
+            let behind = try Command(SetFullyReadCommand(room: room, event: first), lane: .independent, origin: .ui)
+            let later = try Command(
+                MarkReadCommand(room: room, event: third, thread: .main, receipt: .read, evidence: ReadEvidence(userAction: .notificationAction)),
+                lane: .independent, origin: .ui)
 
             // Act
-            _ = try await surface.commands.submit(command)
-            try await Self.untilStored(surface, "the command's import") { snapshot throws(StoreFailure) in
-                (try snapshot.query(ImportedCommandProbe.byID, command.id.bytes).first ?? 0) > 0 ? true : nil
+            _ = try await surface.commands.submit(behind)
+            _ = try await surface.commands.submit(later)
+            try await Self.untilStored(surface, "the later receipt's outbox row") { snapshot throws(StoreFailure) in
+                (try snapshot.query(OutboxRowsProbe.ofKind, Parameters(room.rawValue, OwnMarkerKind.read)).first ?? 0) > 0 ? true : nil
             }
             let desired = try await surface.readers.read { snapshot throws(StoreFailure) in
-                try snapshot.query(OutboxRowsProbe.ofRoom, room.rawValue).first ?? 0
+                try snapshot.query(OutboxRowsProbe.ofKind, Parameters(room.rawValue, OwnMarkerKind.fullyRead)).first ?? 0
             }.value
             let stored = try await surface.readers.read { snapshot throws(StoreFailure) in
                 try snapshot.query(ResolvedFullyReadProbe.ofRoom, room.rawValue).first
@@ -331,35 +341,19 @@ private enum PlacedReadReceiptProbe: StoreQuery {
     var module: SchemaModuleID { .sync }
 }
 
-/// Whether the importer recorded a command's tombstone: its count.
-private enum ImportedCommandProbe: StoreQuery {
-    /// By command ID.
-    case byID
-
-    /// The command ID's bytes.
-    typealias Bindings = [UInt8]
-    /// The count.
-    typealias Row = Int64
-
-    /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM imported_command WHERE command_id = ?1" }
-    /// The work module.
-    var module: SchemaModuleID { WorkModule.id }
-}
-
-/// How many own markers or receipts of a room were ever desired (`receipt_outbox` rows).
+/// How many own markers or receipts of one kind a room ever desired (`receipt_outbox` rows).
 private enum OutboxRowsProbe: StoreQuery {
-    /// By room ID.
-    case ofRoom
+    /// By room ID and marker kind.
+    case ofKind
 
-    /// The room ID.
-    typealias Bindings = String
+    /// The room ID and the kind.
+    typealias Bindings = Parameters<String, OwnMarkerKind>
     /// The count.
     typealias Row = Int64
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1"
+        "SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1 AND o.kind = ?2"
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
