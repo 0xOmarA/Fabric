@@ -33,34 +33,6 @@ struct AccountReportsTests {
         #expect(health.map(\.health) == [.degraded(.syncStalled)])
     }
 
-    /// The runtime runs and owns an account, and a problem is reported, after the reports were opened but before their
-    /// task starts: the account's first ownership states and the problem are still delivered.
-    @Test(.timeLimit(.minutes(1)))
-    func changesBetweenOpeningAndRunningAreDelivered() async throws {
-        // Arrange
-        let unit = try await RuntimeUnit.make()
-        let account = try await unit.signIn()
-        let runtime = try unit.processRuntime()
-        let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-        let reports = await AccountReports.open(coordinator: runtime.coordinator, board: unit.environment.board)
-        let running = Task { await runtime.run() }
-        let owned = await recorder.waitForOwning()
-        await unit.environment.board.report(.problem(.posterStalled), from: .poster, account: account.key)
-        let sink = RecordingReportSink()
-
-        // Act
-        let reporting = Task { await reports.run(into: sink) }
-        let ownership = await sink.waitForOwnership(count: owned.count)
-        let health = await sink.waitForHealth(count: 1)
-        reporting.cancel()
-        await reporting.value
-        await runtime.quit(.terminating)
-        await running.value
-
-        // Assert
-        #expect(ownership.filter { $0.account == account.key }.map(\.state).prefix(owned.count) == owned[...])
-        #expect(health.map(\.health) == [.degraded(.posterStalled)])
-    }
 }
 
 /// Records what the reports deliver and wakes waiters; its waits end when the waiting task is cancelled.

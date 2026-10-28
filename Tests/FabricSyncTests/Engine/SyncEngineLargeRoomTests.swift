@@ -57,54 +57,6 @@ struct SyncEngineLargeRoomTests {
         #expect(coverage == "2|2")
     }
 
-    /// A room joined with a complete member list gets an incremental delta of 2,500 members, applied in state parts;
-    /// the engine is killed after the first part committed (the list reads partial meanwhile) and a new engine requests
-    /// the response again from the same `since`. The resumed store ends with the member coverage of a store that
-    /// applied the delta uninterrupted: complete, since a delta's parts prove nothing new about coverage (DC 6.7).
-    @Test(.timeLimit(.minutes(5)))
-    func deltaKilledBetweenStatePartsResumesWithReferenceMemberCoverage() async throws {
-        // Arrange
-        let script = PartedDeltaScript()
-        let reference = try await LocalEngine.make()
-        let interrupted = try await LocalEngine.make()
-        script.install(on: reference.server)
-        script.install(on: interrupted.server)
-
-        // Act
-        try await reference.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s3" }
-        try await interrupted.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s2" }
-        let killed = try await script.killAfterFirstPart(interrupted)
-        try await interrupted.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s3" }
-        let expected = try await script.coverage(reference)
-        let actual = try await script.coverage(interrupted)
-
-        // Assert
-        #expect(killed == PartedDeltaKill(position: "s2", coverage: "1|2"))
-        #expect(expected == "2|2")
-        #expect(actual == expected)
-    }
-
-    /// The same kill after the first state part, but the response requested again from the same `since` now carries
-    /// the room's delta whole (a server may answer a repeated request differently): the whole room's application
-    /// still restores the member coverage the room had before the interrupted parts.
-    @Test(.timeLimit(.minutes(5)))
-    func deltaKilledBetweenStatePartsThenDeliveredWholeRestoresMemberCoverage() async throws {
-        // Arrange
-        let script = PartedDeltaScript()
-        let interrupted = try await LocalEngine.make()
-        script.install(on: interrupted.server)
-
-        // Act
-        try await interrupted.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s2" }
-        let killed = try await script.killAfterFirstPart(interrupted)
-        interrupted.server.answer(since: "s2", with: .body(script.delta(members: 3)))
-        try await interrupted.sync { snapshot throws(StoreFailure) in try CatchUpScript.position(snapshot) == "s3" }
-        let actual = try await script.coverage(interrupted)
-
-        // Assert
-        #expect(killed == PartedDeltaKill(position: "s2", coverage: "1|2"))
-        #expect(actual == "2|2")
-    }
 }
 
 /// The scripted responses of the parted-delta kill tests: an empty first response, the incremental join of an

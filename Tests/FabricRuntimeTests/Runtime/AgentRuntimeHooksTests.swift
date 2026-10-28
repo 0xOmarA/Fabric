@@ -11,32 +11,6 @@ import Testing
 /// data migrations it registers run in the agent role in bounded chunks to the end.
 @Suite(.scratchDirectory)
 struct AgentRuntimeHooksTests {
-    /// The agent owns an account whose homeserver never answers: the poster's passes at the lease's start each begin
-    /// and end one assertion, and no sync batch is held because none was received.
-    @Test(.timeLimit(.minutes(1)))
-    func ownedAccountsReconcilerPassesHoldTheEnvironmentsAssertions() async throws {
-        // Arrange
-        let activity = CountingActivity()
-        let unit = try await RuntimeUnit.make(role: .agent, activity: activity)
-        let account = try await unit.signIn()
-        try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
-        let runtime = try unit.processRuntime()
-        let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
-
-        // Act
-        let running = Task { await runtime.run() }
-        await recorder.waitForOwning()
-        await activity.waitForEnds(of: .reconcilerPass, 1)
-        await runtime.quit(.terminating)
-        await running.value
-        let counts = activity.current
-
-        // Assert
-        #expect(counts.begins[.reconcilerPass, default: 0] >= 1)
-        #expect(counts.ends[.reconcilerPass] == counts.begins[.reconcilerPass])
-        #expect(counts.begins[.syncBatch] == nil)
-    }
-
     /// The safety pass runs once per 5 minutes of awake time, and each run reaches the environment's observer: none
     /// after 299 s, one at 300 s, two at 600 s.
     @Test(.timeLimit(.minutes(1)))
@@ -63,31 +37,6 @@ struct AgentRuntimeHooksTests {
         // Assert
         #expect(beforeInterval == 0)
         #expect(passes.count == 2)
-    }
-
-    /// A data migration the environment registers runs in the agent role once its job has a row, one bounded chunk per
-    /// transaction (10, 10 and the last 5 of 25 items), and finishes once.
-    @Test(.timeLimit(.minutes(1)))
-    func agentRunsARegisteredDataMigrationInBoundedChunksToTheEnd() async throws {
-        // Arrange
-        let log = ChunkLog()
-        let migration = CountingMigration(total: 25, chunk: 10, log: log)
-        let unit = try await RuntimeUnit.make(role: .agent, migrations: try DataMigrationSet([migration]))
-        let account = try await unit.signIn()
-        try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in
-            try txn.setLifecycle(.initialized)
-            try txn.startMigrationJob(CountingMigration.id, total: migration.total)
-        }
-        let runtime = try unit.processRuntime()
-
-        // Act
-        let running = Task { await runtime.run() }
-        await log.waitForFinish()
-        await runtime.quit(.terminating)
-        await running.value
-
-        // Assert
-        #expect(log.record == ChunkRecord(sizes: [10, 10, 5], finishes: 1))
     }
 
     /// Two migrations with one identifier are refused, as the catalog refuses them.

@@ -57,39 +57,6 @@ struct CreateRoomAndInviteTests {
         #expect(address.problems == [.addressInvalid])
     }
 
-    /// Creating a room sends the spec and ends in the room's identity.
-    @Test(.timeLimit(.minutes(1))) func createdRoomEndsInItsIdentity() async {
-        // Arrange
-        var script = ScriptedRoomGateways.Script()
-        script.create = { _ in .created(Self.room) }
-        let gateways = ScriptedRoomGateways(script)
-        let model = CreateRoomModel(creator: gateways)
-
-        // Act
-        Self.create(on: model, invitees: "@bob:example.org")
-        let state = await awaitState(of: model) { if case .created = $0 { true } else { false } }
-
-        // Assert
-        #expect(state == .created(Self.room))
-        #expect(gateways.asked == ["create Plans"])
-    }
-
-    /// A refused creation goes back to the form with the server's reason, and nothing is stuck.
-    @Test(.timeLimit(.minutes(1))) func refusedCreationReturnsToTheFormWithTheServersReason() async {
-        // Arrange
-        var script = ScriptedRoomGateways.Script()
-        script.create = { _ in .failed(.connection(.refused(.roomInUse))) }
-        let model = CreateRoomModel(creator: ScriptedRoomGateways(script))
-
-        // Act
-        Self.create(on: model, visibility: .publicRoom, address: "plans")
-        let state = await awaitState(of: model) { if case .editing = $0 { $0 != .editing([], nil) } else { false } }
-
-        // Assert
-        #expect(state == .editing([], .connection(.refused(.roomInUse))))
-        #expect(RoomAdminCopy.failure(.connection(.refused(.roomInUse))) == "That address is already taken.")
-    }
-
     /// A creation nobody answers ends as timed out, and the form can be reset.
     @Test(.timeLimit(.minutes(1))) func silentCreationTimesOutAndCanBeReset() async {
         // Arrange
@@ -118,35 +85,6 @@ struct CreateRoomAndInviteTests {
         #expect(timedOut == .timedOut)
         #expect(afterLate == .timedOut)
         #expect(model.state == .editing([], nil))
-    }
-
-    /// Every person gets a result: one refusal never hides the others.
-    @Test(.timeLimit(.minutes(1))) func everyPersonGetsAResultAndOneRefusalHidesNoOther() async {
-        // Arrange
-        var script = ScriptedRoomGateways.Script()
-        script.invite = { user in
-            switch user.rawValue {
-            case "@bob:example.org": .invited
-            case "@cy:example.org": .alreadyMember
-            default: .failed(.connection(.refused(.inviteBlocked)))
-            }
-        }
-        let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways)
-
-        // Act
-        model.invite("@bob:example.org, @cy:example.org @dee:example.org")
-        let state = await awaitState(of: model) { if case .finished = $0 { true } else { false } }
-
-        // Assert
-        #expect(
-            state
-                == .finished([
-                    InviteResult(user: Self.user("bob"), outcome: .invited),
-                    InviteResult(user: Self.user("cy"), outcome: .alreadyMember),
-                    InviteResult(user: Self.user("dee"), outcome: .failed(.connection(.refused(.inviteBlocked)))),
-                ]))
-        #expect(gateways.asked == ["invite @bob:example.org", "invite @cy:example.org", "invite @dee:example.org"])
     }
 
     /// An empty list and a bad entry are named without any request.

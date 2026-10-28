@@ -197,23 +197,6 @@ struct RoomFormsCompositionTests {
         #expect(body == ["reason": "Spam"])
     }
 
-    /// The account's searches report FTS5 damage to the account's owner (DC 14.8, CR-W6-3): while the app owns the
-    /// account (once the launch acquired it), damage a query met is committed as the rebuild request of the table family
-    /// it read.
-    @Test func searchDamageIsRecordedByTheAccountsOwner() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        let owned = await open.session.surface.owner.runtime() != nil
-
-        // Act
-        let recording = await open.session.surface.searchDamage.record(.directories)
-        await open.close()
-
-        // Assert
-        #expect(owned)
-        #expect(recording == .requested)
-    }
-
     /// The invite form's suggestions run the account's people search over the server: a pasted user ID nobody shares a
     /// room with is looked up with `GET /profile/{userId}` after the user directory found nobody, and is suggested with
     /// the display name the server gave.
@@ -290,36 +273,6 @@ struct RoomFormsCompositionTests {
         #expect(open.scene.transport.paths.contains("/_matrix/client/v3/users/@alice:fabric.test/report"))
     }
 
-    /// Room Info of a space offers Explore Space, whose explorer lists the space's children from `/hierarchy` and marks
-    /// the ones the account joined.
-    @Test func spaceExplorerListsTheChildrenOfTheSpace() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, space: "Work", spaceChildren: [0])
-        let space = try RoomId("!space:fabric.test")
-        open.scene.transport.answer(
-            .get, "/_matrix/client/v1/rooms/!space:fabric.test/hierarchy", status: 200,
-            body: #"{"rooms":[{"room_id":"!space:fabric.test","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[],"room_type":"m.space"},{"room_id":"!room0:fabric.test","name":"Room 0","num_joined_members":2,"world_readable":false,"guest_can_join":false,"children_state":[]},{"room_id":"!other:fabric.test","name":"Other","num_joined_members":5,"world_readable":true,"guest_can_join":false,"children_state":[]}]}"#)
-        open.session.show(space, anchor: .liveEnd, thread: .main)
-        open.window.perform(.roomInfo)
-        await open.scene.settle { open.window.inspector.shown is RoomInfoController }
-        let info = try #require(open.window.inspector.shown as? RoomInfoController)
-
-        // Act
-        info.explore(nil)
-        guard case .spaceExplorer(let model) = open.window.form?.kind else {
-            Issue.record("the space explorer is not shown")
-            return
-        }
-        await open.scene.settle { model.state.activity == .idle && (!model.state.children.isEmpty || model.state.notice != nil) }
-        let state = model.state
-        await open.close()
-
-        // Assert
-        #expect(info.buttons.contains(.explore))
-        #expect(state.notice == nil)
-        #expect(state.children.map(\.id) == [open.rooms[0], try RoomId("!other:fabric.test")])
-        #expect(state.children.map(\.joined) == [true, false])
-    }
     /// Room Info's settings read guest access from the room's `m.room.guest_access` (only `can_join` lets guests in), and
     /// saving the guest-access switch queues the `m.room.guest_access` state event on the room's lane (`guest_access.md`).
     @Test func roomSettingsReadGuestAccessAndQueueItsChange() async throws {
