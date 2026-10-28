@@ -114,7 +114,8 @@ Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a r
 2. `scripts/test.sh admit` passes:
    - It selects tests whose own files changed. A change to a test-support module adds one 20-repetition run of that module's self-tests, not its importers.
    - 20 repetitions with the enclosing suite at default width, then a contention pass at 4x CPU width. Any differing outcome refuses admission. The contention pass judges outcomes only.
-   - A serial pass (`--no-parallel`, 3 repetitions): a new test whose median is over its target, or any test over its ceiling, is refused.
+   - A serial pass (`--no-parallel`, 3 repetitions): a new test whose median is over its target, or any test over its ceiling, is refused. So is a test that fails or does not finish (the process crashed or hung inside it), and a changed test that did not run all 3 iterations, since its time cannot be judged.
+   - A pass that exits non-zero with no failed or unfinished test to blame ends in an error, never an admission.
 3. A mutation proof. The verifier names the production line each test guards, applies a minimal mutation, sees the test fail, and restores the line.
 4. No assertion is weaker than in the test it replaces. A replacement maps every old `#expect` to an equal or stronger one. A replacement has a new name.
 
@@ -139,7 +140,7 @@ Interim tools, until E-AFFECTED and E-ADMIT-GATE land (P0-PROCESS, CR-W13-21). T
 
 - `verifykit tiers` prints a change's T1 and T2 checks under the transition rule. It reads `.build/process/targets.json`, which also holds the interim area map: the production folders each area folder of the four big targets is the primary test of.
 - `verifykit scan` greps the changed lines and changed `@Test` bodies for L17 to L21 and L28. It also refuses a test in a changed file that reuses an ID from `scripts/test-verdicts.txt`.
-- `verifykit admit` admits the tests whose own files changed, plus one 20-repetition run of a changed support module's self-tests. It runs 20 repetitions of the enclosing suites and a serial pass judged on median and ceiling. It has no contention pass; E-ADMIT-GATE adds that.
+- `verifykit admit` admits the tests whose own files changed, plus one 20-repetition run of a changed support module's self-tests. It runs 20 repetitions of the enclosing suites and a serial pass judged on median and ceiling. The serial pass also refuses a test that failed or did not finish and a changed test that missed an iteration. A non-zero exit with no failed test to blame (no failed or unfinished one in the serial pass) is an error. It has no contention pass; E-ADMIT-GATE adds that.
 - `verifykit mutate-one` applies one mutation, runs once and restores the file byte for byte.
 - `verifykit base-run` runs a legacy test that failed on the branch once on the merge base, in a detached worktree of the base. If it fails there too, it goes to `.build/run17/intake.jsonl`. If it passes there, or does not exist there, it blocks the change.
 - `verifykit gaps` lists the pending verdict lines and suspended Budget lines whose source paths a change touches. Each pending verdict line is mapped through the tree of its first commit, where the deleted suite still exists.
