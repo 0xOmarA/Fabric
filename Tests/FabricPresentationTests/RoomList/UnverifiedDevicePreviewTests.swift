@@ -50,6 +50,58 @@ struct UnverifiedDevicePreviewTests {
         await store.release()
     }
 
+    /// An open list follows its latest message's authenticity without any other change to the room: Alice's message
+    /// waits undecryptable, then her session arrives from a device whose list the store does not hold yet and the
+    /// message decrypts in that commit, which changes the room's summary, and the row says she sent a message from an
+    /// unverified device; then her device list arrives, which changes only trust (no summary), and the row shows the
+    /// text, her device now listed by an owner with no cross-signing identity.
+    @Test func openListFollowsALaterDecryptionAndALaterDeviceList() async throws {
+        // Arrange
+        let store = try await PresentationStore.composed()
+        try await store.join(Self.secret, name: "Secret", members: [PresentationStore.alice], state: Self.encryptedState)
+        let secrets = try OlmAccountSecrets.generate()
+        let session = try Megolm.newOutbound()
+        try await store.placeEncrypted("$hidden", body: "secret plans", from: PresentationStore.alice, in: Self.secret, session: session)
+        try await store.write { txn throws(StoreFailure) in
+            _ = try TrackedUserStore.track(PresentationStore.alice, nid: try txn.intern(PresentationStore.alice), in: &txn)
+        }
+        let frames = TestFrames()
+        let model = RoomListModel(
+            own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, freshness: FreshnessBoard(),
+            locale: Locale(identifier: "en_US_POSIX"))
+        await frames.run { model.statistics.applications == 1 }
+        let waiting = model.content.items.first?.preview
+        let listened = store.feed.subscribe(RoomListDefinition(own: PresentationStore.own).interest)
+
+        // Act
+        try await store.deliver(
+            session, in: Self.secret, creator: PresentationStore.alice,
+            evidence: .pendingDevice(curve25519: secrets.identityKey.publicKey, claimedEd25519: secrets.signingKey.publicKey), secrets: secrets)
+        let decryptionRecords = listened.drain()
+        try #require(!decryptionRecords.isEmpty)
+        await frames.run { model.statistics.applications == 2 }
+        let decrypted = model.content.items.first?.preview
+        try await store.applyDeviceList(of: PresentationStore.alice, device: try DeviceId("ALICEPHONE"), secrets: secrets)
+        let listRecords = listened.drain()
+        try #require(!listRecords.isEmpty, "the device list's commit reached no listener of the room list")
+        await frames.run { model.statistics.applications == 3 }
+        let listed = model.content.items.first?.preview
+
+        // Assert
+        #expect(waiting == .undecryptable)
+        #expect(decryptionRecords.contains { $0.changes.kinds.contains(.summary) })
+        #expect(decrypted == .fromUnverifiedDevice(UserText("Alice")))
+        #expect(listRecords.allSatisfy { !$0.changes.kinds.contains(.summary) })
+        #expect(listed == .text(UserText("secret plans")))
+        await store.release()
+    }
+
+    /// The encrypted room's state: Megolm, history shared.
+    static let encryptedState = [
+        #"{"event_id":"$encryption","type":"m.room.encryption","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"algorithm":"m.megolm.v1.aes-sha2"}}"#,
+        #"{"event_id":"$visibility","type":"m.room.history_visibility","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"history_visibility":"shared"}}"#,
+    ]
+
     /// The previews of the room list's first page by room.
     static func previews(of store: PresentationStore) async throws -> [RoomId: RoomPreview] {
         let frames = TestFrames()
@@ -84,6 +136,19 @@ extension PresentationStore {
             let sender = InboundSender(curve: secrets.identityKey.publicKey, user: try txn.intern(creator), claimedEd25519: secrets.signingKey.publicKey)
             _ = try decryption.deliver(
                 [InboundCopy(state: state, room: try txn.intern(room), sender: sender, provenance: .direct(evidence), sharedHistory: .notShared)], in: &txn)
+        }
+    }
+
+    /// Applies a `/keys/query` answer listing `device` of `user` with the keys of `secrets` and no cross-signing keys,
+    /// as the device query's recording transaction does (EI 1.14): pending sender evidence of `user`'s sessions is
+    /// upgraded to the device.
+    func applyDeviceList(of user: UserId, device: DeviceId, secrets: OlmAccountSecrets) async throws {
+        let keys = try KeySigning.deviceKeys(of: secrets, for: OwnDevice(user: user, device: device, account: Self.account))
+        let listed = JSONObject(members: [JSONObject.Member(key: JSONKey(device.rawValue), value: keys)])
+        let body: JSONValue = ["device_keys": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(user.rawValue), value: .object(listed))]))]
+        let result = try DeviceKeysQueryResult(json: try JSONDocument.parse(body.encoded()).root)
+        try await write { txn throws(StoreFailure) in
+            _ = try DeviceQueryApplication.apply(result, to: try TrackedUserStore.pendingQueries(limit: 10, in: txn), validation: .never, in: &txn)
         }
     }
 

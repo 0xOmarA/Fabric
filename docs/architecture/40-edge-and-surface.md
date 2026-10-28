@@ -3062,11 +3062,13 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   its owner has not cross-signed is never previewed: the read asks EI's
   `TrustReader` for the latest event's authenticity (`LatestMessageReader`,
   so `RoomListDefinition(own:)` and `RoomListModel(own:)` take this device and
-  listen to `decryption` and `trust`), and a `notCrossSigned` message shows as
+  listen to `trust`), and a `notCrossSigned` message shows as
   `RoomPreview.fromUnverifiedDevice(sender)`, "Alice sent a message from an
   unverified device", as its notification does (owner decision 16, answer 5;
-  PN 1.7.10; CR-W7-22). A device cross-signed later shows the text again at
-  the next read.
+  PN 1.7.10; CR-W7-22). A device listed or cross-signed later changes only
+  trust and shows the text again at the read it starts; a latest message
+  decrypted later changes its summary, whose read decides the authenticity in
+  the same snapshot, so the list does not listen to `decryption`.
 - The filter field queries DC's local room index off-main, cancelled per
   keystroke, under one frame for 5,000 rooms (SEARCH-06/07).
 

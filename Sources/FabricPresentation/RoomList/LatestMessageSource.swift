@@ -15,7 +15,7 @@ nonisolated package enum LatestMessageSource: Sendable, Hashable {
 }
 
 /// Reads `LatestMessageSource` of a room's latest event at read time, through EI's `TrustReader`, so a device its owner
-/// cross-signs later shows the text again at the next read of the list.
+/// cross-signs or lists later shows the text again at the next read of the list, which that `trust` change starts.
 ///
 /// ```swift
 /// let source = try LatestMessageReader(own: device).source(of: summary, in: room, snapshot: snapshot)

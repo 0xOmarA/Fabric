@@ -8,9 +8,12 @@ package import Foundation
 /// order, filtered, with each row's summary; the builder makes the cells' items and the diff by room ID.
 ///
 /// It listens to the projections the rows are made of (summaries, counts, list order, the space graph, outgoing
-/// items, room health), never to timelines, so a busy room costs the list one read per frame at most; and to
-/// decryption and trust, since a latest message from a device its owner has not cross-signed is not previewed (owner
-/// decision 16, answer 5; CR-W7-22), which the read decides through EI's `TrustReader` and this device.
+/// items, room health), never to timelines, so a busy room costs the list one read per frame at most; and to trust,
+/// since a latest message from a device its owner has not cross-signed is not previewed (owner decision 16, answer 5;
+/// CR-W7-22), which the read decides through EI's `TrustReader` and this device. A sending device listed or
+/// cross-signed later changes only trust, so the list reads again; a latest message decrypted later changes its
+/// summary (DC's `RoomSummary` follows decryption), whose read decides the authenticity in the same snapshot, so the
+/// list does not listen to every decryption of the account's busy rooms.
 nonisolated package struct RoomListDefinition: LiveQueryDefinition {
     /// This device of the account, for the authenticity of its own user's messages.
     package let own: OwnDevice
@@ -20,9 +23,9 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         self.own = own
     }
 
-    /// The projections a list row is made of, and the decryption and trust its preview's authenticity is read from.
+    /// The projections a list row is made of, and the trust its preview's authenticity is read from.
     package var interest: Set<InputKind> {
-        [.summary, .unreadCounts, .roomListOrder, .spaceGraph, .outgoing, .health, .decryption, .trust]
+        [.summary, .unreadCounts, .roomListOrder, .spaceGraph, .outgoing, .health, .trust]
     }
 
     /// Any change of those projections concerns the list, whichever room it is in.
