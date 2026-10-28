@@ -100,6 +100,8 @@ final class CountingTransport: HTTPTransport {
     private let arrived = WakeSignal()
     /// The scripted answers, by method and path.
     private let answers = Mutex<[String: ScriptedAnswer]>([:])
+    /// Answers that replace the scripted ones once a request of their trigger starts, by the trigger's method and path.
+    private let deferred = Mutex<[String: [DeferredAnswer]]>([:])
     /// The scripted answers by method and path prefix, for paths that end in a value the test does not know (the
     /// transaction ID a producer generates); an exact answer wins.
     private let prefixAnswers = Mutex<[String: ScriptedAnswer]>([:])
@@ -109,6 +111,14 @@ final class CountingTransport: HTTPTransport {
     /// Answers every later `method` request to `path` with `status` and the JSON text `body`.
     func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
         answers.withLock { $0["\(method) \(path)"] = ScriptedAnswer(status: status, body: Array(body.utf8)) }
+    }
+
+    /// Answers every `method` request to `path` with `status` and `body` from the moment the first `trigger` request to
+    /// `triggerPath` starts, before that request is answered: the server's state after a write the test waits for (the
+    /// read-back and the sync echo of a `PUT`), without a race between the write and the test changing the script.
+    func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String, onceStarted trigger: HTTPMethod, _ triggerPath: String) {
+        let answer = DeferredAnswer(key: "\(method) \(path)", answer: ScriptedAnswer(status: status, body: Array(body.utf8)))
+        deferred.withLock { $0["\(trigger) \(triggerPath)", default: []].append(answer) }
     }
 
     /// Answers every later `method` request whose path starts with `prefix` with `status` and the JSON text `body`.
@@ -171,6 +181,12 @@ final class CountingTransport: HTTPTransport {
             case .none, .file: []
             }
         let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
+        let released = deferred.withLock { $0.removeValue(forKey: "\(request.method) \(path)") } ?? []
+        answers.withLock { answers in
+            for item in released {
+                answers[item.key] = item.answer
+            }
+        }
         started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
         arrived.notify()
         let key = "\(request.method) \(path)"
@@ -203,6 +219,23 @@ final class CountingTransport: HTTPTransport {
 
     /// Nothing is open.
     func flushConnections() async {}
+
+    /// The first request that is not a `GET` and whose path starts with `prefix`, once one starts; `nil` when the calling
+    /// task is cancelled first. A test that expects one write waits for it here and checks its path and body, so a write
+    /// to the wrong place fails at once instead of the test waiting for an echo that never comes.
+    func firstWrite(under prefix: String) async -> StartedWrite? {
+        while !Task.isCancelled {
+            let generation = arrived.generation
+            let found = started.withLock { started in
+                started.first { $0.method != .get && $0.path.hasPrefix(prefix) }.map { StartedWrite(method: $0.method, path: $0.path, seen: $0.seen) }
+            }
+            if let found {
+                return found
+            }
+            await arrived.wait(since: generation)
+        }
+        return nil
+    }
 
     /// Returns once at least `requests` `method` requests whose path starts with `prefix` started, or when the calling
     /// task is cancelled: a test waits for the request a component makes rather than for time to pass.
@@ -259,6 +292,24 @@ struct SeenRequest: Sendable {
     func query(_ name: String) -> String? {
         query.first { $0.name == name }?.value
     }
+}
+
+/// A write request the wire saw start (`CountingTransport.firstWrite(under:)`).
+struct StartedWrite: Sendable {
+    /// Its method.
+    let method: HTTPMethod
+    /// Its URL path, without the query.
+    let path: String
+    /// What a test may read of it.
+    let seen: SeenRequest
+}
+
+/// A scripted answer that takes effect once its trigger request starts.
+private struct DeferredAnswer: Sendable {
+    /// The method and path it answers.
+    let key: String
+    /// The answer.
+    let answer: ScriptedAnswer
 }
 
 /// One scripted answer of the wire.
