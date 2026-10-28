@@ -2046,7 +2046,9 @@ child of the composition's running group (nothing before the first frame). The
 window's one timeline asks the shown account's repository through
 `WindowMediaInterest` over FabricUI's `RepositoryMediaInterest` (a token is
 released with the source that issued it, even after the window switched
-accounts); a double-clicked media row opens its original through `MediaViewing`
+accounts), and the inline pictures and custom emotes of its text through
+`WindowInlineImages` over the account's `RepositoryInlineImages` (1.7.4) in the
+same way; a double-clicked media row opens its original through `MediaViewing`
 (Quick Look or the player window), Room Info's Media and Files opens the room's
 gallery window, and a file that does not open says why. The composer's
 attachment chips (FabricUI's `ComposerHost` gains
@@ -2595,6 +2597,31 @@ package indirect enum RichInline: Sendable, Hashable {
   16, answer 19 ask (CR-W3-16).
 - Mentions are drawn as a pill decoration behind their text in a translucent
   accent tint; links get no decoration, only the link colour (`mentions.md`).
+- Inline pictures and received custom emotes (`img` with an `mxc` source,
+  `image_packs.md`): the layout reserves the slot (1.7.2) and its
+  `.inlineImage` decoration carries an `InlineImage` with the source, the alt
+  text and the `InlineImageKind` (an emote's `title`). `MessageTextView`
+  asks the timeline's `TimelineInlineImages` once per distinct source of the
+  text it shows, at the slot's longer side times the window's backing scale;
+  `RepositoryInlineImages` turns that into a `MediaRequest` for the plain
+  server thumbnail of `ThumbnailBucket.fitting(_:role: .content)`, role
+  `.content`, priority `.visible`, demand `.automatic` (an inline image is
+  never encrypted, so the 1.5.6 limit does not apply), over the account's
+  `MediaRepository` and its cache pools and authenticated-media path. An
+  `img` with any other scheme never becomes an image (the sanitizer keeps
+  its alt text), so it is never fetched. The decoded image is drawn
+  aspect-fit into the slot, clipped to the slot's 3 pt rounded rectangle;
+  the `tertiaryLabel` placeholder fills the slot while it loads and stays
+  after a failure. An animated image shows its first frame only: Fabric takes
+  the permission to pause animations (`image_packs.md`: clients MAY pause
+  animations) for inline images as for image rows. Hovering a slot shows a
+  standard tooltip: an emote's `title` (its shortcode), else the alt text,
+  none when both are empty. The interest is released with the text: when the
+  view shows another text or none (a reused row), and all at once when the
+  timeline stops or shows another room (`releaseAll`), so no inline image
+  interest outlives its row (C78). W14.5's transcript keeps this fetch and
+  adds DESIGN [C6]'s aspect-ratio re-measure and alt-text fallback
+  (CR-W11-25).
 - Display names are always plain text; a display name that looks like a pill
   or HTML renders literally (RENDER-11); confusable disambiguation is DC's
   (`DisplayName` carries the decision).
@@ -4232,7 +4259,7 @@ persisted metadata (1.2.1).
 | `guest_access.md` | Guest sign-in when the server allows guest registration (`SignInFlows.signInAsGuest`, 1.4.3), stored as a guest account (EI 1.36, owner decision 13; the guest mode CR-W12-16 left open); `GuestAdmission` and the coordinator's guest rule (1.2.7, 1.3.7), so a guest token goes only with the module's 26 operations, and the entries the module added later only on servers that advertise their version; offered only on servers that advertise v1.2 or later; `AccountCapabilities`, the guest pages, the explanation sheet, the upgrade sheet, invitations, removals and bans through the listed state write (with the invite sheet's hint for a guest inviting someone on another server), the join failures and the room that stops allowing guests, and the removal's "Leave conversations", withheld while an upgrade is unresolved (1.4.7); no URL previews for a guest (1.5.8); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`), whose change away from `can_join` made by a guest asks first, because the server then removes every guest, the guest included (1.4.7) | DC (9.10), EI (1.36), PN (1.3.7) |
 | `history_visibility.md` | Room settings; "history may be shared" indicator | DC, EI |
 | `ignore_users.md` | Ignore actions and hidden rendering | DC |
-| `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2) | DC account and room data |
+| `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2), each received emote and inline picture fetched as the plain thumbnail of its slot through the account's `MediaRepository`, drawn in its slot over a placeholder and named by its title or alt text in a tooltip (1.7.4; `InlineImageLayoutTests`, `InlineImageTests`, `InlineImageCompositionTests`) | DC account and room data |
 | `instant_messaging.md` | `FabricRichText` (HTML subset, spoilers, maths fallback, captions), msgtype cells, Markdown shortcuts | DC content model |
 | `invite_permission.md` | Settings UI for `m.invite_permission_config`; Invite People and `/invite` report `M_INVITE_BLOCKED` once the server answered (CR-W12-68) | DC enforcement in invites |
 | `mentions.md` | Composer pills and `m.mentions` | DC/PN highlight evaluation |
