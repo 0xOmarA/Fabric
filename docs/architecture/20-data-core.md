@@ -2709,7 +2709,7 @@ In the app the account's `AccountPins` (FabricAppRole, `AccountSurface.pins`) re
 Unpin as `KeyedDocumentEdit(.pinnedEvents(room, .pin/.unpin))` commands on the edit's lane (the owner reads the latest
 list, patches it and `PUT`s it), refuses an edit `mayEditPins` denies with its reason and sends nothing, and
 `resolve` fetches the unknown pins by ID and reads the list again. The window's `AccountServerNotices`
-(`AccountSession.serverNotices`, started after the first frame) follows the feed with that interest, reads again on
+(FabricPresentation; `AccountSession.serverNotices`, started after the first frame) follows the feed with that interest, reads again on
 every concerning commit, and fetches the missing pins in the background (CR-W3-18).
 
 ---

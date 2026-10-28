@@ -1,5 +1,4 @@
 internal import FabricCore
-package import FabricPresentation
 package import FabricStore
 package import FabricSync
 internal import Observation
