@@ -497,6 +497,15 @@ final class HandFrames: FrameSourceMaking {
         }
         await source.run(until: done)
     }
+
+    /// Runs a refresh of the newest window's source each time the scheduler asks for one until `done` holds after one;
+    /// it waits on the scheduler's resume signal between frames, so it ends on events only.
+    func refreshAsRequested(until done: () -> Bool) async {
+        guard let source = sources.last else {
+            return
+        }
+        await source.refreshAsRequested(until: done)
+    }
 }
 
 /// A frame source the test drives by hand: the scheduler resumes it when a client asks for a frame and pauses it when
@@ -548,7 +557,17 @@ final class HandFrameSource: FrameSource {
         }
     }
 
-    /// Suspends until the scheduler wants a refresh (at once when it does) or the test's time limit cancels it.
+    /// Runs one refresh each time the scheduler asks for one until `done` holds, or the test is cancelled. Between
+    /// frames it suspends on the scheduler's resume signal (a real request) and never yields in a loop, so the wait ends
+    /// on the frames the window's clients asked for, not on how often other work got to run.
+    func refreshAsRequested(until done: () -> Bool) async {
+        while !done(), !Task.isCancelled {
+            await untilRunning()
+            refresh()
+        }
+    }
+
+    /// Suspends until the scheduler wants a refresh (at once when it does) or the test is cancelled.
     private func untilRunning() async {
         guard !running, !Task.isCancelled else {
             return

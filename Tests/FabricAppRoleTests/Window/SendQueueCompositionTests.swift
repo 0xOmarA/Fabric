@@ -223,6 +223,37 @@ struct SendQueueCompositionTests {
         #expect(offered.first?.first?.unicodeScalars.map(\.value) == [0x1F44D, 0xFE0F])
     }
 
+    /// Room › React with "👍" and a reaction pill's toggle with "👎" record each use in `m.recent_emoji` with the key the
+    /// reaction sends, qualified with the emoji presentation selector, so the picker's recents offer the key that
+    /// groups with the reaction.
+    @Test func reactionsThroughRoomActionsRecordTheirQualifiedKeysAsRecentEmoji() async throws {
+        // Arrange
+        let events = ScriptedSystemEvents()
+        events.goOffline()
+        let open = try await Self.launch(systemEvents: events)
+        let actions = open.session.actions
+        let readers = open.session.surface.readers
+        let document = SharedDocumentKey.globalAccountData(try EventType("m.recent_emoji"))
+
+        // Act
+        try await actions.react(to: Self.received, in: Self.room, with: "👍")
+        try await actions.toggleReaction(on: Self.received, in: Self.room, key: "👎")
+        let recorded = await Self.firstRead(of: open) { () async -> [SharedDocumentEdit]? in
+            guard let edits = try? await readers.read({ snapshot throws(StoreFailure) in try SharedDocumentPending.edits(for: document, in: snapshot) }).value,
+                edits.count >= 2
+            else {
+                return nil
+            }
+            return edits
+        }
+        let reactions = try await Self.reactions(in: open)
+        await open.close()
+
+        // Assert
+        #expect(recorded == [.recentEmoji(.used(try RecentEmoji("👍\u{FE0F}"))), .recentEmoji(.used(try RecentEmoji("👎\u{FE0F}")))])
+        #expect(reactions.compactMap { ReactionKey.key(ofReaction: $0.content) } == ["👍\u{FE0F}", "👎\u{FE0F}"])
+    }
+
     // MARK: Pending redactions (N02)
 
     /// Offline, an unsend of the account's newest message reads `queued` on its row; when the Mac is online again its
@@ -312,8 +343,9 @@ struct SendQueueCompositionTests {
     // MARK: Ignored users (A64)
 
     /// The open threads panel lists alice's thread; once sync delivers an `m.ignored_user_list` ignoring her (only account
-    /// data changes, no event), the panel reads again and drops it.
-    @Test func ignoringRootSenderRemovesThreadFromOpenList() async throws {
+    /// data changes, no event), its commit marks account data at the room (DC 9.9) and the panel's next read, the first
+    /// at or after that commit, no longer lists the thread.
+    @Test func threadListReadAfterTheIgnoreCommitLeavesTheIgnoredRootOut() async throws {
         // Arrange
         let reply = SceneMessage(
             room: Self.room, id: "$reply:fabric.test", type: "m.room.message",
@@ -325,20 +357,16 @@ struct SendQueueCompositionTests {
         }
         open.session.open(Self.room, origin: .keyboard)
         open.window.perform(.threads)
-        let threads = open.window.inspector.shown as? ThreadListViewController
-        await open.scene.settle { threads?.displayed.count == 1 }
-        let listed = threads?.displayed.map(\.id)
+        let threads = try #require(open.window.inspector.shown as? ThreadListViewController)
+        await open.scene.frames.refreshAsRequested { threads.displayed.count == 1 }
+        let listed = threads.displayed.map(\.id)
+        let commits = open.session.surface.feed.subscribeToEveryCommit()
 
         // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: ignoring)
-        let readers = open.session.surface.readers
-        _ = await Self.firstRead(of: open) { () async -> Bool? in
-            let ignored = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(IgnoredUsersProbe.count, NoBindings()).first }.value
-            return (ignored ?? 0) > 0 ? true : nil
-        }
-        let applied = threads?.model?.statistics.applications ?? 0
-        await open.scene.settle { threads?.displayed.isEmpty == true || (threads?.model?.statistics.applications ?? 0) > applied }
-        let afterwards = threads?.displayed.map(\.id)
+        let ignore = try #require(await Self.ignoreCommit(of: open, among: commits))
+        await open.scene.frames.refreshAsRequested { Self.shows(threads, readAtOrAfter: ignore) }
+        let afterwards = threads.displayed.map(\.id)
         await open.close()
 
         // Assert
@@ -511,6 +539,52 @@ struct SendQueueCompositionTests {
         }
         return nil
     }
+
+    /// The version of the commit that stored the ignore of alice: the first of `commits`' records that marks account data
+    /// at the room (DC 9.9), up to the version at which the store first reads her ignored. It waits until every commit
+    /// up to that version was published, so the record is never looked for before it arrives; `nil` when no commit up to
+    /// it marked the room.
+    static func ignoreCommit(of open: OpenWindow, among commits: ChangeSubscription) async -> StoreVersion? {
+        let readers = open.session.surface.readers
+        var wakeups = commits.wakeups.makeAsyncIterator()
+        var records: [CommitRecord] = []
+        var stored = IgnoreStored.notYet
+        while !Task.isCancelled {
+            records += commits.drain()
+            if case .notYet = stored, let read = try? await readers.read({ snapshot throws(StoreFailure) in try snapshot.query(IgnoredUsersProbe.count, NoBindings()).first }),
+                (read.value ?? 0) > 0
+            {
+                stored = .at(read.version)
+            }
+            if case .at(let version) = stored, records.contains(where: { $0.commitSeq >= version.commitSeq }) {
+                return records.first { $0.commitSeq <= version.commitSeq && !$0.changes.restricted(to: [.accountData], .room(room)).isEmpty }
+                    .map { StoreVersion(generation: $0.generation, commitSeq: $0.commitSeq) }
+            }
+            guard await wakeups.next() != nil else {
+                return nil
+            }
+        }
+        return nil
+    }
+
+    /// Whether `threads` shows its model's threads as read at `version` or later.
+    static func shows(_ threads: ThreadListViewController, readAtOrAfter version: StoreVersion) -> Bool {
+        guard let model = threads.model, case .read(let shown) = model.shownVersion, shown >= version else {
+            return false
+        }
+        switch model.content {
+        case .loaded(let output): return threads.displayed == output.items
+        case .failedKeeping, .loading, .failed: return false
+        }
+    }
+}
+
+/// Whether the store reads the ignore yet.
+enum IgnoreStored {
+    /// Not yet.
+    case notYet
+    /// First at this version.
+    case at(StoreVersion)
 }
 
 /// A message row as the pending-redaction tests compare it.

@@ -89,6 +89,11 @@ package final class ThreadListModel: Observable {
         query.statistics
     }
 
+    /// The store version the shown threads were read at (tests wait for the read a commit asked for).
+    package var shownVersion: ShownVersion {
+        query.shownVersion
+    }
+
     /// Fetches the server's thread list of `room` from its most recently active thread, one page at a time, until a
     /// page of rows was fetched, the server has no further page, or a request ends without a page; returns how it
     /// ended.
