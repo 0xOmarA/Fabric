@@ -28,6 +28,17 @@ package enum ForgottenRooms {
         try JobMarks.add(job: CompactionJob.name, item: Array(room.rawValue.utf8), priority: MarkPriority(0), in: &txn)
     }
 
+    /// Whether `room`'s history waits to be deleted or is being deleted: its mark is stored from the transaction that
+    /// records the forget until the chunk that deletes the room's timeline structure (or finds the room joined again)
+    /// removes it in its own transaction. Between the two, a reader sees any partial state of the deletion, so a check
+    /// that compares the room's placements with rows kept apart from them (the notification ledger's audit, PN 1.7.11)
+    /// asks this instead of guessing from what is left.
+    package static func isScheduled<Store: RoomStateQuerying & ~Copyable>(_ room: RoomId, in store: borrowing Store) throws(StoreFailure)
+        -> Bool
+    {
+        !(try store.query(ForgottenMarkQuery.ofRoom, Parameters(CompactionJob.name.rawValue, Array(room.rawValue.utf8)))).isEmpty
+    }
+
     /// Whether a forgotten room waits in a snapshot.
     static func waiting(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         !(try JobMarks.next(job: CompactionJob.name, limit: 1, in: snapshot)).isEmpty
@@ -200,6 +211,22 @@ enum ForgottenMembershipQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString { "SELECT own_membership FROM room_meta WHERE room_nid = ?1" }
     /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Reads whether one room's forget mark is stored.
+enum ForgottenMarkQuery: StoreQuery {
+    /// One room.
+    case ofRoom
+
+    /// The compaction job's name and the room ID's bytes, the mark's key.
+    typealias Bindings = Parameters<String, [UInt8]>
+    /// A hit.
+    typealias Row = Int64
+
+    /// The SQL; a seek on `job_mark`'s primary key.
+    var sql: StaticString { "SELECT 1 FROM job_mark WHERE job = ?1 AND item = ?2" }
+    /// `sync`, reading FabricWork's table.
     var module: SchemaModuleID { .sync }
 }
 

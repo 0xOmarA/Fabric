@@ -2,7 +2,7 @@ package import Foundation
 
 /// A parsed `FabricBench` command line.
 ///
-/// `scripts/bench.sh` is the only caller: it lists the scenarios, then runs each one several times and gates
+/// `scripts/bench.sh` is the only caller: it lists the scenarios, then runs each one several times and reports
 /// on the reports. The two commands are the whole interface:
 ///
 /// ```text
