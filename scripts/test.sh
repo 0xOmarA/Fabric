@@ -244,6 +244,13 @@ done
 for module in nio vodozemac aiortc av aiohttp jsonschema yaml; do
     "$FABRIC_PYTHON" -c "import $module" >/dev/null 2>&1 || fail "python module $module is missing in $FABRIC_PYTHON"
 done
+# Agent access is tested with the official MCP Python SDK at its pinned version and against the pinned schemas of
+# the three revisions Fabric serves (AA 17, CR-W12-56); scripts/mcp-spec.py fetches a missing schema and checks
+# every file's SHA-256.
+MCP_SDK_VERSION="$("$FABRIC_PYTHON" -c 'import importlib.metadata as m; print(m.version("mcp"))' 2>/dev/null)"
+[[ "$MCP_SDK_VERSION" == 2.3.0 ]] \
+    || fail "the MCP Python SDK in $FABRIC_PYTHON is ${MCP_SDK_VERSION:-missing}, not the pinned mcp 2.3.0"
+"$FABRIC_PYTHON" -I "$SCRIPT_DIR/mcp-spec.py" "$TOOLS/mcp-spec" || fail "the pinned MCP schemas are not available in $TOOLS/mcp-spec"
 "$SCRIPT_DIR/fetch-webrtc.sh" || fail "WebRTC is not available"
 case "$SUITE" in
     all) "$SCRIPT_DIR/lint.sh" || fail "lint failed" ;;

@@ -50,6 +50,8 @@ package enum Log {
     package static let platform = logger(for: .platform)
     /// Views and view models (ES).
     package static let ui = logger(for: .ui)
+    /// Agent access: connections, calls, approvals (AA 13).
+    package static let agentAccess = logger(for: .agentAccess)
 
     /// A logger for `category` under Fabric's subsystem.
     package static func logger(for category: LogCategory) -> Logger {
@@ -97,4 +99,6 @@ package enum LogCategory: String, Sendable, CaseIterable {
     case platform
     /// Views and view models (ES).
     case ui
+    /// Agent access: connections, calls, approvals (AA 13; appended, CR-W12-50).
+    case agentAccess
 }

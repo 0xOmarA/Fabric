@@ -1,0 +1,93 @@
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// `scripts/test.sh`'s agent-access preflight (AA 17, CR-W12-56): the official MCP Python SDK at its pinned version
+/// and the pinned schemas of the three revisions Fabric serves, never a silent skip.
+@Suite(.scratchDirectory)
+struct AgentAccessPreflightTests {
+    /// A throwaway repository (`RunnerStandIns`) whose `scripts/test.sh` links to the real runner, so a runner that got
+    /// past the gate would leave a line in the stand-in lint or `swift` log. The link matters for speed: macOS checks a
+    /// newly written script on its first run, which costs several tenths of a second, so no script a test writes may
+    /// run while the gate holds.
+    private static func repository() throws -> RunnerStandIns {
+        let repository = try RunnerStandIns.make()
+        try FileManager.default.removeItem(at: repository.runner)
+        try FileManager.default.createSymbolicLink(at: repository.runner, withDestinationURL: Tooling.script("test.sh"))
+        return repository
+    }
+
+    /// The environment of `repository` with the checked-in stand-in Python, which passes every module import and
+    /// reports `version` for the MCP SDK (no SDK when nil), and `/usr/bin/true` as tuwunel: files macOS has run before.
+    private static func environment(of repository: RunnerStandIns, reportingSDK version: String?) -> [String: String] {
+        var environment = repository.environment
+        environment["FABRIC_PYTHON"] = python.path(percentEncoded: false)
+        environment["FABRIC_TUWUNEL"] = "/usr/bin/true"
+        environment["FAKE_MCP_SDK_VERSION"] = version
+        return environment
+    }
+
+    /// The checked-in stand-in Python.
+    private static let python = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "Fixtures/preflight/python")
+
+    /// A Python without the SDK stops an `all` run in preflight naming the interpreter and the pinned version, before
+    /// lint or any build.
+    @Test func allRunStopsBeforeLintWhenTheMcpSdkIsMissing() throws {
+        // Arrange
+        let repository = try Self.repository()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let environment = Self.environment(of: repository, reportingSDK: nil)
+
+        // Act
+        let result = try Tooling.run(repository.runner, arguments: ["all"], environment: environment)
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(
+            result.standardError.contains(
+                "test.sh: the MCP Python SDK in \(Self.python.path(percentEncoded: false)) is missing, not the pinned mcp 2.3.0"))
+        #expect(try repository.lines(of: repository.lintLog).isEmpty)
+        #expect(try repository.lines(of: repository.swiftLog).isEmpty)
+    }
+
+    /// A Python with another version of the SDK stops an `all` run in preflight naming the version it found and the
+    /// pinned one, before lint or any build.
+    @Test func allRunStopsBeforeLintWhenTheMcpSdkIsNotThePinnedVersion() throws {
+        // Arrange
+        let repository = try Self.repository()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let environment = Self.environment(of: repository, reportingSDK: "2.2.0")
+
+        // Act
+        let result = try Tooling.run(repository.runner, arguments: ["all"], environment: environment)
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("is 2.2.0, not the pinned mcp 2.3.0"))
+        #expect(try repository.lines(of: repository.lintLog).isEmpty)
+        #expect(try repository.lines(of: repository.swiftLog).isEmpty)
+    }
+
+    /// The schema pin accepts the pinned files and refuses a changed one by name, without fetching anything.
+    @Test func schemaPinRefusesAChangedSchemaByName() throws {
+        // Arrange
+        let pinned = Tooling.repositoryRoot.appending(path: ".tools/mcp-spec", directoryHint: .isDirectory)
+        let copy = try Tooling.makeScratchDirectory().appending(path: "mcp-spec", directoryHint: .isDirectory)
+        try FileManager.default.copyItem(at: pinned, to: copy)
+        let intact = try Tooling.makeScratchDirectory().appending(path: "mcp-spec", directoryHint: .isDirectory)
+        try FileManager.default.copyItem(at: pinned, to: intact)
+        let changed = copy.appending(path: "2025-06-18/schema.json")
+        try (try String(contentsOf: changed, encoding: .utf8) + " ").write(to: changed, atomically: true, encoding: .utf8)
+        let python = Tooling.repositoryRoot.appending(path: ".tools/venv/bin/python")
+
+        // Act
+        let good = try Tooling.run(python, arguments: ["-I", Tooling.script("mcp-spec.py").path(percentEncoded: false), intact.path(percentEncoded: false)])
+        let bad = try Tooling.run(python, arguments: ["-I", Tooling.script("mcp-spec.py").path(percentEncoded: false), copy.path(percentEncoded: false)])
+
+        // Assert
+        #expect(good.status == 0, "\(good.standardError)")
+        #expect(bad.status == 1)
+        #expect(bad.standardError.contains("2025-06-18/schema.json does not have its pinned SHA-256"))
+    }
+}
