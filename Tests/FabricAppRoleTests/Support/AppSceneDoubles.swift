@@ -156,6 +156,12 @@ final class CountingTransport: HTTPTransport {
         started.withLock { $0.filter { $0.method == method && $0.path == path }.map(\.seen) }
     }
 
+    /// The `method` requests started whose path begins with `prefix`, in order: for paths that end in an identifier
+    /// the client makes up, such as a transaction ID.
+    func requests(_ method: HTTPMethod, under prefix: String) -> [SeenRequest] {
+        started.withLock { $0.filter { $0.method == method && $0.path.hasPrefix(prefix) }.map(\.seen) }
+    }
+
     /// Counts the request and answers it as scripted, or fails it as not connected, after the call returns.
     func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
         let path = request.url.path(percentEncoded: false)
