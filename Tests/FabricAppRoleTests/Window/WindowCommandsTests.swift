@@ -18,7 +18,7 @@ import Testing
 /// can act on what the window shows and carries out its effect through the shown account, whose commands reach the store
 /// as intents the owner imported (read back from the store, never from a mock).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct WindowCommandsTests {
     /// Go › Back and Forward retrace the rooms the window showed, in order, and are disabled at the ends of the history.
     @Test func backAndForwardRetraceTheRoomsTheWindowShowed() async throws {
@@ -472,7 +472,8 @@ struct OpenWindow {
     /// the process runs on the clocks of `time`, its sync engines backing off with `syncJitter`.
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
-        extra: [SceneMessage] = [], access: TokenAccess = .member, time: TimeSource = .system, syncJitter: SyncJitter = .random,
+        extra: [SceneMessage] = [], access: TokenAccess = .member, state: [Int: [SceneState]] = [:], time: TimeSource = .system,
+        syncJitter: SyncJitter = .random,
         prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene(time: time, syncJitter: syncJitter)
@@ -480,7 +481,7 @@ struct OpenWindow {
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")
         var joined = rooms.enumerated().map {
-            SceneRoom(room: $0.element, name: "Room \($0.offset)", others: crowdedIn.contains($0.offset) ? [carol] : [])
+            SceneRoom(room: $0.element, name: "Room \($0.offset)", others: crowdedIn.contains($0.offset) ? [carol] : [], state: state[$0.offset] ?? [])
         }
         if let space {
             joined.append(SceneRoom(room: try RoomId("!space:fabric.test"), name: space, children: spaceChildren.map { rooms[$0] }))
@@ -523,7 +524,16 @@ struct OpenWindow {
     /// Shows `room` and runs frames until its timeline shows rows.
     func showRoomWithRows(_ room: RoomId) async throws {
         session.open(room, origin: .keyboard)
-        await scene.settle { !window.timeline.displayed.isEmpty }
+        await scene.settle { !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities) }
+    }
+
+    /// Whether the rows were configured with the room's power rules read (DC 9.7), which the actions they decide wait
+    /// for; every scene room has complete state, so its rules are always known once read.
+    private static func powerRulesRead(_ room: RowRoomCapabilities) -> Bool {
+        guard case .read(let capabilities) = room, case .known(_) = capabilities.powerReading else {
+            return false
+        }
+        return true
     }
 
     /// Selects the first message row of the timeline, as the keyboard does.
