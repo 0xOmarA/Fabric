@@ -50,7 +50,13 @@ struct CryptoStore {
 
     /// DC's modules, then `account` and `e2ee`, behind FabricStore's `core`.
     static func moduleSet() throws -> SchemaModuleSet {
-        try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self])
+        try SchemaModuleSet.accountStore(moduleTypes)
+    }
+
+    /// The modules `moduleSet()` registers, `core` first, so a test can compare each one's catalog row with the
+    /// version this build writes.
+    static var moduleTypes: [any SchemaModule.Type] {
+        [CoreModule.self] + AccountSchema.dataCoreModules + [AccountModule.self, E2EEModule.self]
     }
 
     /// Acquires the store as the app and builds its writer, publishing to `feed`.
