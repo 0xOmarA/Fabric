@@ -22,6 +22,8 @@ struct TestEvent: Sendable {
     let age: Int64?
     /// Extra `unsigned` members.
     let unsigned: [JSONObject.Member]
+    /// `origin_server_ts` in milliseconds.
+    var originTimestamp: Int64 = 1_700_000_000_000
 
     /// A text message.
     static func text(_ id: String, from sender: UserId, _ body: String, age: Int64? = 1_000, mentions: [UserId] = [], thread: EventId? = nil) -> TestEvent {
@@ -63,7 +65,7 @@ struct TestEvent: Sendable {
     var raw: [UInt8] {
         var members: [JSONObject.Member] = [
             JSONObject.Member(key: "event_id", value: .string(id.rawValue)), JSONObject.Member(key: "type", value: .string(type)),
-            JSONObject.Member(key: "sender", value: .string(sender.rawValue)), JSONObject.Member(key: "origin_server_ts", value: 1_700_000_000_000),
+            JSONObject.Member(key: "sender", value: .string(sender.rawValue)), JSONObject.Member(key: "origin_server_ts", value: .number(JSONNumber(originTimestamp))),
             JSONObject.Member(key: "content", value: content),
         ]
         if let stateKey {
@@ -83,7 +85,7 @@ struct TestEvent: Sendable {
     var batch: BatchEvent {
         BatchEvent(
             id: id, sender: sender, type: try! EventType(type), category: stateKey.map { .state(StateKey($0)) } ?? .message,
-            originTimestamp: ServerInstant(milliseconds: 1_700_000_000_000), decode: .valid, raw: raw)
+            originTimestamp: ServerInstant(milliseconds: originTimestamp), decode: .valid, raw: raw)
     }
 }
 
