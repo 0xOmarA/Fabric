@@ -125,7 +125,7 @@ nonisolated package final class BubbleLayer: CALayer {
     }
 
     /// Applies `style` drawn in `appearance` with `options`, without implicit animations, so scrolling never animates
-    /// a recolour (DESIGN.md 2.7).
+    /// a recolour (DESIGN.md revision 2, 2.7; revision 3 retires bubbles, W14.16).
     package func apply(_ style: BubbleStyle, appearance: DesignAppearance, options: DisplayOptions) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)

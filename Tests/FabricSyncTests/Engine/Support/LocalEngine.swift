@@ -86,26 +86,63 @@ struct LocalEngine: Sendable {
 
     /// Runs an engine stamping receipts with `machine` until `condition` holds on a snapshot, then stops it as a
     /// terminating process would.
+    ///
+    /// The condition is read once as the engine starts and again after every commit of the writer's feed, so the run
+    /// stops at the commit that made it hold (the stop is requested before the wait's other half, which waits for the
+    /// engine's end, is collected); an engine that ends before it holds fails the run at once with
+    /// `conditionNotReached` rather than leaving it waiting. No timer and no wall-clock deadline is involved.
     @discardableResult
     func sync(
         observer: any SyncObserver = SilentSyncObserver(), time: TimeSource = .system, machine: MachineClock = .unavailable,
-        timeout: Duration = .seconds(300), until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
+        until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
     ) async throws -> SyncStopReason {
         let stop = SyncStopSwitch()
         let engine = SyncEngine(parts: parts(observer: observer, time: time, machine: machine), stop: stop)
+        let subscription = feed.subscribeToEveryCommit()
         let task = Task { () async throws -> SyncStopReason in try await engine.run() }
         let readers = self.readers
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while try await !readers.read(condition).value {
-            guard ContinuousClock.now < deadline else {
-                stop.request(.terminating)
-                _ = try? await task.value
-                throw LocalEngineError.conditionNotReached
+        let reached = await withTaskGroup(of: CommitWaitEnd.self) { group in
+            group.addTask {
+                var wakeups = subscription.wakeups.makeAsyncIterator()
+                repeat {
+                    _ = subscription.drain()
+                    switch await Self.holds(condition, in: readers) {
+                    case .holds: return .reached
+                    case .unreadable: return .unreadable
+                    case .notYet: continue
+                    }
+                } while await wakeups.next() != nil
+                return .feedEnded
             }
-            try await Task.sleep(for: .milliseconds(10))
+            group.addTask {
+                _ = await task.result
+                return .engineEnded
+            }
+            let first = await group.next() ?? .feedEnded
+            stop.request(.terminating)
+            group.cancelAll()
+            return first
         }
-        stop.request(.terminating)
-        return try await task.value
+        let ended = await task.result
+        switch reached {
+        case .reached:
+            return try ended.get()
+        case .engineEnded where await Self.holds(condition, in: readers) == .holds:
+            return try ended.get()
+        case .engineEnded, .feedEnded, .unreadable:
+            throw LocalEngineError.conditionNotReached
+        }
+    }
+
+    /// Whether `condition` holds on a fresh snapshot of `readers`.
+    private static func holds(
+        _ condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool, in readers: ReaderPool
+    ) async -> SnapshotCheck {
+        do {
+            return try await readers.read(condition).value ? .holds : .notYet
+        } catch {
+            return .unreadable
+        }
     }
 
     /// Runs `body` on a reader snapshot.
@@ -116,8 +153,30 @@ struct LocalEngine: Sendable {
 
 /// Why a local engine run failed.
 enum LocalEngineError: Error {
-    /// The awaited state was not reached in time.
+    /// The engine ended, or the store could not be read, before the awaited state was reached.
     case conditionNotReached
+}
+
+/// How a commit-driven wait of `LocalEngine.sync` ended.
+private enum CommitWaitEnd: Sendable {
+    /// The condition held after a commit.
+    case reached
+    /// The engine's run ended first.
+    case engineEnded
+    /// The change feed ended first.
+    case feedEnded
+    /// A snapshot could not be read.
+    case unreadable
+}
+
+/// What one reading of a `LocalEngine.sync` condition found.
+private enum SnapshotCheck: Sendable, Equatable {
+    /// It holds.
+    case holds
+    /// It does not hold yet.
+    case notYet
+    /// The snapshot could not be read.
+    case unreadable
 }
 
 /// A `/sync` server that answers from a script, recording every request; bootstrap chunks and `GET /joined_rooms` are
