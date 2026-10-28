@@ -331,7 +331,7 @@ extension RoomPaneController: ComposerHost {
         }
         for item in timeline.displayed.reversed() {
             guard case .message(let message) = item.content, message.header.authorship == .own,
-                TimelineRowAction.available(for: item, capabilities: model.capabilities.current).contains(.edit)
+                TimelineRowAction.available(for: item, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current)).contains(.edit)
             else {
                 continue
             }

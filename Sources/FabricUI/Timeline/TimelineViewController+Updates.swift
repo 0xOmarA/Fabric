@@ -24,6 +24,7 @@ extension TimelineViewController {
             nextHeights[item.id] = height(of: item, width: width, key: model.key)
         }
         let contextChanged = context != rowContext
+        let actionsChanged = !context.offersSameActions(as: rowContext)
         let wasEmpty = displayed.isEmpty
         displayed = target
         heights = nextHeights
@@ -39,7 +40,9 @@ extension TimelineViewController {
         }
         reconfigure(rows: IndexSet(plan.updates))
         table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates))
-        if contextChanged {
+        if actionsChanged {
+            reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
+        } else if contextChanged {
             reconfigureGapRows()
         }
         restore(before)
@@ -65,13 +68,19 @@ extension TimelineViewController {
             })
     }
 
-    /// Applies a changed history state or freshness to the gap rows only.
+    /// Applies a changed history state or freshness to the gap rows only, and changed capabilities (the account's or the
+    /// room's power rules) to every row, since they decide each row's actions: its menu, hover bar and VoiceOver actions.
     func refreshContext(_ context: TimelineRowContext) {
         guard context != rowContext else {
             return
         }
+        let actionsChanged = !context.offersSameActions(as: rowContext)
         rowContext = context
-        reconfigureGapRows()
+        if actionsChanged {
+            reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
+        } else {
+            reconfigureGapRows()
+        }
     }
 
     /// Applies heights measured at a new width to every row in one anchored update.

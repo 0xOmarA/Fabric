@@ -11,7 +11,8 @@ internal import os
 /// (an alias resolved by the server first, a room the account has not joined asked about before joining), the direct
 /// chat a `matrix:` URI asks for, and a user's profile.
 extension MainWindowController {
-    /// A row's Delete: asks first; once confirmed, the event is redacted through the account's inbox.
+    /// A row's Delete: asks first; once confirmed, the event is redacted through the account's inbox, with no reason (the
+    /// question has no reason field; W14.6's Remove… asks for one).
     func deleteEvent(_ event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
@@ -24,7 +25,7 @@ extension MainWindowController {
             }
             self?.tasks.spawn {
                 do {
-                    try await actions.redact(event, in: timeline.room)
+                    try await actions.redact(event, in: timeline.room, reason: .none)
                 } catch {
                     Log.ui.error("a deletion could not be recorded: \(String(describing: error), privacy: .public)")
                 }

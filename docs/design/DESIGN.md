@@ -9288,8 +9288,8 @@ rules apply to every item:
 
 - Membership. Every item that sends something to the room (adding a reaction, taking one back, Reply, Reply in Thread,
   Edit Message, a vote in a poll [C44], Undo Send… and the Delete key, Remove…, Pin or Unpin, End Poll…, Report…) is
-  offered only while the account's membership in the room is `join` (`RoomFacts.ownMembership`; `RoomCapabilities` has
-  no membership input). Every other membership denies them, `leave` and `ban` alike. A held conversation [S4] keeps
+  offered only while the account's membership in the room is `join` (`RoomFacts.ownMembership`; `RoomCapabilities` denies
+  every question it answers with `notJoined` for any other membership, CR-W2-14). Every other membership denies them, `leave` and `ban` alike. A held conversation [S4] keeps
   its transcript under [C60]'s bar for its membership: one the account left on this Mac ("You left"), one it was
   removed from (a kick, membership `leave` sent by a moderator, or a guest's removal when guest access changed) and
   one it was banned from (membership `ban`, "You're banned from this conversation"). The owner's 2026-10-22 decision
@@ -11327,8 +11327,9 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
 
 (CR-W14-21; owner decision 16, answer 18; [S4]'s held rows, CR-W14-18)
 
-Every gate above reads the user's power (`RoomCapabilities`), which has no membership input, so on its own it would
-still offer a removed moderator the items their last `m.room.power_levels` allowed. Details therefore also read the
+Every gate above reads the user's power (`RoomCapabilities`), which denies each of its questions with `notJoined` once
+the membership is not `join` (CR-W2-14), so a removed moderator is never offered the items their last
+`m.room.power_levels` allowed. Details also read the
 account's own membership (`RoomFacts.ownMembership`, as W14.6's message menu does, 3.8.5). While it is `leave` or
 `ban`, the open conversation is one of [S4]'s held rows, and [S4] decides which rows are held and for how long: a
 conversation the user was removed from (`leave` sent by another user) or banned from stays held until forgotten,
@@ -18671,6 +18672,9 @@ Branches. W14.3 continues `build-W14-3`, four commits ahead of develop. Its menu
 
 Wave 14 still adds no engine work. Its packages change FabricPresentation view models and FabricUI, FabricAppRole and
 FabricPlatform presentation code. The headless changes revision 3 needs are H1 and, if W14.9 finds the gap, H2 (4.4).
+The headless capabilities its surfaces gate on (DC 9.7's `RoomCapabilities`, the live `RoomCapabilitiesModel` that
+`TimelineModel.roomCapabilities` holds, `role(of:)`) come from the W2.6 follow-up of audit item A24 (CR-W2-14), not
+from wave 14.
 As in revision 2, no UI polish lands in any package before wave 14.
 
 PLAN's wave 14 heading becomes "Wave 14: Slack's frame, lit", and its introduction reads:
