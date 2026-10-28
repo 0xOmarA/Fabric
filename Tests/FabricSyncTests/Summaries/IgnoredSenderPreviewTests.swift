@@ -73,6 +73,29 @@ struct IgnoredSenderPreviewTests {
         #expect(audit.isEmpty, "\(audit)")
     }
 
+    /// A sender whose member event the store does not hold (lazy loading sends members only for the timeline's senders,
+    /// and not every server does) is still taken out of the preview it holds: the ignore write marks the room because its
+    /// stored preview is that user's event.
+    @Test func aSenderWithoutAMemberEventIsTakenOutOfThePreview() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("ghost")
+        let ghost = UserID.make("@ghost:example.org")
+        try await fixture.join(room, state: try RoomEvents.baseRoom(in: room))
+        try await fixture.deliver([.message("b1", "from bob", sender: SummaryFixture.bob), .message("g1", "from ghost", sender: ghost)], in: room)
+        let before = try await fixture.summary(room)
+
+        // Act
+        try await Self.setIgnoreList(in: fixture, content: Self.list([ghost]))
+        let ignored = try await fixture.summary(room)
+        let audit = try await fixture.audit([room])
+
+        // Assert
+        #expect(before?.latest == .event(EventID.make("g1")))
+        #expect(ignored?.latest == .event(EventID.make("b1")))
+        #expect(audit.isEmpty, "\(audit)")
+    }
+
     /// An ignored user's state candidate still qualifies (the specification keeps state events visible): the invite Spam
     /// sends is the room's latest event while a message Spam sends after it is not.
     @Test func anIgnoredUsersInviteStillQualifiesWhileTheirMessageDoesNot() async throws {
