@@ -4002,6 +4002,22 @@ every answer through unfollowed, redirects and `Set-Cookie` included. The produc
 
 #### 1.13.5 Other helpers
 
+The test VFS (`SQLiteTestVFS` in FabricSQLite, reached through FabricTestStore's
+`TestStorage`; CR-W13-31): debug builds of every test process register it as
+SQLite's default VFS before their first connection, and FabricStore refuses a
+test-process connection on any other VFS. It forwards every call to the unix VFS
+(real files, WAL index and POSIX locks) except `xSync`, which it never flushes, so
+no test waits on the disk's flushes and the pragmas stay production. A test
+registers a world (the files opened under a root) before opening its store; the
+world's sync ledger records every write, truncate, sync (file role, `FULL` or
+`NORMAL`) and delete with its I/O ordinal, so durability is asserted by exact
+counts: a power-safe commit makes one full sync of the WAL, a crash-safe commit
+none, a checkpoint one full sync of the main file. Faults by ordinal: `kill` (the
+world dies at that call; its handler clones the root under the world's lock and
+every later call is dropped), `full` (one write refused with `SQLITE_FULL`),
+`fullUntilReleased` and `ioError`. Power cuts build an image of the root with all
+unsynced writes lost, a seeded subset lost or one write torn inside a sector;
+`TestVFSTests` proves pass-through by digest against the plain unix VFS.
 `DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests;
 `FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL
 previews, and the answers of an application service under
@@ -4338,8 +4354,8 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `space_hierarchy.yaml` | 1 | read (fetch) | Space graph and explorer (DC, ES UI) |
 | `sso_login_redirect.yaml` | 2 | browser navigation, never sent by the coordinator | `SSORedirectLocator` (FabricAPI) builds the URL for `ASWebAuthenticationSession` (ES) |
 | `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES); read anonymously from `https://<hostname of the user's server name>`, never the client API base URL, and a 404 means no support information |
-| `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC) |
-| `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC); favourites and low priority (ES) |
+| `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC); the skeleton sets `include_leave` to learn held rooms (DC 6.5, 10.5) |
+| `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC; a name over 255 bytes is refused before writing, DC 13.3); favourites, low priority and user tags (ES) |
 | `third_party_lookup.yaml` | 6 | read (fetch) | Directory protocol browser (ES); tested with an appservice registration served by `FixtureHTTP` (1.13.1): protocol list, single protocol, and locations and users by protocol with their fields against the bridge's answers; tuwunel answers the reverse lookups by third-party alias and user ID with empty lists (no namespace routing), so their non-empty answers are judged by the specification's examples (weaker oracle) |
 | `third_party_membership.yaml` | 1 | idempotentWrite (send) | Invite by email (DC intent, ES sheet); tuwunel rejects third-party invites (typed-error test) |
 | `threads_list.yaml` | 1 | read (pagination) | Threads panel (DC, ES UI) |
@@ -4397,7 +4413,7 @@ persisted metadata (1.2.1).
 | `spaces.md` | Spaces rail, explorer, child ordering display | DC space graph |
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
 | `stickers.md` | Sticker cells and sending from image packs | DC send |
-| `tags.md` | Favourites and low-priority sections | DC |
+| `tags.md` | Favourites and low-priority sections in each tag's `order`; user tags (`u.*` and names without a namespace) by display name for the Tags filter, W14.4 (CR-W14-18) | DC: the namespaces (`TagName.meaning`), the sort key with the tag order and the user-tag index and per-tag query (DC 10.5, CR-W3-15) |
 | `third_party_invites.md` | Invite-by-email sheet (identity server from discovery) | DC |
 | `third_party_networks.md` | Directory protocol browser | |
 | `threading.md` | Thread panel and thread composer | DC |
