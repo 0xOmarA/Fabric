@@ -34,6 +34,23 @@ package struct StoredPolicyFacts: StoredServerFactsSource {
     }
 }
 
+/// The row's `m.upload.size` as the profile photo reads it before any byte moves (`edge.profilePhoto`).
+extension StoredPolicyFacts: StoredUploadLimitSource {
+    /// The stored limit; unknown when no refresh recorded one, the server states none, or the store cannot be read.
+    package func storedUploadLimit() async -> UploadSizeLimit {
+        do {
+            let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
+            guard case .known(let config) = stored.values.mediaConfig, let size = config.uploadSize else {
+                return .unknown
+            }
+            return .bytes(size)
+        } catch {
+            Log.store.error("the server facts could not be read for the upload limit: \(String(describing: error), privacy: .public)")
+            return .unknown
+        }
+    }
+}
+
 /// The policy of facts as the runtime holds them.
 extension AccountManagementPolicy {
     /// The policy of the persisted facts: every answer unknown when nothing was recorded.

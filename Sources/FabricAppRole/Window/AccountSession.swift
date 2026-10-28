@@ -172,6 +172,11 @@ package final class AccountSession {
         }
     }
 
+    /// The time zone `user` shares in their profile (`m.tz`, owner decision 7), for their details' local time.
+    package func sharedTimeZone(of user: UserId) async -> TimeZoneLookup {
+        await surface.admin.profiles.sharedTimeZone(of: user)
+    }
+
     /// Keeps the capabilities on the stored server facts: the versions decide a guest's version-gated actions (removing
     /// the display name from v1.16, redaction from v1.18), and the account-management policy what the server lets any
     /// account do with its own account (owner decision 15). It subscribes before its first read, so a change recorded

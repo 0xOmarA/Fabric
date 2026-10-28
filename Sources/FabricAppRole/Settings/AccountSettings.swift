@@ -35,6 +35,8 @@ package final class AccountSettings {
     package var presentStage: (UIAStageModel) -> Void = { _ in }
     /// Closes the authentication sheet.
     package var dismissStage: (UIAStageModel) -> Void = { _ in }
+    /// The own profile's backend, once asked for.
+    private var profileModel: ProfileSettings?
     /// The sessions pane's model, once shown.
     private var sessionsModel: SessionsModel?
     /// The security pane's overview, once shown.
@@ -101,6 +103,33 @@ package final class AccountSettings {
     /// the server's `m.account_moderation` grants it and only for users of the account's own server.
     package var moderation: AdminModeration {
         AdminModeration(user: surface.account.userId, permissions: serverPermissions, reads: AccountReads(context: operationContext), operations: operations)
+    }
+
+    /// Settings › Accounts' own profile (display name, photo, "Share my time zone"), for W14.9's Accounts form: read the
+    /// first time it is asked for, following the account's own member events and the Mac's time zone from then on.
+    package var profile: ProfileSettings {
+        if let profileModel {
+            return profileModel
+        }
+        let model = ProfileSettings.composed(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
+            user: surface.account.userId, homeserver: surface.account.homeserver, staging: context.environment.paths.account(surface.key).staging,
+            zone: { TimeZone.autoupdatingCurrent })
+        profileModel = model
+        model.startFollowing()
+        followSystemTimeZone(of: model)
+        tasks.spawn { await model.refresh() }
+        return model
+    }
+
+    /// Keeps a shared time zone current: every change of the Mac's time zone is told to `model`.
+    private func followSystemTimeZone(of model: ProfileSettings) {
+        let changes = NotificationCenter.default.notifications(named: .NSSystemTimeZoneDidChange).map { _ in () }
+        tasks.spawn { [weak model] in
+            for await _ in changes {
+                _ = await model?.systemTimeZoneChanged()
+            }
+        }
     }
 
     /// Settings › Accounts' sessions, loading the list the first time.

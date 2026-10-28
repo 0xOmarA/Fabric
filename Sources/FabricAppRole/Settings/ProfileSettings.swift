@@ -1,0 +1,399 @@
+package import FabricAccount
+package import FabricAPI
+package import FabricCore
+internal import FabricMedia
+internal import FabricPresentation
+internal import FabricJSON
+package import FabricRuntime
+package import FabricStore
+package import FabricUI
+internal import FabricWork
+package import Foundation
+internal import Observation
+internal import os
+
+/// Settings › Accounts' own profile (ES 1.4.7 "profile photo, other profile fields", ES 3.2; R094, R163, owner decision
+/// 7): the backend W14.9's Accounts form binds, without views. It shows the user's own display name, photo and shared
+/// time zone as the server holds them (`GET /profile/{userId}`), says which of them the server lets the user change
+/// (`AccountManagementPolicy`, owner decision 15), and changes them in the account's owner through `OwnerOperations`:
+///
+/// - the display name and its removal: `edge.profileEdit` of `displayname`; an empty name removes it where removal is
+///   offered (v1.16);
+/// - the photo: the picked picture rendered to at most 512 px and the server's `m.upload.size` (`ProfilePhotoRenderer`),
+///   copied into the account's staging folder and uploaded and set by one durable `edge.profilePhoto` intent; removing
+///   it is `edge.profileEdit`'s removal of `avatar_url`;
+/// - "Share my time zone" (owner decision 7), off by default and offered only where the server lets the user set `m.tz`
+///   (v1.16 and `m.profile_fields`): turning it on writes the Mac's time zone, turning it off removes the field, and
+///   while the profile shares one it is kept current when the Mac's time zone changes or differs at a refresh. Whether
+///   it is on is what the server's profile holds, so every Mac of the user shows the same answer.
+///
+/// Each change refuses with a typed outcome and sends nothing when the policy withholds it, and the profile is read
+/// again after each change and when a commit changes the user's own member events (another device renamed the user).
+///
+/// ```swift
+/// let profile = settings.profile
+/// await profile.refresh()
+/// if case .editable = profile.editability.displayName { _ = await profile.setDisplayName("Ada") }
+/// ```
+package final class ProfileSettings: Observable {
+    /// Observation bookkeeping.
+    private let registrar = ObservationRegistrar()
+    /// What the backend works with.
+    private let parts: ProfileParts
+    /// The background work (the member follower).
+    private let tasks = ModelTasks()
+    /// The profile as last read.
+    private var storedProfile = OwnProfileState.notLoaded
+    /// What the server lets the user change, as last read.
+    private var storedEditability = ProfileEditability.unknown
+    /// The own display name the stored member events last stated, to tell a rename from elsewhere.
+    private var memberName: StoredMemberName?
+
+    /// The backend over `parts`.
+    package init(parts: ProfileParts) {
+        self.parts = parts
+    }
+
+    /// The backend of one account: its owner's operations and the account's reads, staging folder and stored facts.
+    package static func composed(
+        owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, user: UserId,
+        homeserver: HomeserverURL, staging: URL, zone: @escaping @Sendable () -> TimeZone
+    ) -> ProfileSettings {
+        let facts = StoredPolicyFacts(readers: readers)
+        return ProfileSettings(
+            parts: ProfileParts(
+                sender: sender, account: account, user: user,
+                operations: OwnerOperations(
+                    owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue))),
+                permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)), limit: facts,
+                staging: ProfilePhotoStaging(staging: staging), readers: readers, feed: feed, zone: zone))
+    }
+
+    /// The user's own profile as the server holds it.
+    package var profile: OwnProfileState {
+        registrar.access(self, keyPath: \.profile)
+        return storedProfile
+    }
+
+    /// Which fields the server lets the user change.
+    package var editability: ProfileEditability {
+        registrar.access(self, keyPath: \.editability)
+        return storedEditability
+    }
+
+    /// "Share my time zone": not offered, off, or on with the zone the profile shares.
+    package var timeZoneSharing: TimeZoneSharing {
+        switch editability.timeZone {
+        case .managedByServer(let refusal): return .notOffered(refusal)
+        case .unknown: return .notOffered(.capability(.profileFields))
+        case .editable:
+            guard case .loaded(let own) = profile, case .shared(let zone) = own.timeZone else {
+                return .off
+            }
+            return .on(zone)
+        }
+    }
+
+    /// Reads the policy and the profile again, and keeps a shared time zone current.
+    package func refresh() async {
+        let policy = await parts.permissions.policy(trace: TraceID.random())
+        registrar.withMutation(of: self, keyPath: \.editability) {
+            storedEditability = ProfileEditability(policy)
+        }
+        let read = await parts.readProfile()
+        registrar.withMutation(of: self, keyPath: \.profile) {
+            storedProfile = read
+        }
+        _ = await keepTimeZoneCurrent()
+    }
+
+    /// Starts following the account's own member events: a commit that changes the name they state reads the profile
+    /// again. It subscribes before its first read, so a change between the two is never missed.
+    package func startFollowing() {
+        let subscription = parts.feed.subscribe([.membership])
+        tasks.spawn { [weak self] in
+            await self?.noteMemberName()
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await self?.memberEventsChanged()
+            }
+        }
+    }
+
+    /// Sets the display name; an empty one removes it.
+    package func setDisplayName(_ text: String) async -> ProfileEditOutcome {
+        guard !text.isEmpty else {
+            return await removeDisplayName()
+        }
+        return await edit(.set(field: ProfileKey.displayName, value: .string(text)))
+    }
+
+    /// Removes the display name (`DELETE /profile/{userId}/displayname`, v1.16).
+    package func removeDisplayName() async -> ProfileEditOutcome {
+        await edit(.remove(field: ProfileKey.displayName))
+    }
+
+    /// Sets the photo to the picture at `file`: rendered, staged and uploaded, then named in `avatar_url`.
+    package func setPhoto(_ file: URL) async -> ProfileEditOutcome {
+        if let refusal = await refusal(of: .set(field: ProfileKey.avatarURL, value: .string(""))) {
+            return .notPermittedByServer(refusal)
+        }
+        let limit: Int64? =
+            switch await parts.limit.storedUploadLimit() {
+            case .bytes(let bytes): bytes
+            case .unknown: nil
+            }
+        let rendered: RenderedProfilePhoto
+        do throws(ProfilePhotoRenderingFailure) {
+            rendered = try ProfilePhotoRenderer.render(.file(file), limit: limit)
+        } catch {
+            switch error {
+            case .unreadable: return .unreadableImage
+            case .tooLarge: return .tooLarge
+            }
+        }
+        let id = IntentID.random()
+        let photo: StagedPhoto
+        do throws(PhotoStagingFailure) {
+            photo = try parts.staging.stage(rendered.bytes, named: id.description, contentType: rendered.contentType)
+        } catch {
+            return .failed(.internalFault)
+        }
+        let end = await parts.operations.run(ProfilePhotoKind.self, id: id, payload: ProfilePhotoPayload(photo))
+        if case .ended(.succeeded) = end {
+            await refresh()
+        } else {
+            parts.staging.remove(photo)
+        }
+        return ProfileEditOutcome(end)
+    }
+
+    /// Removes the photo (`DELETE /profile/{userId}/avatar_url`, v1.16).
+    package func removePhoto() async -> ProfileEditOutcome {
+        await edit(.remove(field: ProfileKey.avatarURL))
+    }
+
+    /// Turns "Share my time zone" on (writes the Mac's time zone to `m.tz`) or off (removes the field).
+    package func shareTimeZone(_ choice: TimeZoneChoice) async -> ProfileEditOutcome {
+        switch choice {
+        case .share: await edit(.set(field: ProfileKey.timeZone, value: .string(parts.zone().identifier)))
+        case .stopSharing: await edit(.remove(field: ProfileKey.timeZone))
+        }
+    }
+
+    /// The Mac's time zone changed: a profile that shares a time zone gets the new one.
+    package func systemTimeZoneChanged() async -> ProfileEditOutcome? {
+        await keepTimeZoneCurrent()
+    }
+
+    /// Writes the Mac's time zone when the profile shares a different one; nothing when it shares none or the same.
+    private func keepTimeZoneCurrent() async -> ProfileEditOutcome? {
+        guard case .on(let shared) = timeZoneSharing else {
+            return nil
+        }
+        let current = parts.zone()
+        guard current.identifier != shared.identifier else {
+            return nil
+        }
+        Log.ui.notice("the shared time zone follows the Mac's")
+        return await edit(.set(field: ProfileKey.timeZone, value: .string(current.identifier)))
+    }
+
+    /// Runs `operation` in the owner unless the policy withholds it, then reads the profile again.
+    private func edit(_ operation: ProfileEditOperation) async -> ProfileEditOutcome {
+        if let refusal = await refusal(of: operation) {
+            return .notPermittedByServer(refusal)
+        }
+        let end = await parts.operations.run(operation, responder: NoProfileChallenge())
+        if case .ended(.succeeded) = end {
+            await refresh()
+        }
+        return ProfileEditOutcome(end)
+    }
+
+    /// Why the server withholds `operation`, when it does; an undetermined answer lets the owner's send step decide.
+    private func refusal(of operation: ProfileEditOperation) async -> ServerRefusal? {
+        let policy = await parts.permissions.policy(trace: TraceID.random())
+        registrar.withMutation(of: self, keyPath: \.editability) {
+            storedEditability = ProfileEditability(policy)
+        }
+        if case .withheld(let refusal) = operation.permission(under: policy) {
+            return refusal
+        }
+        return nil
+    }
+
+    /// Records the name the stored member events state now.
+    private func noteMemberName() async {
+        memberName = await parts.storedMemberName()
+    }
+
+    /// A membership commit: the profile is read again when the user's own stored name changed.
+    private func memberEventsChanged() async {
+        let now = await parts.storedMemberName()
+        guard now != memberName else {
+            return
+        }
+        memberName = now
+        await refresh()
+    }
+}
+
+/// What `ProfileSettings` works with.
+nonisolated package struct ProfileParts: Sendable {
+    /// The request coordinator.
+    package let sender: any RequestSender
+    /// The account.
+    package let account: AccountKey
+    /// Its user.
+    package let user: UserId
+    /// Its operations in the owner.
+    package let operations: OwnerOperations
+    /// What its server allows.
+    package let permissions: ServerAccountPermissions
+    /// Its server's stored `m.upload.size`.
+    package let limit: any StoredUploadLimitSource
+    /// Where pictures wait for their upload.
+    package let staging: ProfilePhotoStaging
+    /// Its store's readers.
+    package let readers: ReaderPool
+    /// Its store's feed.
+    package let feed: ChangeFeed
+    /// The Mac's time zone now.
+    package let zone: @Sendable () -> TimeZone
+
+    /// Parts of one account.
+    package init(
+        sender: any RequestSender, account: AccountKey, user: UserId, operations: OwnerOperations, permissions: ServerAccountPermissions,
+        limit: any StoredUploadLimitSource, staging: ProfilePhotoStaging, readers: ReaderPool, feed: ChangeFeed, zone: @escaping @Sendable () -> TimeZone
+    ) {
+        self.sender = sender
+        self.account = account
+        self.user = user
+        self.operations = operations
+        self.permissions = permissions
+        self.limit = limit
+        self.staging = staging
+        self.readers = readers
+        self.feed = feed
+        self.zone = zone
+    }
+
+    /// `GET /profile/{userId}` of the account's own user.
+    func readProfile() async -> OwnProfileState {
+        do throws(NetworkFailure) {
+            let received = try await sender.read(
+                GetUserProfile(userId: user), scope: .account(account),
+                options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: TraceID.random())))
+            let value = received.value
+            return .loaded(OwnProfile(displayName: value.displayname, avatar: value.avatarUrl, timeZone: SharedTimeZone(profileValue: value.mTz)))
+        } catch {
+            return .failed(ConnectionNotice(error))
+        }
+    }
+
+    /// The display name the user's own stored member events state; none when they cannot be read.
+    func storedMemberName() async -> StoredMemberName? {
+        let user = self.user
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+        } catch {
+            Log.ui.error("the own member events could not be read: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+}
+
+/// The user's own profile.
+nonisolated package struct OwnProfile: Sendable, Equatable {
+    /// `displayname`.
+    package let displayName: String?
+    /// `avatar_url`.
+    package let avatar: MxcUri?
+    /// `m.tz`.
+    package let timeZone: SharedTimeZone
+}
+
+/// Where the own profile's read stands.
+nonisolated package enum OwnProfileState: Sendable, Equatable {
+    /// Not read yet.
+    case notLoaded
+    /// Read.
+    case loaded(OwnProfile)
+    /// The read failed.
+    case failed(ConnectionNotice)
+}
+
+/// Which own profile fields the server lets the user change.
+nonisolated package struct ProfileEditability: Sendable, Equatable {
+    /// `displayname`.
+    package let displayName: FieldEditability
+    /// `avatar_url`.
+    package let avatar: FieldEditability
+    /// `m.tz`.
+    package let timeZone: FieldEditability
+
+    /// The editability `policy` gives.
+    init(_ policy: AccountManagementPolicy) {
+        displayName = policy.profileField(ProfileKey.displayName)
+        avatar = policy.profileField(ProfileKey.avatarURL)
+        timeZone = policy.profileField(ProfileKey.timeZone)
+    }
+
+    /// Before the facts were read.
+    static let unknown = ProfileEditability(.unknown)
+}
+
+/// "Share my time zone".
+nonisolated package enum TimeZoneSharing: Sendable, Equatable {
+    /// Not offered: the server does not let the user set `m.tz`.
+    case notOffered(ServerRefusal)
+    /// Offered and off: the profile shares no time zone.
+    case off
+    /// On: the profile shares this time zone.
+    case on(TimeZone)
+}
+
+/// The user's answer to "Share my time zone".
+nonisolated package enum TimeZoneChoice: Sendable, Equatable {
+    /// Share the Mac's time zone.
+    case share
+    /// Remove the shared time zone.
+    case stopSharing
+}
+
+/// How an own profile change ended.
+nonisolated package enum ProfileEditOutcome: Sendable, Equatable {
+    /// The server applied it.
+    case done
+    /// The server's facts withhold it, for this reason: nothing was sent.
+    case notPermittedByServer(ServerRefusal)
+    /// The picture stays larger than the server's `m.upload.size` even at the smallest rendering: nothing was sent.
+    case tooLarge
+    /// The picked file is not an image.
+    case unreadableImage
+    /// It failed.
+    case failed(ConnectionNotice)
+
+    /// The outcome of running the change in the owner.
+    init(_ end: OwnerOperationEnd) {
+        switch end {
+        case .ended(.succeeded): self = .done
+        case .ended(.failed(.notPermittedByServer)): self = .notPermittedByServer(.capability(.profileFields))
+        case .ended(.failed(let reason)) where reason == ProfilePhotoKind.tooLarge: self = .tooLarge
+        case .ended(.failed(let reason)): self = .failed(ConnectionNotice(reason))
+        case .ended(.cancelled), .interrupted: self = .failed(.cancelled)
+        case .ended(.parked(.accountRestricted)): self = .failed(.accountRestricted(nil))
+        case .ended(.parked): self = .failed(.sessionNeedsAttention)
+        case .notOwned, .storeUnreadable: self = .failed(.internalFault)
+        }
+    }
+}
+
+/// The responder of a profile edit, which never asks: the access token authenticates it.
+nonisolated private struct NoProfileChallenge: UIAResponder {
+    /// Cancels: a stage asked of an access-token operation is a server's mistake, never something to answer.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        .cancel
+    }
+}
