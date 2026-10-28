@@ -78,7 +78,7 @@ extension VerificationService {
             }
             let adopted = StoredFlow(
                 identity: FlowIdentity(id: id, transport: .inRoom(roomId), role: .initiator, peerUser: user, peerDevice: nil, pinned: nil),
-                state: VerificationFlowState(phase: .requested(request), seen: []), expiresAt: expiresAt, secrets: placeholder.secrets)
+                state: VerificationFlowState(phase: .requested(request), seen: []), startedAt: now, expiresAt: expiresAt, secrets: placeholder.secrets)
             try create(adopted, effects: [], in: &txn)
             for message in held.buffered {
                 guard case .found(let current) = try VerificationFlowStore.flow(id, own: device, in: txn) else {
@@ -89,7 +89,7 @@ extension VerificationService {
         case .confirmedAbsent:
             let flow = StoredFlow(
                 identity: FlowIdentity(id: id, transport: .inRoom(roomId), role: .initiator, peerUser: user, peerDevice: nil, pinned: nil),
-                state: VerificationFlowState(phase: .requested(request), seen: []), expiresAt: expiresAt, secrets: try Self.freshSecrets())
+                state: VerificationFlowState(phase: .requested(request), seen: []), startedAt: now, expiresAt: expiresAt, secrets: try Self.freshSecrets())
             try create(flow, effects: [], in: &txn)
         }
     }
@@ -119,7 +119,7 @@ extension VerificationService {
         }
         let flow = StoredFlow(
             identity: FlowIdentity(id: FlowID.generate(), transport: transport, role: .initiator, peerUser: user, peerDevice: nil, pinned: nil),
-            state: VerificationFlowState(phase: .done(.failed(failure)), seen: []), expiresAt: now, secrets: try Self.freshSecrets())
+            state: VerificationFlowState(phase: .done(.failed(failure)), seen: []), startedAt: now, expiresAt: now, secrets: try Self.freshSecrets())
         try create(flow, effects: [], in: &txn)
     }
 
@@ -141,7 +141,7 @@ extension VerificationService {
             state: VerificationFlowState(
                 phase: .requested(RequestInfo(ourMethods: methods, theirMethods: [], targets: targets, origin: .sentByUs, buffered: [])),
                 seen: []),
-            expiresAt: now.advanced(by: Self.flowLifetime), secrets: try Self.freshSecrets())
+            startedAt: now, expiresAt: now.advanced(by: Self.flowLifetime), secrets: try Self.freshSecrets())
         let body = VerificationBody.request(VerificationRequest(fromDevice: device.device, methods: methods, timestamp: now.milliseconds))
         try create(flow, effects: [.send(body, to: .devices(targets))], in: &txn)
         return id
@@ -170,7 +170,7 @@ extension VerificationService {
         }
         let flow = StoredFlow(
             identity: FlowIdentity(id: flowID, transport: .toDevice, role: .initiator, peerUser: user, peerDevice: id, pinned: transition.fixedPeer?.keys),
-            state: VerificationFlowState(phase: transition.phase, seen: []), expiresAt: now.advanced(by: Self.flowLifetime), secrets: secrets)
+            state: VerificationFlowState(phase: transition.phase, seen: []), startedAt: now, expiresAt: now.advanced(by: Self.flowLifetime), secrets: secrets)
         try create(flow, effects: transition.effects, in: &txn)
         return .started(flowID)
     }

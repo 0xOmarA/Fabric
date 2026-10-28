@@ -81,6 +81,35 @@ package struct VerificationRoomSends: VerificationRoomTransport {
         return .queued
     }
 
+    /// Whether a request of this device to `user` in `room` is queued or in flight: an `outgoing` row of kind
+    /// `verification` whose content is a request to `user` and whose send has not returned an event ID (a returned one
+    /// is recorded in the same transaction, `SendRecording`) or failed for good. The room's rows are few: its queue.
+    package func ownRequest(to user: UserId, in room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> OwnRequestSend {
+        guard case .interned(let nid) = try txn.lookup(room) else {
+            return .absent
+        }
+        for row in try txn.query(OutgoingRoomQuery.ofRoom, nid) {
+            let record = try row.record(in: txn)
+            guard record.kind == .verification else {
+                continue
+            }
+            switch record.phase {
+            case .sent, .failed:
+                continue
+            case .queued, .waiting, .uploading, .sending, .blocked:
+                break
+            }
+            let content = try OutgoingRows.content(of: record, in: txn)
+            if content["msgtype"] == .string(Self.requestMessageType), content["to"] == .string(user.rawValue) {
+                return .unrecorded
+            }
+        }
+        return .absent
+    }
+
+    /// The `msgtype` of an in-room request.
+    static let requestMessageType = "m.key.verification.request"
+
     /// Queues `content` of `type` on `room`'s verification lane: one send intent and its `outgoing` row at the
     /// intent's lane position, as a command import does (DC 12.3).
     static func queue(_ type: EventType, content: JSONObject, send: VerificationSend, room: RoomId, creator: IntentCreator, in txn: inout WriteTransaction)
