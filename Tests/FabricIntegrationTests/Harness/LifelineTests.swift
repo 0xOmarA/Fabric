@@ -19,17 +19,24 @@ struct LifelineTests {
         // Act
         let result = await #expect(processExitsWith: .signal(SIGKILL), observing: [\.standardOutputContent, \.standardErrorContent]) {
             [templatePath = templatePath as String] in
-            let started = try await CrashingChild.startServerPeerAndProxy(template: URL(filePath: templatePath, directoryHint: .isDirectory))
-            CrashingChild.reportProcesses(of: started)
-            withExtendedLifetime(started) {
+            do {
+                let started = try await CrashingChild.startServerPeerAndProxy(template: URL(filePath: templatePath, directoryHint: .isDirectory))
+                CrashingChild.reportProcesses(of: started)
+                withExtendedLifetime(started) {
+                    CrashingChild.killItselfNow()
+                }
+            } catch {
+                CrashingChild.report(failure: error)
                 CrashingChild.killItselfNow()
             }
         }
-        let processes = CrashingChild.processes(in: String(decoding: result?.standardOutputContent ?? [], as: UTF8.self)) ?? []
+        let output = String(decoding: result?.standardOutputContent ?? [], as: UTF8.self)
+        let processes = CrashingChild.processes(in: output) ?? []
         let exited = await ProcessExitWatch.exits(of: processes)
 
         // Assert
         let childErrors = String(decoding: (result?.standardErrorContent ?? []).suffix(2000), as: UTF8.self)
+        #expect(CrashingChild.phases(in: output).isEmpty, "the child failed to start: \(CrashingChild.phases(in: output))")
         #expect(processes.count >= 5, "processes before the crash: \(processes); the child's standard error ends: \(childErrors)")
         #expect(exited == Set(processes))
     }
