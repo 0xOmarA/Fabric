@@ -48,6 +48,19 @@
 # the report shows them as queue-inclusive and never fails on them, and shows each suite's total beside
 # scripts/test-budgets.txt. Reports: build/test-report.md, build/test-work-items.json (slow and unfinished tests) and
 # <run>/test-report.json (which also lists the still-present deleted tests).
+#
+# History (run-17 package E-HISTORY, docs/TESTING.md section 4): before it builds, the runner names the code under test
+# by its tree hash (`tree_hash`: HEAD^{tree} for a clean work tree, otherwise the tree a temporary index writes after
+# `git add -A`, so the real index and every tracked file stay as they were), and scripts/test-report.py records every
+# test's passed and failed outcomes under it in .tools/test-history/history.sqlite, which every worktree shares through
+# its .tools link; unfinished tests and a cost run's slow ones are recorded apart, as hang and slow items. A test that
+# this run recorded and whose history on the tree holds both a pass and a failure prints FLAKY and fails the run, and
+# a verdict row is written: attributed to `develop` when a first-parent commit of develop has the tree or the history
+# of the merge base's tree shows the same flip, to `branch` otherwise. A run never writes a tracked file; the flake
+# intake copies develop verdicts into scripts/test-verdicts.txt in the change that deletes the test.
+#   report flaky|slow|hang [--json]  reads the history, never writes it: the verdicts with their attribution (and,
+#                  for develop's, the verdict line), the slow items of cost runs, the hang items
+#   tree           prints the tree hash a run of this work tree records its outcomes under
 # Opt-in suites (refused without --opt-in):
 #   keychain     writes the login keychain from the signed bundle (EI 4.2); needs the owner at the machine
 #   platform     the wave-0 probes and PN's platform tests on the scratch identifier, unattended: interface steps
@@ -102,6 +115,24 @@ fail() { echo "test.sh: $*" >&2; exit 1; }
 SUITE="${1:-}"
 [[ -n "$SUITE" ]] || fail "no suite given; see the header of scripts/test.sh"
 shift
+
+# The outcome history every worktree shares (see the header).
+HISTORY_DB="$TOOLS/test-history/history.sqlite"
+
+# `report` only reads the history: no build, no run folder, no lock.
+if [[ "$SUITE" == report ]]; then
+    case "${1:-}" in
+        flaky | slow | hang) ;;
+        *) fail "report needs one of flaky, slow or hang" ;;
+    esac
+    QUERY=("$1"); shift
+    case "$*" in
+        "") ;;
+        --json) QUERY+=(--json) ;;
+        *) fail "report $QUERY takes only --json" ;;
+    esac
+    exec "${FABRIC_PYTHON:-$TOOLS/venv/bin/python}" -I "$SCRIPT_DIR/test-report.py" query "${QUERY[@]}" --history "$HISTORY_DB"
+fi
 COVERAGE=0
 OPT_IN=0
 SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
@@ -152,7 +183,7 @@ fi
 
 case "$SUITE" in
     unit | integration | interop | calls | system | ui | locale | design | all | cost | keychain | platform | gui) ;;
-    lint | bench | profile | gui-automation | gui-notify) ;;
+    lint | bench | profile | gui-automation | gui-notify | tree) ;;
     *) fail "unknown suite $SUITE" ;;
 esac
 
@@ -167,6 +198,7 @@ dispatch() {
 }
 case "$SUITE" in
     lint) [[ ${#USER_FILTERS[@]} -eq 0 ]] || fail "--filter narrows a swift test suite; the lint run takes none" ;;
+    tree) [[ ${#EXTRA[@]} -eq 0 && ${#USER_FILTERS[@]} -eq 0 ]] || fail "tree takes no arguments" ;;
     profile) dispatch profile.sh ;;
     gui-automation) dispatch gui-automation.sh ;;
     gui-notify) dispatch gui-automation.sh gui-notify ;;
@@ -253,12 +285,53 @@ exec 8>&-
 mkdir -p "$RUN_TMP/tmp" "$RUN_TMP/test-scratch" || fail "cannot create the run's temporary folder $RUN_TMP"
 export TMPDIR="$RUN_TMP/tmp" FABRIC_TEST_SCRATCH_ROOT="$RUN_TMP/test-scratch"
 
+# repo_git ARGS...: git on this work tree alone, whatever GIT_DIR, GIT_WORK_TREE or GIT_INDEX_FILE the caller set
+# (a hook's), and without the optional index refresh `git status` would write.
+repo_git() {
+    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git --no-optional-locks -C "$REPO_ROOT" "$@"
+}
+
+# tree_hash: prints the tree hash of the code under test. A clean work tree's is HEAD^{tree}. A dirty one's is the
+# tree a temporary index (a copy of the real one, so unchanged files are not hashed again) writes after `git add -A`:
+# the content of every tracked and every untracked, unignored file, so equal content in two worktrees hashes equal and
+# a merge that reproduces a tree shares its history. Only unreferenced objects are written; the real index, HEAD and
+# every tracked file stay as they were. Fails, saying why, when REPO_ROOT is not the top of a git work tree with a
+# commit checked out.
+tree_hash() {
+    local top index real
+    top="$(repo_git rev-parse --show-toplevel 2>/dev/null)" || { echo "test.sh: $REPO_ROOT is not in a git work tree" >&2; return 1; }
+    [[ "$(cd "$top" && pwd -P)" == "$REPO_ROOT" ]] \
+        || { echo "test.sh: $REPO_ROOT is not the top of its git work tree ($top is)" >&2; return 1; }
+    repo_git rev-parse -q --verify 'HEAD^{commit}' >/dev/null || { echo "test.sh: $REPO_ROOT has no commit checked out" >&2; return 1; }
+    if [[ -z "$(repo_git status --porcelain=v1 --untracked-files=normal)" ]]; then
+        repo_git rev-parse 'HEAD^{tree}'
+        return
+    fi
+    index="$RUN_TMP/tree-index"
+    real="$(repo_git rev-parse --path-format=absolute --git-path index)" || return 1
+    if [[ -f "$real" ]]; then
+        cp "$real" "$index" || return 1
+    else
+        env -u GIT_DIR -u GIT_WORK_TREE GIT_INDEX_FILE="$index" git -C "$REPO_ROOT" read-tree HEAD || return 1
+    fi
+    env -u GIT_DIR -u GIT_WORK_TREE GIT_INDEX_FILE="$index" git -C "$REPO_ROOT" add -A -- . || return 1
+    env -u GIT_DIR -u GIT_WORK_TREE GIT_INDEX_FILE="$index" git -C "$REPO_ROOT" write-tree
+    local status=$?
+    rm -f "$index"
+    return $status
+}
+
+if [[ "$SUITE" == tree ]]; then
+    tree_hash || fail "cannot name the code under test by its tree hash"
+    exit 0
+fi
+
 # 1. Preflight: a missing tool fails the run with its name, never a silent skip. Lint runs only for `all` and `lint`:
 # it checks every source file and takes minutes, so a suite run (a one-test --filter run above all) never waits for it.
 FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}"
 FABRIC_PYTHON="${FABRIC_PYTHON:-$TOOLS/venv/bin/python}"
 
-for tool in swift jq curl shasum unzip awk sed find; do
+for tool in swift git jq curl shasum unzip awk sed find; do
     command -v "$tool" >/dev/null 2>&1 || fail "required tool $tool is missing from PATH"
 done
 "$FABRIC_TUWUNEL" --version >/dev/null 2>&1 || fail "tuwunel is missing or does not run: $FABRIC_TUWUNEL"
@@ -292,6 +365,27 @@ mkdir -p "$FABRIC_RUN_DIR"
 CPUS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 FABRIC_MAX_SERVERS="${FABRIC_MAX_SERVERS:-$(( CPUS / 2 > 4 ? 4 : (CPUS / 2 < 1 ? 1 : CPUS / 2) ))}"
 export FABRIC_REPO_ROOT="$REPO_ROOT" FABRIC_TUWUNEL FABRIC_PYTHON FABRIC_RUN_DIR FABRIC_MAX_SERVERS
+
+# The code under test, named before anything is built (see the header): its tree hash, the commit checked out, whether
+# the work tree differed from it, whether a first-parent commit of develop has the tree, and the merge base with
+# develop and its tree (none without a local develop branch or a common ancestor). `bench` records no outcomes.
+IDENTITY=()
+if [[ "$SUITE" != bench ]]; then
+    TREE="$(tree_hash)" || fail "cannot name the code under test by its tree hash"
+    HEAD_COMMIT="$(repo_git rev-parse HEAD)" || fail "cannot read HEAD"
+    DIRTY=no
+    [[ "$TREE" == "$(repo_git rev-parse 'HEAD^{tree}')" ]] || DIRTY=yes
+    ON_DEVELOP=no
+    IDENTITY=(--tree "$TREE" --head "$HEAD_COMMIT" --dirty "$DIRTY" --worktree "$REPO_ROOT" --run-label "${FABRIC_RUN_DIR##*/}")
+    if repo_git rev-parse -q --verify 'refs/heads/develop^{commit}' >/dev/null; then
+        repo_git log --first-parent --format=%T refs/heads/develop | awk -v tree="$TREE" '$0 == tree { found = 1 } END { exit !found }' \
+            && ON_DEVELOP=yes
+        if BASE_COMMIT="$(repo_git merge-base HEAD refs/heads/develop 2>/dev/null)"; then
+            IDENTITY+=(--base-commit "$BASE_COMMIT" --base-tree "$(repo_git rev-parse "$BASE_COMMIT^{tree}")")
+        fi
+    fi
+    IDENTITY+=(--on-develop "$ON_DEVELOP")
+fi
 
 # The platform suite's interface driver (PN 4.2), reached over the JSON-lines files of its channel folder. A check
 # whose driver died starts a replacement on the same folder (Tests/Platform/Support/TestDriver.swift), which says
@@ -744,15 +838,17 @@ swift_test() {
 }
 
 # report_run MODE: judges every call in STREAMS with scripts/test-report.py (`run` for the ordinary suites, `cost`
-# for a cost run) and writes build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when
-# the report finds a reason to fail the run (see the header) or cannot judge it.
+# for a cost run), records the outcomes in the history under the run's tree (IDENTITY) and writes
+# build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when the report finds a reason to
+# fail the run (see the header, FLAKY among them) or cannot judge it or record it.
 report_run() {
     local timing=(--run-seconds "$SECONDS")
     [[ -n "$LINT_SECONDS" ]] && timing+=(--lint-seconds "$LINT_SECONDS")
     "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
         --verdicts "$SCRIPT_DIR/test-verdicts.txt" --classes "$SCRIPT_DIR/test-classes.txt" \
         --budgets "$SCRIPT_DIR/test-budgets.txt" --json "$FABRIC_RUN_DIR/test-report.json" \
-        --markdown "$REPO_ROOT/build/test-report.md" --work-items "$REPO_ROOT/build/test-work-items.json" "${timing[@]}"
+        --markdown "$REPO_ROOT/build/test-report.md" --work-items "$REPO_ROOT/build/test-work-items.json" "${timing[@]}" \
+        --history "$HISTORY_DB" ${IDENTITY[@]+"${IDENTITY[@]}"}
 }
 
 # The calls suite's selector, anchored the same way: suites whose type name ends in `CallsTests`
