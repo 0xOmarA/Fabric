@@ -4,6 +4,7 @@ import FabricStore
 import FabricStrings
 import FabricTestDoubles
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// PN-T13: the reconciler lists the delivered notifications before it reads the store, so it never removes what
@@ -139,11 +140,11 @@ struct ReconcilerOrderTests {
         try await fixture.sync(Self.room, [.text("$old", from: Self.bob, "old")])
         await fixture.presenter.failAdds([.unavailable(.centerError)])
         try await fixture.reconciler.pass()
-        fixture.time.advanceAwake(by: .seconds(61))
+        await fixture.time.advance(by: .seconds(61))
         try await fixture.sync(Self.room, [.text("$young", from: Self.bob, "young")])
         await fixture.presenter.failAdds([.unavailable(.centerError)])
         try await fixture.reconciler.pass()
-        fixture.time.advanceAwake(by: .seconds(60))
+        await fixture.time.advance(by: .seconds(60))
 
         // Act
         let outcome = try await fixture.reconciler.pass()

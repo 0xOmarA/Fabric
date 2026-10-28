@@ -273,6 +273,13 @@ package struct ManualDeadline: Sendable, Hashable {
     package let at: Duration
     /// How far the clock must move to reach it: the exact `advance` a test makes to wake it.
     package let after: Duration
+
+    /// The deadline `at` on `clock`, `after` from the clock's position: tests compare `nextDeadline` with one.
+    package init(clock: ManualClockKind, at: Duration, after: Duration) {
+        self.clock = clock
+        self.at = at
+        self.after = after
+    }
 }
 
 /// Hands out the registration tickets of the sleepers of one source, so same-deadline sleepers on both clocks wake in

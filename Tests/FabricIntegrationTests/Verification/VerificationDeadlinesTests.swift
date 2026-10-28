@@ -4,6 +4,7 @@ import FabricProtocol
 import FabricStore
 import FabricTestDoubles
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -27,7 +28,7 @@ struct VerificationDeadlinesTests {
 
         // Act
         try await unit.withDeadlines {
-            unit.continuous.advance(by: .seconds(3_600))
+            await unit.continuous.advance(by: .seconds(3_600))
             try await unit.waitForPhase("hour", "the request times out") { $0 == .done(.timedOut) }
         }
 
@@ -50,7 +51,7 @@ struct VerificationDeadlinesTests {
 
         // Act
         try await unit.withDeadlines {
-            unit.continuous.advance(by: .seconds(600))
+            await unit.continuous.advance(by: .seconds(600))
             try await unit.waitForPhase("self", "the self-verification ends") { if case .done = $0 { true } else { false } }
         }
 

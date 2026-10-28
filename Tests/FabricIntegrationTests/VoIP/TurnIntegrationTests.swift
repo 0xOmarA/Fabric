@@ -4,6 +4,7 @@ import FabricJSON
 import FabricProtocol
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestTime
 import FabricVoIP
 import Synchronization
 import Testing
@@ -29,7 +30,7 @@ import Testing
             // Act
             _ = try await registry.startCall(
                 in: room, target: .anyMember, media: .voice, capture: CapturePlan(audio: .receiveOnly, video: .none))
-            fixture.clocks.advanceAwake(by: .milliseconds(200))
+            await fixture.clocks.advance(by: .milliseconds(200))
             await registry.fireDueTimers()
             let state = await cache.state
 
