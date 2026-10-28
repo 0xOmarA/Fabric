@@ -4,6 +4,7 @@ import FabricJSON
 import FabricProtocol
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricWork
 import Foundation
 import Synchronization
@@ -40,8 +41,8 @@ struct PaginationFixture {
     let anomalies: RoomAnomalies
     /// The projections, in registration order.
     let projections: [any Projection]
-    /// The process clock of the exchange, the loaders and the controller's retry instants.
-    let clock: ManualClock
+    /// The process clocks of the exchange, the loaders and the controller's retry instants, which only the test moves.
+    let clock: ManualTimeSource
     /// The clocks every component of the fixture is given, over `clock`.
     let time: TimeSource
     /// The registered gap-fill kind, for tests that run its step by hand.
@@ -69,7 +70,7 @@ struct PaginationFixture {
         try kinds.register(repair)
         try kinds.register(RefreshRoomStateKind(steps: steps))
         let anomalies = RoomAnomalies(kinds: kinds)
-        let clock = ManualClock()
+        let clock = ManualTimeSource()
         let time = clock.timeSource
         let exchange = PageExchange(
             sender: server, account: schema.store.account, writer: writer, settlement: settlement, anomalies: anomalies, time: time)
@@ -136,45 +137,6 @@ struct PaginationFixture {
     /// The gap row's fill code and attempts, or `nil` when the gap is gone.
     func fill(of gap: GapID) async throws -> GapFillRow? {
         try await read { snapshot throws(StoreFailure) in try snapshot.query(GapFillProbe.byID, gap.value).first }
-    }
-}
-
-/// A continuous clock the test moves by hand, whose instants are `ContinuousClock` instants starting at the real
-/// current instant, so every component given its `timeSource` shares one timeline.
-final class ManualClock: ContinuousInstantClock, Sendable {
-    /// The current reading.
-    private let reading = Mutex(ContinuousClock.now)
-
-    /// A clock at the real current instant.
-    init() {}
-
-    /// The current reading.
-    var now: ContinuousClock.Instant {
-        reading.withLock { $0 }
-    }
-
-    /// The current reading, which is already a `ContinuousClock` instant.
-    var continuousInstant: ContinuousClock.Instant {
-        now
-    }
-
-    /// One nanosecond.
-    var minimumResolution: Duration { .nanoseconds(1) }
-
-    /// Nothing the fixture runs sleeps on this clock (retries are instants compared with `now`), so a sleep is refused
-    /// as a cancellation rather than waited for in real time.
-    func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration?) async throws {
-        throw CancellationError()
-    }
-
-    /// Both clocks of a time source are this clock.
-    var timeSource: TimeSource {
-        TimeSource(continuous: self, suspending: self)
-    }
-
-    /// Moves the reading forward.
-    func advance(by duration: Duration) {
-        reading.withLock { $0 += duration }
     }
 }
 
