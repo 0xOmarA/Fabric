@@ -55,16 +55,19 @@ package struct InboxCommandSubmitter: CommandSubmitter {
 }
 
 /// The in-process wakeup of one account's importer: any number of pulls between two imports become one
-/// buffered wakeup, so a burst of submissions costs one import pass (backbone 6.6).
+/// buffered wakeup, so a burst of submissions costs one import pass (backbone 6.6). Waiting for a wakeup is a tracked
+/// wait (`TrackedStream`, backbone 3.7).
 package final class ImportTrigger: Sendable {
     /// The wakeups the importer consumes.
-    package let wakeups: AsyncStream<Void>
+    package let wakeups: TrackedStream<Void>
     /// Its continuation, buffering at most one wakeup.
-    private let continuation: AsyncStream<Void>.Continuation
+    private let continuation: TrackedStream<Void>.Continuation
 
     /// A trigger with no wakeup pending.
     package init() {
-        (wakeups, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        wakeups = pair.stream
+        continuation = pair.continuation
     }
 
     /// Asks the importer to run; harmless when no importer listens.

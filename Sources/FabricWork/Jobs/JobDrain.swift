@@ -9,8 +9,11 @@ internal import os
 /// job with work never waits behind a less urgent one. A chunk whose work fails is retried under the
 /// `maintenance` profile's backoff (backbone 4.6); a fenced writer ends the drain.
 ///
+/// The run loop's waits (its wakeups, a backoff) are tracked waits of `time`'s activity and its children are tracked
+/// tasks (backbone 3.7), so a test on a manual clock advances exactly a backoff to see the retried chunk.
+///
 /// ```swift
-/// let drain = JobDrain(writer: writer, readers: readers, jobs: jobs, role: .agent)
+/// let drain = JobDrain(writer: writer, readers: readers, jobs: jobs, role: .agent, time: time)
 /// try await drain.run(wakeups: marksAdded)
 /// ```
 package actor JobDrain {
@@ -22,8 +25,10 @@ package actor JobDrain {
     private let jobs: DeferredJobRegistry
     /// The role this drain runs in.
     private let role: DrainRole
+    /// The clocks of backoff delays and of the context, and the activity of the run loop.
+    private let time: TimeSource
     /// The continuous clock of backoff delays.
-    private let clock: EngineClock
+    private let clock: OpenedClock
     /// Backoff jitter.
     private let jitter: JitterSource
     /// The context of chunk transactions.
@@ -34,13 +39,14 @@ package actor JobDrain {
     /// A drain for one owned account.
     package init(
         writer: FencedWriter, readers: ReaderPool, jobs: DeferredJobRegistry, role: DrainRole,
-        time: TimeSource = .system, jitter: JitterSource = .random, context: WriteContextSource = .withoutAttention
+        time: TimeSource, jitter: JitterSource = .random, context: WriteContextSource = .withoutAttention
     ) {
         self.writer = writer
         self.readers = readers
         self.jobs = jobs
         self.role = role
-        clock = EngineClock(time.continuous)
+        self.time = time
+        clock = .continuous(of: time)
         self.jitter = jitter
         self.context = context
     }
@@ -56,7 +62,7 @@ package actor JobDrain {
         while !Task.isCancelled,
             let job = jobs.eligible(for: role).first(where: { !settled.contains($0.name) && !isBackingOff($0.name) })
         {
-            switch await job.runChunk(readers: readers, writer: writer, context: context.context()) {
+            switch await job.runChunk(readers: readers, writer: writer, context: context.context(on: time)) {
             case .drained:
                 settled.insert(job.name)
             case .progressed:
@@ -82,12 +88,14 @@ package actor JobDrain {
     }
 
     /// Drains on every wakeup (marks added, acquisition) and when a backoff ends, until the task is cancelled
-    /// or ownership is lost.
-    package func run(wakeups: AsyncStream<Void>) async throws(WorkStop) {
-        let (events, sink) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    /// or ownership is lost. `wakeups` is the caller's stream; a tracked one keeps the forwarding child's wait tracked.
+    package func run<Wakeups: AsyncSequence<Void, Never> & Sendable>(wakeups: Wakeups) async throws(WorkStop) {
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let events = pair.stream
+        let sink = pair.continuation
         let clock = clock
-        let exit = await withDiscardingTaskGroup(returning: DrainExit.self) { group in
-            group.addTask {
+        let exit = await withTrackedDiscardingTaskGroup(in: time.activity, returning: DrainExit.self) { group in
+            group.addTask("work.drain.wakeups") {
                 for await _ in wakeups {
                     sink.yield(())
                 }
@@ -101,9 +109,9 @@ package actor JobDrain {
                     return .ownershipLost
                 }
                 if let wait = nextBackoffEnd() {
-                    group.addTask {
+                    group.addTask("work.drain.backoff") {
                         do {
-                            try await clock.sleep(wait)
+                            try await clock.sleep(for: wait)
                         } catch {
                             return
                         }

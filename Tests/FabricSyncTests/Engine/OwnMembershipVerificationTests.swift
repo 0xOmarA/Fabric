@@ -154,7 +154,7 @@ struct OwnMembershipVerificationTests {
     private static func runIntents(
         _ local: LocalEngine, until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
     ) async throws {
-        let engine = IntentEngine(writer: local.writer, readers: local.readers, feed: local.feed, kinds: local.kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: local.writer, readers: local.readers, feed: local.feed, kinds: local.kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         let deadline = ContinuousClock.now + .seconds(30)
