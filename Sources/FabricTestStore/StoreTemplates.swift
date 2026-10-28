@@ -49,6 +49,7 @@ package enum StoreTemplates {
     }
 }
 
+/// The templates themselves, for the tests of the facility.
 extension StoreTemplates {
     /// The closed template file the stores of `modules` and `build` are cloned from, built on first request; every
     /// request for the same module types in the same order and the same build gets the same file.

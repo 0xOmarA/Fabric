@@ -11,6 +11,7 @@ package protocol CommitIdleSource: Sendable {
     func untilIdle() async -> ActivityWaitEnd
 }
 
+/// A tracked activity tells when the work it counts is idle.
 extension Activity: CommitIdleSource {
     /// `idle()`: no tracked task busy and none waiting on the outside.
     package func untilIdle() async -> ActivityWaitEnd {
@@ -33,6 +34,7 @@ package enum CommitWaitFailure<ReadFailure: Error>: Error {
 /// Failures compare equal case by case when their read failures do, so a test can expect one exactly.
 extension CommitWaitFailure: Equatable where ReadFailure: Equatable {}
 
+/// The test form of the production commit wait, on the same type so no test sees two `CommitWait`s.
 extension CommitWait {
     /// The first non-nil result of `read`, called now and after each commit of `feed`, for tests: unlike
     /// `until(feed:_:)` it fails with `CommitWaitFailure.idle` as soon as `idle` reports that the work stopped and one
