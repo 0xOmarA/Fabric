@@ -247,8 +247,9 @@ struct TestVFSTests {
     }
 
     /// The seeded power-loss models are reproducible and the torn sector tears: the same seed builds the same log
-    /// twice; the torn image's log is the live log cut inside a 512-byte sector, longer than when every unsynced
-    /// write is lost and shorter than the live log.
+    /// twice; the torn image's log is the live log cut inside a 512-byte sector and inside one of the log's writes
+    /// (only a prefix of that write landed), longer than when every unsynced write is lost and shorter than the
+    /// live log.
     @Test func seededPowerCutsRepeatAndATornSectorCutsTheLogInsideASector() throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "power")
@@ -269,12 +270,14 @@ struct TestVFSTests {
         }
         let live = try Data(contentsOf: root.appending(path: "normal.sqlite-wal"))
         let logs = try names.map { try Data(contentsOf: images.appending(path: "\($0)/normal.sqlite-wal")) }
+        let tornInsideAWrite = Self.endsInsideAWrite(logs[2].count, of: "normal.sqlite-wal", in: world.ledger)
 
         // Assert
         #expect(logs[0] == logs[1])
         #expect(logs[2].count > logs[3].count)
         #expect(logs[2].count < live.count)
         #expect(logs[2].count % 512 != 0)
+        #expect(tornInsideAWrite)
         #expect(logs[2] == live.prefix(logs[2].count))
     }
 
@@ -319,6 +322,17 @@ struct TestVFSTests {
     /// The ordinal the world's next counted call gets.
     private static func nextOrdinal(of world: SQLiteTestWorld) -> SQLiteIOOrdinal? {
         SQLiteIOOrdinal((world.ledger.lastOrdinal?.value ?? 0) + 1)
+    }
+
+    /// Whether a file cut at `size` bytes ends strictly inside one performed write of `file`: a prefix of that
+    /// write landed, not all of it.
+    private static func endsInsideAWrite(_ size: Int, of file: String, in ledger: SQLiteSyncLedger) -> Bool {
+        ledger.events.contains { event in
+            guard event.file == file, case .write(let offset, let bytes) = event.operation else {
+                return false
+            }
+            return offset < Int64(size) && Int64(size) < offset + Int64(bytes)
+        }
     }
 
     /// Whether an operation is a sync.
