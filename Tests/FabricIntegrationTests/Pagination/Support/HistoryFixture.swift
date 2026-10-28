@@ -175,7 +175,7 @@ struct HistoryFixture: Sendable {
 
     /// Runs an intent engine until `intent` settles, then stops it.
     func run(_ intent: IntentID) async -> IntentOutcome {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         let outcome = await engine.handle(for: intent).outcome()
         task.cancel()

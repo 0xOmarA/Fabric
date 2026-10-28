@@ -69,7 +69,7 @@ struct DocumentFixture {
             inbox: inbox, account: net.account, role: .app, signals: IgnoredDocumentSignals(), localImports: ImportTrigger())
         return DocumentFixture(
             net: net, nio: nio, writer: writer, readers: try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys),
-            feed: feed, kinds: kinds, submitter: submitter, importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers))
+            feed: feed, kinds: kinds, submitter: submitter, importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: .system))
     }
 
     /// Alice's user ID.
@@ -206,8 +206,8 @@ private struct ReachableNetwork: WorkConditions {
     }
 
     /// No changes.
-    func events() -> AsyncStream<WorkConditionEvent> {
-        AsyncStream { $0.finish() }
+    func events() -> TrackedStream<WorkConditionEvent> {
+        .ended()
     }
 }
 
@@ -217,7 +217,7 @@ private struct IgnoredDocumentSignals: ProcessSignals {
     func post(_ signal: FabricStore.ProcessSignal) {}
 
     /// No signals arrive.
-    func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
+        .ended()
     }
 }

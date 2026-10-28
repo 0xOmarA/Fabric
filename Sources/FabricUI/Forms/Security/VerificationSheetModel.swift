@@ -52,6 +52,15 @@ nonisolated package enum VerificationNotice: Sendable, Equatable {
     case noResponse
 }
 
+/// Whether the user has acted on a sheet: a sheet nobody touched may close by itself when its request ends elsewhere,
+/// one the user acted on keeps its result (EI 1.24, R033).
+nonisolated package enum SheetInteraction: Sendable, Equatable {
+    /// No action was recorded from this sheet.
+    case untouched
+    /// The user pressed one of its buttons.
+    case acted
+}
+
 /// What the verification sheet shows.
 nonisolated package struct VerificationSheetState: Sendable, Equatable {
     /// The screen of the flow's phase.
@@ -95,6 +104,8 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
     private let waits = ModelTasks()
     /// The number of the action whose wait may still end in `noResponse`.
     private var attempt = 0
+    /// Whether the user has acted on this sheet.
+    package private(set) var interaction = SheetInteraction.untouched
 
     /// A sheet for `flow`.
     package init(flow: VerificationFlowSnapshot, gateway: any VerificationActing, languages: [String], time: TimeSource) {
@@ -137,6 +148,7 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         guard state.pending == nil else {
             return
         }
+        interaction = .acted
         attempt += 1
         let mine = attempt
         move(to: VerificationSheetState(step: state.step, pending: action, notice: nil))

@@ -46,9 +46,9 @@ struct VerificationSheetTests {
     /// The key bytes of the scenarios: a valid X25519 point (the base point).
     private static let point = try! Curve25519PublicKey(validating: [9] + Array(repeating: 0, count: 31))
 
-    /// A requested phase started by `origin`.
+    /// A requested phase started by `origin`, offering SAS.
     private static func requested(_ origin: RequestOrigin) -> VerificationPhase {
-        .requested(RequestInfo(ourMethods: [.sasV1], theirMethods: [], targets: [], origin: origin, buffered: []))
+        .requested(RequestInfo(ourMethods: [.sasV1], theirMethods: [.sasV1], targets: [], origin: origin, buffered: []))
     }
 
     /// A phase showing the SAS of `codes`.

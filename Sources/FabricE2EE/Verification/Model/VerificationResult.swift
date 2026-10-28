@@ -50,11 +50,38 @@ package struct VerifiedSubjects: Sendable, Equatable {
 }
 
 /// Who cancelled a flow.
+///
+/// A cancellation by this device carries why it was made: the wire code alone cannot tell the user's Cancel from a
+/// detected mismatch (both a scanned code with the wrong keys and a reciprocate with the wrong secret go out as
+/// `m.key_mismatch`), and the sheet must never say "You cancelled" after a suspected attack (EI 1.24).
 package enum CancelParty: Sendable, Equatable {
-    /// This device (the user, or a protocol check here).
-    case local
+    /// This device, for this reason.
+    case local(LocalCancelCause)
     /// The peer device.
     case peer
+}
+
+/// Why this device cancelled a flow (EI 1.24). The wire code sent stays the spec's; the cause is what the user is told.
+package enum LocalCancelCause: Sendable, Equatable, CaseIterable {
+    /// The user cancelled, declined or ignored the request.
+    case user
+    /// The user said the compared emoji or numbers differ (`m.mismatched_sas`).
+    case codesDiffer
+    /// The scanned QR code is not the other device's code for this flow, or its keys are not the stored ones (spec
+    /// "QR codes": "an error message indicating that the code is incorrect").
+    case scannedCodeIncorrect
+    /// The other device scanned our code but answered with another shared secret: an attack was attempted (spec "QR
+    /// codes": "an error message indicating that an attack was attempted").
+    case reciprocateSecretMismatch
+    /// The other device's SAS MAC does not match the keys stored for it.
+    case sasMacMismatch
+    /// The other device's SAS key does not match the commitment it made in its accept.
+    case commitmentMismatch
+    /// The same device started another verification while this one was open; the spec has every attempt with that
+    /// device cancelled.
+    case repeatedAttempt
+    /// The other device sent a message the flow cannot take (unexpected, malformed, an unknown method, an unusable key).
+    case protocolViolation
 }
 
 /// Why a flow failed without a cancellation code of its own.

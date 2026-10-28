@@ -26,7 +26,7 @@ struct CommandsSurviveKillTests {
         let intentsBeforeImport = try await harness.owner.allIntents()
         let importer = CommandImporter(
             inbox: try await fixture.inbox(role: .agent), writer: harness.owner.writer,
-            handlers: try TestRegistry.handlers(kinds: harness.kinds))
+            handlers: try TestRegistry.handlers(kinds: harness.kinds), time: .system)
 
         // Act
         let report = try await importer.importPending()

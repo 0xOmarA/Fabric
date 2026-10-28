@@ -14,9 +14,10 @@ nonisolated package struct VerificationSymbol: Sendable, Equatable {
 
 /// What the two users compare.
 nonisolated package struct VerificationComparison: Sendable, Equatable {
-    /// The seven emoji, when both sides offered them.
+    /// The seven emoji, when both sides agreed on emoji.
     package let symbols: [VerificationSymbol]
-    /// The three numbers, when no emoji were offered.
+    /// The three numbers, when both sides agreed on decimals; both are present when both ways were agreed, and the
+    /// sheet lets the user choose (W14.11).
     package let numbers: [Int]
 }
 
@@ -35,6 +36,10 @@ nonisolated package struct VerificationChoices: Sendable, Equatable {
 nonisolated package enum VerificationStep: Sendable, Equatable {
     /// The other side asked; the user accepts or declines.
     case incomingRequest
+    /// The other side asked, but offers no method Fabric supports: the user is told so and can only decline (spec "Key
+    /// verification framework": tell the user "no supported method was found, and allow him to manually reject the
+    /// request"). Nothing is sent until the user declines.
+    case incomingRequestWithoutSupportedMethod
     /// This side asked; the other side has not answered.
     case waitingForPeer
     /// Both sides are ready; the user picks how to verify.
@@ -58,7 +63,8 @@ nonisolated package enum VerificationStep: Sendable, Equatable {
         case .requested(let info):
             switch info.origin {
             case .sentByUs, .awaitingOwnRequest: self = .waitingForPeer
-            case .received, .legacyStart: self = .incomingRequest
+            case .received: self = info.sharesAMethod ? .incomingRequest : .incomingRequestWithoutSupportedMethod
+            case .legacyStart: self = .incomingRequest
             }
         case .ready(let info):
             self = .choosingMethod(
@@ -78,6 +84,32 @@ nonisolated package enum VerificationStep: Sendable, Equatable {
         case .qrExchanging: self = .peerScanned
         case .confirmingSignatures, .awaitingSecrets: self = .finishing
         case .done(let result): self = .finished(result)
+        }
+    }
+
+    /// The answers the screen offers to an incoming request, in button order: Decline always, Accept only when the
+    /// request offers a method Fabric supports; none on every other screen.
+    package var requestAnswers: [RequestAnswer] {
+        switch self {
+        case .incomingRequest: [.decline, .accept]
+        case .incomingRequestWithoutSupportedMethod: [.decline]
+        case .waitingForPeer, .choosingMethod, .negotiating, .comparing, .waitingForPeerToConfirm, .peerScanned, .finishing, .finished: []
+        }
+    }
+}
+
+/// An answer to an incoming verification request.
+nonisolated package enum RequestAnswer: Sendable, Equatable {
+    /// Decline (`cancelVerification`, `m.user`): the spec's manual rejection.
+    case decline
+    /// Accept (`acceptVerification`).
+    case accept
+
+    /// The action the answer records.
+    package var action: VerificationAction {
+        switch self {
+        case .decline: .cancel
+        case .accept: .accept
         }
     }
 }

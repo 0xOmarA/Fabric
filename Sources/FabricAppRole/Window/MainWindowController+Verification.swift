@@ -16,6 +16,12 @@ extension MainWindowController {
             }
             self.showVerification(model, of: session)
         }
+        session.verifications.dismiss = { [weak self] model in
+            guard let self, case .shown(let shown, _) = self.verificationSheet, shown === model else {
+                return
+            }
+            self.closeVerificationWindow()
+        }
         if let waiting = session.verifications.shown {
             showVerification(waiting, of: session)
         }

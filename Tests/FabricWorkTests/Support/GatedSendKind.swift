@@ -91,58 +91,85 @@ struct GatedSendKind: IntentKind {
     }
 }
 
-/// A readiness condition that holds once a test opens it; until then every caller waits.
+/// A readiness condition that holds once a test opens it; until then every caller waits at a tracked wait, so a manual
+/// clock's quiescence counts a step held here as parked. A caller whose task is cancelled stops waiting, as a readiness
+/// wait ends with its task.
 final class ReadinessGate: Sendable {
     /// Whether the gate is open, and who waits while it is closed.
-    private let state = Mutex(GateState.closed(waiters: []))
+    private let state = Mutex(GateState.closed(waiters: [:], next: 0))
 
     /// The callers waiting now.
     var waiterCount: Int {
         state.withLock { state in
             switch state {
-            case .closed(let waiters): waiters.count
+            case .closed(let waiters, _): waiters.count
             case .open: 0
             }
         }
     }
 
-    /// Returns once the gate is open.
+    /// Returns once the gate is open or the calling task is cancelled.
     func pass() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let admitted = state.withLock { state in
-                switch state {
-                case .open:
-                    return true
-                case .closed(let waiters):
-                    state = .closed(waiters: waiters + [continuation])
-                    return false
+        let ticket = state.withLock { state -> Int? in
+            guard case .closed(let waiters, let next) = state else {
+                return nil
+            }
+            state = .closed(waiters: waiters, next: next + 1)
+            return next
+        }
+        guard let ticket else {
+            return
+        }
+        await withTaskCancellationHandler {
+            await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+                let admitted = state.withLock { state in
+                    switch state {
+                    case .open:
+                        return true
+                    case .closed(var waiters, let next):
+                        guard !Task.isCancelled else {
+                            return true
+                        }
+                        waiters[ticket] = resumer
+                        state = .closed(waiters: waiters, next: next)
+                        return false
+                    }
+                }
+                if admitted {
+                    resumer.resume(returning: ())
                 }
             }
-            if admitted {
-                continuation.resume()
+        } onCancel: {
+            let waiter = state.withLock { state -> TrackedResumer<Void, Never>? in
+                guard case .closed(var waiters, let next) = state, let waiter = waiters.removeValue(forKey: ticket) else {
+                    return nil
+                }
+                state = .closed(waiters: waiters, next: next)
+                return waiter
             }
+            waiter?.resume(returning: ())
         }
     }
 
-    /// Opens the gate for good and releases every waiter.
+    /// Opens the gate for good and releases every waiter, in arrival order.
     func open() {
         let released = state.withLock { state in
             switch state {
             case .open:
-                return [CheckedContinuation<Void, Never>]()
-            case .closed(let waiters):
+                return [TrackedResumer<Void, Never>]()
+            case .closed(let waiters, _):
                 state = .open
-                return waiters
+                return waiters.sorted { $0.key < $1.key }.map(\.value)
             }
         }
-        released.forEach { $0.resume() }
+        released.forEach { $0.resume(returning: ()) }
     }
 }
 
 /// The state of a `ReadinessGate`.
 private enum GateState {
-    /// Closed, with these callers waiting.
-    case closed(waiters: [CheckedContinuation<Void, Never>])
+    /// Closed, with these callers waiting by arrival ticket, and the next ticket.
+    case closed(waiters: [Int: TrackedResumer<Void, Never>], next: Int)
     /// Open.
     case open
 }

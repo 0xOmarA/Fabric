@@ -56,9 +56,9 @@ package struct NotificationTextRenderer: Sendable {
             return roomTitled(room, body: L10n.roomSummary(room: RoomLabelText.userText(room), count: count.messages, resolver: resolver))
         case .activity:
             return fabricTitled(body: L10n.notificationNewActivity(resolver: resolver))
-        case .verificationRequest(_, .ownDevice):
+        case .verificationRequest(_, .ownDevice, _):
             return fabricTitled(body: L10n.verificationRequestOwnDevice(resolver: resolver))
-        case .verificationRequest(_, .user(let requester)):
+        case .verificationRequest(_, .user(let requester), _):
             return fabricTitled(body: L10n.verificationRequestUser(requester: requester.userText, resolver: resolver))
         case .responseNotSent(let room, .guestsNotAllowed):
             return roomTitled(room, body: L10n.responseNotSentGuestsNotAllowed(resolver: resolver))

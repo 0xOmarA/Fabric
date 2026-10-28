@@ -22,6 +22,8 @@ struct StepRunner: Sendable {
     let jitter: JitterSource
     /// The context of the engine's transactions.
     let context: WriteContextSource
+    /// The engine's clocks, which stamp the transactions of a context without attention facts.
+    let time: TimeSource
 
     /// Runs a plan to its completion.
     func perform(_ plan: StepPlan) async -> StepCompletion {
@@ -255,7 +257,7 @@ struct StepRunner: Sendable {
         _ plan: StepPlan,
         _ body: @escaping @Sendable (LoadedIntent, inout WriteTransaction) throws(StoreFailure) -> AppliedTransition
     ) async throws(StoreFailure) -> GuardedWrite {
-        try await writer.write(.intent(plan.header.id, plan.header.trace), context: context.context()) {
+        try await writer.write(.intent(plan.header.id, plan.header.trace), context: context.context(on: time)) {
             txn throws(StoreFailure) -> GuardedWrite in
             guard let loaded = try IntentRecords.load(plan.header.id, in: txn), Self.matches(loaded.header, plan) else {
                 return .superseded
