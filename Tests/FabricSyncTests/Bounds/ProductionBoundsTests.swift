@@ -7,7 +7,7 @@ import Testing
 struct ProductionBoundsTests {
     /// Backbone 2.1's segment budget: 100 to-device events, 100 rooms, 100 events or 128 KiB per room segment, state
     /// parts of 500 events or 512 KiB, receipts in groups of 500.
-    @Test func segmentBudgetIsBackboneTwoPointOnesBounds() throws {
+    @Test func segmentBoundsAreBackboneTwoPointOnesValues() throws {
         // Arrange
         let documented = try SegmentBudget(
             toDeviceEvents: 100, rooms: 100, events: 100, bytes: 128 * 1_024, partEvents: 500, partBytes: 512 * 1_024, receiptGroup: 500)
