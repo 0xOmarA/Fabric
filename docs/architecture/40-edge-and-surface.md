@@ -3135,6 +3135,19 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 - Receipts and typing never re-lay out message rows: receipt avatars occupy a
   fixed trailing area, and typing is a fixed-height row outside the table
   (PERF-15).
+- Per-item facts read in the row's snapshot (CR-W12-76, CR-W12-77): every event
+  row's `EventHeader` carries its pending redaction (`PendingRedactionMark`:
+  `none`, or a `PendingRedaction` from DC 12.7's `OutgoingRedactions.pending`,
+  `queued` or `sending`, an `unsend` of the account's own event or a `removal`
+  of another's, with its reason). `TimelineSnapshot` reads the room's queue once
+  per page, in the snapshot of the rows, so the mark clears in the frame the
+  redaction lands (the row turns `redacted`), is cancelled or is refused; the
+  window's live query listens to `outgoing` changes marked at one of the room's
+  events (not at the room alone, which an echo's phase marks), and the diff by
+  identity changes only that row. Each reaction pill's `OwnReactionMark` carries
+  what taking it back acts on: `reacted(EventId)` (redact the annotation) or
+  `sending(TransactionId)` (withdraw the queued item); `RoomActions.toggleReaction`
+  is the one headless place every reaction control calls (DC 8.4).
 - Room switch: the click is acknowledged in the same frame (selection and
   header from the summary); a warm room (items and layouts for 5 rooms, heights
   for 10) shows at once; a cold room shows after one reader query and off-main
