@@ -45,11 +45,15 @@ enum LedgerAudit {
     }
 
     /// The room, its main sequence, horizon and oldest commit the audit covers; `nil` for a scope outside rooms, an
-    /// unknown room, a room without a horizon, or a room without a main sequence. A forgotten room loses its main
-    /// sequence to the compaction (DC 16) while the journal keeps the candidates of its kept state events, which no
-    /// placement can be checked against any more, so neither side of such a room is audited (PN 1.7.11).
+    /// unknown room, a room without a horizon, a forgotten room whose history waits to be deleted or is being deleted,
+    /// or a room without a main sequence. The compaction deletes a forgotten room's events and placements chunk by
+    /// chunk (DC 16) while the journal keeps the candidates as recorded, so from the forget's recording on the room's
+    /// placements no longer say which candidates it must hold; the forget mark, written with the forget and removed
+    /// in the transaction that deletes the room's timeline structure, covers every partial state, and the missing
+    /// main sequence covers the room afterwards. Neither side of such a room is audited (PN 1.7.11).
     private static func window<Store: UnreadReading & ~Copyable>(_ scope: DirtyScope, in store: borrowing Store) throws(StoreFailure) -> AuditWindow? {
         guard case .inside(let roomId) = scope.room, case .interned(let room) = try store.lookup(roomId),
+            try !ForgottenRooms.isScheduled(roomId, in: store),
             let horizon = try store.query(AuditHorizonQuery.ofRoom, room).first,
             let main = try store.query(LedgerMainSequenceQuery.ofRoom, room).first?.sequence
         else {
