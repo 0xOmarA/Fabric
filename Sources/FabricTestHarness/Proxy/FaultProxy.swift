@@ -212,9 +212,11 @@ package struct FaultProxy: Sendable {
         _ = try await peer.send("accept")
     }
 
-    /// Stops the proxy process.
+    /// Stops the proxy process with `SIGKILL` and returns once it is gone: it keeps nothing a test reads afterwards,
+    /// and a proxy holding a black-holed or held request would not finish its own shutdown at the end of its input.
     package func stop() async {
-        await peer.stop()
+        peer.process.send(.kill)
+        _ = await peer.process.exited()
     }
 
     /// The member `key` of `object` as `Value`, `nil` when it is absent or `null` (the proxy writes `null` for a

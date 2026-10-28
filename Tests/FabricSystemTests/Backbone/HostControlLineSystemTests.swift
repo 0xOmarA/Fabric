@@ -134,7 +134,7 @@ struct HostControlLineSystemTests {
 
             // Act
             try await app.command("notificationSettings", ["backgroundDelivery": "off"])
-            let exit = await agent.controller.process.exited()
+            let exit = try await agent.controller.process.waitForExit()
 
             // Assert
             #expect(exit == .exited(EXIT_SUCCESS))

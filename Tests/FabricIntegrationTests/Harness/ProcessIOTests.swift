@@ -45,6 +45,24 @@ import Testing
         #expect(streamed == ["one", "two"])
     }
 
+    /// A test step's wait for an exit ends with `HarnessFailure.cancelled` when its task is cancelled, while a cleanup's
+    /// wait for the same process still ends with the exit once it comes.
+    @Test func exitWaitOfATestStepEndsOnCancellationAndTheCleanupWaitGetsTheExit() async throws {
+        // Arrange
+        let process = try Self.echo(named: "echo-exit", output: .lines)
+        let step = Task { try await process.waitForExit() }
+
+        // Act
+        step.cancel()
+        let failure = await #expect(throws: HarnessFailure.self) { _ = try await step.value }
+        process.closeInput()
+        let exit = await process.exited()
+
+        // Assert
+        #expect(failure == .cancelled(what: "echo-exit to exit"))
+        #expect(exit == .exited(0))
+    }
+
     /// A watched log delivers each line the process appends to its log file as a line event, keeps the file as the
     /// log, and ends its line stream at the exit, so a wait for a line that never came ends instead of hanging.
     @Test func watchedLogDeliversAppendedLinesAndEndsAtTheExit() async throws {

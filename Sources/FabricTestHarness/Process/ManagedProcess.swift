@@ -220,6 +220,16 @@ package final class ManagedProcess: Sendable {
         await exitState.wait()
     }
 
+    /// Waits for the process to end, as a step of a test rather than of a cleanup: the exit is expected but not
+    /// certain (a host that should leave on its own, a child that should reach its crash point), so cancellation of
+    /// the waiting task (the test's time limit) ends the wait with `HarnessFailure.cancelled`. There is no deadline.
+    package func waitForExit() async throws(HarnessFailure) -> ProcessExit {
+        guard let exit = await exitState.wait(unlessCancelled: ()) else {
+            throw .cancelled(what: "\(name) to exit")
+        }
+        return exit
+    }
+
     /// The last `lines` lines of the log, for failure messages.
     package func logTail(lines: Int) -> String {
         guard let text = try? String(contentsOf: logFile, encoding: .utf8) else {
@@ -393,11 +403,11 @@ private final class ExitState: Sendable {
             }
         let waiters = state.withLock { watch in
             watch.exit = exit
-            defer { watch.waiters = [] }
-            return watch.waiters
+            defer { watch.waiters = [:] }
+            return Array(watch.waiters.values)
         }
         for waiter in waiters {
-            waiter.resume(returning: exit)
+            waiter.resume(with: exit)
         }
     }
 
@@ -407,7 +417,7 @@ private final class ExitState: Sendable {
         await withCheckedContinuation { (continuation: CheckedContinuation<ProcessExit, Never>) in
             let recorded = state.withLock { watch -> ProcessExit? in
                 guard let exit = watch.exit else {
-                    watch.waiters.append(continuation)
+                    watch.waiters[UUID()] = .certain(continuation)
                     return nil
                 }
                 return exit
@@ -417,14 +427,69 @@ private final class ExitState: Sendable {
             }
         }
     }
+
+    /// The exit, or `nil` when the calling task is cancelled before it comes (see `ManagedProcess.waitForExit()`).
+    /// The unnamed argument only tells this overload apart.
+    func wait(unlessCancelled: Void) async -> ProcessExit? {
+        let ticket = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<ProcessExit?, Never>) in
+                let ready = state.withLock { watch -> ExitWait in
+                    if let exit = watch.exit {
+                        return .recorded(exit)
+                    }
+                    guard !Task.isCancelled else {
+                        return .cancelled
+                    }
+                    watch.waiters[ticket] = .cancellable(continuation)
+                    return .waiting
+                }
+                switch ready {
+                case .recorded(let exit): continuation.resume(returning: exit)
+                case .cancelled: continuation.resume(returning: nil)
+                case .waiting: break
+                }
+            }
+        } onCancel: {
+            if case .cancellable(let continuation) = state.withLock({ $0.waiters.removeValue(forKey: ticket) }) {
+                continuation.resume(returning: nil)
+            }
+        }
+    }
+}
+
+/// Where a cancellable registration with `ExitState` stands.
+private enum ExitWait {
+    /// The exit was already recorded.
+    case recorded(ProcessExit)
+    /// The task was cancelled before the exit came.
+    case cancelled
+    /// The continuation waits for the exit.
+    case waiting
+}
+
+/// A caller waiting for an exit.
+private enum ExitWaiter {
+    /// One that waits whatever happens to its task (`ExitState.wait()`).
+    case certain(CheckedContinuation<ProcessExit, Never>)
+    /// One that a cancellation of its task resumes with `nil` (`ExitState.wait(unlessCancelled:)`).
+    case cancellable(CheckedContinuation<ProcessExit?, Never>)
+
+    /// Resumes the caller with `exit`.
+    func resume(with exit: ProcessExit) {
+        switch self {
+        case .certain(let continuation): continuation.resume(returning: exit)
+        case .cancellable(let continuation): continuation.resume(returning: exit)
+        }
+    }
 }
 
 /// What `ExitState` guards.
 private struct ExitWatch {
     /// The recorded exit; `nil` while the process runs.
     var exit: ProcessExit?
-    /// Callers waiting for the exit.
-    var waiters: [CheckedContinuation<ProcessExit, Never>] = []
+    /// Callers waiting for the exit, by ticket, so a cancelled wait can take its own waiter out.
+    var waiters: [UUID: ExitWaiter] = [:]
 }
 
 /// Follows a log file that a child process appends to and splits what it appends into a `LineBuffer`

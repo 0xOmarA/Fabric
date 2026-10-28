@@ -175,7 +175,7 @@ enum LargeAccountSeeder {
                 ],
                 environment: ["PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": directory.path(percentEncoded: false)],
                 logFile: directory.appending(path: "seed.log", directoryHint: .notDirectory)))
-        let exit = await process.exited()
+        let exit = try await process.waitForExit()
         guard exit == .exited(0) else {
             throw .processExited(name: "seed_large_account.py", exit: exit, logTail: process.logTail(lines: 40))
         }

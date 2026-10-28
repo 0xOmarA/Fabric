@@ -95,8 +95,10 @@ package final class JSONLinePeer: Sendable {
     }
 
     /// Asks the counterpart to shut down by closing its standard input, which is its lifeline, and returns once it
-    /// is gone, also when the calling task is cancelled (`ManagedProcess.exited()`).
+    /// is gone, also when the calling task is cancelled (`ManagedProcess.exited()`). A counterpart a test froze with
+    /// `SIGSTOP` is let run first, so it can read the end of its input.
     package func stop() async {
+        process.send(.resume)
         process.closeInput()
         _ = await process.exited()
     }

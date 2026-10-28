@@ -3748,7 +3748,12 @@ readability handler for `ProcessOutput.lines`, and for `ProcessOutput.watchedLog
 writing, read once more at the exit. Waits register a watcher and resume on the
 line (`firstLine(from:where:)`, the `lines` stream), at the end of the stream,
 or when their task is cancelled (`HarnessFailure.cancelled`); `exited()`
-resumes on the kernel's exit report. Readiness is tuwunel's listening line or
+resumes on the kernel's exit report whatever the task's cancellation (a
+cleanup whose exit is certain), `waitForExit()` also ends on cancellation (a
+test step that expects an exit). Stopping a peer lets a frozen one run, closes
+its input and awaits its exit; the fault proxy, which keeps nothing a test
+reads afterwards and would not finish its shutdown while it holds a request,
+is stopped with SIGKILL. Readiness is tuwunel's listening line or
 its exit, whichever comes first (the exit fails the start with its status and
 log tail), then exactly one `GET /_matrix/client/versions`, which must answer
 200; there is no polling and no retry, since the socket listens once the line

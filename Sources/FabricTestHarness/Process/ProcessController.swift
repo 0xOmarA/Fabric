@@ -59,7 +59,7 @@ package struct ProcessController: Sendable {
     /// other way (a typo in a rule makes the child exit with a status instead, which this reports).
     @discardableResult
     package func waitForCrash() async throws(HarnessFailure) -> ProcessExit {
-        let exit = await process.exited()
+        let exit = try await process.waitForExit()
         guard exit == .signaled(SIGKILL) else {
             throw .processExited(name: process.name, exit: exit, logTail: process.logTail(lines: 50))
         }

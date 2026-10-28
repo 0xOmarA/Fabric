@@ -87,6 +87,21 @@ import Testing
         #expect(eventFailure == .processExited(name: "scripted-peer", exit: .exited(3), logTail: tail))
     }
 
+    /// Stopping a peer a test froze with `SIGSTOP` lets it run again, so it reads the end of its input and exits on its
+    /// own instead of staying frozen with the stop waiting for it.
+    @Test func stoppingAFrozenPeerLetsItReadTheEndOfItsInputAndExit() async throws {
+        // Arrange
+        let peer = try Self.scriptedPeer()
+        _ = try await peer.send("echo", ["ready": true])
+        try await ProcessController(process: peer.process).stop()
+
+        // Act
+        await peer.stop()
+
+        // Assert
+        #expect(peer.process.exit == .exited(0))
+    }
+
     /// Cancelling the task of a command the peer never answers ends the wait as cancelled, and the peer still serves
     /// the next command.
     @Test func cancelledCommandWaitEndsCancelledAndThePeerKeepsServing() async throws {

@@ -40,6 +40,29 @@ struct ProcessControllerTests {
         #expect(ProcessStatus.of(controller.process.processIdentifier) == .gone)
     }
 
+    /// A process frozen and let run several times in a row (as `QuietStop` does until the host holds no lock) is
+    /// reported stopped after every stop and running after every resume, and keeps every line sent while frozen.
+    @Test func repeatedFreezesAreEachAwaitedUntilTheKernelReportsThem() async throws {
+        // Arrange
+        let controller = try ProcessController.launch(try await Self.echo(name: "refreeze"))
+        var statuses: [ProcessStatus] = []
+
+        // Act
+        for round in 0..<5 {
+            try await controller.stop()
+            statuses.append(ProcessStatus.of(controller.process.processIdentifier))
+            try controller.process.send(line: "round \(round)")
+            try await controller.resume()
+            statuses.append(ProcessStatus.of(controller.process.processIdentifier))
+        }
+        let last = await controller.process.output.firstLine(from: 4) { _ in true }
+        await controller.kill()
+
+        // Assert
+        #expect(statuses == Array(repeating: [ProcessStatus.stopped, .running], count: 5).flatMap { $0 })
+        #expect(last == .found("round 4"))
+    }
+
     /// Armed crash points reach the child's environment in the text `CrashPoints.parse` reads back.
     @Test func armedCrashPointsReachTheChildEnvironmentAndParseBackToTheSameRules() async throws {
         // Arrange
