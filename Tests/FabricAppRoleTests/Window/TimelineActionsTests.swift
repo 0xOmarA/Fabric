@@ -188,9 +188,13 @@ struct TimelineActionsTests {
         let event = try EventId("$m0-1:fabric.test")
         let link = LinkResolution.destination(.link(open.account.key, RoomLink(room: .alias(try RoomAlias("#team:fabric.test")), event: event, via: [], intent: .open)))
 
+        let mark = LinkMark(open)
+
         // Act
         open.window.pane.navigate(link)
-        await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: open.rooms[0], event: event)) }
+        await RoomLinksCompositionTests.settle(open, since: mark, expecting: .event(open.account.key, open.rooms[0], event)) {
+            open.scene.milestones.milestones.contains(.eventShown(room: open.rooms[0], event: event))
+        }
         await open.close()
 
         // Assert
