@@ -1,0 +1,1 @@
+L23 Sources/FabricNet/Exchange.swift:8: system callback outside ExternalWait; declare the wait with ExternalWait.wait(on:) (BB 3.7) [callback#1]
