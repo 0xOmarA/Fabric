@@ -101,8 +101,9 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// The thread the event roots.
     package let thread: ThreadMark
     /// A redaction of the event still queued or sending (CR-W14-20), read in the snapshot of the row's other facts, so it
-    /// clears in the frame the redaction lands (the row turns `redacted`), is cancelled or is refused.
-    package let pendingRedaction: PendingRedactionMark
+    /// clears in the frame the redaction lands (the row turns `redacted`), is cancelled or is refused. A header built
+    /// without the timeline's read (a test's row, a quote) has none.
+    package var pendingRedaction: PendingRedactionMark = .none
 }
 
 /// Whether a redaction of an event is on its way (CR-W14-20): an Undo Send… or Remove… that is queued or sending. It is
