@@ -148,6 +148,7 @@ struct CrashScopeTests {
         let rootB = try TestScratch.newFolder(named: "world-b")
         let elsewhere = try TestScratch.newFolder(named: "elsewhere")
         let inA = CrashPoint("store.beforeCommit", writing: rootA.appending(path: "accounts/x/store.sqlite"))
+        let laterInA = CrashPoint("store.beforeCommit", writing: rootA.appending(path: "accounts/y/store.sqlite"))
         let outside = CrashPoint("store.beforeCommit", writing: elsewhere.appending(path: "store.sqlite"))
         let worldB = CrashScope(world: rootB)
 
@@ -159,7 +160,7 @@ struct CrashScopeTests {
                 return scope
             }
         }
-        await Task.detached { _ = inA.reach() }.value
+        await Task.detached { _ = laterInA.reach() }.value
 
         // Assert
         #expect(worldA.faults == [.unscopedReach(inA)])
