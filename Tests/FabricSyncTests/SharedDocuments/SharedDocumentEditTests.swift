@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -14,6 +15,27 @@ import Testing
 struct SharedDocumentEditTests {
     /// The room the topic tests edit.
     static let room = try! RoomId("!room:example.org")
+
+    /// A room-tag edit naming a tag over the spec's 255 bytes (`tags.md`) is refused when the edit is keyed, before any
+    /// command carries it, so no request can write it; adding and removing a tag of exactly 255 bytes is keyed on the
+    /// room's tags document.
+    @Test func roomTagEditsOverTheByteLimitAreRefusedBeforeWriting() throws {
+        // Arrange
+        let longest = TagName.unknown("u." + String(repeating: "w", count: 253))
+        let over = TagName.unknown("u." + String(repeating: "w", count: 254))
+
+        // Act
+        let added = try KeyedDocumentEdit(.roomTags(Self.room, .add(longest, nil)))
+        let removed = try KeyedDocumentEdit(.roomTags(Self.room, .remove(longest)))
+        let refusedAdd = #expect(throws: IdentifierError.self) { try KeyedDocumentEdit(.roomTags(Self.room, .add(over, nil))) }
+        let refusedRemove = #expect(throws: IdentifierError.self) { try KeyedDocumentEdit(.roomTags(Self.room, .remove(over))) }
+
+        // Assert
+        #expect(added.key == .roomTags(Self.room))
+        #expect(removed.key == .roomTags(Self.room))
+        #expect(refusedAdd == .tooLong(bytes: 256, limit: 255))
+        #expect(refusedRemove == .tooLong(bytes: 256, limit: 255))
+    }
 
     /// A compare-and-set switch of the default key whose expected key is no longer the default ends the edit
     /// with the typed `preconditionFailed`, never a park, without any write: the server keeps the other
