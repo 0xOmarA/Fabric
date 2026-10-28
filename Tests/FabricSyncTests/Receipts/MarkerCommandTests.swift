@@ -258,6 +258,64 @@ struct MarkerCommandTests {
         ])
     }
 
+    /// Two mark-read commands imported before the intent runs coalesce: the one intent publishes the newer receipt
+    /// once (DC 5.6, 11.5).
+    @Test func newerReceiptImportedBeforeSendingIsTheOnePublished() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1"), .message("$m2"), .message("$m3")], edges: try UnreadEdges.first())
+        let intent = try await harness.submitImportingIntent(Self.markRead("$m2"))
+        _ = try await harness.submitImportingIntent(Self.markRead("$m3"))
+
+        // Act
+        let outcome = try await harness.run(intent)
+
+        // Assert
+        #expect(outcome == .succeeded || outcome == .removed)
+        #expect(harness.server.received.map(\.path) == ["/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read/$m3"])
+    }
+
+    /// A mark-read command for an older event than the one already desired never moves the outbox back: the newer
+    /// receipt is published and the counts stay at the newer position.
+    @Test func olderReceiptAfterANewerOneKeepsTheNewer() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1"), .message("$m2"), .message("$m3")], edges: try UnreadEdges.first())
+        let intent = try await harness.submitImportingIntent(Self.markRead("$m3"))
+        _ = try await harness.submitImportingIntent(Self.markRead("$m1"))
+
+        // Act
+        let outcome = try await harness.run(intent)
+        let counts = try await harness.fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(outcome == .succeeded || outcome == .removed)
+        #expect(harness.server.received.map(\.path) == ["/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read/$m3"])
+        #expect(counts.unread == .exact(0))
+    }
+
+    /// Marking a room read sends one unthreaded receipt of the chosen type at the newest placed event another user
+    /// sent, whatever its type (a reaction here), and the room's counts drop to zero (U4).
+    @Test func markRoomReadTargetsTheNewestOtherUsersEventOfAnyType() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(
+            Self.room, [.message("$m1"), .reaction("$r1", to: try EventId("$m1"))], edges: try UnreadEdges.first())
+        let intent = try await harness.submitImportingIntent(
+            MarkRoomReadCommand(room: Self.room, receipt: .readPrivate, evidence: ReadEvidence(userAction: .markRoomRead)))
+
+        // Act
+        let outcome = try await harness.run(intent)
+        let counts = try await harness.fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(outcome == .succeeded || outcome == .removed)
+        #expect(harness.server.received == [
+            ReceivedMarkerRequest(path: "/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read.private/$r1", body: "{}")
+        ])
+        #expect(counts.unread == .exact(0))
+    }
+
     /// Ten messages from another user, `$m1` to `$m10`.
     static let tenMessages: [UnreadEvent] = (1...10).map { UnreadEvent.message("$m\($0)") }
 
