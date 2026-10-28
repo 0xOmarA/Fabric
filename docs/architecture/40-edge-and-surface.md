@@ -2979,7 +2979,10 @@ first and its servers join the `via`; then the store's own membership
 decides: joined opens at once (around the event of a permalink), invited
 shows the invite and never joins silently, anything else is
 `notJoined(RoomId, via:)`, which today asks the join question and joins
-through `via`, and which W14.10's preview opens in
+through `via` (a refused join is said, worded for the account's access; one
+the store could not record is said as `/join` says it; each answer is counted
+in `MainWindowStatistics.linkJoinAnswers` once the join it started ended,
+whichever way), and which W14.10's preview opens in
 `AccountSurface.makeRoomPreview()`'s model instead. `Destination.event` stays
 the direct path of notifications, search and pins. A `matrix:` user URI with
 `action=chat` is `Destination.chat`: the existing direct chat

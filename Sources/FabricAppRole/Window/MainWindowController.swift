@@ -516,4 +516,15 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var slashCommands = 0
     /// Explanations that an action needs a full account (ES 1.4.7).
     package var fullAccountExplanations = 0
+    /// How each question to join a linked room ended, in the order asked: declined at once, or agreed and followed
+    /// until the join ended, so a test waits for the join's own end rather than for a room that may never be shown.
+    package var linkJoinAnswers: [LinkJoinAnswer] = []
+}
+
+/// How one question to join a room a link named ended (ES 1.8.2).
+nonisolated package enum LinkJoinAnswer: Sendable, Equatable {
+    /// The user declined: nothing was queued.
+    case declined
+    /// The user agreed, and the join ended so: shown, refused and said, not recorded and said, or no longer waited for.
+    case agreed(LinkJoin)
 }

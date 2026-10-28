@@ -75,58 +75,58 @@ struct RoomLinksCompositionTests {
         #expect(pasted == "https://matrix.to/#/!OpaqueVersion12RoomIdentifier/$opaque-message:fabric.test?via=a.example&via=b.example&via=fabric.test")
     }
 
-    /// A link to a room the account is not in, by matrix.to and by `matrix:` URI, asks first: cancelled, nothing is
-    /// queued or sent; agreed, the join is queued and sent to `POST /join/{roomId}` through the link's server, and once
-    /// sync shows the account joined the window shows the room.
-    @Test func roomIdLinkToUnjoinedRoomAsksThenJoinsThroughVia() async throws {
+    /// A link to a room the account is not in, by matrix.to and by `matrix:` URI, asks first: declined, nothing is
+    /// queued or sent; agreed, the join is queued, sent to `POST /join/{roomId}` through the link's server and applied
+    /// to the store once the server answered, and the window shows the room. The process runs on the scene's clock,
+    /// which the test never advances, so no sync, retry or backoff runs on its own; each wait ends when the window's
+    /// join ended, either way.
+    @Test func unjoinedRoomLinkAsksThenJoinsThroughItsViaAndShowsTheRoom() async throws {
         // Arrange
         let room = try RoomId("!elsewhere:a.example")
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
-        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
-            scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+        let clock = SceneClock()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
             scene.transport.answer(.post, joinPath, status: 200, body: #"{"room_id":"!elsewhere:a.example"}"#)
         }
         await open.waitUntilOwned()
         open.scene.prompts.confirmation = .cancelled
-        let first = LinkMark(open)
+        let declined = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example?via=b.example", in: open.account.key))
-        await Self.settle(open, since: first, expecting: nil) { open.scene.transport.count(.post, joinPath) >= 1 }
-        let intentsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
+        await Self.settleJoin(open, of: room, since: declined)
+        let intentsAfterDecline = try await open.scene.intentKinds(of: open.account.key)
+        let joinsAfterDecline = open.scene.transport.count(.post, joinPath)
+        open.scene.prompts.confirmation = .confirmed
+        let agreed = LinkMark(open)
 
         // Act
-        open.scene.prompts.confirmation = .confirmed
-        let second = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/elsewhere:a.example?via=b.example", in: open.account.key))
-        await Self.settle(open, since: second, expecting: nil) { open.scene.transport.count(.post, joinPath) >= 1 }
-        if open.scene.prompts.confirmations.count == 2 {
-            try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
-            await open.scene.settle { open.scene.transport.count(.post, joinPath) >= 1 }
-        }
-        let joined = LinkMark(open)
-        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.joinedResponse(room, timeline: []))
-        await Self.settle(open, since: joined, expecting: .room(open.account.key, room)) { open.session.shownRoom == room }
+        await Self.settleJoin(open, of: room, since: agreed)
         let shown = open.session.shownRoom
+        let answers = open.window.statistics.linkJoinAnswers
         let joins = open.scene.transport.requests(.post, joinPath)
         await open.close()
 
         // Assert
         #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm, AppCopy.joinConfirm])
-        #expect(!intentsAfterCancel.contains("sync.membership"))
-        #expect(joins.first?.query.filter { $0.name == "via" }.map(\.value) == ["b.example"])
+        #expect(!intentsAfterDecline.contains("sync.membership"))
+        #expect(joinsAfterDecline == 0)
+        #expect(answers == [.declined, .agreed(.joined)])
+        #expect(joins.map { $0.query.filter { $0.name == "via" }.map(\.value) } == [["b.example"]])
         #expect(shown == room)
-        #expect(open.scene.milestones.milestones.dropFirst(joined.milestones).contains(.navigated(.room(open.account.key, room))))
+        #expect(open.scene.milestones.milestones.dropFirst(agreed.milestones).contains(.navigated(.room(open.account.key, room))))
     }
 
     /// A permalink to an event of a room the account is not in keeps its `via`: the question comes first, the join it
-    /// queues is sent through the link's server, and once sync shows the account joined the window opens the room's
-    /// timeline around the linked event rather than at its live end.
-    @Test func roomIdEventLinkKeepsViaAndJoins() async throws {
+    /// queues is sent through the link's servers in the link's order, and once the store records the join the window
+    /// shows the room's timeline anchored on the linked event rather than at its live end. On the scene's clock, never
+    /// advanced, the wait ends when the window's join ended, either way.
+    @Test func unjoinedEventLinkJoinsThroughItsViaAndOpensAroundTheEvent() async throws {
         // Arrange
         let room = try RoomId("!elsewhere:a.example")
         let event = try EventId("$ev:a.example")
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
-        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
-            scene.transport.answer(.get, Self.syncPath, status: 200, body: #"{"next_batch":"s1"}"#)
+        let clock = SceneClock()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
             scene.transport.answer(.post, joinPath, status: 200, body: #"{"room_id":"!elsewhere:a.example"}"#)
         }
         await open.waitUntilOwned()
@@ -135,27 +135,20 @@ struct RoomLinksCompositionTests {
 
         // Act
         open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example/$ev:a.example?via=c.example&via=b.example", in: open.account.key))
-        await Self.settle(open, since: mark, expecting: nil) { open.scene.transport.count(.post, joinPath) >= 1 }
-        if open.scene.prompts.confirmations.count == 1 {
-            try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
-            await open.scene.settle { open.scene.transport.count(.post, joinPath) >= 1 }
-        }
-        let joined = LinkMark(open)
-        let message = #"{"event_id":"$ev:a.example","type":"m.room.message","sender":"@alice:a.example","origin_server_ts":1700000600000,"content":{"msgtype":"m.text","body":"linked"}}"#
-        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.joinedResponse(room, timeline: [message]))
-        await Self.settle(open, since: joined, expecting: .event(open.account.key, room, event)) {
-            open.session.shownRoom == room && open.scene.milestones.milestones.contains(.eventShown(room: room, event: event))
-        }
+        await Self.settleJoin(open, of: room, since: mark)
         let shown = open.session.shownRoom
+        let anchor = Self.shownAnchor(open)
+        let answers = open.window.statistics.linkJoinAnswers
         let joins = open.scene.transport.requests(.post, joinPath)
         await open.close()
 
         // Assert
         #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm])
-        #expect(joins.first?.query.filter { $0.name == "via" }.map(\.value) == ["c.example", "b.example"])
+        #expect(answers == [.agreed(.joined)])
+        #expect(joins.map { $0.query.filter { $0.name == "via" }.map(\.value) } == [["c.example", "b.example"]])
         #expect(shown == room)
-        #expect(open.scene.milestones.milestones.dropFirst(joined.milestones).contains(.navigated(.event(open.account.key, room, event))))
-        #expect(open.scene.milestones.milestones.contains(.eventShown(room: room, event: event)))
+        #expect(anchor == .around(event))
+        #expect(open.scene.milestones.milestones.dropFirst(mark.milestones).contains(.navigated(.event(open.account.key, room, event))))
     }
 
     /// A link to a joined room opens it without a question, and a permalink into it opens around its event.
@@ -382,19 +375,6 @@ struct RoomLinksCompositionTests {
     /// The path of every `/sync` request, as the wire sees it.
     static let syncPath = "/_matrix/client/v3/sync"
 
-    /// A `/sync` answer that shows the account joined to `room` (created by Alice of `a.example`, who is joined too),
-    /// with the event JSON texts `timeline` after the membership.
-    static func joinedResponse(_ room: RoomId, timeline: [String]) -> String {
-        let create =
-            #"{"event_id":"$elsewhere-create:a.example","type":"m.room.create","state_key":"","sender":"@alice:a.example","origin_server_ts":1700000500000,"content":{"creator":"@alice:a.example","room_version":"10"}}"#
-        let alice =
-            #"{"event_id":"$elsewhere-alice:a.example","type":"m.room.member","state_key":"@alice:a.example","sender":"@alice:a.example","origin_server_ts":1700000500001,"content":{"membership":"join"}}"#
-        let me =
-            #"{"event_id":"$elsewhere-me:a.example","type":"m.room.member","state_key":"\#(AppScene.me.rawValue)","sender":"\#(AppScene.me.rawValue)","origin_server_ts":1700000500002,"content":{"membership":"join"}}"#
-        let events = ([me] + timeline).joined(separator: ",")
-        return #"{"next_batch":"s2","rooms":{"join":{"\#(room.rawValue)":{"state":{"events":[\#(create),\#(alice)]},"timeline":{"events":[\#(events)],"limited":false}}}}}"#
-    }
-
     /// A `/sync` answer that lists `room` in `m.direct` as the direct chat with `user`, the room's only members the
     /// account's user and `user`.
     static func directChatResponse(_ room: RoomId, with user: UserId) -> String {
@@ -424,6 +404,40 @@ struct RoomLinksCompositionTests {
         }
     }
 
+    /// Runs the window's frames until the window answered a link to `room`, which it is not in, activated since `mark`:
+    /// the join question's answer ended (declined at once, or agreed and the join it started ended, whether it showed
+    /// the room or not), a notice was given, another question was asked, or the window opened `room` without a join.
+    /// The wait ends on the join's own end rather than on the room being shown, so a join that ends without showing the
+    /// room fails the test's assertions instead of leaving it waiting.
+    static func settleJoin(_ open: OpenWindow, of room: RoomId, since mark: LinkMark) async {
+        await open.scene.settle {
+            open.window.statistics.linkJoinAnswers.count > mark.answers || open.scene.prompts.informations.count > mark.notices
+                || open.scene.prompts.confirmations.dropFirst(mark.questions).contains { $0.confirmTitle != AppCopy.joinConfirm }
+                || open.scene.milestones.milestones.dropFirst(mark.milestones).contains { milestone in
+                    guard case .navigated(let record) = milestone else {
+                        return false
+                    }
+                    return opens(record, room)
+                }
+        }
+    }
+
+    /// Whether `record` is a navigation to `room` or to one of its events.
+    static func opens(_ record: NavigationRecord, _ room: RoomId) -> Bool {
+        switch record {
+        case .room(_, let shown), .event(_, let shown, _): shown == room
+        case .settings, .profile, .lastState: false
+        }
+    }
+
+    /// The anchor of the timeline the window shows; `nil` when it shows no room.
+    static func shownAnchor(_ open: OpenWindow) -> TimelineAnchor? {
+        guard case .room(_, let model, _) = open.session.shown else {
+            return nil
+        }
+        return model.anchor
+    }
+
     /// Whether a preview has finished loading, either way.
     static func hasSettled(_ state: RoomPreviewState) -> Bool {
         switch state {
@@ -441,7 +455,8 @@ struct RoomLinksCompositionTests {
     }
 }
 
-/// How far the window had got when a link was activated: its milestones, questions and notices so far.
+/// How far the window had got when a link was activated: its milestones, questions, notices and ended join questions
+/// so far.
 @MainActor
 struct LinkMark {
     /// The milestones recorded.
@@ -450,11 +465,14 @@ struct LinkMark {
     let questions: Int
     /// The notices given.
     let notices: Int
+    /// The join questions whose answer ended (`MainWindowStatistics.linkJoinAnswers`).
+    let answers: Int
 
     /// The window's progress now.
     init(_ open: OpenWindow) {
         milestones = open.scene.milestones.milestones.count
         questions = open.scene.prompts.confirmations.count
         notices = open.scene.prompts.informations.count
+        answers = open.window.statistics.linkJoinAnswers.count
     }
 }

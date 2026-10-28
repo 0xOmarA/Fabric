@@ -125,7 +125,9 @@ extension MainWindowController {
     }
 
     /// Asks whether to join `room` of `session`'s account, which it is not in; once agreed, joins it through `via` and
-    /// shows it (around `event` when the link named one); a refused join is said, worded for the account's access.
+    /// shows it (around `event` when the link named one); a refused join is said, worded for the account's access, and
+    /// a join the store could not record is said as the `/join` command says it. Each answer is counted
+    /// (`MainWindowStatistics.linkJoinAnswers`) once the join it started ended.
     private func askToJoin(_ room: RoomId, of session: AccountSession, via: [ServerName], event: EventId?) {
         let links = session.surface.links
         let access = session.capabilities.current.tokenAccess
@@ -135,17 +137,22 @@ extension MainWindowController {
         let question = Confirmation(message: AppCopy.joinQuestion, detail: AppCopy.joinDetail, confirmTitle: AppCopy.joinConfirm)
         parts.prompts.confirm(question, on: window) { [weak self] answer in
             guard case .confirmed = answer else {
+                self?.statistics.linkJoinAnswers.append(.declined)
                 return
             }
             self?.tasks.spawn { [weak self] in
-                switch await links.join(room, via: via, access: access) {
+                let end = await links.join(room, via: via, access: access)
+                switch end {
                 case .joined:
                     self?.show(room, of: account, anchor: anchor, thread: .main, record: record)
                 case .refused(let refusal):
                     self?.parts.prompts.inform(GuestCopy.joinRefusal(refusal), on: self?.window)
-                case .notRecorded, .stoppedWaiting:
-                    return
+                case .notRecorded:
+                    self?.parts.prompts.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                case .stoppedWaiting:
+                    break
                 }
+                self?.statistics.linkJoinAnswers.append(.agreed(end))
             }
         }
     }
