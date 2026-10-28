@@ -265,6 +265,27 @@ struct RunnerHistoryTests {
         #expect(try Data(contentsOf: history.database) == before)
     }
 
+    /// A history the report cannot record the run in makes the run unjudgeable (exit 2, never a pass) with the
+    /// reason, writes no report and leaves the database as it was: a run that recorded nothing must not pass, or the
+    /// flip it would have shown goes unseen; a database of another layout is refused, never rewritten.
+    @Test(arguments: UnwritableHistory.allCases)
+    func historyThatCannotBeWrittenFailsTheRun(unwritable: UnwritableHistory) throws {
+        // Arrange
+        let passing = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
+        let history = try unwritable.make(recording: passing)
+        let before = try history.files()
+
+        // Act
+        let attempt = try history.attempt([.init(label: "unit", status: 0, stream: passing)], on: .branch)
+
+        // Assert
+        #expect(attempt.result.status == 2, "\(attempt.result.standardError)")
+        #expect(attempt.result.standardError.hasPrefix("test-report: \(unwritable.refusal(of: history))"),
+                "\(attempt.result.standardError)")
+        #expect(!FileManager.default.fileExists(atPath: attempt.report.path(percentEncoded: false)))
+        #expect(try history.files() == before)
+    }
+
     /// The recorder's test that the Beta streams run.
     static let beta = "RecorderBetaTests.SharedNameTests/same()"
     /// The recorder's Alpha test of the same name.
@@ -302,6 +323,58 @@ struct RunnerHistoryRecordingTests {
         #expect(clean.standardOutput == head)
         #expect(here.standardOutput == there.standardOutput)
         #expect(here.standardOutput != head && here.standardOutput.count == head.count)
+    }
+
+    /// A dirty work tree's hash covers every untracked, unignored file: an untracked file alone makes it differ from
+    /// HEAD's, a change to that file's content alone makes it differ again (so a run before a new file and one after
+    /// it never share a history), and a file in an ignored folder changes nothing.
+    @Test func untrackedContentChangesTheTreeAndIgnoredContentDoesNot() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let notes = repository.repositoryRoot.appending(path: "notes.txt")
+        let ignored = repository.repositoryRoot.appending(path: "build", directoryHint: .isDirectory)
+        let tree = { () throws -> ProcessResult in
+            try Tooling.run(repository.runner, arguments: ["tree"], environment: repository.environment)
+        }
+        let clean = try tree()
+
+        // Act
+        try "first\n".write(to: notes, atomically: true, encoding: .utf8)
+        let first = try tree()
+        try "second\n".write(to: notes, atomically: true, encoding: .utf8)
+        let second = try tree()
+        try FileManager.default.createDirectory(at: ignored, withIntermediateDirectories: true)
+        try "ignored\n".write(to: ignored.appending(path: "notes.txt"), atomically: true, encoding: .utf8)
+        let withIgnored = try tree()
+
+        // Assert
+        #expect([clean, first, second, withIgnored].allSatisfy { $0.status == 0 },
+                "\([clean, first, second, withIgnored].map(\.standardError))")
+        #expect(first.standardOutput != clean.standardOutput)
+        #expect(second.standardOutput != first.standardOutput && second.standardOutput != clean.standardOutput)
+        #expect(withIgnored.standardOutput == second.standardOutput)
+    }
+
+    /// A history the runner cannot record in fails the run although every test passed, naming the history.
+    @Test func runWhoseHistoryCannotBeWrittenFails() throws {
+        // Arrange
+        let repository = try RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        try repository.classify("RecorderBetaTests", as: "unit")
+        let streams = try RunnerStreams(in: repository)
+        try FileManager.default.createDirectory(
+            at: repository.history.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "not a database\n".write(to: repository.history, atomically: true, encoding: .utf8)
+
+        // Act
+        let run = try Tooling.run(repository.runner, arguments: ["unit"], environment: streams.passing)
+
+        // Assert
+        #expect(run.status == 1)
+        #expect(run.standardError.contains(
+            "test-report: cannot open the history \(repository.history.path(percentEncoded: false)): file is not a database"),
+            "\(run.standardError)")
     }
 
     /// Two runs of a dirty work tree with opposite outcomes: the second fails as FLAKY, attributed to the branch, and
@@ -429,6 +502,56 @@ enum Attribution: String, CaseIterable, Sendable, CustomTestStringConvertible {
     }
 }
 
+/// A history the report cannot record a run in.
+enum UnwritableHistory: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// A database a script of another layout made (`user_version` 7).
+    case foreignLayout
+    /// A recorded history whose database file is read-only.
+    case readOnlyDatabase
+    /// A file that is not a SQLite database.
+    case notADatabase
+    /// A history whose folder is a regular file, so the folder cannot be made.
+    case folderIsAFile
+
+    /// The case's name.
+    var testDescription: String { rawValue }
+
+    /// The history in its unwritable state; `passing` is the stream a recorded history holds.
+    func make(recording passing: EventStream) throws -> ScratchHistory {
+        switch self {
+        case .foreignLayout:
+            let history = try ScratchHistory.make()
+            try history.execute("CREATE TABLE runs (run INTEGER PRIMARY KEY); PRAGMA user_version = 7;")
+            return history
+        case .readOnlyDatabase:
+            let history = try ScratchHistory.make()
+            try history.judge([.init(label: "unit", status: 0, stream: passing)], on: .branch)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o444], ofItemAtPath: history.database.path(percentEncoded: false))
+            return history
+        case .notADatabase:
+            let history = try ScratchHistory.make()
+            try "not a database\n".write(to: history.database, atomically: true, encoding: .utf8)
+            return history
+        case .folderIsAFile:
+            let history = try ScratchHistory.makeInSubfolder()
+            try "a file\n".write(to: history.database.deletingLastPathComponent(), atomically: true, encoding: .utf8)
+            return history
+        }
+    }
+
+    /// The start of the report's refusal, after `test-report: `.
+    func refusal(of history: ScratchHistory) -> String {
+        let path = history.database.path(percentEncoded: false)
+        return switch self {
+        case .foreignLayout: "the history \(path) has layout 7, this script knows 1"
+        case .readOnlyDatabase: "cannot record the history in \(path): attempt to write a readonly database"
+        case .notADatabase: "cannot open the history \(path): file is not a database"
+        case .folderIsAFile: "cannot open the history \(path): "
+        }
+    }
+}
+
 /// The commit a runner test's flip happens on.
 enum RunnerCommit: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// A commit of develop itself.
@@ -486,19 +609,38 @@ struct CodeUnderTest {
 struct ScratchHistory {
     /// The scratch folder.
     let folder: URL
-
-    /// The history database.
-    var database: URL { folder.appending(path: "history.sqlite") }
+    /// The history database: `history.sqlite` in `folder`, or deeper when a test needs its folder to be something else.
+    let database: URL
 
     /// A new, empty scratch folder (the database does not exist yet).
     static func make() throws -> ScratchHistory {
-        ScratchHistory(folder: try Tooling.makeScratchDirectory())
+        let folder = try Tooling.makeScratchDirectory()
+        return ScratchHistory(folder: folder, database: folder.appending(path: "history.sqlite"))
+    }
+
+    /// A new scratch folder whose database lies in `history/`, which does not exist yet.
+    static func makeInSubfolder() throws -> ScratchHistory {
+        let folder = try Tooling.makeScratchDirectory()
+        return ScratchHistory(folder: folder, database: folder.appending(path: "history/history.sqlite"))
     }
 
     /// Writes the streams of one run and its manifest into a fresh subfolder and judges them with the history of
     /// `code`; a report that refused its inputs throws.
     @discardableResult
     func judge(_ calls: [ReportRun.Call], on code: CodeUnderTest, mode: ReportRun.Mode = .run) throws -> HistoryJudgement {
+        let attempt = try self.attempt(calls, on: code, mode: mode)
+        guard attempt.result.status != 2 else {
+            throw ToolingError.runnerCallsUnexpected("the report refused its inputs: \(attempt.result.standardError)")
+        }
+        let report = try JSONDecoder().decode(HistoryReport.self, from: Data(contentsOf: attempt.report))
+        return HistoryJudgement(
+            status: attempt.result.status, failures: report.failures, flaky: report.flaky,
+            workItems: try JSONDecoder().decode([WorkItem].self, from: Data(contentsOf: attempt.workItems)))
+    }
+
+    /// Writes the streams of one run and its manifest into a fresh subfolder and runs the report on them with the
+    /// history of `code`, whatever it answers: its exit status and output, and where its reports would be.
+    func attempt(_ calls: [ReportRun.Call], on code: CodeUnderTest, mode: ReportRun.Mode = .run) throws -> HistoryAttempt {
         let run = try Tooling.makeScratchDirectory()
         var manifest = ""
         for (index, call) in calls.enumerated() {
@@ -529,14 +671,22 @@ struct ScratchHistory {
         if let base = code.base {
             arguments += ["--base-commit", base.commit, "--base-tree", base.tree]
         }
-        let result = try Tooling.run(URL(filePath: "/usr/bin/python3"), arguments: arguments)
-        guard result.status != 2 else {
-            throw ToolingError.runnerCallsUnexpected("the report refused its inputs: \(result.standardError)")
+        return HistoryAttempt(
+            result: try Tooling.run(URL(filePath: "/usr/bin/python3"), arguments: arguments),
+            report: run.appending(path: "report.json"), workItems: run.appending(path: "work-items.json"))
+    }
+
+    /// Runs `sql` on the database with Python's sqlite3, as another writer would; a failure throws.
+    func execute(_ sql: String) throws {
+        let result = try Tooling.run(
+            URL(filePath: "/usr/bin/python3"),
+            arguments: [
+                "-I", "-c", "import sqlite3, sys; c = sqlite3.connect(sys.argv[1]); c.executescript(sys.argv[2]); c.close()",
+                database.path(percentEncoded: false), sql,
+            ])
+        guard result.status == 0 else {
+            throw ToolingError.scratchSetupFailed("sqlite3 \(sql): \(result.standardError)")
         }
-        let report = try JSONDecoder().decode(HistoryReport.self, from: Data(contentsOf: run.appending(path: "report.json")))
-        return HistoryJudgement(
-            status: result.status, failures: report.failures, flaky: report.flaky,
-            workItems: try JSONDecoder().decode([WorkItem].self, from: Data(contentsOf: run.appending(path: "work-items.json"))))
     }
 
     /// The JSON answer of `query kind` over the database.
@@ -560,8 +710,8 @@ struct ScratchHistory {
 
     /// Removes the write-ahead log and the shared-memory index, as SQLite does when the last connection closes.
     func removeLogFiles() throws {
-        for name in ["history.sqlite-wal", "history.sqlite-shm"] {
-            let url = folder.appending(path: name)
+        for suffix in ["-wal", "-shm"] {
+            let url = URL(filePath: database.path(percentEncoded: false) + suffix)
             if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
                 try FileManager.default.removeItem(at: url)
             }
@@ -571,11 +721,21 @@ struct ScratchHistory {
     /// The bytes of the database and of its write-ahead log (empty when absent); SQLite's shared-memory index is
     /// left out, since every reader maps it.
     func files() throws -> [Data] {
-        try ["history.sqlite", "history.sqlite-wal"].map { name in
-            let url = folder.appending(path: name)
+        try ["", "-wal"].map { suffix in
+            let url = URL(filePath: database.path(percentEncoded: false) + suffix)
             return FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? try Data(contentsOf: url) : Data()
         }
     }
+}
+
+/// One run of the report with a history, judged or refused.
+struct HistoryAttempt {
+    /// The report's exit status and output.
+    let result: ProcessResult
+    /// Where the JSON report is written when the run is judged.
+    let report: URL
+    /// Where build/test-work-items.json is written when the run is judged.
+    let workItems: URL
 }
 
 /// What one judged run produced.

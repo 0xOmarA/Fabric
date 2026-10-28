@@ -764,16 +764,25 @@ class CodeIdentity:
 
 def open_history(path: str) -> sqlite3.Connection:
     """The history database for writing, made with its layout on first use (WAL, so the runs of other worktrees
-    read while one writes). A database of another layout is refused, never rewritten."""
+    read while one writes); a database that already has the layout is not written here, so one that cannot be written
+    fails at the run's own transaction. A database of another layout is refused, never rewritten. Raises OSError when
+    the folder cannot be made and sqlite3.Error when the database cannot be opened or made."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     connection = sqlite3.connect(path, timeout=120, isolation_level=None)
-    connection.execute("PRAGMA journal_mode = WAL")
-    version = connection.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, HISTORY_VERSION):
+    try:
+        # The layout is read before WAL is asked for, since turning WAL on rewrites the header of a database that
+        # does not use it yet.
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (0, HISTORY_VERSION):
+            raise InputError(f"the history {path} has layout {version}, this script knows {HISTORY_VERSION}")
+        connection.execute("PRAGMA journal_mode = WAL")
+        if version == 0:
+            # One transaction, so a concurrent first run waits and then finds the layout made.
+            connection.executescript(
+                f"BEGIN IMMEDIATE; {HISTORY_SCHEMA} PRAGMA user_version = {HISTORY_VERSION}; COMMIT;")
+    except BaseException:
         connection.close()
-        raise InputError(f"the history {path} has layout {version}, this script knows {HISTORY_VERSION}")
-    connection.executescript(HISTORY_SCHEMA)
-    connection.execute(f"PRAGMA user_version = {HISTORY_VERSION}")
+        raise
     return connection
 
 
@@ -795,7 +804,7 @@ def record_history(report: "Report", path: str, identity: CodeIdentity) -> None:
     run unjudgeable (InputError), never a pass."""
     try:
         connection = open_history(path)
-    except sqlite3.Error as error:
+    except (sqlite3.Error, OSError) as error:
         raise InputError(f"cannot open the history {path}: {error}") from error
     try:
         connection.execute("BEGIN IMMEDIATE")
