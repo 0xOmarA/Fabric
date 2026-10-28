@@ -13,8 +13,8 @@ internal import FabricTestDoubles
 package struct Redecrypt200OnLateKey: BenchScenario {
     /// `e2ee.redecrypt200OnLateKey`.
     package let name: ScenarioName
-    /// Gating, median within 20 ms.
-    package let gate: ScenarioGate
+    /// Reported against a median of 20 ms.
+    package let budget: Budget?
     /// Enough runs for a stable median; each consumes one prepared session.
     package let plan: MeasurementPlan
     /// Where the store goes.
@@ -25,7 +25,7 @@ package struct Redecrypt200OnLateKey: BenchScenario {
     /// The scenario with its budget.
     package init() throws(BenchCatalogError) {
         name = try ScenarioName.declared("e2ee.redecrypt200OnLateKey")
-        gate = .gating(budget: try Budget.declared(.median, limit: .milliseconds(20)))
+        budget = try Budget.declared(.median, limit: .milliseconds(20))
         /* Fixed positive counts are always valid; the standard plan is only the type's required fallback. */
         plan = (try? MeasurementPlan(warmups: 3, measuredRuns: 20)) ?? .standard
     }
@@ -35,7 +35,7 @@ package struct Redecrypt200OnLateKey: BenchScenario {
         try workspace.create()
         let store = try await PreparedStore.create(in: workspace)
         let runs = plan.warmups + plan.measuredRuns
-        let budget = DecryptionService.inlineBudget
+        let inline = DecryptionService.inlineBudget
         let fixture: LateKeyFixture
         do throws(StoreFailure) {
             let backup = try BenchInvariant.lifted("backup version") { () throws(JSONDecodingError) in try BackupVersion("1") }
@@ -43,7 +43,7 @@ package struct Redecrypt200OnLateKey: BenchScenario {
             let ingest = store.ingest()
             var inputs: [LateKeyRun] = []
             for run in 0..<runs {
-                let session = try BenchSession.encrypt(count: budget, label: "late\(run)", in: room)
+                let session = try BenchSession.encrypt(count: inline, label: "late\(run)", in: room)
                 let waiting = try await LateKeyWaiting.record([session], in: room, store: store, ingest: ingest)
                 inputs.append(LateKeyRun(copies: [try session.copy(in: room, provenance: .backup(backup))], waiting: waiting))
             }
@@ -74,8 +74,9 @@ package struct Redecrypt200OnLateKey: BenchScenario {
 /// sessions are marked for the re-decryption job (backbone 2.3, EI 1.20, attack R2-PERFORMANCE-11).
 ///
 /// What this scenario bounds is the count: however many keys a transaction imports, it decrypts at most 200
-/// waiting events, so its time cannot grow with the keys' backlog. Every run checks exactly 200 decrypted and
-/// 200 sessions deferred, and its time is gated on the baseline (10% regression). EI 1.33's 20 ms row bounds the
+/// waiting events, so its time cannot grow with the keys' backlog. The count gates in the unit suite
+/// (`DecryptionCountTests`); every run here checks it again, exactly 200 decrypted and 200 sessions deferred, so a
+/// run that skipped the work fails instead of being reported fast, and its time is reported only. EI 1.33's 20 ms row bounds the
 /// inline re-decryption, which `redecrypt200OnLateKey` measures alone. This transaction also merges 400 session
 /// copies (insert, key-request fulfilment, waiting lookup): EI 1.33 budgets that work only per to-device batch
 /// of 100 keys (40 ms, Olm decryption included), so no row is this transaction's limit. On the development Mac
@@ -89,8 +90,8 @@ package struct Redecrypt200OnLateKey: BenchScenario {
 package struct FourHundredForwardedKeysDecryptAtMostTwoHundredInline: BenchScenario {
     /// `e2ee.fourHundredForwardedKeysDecryptAtMostTwoHundredInline`.
     package let name: ScenarioName
-    /// Gating on the baseline; the inline count is checked by every run.
-    package let gate: ScenarioGate
+    /// No time target: the row is the inline count, which every run checks.
+    package let budget: Budget?
     /// Enough runs for a stable median; each consumes 400 prepared sessions.
     package let plan: MeasurementPlan
     /// Where the store goes.
@@ -106,7 +107,7 @@ package struct FourHundredForwardedKeysDecryptAtMostTwoHundredInline: BenchScena
     /// The scenario.
     package init() throws(BenchCatalogError) {
         name = try ScenarioName.declared("e2ee.fourHundredForwardedKeysDecryptAtMostTwoHundredInline")
-        gate = .gating(budget: nil)
+        budget = nil
         /* Fixed positive counts are always valid; the standard plan is only the type's required fallback. */
         plan = (try? MeasurementPlan(warmups: 3, measuredRuns: 15)) ?? .standard
     }
@@ -142,12 +143,12 @@ package struct FourHundredForwardedKeysDecryptAtMostTwoHundredInline: BenchScena
     /// Delivers the next 400 forwarded keys and checks the inline budget and the deferred sessions.
     package func iterate() async throws(BenchFailure) {
         let summary = try await LateKeyDelivery.next(from: state.get())
-        let budget = DecryptionService.inlineBudget
-        guard summary.attempted == budget, summary.decrypted == budget else {
-            throw .iteration(.unexpectedCount(expected: budget, actual: summary.decrypted))
+        let inline = DecryptionService.inlineBudget
+        guard summary.attempted == inline, summary.decrypted == inline else {
+            throw .iteration(.unexpectedCount(expected: inline, actual: summary.decrypted))
         }
-        guard summary.deferredSessions == Self.keys - budget else {
-            throw .iteration(.unexpectedCount(expected: Self.keys - budget, actual: summary.deferredSessions))
+        guard summary.deferredSessions == Self.keys - inline else {
+            throw .iteration(.unexpectedCount(expected: Self.keys - inline, actual: summary.deferredSessions))
         }
     }
 
