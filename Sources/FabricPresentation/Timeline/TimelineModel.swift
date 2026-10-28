@@ -35,6 +35,9 @@ package final class TimelineModel: Observable {
     package let thread: ThreadSelection
     /// What the account may do, which decides the actions each row offers (ES 1.4.7).
     package let capabilities: LiveCapabilities
+    /// What the account may do in the room under its power rules (DC 9.7), which decides the actions that redact,
+    /// send or moderate (owner decision 15).
+    package let roomCapabilities: RoomCapabilitiesModel
     /// The window's live query.
     private let query: LiveQuery<TimelineDefinition>
     /// Where history is asked for.
@@ -76,6 +79,8 @@ package final class TimelineModel: Observable {
         self.room = room
         self.thread = thread
         capabilities = context.capabilities
+        roomCapabilities = RoomCapabilitiesModel(
+            room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         pagination = context.pagination
         events = context.events
         echoSource = context.echoes
