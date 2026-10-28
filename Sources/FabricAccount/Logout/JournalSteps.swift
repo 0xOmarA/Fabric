@@ -125,8 +125,8 @@ extension JournalParts {
             if case .settled = underLease {
                 return underLease
             }
-        } else {
-            await notifications.removeDelivered(account: row.key)
+        } else if case .interrupted = await notifications.removeDelivered(account: row.key) {
+            return .settled(.interrupted(.afterNotificationsRemoved))
         }
         do throws(LocalWipeFailure) {
             try wipe.removeRemains(of: row.key, consent: consent)
@@ -164,7 +164,9 @@ extension JournalParts {
             return .settled(.waiting(.registry(error)))
         }
         await refreshPendingItem(of: row)
-        await notifications.removeDelivered(account: row.key)
+        if case .interrupted = await notifications.removeDelivered(account: row.key) {
+            return .settled(.interrupted(.afterNotificationsRemoved))
+        }
         if LogoutCrashPoint.afterNotificationsRemoved.stops {
             return .settled(.interrupted(.afterNotificationsRemoved))
         }

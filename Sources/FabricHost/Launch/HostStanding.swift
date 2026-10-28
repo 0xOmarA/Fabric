@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import FabricJSON
 internal import FabricRuntime
 internal import FabricStore

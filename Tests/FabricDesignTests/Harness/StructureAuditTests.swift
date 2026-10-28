@@ -231,9 +231,12 @@ struct StructureAuditTests {
     /// `SymbolAudit`'s table is DESIGN.md 2.8's Symbol column, no more and no less: a symbol the design adds and the
     /// audit lacks would flag a package's correct glyph, and one the audit keeps after the design drops it would pass
     /// a glyph nobody chose. Every renamed name stands for a symbol of the table.
+    /// It reads revision 2's 2.8, which `SymbolAudit` was built to, until W14.17 moves the audit to revision 3
+    /// (CR-W14-38).
     @Test func symbolTableMatchesDesignSectionTwoEight() throws {
         // Arrange
-        let design = try String(contentsOf: DesignRepository.root.appending(path: "docs/design/DESIGN.md"), encoding: .utf8)
+        let design = try String(
+            contentsOf: DesignRepository.root.appending(path: "docs/archive/design-r2/DESIGN.md"), encoding: .utf8)
 
         // Act
         let listed = try Self.sectionTwoEightSymbols(of: design)

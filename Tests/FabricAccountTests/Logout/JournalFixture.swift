@@ -68,16 +68,17 @@ struct JournalFixture {
         DestructiveConsent(confirming: .account(account))
     }
 
-    /// A journal of this fixture's parts, as a process of `writer`'s role builds it.
+    /// A journal of this fixture's parts, as a process of `writer`'s role builds it, whose notification removal ends
+    /// as `wipeEnd` says.
     func journal(
         registry other: AccountRegistry? = nil, logouts otherLogouts: PendingServerLogouts? = nil, sender otherSender: ScriptedSender? = nil,
-        signals otherSignals: (any ProcessSignals)? = nil
+        signals otherSignals: (any ProcessSignals)? = nil, wipeEnd: NotificationWipeEnd = .completed
     ) -> RegistryJournalRunner {
         let planner = StoreServerLogoutPlanner(custody: custody.custody, custodian: custody.custodian, paths: custody.paths, profile: .host)
         return RegistryJournalRunner(
             parts: JournalParts(
                 registry: other ?? registry, logouts: otherLogouts ?? logouts, custodian: custody.custodian, planner: planner,
-                leases: leases, notifications: RecordingNotifications(events: events, leases: leases, directory: directory),
+                leases: leases, notifications: RecordingNotifications(events: events, leases: leases, directory: directory, end: wipeEnd),
                 sender: otherSender ?? sender, signals: otherSignals ?? signals, paths: custody.paths, time: clock.timeSource, jitter: .none))
     }
 
@@ -206,11 +207,14 @@ struct RecordingNotifications: NotificationWiping {
     let leases: RecordingLeases
     /// The account directory.
     let directory: URL
+    /// How every removal ends.
+    let end: NotificationWipeEnd
 
     /// Records the removal with the lease and directory state at that moment.
-    func removeDelivered(account: AccountKey) async {
+    func removeDelivered(account: AccountKey) async -> NotificationWipeEnd {
         let present = FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
         events.record(.notificationsRemoved(leases.holding, present ? .present : .gone))
+        return end
     }
 }
 

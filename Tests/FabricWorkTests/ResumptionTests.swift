@@ -133,9 +133,10 @@ import Testing
         #expect(await server.document == "base,X,Y")
     }
 
-    /// A PUT the server answers with "needs the user" parks at its step; reopened by the user in the same
-    /// process, it rebases from `fetchLatest` and PUTs bytes merged against the latest copy, never the parked
-    /// bytes, so another device's edit made while it was parked survives (attack R1-IC-07).
+    /// A PUT the server refuses for the account ("needs the user" without a reason: a lock or suspension,
+    /// CR-W0-17) parks `accountRestricted` at its step; reopened by the user in the same process, it rebases from
+    /// `fetchLatest` and PUTs bytes merged against the latest copy, never the parked bytes, so another device's edit
+    /// made while it was parked survives (attack R1-IC-07).
     @Test func putParkedAfterItsRequestRebasesWhenReopened() async throws {
         // Arrange
         let fixture = try WorkFixture.fresh()
@@ -156,7 +157,7 @@ import Testing
 
         // Assert
         #expect(parked.step == DocumentStep.put.rawValue)
-        #expect(parked.parkReason == .known(.interactiveAuthRequired))
+        #expect(parked.parkReason == .known(.accountRestricted))
         #expect(reopened == .reopened)
         #expect(await server.requests(of: .putDocument).map(\.body) == ["base,X", "base,Y,X"])
         #expect(await server.requests(of: .fetchDocument).count == 2)
