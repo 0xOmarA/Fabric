@@ -87,7 +87,8 @@ package enum LogoutCrashPoint: String, Sendable, Hashable, CaseIterable {
     case afterPendingItemSaved
     /// `savingServerLogout` wrote the registry row, before its compare-and-set.
     case afterPendingRowSaved
-    /// `wipingLocal` removed the notifications, before the directory left its place.
+    /// `wipingLocal` removed the notifications, before the directory left its place; also the interruption the journal
+    /// reports when the wipe's own point, `notify.afterNotificationWipeBeforeDelete`, stopped it at the same moment.
     case afterNotificationsRemoved
     /// `wipingLocal` renamed the account directory to its tombstone.
     case afterDirectoryRetired
