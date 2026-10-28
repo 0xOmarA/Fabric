@@ -29,14 +29,20 @@ my @OWNERS = qw(C-AGENT C-MEDIA-VOIP-NOTIFY CR-CRYPTO CR-LIFECYCLE CR-NOTIFY CR-
     S-REAL-PROCESS U-ACCOUNT U-APP-SCENE U-APP-WINDOW U-PRES U-RT-STORE U-RT-UNIT U-SYNC-ENGINE
     U-SYNC-RECEIPTS-ADMIN U-TOOLING U-UI-GALLERY U-UI-SURFACE U-UI-WAITS U-WORK);
 
-# Markers, matched in code outside comments with string literals kept, since environment variables are named by
-# strings: each alternative captures the marker that becomes the symbol.
-my $MARKER = qr/(?<![A-Za-z0-9_])(FABRIC_PROXY_PROFILE|MallocSpaceEfficient|FABRIC_(?:QUIET|ALONE|RUN_ALONE)[A-Z0-9_]*|(?:re)?[Rr]uns?Alone|[Qq]uietMachine|requiresQuietMachine)(?![A-Za-z0-9_])/a;
+# Markers. The environment variables are matched where code names them, at the start of a string literal (a key
+# `["FABRIC_PROXY_PROFILE"]`, an assignment `"MallocSpaceEfficient=1"`) or as an identifier; the run-alone and
+# quiet-machine names as identifiers. Each alternative captures the marker that becomes the symbol.
+my $VARIABLES = 'FABRIC_PROXY_PROFILE|MallocSpaceEfficient|FABRIC_(?:QUIET|ALONE|RUN_ALONE)[A-Z0-9_]*';
+my $MARKER = qr/(?<![A-Za-z0-9_])($VARIABLES|(?:re)?[Rr]uns?Alone|[Qq]uietMachine|requiresQuietMachine)(?![A-Za-z0-9_])/a;
+my $VARIABLE_STRING = qr/"($VARIABLES)(?=["=])/a;
 # A run-marker tag: a use in `.tags(...)` or a `@Tag` declaration.
 my $TAG = qr/(?:\.tags\s*\([^)]*?\.|\@Tag\s+(?:static\s+)?(?:var|let)\s+)(quiet|alone|long|soak)(?![A-Za-z0-9_])/a;
-# A `.timeLimit` trait and a condition trait, in the nostr view.
-my $TIME_LIMIT = qr/\.\s*timeLimit\s*\(/a;
-my $CONDITION = qr/\.\s*(enabled|disabled)\s*\(\s*if\s*:/a;
+# A `.timeLimit` trait and a condition trait, in the code view: the implicit member (`@Test(.timeLimit(...))`) or
+# the member of a trait type (`TimeLimitTrait.timeLimit(...)`); a method of the same name on anything else is none.
+# The captured name locates the finding, since the match itself may start on the line before.
+my $TRAIT = qr/(?:(?<![A-Za-z0-9_)\]?!>])|(?<![A-Za-z0-9_])(?:Trait|SuiteTrait|TestTrait|TimeLimitTrait|ConditionTrait))\s*\./a;
+my $TIME_LIMIT = qr/${TRAIT}\s*(timeLimit)\s*\(/a;
+my $CONDITION = qr/${TRAIT}\s*(enabled|disabled)\s*\(\s*if\s*:/a;
 
 # The serial flag of `cost`, the one `--no-parallel` test.sh may hold.
 my $COST_SERIAL = qr/^\s*COST_SERIAL=\(--no-parallel\)\s*$/;
@@ -75,7 +81,8 @@ return {
     scan => sub {
         my ($file) = @_;
         my $rel = $file->rel;
-        my $code = $file->code;
+        my $code = Lint::SwiftText::code($file);
+        my $full = Lint::SwiftText::full($file);
         my $text = Lint::SwiftText::text($file);
         my $string = $text->{text};
         my @findings;
@@ -85,8 +92,11 @@ return {
         };
         for my $index (0 .. $#$code) {
             my %seen;
-            while ($code->[$index] =~ /$MARKER/g) {
-                my $marker = $1;
+            my @markers;
+            push @markers, [$-[0], $1] while $full->[$index] =~ /$VARIABLE_STRING/g;
+            push @markers, [$-[0], $1] while $code->[$index] =~ /$MARKER/g;
+            for my $found (sort { $a->[0] <=> $b->[0] } @markers) {
+                my $marker = $found->[1];
                 next if $seen{$marker}++;
                 my $message = $marker eq 'FABRIC_PROXY_PROFILE'
                     ? 'FABRIC_PROXY_PROFILE: whole-suite proxy profile sweeps do not exist; parameterise the test over ServerFace (docs/TESTING.md rule 7)'
@@ -96,19 +106,19 @@ return {
                 $add->($index + 1, $marker, $message);
             }
         }
-        for my $index (0 .. $#{ $file->nostr }) {
-            while ($file->nostr->[$index] =~ /$TAG/g) {
+        for my $index (0 .. $#$code) {
+            while ($code->[$index] =~ /$TAG/g) {
                 $add->($index + 1, $1, "tag .$1 marks a run that needs a quiet machine, to run alone or for long; tests pass at any load and width (docs/TESTING.md rule 1)");
             }
         }
         while ($string =~ /$TIME_LIMIT/g) {
-            my $at = $-[0];
+            my $at = $-[1];
             my $name = Lint::SwiftText::declaration_after($string, $at);
             $add->(Lint::SwiftText::line_of($text, $at), $name,
                 ".timeLimit trait on $name: the runner's no-progress watchdog is the only hang guard (docs/TESTING.md section 2, Waiting)");
         }
         while ($string =~ /$CONDITION/g) {
-            my ($at, $kind) = ($-[0], $1);
+            my ($at, $kind) = ($-[1], $1);
             my $name = Lint::SwiftText::declaration_after($string, $at);
             $add->(Lint::SwiftText::line_of($text, $at), $name,
                 ".$kind(if:) on $name outside scripts/allow/L21.txt: an environment gate is allowed only for an opt-in suite, so every run runs the test (docs/TESTING.md section 3)");

@@ -21,9 +21,10 @@ my @OWNERS = qw(C-AGENT I-HARNESS I-PAGINATION-REPAIR I-QUIRKS LK-STREAMING P-BE
 
 # Footprint, heap and rusage readings: the system calls and their fields, the measuring tools, and the types that
 # wrap them (any type or member whose name says Footprint, OwnHeap, heapInUse). Matched in code outside comments
-# and string literals; the tools also inside strings, where a command line names them.
+# and string literals; the tools at the start of a string literal, where an executable path or a command line names
+# them.
 my $FOOTPRINT = qr/(?<![A-Za-z0-9_])((?:[A-Za-z0-9_]*Footprint[A-Za-z0-9_]*)|phys_footprint|OwnHeap|heapInUse|proc_pid_rusage|getrusage|rusage_info_[A-Za-z0-9_]*|RUSAGE_[A-Z0-9_]+|ri_[a-z_]+|task_info|mach_task_basic_info|task_vm_info[A-Za-z0-9_]*|TASK_VM_INFO[A-Z0-9_]*|resident_size|malloc_zone_statistics|malloc_statistics_t|mstats|mallinfo)(?![A-Za-z0-9_])/a;
-my $TOOL = qr{(?<![A-Za-z0-9_])(/usr/bin/(?:footprint|vmmap|heap|leaks))(?![A-Za-z0-9_])}a;
+my $TOOL = qr{"(/usr/bin/(?:footprint|vmmap|heap|leaks))(?![A-Za-z0-9_])}a;
 # Stopwatch timing: the diagnostics stopwatch of FabricCore and a clock's `measure { ... }`.
 my $STOPWATCH = qr/(?<![A-Za-z0-9_])(Stopwatch)(?![A-Za-z0-9_])|\.\s*(measure)\s*(?:\{|\(\s*\{)/a;
 # A suite named for a budget, a soak or a footprint, or a long run: a type whose name ends in Tests and says Budget,
@@ -56,33 +57,33 @@ return {
     scan => sub {
         my ($file) = @_;
         my $rel = $file->rel;
-        my $nostr = $file->nostr;
-        my $code = $file->code;
+        my $code = Lint::SwiftText::code($file);
+        my $full = Lint::SwiftText::full($file);
         my @findings;
         my $add = sub {
             my ($line, $symbol, $message) = @_;
             push @findings, { text => Lint::finding('L20', $rel, $line, $message), path => $rel, symbol => $symbol };
         };
-        for my $index (0 .. $#$nostr) {
+        for my $index (0 .. $#$code) {
             my $line = $index + 1;
             my %seen;
-            while ($nostr->[$index] =~ /$SUITE/g) {
+            while ($code->[$index] =~ /$SUITE/g) {
                 my $name = $1;
                 next unless measurement_suite($name);
                 $seen{$name} = 1;
                 $add->($line, $name, "suite $name is named for a budget, soak, footprint or long run; gating tests assert exact counts (docs/TESTING.md rules 3 and 4), and measurements go to a *ReportTests suite or FabricBench");
             }
-            while ($nostr->[$index] =~ /$FOOTPRINT/g) {
+            while ($code->[$index] =~ /$FOOTPRINT/g) {
                 my $name = $1;
                 next if $seen{$name}++;
                 $add->($line, $name, "$name reads a footprint, the heap or rusage in test code; assert an exact count instead (docs/TESTING.md rule 3), or report the reading from a *ReportTests suite or FabricBench");
             }
-            while ($code->[$index] =~ /$TOOL/g) {
+            while ($full->[$index] =~ /$TOOL/g) {
                 my $name = $1;
                 next if $seen{$name}++;
                 $add->($line, $name, "$name measures a process from test code; assert an exact count instead (docs/TESTING.md rule 3), or report the reading from a *ReportTests suite or FabricBench");
             }
-            while ($nostr->[$index] =~ /$STOPWATCH/g) {
+            while ($code->[$index] =~ /$STOPWATCH/g) {
                 my $name = $1 // $2;
                 next if $seen{$name}++;
                 $add->($line, $name, "$name times test code; assert a deterministic work count instead (docs/TESTING.md rule 4), or report the time from a *ReportTests suite or FabricBench");

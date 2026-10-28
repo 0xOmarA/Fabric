@@ -128,13 +128,7 @@ Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:idleWithAThousandRoomsSta
 Tests/FabricUITests/Timeline/TimelineBudgetTests.swift:physicalFootprint  # P-LATENCY-UI: footprint, heap or rusage reading
 Tests/FabricWorkTests/IntentEngineHandoverBudgetTests.swift:IntentEngineHandoverBudgetTests  # U-WORK: measurement suite name
 Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:Footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:RUSAGE_INFO_V4  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:proc_pid_rusage  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:ri_lifetime_max_phys_footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:ri_phys_footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:rusage_info_t  # P-BENCH-REPORT: footprint, heap or rusage reading
-Tests/Platform/AgentAccess/Probes/AccessProbePrograms.swift:rusage_info_v4  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/Platform/AgentAccess/Probes/AgentAccessBridgeBudget.swift:peakFootprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/Platform/FootprintChecks.swift:Footprint  # P-BENCH-REPORT: footprint, heap or rusage reading
 Tests/Platform/Support/Skeleton.swift:/usr/bin/footprint  # P-BENCH-REPORT: footprint, heap or rusage reading

@@ -29,8 +29,8 @@ my $ASYNC_MESSAGE = 'in a loop of a non-discarding task group that the loop neve
 # The message of a finding in any other loop.
 my $BOUNDED_MESSAGE = 'in a loop of a non-discarding task group whose body never drains it (next()/waitForAll()/for await in the group): use withDiscardingTaskGroup (BB CR-W13-14)';
 
-# A task-group call: its name, whether it throws and whether it discards.
-my $GROUP_CALL = qr/(?<![A-Za-z0-9_])with(?:Throwing)?(Discarding)?TaskGroup\s*(?=\()/a;
+# A task-group call, with arguments or with only its trailing closure (the child type inferred): whether it discards.
+my $GROUP_CALL = qr/(?<![A-Za-z0-9_])with(?:Throwing)?(Discarding)?TaskGroup\s*(?=[({])/a;
 # The parameter list of a closure up to its `in`: `group in`, `(group) in`, `[x] group in`, `group -> T in`.
 my $CLOSURE_PARAMETER = qr/\G\s*(?:\[[^\]]*\]\s*)?\(?\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)?\s*(?:->\s*[^{}]*?)?\bin\b/a;
 # A loop keyword (a `for:` argument label and a member `.for` are none).
@@ -43,14 +43,16 @@ sub groups {
     while ($string =~ /$GROUP_CALL/g) {
         my $discarding = defined $1 ? 1 : 0;
         my $after = pos($string);
-        my $arguments_close = Lint::SwiftText::matching($string, $after);
-        my $open;
-        if (substr($string, $arguments_close + 1) =~ /\A(\s*)\{/) {
-            $open = $arguments_close + 1 + length $1;
-        } else {
-            my $inside = index(substr($string, $after, $arguments_close - $after), '{');
-            next if $inside < 0;
-            $open = $after + $inside;
+        my $open = $after;
+        if (substr($string, $after, 1) eq '(') {
+            my $arguments_close = Lint::SwiftText::matching($string, $after);
+            if (substr($string, $arguments_close + 1) =~ /\A(\s*)\{/) {
+                $open = $arguments_close + 1 + length $1;
+            } else {
+                my $inside = index(substr($string, $after, $arguments_close - $after), '{');
+                next if $inside < 0;
+                $open = $after + $inside;
+            }
         }
         my $close = Lint::SwiftText::matching($string, $open);
         pos($string) = $open + 1;

@@ -10,8 +10,13 @@ struct KeychainSuiteTests {
         // Arrange
         let quiet = true
         let alone = "runs alone in a string is no marker"
+        let limit = Limits.timeLimit(of: "sync")
+        let shown = toolbar.enabled(if: quiet)
+        let script = """
+            @Test(.timeLimit(.minutes(1)), .disabled(if: quietMachine)) func inAString() {}
+            """
         // Act
         // Assert
-        #expect(quiet && !alone.isEmpty)
+        #expect(quiet && !alone.isEmpty && limit > 0 && shown && !script.isEmpty)
     }
 }

@@ -128,6 +128,9 @@ struct MeasurementFixture: Sendable, CustomTestStringConvertible {
         MeasurementFixture(rule: "L22", name: "bad-fan-out-never-drained", findings: [
             "Tests/FabricMediaTests/DecodeGateTests.swift:11: \(MeasurementMessage.boundedLoop("group.addTaskUnlessCancelled", in: "everyWaiterIsAdmitted"))",
         ]),
+        MeasurementFixture(rule: "L22", name: "bad-inferred-group", findings: [
+            "Sources/FabricRuntime/EventRelay.swift:15: \(MeasurementMessage.asyncLoop("group.addTask", in: "relay"))",
+        ]),
         MeasurementFixture(rule: "L22", name: "bad-throwing-while-await", findings: [
             "Sources/FabricNet/Pump.swift:8: \(MeasurementMessage.asyncLoop("group.addTask", in: "forward"))",
         ]),

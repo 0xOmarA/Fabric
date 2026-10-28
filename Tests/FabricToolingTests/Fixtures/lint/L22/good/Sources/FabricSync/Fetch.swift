@@ -63,3 +63,21 @@ enum Fetch {
         }
     }
 }
+
+/// Inferred group types: a discarding group called with only its trailing closure, inside a plain group that drains
+/// itself, both naming their group `group`.
+enum Relay {
+    /// Relays every line.
+    static func relay(_ lines: AsyncStream<String>) async {
+        await withTaskGroup { group in
+            group.addTask {
+                await withDiscardingTaskGroup { group in
+                    for await line in lines {
+                        group.addTask { _ = line }
+                    }
+                }
+            }
+            await group.waitForAll()
+        }
+    }
+}

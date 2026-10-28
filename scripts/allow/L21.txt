@@ -18,6 +18,7 @@ Tests/FabricSystemTests/AgentRole/AgentSoakGuiTests.swift:AgentSoakGuiTests  # o
 Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:AppGuiReportTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:AppRoleGuiTests  # opt-in gui suite (scripts/test.sh gui)
 Tests/FabricToolingTests/AgentPlistEnvironmentTests.swift:MallocSpaceEfficient  # pins the production launch-agent plist's environment (BB 1.4), not an allocator mode of a test run
+Tests/FabricToolingTests/LintMeasurementRuleTests.swift:FABRIC_QUIET  # lint's own test of L21 names the marker in the finding it expects
 Tests/FabricToolingTests/RunnerPreflightTests.swift:FABRIC_PROXY_PROFILE  # proves that scripts/test.sh refuses the variable before anything runs
 Tests/FabricUITests/Design/ComponentGalleryTests.swift:galleryRendersIntoTheRenderFolder  # generator the owner runs by hand (FABRIC_DESIGN_RENDERS) to write the gallery renders; no gating test
 Tests/FabricUITests/Design/ReferenceMeasurementTests.swift:referenceMeasurementsReproduceFromOwnerCaptures  # generator the owner runs by hand on their own captures (FABRIC_OWNER_CAPTURES); no gating test
