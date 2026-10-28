@@ -141,12 +141,12 @@ package final class AccountCalls {
     /// refuses the capture, nothing of the call has been sent and the outcome is `captureFailed`, with
     /// `permissionDenied(.screen)` only for its user-declined error (the System Settings alert) and
     /// `deviceUnavailable(.screen)` for every other failure ("Couldn't share your screen").
+    ///
+    /// The call window opens as the coordinator takes the new session's snapshot (`CallSurfacePlan`), so nothing here
+    /// reopens it: `reopen` only undoes the user's closing of a call's window, and a room the registry let a new call
+    /// start in has no call whose window could be closed.
     package func startScreenShare(_ selection: ScreenShareSelection, in room: RoomId) async -> CallStartOutcome {
-        let outcome = await ScreenSharePlacement(registry: registry, screens: screens).share(selection, with: await peer(in: room), in: room)
-        if case .placed = outcome {
-            coordinator.reopen(room)
-        }
-        return outcome
+        await ScreenSharePlacement(registry: registry, screens: screens).share(selection, with: await peer(in: room), in: room)
     }
 
     /// Shares the screen or window `selection` names in the room's call placed by sharing: the restart from the

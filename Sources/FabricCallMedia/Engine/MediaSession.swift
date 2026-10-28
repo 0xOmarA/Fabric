@@ -184,11 +184,6 @@ final class MediaSession {
         }
     }
 
-    /// The views the remote video tracks feed now, by the `a=mid` of their sections (tests read it).
-    var drawnViews: [String: RemoteVideoPurpose] {
-        routing.routes.compactMapValues(\.view)
-    }
-
     /// Attaches a renderer to every current and future remote video track of `view`.
     func attach(_ renderer: any RTCVideoRenderer, to view: RemoteVideoPurpose) {
         renderers[view, default: []].append(renderer)

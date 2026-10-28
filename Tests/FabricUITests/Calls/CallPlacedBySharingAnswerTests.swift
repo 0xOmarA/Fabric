@@ -12,10 +12,12 @@ import Testing
     nonisolated private static let pinned = CameraChoice.pinned(uniqueID: "camera-7")
 
     /// An invite whose metadata lists only an `m.screenshare` stream is answered with one `m.usermedia` stream of the
-    /// microphone and no camera; the same video offer described as `m.usermedia` is answered with the pinned camera.
+    /// microphone and no camera; the same video offer described as `m.usermedia`, or as an `m.usermedia` and an
+    /// `m.screenshare` stream (a video call that shares a screen too), is answered with the pinned camera.
     @Test(arguments: [
-        AnswerCase(purpose: .screenShare, plan: CapturePlan(audio: .microphone, video: .none)),
-        AnswerCase(purpose: .userMedia, plan: CapturePlan(audio: .microphone, video: .camera(pinned))),
+        AnswerCase(purposes: [.screenShare], plan: CapturePlan(audio: .microphone, video: .none)),
+        AnswerCase(purposes: [.userMedia], plan: CapturePlan(audio: .microphone, video: .camera(pinned))),
+        AnswerCase(purposes: [.userMedia, .screenShare], plan: CapturePlan(audio: .microphone, video: .camera(pinned))),
     ])
     func ringingInviteIsAnsweredByHowItWasPlaced(_ answer: AnswerCase) async throws {
         // Arrange
@@ -24,7 +26,7 @@ import Testing
             ownUser: CallIDs.user("me"), engine: engine, sender: SilentSender(), iceServers: NoIceServers(), time: .system)
         let devices = CallDeviceChoice(camera: Self.pinned)
         let room = CallIDs.room("shared")
-        await registry.receive(Self.invite(describing: answer.purpose), in: room, age: .unknown(.notReportedByServer))
+        await registry.receive(Self.invite(describing: answer.purposes), in: room, age: .unknown(.notReportedByServer))
 
         // Act
         await RegistryCallActions(registry: registry, devices: devices).answer(in: room)
@@ -34,15 +36,16 @@ import Testing
         await registry.hangUp(in: room)
     }
 
-    /// Alice's video invite whose one stream is described with `purpose`.
-    private static func invite(describing purpose: StreamPurpose) -> CallSignal {
+    /// Alice's video invite describing one stream per entry of `purposes`, in order.
+    private static func invite(describing purposes: [StreamPurpose]) -> CallSignal {
         let sdp =
             "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=sendrecv\r\n"
             + "m=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\na=sendrecv\r\n"
         let offer = SignallingPayload(SessionDescription(type: .offer, sdp: sdp))
-        let streams = RemoteStreamDescription.described([
-            DescribedStream(id: MediaStreamID("alice-stream"), purpose: purpose, audio: .unmuted, video: .unmuted)
-        ])
+        let streams = RemoteStreamDescription.described(
+            purposes.enumerated().map { index, purpose in
+                DescribedStream(id: MediaStreamID("alice-stream-\(index)"), purpose: purpose, audio: .unmuted, video: .unmuted)
+            })
         return CallSignal(
             call: CallIDs.call("shared-call"), sender: CallParty(user: CallIDs.user("alice"), party: Self.party),
             level: .current,
@@ -57,11 +60,11 @@ import Testing
 
 /// One ringing invite and the plan it must be answered with.
 struct AnswerCase: Sendable, CustomTestStringConvertible {
-    /// The purpose its one stream is described with.
-    let purpose: StreamPurpose
+    /// The purposes its streams are described with, one stream each.
+    let purposes: [StreamPurpose]
     /// The capture plan of the answer.
     let plan: CapturePlan
 
-    /// The purpose, for the test report.
-    var testDescription: String { purpose.wireValue }
+    /// The purposes, for the test report.
+    var testDescription: String { purposes.map(\.wireValue).joined(separator: " + ") }
 }

@@ -598,13 +598,15 @@ final class ScriptedPrompts: WindowPrompting {
 final class ScriptedCallMedia: CallMediaMaking {
     /// The engine.
     let engine = ScriptedCallEngine()
+    /// The screens and windows picked, the same for every account's calls as the engine's picked content is.
+    let screens = PickedScreens()
 
     /// Media with no session yet.
     init() {}
 
-    /// The engine, no pictures and no picked screens.
+    /// The engine, no pictures, and the screens a test picked.
     func media() -> CallMediaParts {
-        CallMediaParts(engine: engine, surfaces: NoCallPictures(), screens: PickedScreens())
+        CallMediaParts(engine: engine, surfaces: NoCallPictures(), screens: screens)
     }
 }
 
@@ -654,6 +656,11 @@ final class ScriptedCallEngine: CallMediaEngine {
         state.withLock { $0.plans }
     }
 
+    /// The screens shared again in a call placed by sharing, in order.
+    var shares: [ScriptedScreenShare] {
+        state.withLock { $0.shares }
+    }
+
     /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         state.withLock { state in
@@ -688,8 +695,10 @@ final class ScriptedCallEngine: CallMediaEngine {
     /// Ignores stream descriptions.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
 
-    /// Shares nothing: these calls are never placed by sharing.
-    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {}
+    /// Records the screen shared again; capture is never started.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
+        state.withLock { $0.shares.append(ScriptedScreenShare(session: session, selection: selection)) }
+    }
 
     /// A stream that ends at once.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
@@ -713,6 +722,16 @@ private struct ScriptedEngineRecord: Sendable {
     var plans: [CapturePlan] = []
     /// Sessions ended, in order.
     var ended: [MediaSessionID] = []
+    /// Screens shared again, in order.
+    var shares: [ScriptedScreenShare] = []
+}
+
+/// One screen the scripted engine was asked to share again: the media session and the selection.
+struct ScriptedScreenShare: Sendable, Equatable {
+    /// The media session.
+    let session: MediaSessionID
+    /// The content shared.
+    let selection: ScreenShareSelection
 }
 
 /// No pictures: the call window shows its controls only.
