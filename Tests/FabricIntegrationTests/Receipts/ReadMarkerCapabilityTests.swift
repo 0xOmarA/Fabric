@@ -95,9 +95,11 @@ struct ReadMarkerCapabilityTests {
         }
     }
 
-    /// The app's fully-read marker, its main-timeline receipt and its thread receipt reach the server as sent: once each
-    /// is acknowledged, another device of the user reads `m.fully_read` at the target, the main receipt with `thread_id`
-    /// `main` and the thread receipt with the root's ID (read_markers.yaml, receipts.yaml; PN 1.11.3 Threads row).
+    /// The app's fully-read marker, its main-timeline receipt and its thread receipt reach the server as sent: once all
+    /// three are acknowledged, another device of the user reads `m.fully_read` at the target, the main receipt with
+    /// `thread_id` `main` and the thread receipt with the root's ID (read_markers.yaml, receipts.yaml; PN 1.11.3 Threads
+    /// row). A marker the server refuses fails its intent, which ends the wait too, so it fails the assertions instead of
+    /// leaving the test waiting.
     @Test func ownMarkersReachTheServerWithTheirFieldsAndThreads() async throws {
         try await AppSurfaceScenario.with(InstanceVariant(suite: "a69-wire"), user: "alice") { scenario in
             // Arrange
@@ -129,13 +131,19 @@ struct ReadMarkerCapabilityTests {
             for command in commands {
                 _ = try await surface.commands.submit(command)
             }
-            try await Self.untilStored(surface, "the three acknowledgements") { snapshot throws(StoreFailure) in
-                (try snapshot.query(AcknowledgedOutboxProbe.ofRoom, room.rawValue).first ?? 0) == 3 ? true : nil
+            try await Self.untilStored(surface, "the three acknowledgements or a refused marker") { snapshot throws(StoreFailure) in
+                let acknowledged = try snapshot.query(AcknowledgedOutboxProbe.ofRoom, room.rawValue).first ?? 0
+                let failed = try snapshot.query(FailedMarkerIntentsProbe.count, NoBindings()).first ?? 0
+                return acknowledged == 3 || failed > 0 ? true : nil
             }
+            let acknowledged = try await surface.readers.read { snapshot throws(StoreFailure) in
+                try snapshot.query(AcknowledgedOutboxProbe.ofRoom, room.rawValue).first ?? 0
+            }.value
             let fullyRead = try await otherDevice.fullyRead(in: room)
             let receipts = try await otherDevice.ownReadReceipts(in: room)
 
             // Assert
+            #expect(acknowledged == 3)
             #expect(fullyRead == main)
             #expect(receipts == [main: .named("main"), reply: .named(root.rawValue)])
         }
@@ -376,6 +384,22 @@ private enum AcknowledgedOutboxProbe: StoreQuery {
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// How many `sync.publishMarker` intents failed for good.
+private enum FailedMarkerIntentsProbe: StoreQuery {
+    /// The count.
+    case count
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM intent WHERE kind = 'sync.publishMarker' AND state = 5" }
+    /// The work module.
+    var module: SchemaModuleID { WorkModule.id }
 }
 
 /// A frame scheduler the test drives: frames run as the models ask for them, only while the test waits.
