@@ -1,0 +1,27 @@
+# Allowlist of lint L21 (docs/TESTING.md section 3). One `path:symbol  # reason` per line; an entry that lifts
+# no finding is itself a finding.
+Sources/FabricTestScratchTesting/ReportRun.swift:ReportFigure  # opt-in report suite: the .reportRun trait runs *ReportTests only under scripts/test.sh report
+Tests/FabricAccountTests/KeychainSuiteTests.swift:KeychainSuiteTests  # opt-in keychain suite (scripts/test.sh keychain)
+Tests/FabricIntegrationTests/Presentation/Support/PresentationChild.swift:childRunsUntilItsCrashPointKillsIt  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricNotifyTests/Support/LedgerChild.swift:childRunsUntilItsCrashPointKillsIt  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:childEchoesTheSignalsItReceives  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:childLogsAndExportsItsOwnEntries  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricRuntimeTests/CryptoState/EISchemaFixtureTests.swift:missingEIFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
+Tests/FabricSearchTests/Support/SearchChild.swift:childDrainsUntilItsCrashPointKillsIt  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricStoreTests/Support/ChildProcess.swift:childRunsTheScenarioItWasStartedFor  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricSyncTests/FixtureMigrationTests.swift:missingFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
+Tests/FabricSyncTests/MigrationResumeTests.swift:killMidMigrationResumes  # parent of a child-process test: skipped only inside its own child
+Tests/FabricSyncTests/MigrationResumeTests.swift:largestDataMigrationKilledAt10PointsEqualsUninterrupted  # parent of a child-process test: skipped only inside its own child
+Tests/FabricSyncTests/Support/SyncChild.swift:childMigratesUntilItsCrashPointKillsIt  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricSystemTests/AgentRole/AgentBundleGuiTests.swift:AgentBundleGuiTests  # opt-in gui suite (scripts/test.sh gui)
+Tests/FabricSystemTests/AgentRole/AgentSoakGuiTests.swift:AgentSoakGuiTests  # opt-in gui suite (scripts/test.sh gui)
+Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift:AppGuiReportTests  # opt-in gui suite (scripts/test.sh gui)
+Tests/FabricSystemTests/AppRole/AppRoleGuiTests.swift:AppRoleGuiTests  # opt-in gui suite (scripts/test.sh gui)
+Tests/FabricToolingTests/AgentPlistEnvironmentTests.swift:MallocSpaceEfficient  # pins the production launch-agent plist's environment (BB 1.4), not an allocator mode of a test run
+Tests/FabricToolingTests/RunnerPreflightTests.swift:FABRIC_PROXY_PROFILE  # proves that scripts/test.sh refuses the variable before anything runs
+Tests/FabricUITests/Design/ComponentGalleryTests.swift:galleryRendersIntoTheRenderFolder  # generator the owner runs by hand (FABRIC_DESIGN_RENDERS) to write the gallery renders; no gating test
+Tests/FabricUITests/Design/ReferenceMeasurementTests.swift:referenceMeasurementsReproduceFromOwnerCaptures  # generator the owner runs by hand on their own captures (FABRIC_OWNER_CAPTURES); no gating test
+Tests/FabricWorkTests/CommandsSurviveKillTests.swift:commandsSurviveKillBeforeImport  # parent of a child-process test: skipped only inside its own child
+Tests/FabricWorkTests/Support/WorkChildProcess.swift:childSubmitsItsCommandsAndWaitsToBeKilled  # child-process entry: runs only inside the child its parent test starts
+Tests/Platform/PermissionChecks.swift:onlyTheInterfaceRolesRequestNeedsToPromptAndTheHeadlessRoleSharesTheAnswer  # opt-in platform suite: PN-M8 runs once per machine (PN 4.2)
+Tests/Platform/PlatformChecks.swift:PlatformChecks  # opt-in platform suite (scripts/test.sh platform --opt-in)
