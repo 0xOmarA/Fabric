@@ -5,7 +5,7 @@ import FabricSync
 import FabricTestScratchTesting
 import Testing
 
-/// The account's active server notices (DC 9.9, 9.12; `server_notices.md`): the pinned `m.server_notice` messages of the
+/// The account's active server notices (DC 9.9, 9.11; `server_notices.md`): the pinned `m.server_notice` messages of the
 /// joined room tagged `m.server_notice`, with the members the special UI shows, and the commits that can change them.
 @Suite(.scratchDirectory)
 struct ActiveServerNoticesTests {

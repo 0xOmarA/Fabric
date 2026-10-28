@@ -8,7 +8,7 @@ import FabricProtocol
 struct StateContentValidationTests {
     /// Content its type's decoder refuses, or with a checked member absent or unreadable, is invalid, so a
     /// redacted topic or name reads as removed; a pinned list that is an array stays valid with an entry that is not an
-    /// event ID, which readers skip (DC 9.12), while a `pinned` that is not an array is invalid; version 12 checks `additional_creators` and earlier versions
+    /// event ID, which readers skip (DC 9.11), while a `pinned` that is not an array is invalid; version 12 checks `additional_creators` and earlier versions
     /// ignore it; types without a rule are not checked.
     @Test(arguments: [
         ValidityCase(type: "m.room.topic", content: #"{"topic":"t"}"#, expected: .valid),

@@ -5,7 +5,7 @@ package import FabricSync
 internal import Observation
 internal import os
 
-/// The account's active server notices as the window holds them (DC 9.9, 9.12; `server_notices.md`; ES 3.2; W14.13's
+/// The account's active server notices as the window holds them (DC 9.9, 9.11; `server_notices.md`; ES 3.2; W14.13's
 /// banner and dialog, W14.8's pinned list): an observable value over `ActiveServerNoticesReading` on the account's UI
 /// reader pool.
 ///

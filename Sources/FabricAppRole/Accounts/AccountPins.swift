@@ -5,7 +5,7 @@ package import FabricSync
 package import FabricWork
 internal import os
 
-/// One account's pinned events (DC 9.12, 13.3; DESIGN 3.8.5 Pin or Unpin, 3.13 Pinned Messages; W14.6, W14.8): the read
+/// One account's pinned events (DC 9.11, 13.3; DESIGN 3.8.5 Pin or Unpin, 3.13 Pinned Messages; W14.6, W14.8): the read
 /// of a room's pinned list, Pin and Unpin, and the fetch of the pins the store lacks.
 ///
 /// The read is `PinnedEventsReading` on the account's UI reader pool, the store only. Pin and Unpin are shared-document

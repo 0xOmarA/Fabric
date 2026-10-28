@@ -6,7 +6,7 @@ import FabricSync
 import FabricTestScratchTesting
 import Testing
 
-/// A room's pinned list as DC reads it (DC 9.12; `m.room.pinned_events.yaml`, `server_notices.md`): the event's order
+/// A room's pinned list as DC reads it (DC 9.11; `m.room.pinned_events.yaml`, `server_notices.md`): the event's order
 /// with later copies and malformed entries dropped, each entry's displayability from the one `PinClassifier`, the
 /// notices room's active notices apart from its ordinary pins, and the power to edit the list from DC 9.7.
 @Suite(.scratchDirectory)

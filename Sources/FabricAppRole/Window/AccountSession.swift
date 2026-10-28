@@ -67,7 +67,7 @@ package final class AccountSession {
     package let viewing: MediaViewing
     /// Where the shown composer's typing notifications go (the composer holds it weakly).
     package let composing: ComposingCommands
-    /// The account's active server notices, followed once the session watches (DC 9.12; W14.13, W14.8).
+    /// The account's active server notices, followed once the session watches (DC 9.11; W14.13, W14.8).
     package let serverNotices: AccountServerNotices
     /// The gallery windows open, by room.
     package var galleries: [RoomId: GalleryWindowController] = [:]

@@ -10,7 +10,7 @@ import FabricTestScratchTesting
 import Observation
 import Testing
 
-/// Pinned events and active server notices as the production window composes them (DC 9.9, 9.12, 13.3; DESIGN 3.8.5,
+/// Pinned events and active server notices as the production window composes them (DC 9.9, 9.11, 13.3; DESIGN 3.8.5,
 /// 3.13; `m.room.pinned_events.yaml`, `server_notices.md`): the shown account's `AccountPins` records Pin and Unpin as
 /// shared-document edits the owner sends as the spec's state `PUT`, refuses an edit the room's power levels forbid,
 /// and fetches unknown pins through the lease's event loader; the session's `AccountServerNotices` follows what `/sync`

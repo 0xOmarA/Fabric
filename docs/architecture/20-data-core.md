@@ -2592,7 +2592,7 @@ predecessor is read (rooms M8, unread U11).
 |---------|--------|
 | Ignored users | `ignored_user` from `m.ignored_user_list`; timelines hide their events at read time (no rows change): every main, cursor, around and thread window statement (DC's `TimelineWindows` and presentation's in-snapshot copies) leaves out events whose sender is in `ignored_user`, so a window holds the requested number of shown rows and its live edge is judged by the newest row it may show; reaction groups subtract the distinct ignored senders among their counted annotations at read time (a group left with no sender and no own reaction is not shown; its display key comes from a shown sender), so the stored aggregates never change. Invites from them are hidden. A change of a user's ignored state marks `accountData` at the account and at the rooms that user invited the account to, shares a DM with, or is joined to in a joined room (an open timeline of that room reads again; ES's timeline query takes `accountData` at its own room only); at an invite that mark is what makes `RoomListOrder`, which takes `accountData`, hide or show it in the same commit, and the live room list reads again on the entry's `roomListOrder` mark. No `membership` is marked: no membership changed. Unignoring queues `sync.refreshRoomState` (idempotent per room) only for the joined rooms the user is joined to, not a global resync (ignore_users.md, STARTUP-05). |
 | Room previews | `GET /room_summary/{roomIdOrAlias}`, and for world-readable rooms `GET /rooms/{roomId}/initialSync` / `GET /events?room_id=` (peeking): idempotent reads whose results the view model holds in memory; nothing is written to the account store, so a preview never creates membership-epoch confusion. While a peek is shown, `RoomPreviewModel` follows the room as `room_previews.md` asks ("initialSync, followed by GET /events"): it long-polls `RoomPreviewing.peekNext` (`DirectoryReader.peekNext`, 30 s server wait) from the previous answer's `end`, appends what arrives, polls an empty answer without `end` again from the same token, ends at an answer that carried events without one or at a refusal, retries other failures after 2, 5, 15, 30 and then 60 s keeping the shown events, and stops on `close()` or a newer `open` (the poll in flight is cancelled; CR-W12-69). A peek read through `/messages` has no `end` and stays a snapshot. What a user without a deciding membership can do is `DirectoryJoinAction` (FabricPresentation), the one join-rule rule the directory shares: no rule and `public` join, `restricted` joins through its allowed rooms, `knock_restricted` offers the restricted join or the knock with the allowed rooms kept (`RoomPreviewAction.joinRestrictedOrKnock`), `knock` knocks, and `invite`, `private` or an unknown rule need an invitation. |
-| Server notices | `m.server_notice` messages in rooms tagged `m.server_notice` render in their own section. `ServerNoticeRoom` (`tagged`, `untagged`, read from the room's stored `m.tag`) is the one predicate: outside the tagged room the msgtype must be ignored (server_notices.md), so counts leave it uncounted (11.2), PN's ledger records it `suppressed(.serverNoticeOutsideNoticeRoom)`, the timeline and the thread surfaces hide it, the room-list preview never takes it as the latest event (10.3), and an edit into one is ignored (CR-W7-14, CR-W7-15). The search index does not apply it (14.2). |
+| Server notices | `m.server_notice` messages in rooms tagged `m.server_notice` render in their own section. `ServerNoticeRoom` (`tagged`, `untagged`, read from the room's stored `m.tag`) is the one predicate: outside the tagged room the msgtype must be ignored (server_notices.md), so counts leave it uncounted (11.2), PN's ledger records it `suppressed(.serverNoticeOutsideNoticeRoom)`, the timeline and the thread surfaces hide it, the room-list preview never takes it as the latest event (10.3), and an edit into one is ignored (CR-W7-14, CR-W7-15). The rule's two facts (the tag, the msgtype) live in FabricProtocol's `ServerNoticeRule`, which FabricSearch reads too: the index keeps a notice's text and records its kind, and the query hides it outside the tagged room (14.2, CR-W6-15). Active notices are the pinned `m.server_notice` messages of the joined tagged room (9.11, `ActiveServerNoticesReading`, CR-W3-18). |
 | Aliases, directory | `PUT/DELETE /directory/room/{alias}`, `GET /rooms/{roomId}/aliases`, visibility endpoints: `userVisible` intents; `GET /publicRooms`/`POST /publicRooms`: idempotent reads. Alias joins resolve to a room ID first and reuse an existing record (M4). A directory row keeps the chunk's `join_rule` (absent is `public`), since the directory lists rooms by visibility and a published room may be one to knock on or one that needs an invitation (`_index.md` "Room directory"); joining from it follows `DirectoryJoinAction`: a `sync.membership` join, a knock (`.knock(via:)` with the user's message as `StatedReason`, `POST /knock/{roomId}`, watched until the store shows `knock`), or no request for a room that needs an invitation. A `knock_restricted` room is joined first (its `restricted` rule); a join the server refuses with `M_FORBIDDEN` answers with the knock offered, and the knock then imported dismisses the failed join from the room's lane (CR-W12-47 (4); CR-W12-69). |
 | Bulk membership | "Leave space and its rooms" creates one membership intent per room in the room's lane plus a `BulkOperation` row listing them; DMs are excluded unless selected; progress and the final per-item report come from the intents' states (M11). |
 | Report content | `POST /rooms/{roomId}/report[/{eventId}]`, `POST /users/{userId}/report`: `userVisible` intents. |
@@ -2674,6 +2674,43 @@ read is not final, and the job reads the store again (PLAN W12.4, build note
 d). The debug crash point `carryHeld.afterRead` sits between a source's read
 and the transaction that applies it, so the system tests kill the app inside
 the job and see the next launch repeat it with one publication.
+
+### 9.11 Pinned events and active server notices
+
+`m.room.pinned_events` is read, never projected: `PinnedEventsReading` (FabricSync) reads a room's current list on
+one snapshot, in the event's order (`m.room.pinned_events.yaml`: the order is guaranteed), a later copy of an entry
+dropped. `PinnedEventsContent` keeps every entry that is an event ID and skips the others, so one malformed entry
+never makes the whole list invalid state (6.6); a `pinned` that is not an array is still invalid. The shared-document
+merge edits the raw list and keeps such entries (13.3).
+
+Every entry is classified by `PinClassifier`, the one classifier the pinned list and the active notices share: the
+stored event of the room, decrypted when encrypted (EI's stored results) and read through its winning edit.
+
+| Entry | Standing |
+|---|---|
+| Stored ordinary message | `local` (sender, `origin_server_ts`) |
+| Not stored | `unknown`; the caller fetches it by ID through the event loader (8.8), whose negative cache and retry instants decide whether a request goes out |
+| Fetch remembered 404 or 403 (`event_fetch`) | `notDisplayable(.notVisible)`: the user may not see it |
+| Redacted | `notDisplayable(.redacted)` |
+| State event | `notDisplayable(.stateEvent)` |
+| `m.server_notice` message in a room `ServerNoticeRoom` calls untagged | `notDisplayable(.ignoredServerNotice)` (9.9) |
+| `m.server_notice` message in the tagged room | `activeNotice` (body, `server_notice_type`, `admin_contact`, `limit_type`); never among the ordinary pins (`RoomPins.ordinary`); one whose notice members do not decode is `notDisplayable(.malformedServerNotice)` |
+
+`PinnedEventsReading.mayEditPins(as:in:snapshot:)` is 9.7's answer for the state event `m.room.pinned_events`
+(effective power at least `requiredLevel(toSend:as: .state)`, joined), `unknown` while the levels are not loaded.
+
+`ActiveServerNoticesReading` reads every joined room whose stored `m.tag` carries `m.server_notice`, in room-ID order,
+and lists the `activeNotice` entries of each room's pins in pin order, with the notices rooms' `unknown` pins as
+`missing`. Its `interest` is `roomState`, `accountData`, `membership`, `timeline`, `decryption`, `redactions` and
+`relations` (pins, the tag, the membership, a fetch's commit, which marks `timeline` at the event, a decryption, a
+redaction, an edit); `touches` holds for any mark of those kinds.
+
+In the app the account's `AccountPins` (FabricAppRole, `AccountSurface.pins`) reads a room's pins, records Pin and
+Unpin as `KeyedDocumentEdit(.pinnedEvents(room, .pin/.unpin))` commands on the edit's lane (the owner reads the latest
+list, patches it and `PUT`s it), refuses an edit `mayEditPins` denies with its reason and sends nothing, and
+`resolve` fetches the unknown pins by ID and reads the list again. The window's `AccountServerNotices`
+(`AccountSession.serverNotices`, started after the first frame) follows the feed with that interest, reads again on
+every concerning commit, and fetches the missing pins in the background (CR-W3-18).
 
 ---
 

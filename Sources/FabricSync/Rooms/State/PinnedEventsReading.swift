@@ -3,7 +3,7 @@ internal import FabricJSON
 package import FabricProtocol
 package import FabricStore
 
-/// A room's pinned events as DC reads them (DC 9.12; `m.room.pinned_events.yaml`, `server_notices.md`): the current
+/// A room's pinned events as DC reads them (DC 9.11; `m.room.pinned_events.yaml`, `server_notices.md`): the current
 /// `m.room.pinned_events` list in the event's order, later copies of an entry and entries that are not event IDs
 /// dropped (`PinnedEventsContent`, `displayOrder`), each entry with what the store knows of it.
 ///
@@ -170,7 +170,7 @@ package struct ActiveServerNotice: Sendable, Equatable {
     }
 }
 
-/// The one classification of a pinned event (DC 9.12), shared by the pinned list and the active server notices: the
+/// The one classification of a pinned event (DC 9.11), shared by the pinned list and the active server notices: the
 /// stored event, decrypted when encrypted and read through its winning edit, against the room's server-notices status
 /// (`ServerNoticeRoom`, DC 9.9).
 struct PinClassifier: Sendable {

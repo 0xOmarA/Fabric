@@ -4409,7 +4409,7 @@ persisted metadata (1.2.1).
 | `secrets.md` | Recovery UI | EI |
 | `send_to_device.md` | | EI, DC |
 | `server_acls.md` | Room settings display | DC |
-| `server_notices.md` | Server notice room presentation; a refused leave or decline (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`) keeps the room and says why (CR-W12-68) | DC |
+| `server_notices.md` | Server notice room presentation; a refused leave or decline (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`) keeps the room and says why (CR-W12-68); the active notices (MAP §20 fact `serverNotice(active)`, consumed by W14.13's card and left out of W14.8's Pinned Messages) are `AccountSession.serverNotices`, the window's `AccountServerNotices` over DC's `ActiveServerNoticesReading`, whose pins `AccountPins` reads with the same classifier (DC 9.11, CR-W3-18) | DC |
 | `spaces.md` | Spaces rail, explorer, child ordering display | DC space graph |
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
 | `stickers.md` | Sticker cells and sending from image packs | DC send |

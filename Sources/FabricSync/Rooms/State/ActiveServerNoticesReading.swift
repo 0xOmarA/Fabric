@@ -3,7 +3,7 @@ internal import FabricJSON
 internal import FabricProtocol
 package import FabricStore
 
-/// The account's active server notices (DC 9.9, 9.12; `server_notices.md`: "Active notices are represented by the
+/// The account's active server notices (DC 9.9, 9.11; `server_notices.md`: "Active notices are represented by the
 /// pinned events in the server notices room", shown "through special UI and not through the normal pinned events
 /// interface"): the pinned `m.server_notice` messages of every joined room whose stored `m.tag` carries
 /// `m.server_notice`, rooms in room-ID order and each room's notices in pin order.

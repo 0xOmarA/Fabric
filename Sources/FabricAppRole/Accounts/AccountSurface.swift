@@ -62,7 +62,7 @@ nonisolated package struct AccountSurface: Sendable {
     /// Any room's notification state and the write of its setting: Hide Alerts, Notify for Every Message and the muted
     /// marks (PN 1.12, DESIGN 3.4, 3.13).
     package let notifications: RoomNotificationBackend
-    /// Any room's pinned list, Pin and Unpin, and the fetch of the pins the store lacks (DC 9.12; DESIGN 3.8.5, 3.13).
+    /// Any room's pinned list, Pin and Unpin, and the fetch of the pins the store lacks (DC 9.11; DESIGN 3.8.5, 3.13).
     package let pins: AccountPins
 
     /// The account's key.
