@@ -88,6 +88,43 @@ struct LeaseFocusCompositionTests {
         #expect(contexts == 0)
     }
 
+    /// The store holds Alice's edit but not the message it edits, which only the server holds: a link to the edit asks
+    /// `/context` for the original alone (never for the edit, which is placed), the window opens on the original, and the
+    /// navigation reports the original shown.
+    @Test func permalinkToAStoredEditWhoseOriginalIsNotStoredFetchesTheOriginal() async throws {
+        // Arrange
+        let original = try EventId("$far-original:fabric.test")
+        let edit = try EventId("$near-edit:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3) { scene, account in
+            let room = try RoomId("!room0:fabric.test")
+            try await scene.sync(
+                [
+                    SceneMessage(
+                        room: room, id: edit.rawValue, type: "m.room.message",
+                        content: #"{"msgtype":"m.text","body":"* lunch at one","m.new_content":{"msgtype":"m.text","body":"lunch at one"},"m.relates_to":{"rel_type":"m.replace","event_id":"$far-original:fabric.test"}}"#,
+                        timestamp: 1_700_000_300_000)
+                ], in: account.key)
+        }
+        let room = open.rooms[0]
+        open.scene.transport.answer(.get, Self.contextPath(room, original), status: 200, body: Self.farOriginalContext)
+        await open.waitUntilOwned()
+
+        // Act
+        open.window.navigate(to: .event(open.account.key, room, edit, .main))
+        await open.scene.settle { Self.shown(original, in: room, of: open) || Self.ended(Self.focus(of: open), on: original, framesIdle: open) }
+        let shown = Self.shown(original, in: room, of: open)
+        let focus = Self.focus(of: open)
+        let originalContexts = open.scene.transport.count(.get, Self.contextPath(room, original))
+        let editContexts = open.scene.transport.count(.get, Self.contextPath(room, edit))
+        await open.close()
+
+        // Assert
+        #expect(focus == .placed(original))
+        #expect(originalContexts == 1)
+        #expect(editContexts == 0)
+        #expect(shown)
+    }
+
     /// Another process holds the account's lock when the app launches, so the app observes: a link to an event only
     /// the server holds waits, shown as waiting for the owner, with no `/context`; once the holder lets go and this
     /// process owns the account, exactly one `/context` is sent and the event is placed.
@@ -108,9 +145,10 @@ struct LeaseFocusCompositionTests {
         // Act
         elsewhere.release()
         await open.waitUntilOwned()
-        await open.scene.settle { Self.focus(of: open) != .waitingForOwner(Self.far) && Self.settled(Self.focus(of: open), on: Self.far) }
+        await open.scene.settle { Self.shown(Self.far, in: room, of: open) || Self.ended(Self.focus(of: open), on: Self.far, framesIdle: open) }
         let focus = Self.focus(of: open)
         let contexts = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
+        let shown = Self.shown(Self.far, in: room, of: open)
         await open.close()
 
         // Assert
@@ -118,6 +156,7 @@ struct LeaseFocusCompositionTests {
         #expect(contextsWhileWaiting == 0)
         #expect(focus == .placed(Self.far))
         #expect(contexts == 1)
+        #expect(shown)
     }
 
     /// Ownership flaps while a link to an event only the server holds waits: the app comes to own the account, loses it
@@ -153,9 +192,10 @@ struct LeaseFocusCompositionTests {
         // Act
         open.scene.keychain.openReads(of: sealing)
         await Self.next(&changes, of: account) { if case .owning = $0 { true } else { false } }
-        await open.scene.settle { Self.focus(of: open) != .waitingForOwner(Self.far) && Self.settled(Self.focus(of: open), on: Self.far) }
+        await open.scene.settle { Self.shown(Self.far, in: room, of: open) || Self.ended(Self.focus(of: open), on: Self.far, framesIdle: open) }
         let focus = Self.focus(of: open)
         let contexts = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
+        let shown = Self.shown(Self.far, in: room, of: open)
         await open.close()
 
         // Assert
@@ -164,6 +204,7 @@ struct LeaseFocusCompositionTests {
         #expect(contextsWhileWaiting == 0)
         #expect(focus == .placed(Self.far))
         #expect(contexts == 1)
+        #expect(shown)
     }
 
     /// While another process owns the account, the lease answers the owner-only demands no scroll repeats in their own
@@ -201,6 +242,28 @@ struct LeaseFocusCompositionTests {
         return focus != .placing(event) && focus != .none
     }
 
+    /// Whether the navigation reported `event` of `room` shown (PN-S40).
+    static func shown(_ event: EventId, in room: RoomId, of open: OpenWindow) -> Bool {
+        open.scene.milestones.milestones.contains(.eventShown(room: room, event: event))
+    }
+
+    /// Whether the focus ended in a way after which nothing more happens: an outcome other than placing anything or
+    /// waiting for the owner, and either not `event` placed or, with `event` placed, no frame wanted any more (so a
+    /// watch that stopped can no longer report it shown).
+    static func ended(_ focus: EventFocus?, on event: EventId, framesIdle open: OpenWindow) -> Bool {
+        guard let focus else {
+            return false
+        }
+        switch focus {
+        case EventFocus.none, .placing, .waitingForOwner:
+            return false
+        case .placed(let placed) where placed == event:
+            return !(open.scene.frames.sources.last?.running ?? false)
+        case .placed, .notFound, .forbidden, .unavailable, .storeFailed:
+            return true
+        }
+    }
+
     /// The focus state of the window's timeline.
     static func focus(of open: OpenWindow) -> EventFocus? {
         open.window.timeline.model?.focus
@@ -234,6 +297,13 @@ struct LeaseFocusCompositionTests {
     static func contextPath(_ room: RoomId, _ event: EventId) -> String {
         "/_matrix/client/v3/rooms/\(room.rawValue)/context/\(event.rawValue)"
     }
+
+    /// The server's `/context` answer for the original of the stored edit: the message alone, with tokens on both sides.
+    static let farOriginalContext = #"""
+        {"event":{"event_id":"$far-original:fabric.test","room_id":"!room0:fabric.test","type":"m.room.message","sender":"@alice:fabric.test",\#
+        "origin_server_ts":1690000000000,"content":{"msgtype":"m.text","body":"lunch at noon"}},"events_before":[],"events_after":[],\#
+        "start":"orig-start","end":"orig-end","state":[]}
+        """#
 
     /// The server's `/context` answer for `far`: the event alone, with tokens on both sides.
     static let farContext = #"""
