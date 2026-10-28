@@ -7,7 +7,8 @@
 # - Allowlists scripts/allow/<rule>.txt and migration debt scripts/debt/<rule>.txt of the rules that declare them:
 #   one entry per line, `path[:symbol]  # reason`. A missing reason, a stale entry (it lifts no finding) and, with
 #   `--gate`, a debt entry the base revision does not have are findings of the rule, so allowlists stay reviewed and
-#   debt only shrinks.
+#   debt only shrinks. A rule that declares owners wants each debt reason to start with its owning package
+#   (`path  # C-NET: why`), so `scripts/lint.sh --debt-owner <package>` lists what a package still has to convert.
 package Lint::Lists;
 
 use strict;
@@ -81,6 +82,14 @@ sub entry_matches {
     }
     return 1 unless defined $entry->{symbol};
     return defined $symbol && $symbol eq $entry->{symbol} ? 1 : 0;
+}
+
+# entry_owner($entry): the package that owns a debt entry, named first in its reason (`path  # C-NET: why`), or undef
+# when the reason does not start with a package name and a colon. A package name is upper-case words joined by `-`.
+sub entry_owner {
+    my ($entry) = @_;
+    return undef unless defined $entry->{reason};
+    return $entry->{reason} =~ /^([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*):(?:[\t ]|$)/ ? $1 : undef;
 }
 
 # entry_keys($text): the set of entry keys of a list's text (used for the base revision's debt in `--gate`).
