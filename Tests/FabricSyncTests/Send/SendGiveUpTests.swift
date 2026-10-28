@@ -64,7 +64,9 @@ struct SendGiveUpTests {
             }
             switch record.phase {
             case .sent, .failed: return record.phase
-            case .queued, .waiting, .uploading, .sending, .blocked: return nil
+            case .queued, .waiting, .uploading, .sending, .blocked:
+                let stillFailed = try SendFailureTests.hasFailed(record.intent, in: snapshot)
+                return stillFailed ? record.phase : nil
             }
         }
 
@@ -92,19 +94,21 @@ struct SendGiveUpTests {
         }
     }
 
-    /// The item `transaction` once its intent failed, or once the server received a ninth `PUT` (a send that never gave
-    /// up), with its phase, its intent's terminal reason and the room's send queue.
+    /// The item `transaction` once its intent failed or ended, or once the server received a ninth `PUT` (a send that
+    /// never gave up), with its phase, its intent's terminal reason and the room's send queue.
     static func giveUp(of transaction: TransactionId, server: ScriptedSendServer, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> GiveUpRead?
     {
-        guard case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot),
-            case .found(let header) = try IntentRecords.header(of: record.intent, in: snapshot),
-            header.state == .failed || server.puts.count > 8
-        else {
+        guard case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot) else {
             return nil
         }
-        return GiveUpRead(
-            phase: record.phase, terminal: header.terminalReason, sendQueue: try SendFailureTests.sendQueue(of: SendHarness.room, in: snapshot))
+        let terminal: ReasonColumn<TerminalReason>
+        switch try IntentRecords.header(of: record.intent, in: snapshot) {
+        case .noRow: terminal = .absent
+        case .found(let header) where header.state == .failed || server.puts.count > 8: terminal = header.terminalReason
+        case .found: return nil
+        }
+        return GiveUpRead(phase: record.phase, terminal: terminal, sendQueue: try SendFailureTests.sendQueue(of: SendHarness.room, in: snapshot))
     }
 }
 
