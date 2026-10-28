@@ -30,6 +30,9 @@ package enum CommitWaitFailure<ReadFailure: Error>: Error {
     case read(ReadFailure)
 }
 
+/// Failures compare equal case by case when their read failures do, so a test can expect one exactly.
+extension CommitWaitFailure: Equatable where ReadFailure: Equatable {}
+
 extension CommitWait {
     /// The first non-nil result of `read`, called now and after each commit of `feed`, for tests: unlike
     /// `until(feed:_:)` it fails with `CommitWaitFailure.idle` as soon as `idle` reports that the work stopped and one

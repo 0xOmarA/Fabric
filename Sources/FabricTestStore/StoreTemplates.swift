@@ -1,7 +1,7 @@
 package import FabricCore
 package import FabricStore
 package import FabricTestScratch
-internal import Foundation
+package import Foundation
 internal import Synchronization
 
 /// Account stores for tests, cloned from a template instead of created (docs/TESTING.md 2, CR-W13-28).
@@ -35,7 +35,7 @@ package enum StoreTemplates {
         _ store: StoreLocation, identity storeID: StoreID, modules: SchemaModuleSet, creator: ProcessRole,
         build: BuildNumber = BuildIdentity.buildNumber
     ) async throws(StoreTemplateFailure) {
-        let template = try await TemplateShelf.shared.template(for: TemplateKey(modules: modules, build: build))
+        let template = try await self.template(modules: modules, build: build)
         let adopted = await BlockingThread.run("store.template.adopt") { () -> Result<Void, StoreFailure> in
             Result { () throws(StoreFailure) in
                 try AccountStoreFile.adopt(template: template, as: store, identity: storeID, creator: creator, build: build)
@@ -46,6 +46,14 @@ package enum StoreTemplates {
         } catch {
             throw .store(error)
         }
+    }
+}
+
+extension StoreTemplates {
+    /// The closed template file the stores of `modules` and `build` are cloned from, built on first request; every
+    /// request for the same module types in the same order and the same build gets the same file.
+    package static func template(modules: SchemaModuleSet, build: BuildNumber) async throws(StoreTemplateFailure) -> URL {
+        try await TemplateShelf.shared.template(for: TemplateKey(modules: modules, build: build))
     }
 }
 
