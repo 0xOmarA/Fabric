@@ -117,8 +117,8 @@ struct SilentSignals: ProcessSignals {
     func post(_ signal: ProcessSignal) {}
 
     /// No signals arrive.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<ProcessSignal> {
+        .ended()
     }
 }
 

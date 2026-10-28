@@ -64,7 +64,7 @@ struct AdminHarness {
         let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
         return AdminHarness(
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers), inbox: inbox)
+            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: .system), inbox: inbox)
     }
 
     /// Joins `room` from a complete snapshot of a two-member room, with `extra` state events added to it.
@@ -126,7 +126,7 @@ struct AdminHarness {
 
     /// Runs the intent engine until `condition` holds, then stops it.
     func runEngine(until description: String, _ condition: @Sendable () async throws -> Bool) async throws {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         let deadline = ContinuousClock.now + .seconds(30)

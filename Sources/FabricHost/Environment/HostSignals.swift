@@ -25,7 +25,7 @@ final class HostSignals: ProcessSignals {
     /// This process.
     private let pid = ProcessInfo.processInfo.processIdentifier
     /// Signals other hosts posted.
-    private let received = RuntimeBroadcast<ProcessSignal>(buffer: 256)
+    private let received = TrackedFanOut<ProcessSignal>(buffering: .bufferingNewest(256))
 
     /// Signals scoped to `paths`' root, handling yield requests as `yieldRequests` says. The observer stays registered
     /// for the life of the process (the host builds one `HostSignals` and keeps it until it exits), so its token is not
@@ -52,7 +52,7 @@ final class HostSignals: ProcessSignals {
     }
 
     /// Signals other hosts of the root posted after this call.
-    func incoming() -> AsyncStream<ProcessSignal> {
+    func incoming() -> TrackedStream<ProcessSignal> {
         received.subscribe()
     }
 

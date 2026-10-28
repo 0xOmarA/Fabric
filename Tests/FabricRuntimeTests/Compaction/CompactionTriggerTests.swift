@@ -98,6 +98,6 @@ struct CompactionTriggerTests {
     private static func drain(_ job: CompactionJob, store: CompactionStore) throws -> JobDrain {
         var jobs = DeferredJobRegistry()
         try jobs.register(job)
-        return JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .agent)
+        return JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .agent, time: .system)
     }
 }

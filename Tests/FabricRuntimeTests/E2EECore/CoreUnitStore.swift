@@ -47,7 +47,7 @@ struct CoreUnitStore {
     /// Runs an intent engine over the store until the intent `id` settles, then stops it.
     func runEngine(until id: IntentID) async throws -> IntentOutcome {
         let engine = IntentEngine(
-            writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(),
+            writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system,
             jitter: .none)
         let task = Task { try await engine.run() }
         let outcome = await engine.handle(for: id).outcome()
@@ -107,8 +107,8 @@ struct AlwaysOnline: WorkConditions {
     }
 
     /// No changes.
-    func events() -> AsyncStream<WorkConditionEvent> {
-        AsyncStream { $0.finish() }
+    func events() -> TrackedStream<WorkConditionEvent> {
+        .ended()
     }
 }
 

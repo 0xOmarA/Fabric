@@ -9,10 +9,13 @@ internal import os
 /// `storeCommitted(account)` wakeup, on every `poke()` (activation, wake, role change) and every 5 minutes as
 /// a safety net; a lost wakeup costs latency, never correctness.
 ///
+/// Its three waits (signals, pokes, the safety net) are tracked waits of `time`'s activity (backbone 3.7), so a test on
+/// a manual clock settles after a poke and advances exactly the safety interval to see the periodic check.
+///
 /// ```swift
 /// let watcher = CrossProcessCommitWatcher(readers: pool, feed: feed, signals: signals, account: key,
-///                                         clock: TimeSource.system.continuous, baseline: version)
-/// async let watching: Void = watcher.run()   // a child task of AccountRuntime
+///                                         time: time, baseline: version)
+/// await watcher.run()   // a child task of the relay
 /// ```
 package actor CrossProcessCommitWatcher {
     /// The safety-net interval (no sub-minute idle timers, Law 20 budget).
@@ -27,26 +30,32 @@ package actor CrossProcessCommitWatcher {
     /// The account whose `storeCommitted` signals count.
     private let account: AccountKey
     /// The clock of the safety net.
-    private let clock: any Clock<Duration>
+    private let clock: OpenedClock
+    /// The tracked tasks the watcher's loops are counted in.
+    private let activity: Activity
     /// Explicit check requests.
-    private let pokes: AsyncStream<Void>
+    private let pokes: TrackedStream<Void>
     /// Their continuation.
-    private let pokeContinuation: AsyncStream<Void>.Continuation
+    private let pokeContinuation: TrackedStream<Void>.Continuation
     /// The version the last check saw.
     private var last: StoreVersion
 
     /// A watcher that treats `baseline` (the version the process last read) as already published.
     package init(
         readers: ReaderPool, feed: ChangeFeed, signals: any ProcessSignals, account: AccountKey,
-        clock: any Clock<Duration>, baseline: StoreVersion
+        time: TimeSource, baseline: StoreVersion
     ) {
         self.readers = readers
         self.feed = feed
         self.signals = signals
         self.account = account
-        self.clock = clock
+        clock = .continuous(of: time)
+        activity = time.activity
         last = baseline
-        (pokes, pokeContinuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        /// The poke stream, buffering at most one poke, and its continuation.
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        pokes = pair.stream
+        pokeContinuation = pair.continuation
     }
 
     /// Ends the poke stream.
@@ -74,11 +83,10 @@ package actor CrossProcessCommitWatcher {
 
     /// Checks on signals, pokes and the safety net until the calling task is cancelled.
     package func run() async {
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.checkOnSignals() }
-            group.addTask { await self.checkOnPokes() }
-            group.addTask { await self.checkPeriodically() }
-            await group.waitForAll()
+        await withTrackedDiscardingTaskGroup(in: activity) { group in
+            group.addTask("store.commitWatcher.signals") { await self.checkOnSignals() }
+            group.addTask("store.commitWatcher.pokes") { await self.checkOnPokes() }
+            group.addTask("store.commitWatcher.safetyNet") { await self.checkPeriodically() }
         }
     }
 

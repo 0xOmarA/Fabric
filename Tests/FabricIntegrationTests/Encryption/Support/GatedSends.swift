@@ -178,7 +178,7 @@ enum GatedSends {
 
     /// Runs the intent engine over `store` until `id` settles (parks, succeeds or fails), then stops it.
     static func settle(_ id: IntentID, kinds: IntentKindRegistry, store: E2EEStore) async throws -> IntentOutcome {
-        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         let outcome = try await Deadline.await(.seconds(30), "the gated send settles") { await engine.handle(for: id).outcome() }

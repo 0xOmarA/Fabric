@@ -108,7 +108,7 @@ extension E2EEScenario {
 extension E2EEDevice {
     /// Runs an engine until `intent` has failed one attempt, then stops it as a kill would.
     func runUntilAttempted(_ intent: IntentID) async throws {
-        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         try await eventually("the upload failed once", timeout: .seconds(30)) {
