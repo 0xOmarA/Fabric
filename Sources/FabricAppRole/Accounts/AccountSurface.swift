@@ -64,6 +64,9 @@ nonisolated package struct AccountSurface: Sendable {
     /// Any room's notification state and the write of its setting: Hide Alerts, Notify for Every Message and the muted
     /// marks (PN 1.12, DESIGN 3.4, 3.13).
     package let notifications: RoomNotificationBackend
+    /// Requests for a room's whole member list, which the member list and the composer's mention completion make on a
+    /// lazily loaded room (DC 9.3 "fetch on open").
+    package let memberLoading: AccountMemberLoading
 
     /// The account's key.
     package var key: AccountKey {
@@ -128,7 +131,8 @@ nonisolated package struct AccountSurface: Sendable {
                 links: links, media: AccountMedia(account: account, environment: environment, readers: readers, feed: feed, facts: facts, shared: process.media),
                 admin: admin,
                 owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
-                notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands)))
+                notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),
+                memberLoading: AccountMemberLoading(commands: commands)))
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already

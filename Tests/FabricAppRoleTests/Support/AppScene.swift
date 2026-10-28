@@ -485,7 +485,7 @@ final class AppScene {
         }
         return RoomDelta(
             room: room.room, section: .join,
-            state: .after(StateBlock(events: state), scope: .complete(types: StateTypeSelection(types: .all, members: .complete))),
+            state: .after(StateBlock(events: state), scope: .complete(types: StateTypeSelection(types: .all, members: room.members))),
             timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
             accountData: [], hints: .none)
     }
@@ -559,16 +559,23 @@ struct SceneRoom: Sendable {
     let avatar: String?
     /// Further state events of the room, set by Alice.
     let state: [SceneState]
+    /// Whether the joining state block carried every member (`.complete`) or lazy-loaded them (`.lazy`, a skeleton's
+    /// block): a lazily loaded room's member list stays partial until `/members` completes it.
+    let members: MemberLoading
 
     /// A room, or a space of `children` when it names any, joined by the account's user, Alice and `others`, with the
-    /// avatar `avatar` when given and the further state `state`.
-    init(room: RoomId, name: String, children: [RoomId] = [], others: [UserId] = [], avatar: String? = nil, state: [SceneState] = []) {
+    /// avatar `avatar` when given, the further state `state`, and its members loaded as `members` says.
+    init(
+        room: RoomId, name: String, children: [RoomId] = [], others: [UserId] = [], avatar: String? = nil, state: [SceneState] = [],
+        members: MemberLoading = .complete
+    ) {
         self.room = room
         self.name = name
         self.children = children
         self.others = others
         self.avatar = avatar
         self.state = state
+        self.members = members
     }
 }
 

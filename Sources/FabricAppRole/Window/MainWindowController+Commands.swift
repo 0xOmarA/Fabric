@@ -314,7 +314,9 @@ extension MainWindowController: MenuCommandHandling {
             return
         }
         let members = MemberListViewController(scheduler: scheduler)
-        members.show(MemberListModel(room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler))
+        members.show(
+            MemberListModel(
+                room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading))
         inspect(.members(room), controller: members)
     }
 

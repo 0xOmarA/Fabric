@@ -8,10 +8,12 @@ internal import Observation
 ///
 /// A lazily loaded room's list is partial, and it says so: the model carries DC's `Completeness`, so the view labels
 /// the list "loading all members" instead of presenting a partial list as the room's members (STARTUP-09,
-/// `partialMemberListIsLabelledPartial`). Updates arrive through the per-frame pipeline like every list.
+/// `partialMemberListIsLabelledPartial`). It also fetches on open (DC 9.3): the first read that finds the list partial
+/// asks `loading` once for the room's whole list, and the members then arrive through the feed like any change
+/// (`openingAPartialMemberListLoadsAllMembers`). Updates arrive through the per-frame pipeline like every list.
 ///
 /// ```swift
-/// let members = MemberListModel(room: room, reader: pool, feed: feed, scheduler: scheduler)
+/// let members = MemberListModel(room: room, reader: pool, feed: feed, scheduler: scheduler, loading: surface.memberLoading)
 /// if case .partial = members.coverage { showLoadingAllMembers() }
 /// ```
 package final class MemberListModel: Observable {
@@ -26,10 +28,17 @@ package final class MemberListModel: Observable {
     private let registrar = ObservationRegistrar()
     /// What the list shows.
     private var storedContent = MemberListContent.loading
+    /// Asks for the room's whole member list.
+    private let loading: any MemberListLoading
+    /// Whether this model asked for the whole list yet.
+    private var loadRequest = MemberLoadRequest.notAsked
+    /// The request's task.
+    private let tasks = ModelTasks()
 
-    /// The member list of `room`.
-    package init(room: RoomId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling) {
+    /// The member list of `room`, asking `loading` for the whole list when the first read finds it partial.
+    package init(room: RoomId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, loading: any MemberListLoading) {
         self.room = room
+        self.loading = loading
         query = LiveQuery(
             definition: MemberListDefinition(), parameters: MemberListParameters(room: room, rows: PageRows(clamping: Self.pageRows)),
             reader: reader, feed: feed, scheduler: scheduler)
@@ -78,7 +87,32 @@ package final class MemberListModel: Observable {
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
         }
+        if case .loaded(let output) = next, case .partial = output.coverage, case .notAsked = loadRequest {
+            loadRequest = .asked
+            let loading = self.loading
+            let room = self.room
+            tasks.spawn {
+                await loading.loadAllMembers(of: room)
+            }
+        }
     }
+}
+
+/// Asks the account's owner for a room's whole member list (DC 9.3 "fetch on open"; spec "Lazy-loading room members"):
+/// the composition submits `sync.loadMembers`, which the owner runs unless the list is already complete or a loading
+/// of the room is live. The member list asks when it opens on a partial list, the composer when a mention completion
+/// starts in a partial room.
+package protocol MemberListLoading: Sendable {
+    /// Requests `room`'s whole member list; returns once the request is recorded (or could not be).
+    func loadAllMembers(of room: RoomId) async
+}
+
+/// Whether a member list asked for its room's whole list.
+nonisolated enum MemberLoadRequest: Sendable, Equatable {
+    /// Not yet: no read found the list partial.
+    case notAsked
+    /// Asked once; the members arrive through the feed.
+    case asked
 }
 
 /// The member list's live query: the page and the coverage in one snapshot, rebuilt when the room's membership or

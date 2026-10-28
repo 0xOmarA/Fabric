@@ -289,7 +289,8 @@ package final class AccountSession {
         let composer = ComposerController(
             configuration: ComposerConfiguration(
                 model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities),
-                draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts, suggestions: SlashCommandSuggestions()))
+                draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
+                suggestions: ComposerSuggestions(room: room, loading: surface.memberLoading)))
         composer.signalSink = composing
         if case .room(let previous, _, _) = shown {
             services.focus.unregister(.mainComposer(previous))
