@@ -64,9 +64,13 @@ package final class ManualTimeSource: Sendable {
         }
     }
 
-    /// The deadline an awake advance reaches first, absent when nothing sleeps: `after` is the exact advance that wakes it.
+    /// The deadline an awake advance reaches first (the earlier registration when both clocks are as far from a
+    /// deadline), absent when nothing sleeps: `after` is the exact advance that wakes it.
     package var nextDeadline: ManualDeadline? {
-        [continuous.nextDeadline, suspending.nextDeadline].compactMap(\.self).min { $0.after < $1.after }
+        sleepers.first.map { first in
+            let position = clock(of: first.clock).now.offset
+            return ManualDeadline(clock: first.clock, at: first.deadline, after: first.deadline - position)
+        }
     }
 
     /// What the driver waits for now, the busy and parked tracked tasks and the sleepers: the hang report.
@@ -74,6 +78,14 @@ package final class ManualTimeSource: Sendable {
         ClockReport(
             phase: drive.phase, activity: activity.snapshot, sleepers: sleepers,
             held: continuous.heldWakeupCount + suspending.heldWakeupCount)
+    }
+
+    /// The clock of `kind`.
+    package func clock(of kind: ManualClockKind) -> ManualClock {
+        switch kind {
+        case .continuous: continuous
+        case .suspending: suspending
+        }
     }
 
     /// Time the machine spent running: both clocks move by `duration` (a negative duration moves nothing), waking their
