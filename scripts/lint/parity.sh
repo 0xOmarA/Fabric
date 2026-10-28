@@ -20,7 +20,8 @@
 #             Tests removed; both scripts also run with their island files and target exemptions blanked, so L2,
 #             L4, L5, L8, L9, L12, L14, L16 and the design-token rule fire hundreds of times across real code
 #   synthetic seeded token soup in the folders the rules look at, for state-machine combinations no real file has
-#   fx-*      every fixture root of Tests/FabricToolingTests/Fixtures/lint, each run with its own rule
+#   fx-*      every fixture root of Tests/FabricToolingTests/Fixtures/lint, each run with its own rule, for the rules
+#             the old script had (L1 to L16 and the design-token rule L29); the overhaul's L17 to L28 had none
 # L6 runs only on its fixtures (on a whole tree it builds the package; L-TOOLS replaces it). The old script's
 # design-token rule L17 is the engine's L29 (docs/TESTING.md section 3): every run of that rule, on a tree or on the
 # fixtures of Fixtures/lint/L29, passes L17 to the old script and L29 to the engine and is recorded under one name,
@@ -265,6 +266,9 @@ make_corpora() {
             name="${folder##*/}"
             rule="${folder%/*}"
             rule="${rule##*/}"
+            # The rules of run-17's test overhaul (L17 to L28) have no counterpart in the old script, so their
+            # fixtures have no reference to compare with; the old script's design-token rule L17 is the engine's L29.
+            case "$rule" in L[1-9] | L1[0-6] | L29) ;; *) continue ;; esac
             [[ -d "$corpora/fx-$rule-$name" ]] && continue
             rsync -a "$folder/" "$partial/fx-$rule-$name/" || die "cannot copy $folder"
             mv "$partial/fx-$rule-$name" "$corpora/fx-$rule-$name" || die "cannot finish fx-$rule-$name"

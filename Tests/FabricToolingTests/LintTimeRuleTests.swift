@@ -232,4 +232,25 @@ struct LintTimeRuleTests {
         #expect(result.standardOutput == ratchetCase.output)
         #expect(result.status == ratchetCase.status)
     }
+
+    /// The parity oracle of the engine port compares fixtures with the old script, which had no real-time rules
+    /// and knew L17 as the design-token rule; it must leave the overhaul's L17 fixtures out instead of running the
+    /// old design-token rule (and the engine's L29) on them.
+    @Test func parityLeavesTheFixturesOfTheOverhaulRulesOutOfItsReferences() throws {
+        // Arrange
+        let checkout = try ParityCheckout.make()
+        try checkout.root.write(
+            "Tests/FabricToolingTests/Fixtures/lint/L17/bad-task-sleep/Tests/FabricCoreTests/Waits.swift",
+            "func waits() async throws {\n    try await Task.sleep(for: .seconds(1))\n}\n")
+        let oldScript = try checkout.writeOldScriptStandIn()
+
+        // Act
+        let capture = try checkout.captureOld(oldScript: oldScript)
+        let corpora = try FileManager.default.contentsOfDirectory(
+            atPath: checkout.output.appending(path: "corpora").path(percentEncoded: false))
+
+        // Assert
+        #expect(capture.status == 0)
+        #expect(corpora.sorted() == ["fx-L29-bad-colour"])
+    }
 }
