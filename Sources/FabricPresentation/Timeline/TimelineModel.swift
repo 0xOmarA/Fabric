@@ -683,7 +683,7 @@ private enum FocusRequest: Equatable {
 }
 
 /// Where a window's focus on an event stands (DC 7.5), for the surface to render (W14.5) and the navigation to watch.
-package enum EventFocus: Sendable, Equatable {
+nonisolated package enum EventFocus: Sendable, Equatable {
     /// The window is not focused on an event.
     case none
     /// DC was asked to place the event, or the window is reading it.
@@ -726,7 +726,7 @@ private enum FocusRetry {
 }
 
 /// Where a jump to date stands (DC 9.9), for the surface's sheet (W14.5).
-package enum DateJump: Sendable, Equatable {
+nonisolated package enum DateJump: Sendable, Equatable {
     /// No jump asked.
     case idle
     /// The jump to this day is being resolved.
