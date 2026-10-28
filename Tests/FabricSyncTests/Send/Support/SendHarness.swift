@@ -74,10 +74,13 @@ struct SendHarness {
         let verification = VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: encryptionContext, kinds: kinds))
+        let decryption = DecryptionService(device: own, creator: IntentCreator(kinds: kinds), sources: .detached)
+        var sharing = kinds
+        try sharing.register(
+            ShareHistoryKind(device: own, sender: server, facts: facts, staging: staging, readers: readers, decryption: decryption, creator: IntentCreator(kinds: kinds)))
         try kinds.register(
             ShareHistoryKind(
-                device: own, sender: server, facts: facts, staging: staging, readers: readers,
-                decryption: DecryptionService(device: own, creator: IntentCreator(kinds: kinds), sources: .detached), creator: IntentCreator(kinds: kinds)))
+                device: own, sender: server, facts: facts, staging: staging, readers: readers, decryption: decryption, creator: IntentCreator(kinds: sharing)))
         let context = SendContext(
             device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
             readers: readers, feed: feed,

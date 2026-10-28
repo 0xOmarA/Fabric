@@ -72,7 +72,8 @@ package struct ShareHistoryKind: IntentKind {
 
     /// A kind sharing for `device` through `sender`, reading `facts`, staging uploads in `staging`, restoring
     /// with the opening key read through `readers` and merging through `decryption`, and creating intents through
-    /// `creator`.
+    /// `creator`, whose registry must hold this kind (a share waiting for the device-list loop continues as a copy of
+    /// itself), `QueryKeysKind`, `ClaimKeysKind` and `SendToDeviceKind`.
     package init(
         device: OwnDevice, sender: any RequestSender, facts: any RoomFactsSource, staging: URL, readers: ReaderPool,
         decryption: DecryptionService, creator: IntentCreator

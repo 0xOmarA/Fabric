@@ -78,10 +78,14 @@ final class BackupDevice: Sendable {
             relevance: DecryptionSources.detached.relevance, backup: KeyBackupStatus())
         let ingest = CryptoIngest(device: own, creator: base, sources: sources, consumers: [RoomKeyBundleConsumer(clock: clock)])
         try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: ingest.decryption))
+        let staging = try TestScratch.newFolder(named: "staging")
+        var sharing = kinds
+        try sharing.register(
+            ShareHistoryKind(device: own, sender: sender, facts: facts, staging: staging, readers: store.readers, decryption: ingest.decryption, creator: base))
         try kinds.register(
             ShareHistoryKind(
-                device: own, sender: sender, facts: facts, staging: try TestScratch.newFolder(named: "staging"), readers: store.readers,
-                decryption: ingest.decryption, creator: base))
+                device: own, sender: sender, facts: facts, staging: staging, readers: store.readers, decryption: ingest.decryption,
+                creator: IntentCreator(kinds: sharing)))
         let creator = IntentCreator(kinds: kinds)
         let exports = KeyTransfers<KeyExportRequest, KeyExportOutcome>()
         let imports = KeyTransfers<KeyImportRequest, KeyImportOutcome>()
