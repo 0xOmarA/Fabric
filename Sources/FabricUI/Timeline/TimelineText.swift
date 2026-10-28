@@ -20,7 +20,7 @@ nonisolated package enum TimelineText {
     /// The one-line text of a row that shows no rich document: state changes, media, calls, placeholders, gaps.
     package static func summary(of content: TimelineItemContent, context: TimelineRowContext) -> String {
         switch content {
-        case .message(let message): VisibleText.of(message.document)
+        case .message(let message): VisibleText.shown(of: message.document)
         case .media(let media): mediaSummary(media)
         case .location: L10n.previewLocation()
         case .call(let call): callSummary(call)
