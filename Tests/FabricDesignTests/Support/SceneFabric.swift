@@ -74,7 +74,7 @@ final class SceneFabric: CorpusFabric {
     /// Removes through the window's room actions.
     func redact(_ event: EventId, in room: RoomId) async throws(CorpusFailure) {
         try await perform("redact \(event.rawValue)") { session in
-            try await session.actions.redact(event, in: room)
+            try await session.actions.redact(event, in: room, reason: .none)
         }
     }
 
