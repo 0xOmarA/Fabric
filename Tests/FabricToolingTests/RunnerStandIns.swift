@@ -7,7 +7,13 @@ import Foundation
 /// (followed by a tab and its arguments when it was given any), both record the temporary folders they were given in
 /// `environmentLog` (`<tool><TAB><TMPDIR><TAB><FABRIC_TEST_SCRATCH_ROOT><TAB><whether both folders existed><TAB>
 /// <whether descriptor 9 is the run lock>`),
-/// `scripts/bench.sh` records its arguments in `benchLog`, and the fetch, tuwunel and Python stand-ins succeed. For the
+/// `scripts/bench.sh` records its arguments in `benchLog`, and the fetch and tuwunel stand-ins succeed. The Python
+/// stand-in answers every module check (`-c`) at once and hands anything else to the system's Python, so the real
+/// `scripts/test-report.py` judges the run; the real test classes and budgets sit beside it, and `test-verdicts.txt` is
+/// `verdicts` (`listInVerdicts(_:)`), empty at first. `swift test` writes the event stream it is asked for: the file
+/// `FAKE_SWIFT_EVENTS` names, none when that is `none`, otherwise a run without tests; it exits with
+/// `FAKE_SWIFT_TEST_STATUS` (default 0); each `swift test` call also records, in `eventFieldsLog`, the value it was
+/// given for `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` (`unset` without one). For the
 /// platform suite, `scripts/bundle-test-driver.sh` records each call in `bundleLog` and prints a bundle path, and
 /// `open` starts `fake-driver --channel <folder>` instead of a bundle. Like the real driver it skips requests written
 /// before it started and writes a `hello` status from `FAKE_DRIVER_ACCESSIBILITY`, `FAKE_DRIVER_JOURNAL` (the
@@ -35,6 +41,9 @@ struct RunnerStandIns {
     let lintLog: URL
     /// One line per `swift` or lint call, holding the temporary folders it was given and whether they existed.
     let environmentLog: URL
+    /// One line per `swift test` call, holding its `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED` or `unset`: without
+    /// the variable a real stream carries no case IDs, so `cost` could not measure each case.
+    let eventFieldsLog: URL
     /// One line per run of the stand-in benchmark gate, holding its arguments.
     let benchLog: URL
     /// One line per call of the stand-in driver assembly script.
@@ -47,6 +56,8 @@ struct RunnerStandIns {
     let launchServicesDatabase: URL
     /// The `HOME` of the runner.
     let home: URL
+    /// The throwaway repository's `scripts/test-verdicts.txt`.
+    let verdicts: URL
     /// Environment that puts the stand-ins in front of the real tools.
     let environment: [String: String]
 
@@ -75,6 +86,18 @@ struct RunnerStandIns {
         return path
     }
 
+    /// The throwaway repository's root, where the runner writes `build/test-report.md` and
+    /// `build/test-work-items.json`.
+    var repositoryRoot: URL {
+        runner.deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    /// Lists `id` in the throwaway repository's verdict file as a deleted test whose replacement is pending.
+    func listInVerdicts(_ id: String) throws {
+        let existing = try String(contentsOf: verdicts, encoding: .utf8)
+        try (existing + "\(id) | wall-clock-wait | e15803ce | pending E-REPORT\n").write(to: verdicts, atomically: true, encoding: .utf8)
+    }
+
     /// Builds the throwaway repository.
     static func make() throws -> RunnerStandIns {
         let scratch = try Tooling.makeScratchDirectory()
@@ -82,10 +105,15 @@ struct RunnerStandIns {
         let bin = scratch.appending(path: "bin", directoryHint: .isDirectory)
         let home = scratch.appending(path: "home", directoryHint: .isDirectory)
         try [scripts, bin, home].forEach { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
-        try FileManager.default.copyItem(at: Tooling.script("test.sh"), to: scripts.appending(path: "test.sh"))
+        for name in ["test.sh", "test-report.py", "test-classes.txt", "test-budgets.txt"] {
+            try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
+        }
+        let verdicts = scripts.appending(path: "test-verdicts.txt")
+        try "# Deleted test IDs of the throwaway repository.\n".write(to: verdicts, atomically: true, encoding: .utf8)
         let swiftLog = scratch.appending(path: "swift.log")
         let lintLog = scratch.appending(path: "lint.log")
         let environmentLog = scratch.appending(path: "environment.log")
+        let eventFieldsLog = scratch.appending(path: "event-fields.log")
         let benchLog = scratch.appending(path: "bench.log")
         let bundleLog = scratch.appending(path: "bundle.log")
         let driverLog = scratch.appending(path: "driver.log")
@@ -106,7 +134,8 @@ struct RunnerStandIns {
             to: scripts.appending(path: "bundle-test-driver.sh"))
         try writeExecutable("#!/bin/sh\nexit 0\n", to: bin.appending(path: "tuwunel"))
         try writeExecutable(
-            "#!/bin/sh\ncase \"$*\" in *importlib.metadata*) echo 2.3.0 ;; esac\nexit 0\n", to: bin.appending(path: "python"))
+            "#!/bin/sh\ncase \"$*\" in *importlib.metadata*) echo 2.3.0; exit 0 ;; *mcp-spec.py*) exit 0 ;; esac\n"
+                + "case \"$1\" in -c) exit 0 ;; esac\nexec /usr/bin/python3 \"$@\"\n", to: bin.appending(path: "python"))
         try writeExecutable(
             """
             #!/bin/bash
@@ -129,6 +158,24 @@ struct RunnerStandIns {
                 mkdir -p "$FABRIC_RUN_DIR/platform/FabricPlatformTest.app/Contents"
                 printf 'app.fabric.mac.platformtest\\t%s\\n' "$FABRIC_RUN_DIR/platform/FabricPlatformTest.app" \
                     >> "$LAUNCH_SERVICES_DATABASE"
+            fi
+            if [[ "$1" == test ]]; then
+                echo "${SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED-unset}" >> "$EVENT_FIELDS_LOG"
+                stream=""
+                previous=""
+                for argument; do
+                    [[ "$previous" == --event-stream-output-path ]] && stream="$argument"
+                    previous="$argument"
+                done
+                if [[ -n "$stream" && "${FAKE_SWIFT_EVENTS-}" != none ]]; then
+                    if [[ -n "${FAKE_SWIFT_EVENTS-}" ]]; then
+                        cp "$FAKE_SWIFT_EVENTS" "$stream"
+                    else
+                        printf '%s\\n' '{"kind":"event","payload":{"instant":{"absolute":1},"kind":"runStarted","messages":[]},"version":"6.4.0"}' \
+                            '{"kind":"event","payload":{"instant":{"absolute":2},"kind":"runEnded","messages":[]},"version":"6.4.0"}' > "$stream"
+                    fi
+                fi
+                exit "${FAKE_SWIFT_TEST_STATUS:-0}"
             fi
             exit 0
 
@@ -204,12 +251,13 @@ struct RunnerStandIns {
         return RunnerStandIns(
             scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog,
             lintLog: lintLog,
-            environmentLog: environmentLog, benchLog: benchLog, bundleLog: bundleLog, driverLog: driverLog,
-            lsregisterLog: lsregisterLog, launchServicesDatabase: launchServicesDatabase, home: home,
+            environmentLog: environmentLog, eventFieldsLog: eventFieldsLog, benchLog: benchLog, bundleLog: bundleLog, driverLog: driverLog,
+            lsregisterLog: lsregisterLog, launchServicesDatabase: launchServicesDatabase, home: home, verdicts: verdicts,
             environment: [
                 "PATH": path, "SWIFT_LOG": swiftLog.path(),
                 "LINT_LOG": lintLog.path(),
-                "ENVIRONMENT_LOG": environmentLog.path(percentEncoded: false), "BENCH_LOG": benchLog.path(),
+                "ENVIRONMENT_LOG": environmentLog.path(percentEncoded: false),
+                "EVENT_FIELDS_LOG": eventFieldsLog.path(percentEncoded: false), "BENCH_LOG": benchLog.path(),
                 "BUNDLE_LOG": bundleLog.path(),
                 "DRIVER_LOG": driverLog.path(), "LSREGISTER_LOG": lsregisterLog.path(percentEncoded: false),
                 "LAUNCH_SERVICES_DATABASE": launchServicesDatabase.path(percentEncoded: false),
