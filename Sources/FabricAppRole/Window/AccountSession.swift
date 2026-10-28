@@ -87,13 +87,14 @@ package final class AccountSession {
     private var watching = false
 
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
-    /// and health banner over the process's `context`.
-    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls, context: SessionContext) {
+    /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
+    /// facts, and are shared with `calls`, so the session keeps both on the row and the stored facts.
+    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls, capabilities: LiveCapabilities, context: SessionContext) {
         self.surface = surface
         self.services = services
         self.calls = calls
         access = surface.account.access
-        capabilities = LiveCapabilities(AccountCapabilities(access: surface.account.access, versions: surface.serverFacts.values.versions))
+        self.capabilities = capabilities
         listModel = RoomListModel(
             account: surface.key, reader: surface.readers, feed: surface.feed, scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
@@ -109,8 +110,8 @@ package final class AccountSession {
             choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(rail: rail, list: list)
         actions = RoomActions(
-            user: surface.account.userId, readers: surface.readers, feed: surface.feed, commands: surface.commands, sends: surface.sends,
-            owner: surface.owner)
+            user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
+            sends: surface.sends, owner: surface.owner)
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
         inlineImages = RepositoryInlineImages(repository: surface.media.repository)
@@ -288,7 +289,7 @@ package final class AccountSession {
         let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor)
         let composer = ComposerController(
             configuration: ComposerConfiguration(
-                model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities),
+                model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities, rules: .live(model.roomCapabilities)),
                 draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts, suggestions: SlashCommandSuggestions()))
         composer.signalSink = composing
         if case .room(let previous, _, _) = shown {

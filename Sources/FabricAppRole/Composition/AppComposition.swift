@@ -2,6 +2,7 @@ internal import FabricAccount
 internal import FabricAPI
 package import FabricCore
 internal import FabricMedia
+internal import FabricNet
 internal import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
@@ -334,14 +335,15 @@ package final class AppComposition {
         if let open = sessions[account] {
             return open
         }
+        let capabilities = LiveCapabilities(AccountCapabilities(access: surface.account.access, versions: surface.serverFacts.values.versions))
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), display: parts.callDisplay, time: process.environment.time,
-            sender: process.environment.network.sender, recording: parts.recording, start: start)
+            sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities)
         guard let sessionParts, let bannerActions else {
             return nil
         }
         let session = AccountSession(
-            surface: surface, services: services, calls: calls,
+            surface: surface, services: services, calls: calls, capabilities: capabilities,
             context: SessionContext(settings: sessionParts.settings, health: sessionParts.health, bannerActions: bannerActions))
         window.attach(session)
         sessions[account] = session

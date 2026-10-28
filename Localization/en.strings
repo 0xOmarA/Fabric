@@ -607,6 +607,33 @@
 /* @args command:text */
 "composerInvalidCommand" = "/%1$@ needs a valid argument.";
 
+/* Notice above the composer when /invite is refused because the user's level is below the room's invite level. */
+"composerRefusedInvite" = "You can't invite people to this conversation.";
+
+/* Notice above the composer when /kick is refused because the user's level is below the room's kick level. */
+"composerRefusedKick" = "You can't remove people from this conversation.";
+
+/* Notice above the composer when /kick names someone whose level is the same as the user's or higher; the argument is their name. */
+/* @args member:user */
+"composerRefusedKickRole" = "%1$@'s role is the same as yours or higher, so you can't remove them.";
+
+/* Notice above the composer when /ban is refused because the user's level is below the room's ban level. */
+"composerRefusedBan" = "You can't ban people from this conversation.";
+
+/* Notice above the composer when /ban names someone whose level is the same as the user's or higher; the argument is their name. */
+/* @args member:user */
+"composerRefusedBanRole" = "%1$@'s role is the same as yours or higher, so you can't ban them.";
+
+/* Notice above the composer when /unban is refused because the user's level is below the room's ban or kick level. */
+"composerRefusedUnban" = "You can't unban people in this conversation.";
+
+/* Notice above the composer when /unban names someone whose level is the same as the user's or higher; the argument is their name. */
+/* @args member:user */
+"composerRefusedUnbanRole" = "%1$@'s role is the same as yours or higher, so you can't unban them.";
+
+/* Notice above the composer when /topic is refused because the user can't send the room's topic. */
+"composerRefusedTopic" = "You can't change the topic of this conversation.";
+
 /* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
 /* @args command:text */
 "composerUnknownCommandTitle" = "“/%1$@” isn't a command. Send it as text?";
