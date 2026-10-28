@@ -6,8 +6,12 @@ package import FabricCore
 /// that offers an action asks it, so a guest is never offered an action whose request `guest_access.md` does not list.
 ///
 /// A member's capabilities offer every action; a guest's follow ES 1.4.7's table, with the entries the module added in a
-/// later version (removing the display name in v1.16) and redaction through `PUT /send` (v1.18, EI S13) offered only on a
-/// server that advertises them.
+/// later version offered only on a server that advertises them: every state write (`PUT /rooms/{roomId}/state`, so
+/// invites, removals, bans, unbans, every room setting and a name in one room) and every send of an event type other than `m.room.message`
+/// (reactions, polls, stickers, calls, and any send in an encrypted room, `m.room.encrypted`) from v1.2
+/// (`guest_access.md`: "Guests can now send *any* event type"), removing the display name from v1.16 and redaction
+/// through `PUT /send` from v1.18 (EI S13). Text, replies, edits and location in an unencrypted room are
+/// `m.room.message` and are offered on every version; `availability(of:in:)` answers for one room's encryption.
 ///
 /// ```swift
 /// let capabilities = AccountCapabilities(access: row.access, versions: facts.versions)
@@ -72,15 +76,15 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case reply
     /// A thread reply.
     case replyInThread
-    /// A reaction.
+    /// A reaction (`m.reaction`, v1.2 for a guest).
     case react
     /// An edit.
     case edit
-    /// A poll.
+    /// A poll (`m.poll.start`, v1.2 for a guest).
     case poll
     /// A location.
     case location
-    /// A sticker from a room pack.
+    /// A sticker from a room pack (`m.sticker`, v1.2 for a guest).
     case sticker
     /// Redaction (`PUT /send` with `m.room.redaction` for a guest, v1.18).
     case redact
@@ -100,13 +104,14 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case leave
     /// Declining an invite.
     case declineInvite
-    /// Inviting someone (through the member state write for a guest).
+    /// Inviting someone, and accepting someone's request to join (through the member state write for a guest, v1.2).
     case invite
-    /// Removing a member.
+    /// Removing a member, declining someone's request to join and cancelling an invitation (the member state write for a
+    /// guest, v1.2).
     case removeMember
-    /// Banning a member.
+    /// Banning a member (the member state write for a guest, v1.2).
     case ban
-    /// Unbanning a member.
+    /// Unbanning a member (the member state write for a guest, v1.2).
     case unban
     /// New Message and starting a direct chat.
     case startDirectChat
@@ -116,10 +121,14 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case knock
     /// Forgetting a room.
     case forget
-    /// Room name, topic, join rules, history visibility, guest access, encryption, pins and power levels.
+    /// Room name, topic, join rules, history visibility, guest access, encryption, pins, power levels and roles, the
+    /// server ACL and the policy server: each a state write (`PUT /rooms/{roomId}/state`).
     case changeRoomSettings
-    /// Removing the room photo (a state write without an upload).
+    /// Removing the room photo (a state write without an upload, v1.2 for a guest).
     case removeRoomPhoto
+    /// A name in one room only (`/myroomnick`): the own `m.room.member` event sent again with a new `displayname`, a
+    /// state write (`PUT /rooms/{roomId}/state`, v1.2 for a guest).
+    case setRoomNickname
     /// Setting a room photo (an upload).
     case setRoomPhoto
     /// Addresses and directory visibility.
@@ -158,7 +167,7 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case thirdPartyLookup
     /// Jump to a date.
     case jumpToDate
-    /// Calls in two-member rooms, without a relay.
+    /// Calls in two-member rooms, without a relay (`m.call.*` events, v1.2 for a guest).
     case placeCall
     /// Setting the display name.
     case setDisplayName
@@ -210,15 +219,23 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case pushRules
     /// Invitation permissions.
     case invitationPermissions
+    /// Removing or renaming a room pack's emoji and stickers, an edit that adds no image (a state write; an edit that adds
+    /// an image is an upload, `sendAttachment`).
+    case editImagePack
+    /// Any message event in an encrypted room, text included: the server receives `m.room.encrypted`, which a guest may
+    /// send only from v1.2 (`availability(of:in:)` applies it to the room's sends).
+    case sendInEncryptedRoom
 
     /// A guest's rule for the action (ES 1.4.7).
     fileprivate var guestRule: GuestActionRule {
         switch self {
-        case .sendText, .reply, .replyInThread, .react, .edit, .poll, .location, .sticker, .joinRoom, .acceptInvite, .joinSuccessor, .preview,
-            .leave, .declineInvite, .invite, .removeMember, .ban, .unban, .changeRoomSettings, .removeRoomPhoto, .markRead, .markUnread,
-            .localSearch, .browseDirectory, .viewProfile, .jumpToEvent, .placeCall, .setDisplayName, .listDevices, .renameDevice, .exportKeys,
-            .importKeys, .showOnline, .verifyOtherDevice, .localNotificationSettings, .localSettings:
+        case .sendText, .reply, .replyInThread, .edit, .location, .joinRoom, .acceptInvite, .joinSuccessor, .preview, .leave, .declineInvite,
+            .markRead, .markUnread, .localSearch, .browseDirectory, .viewProfile, .jumpToEvent, .setDisplayName, .listDevices, .renameDevice,
+            .exportKeys, .importKeys, .showOnline, .verifyOtherDevice, .localNotificationSettings, .localSettings:
             .offered
+        case .react, .poll, .sticker, .placeCall, .sendInEncryptedRoom, .invite, .removeMember, .ban, .unban, .changeRoomSettings,
+            .removeRoomPhoto, .setRoomNickname, .editImagePack:
+            .fromVersion(MatrixVersion(major: 1, minor: 2))
         case .redact:
             .fromVersion(MatrixVersion(major: 1, minor: 18))
         case .removeDisplayName:

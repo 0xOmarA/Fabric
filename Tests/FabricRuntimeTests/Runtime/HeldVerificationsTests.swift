@@ -336,7 +336,7 @@ private struct HeldUnit {
     /// deleted when it records, so a handle that finds no row reports it as succeeded.
     func outcomes(of uploads: [IntentID]) async throws -> [IntentOutcome] {
         let engine = IntentEngine(
-            writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+            writer: bound.writer, readers: try bound.fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let running = Task { try await engine.run() }
         var outcomes: [IntentOutcome] = []
         for upload in uploads {

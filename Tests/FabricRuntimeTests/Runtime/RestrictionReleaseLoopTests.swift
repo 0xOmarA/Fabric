@@ -194,9 +194,11 @@ private final class ReleaseRig: Sendable {
 
     /// Starts the release loop as the owner's work loops do.
     func startLoop() {
+        let time = Self.time(clock)
         let loop = RestrictionReleaseLoop(
-            probe: RestrictionProbe(writer: writer, readers: readers, feed: feed, kinds: kinds, context: .withoutAttention), watch: watch,
-            time: Self.time(clock))
+            probe: RestrictionProbe(
+                writer: writer, readers: readers, feed: feed, kinds: kinds, context: .withoutAttention, time: time),
+            watch: watch, time: time)
         let liveness = liveness
         tasks.withLock { $0.append(Task { try? await loop.run(liveness: liveness) }) }
     }

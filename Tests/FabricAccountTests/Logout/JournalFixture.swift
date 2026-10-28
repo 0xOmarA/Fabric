@@ -223,9 +223,9 @@ struct RecordingNotifications: NotificationWiping {
 /// happen.
 final class RelaySignals: ProcessSignals {
     /// The other process's signals.
-    private let delivered: AsyncStream<FabricStore.ProcessSignal>
+    private let delivered: TrackedStream<FabricStore.ProcessSignal>
     /// Feeds `delivered`.
-    private let deliver: AsyncStream<FabricStore.ProcessSignal>.Continuation
+    private let deliver: TrackedStream<FabricStore.ProcessSignal>.Continuation
     /// This process's posts.
     let posts: AsyncStream<FabricStore.ProcessSignal>
     /// Feeds `posts`.
@@ -233,7 +233,9 @@ final class RelaySignals: ProcessSignals {
 
     /// No signals yet.
     init() {
-        (delivered, deliver) = AsyncStream.makeStream(of: FabricStore.ProcessSignal.self)
+        let deliveries = TrackedStream<FabricStore.ProcessSignal>.makeStream()
+        delivered = deliveries.stream
+        deliver = deliveries.continuation
         (posts, post) = AsyncStream.makeStream(of: FabricStore.ProcessSignal.self)
     }
 
@@ -248,7 +250,7 @@ final class RelaySignals: ProcessSignals {
     }
 
     /// The other process's signals (one subscriber).
-    func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
+    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
         delivered
     }
 }

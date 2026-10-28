@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+package import FabricUI
 
 /// Room › Room Info in the inspector (ES 1.8.1, 1.8.2): the room's settings form (or the line saying they cannot be
 /// read) below the room's other forms, one standard button each: Invite People (FabricUI's invite form), Media and Files
@@ -9,7 +10,7 @@ package import FabricPresentation
 /// VoiceOver through Room Info.
 ///
 /// ```swift
-/// let info = RoomInfoController(room: room, buttons: [.invite, .gallery, .report], form: FormHosting.roomSettings(model), actions: actions)
+/// let info = RoomInfoController(room: room, buttons: [.invite, .gallery, .report], settings: .form(model), actions: actions)
 /// inspector.show(.roomInfo(room), controller: info)
 /// ```
 package final class RoomInfoController: NSViewController {
@@ -18,6 +19,9 @@ package final class RoomInfoController: NSViewController {
     /// The buttons offered: Explore Space for a space, and what the account may do (ES 1.4.7: a guest has no Report Room
     /// and no Explore Space).
     package let buttons: Set<RoomInfoButton>
+    /// What the settings part shows: the form's model, which reads the account's capabilities (ES 1.4.7), or the line
+    /// saying the settings cannot be read.
+    package let settings: RoomInfoSettings
     /// The settings form, or the line in its place.
     private let form: NSViewController
     /// What the buttons do.
@@ -31,11 +35,16 @@ package final class RoomInfoController: NSViewController {
     /// Explore Space, shown for spaces only.
     package let exploreButton = NSButton(title: AppCopy.exploreSpace, target: nil, action: nil)
 
-    /// The information of `room` with `form` below the offered `buttons`, which do `actions`.
-    package init(room: RoomId, buttons: Set<RoomInfoButton>, form: NSViewController, actions: RoomInfoActions) {
+    /// The information of `room` with `settings` below the offered `buttons`, which do `actions`.
+    package init(room: RoomId, buttons: Set<RoomInfoButton>, settings: RoomInfoSettings, actions: RoomInfoActions) {
         self.room = room
         self.buttons = buttons
-        self.form = form
+        self.settings = settings
+        form =
+            switch settings {
+            case .form(let model): FormHosting.roomSettings(model)
+            case .unavailable: StatusLineController(text: AppCopy.roomInfoUnavailable)
+            }
         self.actions = actions
         super.init(nibName: nil, bundle: nil)
     }
@@ -100,6 +109,14 @@ package final class RoomInfoController: NSViewController {
     @objc package func explore(_ sender: Any?) {
         actions.explore(room)
     }
+}
+
+/// What Room Info shows below its buttons.
+package enum RoomInfoSettings {
+    /// The settings form over this model.
+    case form(RoomSettingsModel)
+    /// The room's settings could not be read from the store; a line says so.
+    case unavailable
 }
 
 /// What Room Info's buttons do.

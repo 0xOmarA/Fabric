@@ -150,7 +150,7 @@ struct EngineOwner: Sendable {
 
     /// Runs the intent engine until no live intent of `prefix` is left.
     func settleIntents(prefix: String, timeout: Duration = .seconds(90)) async throws {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         try await eventually("every \(prefix) intent settles", timeout: timeout) {

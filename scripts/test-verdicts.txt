@@ -82,6 +82,7 @@ FabricAppRoleTests.RoomFormsCompositionTests/searchDamageIsRecordedByTheAccounts
 FabricAppRoleTests.RoomFormsCompositionTests/spaceExplorerListsTheChildrenOfTheSpace | wall-clock-wait | e15803ce | pending U-APP-WINDOW
 FabricAppRoleTests.SearchDamageCompositionTests/inviteSuggestionsOverDamagedPeopleTableRebuildTheDirectoriesThroughTheOwner | wall-clock-wait | e15803ce | pending U-APP-WINDOW
 FabricAppRoleTests.SearchDamageCompositionTests/searchPaneOverDamagedMessageIndexRebuildsTheIndexThroughTheOwner | wall-clock-wait | e15803ce | pending U-APP-WINDOW
+FabricAppRoleTests.SendQueueCompositionTests/threadListReadAfterTheIgnoreCommitLeavesTheIgnoredRootOut | wall-clock-wait | 403783cc | replaced-by FabricAppRoleTests.SendQueueCompositionTests/ignoringTheRootSenderOnceOnlineDropsTheThreadFromTheOpenList
 FabricAppRoleTests.ServerSearchCompositionTests/serverButtonInSearchAllRoomsListsTheOlderMessageAndOpensItWithoutContextRequest | wall-clock-wait | e15803ce | pending U-APP-WINDOW
 FabricAppRoleTests.SettingsCompositionTests/creatingTheIdentityAsksForThePasswordAndCancellingEndsIt | wall-clock-wait | e15803ce | pending U-APP-WINDOW
 FabricAppRoleTests.SettingsCompositionTests/exportingKeysWritesTheChosenFileThroughTheOwnersJob | wall-clock-wait | e15803ce | pending U-APP-WINDOW

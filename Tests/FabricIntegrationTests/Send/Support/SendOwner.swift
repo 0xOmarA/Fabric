@@ -117,7 +117,7 @@ struct SendOwner: Sendable {
             fixture: fixture, writer: writer, readers: readers, feed: feed, kinds: kinds,
             crypto: CryptoIngest(device: own, creator: IntentCreator(kinds: kinds), sources: sources), verification: verification, own: own,
             setup: setup, submitter: submitter,
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers), inbox: inbox, staging: staging)
+            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: .system), inbox: inbox, staging: staging)
     }
 
     /// The verification flows of the first registration pass, which only completes the registry the real flows'
@@ -144,7 +144,7 @@ struct SendOwner: Sendable {
     /// Runs the intent engine and the sync engine while `body` runs, then stops both as a killed process stops:
     /// nothing in flight records.
     func running<Value: Sendable>(sync: SyncMode = .on, _ body: @Sendable (SendRun) async throws -> Value) async throws -> Value {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: setup.conditions, jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: setup.conditions, time: .system, jitter: .none)
         let engineTask = Task { try await engine.run() }
         let stop = SyncStopSwitch()
         let syncTask: Task<SyncStopReason, any Error>? =

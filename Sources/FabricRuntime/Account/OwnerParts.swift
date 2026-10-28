@@ -133,7 +133,9 @@ struct OwnerParts: Sendable {
                 service: assembly.services.verification, writer: writer, readers: readers, feed: feed, time: environment.time),
             refresher: refresher,
             submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger),
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: assembly.handlers, context: environment.attention.workContexts),
+            importer: CommandImporter(
+                inbox: inbox, writer: writer, handlers: assembly.handlers, time: environment.time,
+                context: environment.attention.workContexts),
             importTrigger: trigger, importWakeups: RuntimeBroadcast(buffer: 1), drainWakeups: RuntimeBroadcast(buffer: 1),
             refreshMoments: RuntimeBroadcast(), conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
             processConditions: conditions, crashLoop: crashLoop)
@@ -277,6 +279,7 @@ struct OwnerParts: Sendable {
         let jobs = assembly.jobs
         let conditions = conditions
         let time = environment.time
+        let backoff = environment.syncJitter
         let contexts = environment.attention.workContexts
         let role = context.role.drainRole
         let drainWakeups = drainWakeups
@@ -287,7 +290,11 @@ struct OwnerParts: Sendable {
         let board = environment.board
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
-                IntentLoop { IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, context: contexts) }
+                IntentLoop {
+                    IntentEngine(
+                        writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time,
+                        jitter: JitterSource { backoff.next() }, context: contexts)
+                }
             },
             Self.supervised(supervisor) {
                 DrainLoop(drain: { JobDrain(writer: writer, readers: readers, jobs: jobs, role: role, time: time, context: contexts) }, wakeups: drainWakeups)
@@ -295,7 +302,7 @@ struct OwnerParts: Sendable {
             Self.supervised(supervisor) { ServerFactsLoop(parts: facts) },
             Self.supervised(supervisor) {
                 RestrictionReleaseLoop(
-                    probe: RestrictionProbe(writer: writer, readers: readers, feed: feed, kinds: kinds, context: contexts), watch: restrictions,
+                    probe: RestrictionProbe(writer: writer, readers: readers, feed: feed, kinds: kinds, context: contexts, time: time), watch: restrictions,
                     time: time)
             },
             Self.supervised(supervisor) { ResourceLimitReporting(watch: limits, board: board) },
@@ -335,13 +342,12 @@ struct OwnerParts: Sendable {
     /// The owner's other supervised loops (command import and the ledger's and verification's deadlines), each
     /// returning when stopped or fenced; they run until the last pass is done.
     func otherLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
-        let time = environment.time
         let importer = importer
         let importWakeups = importWakeups
         let ledgerDeadlines = ledgerDeadlines
         let verificationDeadlines = verificationDeadlines
         return [
-            Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups, clock: time.continuous) },
+            Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups) },
             Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
             Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
         ]
