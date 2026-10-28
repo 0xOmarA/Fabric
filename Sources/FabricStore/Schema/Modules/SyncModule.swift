@@ -13,17 +13,24 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 2: version 1 with a guest's held direct chats (`direct_held`) and the retired guest stores whose held state
-    /// a new store carried over (`carried_from`, DC 9.10).
-    package static let currentVersion = SchemaVersion.second
-    /// Every build reads version 2: its additions are tables an older build never queries.
+    /// Version 3: version 2 with the rooms held after a removal or a ban (`held_room`), the index of user tags
+    /// (`room_user_tag`), and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose
+    /// rewrite `room_list_rekey` drives.
+    package static let currentVersion = SchemaVersion.third
+    /// Every build reads version 3: an older build reads `room_list_entry` only in `sort_key` order, which the new
+    /// layout keeps a total order, and never queries the new tables.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 2: no row of version 1 changes meaning.
+    /// Every build writes version 3: an older build writing a 25-byte key beside 34-byte ones is overwritten by the
+    /// next commit of the room under this build, and keys of two layouts never compare equal.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
         SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections
-    /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10).
+    /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10). Version 2 to 3: the held-room,
+    /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
+    /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
+    /// `room_list_rekey`, so `RoomListRekeyJob` writes its entry and user tags again with the tag's `order` in bounded
+    /// chunks after the first frame (DC 2.6, 10.5).
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -42,7 +49,37 @@ package enum SyncModule: SchemaModule {
                 ) STRICT
                 """,
             ],
-            followUp: .schemaOnly)
+            followUp: .schemaOnly),
+        MigrationStep(
+            from: .second,
+            statements: [
+                """
+                CREATE TABLE held_room (
+                  room_nid      INTEGER PRIMARY KEY,
+                  kind          INTEGER NOT NULL,         -- HeldKind
+                  sender_nid    INTEGER NOT NULL,
+                  reason        TEXT,                     -- present iff the membership event states a string reason
+                  held_commit   INTEGER NOT NULL
+                ) STRICT
+                """,
+                """
+                CREATE TABLE room_user_tag (
+                  tag_name   TEXT    NOT NULL,
+                  room_nid   INTEGER NOT NULL,
+                  sort_key   BLOB    NOT NULL,            -- the tag's order, activity and room (DC 10.5)
+                  PRIMARY KEY (room_nid, tag_name)
+                ) STRICT, WITHOUT ROWID
+                """,
+                "CREATE UNIQUE INDEX room_user_tag_order ON room_user_tag (tag_name, sort_key)",
+                "CREATE TABLE room_list_rekey (room_nid INTEGER PRIMARY KEY) STRICT",
+                """
+                UPDATE room_list_entry
+                SET sort_key = CAST(substr(sort_key, 1, 1) || x'010000000000000000' || substr(sort_key, 2) AS BLOB)
+                WHERE length(sort_key) = 25
+                """,
+                "INSERT INTO room_list_rekey (room_nid) SELECT room_nid FROM room_list_entry",
+            ],
+            followUp: .schemaOnly),
     ]
 }
 

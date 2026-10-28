@@ -24,19 +24,19 @@ struct BenchRunnerTests {
         #expect(report.runs == 5)
     }
 
-    /// The report carries the gate class and budget the scenario declares.
-    @Test func reportCarriesTheScenarioGate() async throws {
+    /// The report carries the target the scenario declares, and its figures are nanoseconds.
+    @Test func reportCarriesTheScenarioTargetInNanoseconds() async throws {
         // Arrange
         let budget = try Budget(.p99, limit: .milliseconds(5))
         let scenario = try RecordingScenario(
-            plan: MeasurementPlan(warmups: 0, measuredRuns: 2), failure: .none, gate: .reporting(budget: budget))
+            plan: MeasurementPlan(warmups: 0, measuredRuns: 2), failure: .none, budget: budget)
 
         // Act
         let report = try await BenchRunner().measure(scenario)
 
         // Assert
-        #expect(report.gateClass == .reporting)
         #expect(report.budget == budget)
+        #expect(report.unit == .nanoseconds)
     }
 
     /// A failing run fails the whole measurement and still tears the scenario down.
@@ -109,18 +109,18 @@ private final class RecordingScenario: BenchScenario {
     let name: ScenarioName
     /// The plan the runner follows.
     let plan: MeasurementPlan
-    /// The gate the report carries.
-    let gate: ScenarioGate
+    /// The target the report carries.
+    let budget: Budget?
     /// Where this scenario fails.
     private let failure: PlannedFailure
     /// The calls received so far, by name.
     private let log = Mutex<[String]>([])
 
     /// A scenario with `plan` and a planned failure.
-    init(plan: MeasurementPlan, failure: PlannedFailure, gate: ScenarioGate = .gating(budget: nil)) throws {
+    init(plan: MeasurementPlan, failure: PlannedFailure, budget: Budget? = nil) throws {
         name = try ScenarioName("tests.recording")
         self.plan = plan
-        self.gate = gate
+        self.budget = budget
         self.failure = failure
     }
 

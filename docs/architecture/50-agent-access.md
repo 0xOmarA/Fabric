@@ -201,6 +201,15 @@ Run the platform checks with an isolated account. Report unavailable clients and
 | AA-P18 | From an unattended process with no window, `/usr/bin/codesign --sign <Fabric's identity> --options runtime -i <bundle id>.mcp` on a scratch binary: does it sign without a prompt, and does the result pass the listener's requirement | recorded, not gating; expected yes and yes, since `bundle.sh` signs unattended | the sentence of 0.5 stays as written: it already assumes the worst case |
 | AA-P19 | A probe signed with another identity, and an unsigned one, try to delete the `agent-access.grant-anchor` item, and to delete it and add an item of that name under their own access list | recorded, not gating | none needed: 4.3 refuses every grant when the anchor is missing or does not authenticate, which AA-S4 tests through the test secret store |
 
+Recorded answers. Run of 2026-10-28, testq job `1028-163820-c893` (PROC-W1210, develop at 916ec2f4), facts in
+`.tools/run/20261028-163928-8603/platform-facts/summary.json`. The driver had Accessibility, so the run started, but
+the owner's screen was locked from 16:46 for the rest of the run, and every driver step after that timed out or could
+not find its control. The legs that start the scratch bundle's two roles first make sure notifications are allowed for
+it, which goes through System Settings, so they all failed before their probe ran. The settings journal ends empty
+(`settingsRestore: complete`); the one change the run made, "Allow notifications" for the scratch identifier switched
+on, was dropped by `restoreAll` because the scratch bundle and its Notifications page were already gone, which leaves
+that identifier allowed as `ScratchBundle.ensureNotificationsAuthorized` intends.
+
 ### 0.5 Threat model
 
 Assets: decrypted messages and room state; the ability to act as the user; metadata about whom the user talks to.
@@ -4026,7 +4035,7 @@ Fabric's logging rules apply unchanged (REQUIREMENTS "Logging", BB 7).
 
 New BB 9.1 rows, measured by Budget suites in `bench` (release build, `--no-parallel`) and `long`, through the
 production composition (`FabricHost --host-role agent`) with the Python SDK as client; AA-B1 also runs on the bundled
-agent in `gui`. Baselines are recorded, and `scripts/bench.sh --compare`'s 10% gate applies.
+agent in `gui`. Their figures go into the release report (`scripts/bench.sh --report`), which never fails a run (CR-W13-26).
 
 | # | Budget | How |
 |---|--------|-----|

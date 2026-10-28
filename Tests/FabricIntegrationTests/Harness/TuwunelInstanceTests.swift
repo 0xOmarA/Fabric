@@ -8,8 +8,8 @@ import FabricTestHarness
 /// Acceptance tests of `TuwunelInstance`: template clones, readiness, registration, the server cap.
 struct TuwunelInstanceTests {
     /// An instance cloned from the variant's template (built on first use) is a working server: it answers
-    /// `/versions` with the versions it speaks. How fast it starts is `TuwunelTemplateStartBudgetTests`' wall-clock
-    /// budget, which `bench` runs on a quiet machine.
+    /// `/versions` with the versions it speaks. How fast it starts is no test's oracle (owner decision 18): the
+    /// wall-clock template-start test was deleted.
     @Test func instanceClonedFromTheTemplateAnswersVersions() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "template-start")) { instance in
             // Arrange
