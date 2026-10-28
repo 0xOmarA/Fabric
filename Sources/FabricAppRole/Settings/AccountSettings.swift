@@ -91,18 +91,12 @@ package final class AccountSettings {
         ServerAccountPermissions(stored: StoredPolicyFacts(readers: surface.readers), sender: context.environment.network.sender, scope: .account(surface.key))
     }
 
-    /// The account's operation context outside the owner: its coordinator, user, homeserver and stored server facts, for
-    /// the reads the panes make before the user changes anything.
-    private var operationContext: OperationContext {
-        OperationContext(
-            sender: context.environment.network.sender, account: surface.key, user: surface.account.userId, homeserver: surface.account.homeserver,
-            facts: StoredPolicyFacts(readers: surface.readers))
-    }
-
     /// Server administration of other users (`admin.yaml`), for W14.8's person panel and member rows: offered only where
     /// the server's `m.account_moderation` grants it and only for users of the account's own server.
     package var moderation: AdminModeration {
-        AdminModeration(user: surface.account.userId, permissions: serverPermissions, reads: AccountReads(context: operationContext), operations: operations)
+        AdminModeration.composed(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
+            user: surface.account.userId, homeserver: surface.account.homeserver)
     }
 
     /// Settings › Accounts' own profile (display name, photo, "Share my time zone"), for W14.9's Accounts form: read the

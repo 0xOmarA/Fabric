@@ -1,7 +1,8 @@
 package import FabricAccount
-internal import FabricAPI
 package import FabricCore
-internal import FabricRuntime
+package import FabricRuntime
+package import FabricStore
+package import FabricAPI
 package import FabricUI
 internal import FabricWork
 
@@ -37,6 +38,17 @@ nonisolated package struct AdminModeration: Sendable {
         self.permissions = permissions
         self.reads = reads
         self.operations = operations
+    }
+
+    /// The adapter of one account: its owner's operations, and reads and policy over its stored server facts.
+    package static func composed(
+        owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, user: UserId, homeserver: HomeserverURL
+    ) -> AdminModeration {
+        let facts = StoredPolicyFacts(readers: readers)
+        return AdminModeration(
+            user: user, permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)),
+            reads: AccountReads(context: OperationContext(sender: sender, account: account, user: user, homeserver: homeserver, facts: facts)),
+            operations: OwnerOperations(owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue))))
     }
 
     /// Which administration actions are offered for `target`, or why none is.
