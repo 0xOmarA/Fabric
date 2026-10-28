@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricProtocol
 import FabricSync
@@ -7,7 +8,8 @@ import Synchronization
 import Testing
 
 /// The preview pane of a room the user has not joined (ES 1.8.1, `room_previews.md`): the summary first, then the
-/// peek of a world-readable room, with the newest open the only one that shows (Law 19).
+/// peek of a world-readable room, then the room followed through `GET /events` from each answer's `end` token, with
+/// the newest open the only one that shows (Law 19).
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
 struct RoomPreviewModelTests {
@@ -156,7 +158,8 @@ struct RoomPreviewModelTests {
         let allowed = [Self.second]
         let cases: [PreviewActionCase] = [
             PreviewActionCase(rule: nil, membership: nil, expected: .join), PreviewActionCase(rule: .public, membership: .left, expected: .join),
-            PreviewActionCase(rule: .knock, membership: nil, expected: .knock), PreviewActionCase(rule: .knockRestricted, membership: nil, expected: .knock),
+            PreviewActionCase(rule: .knock, membership: nil, expected: .knock),
+            PreviewActionCase(rule: .knockRestricted, membership: nil, expected: .joinRestrictedOrKnock(allowedRooms: allowed)),
             PreviewActionCase(rule: .restricted, membership: nil, expected: .joinRestricted(allowedRooms: allowed)),
             PreviewActionCase(rule: .invite, membership: nil, expected: .needsInvitation), PreviewActionCase(rule: .private, membership: nil, expected: .needsInvitation),
             PreviewActionCase(rule: .unknown("future"), membership: nil, expected: .needsInvitation),
@@ -176,6 +179,192 @@ struct RoomPreviewModelTests {
     }
 }
 
+extension RoomPreviewModelTests {
+    /// A `knock_restricted` room offers both of its ways in, the restricted join and the knock, and keeps the rooms
+    /// whose members may join, so the bar can tell a member of one of them from anyone else (`_index.md` "Join rules":
+    /// "joined as though it was `restricted` *or* `knock`").
+    @Test func knockRestrictedOffersRestrictedJoinAndKnock() {
+        // Arrange
+        let allowed = [Self.second, try! RoomId("!space:example.org")]
+        let summary = PreviewSamples.summary(Self.first, worldReadable: false, joinRule: .knockRestricted, allowed: allowed)
+
+        // Act
+        let action = UnjoinedRoomPreview(summary: summary, content: .notPeekable).action
+
+        // Assert
+        #expect(action == .joinRestrictedOrKnock(allowedRooms: allowed))
+    }
+
+    /// A shown peek is followed through `GET /events`: the first poll asks from the peek's `end`, the next from the
+    /// `end` of the first answer, and the events that arrive are appended below the peeked ones.
+    @Test func peekedPreviewFollowsWithTheEndToken() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        let first = PreviewSamples.message("$one", body: "one")
+        let second = PreviewSamples.message("$two", body: "two")
+        previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [first], state: [], end: "t1")))
+        previews.answerPolls(Self.first, [.success(RoomPeek(events: [second], state: [], end: "t2"))])
+        let model = RoomPreviewModel(source: previews)
+
+        // Act
+        model.open(.room(Self.first), via: [])
+        await previews.untilPolled(2)
+
+        // Assert
+        #expect(previews.polls == [PeekPoll(room: Self.first, token: "t1"), PeekPoll(room: Self.first, token: "t2")])
+        #expect(model.state.peek?.events == [first, second])
+        #expect(model.state.peek?.end == "t2")
+    }
+
+    /// An empty answer without an `end` is polled again from the same token, since the stream did not move; an answer
+    /// that carried events without one leaves nothing to go on from, so the following ends there.
+    @Test func answerWithoutATokenPollsAgainOnlyWhenItWasEmpty() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        let first = PreviewSamples.message("$one", body: "one")
+        let second = PreviewSamples.message("$two", body: "two")
+        previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [first], state: [], end: "t1")))
+        previews.answerPolls(Self.first, [.success(RoomPeek(events: [], state: [], end: nil)), .success(RoomPeek(events: [second], state: [], end: nil))])
+        let model = RoomPreviewModel(source: previews)
+
+        // Act
+        model.open(.room(Self.first), via: [])
+        await previews.untilPolled(2)
+        await untilObserved { model.runningTasks == 0 }
+
+        // Assert
+        #expect(previews.polls.map(\.token) == ["t1", "t1"])
+        #expect(model.state.peek?.events == [first, second])
+        #expect(model.runningTasks == 0)
+    }
+
+    /// Closing the pane stops the following: the poll on its way is cancelled and none follows it.
+    @Test func closingStopsFollowing() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [], state: [], end: "t1")))
+        let model = RoomPreviewModel(source: previews)
+        model.open(.room(Self.first), via: [])
+        await previews.untilPolled(1)
+
+        // Act
+        model.close()
+        await untilObserved { model.runningTasks == 0 }
+
+        // Assert
+        #expect(model.runningTasks == 0)
+        #expect(previews.polls == [PeekPoll(room: Self.first, token: "t1")])
+        #expect(previews.cancelledPolls == 1)
+        #expect(model.state.label == "idle")
+    }
+
+    /// `runningTasks` tells its observers when a following starts and when it returns, so a driver without a view (the
+    /// preview capability test) waits for the following to end on the model's own signal instead of polling a clock.
+    @Test func runningTasksTellsObserversWhenTheFollowingStartsAndEnds() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [], state: [], end: "t1")))
+        let model = RoomPreviewModel(source: previews)
+        let started = ObservedChanges()
+        let ended = ObservedChanges()
+
+        // Act
+        started.track { model.runningTasks }
+        model.open(.room(Self.first), via: [])
+        await previews.untilPolled(1)
+        let whileFollowing = model.runningTasks
+        ended.track { model.runningTasks }
+        model.close()
+        await untilObserved { model.runningTasks == 0 }
+
+        // Assert
+        #expect(started.count == 1)
+        #expect(whileFollowing == 1)
+        #expect(ended.count == 1)
+        #expect(model.runningTasks == 0)
+    }
+
+    /// Opening another room stops following the one shown before: its poll is cancelled, and the newer room shows.
+    @Test func newerOpenStopsFollowingTheOlderRoom() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [], state: [], end: "t1")))
+        previews.answer(.room(Self.second), summary: .success(PreviewSamples.summary(Self.second, worldReadable: false)))
+        let model = RoomPreviewModel(source: previews)
+        model.open(.room(Self.first), via: [])
+        await previews.untilPolled(1)
+
+        // Act
+        model.open(.room(Self.second), via: [])
+        await untilChanged({ model.state.label }, from: "loading")
+        await untilObserved { model.runningTasks == 0 }
+
+        // Assert
+        #expect(model.runningTasks == 0)
+        #expect(previews.polls == [PeekPoll(room: Self.first, token: "t1")])
+        #expect(previews.cancelledPolls == 1)
+        guard case .showing(let preview) = model.state else {
+            Issue.record("the pane shows \(model.state.label)")
+            return
+        }
+        #expect(preview.summary.id == Self.second)
+    }
+
+    /// A poll that fails keeps the events shown and is asked again from the same token after a pause that grows with
+    /// each failure in a row; the next answer appends as usual.
+    @Test func failedPollKeepsTheEventsAndTriesAgainAfterAPause() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        let clock = PausesClock()
+        let first = PreviewSamples.message("$one", body: "one")
+        let second = PreviewSamples.message("$two", body: "two")
+        previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [first], state: [], end: "t1")))
+        previews.answerPolls(
+            Self.first,
+            [.failure(.connectivity(.dns)), .failure(.serverUnavailable(status: 502)), .success(RoomPeek(events: [second], state: [], end: "t2"))])
+        let model = RoomPreviewModel(source: previews, clock: clock)
+
+        // Act
+        model.open(.room(Self.first), via: [])
+        await previews.untilPolled(2)
+        let afterFailure = model.state.peek?.events
+        await previews.untilPolled(4)
+
+        // Assert
+        #expect(afterFailure == [first])
+        #expect(previews.polls.map(\.token) == ["t1", "t1", "t1", "t2"])
+        #expect(clock.pauses == [.seconds(2), .seconds(5)])
+        #expect(model.state.peek?.events == [first, second])
+    }
+
+    /// A poll the server refuses ends the following and keeps what is shown: asking again would be refused again.
+    @Test func refusedPollEndsTheFollowingAndKeepsThePeek() async throws {
+        // Arrange
+        let previews = ScriptedPreviews()
+        let first = PreviewSamples.message("$one", body: "one")
+        previews.answer(.room(Self.first), summary: .success(PreviewSamples.summary(Self.first, worldReadable: true)))
+        previews.answerPeek(Self.first, .success(RoomPeek(events: [first], state: [], end: "t1")))
+        previews.answerPolls(Self.first, [.failure(.rejected(.forbidden, status: 403))])
+        let model = RoomPreviewModel(source: previews)
+
+        // Act
+        model.open(.room(Self.first), via: [])
+        await previews.untilPolled(1)
+        await untilObserved { model.runningTasks == 0 }
+
+        // Assert
+        #expect(model.runningTasks == 0)
+        #expect(previews.polls.map(\.token) == ["t1"])
+        #expect(model.state.peek?.events == [first])
+    }
+}
+
 /// One row of the join-action table.
 private struct PreviewActionCase {
     /// The room's join rule.
@@ -188,6 +377,14 @@ private struct PreviewActionCase {
 
 /// What the pane shows, reduced to a word for waiting and asserting.
 extension RoomPreviewState {
+    /// The peek shown, if any.
+    var peek: RoomPeek? {
+        guard case .showing(let preview) = self, case .peeked(let peek) = preview.content else {
+            return nil
+        }
+        return peek
+    }
+
     /// The word for the state.
     var label: String {
         switch self {
@@ -227,6 +424,78 @@ enum PreviewSamples {
         RoomPreviewSummary(
             id: room, name: UserText("Room \(room.rawValue)"), topic: nil, alias: nil, joinedMembers: 3, worldReadable: worldReadable, guestsCanJoin: false,
             avatar: nil, joinRule: joinRule, allowedRooms: allowed, roomType: nil, roomVersion: "11", membership: membership)
+    }
+
+    /// A text message `id` saying `body` in a room of the tests.
+    static func message(_ id: String, body: String) -> ReceivedEvent {
+        let text = #"{"event_id":"\#(id)","type":"m.room.message","room_id":"!first:example.org","sender":"@alice:example.org","origin_server_ts":1,"content":{"msgtype":"m.text","body":"\#(body)"}}"#
+        return try! ReceivedEvent(json: try! JSONDocument.parse(Array(text.utf8)).root)
+    }
+}
+
+/// One poll of `GET /events` a scripted source was asked.
+struct PeekPoll: Sendable, Equatable {
+    /// The room.
+    let room: RoomId
+    /// The token it was asked from.
+    let token: String
+}
+
+/// A continuous clock whose sleeps end at once, recording how long each one was asked to be.
+final class PausesClock: Clock, Sendable {
+    /// The reading and the pauses asked.
+    private let state = Mutex(PausesReading())
+
+    /// The current reading.
+    var now: ImmediateInstant {
+        state.withLock { $0.now }
+    }
+
+    /// No resolution limit.
+    var minimumResolution: Duration { .zero }
+
+    /// The pauses asked, in order.
+    var pauses: [Duration] {
+        state.withLock { $0.pauses }
+    }
+
+    /// Records the pause to `deadline`, moves the clock there and returns, unless the task is cancelled.
+    func sleep(until deadline: ImmediateInstant, tolerance: Duration?) async throws {
+        try Task.checkCancellation()
+        state.withLock { reading in
+            reading.pauses.append(reading.now.duration(to: deadline))
+            reading.now = max(reading.now, deadline)
+        }
+        await Task.yield()
+    }
+}
+
+/// The reading of a `PausesClock`.
+private struct PausesReading: Sendable {
+    /// The current instant.
+    var now = ImmediateInstant(offset: .zero)
+    /// The pauses asked.
+    var pauses: [Duration] = []
+}
+
+/// An instant of a `PausesClock`.
+struct ImmediateInstant: InstantProtocol {
+    /// The offset from the clock's origin.
+    let offset: Duration
+
+    /// The instant `duration` later.
+    func advanced(by duration: Duration) -> ImmediateInstant {
+        ImmediateInstant(offset: offset + duration)
+    }
+
+    /// The duration to `other`.
+    func duration(to other: ImmediateInstant) -> Duration {
+        other.offset - offset
+    }
+
+    /// Orders by offset.
+    static func < (lhs: ImmediateInstant, rhs: ImmediateInstant) -> Bool {
+        lhs.offset < rhs.offset
     }
 }
 
@@ -305,6 +574,97 @@ final class ScriptedPreviews: RoomPreviewing {
         return try scripted.result.get()
     }
 
+    /// Answers the polls of `room` with `answers`, in order; once they run out, a poll waits until it is cancelled.
+    func answerPolls(_ room: RoomId, _ answers: [Result<RoomPeek, NetworkFailure>]) {
+        state.withLock { $0.polls[room] = answers }
+    }
+
+    /// The polls asked, in order.
+    var polls: [PeekPoll] {
+        state.withLock { $0.asked }
+    }
+
+    /// How many polls waited until they were cancelled.
+    var cancelledPolls: Int {
+        state.withLock { $0.cancelled }
+    }
+
+    /// Suspends until `count` polls were asked, or until the test is cancelled (its time limit ran out, which then
+    /// fails on what it asserts).
+    func untilPolled(_ count: Int) async {
+        let number = state.withLock { state -> Int in
+            state.lastWatcher += 1
+            return state.lastWatcher
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let ready = state.withLock { state -> Bool in
+                    guard state.asked.count < count, !Task.isCancelled else {
+                        return true
+                    }
+                    state.pollWatchers.append(PollWatcher(number: number, count: count, continuation: continuation))
+                    return false
+                }
+                if ready {
+                    continuation.resume()
+                }
+            }
+        } onCancel: {
+            let watcher = state.withLock { state -> PollWatcher? in
+                guard let index = state.pollWatchers.firstIndex(where: { $0.number == number }) else {
+                    return nil
+                }
+                return state.pollWatchers.remove(at: index)
+            }
+            watcher?.continuation.resume()
+        }
+    }
+
+    /// The next scripted poll answer of `room`; with none left, waits until the poll is cancelled.
+    func peekNext(_ room: RoomId, from token: String) async throws(NetworkFailure) -> RoomPeek {
+        let (answer, ready) = state.withLock { state -> (Result<RoomPeek, NetworkFailure>?, [CheckedContinuation<Void, Never>]) in
+            state.asked.append(PeekPoll(room: room, token: token))
+            let reached = state.pollWatchers.filter { $0.count <= state.asked.count }
+            state.pollWatchers.removeAll { $0.count <= state.asked.count }
+            let answer = state.polls[room]?.isEmpty == false ? state.polls[room]?.removeFirst() : nil
+            return (answer, reached.map(\.continuation))
+        }
+        for watcher in ready {
+            watcher.resume()
+        }
+        guard let answer else {
+            await holdUntilCancelled()
+            throw .cancelled
+        }
+        return try answer.get()
+    }
+
+    /// Waits until the calling task is cancelled.
+    private func holdUntilCancelled() async {
+        let number = state.withLock { state -> Int in
+            state.lastHeld += 1
+            return state.lastHeld
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let cancelled = state.withLock { state -> Bool in
+                    guard !Task.isCancelled else {
+                        return true
+                    }
+                    state.heldPolls[number] = continuation
+                    return false
+                }
+                if cancelled {
+                    continuation.resume()
+                }
+            }
+        } onCancel: {
+            let held = state.withLock { $0.heldPolls.removeValue(forKey: number) }
+            held?.resume()
+        }
+        state.withLock { $0.cancelled += 1 }
+    }
+
     /// The scripted peek.
     func peek(_ room: RoomId) async throws(NetworkFailure) -> RoomPeek {
         let answer = state.withLock { state -> Result<RoomPeek, NetworkFailure>? in
@@ -326,12 +686,36 @@ private struct PreviewScript: Sendable {
     var peeks: [RoomId: Result<RoomPeek, NetworkFailure>] = [:]
     /// The rooms peeked.
     var peeked: [RoomId] = []
+    /// Poll answers by room, in order.
+    var polls: [RoomId: [Result<RoomPeek, NetworkFailure>]] = [:]
+    /// The polls asked.
+    var asked: [PeekPoll] = []
+    /// The tests waiting for a number of polls.
+    var pollWatchers: [PollWatcher] = []
+    /// The polls waiting to be cancelled, by number.
+    var heldPolls: [Int: CheckedContinuation<Void, Never>] = [:]
+    /// The number of the last held poll.
+    var lastHeld = 0
+    /// The number of the last wait for polls.
+    var lastWatcher = 0
+    /// How many held polls were cancelled.
+    var cancelled = 0
     /// The held summary's continuation.
     var holder: CheckedContinuation<Void, Never>?
     /// The test waiting for a held summary.
     var watcher: CheckedContinuation<Void, Never>?
     /// Whether the held summary was released.
     var released = false
+}
+
+/// A test waiting for a number of polls.
+private struct PollWatcher: Sendable {
+    /// Which wait it is, so a cancelled wait finds its own entry.
+    let number: Int
+    /// The number of polls it waits for.
+    let count: Int
+    /// Its continuation.
+    let continuation: CheckedContinuation<Void, Never>
 }
 
 /// One scripted summary.

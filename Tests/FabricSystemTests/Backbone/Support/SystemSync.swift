@@ -19,13 +19,6 @@ enum SystemSync {
 }
 
 extension SystemScenario {
-    /// A room created by `creator` at the server, with `account` invited and `count` state events of `size` bytes each
-    /// (about `count × size` bytes of state in the response that joins it); `account` is not joined.
-    func heavyRoom(by creator: TestAccount, inviting account: SystemAccount, count: Int, size: Int) async throws -> RoomId {
-        let room = try await createRoom(named: "heavy", by: creator, inviting: account.user)
-        try await fillState(of: room, by: creator, count: count, size: size)
-        return room
-    }
 
     /// The `/sync` entries of the proxy log from position `mark`.
     func syncLog(since mark: Int) async throws -> [ProxyLogEntry] {

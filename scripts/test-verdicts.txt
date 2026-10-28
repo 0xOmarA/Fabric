@@ -1,0 +1,180 @@
+# Deleted test IDs (TESTING.md rule 1; run-17 plan, package P0-DEL-SYS). A test run that discovers any ID below fails,
+# whatever the line's state. Lines are written only by the change that deletes a test (a deleting package or the flake
+# intake) and by the change that lands its replacement, never by a test run.
+#
+# One line per deleted test:
+#   <Module>.<Suite>/<name> | <reason class> | <first commit> | pending <package id>
+#   <Module>.<Suite>/<name> | <reason class> | <first commit> | replaced-by <Module>.<Suite>/<new name>
+#
+# <first commit> is the develop commit the verdict was reached on (for the run-17 deletions, the baseline e15803ce).
+# A line becomes replaced-by only when the replacement, under a new name, has passed admission and its mutation proof;
+# until then it names the package that owes the replacement. A deleted test's name is never reused.
+#
+# Reason classes:
+#   wall-clock-wait    the outcome depended on real time: a sleep, a poll until a wall-clock deadline, a real
+#                      production timer, backoff or long poll, or a server or process start racing the test's steps
+#   footprint-reading  an oracle on phys_footprint, heap or a growth slope, which the allocator moves
+#   stopwatch-budget   an oracle on elapsed time or CPU time
+#   real-kill-loop     real process kills at sampled or every crash point, timed by polling
+#   scheduler-race     the operating system's scheduling decided which writers raced
+#   redundant-long     a long-suite variant of a deleted test, covered by that test's replacement
+#   dead-support       a test of support code deleted with the tests it served
+FabricIntegrationTests.CatchUpPresentationTests/catchUpProducesOneUIApplicationPerFrame | wall-clock-wait | e15803ce | pending P-LATENCY-UI
+FabricIntegrationTests.CredentialWakeIntegrationTests/lockedKeychainHoldsRequestWithoutSpinningAndUnlockSendsItOnceWithTheToken | wall-clock-wait | e15803ce | pending I-E2EE
+FabricIntegrationTests.DiskFullEncryptionTests/diskFullNeverShowsUnencryptedForEncryptedRoom | wall-clock-wait | e15803ce | pending CR-STORAGE
+FabricIntegrationTests.EndpointBehaviourTests/refreshTokensBehaveAgainstTuwunel | wall-clock-wait | e15803ce | pending I-FIXTURES
+FabricIntegrationTests.EpochIntegrationTests/vpnRekeyEveryMinuteNeverRestartsFlowingDownload | wall-clock-wait | e15803ce | pending I-SYNC-ENGINE
+FabricIntegrationTests.EvaluatorTuwunelTests/evaluatorMatchesTuwunelOnUnencryptedTwins | wall-clock-wait | e15803ce | pending I-SEND-DOCS
+FabricIntegrationTests.FaultProxyFaultTests/blackHoleSwallowsTheRequestWithoutAnAnswerOrReset | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.FaultProxyFaultTests/heldResponseIsReleasedByNameAndNotBefore | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.FaultProxyFaultTests/responseHeldUntilServerStateExistsIsReleasedWhenItAppears | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.FaultProxyTimingTests/proxyDelaysFirstByteBy90Seconds | stopwatch-budget | e15803ce | pending I-HARNESS
+FabricIntegrationTests.FaultProxyTimingTests/realClockFirstByteDelayHoldsTheAnswerForItsDuration | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.GuestAccessChangeIntegrationTests/accessChangeYieldsWithItsOwnReasonAndAcquiresAgain | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.GuestCarryHeldIntegrationTests/aPositionTheYieldingGuestOwnerCommitsAfterTheCarryBeganIsPublishedOnce | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.GuestContinuityIntegrationTests/guestContinuityLossSettlesAbsentRoomsFromTheOwnMemberState | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.GuestGateIntegrationTests/guestGateConfirmsLocallyAndTheMemberGateRunsOnceAfterUpgrade | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.GuestReadPositionIntegrationTests/guestReadPositionsStayLocalAndArePublishedAtUpgrade | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.GuestRefusedActionsIntegrationTests/everyActionAGuestIsNotOfferedEndsTypedWithoutARequest | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.GuestReplacedBySignInIntegrationTests/signingInAsAnUnfinishedGuestsUserReplacesTheGuest | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.GuestThreadGapIntegrationTests/guestThreadGapsCloseFromStoredRowsOrFillThroughMessages | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.GuestUpgradeIntegrationTests/upgradeOnTuwunelIsNotOfferedAndChangesNothing | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.GuestUpgradeIntegrationTests/upgradeOutcomesThatChangeNothingEndTyped | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.GuestVersionIntegrationTests/guestListFollowsTheAdvertisedVersion | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.GuestWordingIntegrationTests/aRoomThatStopsAllowingGuestsEndsTheGuestOnlyThroughTheServer | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.IdentityPinIntegrationTests/peerIdentityResetShownOnNextSync | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.IdentityPinIntegrationTests/verifiedPeerIdentityResetShowsVerifiedThenChanged | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.IdentityPinIntegrationTests/verifyingAChangedPeerReleasesTheSendItBlocked | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.InRoomVerificationTests/verificationWithAUserCreatesTheirChatSendsTheRequestAndFollowsTheirReady | wall-clock-wait | e15803ce | pending I-SEND-DOCS
+FabricIntegrationTests.InstanceVariantTests/uploadLimitVariantRefusesLargeUploads | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.JobClockTests/ledgerDeadlineCommitBeginsAtTheInjectedClocksInstant | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
+FabricIntegrationTests.JobClockTests/ringResumptionCommitBeginsAtTheInjectedClocksInstant | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
+FabricIntegrationTests.KeyImportFootprintLongTests/importOf300MBStaysUnderMemoryCeiling | footprint-reading | e15803ce | pending LK-STREAMING
+FabricIntegrationTests.KeyImportIntegrationTests/scaledImportMergesEverySessionInTransactionsOfAtMost500 | footprint-reading | e15803ce | pending I-E2EE
+FabricIntegrationTests.LifelineTests/killedTestLeavesNoProcessWhateverItWasDoing | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.LifelineTests/startCancelledWhileTheServerStartsLeavesNoServer | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.MediaTransferLongTests/encryptedFourGigabyteFileRoundTripsWithinFootprintLong | footprint-reading | e15803ce | pending LK-STREAMING
+FabricIntegrationTests.MembershipRetryTests/kickRepeatedAfterLostResponseCountsAsDone | wall-clock-wait | e15803ce | pending I-SEND-DOCS
+FabricIntegrationTests.NioPeerTests/commandToAKilledPeerFailsWithItsExit | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.PaginationIntegrationTests/delayedMessagesResponseAppliedToItsGapOrDiscarded | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
+FabricIntegrationTests.PresenceRuntimeTests/bootstrapChunkAfterTheChoiceKeepsItAtTuwunel | wall-clock-wait | e15803ce | pending I-GUEST
+FabricIntegrationTests.ProcessControllerTests/stoppedProcessPrintsNothingUntilResumedAndKillEndsItWithSigkill | wall-clock-wait | e15803ce | pending I-HARNESS
+FabricIntegrationTests.ProxyProfileTests/skewedAgeProfileShiftsAgeAndOriginTimestamp | wall-clock-wait | e15803ce | pending I-QUIRKS
+FabricIntegrationTests.ReconcilerFootprintTests/passesOverALargeBacklogKeepDecisionsNotRows | footprint-reading | e15803ce | pending LK-STREAMING
+FabricIntegrationTests.ReconcilerLoopTests/dueTimedPassMakesTheParkedLoopWorkingBeforeItsTimerWakesIt | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
+FabricIntegrationTests.ReconcilerLoopTests/finalPassWhileTheLoopIsParkedKeepsTheReconcilerWorking | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
+FabricIntegrationTests.ReconcilerLoopTests/ledgerCommitWhileTheLoopIsParkedMakesItWorkingBeforeItLeavesItsWait | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
+FabricIntegrationTests.ReconcilerLoopTests/runLoopPresentsACommittedDecisionWithoutAnExplicitPass | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
+FabricIntegrationTests.ReconcilerLoopTests/wakeDuringAPassKeepsTheLoopWorkingUntilThePassItSchedulesEnds | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
+FabricIntegrationTests.ReconcilerLoopTests/wakeWhileTheLoopIsParkedMakesItWorkingBeforeItLeavesItsWait | wall-clock-wait | e15803ce | pending I-PAGINATION-REPAIR
+FabricIntegrationTests.RoomCreationTests/createRoomOutcomeUnknownIsVerifiedBeforeRetry | wall-clock-wait | e15803ce | pending I-SEND-DOCS
+FabricIntegrationTests.RoomStateSendTests/carolLeftAndRejoinedDuringGapDecrypts | wall-clock-wait | e15803ce | pending I-SEND-DOCS
+FabricIntegrationTests.RoomStateSendTests/delayedSyncAfterCreateAndJoinStillEncryptsForAll | wall-clock-wait | e15803ce | pending I-SEND-DOCS
+FabricIntegrationTests.RoomStateSendTests/encryptedDmFirstMessageWithin10msDecryptsForNio | wall-clock-wait | e15803ce | pending I-SEND-DOCS
+FabricIntegrationTests.RoomStateSendTests/kickReinviteRejoinMatchesJoinedMembersAndBobDecrypts | wall-clock-wait | e15803ce | pending I-SEND-DOCS
+FabricIntegrationTests.SelfVerificationIntegrationTests/sasWithKeyDifferentFromPublishedCancels | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.SelfVerificationIntegrationTests/sasWithMismatchedKeyIdCancelsKeyMismatch | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.SelfVerificationIntegrationTests/selfVerificationWithOnlySelfSigningKeyEndsWithoutSecretsNamingTheRest | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.SelfVerificationIntegrationTests/selfVerificationWithoutSecretsEndsTypedThenSucceeds | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.SharedDocumentIntegrationTests/concurrentDirectEditsAllSurvive | wall-clock-wait | e15803ce | pending I-SEND-DOCS
+FabricIntegrationTests.SharedDocumentIntegrationTests/concurrentPowerLevelEditsBothPersist | wall-clock-wait | e15803ce | pending I-SEND-DOCS
+FabricIntegrationTests.SharedDocumentIntegrationTests/sharedDocumentRetryNeverClobbersForeignEdit | wall-clock-wait | e15803ce | pending I-SEND-DOCS
+FabricIntegrationTests.SharingWaitsIntegrationTests/blackholedClaimDoesNotDelayOtherRecipients | stopwatch-budget | e15803ce | pending I-E2EE
+FabricIntegrationTests.SignatureUploadIntegrationTests/droppedSignatureUploadResponseRetriesUntilReadBack | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.SignatureUploadIntegrationTests/rejectedSignatureShowsTypedFailure | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.SupervisionIntegrationTests/supervisorRestartsStalledSyncAndReportsIt | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricIntegrationTests.SyncEngineBootstrapResumeTests/chunkTheServerAnswersWithAFailureStopsAfterTheAttemptLimit | wall-clock-wait | e15803ce | pending I-SYNC-ENGINE
+FabricIntegrationTests.SyncEngineBootstrapTests/throttledInitialSyncCompletesWithNoAbortedRequest | wall-clock-wait | e15803ce | pending I-SYNC-ENGINE
+FabricIntegrationTests.SyncEngineCrashTests/syncBatchIsAtomicAtEveryCrashPoint | real-kill-loop | e15803ce | pending CR-SYNC-BATCH
+FabricIntegrationTests.SyncEngineDeadlineTests/positionRejectedTriggersStreamResetKeepingData | wall-clock-wait | e15803ce | pending I-SYNC-ENGINE
+FabricIntegrationTests.SyncEngineRecoveryTests/syncRecoversFromHangHtml500DiskFullAndSuspension | wall-clock-wait | e15803ce | pending CR-STORAGE
+FabricIntegrationTests.SyncEngineYieldTests/yieldMidResponseFinishesFinalSegmentWithoutReRequest | wall-clock-wait | e15803ce | pending I-SYNC-ENGINE
+FabricIntegrationTests.VerificationDeadlinesTests/flowStoredWhileTheTimerWaitsRearmsIt | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.VerificationDeadlinesTests/newOwnerCommitsAPassedDeadlineAfterItsFirstResponse | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.VerificationDeadlinesTests/requestsTimeOutAtTheirDeadlinesWithoutVerificationTraffic | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.VerifierRulesIntegrationTests/freshUnverifiedDevicesCannotVerifyEachOther | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.VerifierRulesIntegrationTests/ownCrossSignedDeviceRequestPromptsWithoutAnyEncryptedRoom | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.VerifierRulesIntegrationTests/secretsNeverSentToUncrossSignedOwnDevice | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.VerifierRulesIntegrationTests/verifiedDeviceWithoutSelfSigningKeyIsNoVerifier | wall-clock-wait | e15803ce | pending I-VERIFICATION
+FabricIntegrationTests.YieldIntegrationTests/yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse | stopwatch-budget | e15803ce | pending S-HANDOVER
+FabricInteropTests.GuestEncryptionInteropTests/guestEncryptedChatWorksWithoutCrossSigningOrBackup | wall-clock-wait | e15803ce | pending I-GUEST
+FabricInteropTests.GuestVerificationInteropTests/guestVerifiesAnotherPersonsDeviceBySasWithoutUploadingSignatures | wall-clock-wait | e15803ce | pending I-GUEST
+FabricRuntimeTests.SimulatedYearLongTests/simulatedYearStaysUnderTheStoreLimitAtLargerVolumes | redundant-long | e15803ce | pending U-RT-STORE
+FabricSystemTests.AgentSoakBudgetTests/agentStaysWithinFootprintAndIdleCpuOverTenThousandEvents | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.AgentSoakSystemTests/agentLeavesNoPreviousLeaseAndOnlyLongPollsOverTenThousandEventsAndTwentyHandovers | wall-clock-wait | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.CallSystemTests/endedOrExpiredCallsNeverRing | wall-clock-wait | e15803ce | pending S-CALLS
+FabricSystemTests.CallSystemTests/incomingCallRingsBeforeQueuedMessagesDespiteDelayedKey | wall-clock-wait | e15803ce | pending S-CALLS
+FabricSystemTests.CallSystemTests/lateKeyRingReplacesTheInvitePlaceholderAndEndsFromReceipt | wall-clock-wait | e15803ce | pending S-CALLS
+FabricSystemTests.CallSystemTests/ringStopsWhenAnsweredElsewhereCancelledOrExpired | wall-clock-wait | e15803ce | pending S-CALLS
+FabricSystemTests.CatchUpSystemTests/acquisitionAfterUnobservedNightClassifiesByAge | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.CatchUpSystemTests/blackholedNetworkWhileAwakeNotifiesEveryEventOnceUnderThe120sRule | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.CommandDurabilitySystemTests/commandsSurviveKillBeforeImport | real-kill-loop | e15803ce | pending CR-PARITY
+FabricSystemTests.CommandDurabilitySystemTests/reimportAfterSucceededIntentCreatesNothing | wall-clock-wait | e15803ce | pending CR-PARITY
+FabricSystemTests.CompactionTriggerSystemTests/overLimitCompactionDoesNotRetrigger | wall-clock-wait | e15803ce | pending U-RT-STORE
+FabricSystemTests.CrashAtomicityLongTests/cryptoEffectsAndPositionAtomicAtEveryKillPoint | redundant-long | e15803ce | pending CR-CRYPTO
+FabricSystemTests.CrashAtomicityLongTests/syncBatchIsAtomicAtEveryCrashPoint | redundant-long | e15803ce | pending CR-SYNC-BATCH
+FabricSystemTests.CrashAtomicitySystemTests/cryptoEffectsAndPositionAtomicAtEveryKillPoint | real-kill-loop | e15803ce | pending CR-CRYPTO
+FabricSystemTests.CrashAtomicitySystemTests/syncBatchIsAtomicAtEveryCrashPoint | real-kill-loop | e15803ce | pending CR-SYNC-BATCH
+FabricSystemTests.CrashSafeFilesSystemTests/crashLoopOnLargeCatchUpKeepsOneSpillFile | real-kill-loop | e15803ce | pending CR-POWER
+FabricSystemTests.DecryptionNotificationSystemTests/lateKeyAfterOwnerChangePostsSilently | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.DecryptionNotificationSystemTests/lateRoomKeyUpgradesPlaceholderInPlace | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.DismissalSystemTests/dismissedNotificationsAreNeverPresentedAgain | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.FlowingResponseSystemTests/flowingResponseIsNeverCutByFabric | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.FocusReceiptSystemTests/readingALiveConversationWithoutInputIsFocused | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.GuestOfferedActionsSystemTests/everyActionAGuestIsOfferedWorksBehindGuestStrict | wall-clock-wait | e15803ce | pending I-GUEST
+FabricSystemTests.GuestOwnerSystemTests/guestOwnerSendsOnlyListedRequestsAtLaunchInTheBackgroundAndInTheAgent | wall-clock-wait | e15803ce | pending I-GUEST
+FabricSystemTests.GuestRemovalSystemTests/removingAGuestWhileItsUpgradeIsUnresolvedLeavesNoRoom | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
+FabricSystemTests.GuestTokenRejectionSystemTests/aRejectedGuestTokenDuringTheUpgradeExchangeDoesNotRetireTheAccount | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
+FabricSystemTests.GuestUpgradeElsewhereSystemTests/aKillDuringCarryHeldRepeatsItWithoutASecondPublication | real-kill-loop | e15803ce | pending CR-LIFECYCLE
+FabricSystemTests.GuestUpgradeKillSystemTests/upgradeSurvivesAKillAtEveryJournalPoint | real-kill-loop | e15803ce | pending CR-LIFECYCLE
+FabricSystemTests.HandoverBudgetTests/yieldCancelsRequestWithoutBytesAndFinishesFlowingResponse | stopwatch-budget | e15803ce | pending S-HANDOVER
+FabricSystemTests.HandoverCryptoSystemTests/newOwnerDecryptsWithoutRestartAfterHandover | wall-clock-wait | e15803ce | pending S-HANDOVER
+FabricSystemTests.HandoverNotificationSystemTests/concurrentHandoversEvery3sNoUtdNoDuplicatePost | wall-clock-wait | e15803ce | pending S-HANDOVER
+FabricSystemTests.HandoverNotificationSystemTests/handoversEveryThreeSecondsLoseAndDuplicateNothing | wall-clock-wait | e15803ce | pending S-HANDOVER
+FabricSystemTests.HandoverNotificationSystemTests/killAtEveryLedgerAndReconcilerCrashPointPostsEachMessageOnce | real-kill-loop | e15803ce | pending CR-NOTIFY
+FabricSystemTests.HandoverNotificationSystemTests/yieldInTheMiddleOfACatchUpDoesNotDoubleTheEpisodeCap | wall-clock-wait | e15803ce | pending S-HANDOVER
+FabricSystemTests.HealthSystemTests/stalledSyncRaisesOneHealthNoticeAndWithdrawsIt | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.HealthSystemTests/storeFailuresBecomeHealthAndLoseNothing | wall-clock-wait | e15803ce | pending CR-STORAGE
+FabricSystemTests.HealthSystemTests/supervisorRestartsStalledSyncAndReportsIt | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.HeldVerificationSystemTests/aMemberSignsTheVerificationsItMadeBeforeItHeldTheUserSigningKey | wall-clock-wait | e15803ce | pending U-RT-UNIT
+FabricSystemTests.HeldVerificationSystemTests/aRefusedHeldSignatureIsNotUploadedAgainUntilAKeyChanges | wall-clock-wait | e15803ce | pending U-RT-UNIT
+FabricSystemTests.HostControlLineSystemTests/paginateLineLeavesNothingOfItsLeaseAfterAHandover | wall-clock-wait | e15803ce | pending S-PORT-REST
+FabricSystemTests.HostFootprintSystemTests/agentHostReportsItsOwnFootprintWithinItsLifetimeMaximumAcrossASignIn | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.HostSoakLongTests/hostIdleSoakHasNoTimeDrivenGrowth | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.HostSoakOracleTests/fallingFloorIsNegativeGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.HostSoakOracleTests/peakKeptOverTheLastTwoMinutesIsNoGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.HostSoakOracleTests/releasedPeakBetweenTheWindowsIsNoGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.HostSoakOracleTests/steadyGrowthUnderRecurringPeaksIsGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.HostSoakOracleTests/tooFewSamplesForTwoWindowsHaveNoGrowth | dead-support | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.HostSoakSystemTests/hostIdleSoakHasNoTimeDrivenGrowth | footprint-reading | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.IdentityOperationSystemTests/resetBackupKeepsOldKeyInSecretStorageUntilNewVersionHoldsEveryKey | wall-clock-wait | e15803ce | pending S-PORT-REST
+FabricSystemTests.IdleRequestsSystemTests/idleProcessesMakeOnlyLongPolls | stopwatch-budget | e15803ce | pending S-IDLE-RESIDUE
+FabricSystemTests.InRoomVerificationSystemTests/startingVerificationWithAUserSendsTheRequestIntoTheirNewChat | wall-clock-wait | e15803ce | pending S-PORT-REST
+FabricSystemTests.IndexReuseSystemTests/concurrentSendsDuringHandoversNeverReuseIndex | wall-clock-wait | e15803ce | pending S-HANDOVER
+FabricSystemTests.IndexReuseSystemTests/twoProcessesSendingNeverReuseMegolmIndexOrOlmChain | wall-clock-wait | e15803ce | pending S-HANDOVER
+FabricSystemTests.LargeCatchUpBudgetTests/appLaunchDuringTheFortyThousandMemberJoinOwnsWithinTheConditionalBudget | stopwatch-budget | e15803ce | pending S-CATCHUP
+FabricSystemTests.LargeCatchUpBudgetTests/largeCatchUpStaysWithinItsTransactionAndFootprintBudgets | stopwatch-budget | e15803ce | pending S-CATCHUP
+FabricSystemTests.LargeCatchUpNotificationSystemTests/overnightCatchUpOverManyRoomsIsBounded | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.LargeCatchUpNotificationSystemTests/ringInALaterSegmentRingsAtOnce | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.LargeCatchUpSystemTests/largeCatchUpIsAppliedInBoundedSegmentsAndResumesAfterKill | wall-clock-wait | e15803ce | pending S-CATCHUP
+FabricSystemTests.LifecycleSystemTests/stoppedOwnerKeepsOwnershipAndEscalationOnlySignals | wall-clock-wait | e15803ce | pending S-REAL-PROCESS
+FabricSystemTests.OwnershipSystemTests/replacedLockFileStillFencesStaleOwner | wall-clock-wait | e15803ce | pending S-REAL-PROCESS
+FabricSystemTests.OwnershipSystemTests/stoppedOwnerKeepsOwnershipWhileOtherProcessWaits | wall-clock-wait | e15803ce | pending S-REAL-PROCESS
+FabricSystemTests.PlacementRaceSystemTests/mentionRacingBootstrapChunkIsNotifiedOnce | scheduler-race | e15803ce | pending U-NOTIFY
+FabricSystemTests.PlacementRaceSystemTests/mentionRacingRepairAndVisibleGapIsNotifiedOnce | scheduler-race | e15803ce | pending U-NOTIFY
+FabricSystemTests.PostingSystemTests/agentOnlyPostsTheSameSetAsTheApp | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.PostingSystemTests/appOwnerPostsPlainEncryptedMentionKeywordAndSkipsMutedRoom | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.PushRuleSystemTests/malformedEventDoesNotDropOthersInItsBatch | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.ReadElsewhereSystemTests/offlineReadsAreFlushedByTheAgentAfterQuit | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.ReadElsewhereSystemTests/readElsewhereWithdrawsInEveryOwnershipLayout | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.ReadElsewhereSystemTests/withdrawalsAndEditsReachNotificationsPostedByTheOtherRole | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.ResumableWorkSystemTests/repairResumesAfterHandoverBetweenStateChunks | wall-clock-wait | e15803ce | pending U-SYNC-RECEIPTS-ADMIN
+FabricSystemTests.RetiredSalvageSystemTests/aRevokedDeviceSignsInAgainAndSalvagesItsHistory | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
+FabricSystemTests.RetiredSalvageSystemTests/aSourceIsDoneOnlyAfterItsYieldingOwnerCommittedItsLastResponse | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
+FabricSystemTests.SalvagedPinsSystemTests/salvageCopiesPinsOnlyFromStoresThisMacCreated | wall-clock-wait | e15803ce | pending CR-LIFECYCLE
+FabricSystemTests.SecretsAuditSystemTests/secretsAndUserTextNeverReachLogs | wall-clock-wait | e15803ce | pending S-REAL-PROCESS
+FabricSystemTests.StoreDamageSystemTests/storeIntegrityProblemIsShownInBothRolesAndRepeatsNothing | wall-clock-wait | e15803ce | pending U-RT-UNIT
+FabricSystemTests.SyncExclusivitySystemTests/nonOwnerProcessIssuesNoSyncRequests | wall-clock-wait | e15803ce | pending U-APP-SCENE
+FabricSystemTests.SyncExclusivitySystemTests/onlyOneSyncRequestInFlightAcrossHandovers | wall-clock-wait | e15803ce | pending S-HANDOVER
+FabricSystemTests.TokenRefreshSystemTests/proactiveRefreshFiresInAgentAfterHandoverAtHalfLife | wall-clock-wait | e15803ce | pending S-PORT-PN
+FabricSystemTests.WakeToLiveSystemTests/wakeToLiveLargeAccount | stopwatch-budget | e15803ce | pending P-BENCH-REPORT

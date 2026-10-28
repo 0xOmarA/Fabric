@@ -198,36 +198,6 @@ final class VerificationDevice: Sendable {
             .running(body)
     }
 
-    /// Answers the open secret requests as the job drain would, chunk by chunk.
-    func answerSecretRequests() async throws {
-        let job = answers
-        while case .chunk(let plan) = try await store.read({ txn throws(StoreFailure) in try job.prepareChunk(txn) }) {
-            let output = try await job.compute(plan)
-            let outcome = try await store.write { txn throws(StoreFailure) in try job.commit(output, in: &txn) }
-            guard case .progressed = outcome else {
-                break
-            }
-        }
-        try await settle()
-    }
-
-    /// Plants held cross-signing private keys from their unpadded Base64 seeds, as if this device had bootstrapped
-    /// or restored them (test setup for the verifier side).
-    func plantPrivateKeys(_ seeds: [PrivateKeyUsage: String]) async throws {
-        var materials: [(PrivateKeyUsage, PrivateKeyMaterial, [UInt8])] = []
-        for (usage, seed) in seeds {
-            let secret = try ConstantTime.decodeBase64(seed)
-            let material = try PrivateKeyMaterial(secret)
-            materials.append((usage, material, try Ed25519PrivateKey(seed: secret).publicKey.bytes))
-        }
-        let planted = materials
-        try await store.write { txn throws(StoreFailure) in
-            for (usage, material, publicKey) in planted {
-                try PrivateKeyStore.store(material, as: usage, publicKey: publicKey, source: .generatedHere, in: &txn)
-            }
-        }
-    }
-
     /// The Ed25519 key of this device.
     func deviceKey() async throws -> Ed25519PublicKey {
         try await store.read { txn throws(StoreFailure) in
