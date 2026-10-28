@@ -985,7 +985,8 @@ CREATE TABLE search_doc (
   event_nid       INTEGER NOT NULL UNIQUE,
   room_nid        INTEGER NOT NULL,
   content_version BLOB    NOT NULL,       -- event_effective.content_version indexed
-  text            BLOB    NOT NULL        -- sealed effective plain text (post-filter and snippets, 14.5)
+  text            BLOB    NOT NULL,       -- sealed effective plain text (post-filter and snippets, 14.5)
+  kind            INTEGER NOT NULL DEFAULT 1 -- SearchDocumentKind: message 1, serverNotice 2 (v2; 14.2, CR-W6-15)
 ) STRICT;
 CREATE INDEX search_doc_room ON search_doc (room_nid, doc_id);
 
@@ -3272,13 +3273,18 @@ stripped), plus `filename` for files. Edits replace the original's indexed
 text (latest valid edit, 8.3); the edit events themselves are not indexed.
 Redacted events, state events and malformed events are not indexed
 (malformed ones count as `unindexable` in coverage). An `m.server_notice`
-message outside the room tagged `m.server_notice` (9.9) is indexed like any
-other message (CR-W7-15): a hit shows its plain text and room, never the
-server-notice role the spec forbids it to take; the index already covers
-messages the timelines hide at read time (ignored senders, 9.9); server search
-(14.9) returns the same events, merged by event ID; and an index whose contents
-depended on room account data would have to re-examine a room's history at
-every `m.tag` write (a favourite toggled).
+message is indexed like any other message, and its document records that it is
+one (`search_doc.kind`, `SearchDocumentKind.serverNotice`; module `search` v2),
+set by the one classification apply, rebuild, back-fill and the digest share. The
+query hides such a document in any room whose stored `m.tag` lacks
+`m.server_notice` (9.9; `ServerNoticeRule`, FabricProtocol, the rule
+`ServerNoticeRoom` reads too), before it takes a place on the page, and so does
+the server-result listing (14.9). The index holds the text and the query reads
+the tag, so tagging or untagging a room changes its results with no
+re-indexing, and no `m.tag` write (a favourite toggled) re-examines history
+(CR-W6-15, amending CR-W7-15 (2)). The step from `search` v1 adds the column,
+every document taking `message`, and requests the message index's rebuild,
+which classifies every stored event again.
 
 ### 14.3 Blind tokens
 
@@ -3454,9 +3460,34 @@ commit; a result naming a room the request did not filter on is left out. The
 filter's `limit` is 9 results (`ServerSearchRequest.resultLimit`, the inline
 budget of 64 documents divided by the 7 events of a result and its context),
 so every event a page stores is indexed by the commit that stores it. The
-search view labels each server result against the local hits shown when the
-page arrived (`.both` or `.server`), then runs the local query again, which now
-lists the results with their text (CR-W6-11).
+request leaves `keys` at the spec default, so the server searches
+`content.body` of messages, `content.name` of `m.room.name` and the topic of
+`m.room.topic`, and matches by its own token rules (a stemmed "planning" for
+"plans"). The page carries the response's `highlights` (user text, never
+logged). Every result of a stored page is listed by event ID on one reader
+snapshot (`ServerSearchHitReader`), whether or not the local post-filter can
+match it: a message, sticker, poll or decrypted event with the indexer's
+effective text (`SearchClassifier`), an `m.room.name` with the new name, an
+`m.room.topic` with the `text/plain` rendering of `m.topic`, else `topic`. Each
+hit says what kind it is (`SearchHitKind`) and emphasises the server's
+highlights (`SearchEmphasis.serverHighlights`); the local hits' rules apply
+(redacted events, events the store lacks and notices outside the notices room,
+14.2, are not listed). The search view merges the page's hits with the
+refreshed local page by event ID, newest first (`SearchMerge.merge`; a result
+without a document orders by its `origin_server_ts` clamped like a document
+key), labels each against the hits shown when the page arrived (`.both` or
+`.server`), and keeps the server's hits with the query's results, so loading
+the next local page or the next server page drops none (CR-W6-14, amending
+CR-W6-11). The offer follows the same rooms as the filter: every local page
+carries the rooms of its scope a server search would name
+(`SearchPage.serverRooms`, from `ServerSearchRooms.eligible`: confirmed
+unencrypted, `gapsRemain`), and the view offers the server search only when it
+holds one, so a scope of encrypted rooms or rooms of unknown encryption is
+never offered a request (`search.md`: the search does not include encrypted
+rooms; CR-W6-15). An answer FabricNet classifies as
+`rejected(.unrecognized, status:)` (`M_UNRECOGNIZED`, a 404 or 405 without a
+Matrix body, a 501) ends the page as `ServerSearchFailure.unrecognized`, a
+server that does not search; every other failure is `.failed(FailureClass)`.
 
 ---
 

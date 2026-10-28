@@ -16,8 +16,9 @@ package enum SearchModule: SchemaModule {
     /// Every build writes version 2: a document a version 1 build writes takes the column's default, `message`, and
     /// is reclassified by the next rebuild, as every version 1 document is by the step's rebuild request.
     package static let minWriterBuild = BuildFloor.anyBuild
-    /// The `sync` version FabricSearch's own statements over `event`, `event_effective`, `room_summary` and
-    /// `room_member` were written against (DC 1.3).
+    /// The `sync` version FabricSearch's own statements over `event`, `event_effective`, `room_summary`,
+    /// `room_member`, `room_encryption` and `account_data` (a room's `m.tag`, for the server-notices rule) were written
+    /// against (DC 1.3).
     ///
     /// A `sync` migration must bump this value together with a review of those statements; a test fails while
     /// it differs from `SyncModule.currentVersion`, and `StatementPlanTests` re-prepares the statements against
