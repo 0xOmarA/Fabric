@@ -57,6 +57,8 @@ package final class AccountSession {
     package let health: AccountHealthBanner
     /// The timeline's image interest in the account's media repository.
     package let mediaInterest: RepositoryMediaInterest
+    /// The inline pictures and custom emotes of the timeline's text, from the account's media repository.
+    package let inlineImages: RepositoryInlineImages
     /// Sends the composer's files.
     package let mediaSends: MediaSends
     /// Fetches the originals the viewers show.
@@ -111,6 +113,7 @@ package final class AccountSession {
             owner: surface.owner)
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
+        inlineImages = RepositoryInlineImages(repository: surface.media.repository)
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
         mediaOpener = MediaOpener(files: surface.media.repository)
         viewing = MediaViewing(opener: mediaOpener)
