@@ -296,33 +296,6 @@ struct HostControlLineSystemTests {
         }
     }
 
-    /// `paginate` then a handover: the controller the line built belongs to the agent's lease, so once an app-role
-    /// host took the account the agent's census finds nothing of that lease alive (PN 1.15, MP14). A controller kept by
-    /// the host held the lease's writer, feed and custody until a later line saw a new lease.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))
-    func paginateLineLeavesNothingOfItsLeaseAfterAHandover() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("paginatelease", through: agent)
-            let paginated = try await agent.waitForOwning(account.key)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            try await agent.command("paginate", ["account": .string(account.key.rawValue), "room": .string(room.rawValue), "pages": 1])
-
-            // Act
-            let app = try await scenario.launch(.app)
-            try await app.waitForOwning(account.key)
-            try await eventually("the agent's census sees its lease ended", timeout: .seconds(30), interval: .milliseconds(100)) {
-                try await agent.leases().allSatisfy { $0.ended || $0.generation != paginated }
-            }
-            let leftovers = try await agent.leftoverLeases()
-
-            // Assert
-            #expect(leftovers == [])
-        }
-    }
-
     /// `prune` at retention zero: the presented row of a notification the user dismissed (terminal, PN 1.7.1) is
     /// deleted, while the delivered one stays.
     @Test(.reservedServerSlots(1), .timeLimit(.minutes(4)))

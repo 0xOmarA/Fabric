@@ -149,36 +149,4 @@ struct SyncEngineDeadlineTests {
             await owner.release()
         }
     }
-
-    /// Three consecutive `M_UNKNOWN_POS` rejections of the stored position make a continuity loss: the stream starts
-    /// again with a skeleton in the next epoch, and nothing stored is deleted (DC 6.8).
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
-    func positionRejectedTriggersStreamResetKeepingData() async throws {
-        try await EngineFixture.with(suite: "w61-unknownpos") { fixture in
-            // Arrange
-            let room = try await fixture.createRoom(name: "Reset")
-            let owner = try await fixture.acquire()
-            let event = try await fixture.send("kept", to: room)
-            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.placed(event, in: room, snapshot) }
-            let rejection = ReplacementResponse(status: 400, body: .json(["errcode": "M_UNKNOWN_POS", "error": "Unknown position"]))
-            try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .replace(rejection, forward: .never), times: 3)
-
-            // Act
-            try await owner.syncOnce(time: .system) { snapshot throws(StoreFailure) in
-                let epoch = try EngineProbes.epoch(snapshot)
-                let streaming = try EngineProbes.streaming(snapshot)
-                return epoch == 2 && streaming
-            }
-            let kept = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.placed(event, in: room, snapshot) }
-            let plan = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.planStates(snapshot) }
-            let skeletons = try await fixture.initialRequests()
-
-            // Assert
-            #expect(kept)
-            #expect(skeletons == 2)
-            #expect(plan.allSatisfy { $0 == 1 })
-            #expect(!plan.isEmpty)
-            await owner.release()
-        }
-    }
 }

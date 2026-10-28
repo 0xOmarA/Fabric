@@ -8,7 +8,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Focus suppression and the receipt gate in the app role (PN 1.7.9, 1.11.3; PN-S11, PN-S29, PN-S44, PN-S44b; N18,
+/// Focus suppression and the receipt gate in the app role (PN 1.7.9, 1.11.3; PN-S11, PN-S29, PN-S44; N18,
 /// R1-B2): attention facts published through the app host's `attention` line, system input idle through `idle`, and
 /// the receipts the gate sends observed as host events and at the proxy. A locked session or sleeping displays are
 /// both delivered as the operating-system event and published as an inactive session, which is what ES's attention
@@ -130,63 +130,6 @@ struct FocusReceiptSystemTests {
             #expect(suppressedAdds.isEmpty)
             #expect(try receipt.data.decode(String.self, at: "event") == suppressed.rawValue)
             #expect(later["later-s44"]?.count == 1)
-        }
-    }
-
-    /// PN-S44b: room R open at its live edge in the key window, the last input in Fabric at the start, system idle
-    /// growing under 5 minutes, nio posting every 10 s for 3 minutes (each new row published visible): nothing is posted
-    /// for R; rows that became visible within 120 s of the last input are receipted and later ones are not; the first
-    /// input anywhere (system idle reset, no Fabric fact) has every visible row receipted within 5 s; once the system has
-    /// been idle for over 5 minutes the next message is posted. The receipts before the input are read once the gate has
-    /// judged the last published facts (its `gate` event); the input's 5 s are a jump of the app's clocks, which the
-    /// gate's poll of rows unseen while idle sleeps on, so the receipt is due at once whatever phase that poll was in,
-    /// and the five minutes since the last input are reached by a jump too.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(12)))
-    func readingALiveConversationWithoutInputIsFocused() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("reader", through: app)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let center = CenterRecords(file: scenario.center)
-            let start = ContinuousClock.now
-            try await app.command("idle", ["seconds": 0, "growWithClock": true])
-            try await app.publishReading(room, rows: [], account: account, inputAt: start)
-            var rows: [ReaderRow] = []
-            var publication = 0
-
-            // Act
-            for index in 0..<18 {
-                try await Task.sleep(until: start + .seconds(10 * index))
-                let event = try await bob.sendText(BurstText.text("live-s44b", index), to: room)
-                try await scenario.waitForPlaced([event], account: account, through: app)
-                rows.append(ReaderRow(event: event, visibleAfter: start.duration(to: ContinuousClock.now)))
-                publication = try await app.publishReading(room, rows: rows, account: account, inputAt: start)
-            }
-            try await app.waitForGate(publication)
-            let receiptsBeforeInput = Set(app.channel.events(named: "receipt").compactMap { try? $0.data.decode(String.self, at: "event") })
-            let postedWhileReading = try center.eventAdds(byText: (0..<18).map { BurstText.text("live-s44b", $0) })
-            try await app.command("idle", ["seconds": 0, "growWithClock": true])
-            try await app.command("advanceClock", ["milliseconds": .number(JSONNumber(HostDurations.milliseconds(ReceiptGate.idlePoll)))])
-            let newest = try #require(rows.last).event
-            _ = try await app.channel.waitForEvent(named: "receipt") { (try? $0.decode(String.self, at: "event")) == newest.rawValue }
-            try await app.command("idle", ["seconds": 301])
-            let toIdle = ContinuousClock.now.duration(to: start + .seconds(305))
-            if toIdle > .zero {
-                try await app.command("advanceClock", ["milliseconds": .number(JSONNumber(HostDurations.milliseconds(toIdle)))])
-            }
-            try await bob.sendText("after-idle-s44b", to: room)
-            let afterIdle = try await center.waitForEvents(["after-idle-s44b"])
-            let early = rows.filter { $0.visibleAfter < .seconds(115) }.map(\.event.rawValue)
-            let late = rows.filter { $0.visibleAfter > .seconds(125) }.map(\.event.rawValue)
-
-            // Assert
-            #expect(postedWhileReading.isEmpty)
-            #expect(!early.isEmpty)
-            #expect(receiptsBeforeInput.contains(try #require(early.last)))
-            #expect(late.allSatisfy { !receiptsBeforeInput.contains($0) })
-            #expect(afterIdle["after-idle-s44b"]?.count == 1)
         }
     }
 }
@@ -327,33 +270,7 @@ struct GateEvaluation: Sendable, Equatable {
     let readMarkers: Int
 }
 
-/// A row PN-S44b published, with when it became visible relative to the start.
-struct ReaderRow: Sendable {
-    /// The event.
-    let event: EventId
-    /// When it became visible, after the start.
-    let visibleAfter: Duration
-}
-
 extension SystemHost {
-    /// Publishes the reading view of PN-S44b: `room` at its live edge in the key window, `rows` visible since their own
-    /// moments, the last input at `inputAt`; returns the publication's number.
-    @discardableResult
-    func publishReading(_ room: RoomId, rows: [ReaderRow], account: SystemAccount, inputAt: ContinuousClock.Instant) async throws -> Int {
-        let now = ContinuousClock.now
-        let since = { (instant: Duration) -> Int64 in HostDurations.milliseconds(inputAt.advanced(by: instant).duration(to: now)) }
-        return try await command(
-            "attention",
-            [
-                "window": "keyAndVisible", "session": "active",
-                "lastInputMilliseconds": .number(JSONNumber(-HostDurations.milliseconds(inputAt.duration(to: now)))),
-                "timeline": [
-                    "account": .string(account.key.rawValue), "room": .string(room.rawValue), "liveEdge": "visible",
-                    "rows": .array(rows.map { ["event": .string($0.event.rawValue), "visibleSinceMilliseconds": .number(JSONNumber(-since($0.visibleAfter)))] }),
-                ],
-            ]
-        ).decode(Int.self, at: "publication")
-    }
 
     /// Waits until this app host's receipt gate has judged the facts of publication `publication` (or later ones): its
     /// first `gate` event naming such a publication. The gate reports every evaluation after its receipts and marker

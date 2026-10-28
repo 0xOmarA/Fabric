@@ -120,27 +120,6 @@ final class SystemHost: Sendable {
         }
     }
 
-    /// Waits until the host's lease of `account` ended: an `observing` event after its first `owning` one (the
-    /// `yielding` state comes before it, published as the run sees the request, while the lease still holds the
-    /// writer; the release shows as the next observing state); returns that event.
-    @discardableResult
-    func waitForLeaseEnd(of account: AccountKey, timeout: Duration = .seconds(60)) async throws -> OwnershipEvent {
-        try await eventuallyFinds("\(controller.process.name) ends its lease", timeout: timeout, interval: .milliseconds(20)) {
-            ownership(of: account).drop { $0.state != "owning" }.first { $0.state == "observing" }
-        }
-    }
-
-    /// Milliseconds on the host's own clock from its `ready` event (the runtime starts right after) to its first
-    /// owning of `account`: how long its acquisition took, yield included.
-    func acquisitionTime(of account: AccountKey) throws -> Duration {
-        guard let ready = channel.events(named: "ready").first.flatMap({ try? $0.data.decode(Int64.self, at: "at") }),
-            let owning = ownership(of: account).first(where: { $0.state == "owning" })
-        else {
-            throw HarnessFailure.malformed(what: "\(controller.process.name) events", reason: "no ready or owning event")
-        }
-        return .milliseconds(owning.at - ready)
-    }
-
     /// Asks the host to quit and waits until it exited.
     func quit(timeout: Duration = .seconds(60)) async throws {
         _ = try? await channel.send("quit", [:])

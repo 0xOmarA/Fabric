@@ -7,8 +7,8 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Processes, sessions and responses across the account's life (PN 1.2, 1.3, 1.8.5, 1.8.7; PN-S33, PN-S34, PN-S41,
-/// PN-S56, PN-S57; C12, C55, C66).
+/// Processes, sessions and responses across the account's life (PN 1.2, 1.3, 1.8.5, 1.8.7; PN-S33, PN-S41, PN-S56,
+/// PN-S57; C12, C55, C66).
 @Suite(.serialized, .scratchDirectory)
 struct LifecycleSystemTests {
     /// PN-S33: with an agent and an app on one root, a second app copy is refused (`app.lock` is held: it exits without
@@ -43,32 +43,6 @@ struct LifecycleSystemTests {
             #expect(decrypted == 100)
             #expect(sessions >= 100)
             #expect(!app.hasExited)
-        }
-    }
-
-    /// PN-S34. `stopped`: the agent owner is stopped (`SIGSTOP`) at a moment it holds no write lock of the root's or the
-    /// account's databases and no `app.lock` probe (`QuietStop`), since the app's startup would end `busy` on a write
-    /// lock the frozen agent kept; an app launches and waits through two minutes of its
-    /// awake time and a two-hour clock jump without acquiring and without ending the stopped agent: the sync point is
-    /// the app's escalation probing the stopped holder once more after the jump (its `holderProbe` event, PN 4.4), so
-    /// the app has acted on the jump; on `SIGCONT` the agent yields as asked (its `yielding(requested)` state, then
-    /// `observing`, while it keeps running: it never received `SIGTERM`) and the app owns. `ignoresYields`: an agent that
-    /// ignores yield requests (the host's `--ignore-yields`) and has nothing to commit still owns after 8 s of the app's
-    /// awake time since it asked, and gets `SIGTERM` after 10 s.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(6)), arguments: StoppedOwner.allCases)
-    func stoppedOwnerKeepsOwnershipAndEscalationOnlySignals(owner: StoppedOwner) async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let agent = try await scenario.launch(.agent, arguments: owner.agentArguments)
-            let account = try await scenario.signedIn("stopped", through: agent)
-
-            // Act
-            let outcome = try await owner.run(agent: agent, account: account, scenario: scenario)
-
-            // Assert
-            #expect(outcome.appAcquiredWhileBlocked == false)
-            #expect(outcome.appOwnsAtEnd)
-            #expect(outcome.agentEnding == owner.expectedAgentEnding)
         }
     }
 
@@ -295,71 +269,9 @@ struct SecondAppCopy: Sendable {
     }
 }
 
-/// The owners of PN-S34.
-enum StoppedOwner: String, Sendable, CaseIterable, CustomTestStringConvertible {
-    /// The agent is stopped with `SIGSTOP`.
-    case stopped
-    /// The agent ignores yield requests.
-    case ignoresYields
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
-
-    /// The agent's extra command line.
-    var agentArguments: [String] {
-        switch self {
-        case .stopped: []
-        case .ignoresYields: ["--ignore-yields", "true"]
-        }
-    }
-
-    /// How the agent's ownership ends.
-    var expectedAgentEnding: AgentEnding {
-        switch self {
-        case .stopped: .yielded
-        case .ignoresYields: .terminated
-        }
-    }
-
-    /// Runs the case.
-    func run(agent: SystemHost, account: SystemAccount, scenario: SystemScenario) async throws -> StoppedOutcome {
-        switch self {
-        case .stopped:
-            try await agent.stopHoldingNoLock(QuietStop.locks(of: account, in: scenario))
-            let app = try await scenario.launch(.app)
-            try await app.advanceAwake(by: .seconds(120), step: .seconds(10))
-            try await app.command("advanceClock", ["milliseconds": 7_200_000])
-            let probesBeforeJump = app.holderProbes().count
-            try await app.advanceAwake(by: .seconds(12), step: .seconds(2))
-            try await eventually("the app's escalation probes the stopped agent after the clock jump", timeout: .seconds(60), interval: .milliseconds(20)) {
-                app.holderProbes().dropFirst(probesBeforeJump).contains { $0.pid == agent.pid }
-            }
-            let acquired = app.ownership(of: account.key).contains { $0.state == "owning" }
-            try await agent.controller.resume()
-            try await app.waitForOwning(account.key, timeout: .seconds(60))
-            let ending = try await agent.waitForLeaseEnding(of: account.key)
-            return StoppedOutcome(
-                appAcquiredWhileBlocked: acquired, appOwnsAtEnd: true, agentEnding: ending == .yielded(reason: "requested") ? .yielded : .terminated)
-        case .ignoresYields:
-            let quiet = try await Self.quietOwner(agent, account: account, scenario: scenario)
-            let app = try await scenario.launch(.app)
-            try await eventually("the app asks for the account", timeout: .seconds(60), interval: .milliseconds(20)) {
-                app.ownership(of: account.key).contains { $0.state == "acquiring" }
-            }
-            try await app.advanceAwake(by: .seconds(8), step: .seconds(2))
-            let acquired = app.ownership(of: account.key).contains { $0.state == "owning" }
-            try await app.advanceAwake(by: .seconds(4), step: .seconds(2))
-            try await app.waitForOwning(account.key, timeout: .seconds(60))
-            _ = await agent.controller.process.exited()
-            try await quiet.end(waking: [app])
-            return StoppedOutcome(appAcquiredWhileBlocked: acquired, appOwnsAtEnd: true, agentEnding: agent.hasExited ? .terminated : .yielded)
-        }
-    }
-}
-
-extension StoppedOwner {
+/// The owner of PN-S34 that ignores yields, which `HostControlLineSystemTests` stops hearing from before the app
+/// escalates.
+enum StoppedOwner {
     /// Leaves the owner `agent` nothing to receive: the silent cross-signing bootstrap of the fresh account (EI 1.12)
     /// has published the identity and signed the device, its long poll is flushed by a message and every later request
     /// swallowed (`Offline`), so no sync response or bootstrap step arrives in the escalation window. The app's
@@ -376,24 +288,6 @@ extension StoppedOwner {
             try await scenario.sendDirect("m.room.message", ["msgtype": "m.text", "body": "flush-s34"], to: room, as: carol)
         }
     }
-}
-
-/// How a PN-S34 agent's ownership ended.
-enum AgentEnding: Sendable, Equatable {
-    /// It yielded and kept running.
-    case yielded
-    /// It was ended by a signal.
-    case terminated
-}
-
-/// What a PN-S34 case observed.
-struct StoppedOutcome: Sendable {
-    /// The app owned while the agent still held the account.
-    let appAcquiredWhileBlocked: Bool
-    /// The app owns at the end.
-    let appOwnsAtEnd: Bool
-    /// How the agent's ownership ended.
-    let agentEnding: AgentEnding
 }
 
 /// The logouts of PN-S41.

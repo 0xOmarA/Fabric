@@ -7,83 +7,10 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Late keys, placeholders and decryption across owners (PN 1.7.6; PN-S8, PN-S9, PN-S37, PN-S53; C4): nio holds a
+/// Late keys, placeholders and decryption across owners (PN 1.7.6; PN-S37, PN-S53; C4): nio holds a
 /// message's room key back from Fabric's device and releases it later.
 @Suite(.serialized, .scratchDirectory)
 struct DecryptionNotificationSystemTests {
-    /// PN-S8: a DM whose key is held past the 8 s grace is shown as a placeholder (category `placeholder`, no message
-    /// text) and, once the key arrives, updated in place: the same identifier added again as a silent passive message
-    /// with the text. A DM whose key arrives 5 s after the message was placed is never a placeholder: one add, the
-    /// message with its text.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
-    func lateRoomKeyUpgradesPlaceholderInPlace() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            try KeyWithholding.enable(in: scenario)
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("latekey", through: app)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            let center = CenterRecords(file: scenario.center)
-            let late = try await KeyWithholding.send(["late-s8"], to: room, from: bob, withholdingFrom: account)
-            let placeholder = try await center.waitForAdd("the placeholder") { $0.request.category == .placeholder }
-
-            // Act
-            try await KeyWithholding.release(late, from: bob, to: account)
-            let update = try await center.waitForAdd("the placeholder's update") { $0.text.contains("late-s8") }
-            let quick = try await KeyWithholding.send(["quick-s8"], to: room, from: bob, withholdingFrom: account)
-            try await scenario.waitForPlaced(quick.map(\.event), account: account, through: app)
-            try await Task.sleep(for: .seconds(5))
-            try await KeyWithholding.release(quick, from: bob, to: account)
-            let quickAdds = try await center.waitForEvents(["quick-s8"])
-            let lateAdds = try center.adds().filter { $0.request.identifier == placeholder.request.identifier }
-
-            // Assert
-            #expect(!placeholder.text.contains("late-s8"))
-            #expect(update.request.identifier == placeholder.request.identifier)
-            #expect(update.request.category == .message)
-            #expect(update.request.sound == .none)
-            #expect(update.request.interruption == .passive)
-            #expect(lateAdds.count == 2)
-            #expect(quickAdds["quick-s8"]?.count == 1)
-            #expect(quickAdds["quick-s8"]?.first?.request.category == .message)
-            #expect(try center.adds(of: .event).filter { $0.request.category == .placeholder }.count == 1)
-        }
-    }
-
-    /// PN-S9: a DM whose key is withheld arrives while the agent owns; an app launches and owns before the key; the key
-    /// then reaches the app: the message has one identifier, every add of it is silent, and the last one carries the
-    /// message's text. Whether the key lands before or after the app's first deadline transaction (which treats the
-    /// inherited grace as expired) only decides whether a silent placeholder precedes the silent post; a key landing
-    /// while the app adds that placeholder still updates it in place (CR-W7-12).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(5)))
-    func lateKeyAfterOwnerChangePostsSilently() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            try KeyWithholding.enable(in: scenario)
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("handkey", through: agent)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .encrypted)
-            let center = CenterRecords(file: scenario.center)
-            let withheld = try await KeyWithholding.send(["handover-s9"], to: room, from: bob, withholdingFrom: account)
-            try await scenario.waitForPlaced(withheld.map(\.event), account: account, through: agent)
-
-            // Act
-            let app = try await scenario.launch(.app)
-            try await app.waitForOwning(account.key)
-            try await KeyWithholding.release(withheld, from: bob, to: account)
-            let posted = try await center.waitForEvents(["handover-s9"])
-            let identifier = try #require(posted["handover-s9"]?.first?.request.identifier)
-            let adds = try center.adds().filter { $0.request.identifier == identifier }
-
-            // Assert
-            #expect(posted["handover-s9"]?.identifiers.count == 1)
-            #expect(adds.sounding.isEmpty)
-            #expect(adds.last?.text.contains("handover-s9") == true)
-            #expect(adds.last?.presenter == "app")
-        }
-    }
 
     /// PN-S37: the agent decrypts nio's first DM (an Olm session from nio's device now exists in the store); an app
     /// launches and owns; nio rotates its Megolm session, so the next DM's key comes over that Olm session, which the

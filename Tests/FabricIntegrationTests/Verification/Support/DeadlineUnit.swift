@@ -95,11 +95,6 @@ struct DeadlineUnit: Sendable {
         }
     }
 
-    /// Commits an empty transaction, as the first sync segment of a lease commits after its response.
-    func commitSomething() async throws {
-        try await store.write { _ throws(StoreFailure) in }
-    }
-
     /// Writes one flow.
     private func store(
         _ id: String, role: FlowRole, peer: UserId, device: DeviceId, phase: VerificationPhase, expiresAt: ServerInstant
