@@ -2,8 +2,12 @@
 # has ended until the group hands it out (`next()`, `waitForAll()`, iterating the group) or the group's scope ends.
 # A loop that adds children to such a group and never takes them back therefore holds one ended child per pass:
 # FabricHost's control loop (`readControl` before commit 2298d472) kept about 2.9 KB of live heap per control line
-# for the host's whole life. So, in Sources/ and Tests/, an `addTask` (or `addTaskUnlessCancelled`) on a
-# non-discarding `withTaskGroup`/`withThrowingTaskGroup` group inside a loop is a finding unless:
+# for the host's whole life. The tracked groups of BB 3.7 (`withTrackedTaskGroup`, `withTrackedThrowingTaskGroup`)
+# wrap a plain group, so they hold ended children the same way; their discarding siblings
+# (`withTrackedDiscardingTaskGroup`, `withTrackedThrowingDiscardingTaskGroup`) free them as the standard ones do. So,
+# in Sources/ and Tests/, an `addTask` (or `addTaskUnlessCancelled`) on a non-discarding `withTaskGroup`,
+# `withThrowingTaskGroup`, `withTrackedTaskGroup` or `withTrackedThrowingTaskGroup` group inside a loop is a finding
+# unless:
 #
 # - the loop runs over an async sequence (`for await`, `for try await`, a `while` whose condition awaits, as in
 #   `while let line = try await lines.next()`), and the loop itself drains the group (`next()`, `nextResult()`,
@@ -13,8 +17,10 @@
 #   group anywhere: the fan-out whose results are collected afterwards, or the sliding window that refills as
 #   children end.
 #
-# Anything else is a discarding task group (`withDiscardingTaskGroup`), which frees each child as it ends. Each
-# finding carries the function it sits in as its symbol, so an allowlist or debt entry names one function.
+# Anything else is a discarding task group, which frees each child as it ends. The message names the one the file may
+# use: `withTrackedDiscardingTaskGroup` in Sources/ outside Sources/FabricCore/Time/, where L23 refuses raw groups,
+# and `withDiscardingTaskGroup` elsewhere. Each finding carries the function it sits in as its symbol, so an allowlist
+# or debt entry names one function.
 package Lint::Rule::L22;
 
 use strict;
@@ -24,13 +30,20 @@ use Lint::SwiftText;
 # The packages that may own L22 debt (lint --debt-owner): those whose files held the hits when the rule was seeded.
 my @OWNERS = qw(C-AGENT C-APP C-MEDIA-VOIP-NOTIFY P-LATENCY-UI);
 
-# The message of a finding in a loop over an async sequence.
-my $ASYNC_MESSAGE = 'in a loop of a non-discarding task group that the loop never drains (next()/waitForAll()): every ended child stays allocated until the group ends; use withDiscardingTaskGroup (BB CR-W13-14)';
-# The message of a finding in any other loop.
-my $BOUNDED_MESSAGE = 'in a loop of a non-discarding task group whose body never drains it (next()/waitForAll()/for await in the group): use withDiscardingTaskGroup (BB CR-W13-14)';
+# The message of a finding in a loop over an async sequence, up to the remedy.
+my $ASYNC_MESSAGE = 'in a loop of a non-discarding task group that the loop never drains (next()/waitForAll()): every ended child stays allocated until the group ends; ';
+# The message of a finding in any other loop, up to the remedy.
+my $BOUNDED_MESSAGE = 'in a loop of a non-discarding task group whose body never drains it (next()/waitForAll()/for await in the group): ';
+# The remedy where L23 refuses raw task groups (BB 3.7): Sources/ outside the time kernel.
+my $TRACKED_REMEDY = 'use withTrackedDiscardingTaskGroup (BB 3.7, CR-W13-14)';
+# The remedy everywhere else (Tests/, Sources/FabricCore/Time/).
+my $PLAIN_REMEDY = 'use withDiscardingTaskGroup (BB CR-W13-14)';
+# The folder that builds the tracked groups from the raw ones (L23's exemption).
+my $TIME_FOLDER = 'Sources/FabricCore/Time/';
 
-# A task-group call, with arguments or with only its trailing closure (the child type inferred): whether it discards.
-my $GROUP_CALL = qr/(?<![A-Za-z0-9_])with(?:Throwing)?(Discarding)?TaskGroup\s*(?=[({])/a;
+# A task-group call, plain or tracked (BB 3.7), with arguments or with only its trailing closure (the child type
+# inferred): whether it discards.
+my $GROUP_CALL = qr/(?<![A-Za-z0-9_])with(?:Tracked)?(?:Throwing)?(Discarding)?TaskGroup\s*(?=[({])/a;
 # The parameter list of a closure up to its `in`: `group in`, `(group) in`, `[x] group in`, `group -> T in`.
 my $CLOSURE_PARAMETER = qr/\G\s*(?:\[[^\]]*\]\s*)?\(?\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)?\s*(?:->\s*[^{}]*?)?\bin\b/a;
 # A loop keyword (a `for:` argument label and a member `.for` are none).
@@ -109,6 +122,8 @@ return {
         my $text = Lint::SwiftText::text($file);
         my $string = $text->{text};
         return ([]) unless $string =~ /TaskGroup/;
+        my $rel = $file->rel;
+        my $remedy = ($rel =~ m{^Sources/} && index($rel, $TIME_FOLDER) != 0) ? $TRACKED_REMEDY : $PLAIN_REMEDY;
         my @groups = groups($string);
         my %reported;
         my @findings;
@@ -143,7 +158,7 @@ return {
                     next if $fine;
                     next if $reported{$at}++;
                     my $line = Lint::SwiftText::line_of($text, $at);
-                    my $message = $loop->{kind} eq 'async' ? $ASYNC_MESSAGE : $BOUNDED_MESSAGE;
+                    my $message = ($loop->{kind} eq 'async' ? $ASYNC_MESSAGE : $BOUNDED_MESSAGE) . $remedy;
                     my $function = Lint::SwiftText::function_before($string, $at);
                     push @findings, {
                         line => $line, order => scalar @findings,

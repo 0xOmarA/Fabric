@@ -49,13 +49,30 @@ enum MeasurementMessage {
         "--no-parallel outside the serial flag of cost (COST_SERIAL): suites run at the default width, and only cost measures serially (docs/TESTING.md rule 6)"
 
     /// L22 on a loop over an async sequence that never drains its group.
-    static func asyncLoop(_ call: String, in function: String) -> String {
-        "`\(call)` in \(function), in a loop of a non-discarding task group that the loop never drains (next()/waitForAll()): every ended child stays allocated until the group ends; use withDiscardingTaskGroup (BB CR-W13-14)"
+    static func asyncLoop(_ call: String, in function: String, remedy: TaskGroupRemedy) -> String {
+        "`\(call)` in \(function), in a loop of a non-discarding task group that the loop never drains (next()/waitForAll()): every ended child stays allocated until the group ends; \(remedy.text)"
     }
 
     /// L22 on any other loop of a group that is never drained.
-    static func boundedLoop(_ call: String, in function: String) -> String {
-        "`\(call)` in \(function), in a loop of a non-discarding task group whose body never drains it (next()/waitForAll()/for await in the group): use withDiscardingTaskGroup (BB CR-W13-14)"
+    static func boundedLoop(_ call: String, in function: String, remedy: TaskGroupRemedy) -> String {
+        "`\(call)` in \(function), in a loop of a non-discarding task group whose body never drains it (next()/waitForAll()/for await in the group): \(remedy.text)"
+    }
+}
+
+/// The discarding group an L22 finding tells the reader to use, which depends on whether L23 refuses raw groups in
+/// the file.
+enum TaskGroupRemedy {
+    /// Sources/ outside Sources/FabricCore/Time/: the tracked discarding group of BB 3.7.
+    case tracked
+    /// Tests/ and the time kernel: the standard discarding group.
+    case plain
+
+    /// The remedy as the finding prints it.
+    var text: String {
+        switch self {
+        case .tracked: "use withTrackedDiscardingTaskGroup (BB 3.7, CR-W13-14)"
+        case .plain: "use withDiscardingTaskGroup (BB CR-W13-14)"
+        }
     }
 }
 
@@ -120,19 +137,24 @@ struct MeasurementFixture: Sendable, CustomTestStringConvertible {
             "Tests/FabricSystemTests/HandoverSystemTests.swift:6: \(MeasurementMessage.timeLimit(on: "HandoverSystemTests"))",
         ]),
         MeasurementFixture(rule: "L22", name: "bad-control-loop", findings: [
-            "Sources/FabricHost/Launch/HostProcess.swift:12: \(MeasurementMessage.asyncLoop("group.addTask", in: "readControl"))",
+            "Sources/FabricHost/Launch/HostProcess.swift:12: \(MeasurementMessage.asyncLoop("group.addTask", in: "readControl", remedy: .tracked))",
         ]),
         MeasurementFixture(rule: "L22", name: "bad-drained-after-the-stream", findings: [
-            "Sources/FabricMCP/Session/MCPServer.swift:8: \(MeasurementMessage.asyncLoop("tasks.addTask", in: "run"))",
+            "Sources/FabricMCP/Session/MCPServer.swift:8: \(MeasurementMessage.asyncLoop("tasks.addTask", in: "run", remedy: .tracked))",
         ]),
         MeasurementFixture(rule: "L22", name: "bad-fan-out-never-drained", findings: [
-            "Tests/FabricMediaTests/DecodeGateTests.swift:11: \(MeasurementMessage.boundedLoop("group.addTaskUnlessCancelled", in: "everyWaiterIsAdmitted"))",
+            "Tests/FabricMediaTests/DecodeGateTests.swift:11: \(MeasurementMessage.boundedLoop("group.addTaskUnlessCancelled", in: "everyWaiterIsAdmitted", remedy: .plain))",
         ]),
         MeasurementFixture(rule: "L22", name: "bad-inferred-group", findings: [
-            "Sources/FabricRuntime/EventRelay.swift:15: \(MeasurementMessage.asyncLoop("group.addTask", in: "relay"))",
+            "Sources/FabricRuntime/EventRelay.swift:15: \(MeasurementMessage.asyncLoop("group.addTask", in: "relay", remedy: .tracked))",
         ]),
         MeasurementFixture(rule: "L22", name: "bad-throwing-while-await", findings: [
-            "Sources/FabricNet/Pump.swift:8: \(MeasurementMessage.asyncLoop("group.addTask", in: "forward"))",
+            "Sources/FabricNet/Pump.swift:8: \(MeasurementMessage.asyncLoop("group.addTask", in: "forward", remedy: .tracked))",
+        ]),
+        MeasurementFixture(rule: "L22", name: "bad-tracked-group", findings: [
+            "Sources/FabricCore/Time/Ticker.swift:7: \(MeasurementMessage.asyncLoop("group.addTask", in: "fire", remedy: .plain))",
+            "Sources/FabricMCP/Session/ConnectionServer.swift:8: \(MeasurementMessage.asyncLoop("group.addTask", in: "run", remedy: .tracked))",
+            "Sources/FabricMCP/Session/ConnectionServer.swift:17: \(MeasurementMessage.boundedLoop("group.addTaskUnlessCancelled", in: "answer", remedy: .tracked))",
         ]),
     ]
 }
@@ -241,7 +263,7 @@ struct LintMeasurementRuleTests {
         // Assert
         #expect(
             result.standardOutput
-                == "L22 Sources/FabricMCP/Server.swift:13: \(MeasurementMessage.asyncLoop("group.addTask", in: "relay"))\n")
+                == "L22 Sources/FabricMCP/Server.swift:13: \(MeasurementMessage.asyncLoop("group.addTask", in: "relay", remedy: .tracked))\n")
         #expect(result.status == 1)
     }
 

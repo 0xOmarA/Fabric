@@ -93,7 +93,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 | L19 | `eventually`, `eventuallyFinds`, `withinDeadline`, helpers taking timeout plus interval, `Task.yield` loops |
 | L20 | Footprint/heap/rusage/stopwatch APIs and suite names with Budget, Soak, Footprint or ending in LongTests, outside `*ReportTests` and FabricBench |
 | L21 | `FABRIC_PROXY_PROFILE`, quiet/alone markers, `MallocSpaceEfficient`, environment gates outside opt-in suites, any `.timeLimit` trait, `--no-parallel` in test.sh outside `cost` |
-| L22 | `addTask` in a loop of a non-discarding task group without `next()`/`waitForAll` |
+| L22 | `addTask` in a loop of a non-discarding task group, plain or tracked (`withTrackedTaskGroup`, `withTrackedThrowingTaskGroup`), without `next()`/`waitForAll` |
 | L23 | Untracked concurrency outside FabricCore/Time: raw task groups, `async let`, raw continuations, AsyncStream waits, Dispatch callbacks not declared external. Debt per module, zeroed by its clock package |
 | L24 | `TuwunelInstance.start`, `Process()`, `posix_spawn`, `processExitsWith`, `.realLongPoll` outside the allowlist |
 | L25 | Process-wide `CrashPoints.arm`, `terminate`, and any process kill in tests (`kill(` with SIGKILL, `ProcessController.kill`, `SystemHost.kill`, `ManagedProcess` kill) outside `scripts/allow/L25.txt`. Entries are tagged `store:<kind>` (at most one per store kind), `harness:` or `tooling:` |
