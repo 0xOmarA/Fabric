@@ -85,8 +85,8 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 | Rule | Forbids |
 |---|---|
-| L17 | Real time in Swift test code: `Task.sleep`, `Thread.sleep`, `usleep`, `ContinuousClock()`/`.now`, `SuspendingClock()`, `Date()`, `DispatchTime.now`, `asyncAfter`, `Timer`, `RunLoop.run(until:)`, `.wait(timeout:)` |
-| L18 | Real time in Sources outside `scripts/allow/L18.txt`, including default clocks |
+| L17 | Real time in Swift test code: `Task.sleep`, `Thread.sleep`, `usleep`, `ContinuousClock()`/`.now`, `SuspendingClock()`, `TimeSource.system`, a real clock as a default, `SystemInstantClock()`, `Date()`, `DispatchTime.now`, system clock readings, `asyncAfter`, `Timer`, `RunLoop.run(until:)`, `.wait(timeout:)` |
+| L18 | Real time in Sources (L17's patterns but `Date()`, which L4 keeps) outside `scripts/allow/L18.txt`, including default clocks |
 | L19 | `eventually`, `eventuallyFinds`, `withinDeadline`, helpers taking timeout plus interval, `Task.yield` loops |
 | L20 | Footprint/heap/rusage/stopwatch APIs and suite names with Budget, Soak, Footprint or ending in LongTests, outside `*ReportTests` and FabricBench |
 | L21 | `FABRIC_PROXY_PROFILE`, quiet/alone markers, `MallocSpaceEfficient`, environment gates outside opt-in suites, any `.timeLimit` trait, `--no-parallel` in test.sh outside `cost` |
@@ -96,11 +96,11 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 | L25 | Process-wide `CrashPoints.arm`, `terminate`, and any process kill in tests (`kill(` with SIGKILL, `ProcessController.kill`, `SystemHost.kill`, `ManagedProcess` kill) outside `scripts/allow/L25.txt`. Entries are tagged `store:<kind>` (at most one per store kind), `harness:` or `tooling:` |
 | L26 | Window-server calls in UI and app-role tests |
 | L27 | Test-only APIs (TestVFS, StoreTemplates, CrashScope test actions) referenced from production targets |
-| L28 | Real time in `Tests/Peers/**/*.py`: `asyncio.sleep`, `time.time`, `time.monotonic`, `loop.time()` deadlines, outside the proxy's `clock.py` and `scripts/allow/L28.txt` |
+| L28 | Real time in `Tests/Peers/**/*.py`: `asyncio.sleep`, `time.sleep`, `time.time`, `time.monotonic`, `loop.time()` deadlines, `asyncio.wait_for`, `call_later`, outside the proxy's `clock.py` and `scripts/allow/L28.txt` |
 
 The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set is L29: the lint engine (CR-W13-24) moved its module, fixtures and messages, and BB 1.7 renumbered its row.
 
-Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`).
+Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`). A debt entry of L17, L18, L19 and L28 names one site, `path:<class>#<n>` (the n-th line of that class in the file, printed with each finding), and its reason starts with the package that converts it (`# C-NET: Task.sleep`).
 
 ## 4. The flake rule, mechanically
 

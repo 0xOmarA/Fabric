@@ -4175,12 +4175,13 @@ one fault-proxy profile.
    the final restore was complete into `<run>/platform-facts/summary.json`
    and copies it to `build/platform-facts-summary.json`.
 
-Conventions: polling only through `eventually(timeout:)` (no sleeps; its
-deadline and pauses run on a `clock:` that defaults to `ContinuousClock`, and
-the harness's own tests of polling hand in a clock they drive, CR-W0-13); a
-wait that is no condition to poll (an engine's `outcome()`) goes through
-`withinDeadline`, which fails at its deadline even while the awaited body
-ignores cancellation (CR-W4-8);
+Conventions: no polling and no real time (`docs/TESTING.md` 2): tests wait
+on events and drive time through a `ManualTimeSource`; lint L17, L19 and L28
+(BB 1.7, CR-W13-36) refuse sleeps, real clocks, `eventually`,
+`eventuallyFinds`, `withinDeadline` and `Task.yield()` loops, and the callers
+of the former polling helpers (`eventually(timeout:)`, CR-W0-13;
+`withinDeadline`, CR-W4-8) remain only as the sites listed in
+`scripts/debt/L19.txt`, which only shrinks;
 `// Arrange`, `// Act`, `// Assert`; failing tests attach the last 200 lines of
 every server and peer log.
 
