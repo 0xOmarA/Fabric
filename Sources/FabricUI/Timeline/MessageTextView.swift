@@ -311,10 +311,11 @@ package nonisolated final class TextRegionElement: NSAccessibilityElement {
     }
 }
 
-/// The colours and layering of text decorations.
-private enum TextDecorationStyle {
+/// The colours and layering of text decorations. Package access so tests can check that a pill draws behind its text
+/// in a tint no link gets (`mentions.md`: mentions look different from other links).
+package enum TextDecorationStyle {
     /// Whether a decoration sits behind the lines (backgrounds) rather than over them.
-    static func isBehindText(_ kind: DecorationKind) -> Bool {
+    package static func isBehindText(_ kind: DecorationKind) -> Bool {
         switch kind {
         case .pill, .inlineCode, .highlight, .codeBlock, .quoteBar, .rule, .inlineImage: true
         case .spoiler, .strikethrough: false
@@ -322,7 +323,7 @@ private enum TextDecorationStyle {
     }
 
     /// The system colour of a decoration for the current appearance.
-    static func color(of kind: DecorationKind) -> NSColor {
+    package static func color(of kind: DecorationKind) -> NSColor {
         switch kind {
         case .pill: LegacyStyle.timelinePillFill
         case .spoiler: FabricColor.color(.label)

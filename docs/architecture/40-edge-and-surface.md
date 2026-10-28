@@ -2499,7 +2499,9 @@ package indirect enum RichBlock: Sendable, Hashable {
     case details(summary: [RichInline], body: [RichBlock])
     /// `hr`.
     case rule
-    /// `div data-mx-maths`: LaTeX source shown in monospace with the HTML fallback available.
+    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback. Fabric renders no LaTeX, so the
+    /// timeline shows the fallback, and the source in monospace only when the fallback shows nothing
+    /// (`MathsDisplay`, CR-W3-16).
     case maths(source: UserText, fallback: [RichBlock])
 }
 
@@ -2521,7 +2523,8 @@ package indirect enum RichInline: Sendable, Hashable {
     /// with its declared size or a custom emote (`data-mx-emoticon` present, whatever its value, `title` kept,
     /// no declared size, since it is always sent at height 32) (`image_packs.md`).
     case inlineImage(MxcUri, alt: UserText, kind: InlineImageKind)
-    /// `span data-mx-maths`.
+    /// `span data-mx-maths`: shown like the block form, the fallback in the surrounding style, or the source in
+    /// monospace when the fallback shows nothing.
     case maths(source: UserText, fallback: [RichInline])
     /// `br`.
     case lineBreak
@@ -2577,6 +2580,21 @@ package indirect enum RichInline: Sendable, Hashable {
   store, synchronous lookup, no network); unknown members fall back to the
   link text and update in place when known, without changing the row height
   (pill width is reserved from the fallback text and remeasured off-main).
+- Maths (`data-mx-maths`, `instant_messaging.md`: a client SHOULD present the
+  fallback for syntax it cannot render): Fabric renders no LaTeX, so a maths
+  span or block draws the sender's HTML fallback like any other content (body
+  font, its own styles, links, pills and spoilers). Only a fallback that shows
+  nothing (no text but whitespace, no image, pill, list or `details`) is
+  replaced by the source in monospace, a code paragraph for a block, inline
+  code inside a table cell, so a message is never blank. `MathsDisplay`
+  (FabricRichText) is the one rule: the layout, table cells, the spoiler and
+  `details` counters and `VisibleText.shown(of:)` (the timeline's one-line
+  text, `TimelineText.summary`) follow it. The composer and the send-time
+  check (`VisibleText.of`) and every plain projection (1.7.5) read the source;
+  the row's VoiceOver label reads it too, as DESIGN [C6] and owner decision
+  16, answer 19 ask (CR-W3-16).
+- Mentions are drawn as a pill decoration behind their text in a translucent
+  accent tint; links get no decoration, only the link colour (`mentions.md`).
 - Display names are always plain text; a display name that looks like a pill
   or HTML renders literally (RENDER-11); confusable disambiguation is DC's
   (`DisplayName` carries the decision).
