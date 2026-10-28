@@ -22,10 +22,28 @@ internal import SQLite3
     /// The observer `sqlite3_wal_hook` calls, kept alive for as long as SQLite may call it.
     private var walObserver: WALCommitObserver?
 
-    /// Opens the database file at `path`.
-    package init(path: String, mode: SQLiteOpenMode) throws(SQLiteFailure) {
+    /// Opens the database file at `path` on the process's default VFS.
+    package convenience init(path: String, mode: SQLiteOpenMode) throws(SQLiteFailure) {
+        try self.init(path: path, mode: mode, fileSystem: .processDefault)
+    }
+
+    /// Opens the database file at `path` on `fileSystem`.
+    ///
+    /// In a debug build of a process that runs tests, the test VFS is installed as the default before the first
+    /// connection opens (`SQLiteTestVFS.installInTestProcess`), so every store a test creates skips real flushes
+    /// and reports its syncs to the sync ledger.
+    package init(path: String, mode: SQLiteOpenMode, fileSystem: SQLiteFileSystem) throws(SQLiteFailure) {
+        #if DEBUG
+            SQLiteTestVFS.installInTestProcess()
+        #endif
         var opened: OpaquePointer?
-        let status = unsafe sqlite3_open_v2(path, &opened, mode.flags, nil)
+        let status: Int32
+        switch fileSystem {
+        case .processDefault:
+            status = unsafe sqlite3_open_v2(path, &opened, mode.flags, nil)
+        case .unix:
+            status = unsafe sqlite3_open_v2(path, &opened, mode.flags, "unix")
+        }
         guard let handle = unsafe opened else {
             throw SQLiteFailure(extendedCode: status, systemError: .none, message: "sqlite3_open_v2 returned no handle")
         }
@@ -135,6 +153,18 @@ internal import SQLite3
     package func limit(of limit: SQLiteLimit) throws(SQLiteFailure) -> Int32 {
         let handle = try unsafe openHandle()
         return unsafe sqlite3_limit(handle, limit.code, -1)
+    }
+
+    /// The name of the VFS the connection's main database runs on (`SQLITE_FCNTL_VFS_POINTER`): `fabric-test` for
+    /// the test VFS, `unix` for the plain one.
+    package func fileSystemName() throws(SQLiteFailure) -> String {
+        let handle = try unsafe openHandle()
+        var vfs: UnsafeMutablePointer<sqlite3_vfs>?
+        let status = unsafe sqlite3_file_control(handle, "main", SQLITE_FCNTL_VFS_POINTER, &vfs)
+        guard status == SQLITE_OK, let vfs = unsafe vfs, let name = unsafe vfs.pointee.zName else {
+            throw unsafe SQLiteConnection.failure(of: handle, status: status == SQLITE_OK ? SQLITE_NOTFOUND : status)
+        }
+        return unsafe String(cString: name)
     }
 
     /// Rows changed by the most recent `INSERT`, `UPDATE` or `DELETE` on this connection; compare-and-set
@@ -261,6 +291,14 @@ private func walCommitCallback(
     }
     unsafe Unmanaged<WALCommitObserver>.fromOpaque(context).takeUnretainedValue().committed(frames)
     return SQLITE_OK
+}
+
+/// Which VFS a connection opens its file on.
+package enum SQLiteFileSystem: Sendable, Hashable {
+    /// The process's default: the unix VFS in production, the test VFS in test processes.
+    case processDefault
+    /// The plain unix VFS, whatever the default is: the reference a test of the test VFS compares it with.
+    case unix
 }
 
 /// How a connection opens its file.
