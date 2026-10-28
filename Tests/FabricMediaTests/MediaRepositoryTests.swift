@@ -88,6 +88,7 @@ struct MediaRepositoryTests {
                 key: try MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(.scale320x240, .still)), role: .content,
                 target: .image(try TargetPixels(320)), priority: .visible, demand: .automatic)
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
+            let states = harness.record(subscription)
             await harness.time.settle()
 
             // Act
@@ -95,7 +96,7 @@ struct MediaRepositoryTests {
             let withinTheHour = harness.transfers.requests.count
             await harness.repository.networkChanged()
             await harness.time.settle()
-            let state = await firstState(of: subscription, where: isFailed)
+            let state = states.latest
 
             // Assert
             #expect(withinTheHour == 5)
@@ -219,13 +220,14 @@ struct MediaRepositoryTests {
                 key: try MediaResourceKey(source: .plain(uri), variant: .original), role: .content, target: .file,
                 priority: .visible, demand: .automatic)
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
+            let states = harness.record(subscription)
             await harness.time.settle()
-            let pending = await firstState(of: subscription, where: isFailed)
+            let pending = states.latest
 
             // Act
             harness.transfers.answer(path, with: .bytes(Data("finished".utf8)))
             await harness.time.advance(by: .seconds(3))
-            let ready = await firstState(of: subscription, where: isReady)
+            let ready = states.latest
 
             // Assert
             guard case .failed(.notYetUploaded, .at) = pending else {
