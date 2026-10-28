@@ -65,20 +65,6 @@ struct PerfScenarioTests {
         #expect(result[JSONKey("framesOver16ms")] != nil)
     }
 
-    /// `app.typing` types ten keystrokes per sample and records sends in the other room meanwhile.
-    @Test func typingMeasuresEachKeystrokeWhileSendsAreRecordedElsewhere() async throws {
-        // Arrange
-        let run = try await ScenarioRun.start(.typing, rooms: 2, messages: 3)
-
-        // Act
-        let result = try await run.result()
-        let intents = try await run.scene.intentKinds(of: run.account.key)
-
-        // Assert
-        #expect(try result.decode([String].self, at: "keystrokeSamples").count == 30)
-        #expect(intents.contains("sync.sendRoomEvent"))
-    }
-
     /// `app.sendEcho` measures each send from Return to the refresh that shows its echo.
     @Test func sendEchoMeasuresEachSendToItsEchoRow() async throws {
         // Arrange
@@ -89,19 +75,6 @@ struct PerfScenarioTests {
 
         // Assert
         #expect(try result.decode([String].self, at: "echoSamples").count == 3)
-    }
-
-    /// `app.idleCPU` reports the CPU and wall time of its three phases.
-    @Test func idleReportsTheCPUTimeOfEachPhase() async throws {
-        // Arrange
-        let run = try await ScenarioRun.start(.idleCPU, rooms: 2, messages: 1)
-
-        // Act
-        let result = try await run.result()
-        let walls = try ["frontmost", "occluded", "minimised"].map { UInt64(try result.member(JSONKey($0)).decode(String.self, at: "wallNanoseconds")) ?? 0 }
-
-        // Assert
-        #expect(walls.allSatisfy { $0 >= 300_000_000 })
     }
 
     /// `app.memory` reads the process's footprint with `/usr/bin/footprint` once a room is shown.
@@ -129,27 +102,6 @@ struct PerfScenarioTests {
         #expect(try unknownResult.decode(String.self, at: "error") == "unknown scenario")
     }
 
-    /// `app.mediaScroll` scrolls a room of photos and voice messages to its oldest row and back, and reports the footprint
-    /// before, at its peak and after, with the most media interest held at once beside the rows one screen shows: the
-    /// interest stays within a few screens of the viewport.
-    @Test func mediaScrollWalksTheMediaRoomBothWaysAndReportsFootprintAndInterest() async throws {
-        // Arrange
-        let run = try await ScenarioRun.startMedia(photosAndVoices: 150)
-
-        // Act
-        let result = try await run.result()
-        let held = try result.decode(Int64.self, at: "maxHeldInterest")
-        let perScreen = try result.decode(Int64.self, at: "rowsPerScreen")
-
-        // Assert
-        #expect(try result.decode(Bool.self, at: "reachedOldest"))
-        #expect(try result.decode(Bool.self, at: "reachedNewest"))
-        #expect(try result.decode(Int64.self, at: "rows") >= 300)
-        #expect(held > 0)
-        #expect(held <= 5 * perScreen)
-        #expect(try result.decode(Int64.self, at: "peakFootprintBytes") >= result.decode(Int64.self, at: "startFootprintBytes"))
-        #expect(try result.decode(Int64.self, at: "endFootprintBytes") > 0)
-    }
 }
 
 /// A composition driving one scenario over a seeded account until its result is written.

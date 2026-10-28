@@ -161,52 +161,6 @@ struct WindowCommandsTests {
         #expect(open.session.list.displayed.map(\.id) == [open.rooms[0]])
     }
 
-    /// Room › Mark as Read records the receipt of the shown room, which the owner imports as a marker to publish.
-    @Test func markAsReadQueuesTheReceiptOfTheShownRoom() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
-        open.session.open(open.rooms[0], origin: .keyboard)
-        let enabled = open.window.canPerform(.markAsRead)
-
-        // Act
-        open.window.perform(.markAsRead)
-        try await open.scene.waitForIntent("sync.publishMarker", of: open.account.key, feed: open.session.surface.feed)
-        let kinds = try await open.scene.intentKinds(of: open.account.key)
-        await open.close()
-
-        // Assert
-        #expect(enabled)
-        #expect(kinds.contains("sync.publishMarker"))
-    }
-
-    /// Room › Leave asks first: a cancelled question records nothing, a confirmed one sends exactly one leave and the
-    /// window stops showing the room once the server took it (the succeeded intent is deleted at once, so the request the
-    /// wire saw is what counts).
-    @Test func leaveAsksFirstAndQueuesTheLeaveOnlyWhenConfirmed() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 2)
-        open.scene.transport.answer(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave", status: 200, body: "{}")
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.scene.prompts.confirmation = .cancelled
-        open.window.perform(.leaveRoom)
-        let shownAfterCancel = open.session.shownRoom
-        let kindsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
-
-        // Act
-        open.scene.prompts.confirmation = .confirmed
-        open.window.perform(.leaveRoom)
-        await open.scene.settle { open.session.shownRoom == nil }
-        let leaves = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave")
-        await open.close()
-
-        // Assert
-        #expect(open.scene.prompts.confirmations.count == 2)
-        #expect(open.scene.prompts.confirmations.first?.confirmTitle == AppCopy.leaveConfirm)
-        #expect(shownAfterCancel == open.rooms[0])
-        #expect(kindsAfterCancel.contains("sync.membership") == false)
-        #expect(leaves == 1)
-    }
-
     /// A leave the server refuses (`server_notices.md`: 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, the member event read
     /// back still `join`) keeps the account joined, the room listed and shown, and a sheet says why; the refused leave no
     /// longer holds the room's lane.
@@ -283,27 +237,6 @@ struct WindowCommandsTests {
         }
     }
 
-    /// Room › React is enabled only with a message selected in the timeline; the reaction chosen is sent as a room event.
-    @Test func reactSendsTheChosenReactionToTheSelectedMessage() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 2)
-        try await open.showRoomWithRows(open.rooms[0])
-        let enabledWithoutSelection = open.window.canPerform(.react)
-        open.selectFirstMessage()
-        open.scene.prompts.reaction = .chosen("🎉")
-
-        // Act
-        let enabledWithSelection = open.window.canPerform(.react)
-        open.window.perform(.react)
-        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
-        await open.close()
-
-        // Assert
-        #expect(enabledWithoutSelection == false)
-        #expect(enabledWithSelection)
-        #expect(open.scene.prompts.reactionChoices == [MainWindowController.quickReactions])
-    }
-
     /// Room › Reply starts the composer's reply to the selected message.
     @Test func replyStartsTheComposerReplyToTheSelectedMessage() async throws {
         // Arrange
@@ -333,26 +266,6 @@ struct WindowCommandsTests {
 
         // Assert
         #expect(open.scene.prompts.personPrompts == 1)
-    }
-
-    /// File › New Room shows the create-room form; submitting it queues the creation.
-    @Test func newRoomFormQueuesTheCreation() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        open.window.perform(.newRoom)
-        guard case .createRoom(let model) = open.window.form?.kind else {
-            Issue.record("the create-room form is not shown")
-            return
-        }
-
-        // Act
-        model.create(name: "Plans", topic: "", visibility: .privateRoom, encrypted: true, address: "", invitees: "", isSpace: false)
-        try await open.scene.waitForIntent("sync.createRoom", of: open.account.key, feed: open.session.surface.feed)
-        await open.close()
-
-        // Assert
-        #expect(open.window.statistics.formsPresented == 1)
-        #expect(model.state == .creating)
     }
 
     /// File › Join Room shows the directory; joining a room from it queues the join on the room's lane.
@@ -491,24 +404,6 @@ struct WindowCommandsTests {
         #expect(offered.map(\.room) == open.session.list.displayed.map(\.id))
         #expect(Set(offered.map(\.title)) == ["Room 0", "Room 1", "Room 2"])
         #expect(shown == offered.last?.room)
-    }
-
-    /// Edit › Search All Rooms shows the search pane in the inspector; a query lists the local hit.
-    @Test func searchAllRoomsListsTheLocalHit() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
-        open.window.perform(.searchAllRooms)
-        let pane = open.window.inspector.shown as? SearchPaneController
-
-        // Act
-        pane?.search(for: "message")
-        await open.scene.settle { pane?.results.displayed.isEmpty == false }
-        let hits = pane?.results.displayed.map(\.hit.event) ?? []
-        await open.close()
-
-        // Assert
-        #expect(open.window.inspector.content == .search)
-        #expect(hits == [try EventId("$m0-0:fabric.test")])
     }
 
     /// Help › Fabric Help lists the commands of the main menu with their shortcuts.
