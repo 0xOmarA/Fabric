@@ -1546,14 +1546,33 @@ reason in each row is EI S12's list):
 
 | Area | Offered to a guest | Needs a full account |
 |------|--------------------|----------------------|
-| Messages | text, replies, threads, reactions, edits, polls, location, stickers from room packs; redaction on servers that advertise v1.18 or later (EI S13) | photos, files, voice messages and every other upload; redaction on older servers; reports |
-| Conversations | joining a room whose guest access is `can_join` (or not yet known) from a link, an alias, a preview or the directory; accepting an invite, whose room's guest access is usually unknown (below); joining the room that replaced an upgraded one (DC 9.10); previews and peeking of world-readable rooms; leaving; declining an invite; inviting, removing, banning and unbanning people as power levels allow, through the listed state write (`PUT /state/m.room.member/{userId}`, EI S12, DC 9.10) | New Message, New Room, starting a direct chat, asking to join (knock), forgetting a room |
-| Room settings | name, topic, join rules, history visibility, guest access (turning it off asks first, below), encryption, pins and power levels, and removing the room photo (a state write without an upload), as power levels allow | setting a room photo (an upload), addresses and directory visibility (the directory routes are not listed), room upgrade |
+| Messages | text, replies, threads, edits and location in an unencrypted room on every version (all `m.room.message`); reactions, polls, stickers from room packs and every send in an encrypted room, text included (`m.room.encrypted`), on servers that advertise v1.2 or later (`guest_access.md`: guests may send event types other than `m.room.message` only from v1.2; CR-W12-74); redaction on servers that advertise v1.18 or later (EI S13) | photos, files, voice messages and every other upload; reactions, polls, stickers and any send in an encrypted room on servers before v1.2; redaction on older servers; reports |
+| Conversations | joining a room whose guest access is `can_join` (or not yet known) from a link, an alias, a preview or the directory; accepting an invite, whose room's guest access is usually unknown (below); joining the room that replaced an upgraded one (DC 9.10); previews and peeking of world-readable rooms; leaving; declining an invite; inviting, removing, banning and unbanning people (accepting and declining someone's request to join, cancelling an invitation) as power levels allow, through the listed state write (`PUT /state/m.room.member/{userId}`, EI S12, DC 9.10), on servers that advertise v1.2 or later, where `guest_access.md` lists the state write (CR-W12-74) | inviting, removing, banning and unbanning on servers before v1.2; New Message, New Room, starting a direct chat, asking to join (knock), forgetting a room |
+| Room settings | name, topic, join rules, history visibility, guest access (turning it off asks first, below), encryption, pins, power levels and roles, the server ACL and the policy server, removing the room photo (a state write without an upload), a room pack's removals and renames (an edit that adds no image) and a name in one conversation (`/myroomnick`), as power levels allow, on servers that advertise v1.2 or later (each is `PUT /rooms/{roomId}/state`, listed for guests from v1.2; CR-W12-74) | every room setting, and a name in one conversation (`/myroomnick`, the own `m.room.member` event), on servers before v1.2; setting a room photo (an upload), addresses and directory visibility (the directory routes are not listed), room upgrade |
 | Organising | mark as read and as unread (kept on the Mac, DC 9.10) | favourites and low priority (tags), per-room notification levels, blocking people |
 | Finding | local search, the public directory list and people's profiles where the server answers them without a token, jump to an event | server search, directory search terms, the user directory, space browsing, mutual rooms, third-party networks, jump to a date |
-| Calls | calls in two-member rooms, without a relay: a guest never asks for TURN credentials, so only direct paths connect | none |
+| Calls | calls in two-member rooms, without a relay: a guest never asks for TURN credentials, so only direct paths connect; placing, answering and declining on servers that advertise v1.2 or later, since the `m.call.*` events (invite, answer, reject, hangup) are not `m.room.message` (CR-W12-74). Before v1.2, or while the server's versions are not known, an incoming call is not presented: no ring, ring mirror, call window, Join, Answer or Decline; the notification is a silent "Call from" (PN 1.9) and the timeline shows the call | calls on servers before v1.2, placed or answered |
 | Account | setting the display name, and removing it on servers that advertise v1.16 or later (1.2.7); the device list and renaming this Mac, key export and import, "Show when I'm online" (`set_presence` on `/sync`), verifying another person's device by comparing emoji, answered when asked or started from the person's card in any room the guest shares with them, in their direct chat when the guest has joined one and otherwise by message to their devices, never as a request posted in a group room (the trust stays on this Mac until an upgrade signs it with the account's new user-signing key, EI 1.24, 1.36) | removing the display name on older servers; profile photo, other profile fields, removing other devices, password, contact addresses, signing out everywhere, deactivation, cross-signing (a verified identity other devices can trust), recovery and key backup, pushers, integrations and widgets (OpenID) |
 | Settings | "Notifications on this Mac", notification privacy, background delivery, appearance, media, storage | read receipts and typing notifications (never sent by a guest), link previews (`preview_url` is not on the list, so a guest's rooms show none, 1.5.8), keywords and every push-rule choice, invitation permissions, blocked people |
+
+One account and room fact (CR-W12-74). `AccountCapabilities.availability(of:in:)` (FabricPresentation,
+`RoomActionAvailability.swift`) answers an action for one room's encryption (`CapabilityEncryption`, DC 9.4, as
+`RoomCapabilities` carries it): in an encrypted room every message event goes out as `m.room.encrypted`, so a guest's
+text, replies, edits and location there need v1.2 (`AccountAction.sendInEncryptedRoom`, whose sentence the explanation
+sheet shows), while in an unencrypted room they stay offered on every version. While the encryption is unknown, an
+action whose two readings agree follows them and one whose readings differ is `notYetKnown` (DESIGN 3.8.5, CR-W14-20):
+the composer sends and the server decides, and Reply, Reply in Thread and Edit stay in the message menu, as they do
+while the power levels are unknown. The composer, the message menu and hover bar (`TimelineRowAction.available`),
+the composer's room commands (`SlashCommandGate`, 1.8.6 rule 10), Details' Invite, Room Settings
+(`RoomSettingsModel.changeAvailability`: read-only and saving nothing while `changeRoomSettings` is not offered) and
+the calls (`AccountCalls`, which places no call and sends nothing while `placeCall` is not offered, and the Room
+menu's call commands) read this one fact. Incoming calls read it too: `CallIntake` hands the registry an invite only
+when the account calls' admission (`AccountCalls.inviteAdmission`) answers `answerable`, so an account not offered
+`placeCall` has no session to ring, show or answer and the refusal is the launch milestone `callNotOffered`; a
+notification's Answer or Decline (`AccountCalls.handle`) reads no invite and sends nothing then, the room being shown
+as for any notification. The owner's ledger, which has no `LiveCapabilities`, reads the same rule from the account
+store's server facts (`AccessProfile.incomingCalls`, PN 1.9 "Calls not offered"), so the agent never rings such an
+account with Answer and Decline.
 
 How the surfaces show it. Context menus and the message menu leave out a
 guest's `needsFullAccount` items, as Apple's apps leave out what does not
@@ -3205,24 +3224,32 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
    (DESIGN [C13], CR-W14-22).
 10. Slash commands are recognised only at the message start: `/me`, `/shrug`,
     `/plain` (sends the literal text), `/spoiler`, `/myroomnick`, `/topic`,
-    `/invite`, `/join`, `/leave`, `/ban`, `/kick`; an unknown command asks
+    `/invite`, `/join`, `/leave`, `/ban`, `/kick`, `/unban`; an unknown command asks
     whether to send it as text. A command with a missing or invalid argument
     (a user that is not a user ID, a `/join` target that is neither a room
     address nor a room ID) stays in the composer with a notice, so the user
     corrects it in place; the composer reads the `/join` target
     (`SlashAction.join(JoinTarget)`). The same holds for `/invite`, `/kick`,
-    `/ban` and `/topic` when the room's `RoomCapabilities` (DC 9.7) already
-    say the user lacks the power, or that a `/kick` or `/ban` target's level
+    `/ban`, `/unban` and `/topic` when the room's `RoomCapabilities` (DC 9.7) already
+    say the user lacks the power, or that a `/kick`, `/ban` or `/unban` target's level
     is the same as the user's or higher: the command stays in the composer,
     nothing is submitted, and the notice is that command's sentence (DESIGN
-    3.11, CR-W14-22). While the capabilities are unknown the command is
-    carried out and a refusal takes the sheet below. The room commands are
+    3.11, CR-W14-22, CR-W12-73); a command the account's capabilities do not
+    offer (a guest's on a server before v1.2, 1.4.7, `/myroomnick` included)
+    stays too, with the explanation sheet. `SlashCommandGate` (FabricPresentation) decides, reading
+    the composer's room through the timeline's live `RoomCapabilitiesModel`.
+    While the capabilities are unknown the command is carried out and a refusal
+    takes the sheet below: the window's `RoomModeration` reads the room's
+    capabilities from the store again before it records `/kick`, `/ban` or
+    `/unban` (records nothing on a known denial, records on an unknown answer),
+    and records the moderation commands in the order they were typed
+    (`OrderedJobs`). The room commands are
     handed to the window (`ComposerHost.composer(_:perform:)`), which
     carries them out for
     the composer's room through the menus' and forms' backends, each one
     command on the room's lane: `/invite` as Invite People, `/topic` as Room
     Info's topic change, `/myroomnick` as the own `m.room.member` event sent
-    again with the new `displayname` (other members kept), `/ban` and `/kick`
+    again with the new `displayname` (other members kept), `/ban`, `/kick` and `/unban`
     as `sync.membership` with the typed reason, `/join #alias` resolved by the
     server and `/join !room` joined directly, the room shown once joined.
     Typing the command with its argument is the decision, so none of them

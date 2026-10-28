@@ -352,17 +352,17 @@ extension MainWindowController: MenuCommandHandling {
             guard let self, let session, session.shownRoom == room else {
                 return
             }
-            let form: NSViewController =
+            let form: RoomInfoSettings =
                 switch reading {
                 case .settings(let settings):
-                    FormHosting.roomSettings(RoomSettingsModel(room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities))
-                case .unavailable: StatusLineController(text: AppCopy.roomInfoUnavailable)
+                    .form(RoomSettingsModel(room: room, settings: settings, editor: forms.settings, capabilities: session.capabilities))
+                case .unavailable: .unavailable
                 }
             let actions = RoomInfoActions(
                 invite: { [weak self] room in self?.presentInvite(to: room) }, gallery: { [weak self] room in self?.showGallery(of: room) },
                 report: { [weak self] room in self?.presentReport(.room(room)) }, explore: { [weak self] space in self?.presentSpaceExplorer(of: space) })
             let buttons = RoomInfoButton.offered(by: session.capabilities.current, isSpace: isSpace)
-            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, form: form, actions: actions))
+            self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, settings: form, actions: actions))
         }
     }
 
