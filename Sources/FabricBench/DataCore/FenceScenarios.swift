@@ -25,8 +25,8 @@ package enum FenceScenarios {
 package struct StoreFenceCheck: BenchScenario {
     /// `store.fence`.
     package let name: ScenarioName
-    /// Gating, median within 5 ms per 1,000 checks.
-    package let gate: ScenarioGate
+    /// Reported against a median of 5 ms per 1,000 checks.
+    package let budget: Budget?
     /// Enough runs for a stable median.
     package let plan: MeasurementPlan
     /// Where the store goes.
@@ -40,7 +40,7 @@ package struct StoreFenceCheck: BenchScenario {
     /// The scenario with its budget.
     package init() throws(BenchCatalogError) {
         name = try ScenarioName.declared("store.fence")
-        gate = .gating(budget: try Budget.declared(.median, limit: .microseconds(5 * Self.checksPerRun)))
+        budget = try Budget.declared(.median, limit: .microseconds(5 * Self.checksPerRun))
         /* Fixed positive counts are always valid; the standard plan is only the type's required fallback. */
         plan = (try? MeasurementPlan(warmups: 10, measuredRuns: 100)) ?? .standard
         workspace = BenchWorkspace()

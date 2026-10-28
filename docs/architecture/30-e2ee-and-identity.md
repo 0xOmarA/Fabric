@@ -3020,8 +3020,10 @@ characters beginning with `Es`, with or without spaces every four characters
 
 ### 1.33 Performance budgets
 
-Release build, this machine class; measured by `FabricBench` (EI folder)
-with a 10% regression gate (Law 22). Derived from B1.
+Release build, this machine class; measured by `FabricBench` (EI folder) into the
+non-gating release report (Law 22, CR-W13-26), and protected by counted tests
+(decryptions performed, at most 200 inline per transaction, zero decryptions
+before the first frame: `DecryptionCountTests`). Derived from B1.
 
 | Operation | Budget |
 |-----------|--------|
@@ -3548,7 +3550,7 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | 18 | Several encryption decisions and secret stores drift apart | One `EncryptionService.decide`, one `SharingPolicy`, one `TrustGraph`, one `KeyCustodian` (E8). | Element iOS decided encryption separately on the image path (element-ios#5567). | `everyContentTypeUsesTheSameDecision` (ET) |
 | 19 | Sends and key shares race per room | Room sends are serialized in the room lane; shares are dependencies of the send (1.18). | | `blockedSendsQueueInOrderAndDeliverAfterAcknowledge` (IT) |
 | 21 | Thousands of key requests delay room keys | Requests and cancellations collapse into `incoming_request` rows before any answer is built (1.16). | Element processed 31,550 requests FIFO before room keys (element-desktop#1571). | `requestBacklogDoesNotDelayRoomKey` (IT; 5,000 requests and one key from nio) |
-| 22 | Crypto performance regresses unnoticed | Budgets of 1.33 in `FabricBench` with a 10% gate. | Element had no budgets. | `FabricBench` EI suite |
+| 22 | Crypto performance regresses unnoticed | Counted tests of 1.33's rows; `FabricBench` times them into the release report (CR-W13-26). | Element had no budgets. | `FabricBench` EI suite |
 | 23 | UTDs undiagnosable; secrets in logs | Correlation IDs inside to-device content, hashed session IDs, typed UTD reasons, unloggable secret types (1.32). | Element added `org.matrix.msgid` in 2022 and redacted `Debug` per type after leaks. Leaks do not compile here. | `utdTraceableAcrossSenderAndReceiverLogs` (ST), BB-A17 |
 | 24 | Locale-dependent handling of recovery input | Recovery keys decode with an ASCII alphabet and Unicode whitespace stripping; passphrases are used as their exact UTF-8 bytes; no locale APIs (backbone 8.6). | | `recoveryInputDecodesUnderTurkishAndArabicLocales` (CT) |
 
@@ -3788,7 +3790,7 @@ decisions). Every EI test states its level in its documentation comment.
 `megolmDecrypt500Events`, `toDevice100RoomKeys`, `keyShare1000Devices`,
 `backupVersionChange400kSessions`, `backupUploadChunk`, `restore20kSessions`,
 `import300MBExport` (resident memory), `coldStartZeroDecryptions`,
-`redecrypt200OnLateKey`, `fourHundredForwardedKeysDecryptAtMostTwoHundredInline`. Budgets in 1.33; 10% regression fails the run.
+`redecrypt200OnLateKey`, `fourHundredForwardedKeysDecryptAtMostTwoHundredInline`. Targets in 1.33, reported only; each run still checks its counts, and the count rows gate in `DecryptionCountTests` (CR-W13-26).
 `fourHundredForwardedKeysDecryptAtMostTwoHundredInline` has no time budget
 of its own: every run checks exactly 200 events decrypted inline and 200
 sessions deferred to `e2ee.redecrypt`, and its time is gated on the

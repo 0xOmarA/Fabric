@@ -5,7 +5,7 @@ package import FabricTestDoubles
 ///
 /// An owner adds a folder under `Sources/FabricBench/` with its scenarios and one line here that includes its
 /// catalog, so owners never edit each other's files. `scripts/bench.sh` lists the names through this type and
-/// runs each by name, so a scenario that is not here is not gated.
+/// runs each by name, so a scenario that is not here is not in the release report.
 package enum BenchCatalog {
     /// Every scenario, in catalog order.
     package static func scenarios() throws(BenchCatalogError) -> [any BenchScenario] {
