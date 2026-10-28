@@ -268,4 +268,92 @@ struct LayoutBehaviourTests {
         // Assert
         #expect(measurement == TextMeasurement(height: 0, lineCount: 0, interactiveRegions: []))
     }
+
+    /// A list with `start="5"` numbers its items 5 and 6, never from one (`instant_messaging.md`: a client that
+    /// renders `ol` MUST honour `start`).
+    @Test func orderedListMarkersCountFromStart() throws {
+        // Arrange
+        let request = try LayoutFixtures.request(html: "<ol start=\"5\"><li>a</li><li>b</li></ol>")
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: request)
+
+        // Assert
+        let string = prepared.attributedString.string
+        #expect(string.contains("5.\ta"))
+        #expect(string.contains("6.\tb"))
+        #expect(!string.contains("1."))
+    }
+
+    /// A list without `start` numbers its items from one.
+    @Test func orderedListWithoutStartCountsFromOne() throws {
+        // Arrange
+        let request = try LayoutFixtures.request(html: "<ol><li>a</li><li>b</li></ol>")
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: request)
+
+        // Assert
+        #expect(prepared.attributedString.string.contains("1.\ta"))
+        #expect(prepared.attributedString.string.contains("2.\tb"))
+    }
+
+    /// A negative start counts up through zero.
+    @Test func orderedListNegativeAndZeroStart() throws {
+        // Arrange
+        let request = try LayoutFixtures.request(html: "<ol start=\"-2\"><li>a</li><li>b</li><li>c</li></ol>")
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: request)
+
+        // Assert
+        let string = prepared.attributedString.string
+        #expect(string.contains("-2.\ta"))
+        #expect(string.contains("-1.\tb"))
+        #expect(string.contains("0.\tc"))
+    }
+
+    /// A start at the top of the nine-digit range numbers every later item with the range's end instead of trapping.
+    @Test func orderedListStartAtTheUpperBoundClampsInsteadOfOverflowing() throws {
+        // Arrange
+        let request = try LayoutFixtures.request(html: "<ol start=\"999999999\"><li>a</li><li>b</li></ol>")
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: request)
+
+        // Assert
+        let string = prepared.attributedString.string
+        #expect(string.contains("999999999.\ta"))
+        #expect(string.contains("999999999.\tb"))
+        #expect(!string.contains("1000000000"))
+    }
+
+    /// A `start` that is not a number numbers the list from one.
+    @Test func unreadableStartCountsFromOne() throws {
+        // Arrange
+        let request = try LayoutFixtures.request(html: "<ol start=\"abc\"><li>a</li><li>b</li></ol>")
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: request)
+
+        // Assert
+        #expect(prepared.attributedString.string.contains("1.\ta"))
+        #expect(prepared.attributedString.string.contains("2.\tb"))
+    }
+
+    /// A list inside an item of another keeps its own start, and the outer list continues from its own.
+    @Test func nestedOrderedListKeepsItsOwnStart() throws {
+        // Arrange
+        let request = try LayoutFixtures.request(
+            html: "<ol start=\"7\"><li>x<ol start=\"3\"><li>p</li><li>q</li></ol></li><li>y</li></ol>")
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: request)
+
+        // Assert
+        let markers = prepared.attributedString.string.split(whereSeparator: \.isNewline).compactMap { line in
+            line.split(separator: "\t").first.map(String.init)
+        }
+        #expect(markers == ["7.", "3.", "4.", "8."])
+    }
 }
