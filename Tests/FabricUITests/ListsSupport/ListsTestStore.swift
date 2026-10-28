@@ -97,6 +97,20 @@ struct ListsStore: Sendable {
         return try await merge(messages, edges: edges)
     }
 
+    /// Stores one room account-data event of `type` with `content` (a JSON object) in a live sync commit, through the
+    /// room ingest's own writer (`RoomAccountDataIngest`, DC 6.4 step 5e), as a `/sync` response's `account_data`
+    /// section delivers it.
+    func syncRoomAccountData(_ room: RoomId, type: String, content: String) async throws {
+        let event = Decoded<AccountDataEvent>.decode(from: try JSONDocument.parse(Array(#"{"type":"\#(type)","content":\#(content)}"#.utf8)).root)
+        let origin = CommitOrigin.syncBatch(
+            TraceID.random(), .incremental(.unobserved), .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 7, count: 32)))
+        _ = try await writer.write(origin, context: Self.context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try RoomAccountDataIngest.apply([event], room: room, account: Self.me, in: &txn)
+            }
+        }
+    }
+
     /// Releases the writer.
     func release() async {
         await writer.release()
