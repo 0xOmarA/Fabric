@@ -13,7 +13,8 @@ nonisolated package struct TimelinePage: Sendable {
     package let rows: [SourceRow]
     /// Whether the newest row is the live end.
     package let liveEdge: LiveEdgeState
-    /// Where the user's read position is in the main timeline (absent in a thread).
+    /// Where the read-marker line is in the main timeline (absent in a thread): the room's `m.fully_read`, or the read
+    /// position when no marker is resolved (`ReadMarkerLine`).
     package let readPosition: ReadMarkerSource
     /// The window's room.
     package let room: RoomId
@@ -196,9 +197,9 @@ nonisolated struct TimelineSnapshot {
             rows.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: try content(of: row, room: parameters.room, names: &names, in: snapshot)))
         }
         let readPosition: ReadMarkerSource =
-            switch try ReadPosition.effective(room: roomNid, scope: .main, account: account, in: snapshot) {
-            case .at(let position) where Self.isMain(windowRows, main: main): .after(position.key)
-            case .at, .beforeEverything: .none
+            switch try ReadMarkerLine.position(room: roomNid, account: account, in: snapshot) {
+            case .after(let key, _) where Self.isMain(windowRows, main: main): .after(key)
+            case .after, .beforeEverything: .none
             }
         return TimelinePage(
             rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot))

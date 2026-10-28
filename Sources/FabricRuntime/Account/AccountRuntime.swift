@@ -145,6 +145,12 @@ package actor AccountRuntime {
         owner.assembly.services.decryption
     }
 
+    /// The on-demand presence reads of this lease (`GET /presence/{userId}/status` merged into the lease's maps), or
+    /// `notOffered` for a guest (owner decision 13).
+    package nonisolated var presenceReads: PresenceReadStanding {
+        owner.presenceReads
+    }
+
     /// Asks the importer to run (another process submitted a command).
     package nonisolated func commandsSubmitted() {
         owner.importWakeups.publish(())
@@ -318,6 +324,7 @@ package actor AccountRuntime {
             }
             let request = teardown.current ?? TeardownRequest(reason: .terminating, lock: .release)
             attachments.end()
+            environment.ephemeral.relay(for: account).endLease(owner.ephemeral)
             await notice(.yielding(request.reason))
             await announce(.yielding(request.reason))
             switch request.reason {

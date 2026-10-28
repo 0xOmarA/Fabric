@@ -2890,7 +2890,8 @@ Commands from presentation (which decides when the user has seen a message,
 ES's attention gate) and from PN's notification actions: `markRead(room,
 thread, upTo: EventId, kind: .read | .readPrivate)`, `setFullyRead(room, event)`,
 `markRoomRead(room)` (one unthreaded receipt at the newest placed event of any
-type, U4), `setMarkedUnread(room, flag)` (a flag the account already holds changes
+type not sent by the user, U4; when there is none, or the stored own unthreaded
+receipt already covers it, no receipt and only the marked-unread reset), `setMarkedUnread(room, flag)` (a flag the account already holds changes
 nothing: no echo, no intent, so PN's reset on every room opening costs a request
 only for a room the server may still show as marked unread). The local flag is
 the account's when it is the server's document or a value a `sync.publishMarker`
@@ -2915,7 +2916,7 @@ trace, since the receipt's intent holds the command's ID.
 
 | Step | Detail |
 |------|--------|
-| Import | Upsert `receipt_outbox` only if the new key is greater than `desired_key` (never backwards); apply a local echo (an own `receipt` row) in the same transaction, so counts drop immediately; ensure one pending intent `sync.publishMarker` with idempotency key `(room, kind, thread)`. A guest's import (publication `heldLocally`, 9.10) does everything but the intent; the upgrade publishes what is held. |
+| Import | Compare the target with the stored own position first: a fully-read target is taken only when the room has no `fully_read` row, or the row's event is placed in main before the target and its `resolved_key` is before it too (a row at an unplaced event cannot be ordered, so it holds); a receipt target only when the stored own `receipt` row of the same type and thread has no `resolved_key` at or after it. A target that fails changes nothing (no outbox write, no echo, no intent), so a relaunch or a marker another device moved never sends an older position (CR-W3-17). Then upsert `receipt_outbox` only if the new key is greater than `desired_key` (never backwards); apply a local echo (an own `receipt` row) in the same transaction, so counts drop immediately; ensure one pending intent `sync.publishMarker` with idempotency key `(room, kind, thread)`. A guest's import (publication `heldLocally`, 9.10) does everything but the intent; the upgrade publishes what is held. |
 | Prepare (local) | Freeze the request for the current `desired_key` into the payload. |
 | Send (remote) | `POST /rooms/{roomId}/receipt/{type}/{eventId}` with `thread_id`, or `POST /rooms/{roomId}/read_markers` for `m.fully_read` (and `m.read` together when both are pending). Value-idempotent. |
 | Record | Set `sent_key`; if `desired_key > sent_key` (a newer read arrived meanwhile) return `.next(prepare)`, else `succeeded`. |
@@ -3735,7 +3736,7 @@ FabricAPI (ES) consumed through `RequestSender`.
 | `openid.yaml` | request token | EI | |
 | `peeking_events.yaml` | events (peek) | DC | Room previews of world-readable rooms, in memory (9.9). |
 | `policy_server.yaml` | policy server well-known | none | Server-to-server discovery; DC parses `m.room.policy` state only. |
-| `presence.yaml` | set, get | DC | `sync.presence`; presence map from sync (1.2). |
+| `presence.yaml` | set, get | DC | `sync.presence` sets the choice; the presence map from sync (1.2, 6.4) and the on-demand `GET /presence/{userId}/status` of `PresenceReads` (single-flight per user, merged into the map only when asked after its entry arrived, never written) read it (CR-W6-13). |
 | `profile.yaml` | profile field set/get/delete, profile | DC (reads), ES (edits) | ES's `edge.profileEdit` sets and deletes fields (ES 3.2); lookups for user IDs (14.6). |
 | `pusher.yaml` | pushers get, set | ES | |
 | `pushrules.yaml` | push rules (9) | DC (edits), PN (evaluation) | Per-rule shared-document edits (13.3); rules from sync account data. |

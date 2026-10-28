@@ -80,6 +80,10 @@ package struct RuntimeEnvironment: Sendable {
     /// The queue of work that decides about a stored guest (EI 1.9, 1.36): upgrade attempts, their recovery and member
     /// sign-ins of a guest's user. One queue per environment, so every copy of the environment shares it.
     package let guestUpgrades = GuestUpgradeQueue()
+    /// Every account's typing and presence relay (`AccountEphemeral`): each lease attaches its maps to its account's
+    /// relay, and the app's views read the relay, so they survive handovers. One set per environment, so every copy of
+    /// the environment shares it.
+    package let ephemeral = EphemeralRelays()
     /// Hears what each creation recovery of the app's launch resolved: the test host reports it, nobody else.
     package let creationRecoveries: any CreationRecoveryObserver
 
