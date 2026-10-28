@@ -1,0 +1,560 @@
+import FabricAPI
+import FabricCore
+import FabricJSON
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricTestServer
+import FabricTestTime
+import Foundation
+import Testing
+
+/// `MemoryHomeserver`: requests park until something answers them, long polls end on the server clock, the request log
+/// counts exactly, dead crash worlds are dropped, and answers are shaped and dated as a server with that quirk would
+/// send them (docs/TESTING.md 2, "Servers").
+@Suite(.scratchDirectory)
+struct MemoryHomeserverTests {
+    /// Twenty poll periods of server time answer exactly twenty long polls empty, each when its 30 s timeout passes, and
+    /// the poller's twenty-first poll is the one parked: one poll in flight at a time, one arrival every 30 s.
+    @Test func twentyPollPeriodsAnswerExactlyTwentyLongPollsEmpty() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let poll = Sync(
+            since: try SyncToken("s1"), serverTimeout: .seconds(30),
+            profile: .longPoll(serverTimeout: .seconds(30), attempt: 0))
+        let scope = RequestScope.account(try AccountKey("0123456789abcdef0123456789abcdef"))
+        let poller = time.activity.root("poller") {
+            while true {
+                do throws(NetworkFailure) {
+                    _ = try await server.send(poll, scope: scope, options: SendOptions(trace: .random()))
+                } catch {
+                    return
+                }
+            }
+        }
+        _ = await server.awaitRequest(.sync)
+        await time.settle()
+
+        // Act
+        await time.advance(by: .seconds(30 * 20))
+
+        // Assert
+        let polls = server.exchanges(matching: .sync)
+        #expect(polls.filter { $0.disposition == .answered(status: 200, by: .longPollTimeout) }.count == 20)
+        #expect(polls.count == 21)
+        #expect(polls.map(\.arrivedAt.offset) == (0...20).map { Duration.seconds(30 * $0) })
+        #expect(server.parked.map(\.id) == polls.suffix(1).map(\.id))
+        #expect(server.peakInFlight(matching: .sync) == 1)
+        poller.cancel()
+        await poller.value
+    }
+
+    /// A request nothing answers stays parked however far the server clock moves, and so does an initial `/sync`
+    /// (no `since`) whatever its timeout: their tasks are parked at a tracked wait, and only the test's answer ends them.
+    @Test func requestNobodyAnswersStaysParkedThroughAnHourOfServerTime() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let versions = Self.versions
+        let initial = ServerRequest(.get, Self.syncPath, query: [QueryItem(name: "timeout", value: "30000")])
+        let reader = time.activity.root("reader") { await server.exchange(versions) }
+        let syncer = time.activity.root("syncer") { await server.exchange(initial) }
+        _ = await server.awaitRequest(Self.versionsMatch)
+        _ = await server.awaitRequest(.sync)
+        await time.settle()
+
+        // Act
+        await time.advance(by: .seconds(3600))
+        let parkedAfterAnHour = server.parked.map(\.request)
+        let parkedTasks = time.activity.snapshot?.parked.sorted()
+        server.answer(Self.versionsMatch, with: .ok(["versions": ["v1.11"]]))
+        server.answer(.sync, with: .ok(["next_batch": "s1"]))
+        let read = await reader.value
+        let synced = await syncer.value
+
+        // Assert
+        #expect(parkedAfterAnHour == [versions, initial])
+        #expect(parkedTasks == ["reader", "syncer"])
+        #expect(Self.text(of: read) == #"{"versions":["v1.11"]}"#)
+        #expect(Self.text(of: synced) == #"{"next_batch":"s1"}"#)
+        #expect(
+            server.exchanges.map(\.disposition) == [.answered(status: 200, by: .test), .answered(status: 200, by: .test)])
+    }
+
+    /// A long poll with `since` is answered empty, `next_batch` kept at `since`, exactly when the server clock reaches
+    /// its timeout: one millisecond earlier it is still parked.
+    @Test func longPollIsAnsweredEmptyExactlyWhenTheServerClockReachesItsTimeout() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let poll = Self.longPoll(since: "s7", timeoutMilliseconds: 30_000)
+        let client = time.activity.root("client") { await server.exchange(poll) }
+        _ = await server.awaitRequest(.sync)
+        await time.settle()
+
+        // Act
+        await time.advance(by: .seconds(30) - .milliseconds(1))
+        let parkedBefore = server.parked.count
+        await time.advance(by: .milliseconds(1))
+        let reply = await client.value
+
+        // Assert
+        #expect(parkedBefore == 1)
+        #expect(Self.text(of: reply) == #"{"next_batch":"s7"}"#)
+        #expect(server.exchanges.map(\.disposition) == [.answered(status: 200, by: .longPollTimeout)])
+        #expect(time.sleeperCount == 0)
+    }
+
+    /// A long poll with a timeout of 0 is answered empty on arrival, and under `parkUntilAnswered` a long poll stays
+    /// parked past its timeout until the test answers it.
+    @Test func zeroTimeoutAnswersAtOnceAndParkUntilAnsweredIgnoresTheTimeout() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let immediate = Self.longPoll(since: "s2", timeoutMilliseconds: 0)
+        let held = Self.longPoll(since: "s3", timeoutMilliseconds: 30_000)
+
+        // Act
+        let first = await server.exchange(immediate)
+        server.setLongPolls(.parkUntilAnswered)
+        let client = time.activity.root("client") { await server.exchange(held) }
+        _ = await server.awaitRequest(.sync, count: 2)
+        await time.settle()
+        await time.advance(by: .seconds(3600))
+        let parkedAfterAnHour = server.parked.map(\.request)
+        server.answer(.sync, with: .ok(["next_batch": "s4"]))
+        let second = await client.value
+
+        // Assert
+        #expect(Self.text(of: first) == #"{"next_batch":"s2"}"#)
+        #expect(parkedAfterAnHour == [held])
+        #expect(Self.text(of: second) == #"{"next_batch":"s4"}"#)
+        #expect(
+            server.exchanges.map(\.disposition) == [
+                .answered(status: 200, by: .longPollTimeout), .answered(status: 200, by: .test),
+            ])
+    }
+
+    /// A call from a crash-world incarnation that a halt killed is dropped: not logged, not served, counted; the same
+    /// incarnation's calls before its death were served.
+    @Test func requestFromADeadCrashWorldIsDroppedUnlogged() async throws {
+        // Arrange
+        let server = MemoryHomeserver(time: ManualTimeSource())
+        server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": ["v1.11"]])))
+        let world = try TestScratch.newFolder(named: "world")
+        let death = CrashScopeRule(name: "test.die", match: .every, action: .halt)
+
+        // Act
+        let replies = await CrashPoints.withRules([death], world: world) { _ in
+            let alive = await server.exchange(Self.versions)
+            _ = CrashPoint("test.die").reach()
+            let dead = await server.exchange(Self.versions)
+            return [alive, dead]
+        }
+
+        // Assert
+        #expect(Self.text(of: replies[0]) == #"{"versions":["v1.11"]}"#)
+        #expect(replies[1] == .refused(.callerDead))
+        #expect(server.exchanges.count == 1)
+        #expect(server.droppedCalls == 1)
+    }
+
+    /// An answer to a request whose incarnation died while it was parked is never delivered: the log records it as
+    /// undeliverable and the doomed task gets a refusal, not the answer.
+    @Test func answerAfterTheCallerDiedIsNeverDelivered() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let world = try TestScratch.newFolder(named: "world")
+        let death = CrashScopeRule(name: "test.die", match: .every, action: .halt)
+
+        // Act
+        let reply = await CrashPoints.withRules([death], world: world) { _ in
+            let client = time.activity.root("client") { await server.exchange(Self.versions) }
+            _ = await server.awaitRequest(Self.versionsMatch)
+            _ = CrashPoint("test.die").reach()
+            server.answer(Self.versionsMatch, with: .ok(["versions": ["v1.11"]]))
+            return await client.value
+        }
+
+        // Assert
+        #expect(reply == .refused(.callerDead))
+        #expect(server.exchanges.map(\.disposition) == [.undeliverable])
+        #expect(server.droppedCalls == 0)
+    }
+
+    /// A queued outcome answers the next matching request ahead of a standing answer, which answers every later one,
+    /// the requests already parked included, until it is stopped; then requests park again.
+    @Test func queuedAnswersComeBeforeStandingOnesWhichAlsoAnswerParkedRequests() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let parkedEarlier = time.activity.root("earlier") { await server.exchange(Self.versions) }
+        _ = await server.awaitRequest(Self.versionsMatch)
+        server.enqueue(.response(.ok(["versions": ["queued"]])), for: Self.versionsMatch)
+
+        // Act
+        server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": ["standing"]])))
+        let earlier = await parkedEarlier.value
+        let queued = await server.exchange(Self.versions)
+        let standing = await server.exchange(Self.versions)
+        server.stopAnswering(Self.versionsMatch)
+        let later = time.activity.root("later") { await server.exchange(Self.versions) }
+        _ = await server.awaitRequest(Self.versionsMatch, count: 4)
+        let parkedAfterStop = server.parked.count
+        server.fail(Self.versionsMatch, with: .timedOut)
+        let failed = await later.value
+
+        // Assert
+        #expect(Self.text(of: earlier) == #"{"versions":["standing"]}"#)
+        #expect(Self.text(of: queued) == #"{"versions":["queued"]}"#)
+        #expect(Self.text(of: standing) == #"{"versions":["standing"]}"#)
+        #expect(parkedAfterStop == 1)
+        #expect(failed == .failed(.timedOut))
+        #expect(
+            server.exchanges.map(\.disposition) == [
+                .answered(status: 200, by: .standing), .answered(status: 200, by: .queued),
+                .answered(status: 200, by: .standing), .failed(.timedOut, by: .test),
+            ])
+    }
+
+    /// Parked long polls are answered first in, first out: `answer` takes the oldest, `fail` the next.
+    @Test func parkedSyncsAreAnsweredOldestFirst() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        server.setLongPolls(.parkUntilAnswered)
+        let first = time.activity.root("first") { await server.exchange(Self.longPoll(since: "a")) }
+        _ = await server.awaitRequest(.sync)
+        let second = time.activity.root("second") { await server.exchange(Self.longPoll(since: "b")) }
+        _ = await server.awaitRequest(.sync, count: 2)
+
+        // Act
+        let answered = server.answer(.sync, with: .ok(["next_batch": "a2"]))
+        let failed = server.fail(.sync, with: .connectionLost)
+        let firstReply = await first.value
+        let secondReply = await second.value
+
+        // Assert
+        #expect(answered?.request.queryValue("since") == "a")
+        #expect(failed?.request.queryValue("since") == "b")
+        #expect(Self.text(of: firstReply) == #"{"next_batch":"a2"}"#)
+        #expect(secondReply == .failed(.connectionLost))
+    }
+
+    /// A stateful route answers on arrival and, in the same step, answers a parked `/sync` with what the request
+    /// changed; a route that passes leaves the request to the next one.
+    @Test func routeAnswersOnArrivalAndAnswersAParkedSyncInTheSameStep() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        server.setLongPolls(.parkUntilAnswered)
+        let sends = RequestMatch(.put, pathPrefix: "/_matrix/client/v3/rooms/")
+        server.addRoute(MemoryRoute("passer", serving: sends) { _, _ in .pass })
+        server.addRoute(
+            MemoryRoute("send", serving: sends) { request, context in
+                for parked in context.parked(matching: .sync) {
+                    context.answer(
+                        parked.exchange, with: .response(.ok(["next_batch": "s2", "sent": .string(request.path)])))
+                }
+                return .answer(.response(.ok(["event_id": "$1"])))
+            })
+        let syncer = time.activity.root("syncer") { await server.exchange(Self.longPoll(since: "s1")) }
+        _ = await server.awaitRequest(.sync)
+        let send = ServerRequest(
+            .put, "/_matrix/client/v3/rooms/%21r%3Ax/send/m.room.message/t1", body: .bytes(Array("{}".utf8)))
+
+        // Act
+        let sent = await server.exchange(send)
+        let synced = await syncer.value
+
+        // Assert
+        #expect(Self.text(of: sent) == #"{"event_id":"$1"}"#)
+        #expect(
+            Self.text(of: synced) == #"{"next_batch":"s2","sent":"/_matrix/client/v3/rooms/%21r%3Ax/send/m.room.message/t1"}"#)
+        #expect(
+            server.exchanges.map(\.disposition) == [
+                .answered(status: 200, by: .route("send")), .answered(status: 200, by: .route("send")),
+            ])
+    }
+
+    /// A stimulus from outside the request flow answers parked requests through `update`.
+    @Test func stimulusAnswersParkedRequestsThroughUpdate() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let syncer = time.activity.root("syncer") { await server.exchange(Self.longPoll(since: "s1")) }
+        _ = await server.awaitRequest(.sync)
+        await time.settle()
+
+        // Act
+        server.update { context in
+            for parked in context.parked(matching: .sync) {
+                context.answer(parked.exchange, with: .response(.ok(["next_batch": "s9"])))
+            }
+        }
+        let synced = await syncer.value
+
+        // Assert
+        #expect(Self.text(of: synced) == #"{"next_batch":"s9"}"#)
+        #expect(server.exchanges.map(\.disposition) == [.answered(status: 200, by: .stimulus)])
+        #expect(time.sleeperCount == 0)
+    }
+
+    /// Cancelling the task of a parked long poll withdraws it: the caller gets a refusal, the log says withdrawn and the
+    /// poll's timer is gone, so advancing the server clock answers nothing.
+    @Test func cancelledCallerWithdrawsItsParkedRequestAndItsTimer() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let client = time.activity.root("client") { await server.exchange(Self.longPoll(since: "s1")) }
+        _ = await server.awaitRequest(.sync)
+        await time.settle()
+        let sleepersBefore = time.sleeperCount
+
+        // Act
+        client.cancel()
+        let reply = await client.value
+        await time.settle()
+        await time.advance(by: .seconds(60))
+
+        // Assert
+        #expect(sleepersBefore == 1)
+        #expect(reply == .refused(.cancelled))
+        #expect(server.exchanges.map(\.disposition) == [.withdrawn])
+        #expect(server.parked.isEmpty)
+        #expect(time.sleeperCount == 0)
+    }
+
+    /// Waiting for the n-th matching request resumes on that arrival with its exchange, and at once when it already
+    /// arrived.
+    @Test func awaitRequestResumesOnTheNthMatchingArrival() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": []])))
+        server.answerAlways(RequestMatch(.get, "/_matrix/client/v3/other"), with: .response(.ok([:])))
+        let waiter = time.activity.root("waiter") { await server.awaitRequest(Self.versionsMatch, count: 2) }
+        await time.settle()
+        _ = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/other"))
+        _ = await server.exchange(Self.versions)
+        await time.settle()
+
+        // Act
+        let pendingAfterOne = time.activity.snapshot?.parked
+        _ = await server.exchange(Self.versions)
+        let second = await waiter.value
+        let already = await server.awaitRequest(Self.versionsMatch, count: 1)
+
+        // Assert
+        #expect(pendingAfterOne?.contains("waiter") == true)
+        #expect(second == .arrived(server.exchanges[2]))
+        #expect(already == .arrived(server.exchanges[1]))
+    }
+
+    /// `unsigned.age` from the server clock is the server's now at delivery minus the event's stamp; a per-event age
+    /// replaces only the listed event's.
+    @Test func ageFromTheServerClockIsTheServersNowMinusTheEventsStamp() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let stamp = MemoryHomeserver.defaultEpoch.milliseconds + 30_000
+        let body: JSONValue = [
+            "chunk": [
+                ["event_id": "$a", "origin_server_ts": .number(JSONNumber(stamp)), "unsigned": ["age": 5]],
+                ["event_id": "$b", "origin_server_ts": .number(JSONNumber(stamp))],
+            ]
+        ]
+        let messages = RequestMatch(.get, "/_matrix/client/v3/rooms/r/messages")
+        server.shape(messages, .unsignedAge(.fromServerClock))
+        server.shape(messages, .unsignedAge(.perEvent(["$b": .seconds(7)])))
+        await time.advance(by: .seconds(90))
+        server.enqueue(.response(.ok(body)), for: messages)
+
+        // Act
+        let reply = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/rooms/r/messages"))
+
+        // Assert
+        #expect(
+            Self.text(of: reply)
+                == #"{"chunk":[{"event_id":"$a","origin_server_ts":"# + "\(stamp)" + #","unsigned":{"age":60000}},"#
+                + #"{"event_id":"$b","origin_server_ts":"# + "\(stamp)" + #","unsigned":{"age":7000}}]}"#)
+    }
+
+    /// Removing a path drops what it reaches in every room, and lazy members keep only the memberships of the
+    /// timeline's senders in each joined room's state.
+    @Test func removingAPathAndLazyMembersTrimTheSyncBody() async throws {
+        // Arrange
+        let server = MemoryHomeserver(time: ManualTimeSource())
+        let member = { (user: String) -> JSONValue in ["type": "m.room.member", "state_key": .string(user)] }
+        let body: JSONValue = [
+            "next_batch": "s2",
+            "rooms": [
+                "join": [
+                    "!r": [
+                        "unread_notifications": ["highlight_count": 0],
+                        "state": ["events": [member("@a"), member("@b"), ["type": "m.room.name", "state_key": ""]]],
+                        "timeline": ["events": [["type": "m.room.message", "sender": "@a"]]],
+                    ]
+                ]
+            ],
+        ]
+        server.shape(.sync, .removing(JSONPath(.key("rooms"), .key("join"), .each, .key("unread_notifications"))))
+        server.shape(.sync, .lazyMembers)
+        server.enqueue(.response(.ok(body)), for: .sync)
+
+        // Act
+        let reply = await server.exchange(Self.longPoll(since: "s1", timeoutMilliseconds: 0))
+
+        // Assert
+        #expect(
+            Self.text(of: reply)
+                == #"{"next_batch":"s2","rooms":{"join":{"!r":{"state":{"events":[{"type":"m.room.member","state_key":"@a"},"#
+                + #"{"type":"m.room.name","state_key":""}]},"timeline":{"events":[{"type":"m.room.message","sender":"@a"}]}}}}}"#)
+    }
+
+    /// Answers carry the server clock's `Date`, as header text and as the server instant, unless shaped without one.
+    @Test func answersCarryTheServerClocksDateUnlessShapedWithout() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let bare = RequestMatch(.get, "/_matrix/client/v3/bare")
+        server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": []])))
+        server.answerAlways(bare, with: .response(.ok([:])))
+        server.shape(bare, .withoutDate)
+        await time.advance(by: .seconds(61))
+
+        // Act
+        let dated = await server.exchange(Self.versions)
+        let undated = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/bare"))
+
+        // Assert
+        let expected = MemoryHomeserver.defaultEpoch.advanced(by: .seconds(61))
+        #expect(Self.response(of: dated)?.serverDate == .known(expected))
+        let dateField = ResponseHeaders.Field(name: "Date", value: "Mon, 26 Oct 2026 09:01:01 GMT")
+        #expect(Self.response(of: dated)?.headers.fields.contains(dateField) == true)
+        #expect(Self.response(of: undated)?.serverDate == .unknown(.notReportedByServer))
+        #expect(Self.response(of: undated)?.headers.fields.map(\.name) == ["Content-Type"])
+    }
+
+    /// The `Date` text is IMF-fixdate for instants across centuries, leap days and the epoch's own day.
+    @Test func dateTextIsIMFFixdate() {
+        // Arrange
+        let instants: [Int64] = [784_111_777_000, 951_868_799_999, -2_203_891_200_000, 0]
+
+        // Act
+        let texts = instants.map { HTTPDateText.format(ServerInstant(milliseconds: $0)) }
+
+        // Assert
+        #expect(
+            texts == [
+                "Sun, 06 Nov 1994 08:49:37 GMT", "Tue, 29 Feb 2000 23:59:59 GMT", "Thu, 01 Mar 1900 00:00:00 GMT",
+                "Thu, 01 Jan 1970 00:00:00 GMT",
+            ])
+    }
+
+    /// Through its `RequestSender` conformance the server's answers decode, stamped with the server's date, its error
+    /// answers become the failures their status and body stand for, and a lost connection is a lost read but an
+    /// unknown write.
+    @Test func senderDecodesAnswersAndClassifiesErrorsAndFaults() async throws {
+        // Arrange
+        let server = MemoryHomeserver(time: ManualTimeSource())
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let scope = RequestScope.account(account)
+        let options = SendOptions(trace: .random())
+        let logout = RequestMatch(.post, "/_matrix/client/v3/logout")
+        server.enqueue(.response(.ok(["versions": ["v1.11"]])), for: Self.versionsMatch)
+        server.enqueue(
+            .response(.json(status: 429, ["errcode": "M_LIMIT_EXCEEDED", "error": "slow", "retry_after_ms": 2000])),
+            for: Self.versionsMatch)
+        server.enqueue(.fault(.connectionLost), for: Self.versionsMatch)
+        server.enqueue(.fault(.connectionLost), for: logout)
+
+        // Act
+        let decoded = try await server.read(GetVersions(), scope: scope, options: ReadOptions(base: options))
+        let limited = await Self.failure { () async throws(NetworkFailure) in
+            _ = try await server.send(GetVersions(), scope: scope, options: options)
+        }
+        let lostRead = await Self.failure { () async throws(NetworkFailure) in
+            _ = try await server.send(GetVersions(), scope: scope, options: options)
+        }
+        let lostWrite = await Self.failure { () async throws(NetworkFailure) in
+            _ = try await server.send(Logout(), scope: scope, options: options)
+        }
+
+        // Assert
+        #expect(decoded.value.versions == ["v1.11"])
+        #expect(decoded.serverDate == .known(MemoryHomeserver.defaultEpoch))
+        #expect(limited == .rateLimited(retryAfter: .seconds(2)))
+        #expect(lostRead == .connectivity(.lostAfterSend))
+        #expect(lostWrite == .outcomeUnknown(.connectionLostAfterSend))
+        #expect(server.exchanges.map(\.request.caller) == Array(repeating: .account(account), count: 4))
+    }
+
+    /// Shutting the server down fails its parked requests as lost connections, ends every request wait, and later
+    /// requests fail as not connected without being logged.
+    @Test func shutDownFailsParkedRequestsEndsWaitsAndRefusesLaterOnes() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let server = MemoryHomeserver(time: time)
+        let client = time.activity.root("client") { await server.exchange(Self.longPoll(since: "s1")) }
+        _ = await server.awaitRequest(.sync)
+        let waiter = time.activity.root("waiter") { await server.awaitRequest(Self.versionsMatch) }
+        await time.settle()
+
+        // Act
+        server.shutDown()
+        let parkedReply = await client.value
+        let wait = await waiter.value
+        let later = await server.exchange(Self.versions)
+        await time.settle()
+
+        // Assert
+        #expect(parkedReply == .failed(.connectionLost))
+        #expect(wait == .shutDown)
+        #expect(later == .failed(.notConnected))
+        #expect(server.exchanges.map(\.disposition) == [.failed(.connectionLost, by: .shutDown)])
+        #expect(time.sleeperCount == 0)
+    }
+
+    // MARK: Support
+
+    /// The versions path.
+    private static let versionsPath = "/_matrix/client/versions"
+    /// The sync path.
+    private static let syncPath = "/_matrix/client/v3/sync"
+    /// A versions request.
+    private static let versions = ServerRequest(.get, versionsPath)
+    /// The versions requests.
+    private static let versionsMatch = RequestMatch(.get, versionsPath)
+
+    /// A `/sync` from `since` with a timeout.
+    private static func longPoll(since: String, timeoutMilliseconds: Int = 30_000) -> ServerRequest {
+        ServerRequest(
+            .get, syncPath,
+            query: [QueryItem(name: "since", value: since), QueryItem(name: "timeout", value: "\(timeoutMilliseconds)")])
+    }
+
+    /// The delivered response of a reply, absent for a failure or refusal.
+    private static func response(of reply: ServerReply) -> DeliveredResponse? {
+        guard case .answered(let response) = reply else {
+            return nil
+        }
+        return response
+    }
+
+    /// The body text of an answered reply.
+    private static func text(of reply: ServerReply) -> String? {
+        response(of: reply).map { String(decoding: $0.body, as: UTF8.self) }
+    }
+
+    /// The failure `body` throws; absent when it returns.
+    private static func failure(_ body: () async throws(NetworkFailure) -> Void) async -> NetworkFailure? {
+        do throws(NetworkFailure) {
+            try await body()
+            return nil
+        } catch {
+            return error
+        }
+    }
+}
