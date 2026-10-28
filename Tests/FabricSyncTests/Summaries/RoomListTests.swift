@@ -1,5 +1,6 @@
 import FabricCore
 import FabricJSON
+import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
@@ -146,4 +147,180 @@ struct RoomListTests {
         #expect(blocked == [joined])
         #expect(allowed == [invite, joined])
     }
+
+    /// Favourites follow `m.favourite`'s `order` (0 first), rooms without an order after those with one, and those by
+    /// activity: orders 0.7, 0.2 and none, with the most recent activity on the 0.7 room, list as 0.2, 0.7, then the
+    /// two unordered rooms newest first (`tags.md`, DC 10.5).
+    @Test func favouritesFollowTagOrderThenActivity() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let rooms = ["late", "early", "newer", "older"].map(RoomID.make)
+        for room in rooms {
+            try await fixture.join(room, state: try SummaryState.room(room))
+        }
+        try await fixture.setTags(rooms[0], content: #"{"tags":{"m.favourite":{"order":0.7}}}"#)
+        try await fixture.setTags(rooms[1], content: #"{"tags":{"m.favourite":{"order":0.2}}}"#)
+        try await fixture.setTags(rooms[2], content: #"{"tags":{"m.favourite":{}}}"#)
+        try await fixture.setTags(rooms[3], content: #"{"tags":{"m.favourite":{}}}"#)
+
+        // Act
+        for (index, room) in [rooms[3], rooms[1], rooms[2], rooms[0]].enumerated() {
+            try await fixture.deliver([.message("fav\(index)", "hi", sender: SummaryFixture.bob)], in: room)
+        }
+        let rows = try await fixture.list()
+
+        // Assert
+        #expect(rows.map(\.room) == [rooms[1], rooms[0], rooms[2], rooms[3]])
+        #expect(rows.allSatisfy { $0.section == .favourites })
+    }
+
+    /// Low priority follows `m.lowpriority`'s `order` the same way, the `m.lowpriority` order deciding even when the
+    /// room also carries `m.server_notice` with another order.
+    @Test func lowPriorityFollowsTagOrderThenActivity() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let rooms = ["late", "early", "newer", "older"].map(RoomID.make)
+        for room in rooms {
+            try await fixture.join(room, state: try SummaryState.room(room))
+        }
+        try await fixture.setTags(rooms[0], content: #"{"tags":{"m.lowpriority":{"order":0.7},"m.server_notice":{"order":0.1}}}"#)
+        try await fixture.setTags(rooms[1], content: #"{"tags":{"m.lowpriority":{"order":0.2}}}"#)
+        try await fixture.setTags(rooms[2], content: #"{"tags":{"m.lowpriority":{}}}"#)
+        try await fixture.setTags(rooms[3], content: #"{"tags":{"m.lowpriority":{}}}"#)
+
+        // Act
+        for (index, room) in [rooms[3], rooms[1], rooms[2], rooms[0]].enumerated() {
+            try await fixture.deliver([.message("low\(index)", "hi", sender: SummaryFixture.bob)], in: room)
+        }
+        let rows = try await fixture.list()
+
+        // Assert
+        #expect(rows.map(\.room) == [rooms[1], rooms[0], rooms[2], rooms[3]])
+        #expect(rows.allSatisfy { $0.section == .lowPriority })
+    }
+
+    /// An `m.tag` change of an `order` alone moves the favourite in the same commit, which marks `roomListOrder` at
+    /// the room.
+    @Test func tagOrderChangeReordersInOneCommit() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let first = RoomID.make("first")
+        let second = RoomID.make("second")
+        for room in [first, second] {
+            try await fixture.join(room, state: try SummaryState.room(room))
+        }
+        try await fixture.setTags(first, content: #"{"tags":{"m.favourite":{"order":0.2}}}"#)
+        try await fixture.setTags(second, content: #"{"tags":{"m.favourite":{"order":0.7}}}"#)
+        let before = try await fixture.list().map(\.room)
+
+        // Act
+        let commit = try await fixture.writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
+            let nid = try txn.intern(second)
+            try txn.execute(SummaryTestAccountData.upsert, Parameters(nid, "m.tag", Array(#"{"tags":{"m.favourite":{"order":0.1}}}"#.utf8)), effect: .bookkeeping)
+            try txn.execute(SummaryTestTouch.meta, NoBindings(), effect: .changes([.accountData: [.room(second)]]))
+        }.record
+        let after = try await fixture.list().map(\.room)
+
+        // Assert
+        #expect(before == [first, second])
+        #expect(after == [second, first])
+        #expect(commit.changes.scopes(of: .roomListOrder).contains(.room(second)))
+    }
+
+    /// User tags (`u.*` and names without a namespace) index their rooms: a sync adds `u.work` and `personal` to one
+    /// room and `u.work` to another, then removes `personal`; each commit's tag list (by display name) and per-tag
+    /// rooms follow, and the names the spec says to ignore (`m.unknown`, `com.example.x`) never appear.
+    @Test func userTagsIndexFollowsMTag() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let one = RoomID.make("one")
+        let two = RoomID.make("two")
+        for room in [one, two] {
+            try await fixture.join(room, state: try SummaryState.room(room))
+        }
+        try await fixture.deliver([.message("t1", "hi", sender: SummaryFixture.bob)], in: one)
+
+        // Act
+        try await fixture.setTags(one, content: #"{"tags":{"u.work":{},"personal":{},"m.unknown":{},"com.example.x":{}}}"#)
+        try await fixture.setTags(two, content: #"{"tags":{"u.work":{}}}"#)
+        let added = try await Self.userTags(in: fixture)
+        try await fixture.setTags(one, content: #"{"tags":{"u.work":{}}}"#)
+        let removed = try await Self.userTags(in: fixture)
+
+        // Assert
+        #expect(added.tags == ["personal", "work"])
+        #expect(added.rooms == ["personal": [one], "work": [one, two]])
+        #expect(removed.tags == ["work"])
+        #expect(removed.rooms == ["work": [one, two]])
+    }
+
+    /// The rooms under a user tag follow that tag's `order`, not the list's sort order: a low-priority room ordered
+    /// 0.1 under `u.work` comes before a favourite ordered 0.5; an order-only change moves it after; rows without an
+    /// order follow by activity.
+    @Test func userTagRoomsFollowTheTagOrder() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let favourite = RoomID.make("favourite")
+        let low = RoomID.make("low")
+        let plain = RoomID.make("plain")
+        for room in [favourite, low, plain] {
+            try await fixture.join(room, state: try SummaryState.room(room))
+        }
+        try await fixture.setTags(favourite, content: #"{"tags":{"m.favourite":{},"u.work":{"order":0.5}}}"#)
+        try await fixture.setTags(low, content: #"{"tags":{"m.lowpriority":{},"u.work":{"order":0.1}}}"#)
+        try await fixture.setTags(plain, content: #"{"tags":{"u.work":{}}}"#)
+
+        // Act
+        let first = try await Self.userTags(in: fixture).rooms["work"]
+        try await fixture.setTags(low, content: #"{"tags":{"m.lowpriority":{},"u.work":{"order":0.9}}}"#)
+        let moved = try await Self.userTags(in: fixture).rooms["work"]
+
+        // Assert
+        #expect(first == [low, favourite, plain])
+        #expect(moved == [favourite, low, plain])
+    }
+
+    /// Two user tags whose names differ only in how an accent is encoded (precomposed `é` and `e` with a combining
+    /// accent) are two tags in `m.tag`, so the room is indexed under each and each per-tag query finds it.
+    @Test func userTagsWithCanonicallyEquivalentNamesStayDistinct() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let room = RoomID.make("accents")
+        try await fixture.join(room, state: try SummaryState.room(room))
+        let precomposed = TagName(wireValue: "u.caf\u{E9}")
+        let decomposed = TagName(wireValue: "u.cafe\u{301}")
+
+        // Act
+        try await fixture.setTags(room, content: #"{"tags":{"u.café":{"order":0.1},"u.café":{}}}"#)
+        let found = try await fixture.read { snapshot throws(StoreFailure) in
+            [
+                try UserTagReads.tags(in: snapshot).count,
+                try UserTagReads.rooms(tagged: precomposed, probe: 10, in: snapshot).count,
+                try UserTagReads.rooms(tagged: decomposed, probe: 10, in: snapshot).count,
+            ]
+        }
+
+        // Assert
+        #expect(found == [2, 1, 1])
+    }
+
+    /// The account's user tags by display name and the rooms under each, in each tag's order.
+    private static func userTags(in fixture: SummaryFixture) async throws -> UserTagIndex {
+        try await fixture.read { snapshot throws(StoreFailure) in
+            let tags = try UserTagReads.tags(in: snapshot)
+            var rooms: [String: [RoomId]] = [:]
+            for tag in tags {
+                rooms[tag.displayName] = try UserTagReads.rooms(tagged: tag.name, probe: 50, in: snapshot).map(\.room)
+            }
+            return UserTagIndex(tags: tags.map(\.displayName), rooms: rooms)
+        }
+    }
+}
+
+/// The user tags a test read: display names in order, and the rooms under each.
+private struct UserTagIndex: Sendable {
+    /// The display names, in the read's order.
+    let tags: [String]
+    /// The rooms under each display name, in the tag's order.
+    let rooms: [String: [RoomId]]
 }

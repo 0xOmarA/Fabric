@@ -26,6 +26,15 @@ package enum OwnMembership: Int64, PersistedCode, CaseIterable {
     case banned = 5
 }
 
+/// `held_room.kind`: why a room the user no longer belongs to stays in the room list (DC 10.5, owner decision 16,
+/// answer 18). The kind decides the row's caption and its actions (Forget or Remove from List).
+package enum HeldKind: Int64, PersistedCode, CaseIterable {
+    /// Another user removed (kicked) the user, or lifted a ban on a held room.
+    case removed = 1
+    /// Another user banned the user.
+    case banned = 2
+}
+
 /// `room_meta.live_state`: whether the room's live end is continuous with the stream (DC 6.8).
 package enum LiveState: Int64, PersistedCode, CaseIterable {
     /// The live end is closed by a gap; `live_epoch` is absent.

@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
+import FabricCallMedia
 import FabricCore
 import FabricJSON
 import FabricNet
@@ -648,13 +649,46 @@ final class ScriptedPrompts: WindowPrompting {
 final class ScriptedCallMedia: CallMediaMaking {
     /// The engine.
     let engine = ScriptedCallEngine()
+    /// The screens and windows picked, the same for every account's calls as the engine's picked content is.
+    let screens = PickedScreens()
 
     /// Media with no session yet.
     init() {}
 
-    /// The engine and no pictures.
+    /// The engine, no pictures, and the screens a test picked.
     func media() -> CallMediaParts {
-        CallMediaParts(engine: engine, surfaces: NoCallPictures())
+        CallMediaParts(engine: engine, surfaces: NoCallPictures(), screens: screens)
+    }
+}
+
+/// Screens picked in a test: selections are registered by ID, never through a real `SCContentSharingPicker`.
+final class PickedScreens: ScreenContentChoices {
+    /// The selections registered and not forgotten.
+    private(set) var held: Set<ScreenShareSelection> = []
+
+    /// None picked.
+    init() {}
+
+    /// Records the selection a test picked.
+    func pick(_ selection: ScreenShareSelection) {
+        held.insert(selection)
+    }
+
+    /// Registers `content` under a new selection.
+    func register(_ content: PickedScreenContent) -> ScreenShareSelection {
+        let selection = ScreenShareSelection(contentID: "picked-\(held.count + 1)")
+        held.insert(selection)
+        return selection
+    }
+
+    /// Forgets the selection.
+    func forget(_ selection: ScreenShareSelection) {
+        held.remove(selection)
+    }
+
+    /// Whether the selection is held.
+    func holds(_ selection: ScreenShareSelection) -> Bool {
+        held.contains(selection)
     }
 }
 
@@ -671,6 +705,11 @@ final class ScriptedCallEngine: CallMediaEngine {
     /// The capture plans of the prepared sessions, in order.
     var plans: [CapturePlan] {
         state.withLock { $0.plans }
+    }
+
+    /// The screens shared again in a call placed by sharing, in order.
+    var shares: [ScriptedScreenShare] {
+        state.withLock { $0.shares }
     }
 
     /// Creates a session.
@@ -704,6 +743,14 @@ final class ScriptedCallEngine: CallMediaEngine {
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
 
+    /// Ignores stream descriptions.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
+
+    /// Records the screen shared again; capture is never started.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
+        state.withLock { $0.shares.append(ScriptedScreenShare(session: session, selection: selection)) }
+    }
+
     /// A stream that ends at once.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
         AsyncStream { $0.finish() }
@@ -726,6 +773,16 @@ private struct ScriptedEngineRecord: Sendable {
     var plans: [CapturePlan] = []
     /// Sessions ended, in order.
     var ended: [MediaSessionID] = []
+    /// Screens shared again, in order.
+    var shares: [ScriptedScreenShare] = []
+}
+
+/// One screen the scripted engine was asked to share again: the media session and the selection.
+struct ScriptedScreenShare: Sendable, Equatable {
+    /// The media session.
+    let session: MediaSessionID
+    /// The content shared.
+    let selection: ScreenShareSelection
 }
 
 /// No pictures: the call window shows its controls only.

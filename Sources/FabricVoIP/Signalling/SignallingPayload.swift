@@ -139,6 +139,7 @@ package struct OutgoingCallSignal: Sendable, Equatable {
         case .reject: "m.call.reject"
         case .hangup: "m.call.hangup"
         case .negotiate: "m.call.negotiate"
+        case .streamMetadataChanged: "m.call.sdp_stream_metadata_changed"
         }
     }
 
@@ -147,13 +148,13 @@ package struct OutgoingCallSignal: Sendable, Equatable {
         let identity = CallIdentity(callId: call.call, version: CallVersion.v1, partyId: party.rawValue)
         let content: JSONValue =
             switch kind {
-            case .invite(let offer, let lifetime, let target):
+            case .invite(let offer, let lifetime, let target, let streams):
                 CallInviteContent(
                     identity: identity, offer: offer.value, lifetime: lifetime.wholeMillisecondsSaturating,
-                    invitee: target.invitee
+                    invitee: target.invitee, streamMetadata: streams.metadata
                 ).jsonValue()
-            case .answer(let answer):
-                CallAnswerContent(identity: identity, answer: answer.value).jsonValue()
+            case .answer(let answer, let streams):
+                CallAnswerContent(identity: identity, answer: answer.value, streamMetadata: streams.metadata).jsonValue()
             case .candidates(let candidates):
                 CallCandidatesContent(identity: identity, candidates: candidates.value).jsonValue()
             case .selectAnswer(let selected):
@@ -162,22 +163,27 @@ package struct OutgoingCallSignal: Sendable, Equatable {
                 CallRejectContent(identity: identity).jsonValue()
             case .hangup(let reason):
                 CallHangupContent(identity: identity, reason: reason).jsonValue()
-            case .negotiate(let description, let lifetime):
+            case .negotiate(let description, let lifetime, let streams):
                 CallNegotiateContent(
                     identity: identity, sessionDescription: description.value,
-                    lifetime: lifetime.wholeMillisecondsSaturating
+                    lifetime: lifetime.wholeMillisecondsSaturating, streamMetadata: streams.metadata
                 ).jsonValue()
+            case .streamMetadataChanged(let streams):
+                CallStreamMetadataChangedContent(identity: identity, streamMetadata: streams.metadata).jsonValue()
             }
         return CallEventDraft(type: eventType, content: content)
     }
 }
 
 /// What an outgoing call event says.
+///
+/// The invite, the answer and every negotiation describe the streams they send in `sdp_stream_metadata`
+/// (spec "Streams"), and a mute change without renegotiation is `m.call.sdp_stream_metadata_changed`.
 package enum OutgoingSignalKind: Sendable, Equatable {
-    /// `m.call.invite` with the offer, its lifetime and who it is for.
-    case invite(offer: SignallingPayload<SessionDescription>, lifetime: Duration, target: InviteTarget)
-    /// `m.call.answer`.
-    case answer(SignallingPayload<SessionDescription>)
+    /// `m.call.invite` with the offer, its lifetime, who it is for and the streams it sends.
+    case invite(offer: SignallingPayload<SessionDescription>, lifetime: Duration, target: InviteTarget, streams: [DescribedStream])
+    /// `m.call.answer` with the streams it sends.
+    case answer(SignallingPayload<SessionDescription>, streams: [DescribedStream])
     /// `m.call.candidates`; the empty candidate ends the list.
     case candidates(SignallingPayload<[IceCandidate]>)
     /// `m.call.select_answer` naming the answer's party.
@@ -186,8 +192,10 @@ package enum OutgoingSignalKind: Sendable, Equatable {
     case reject
     /// `m.call.hangup` with its reason.
     case hangup(CallHangupReason)
-    /// `m.call.negotiate` with the new description and its lifetime.
-    case negotiate(SignallingPayload<SessionDescription>, lifetime: Duration)
+    /// `m.call.negotiate` with the new description, its lifetime and the streams it sends.
+    case negotiate(SignallingPayload<SessionDescription>, lifetime: Duration, streams: [DescribedStream])
+    /// `m.call.sdp_stream_metadata_changed` with the streams' new mute states.
+    case streamMetadataChanged([DescribedStream])
 }
 
 /// Who an invite is for.

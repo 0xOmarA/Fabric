@@ -45,6 +45,81 @@ struct ForgottenRoomTests {
         await store.release()
     }
 
+    /// A forgotten room where Alice changed the topic and sent messages, each placed in the main sequence and each a
+    /// notification candidate, leaves the projection audit clean once its history is gone: the messages go with their
+    /// placements, the topic event stays as state while its placement goes with the timeline, and with the main
+    /// sequence deleted no placement is left to need a candidate, so the candidates the journal keeps as recorded are
+    /// no longer audited (PN 1.7.11) and the audit asks for no repair; before the compaction the room's candidates
+    /// match its placements.
+    @Test func forgottenRoomLeavesTheLedgerAuditClean() async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let forgotten = try RoomId("!gone:example.org")
+        try await store.join(forgotten)
+        let events = [TestEvent.topic("$topic", "Gone soon", at: 1_700_000_050_000)]
+            + (0..<3).map { TestEvent.message("$x\($0)", body: "x word\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        try await store.syncBatches(events, prefix: "x", in: forgotten)
+        let before = try await store.audit([forgotten])
+        try await store.forget(forgotten)
+        let policy = CompactionPolicy.standard.lowered(keptNewestEvents: 5_000, evictableRooms: .every, budget: .fixed(try StoreBytes(1 << 40)))
+
+        // Act
+        _ = try await store.drain(store.job(policy: policy))
+        let after = try await store.audit([forgotten])
+        let sequences = try await store.count(.sequences, in: forgotten)
+
+        // Assert
+        #expect(before.isEmpty)
+        #expect(sequences == 0)
+        #expect(after.isEmpty, "\(after.map(\.projection))")
+        await store.release()
+    }
+
+    /// A forgotten room where Alice changed the topic and sent six messages is deleted two rows per chunk, so the run
+    /// passes through every partial state: some messages gone while their candidates stay in the journal, every
+    /// message gone while the topic's placement and the main sequence remain, and the timeline gone. The projection
+    /// audit, run after every chunk, finds nothing to repair in any of them: from the forget's recording until the
+    /// room's timeline is gone the audit leaves the room alone (PN 1.7.11), so its verdict never depends on how far
+    /// the compaction got.
+    @Test func forgottenRoomKeepsTheLedgerAuditCleanAfterEveryChunk() async throws {
+        // Arrange
+        let store = try await CompactionStore.make()
+        let forgotten = try RoomId("!gone:example.org")
+        try await store.join(forgotten)
+        let events = [TestEvent.topic("$topic", "Gone soon", at: 1_700_000_050_000)]
+            + (0..<6).map { TestEvent.message("$x\($0)", body: "x word\($0)", at: 1_700_000_100_000 + Int64($0)) }
+        try await store.syncBatches(events, prefix: "x", in: forgotten)
+        let before = try await store.audit([forgotten])
+        try await store.forget(forgotten)
+        let policy = CompactionPolicy(
+            keptNewestEvents: 5_000, evictableRooms: .every, budget: .fixed(try StoreBytes(1 << 40)),
+            periodCommits: CompactionPolicy.standard.periodCommits, eventsPerChunk: 200, rowsPerChunk: 2,
+            negativeFetchCommits: CompactionPolicy.standard.negativeFetchCommits)
+        let job = store.job(policy: policy)
+
+        // Act
+        var steps: [ForgottenAuditStep] = []
+        var waiting = true
+        while waiting, steps.count < 100 {
+            try await store.commit(1, chunksOf: job)
+            steps.append(
+                ForgottenAuditStep(
+                    messages: try await store.count(.messages, in: forgotten), items: try await store.count(.items, in: forgotten),
+                    sequences: try await store.count(.sequences, in: forgotten),
+                    mismatches: try await store.audit([forgotten]).map { "\($0.projection)" }))
+            waiting = try await store.read { snapshot throws(StoreFailure) in try ForgottenRoomsProbe.waiting(in: snapshot) }
+        }
+
+        // Assert
+        #expect(before.isEmpty)
+        #expect(!waiting)
+        #expect(steps.contains { $0.messages > 0 && $0.messages < 6 })
+        #expect(steps.contains { $0.messages == 0 && $0.items > 0 && $0.sequences > 0 })
+        #expect(steps.last.map { $0.messages == 0 && $0.items == 0 && $0.sequences == 0 } == true)
+        #expect(steps.allSatisfy { $0.mismatches.isEmpty }, "\(steps)")
+        await store.release()
+    }
+
     /// Law 11, DC 17 "Job chunk transaction": two forgotten rooms of 1,200 messages each, one with 2 members and one
     /// with 6,000 member events it keeps as state, each in a store of its own. Every chunk of the forgotten-rooms
     /// phase reads at most 500 of the room's rows, so the costliest chunk of the large room runs no more
@@ -254,4 +329,19 @@ enum ForgottenRoomsProbe {
     static func waiting(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         !(try JobMarks.next(job: CompactionJob.name, limit: 1, in: snapshot)).isEmpty
     }
+}
+
+/// The forgotten room after one chunk of its deletion, and what the projection audit reported then.
+struct ForgottenAuditStep: Sendable, CustomStringConvertible {
+    /// Its non-state events left.
+    let messages: Int64
+    /// Its timeline items left.
+    let items: Int64
+    /// Its sequences left.
+    let sequences: Int64
+    /// The projections the audit found different from their rebuild.
+    let mismatches: [String]
+
+    /// The counts and the mismatches, for a failure message.
+    var description: String { "messages \(messages), items \(items), sequences \(sequences), mismatches \(mismatches)" }
 }

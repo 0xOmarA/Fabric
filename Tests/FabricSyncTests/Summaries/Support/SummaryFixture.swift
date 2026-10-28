@@ -73,6 +73,13 @@ struct SummaryFixture {
         try await apply(try RoomEvents.delta(.leave, RoomEvents.after(events), in: room))
     }
 
+    /// Applies a `rooms.leave` delta of `room` whose `state_after` names no state and whose timeline holds `timeline`,
+    /// with the own membership the engine read back from the server before the transaction (`readBack`), as when a
+    /// server lists the room as left before its current state shows the event.
+    func leave(_ room: RoomId, timeline: [Decoded<TimelineEvent>], readBack: OwnMembership) async throws {
+        try await apply(try RoomEvents.delta(.leave, RoomEvents.after([]), timeline: timeline, in: room), readBack: readBack)
+    }
+
     /// Records an invite to `room` with stripped events given as JSON texts.
     func invite(_ room: RoomId, stripped: [String]) async throws {
         let events = try stripped.map { text in
@@ -262,12 +269,13 @@ struct SummaryFixture {
         try await readers.read(body).value
     }
 
-    /// Applies one room delta inside its savepoint, as the batch applier does.
-    private func apply(_ delta: RoomDelta) async throws {
+    /// Applies one room delta inside its savepoint, as the batch applier does, with the own membership read back
+    /// before it when the engine read one.
+    private func apply(_ delta: RoomDelta, readBack: OwnMembership? = nil) async throws {
         let ingest = RoomStateIngest(account: Self.me)
         _ = try await writer.write(.commandImport(TraceID.random()), context: SchemaFixture.context) { txn throws(StoreFailure) in
             try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
-                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), readBack: readBack, in: &txn)
             }
         }
     }

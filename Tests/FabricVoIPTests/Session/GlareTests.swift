@@ -26,7 +26,7 @@ import Testing
         #expect(sessions.map(\.call.call.rawValue) == ["~peer"])
         #expect(harness.engine.requests.count == 1)
         #expect(harness.engine.operations.contains(.answer(MediaSessionID(1))))
-        guard case .answering(let invite, .gathering(let media, _, _)) = phase else {
+        guard case .answering(let invite, .gathering(let media, _, _), _) = phase else {
             Issue.record("expected answering with a gathered answer, got \(String(describing: phase))")
             return
         }
