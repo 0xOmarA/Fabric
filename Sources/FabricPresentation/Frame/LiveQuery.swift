@@ -108,6 +108,15 @@ package final class LiveQuery<Definition: LiveQueryDefinition>: FrameClient {
         tasks.count
     }
 
+    /// The store version the shown output was read at, so a caller can tell whether what is shown reflects a commit
+    /// it knows of (a test waiting for the read a commit asked for, rather than for any application).
+    package var shownVersion: ShownVersion {
+        switch applied {
+        case .nothing: .nothing
+        case .version(_, let version): .read(version)
+        }
+    }
+
     /// One frame: apply the ready result, drain the mailbox, start a read when something concerns the query.
     package func frame(_ tick: FrameTick) {
         frameRequest = .idle
@@ -259,6 +268,14 @@ nonisolated package struct LiveQueryStatistics: Sendable, Equatable {
     package var recordsDrained = 0
     /// The frame of the last application.
     package var lastApplication = LastApplication.never
+}
+
+/// The store version a query's shown output was read at.
+nonisolated package enum ShownVersion: Sendable, Equatable {
+    /// No output was applied yet.
+    case nothing
+    /// The shown output was read at this version.
+    case read(StoreVersion)
 }
 
 /// When a query last applied a result.

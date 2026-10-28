@@ -61,6 +61,9 @@ struct SendRecording {
         case (.transmit, .sent(let event)):
             try sent(event, payload, in: &txn)
             return .succeeded
+        case (.transmit, .duplicateAnnotation):
+            try alreadyReacted(payload, in: &txn)
+            return .succeeded
         case (.createMedia, .refused(let failure)), (.uploadFile, .refused(let failure)), (.transmit, .refused(let failure)):
             return try refused(failure, payload, in: &txn)
         default:
@@ -78,7 +81,7 @@ struct SendRecording {
         switch failure {
         case .userLimited: code = SendFailure.userLimitCode
         case .resourceLimited: code = SendFailure.resourceLimitCode
-        case .rejected, .encryptionUnsupported, .notJoined, .attachmentUnreadable, .targetGone, .localFault: return .failed(.localFault)
+        case .rejected, .noAnswer, .encryptionUnsupported, .notJoined, .attachmentUnreadable, .targetGone, .localFault: return .failed(.localFault)
         }
         try OutgoingRows.setPhase(.failed(failure), of: record, in: &txn)
         return .failed(SendCodes.terminal(code))
@@ -99,6 +102,18 @@ struct SendRecording {
             return .next(step, next)
         }
         return .next(.awaitPrerequisites, next.at(.fresh))
+    }
+
+    /// The reaction the server called a duplicate (`M_DUPLICATE_ANNOTATION`): the user's annotation with that key exists,
+    /// so the item ends as a cancelled reaction does (DC 12.7): its row, and with it its provisional contribution to the
+    /// target's aggregate, goes in this transaction, the intent succeeds, and the room's lane moves on. No `event_txn` link
+    /// is written, so an item still waiting for this one (a redaction of the reaction) finds its target gone and ends
+    /// without a request, as after a cancel.
+    private func alreadyReacted(_ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
+            return
+        }
+        try OutgoingRows.delete(record, in: &txn)
     }
 
     /// The `record` step: `sent(eventId)`, the `event_txn` link, dependents pointed at the event, the staged media

@@ -1,3 +1,4 @@
+package import FabricCore
 internal import Synchronization
 
 /// Delivery of commit records to in-process subscribers, from the writer or the watcher (backbone 2.5).
@@ -5,6 +6,10 @@ internal import Synchronization
 /// Publishing never blocks and never waits for a subscriber: each subscriber has a mailbox that collects
 /// records and one buffered wakeup, so a burst of 300 commits during catch-up becomes one drain and one UI
 /// application per frame (Law 21). There is no persisted change log.
+///
+/// A subscriber waiting for its wakeup is at a tracked wait (`TrackedStream`, backbone 3.7): a loop parked on it is
+/// idle, and a publish counts it busy again before it runs, so a manual clock's `settle()` after a commit returns once
+/// every subscriber has handled it.
 ///
 /// ```swift
 /// let subscription = feed.subscribe([.summary, .unreadCounts])
@@ -42,13 +47,47 @@ package final class ChangeFeed: Sendable {
         mailboxes.withLock { $0.byNumber.count }
     }
 
-    /// Adds a mailbox and returns its subscription.
+    /// Returns `.reached` once at least `count` subscriptions are live (at once when they already are), resumed by the
+    /// registration that makes the count, or `.cancelled` when the calling task is cancelled first.
+    ///
+    /// A test publishes only after the code under test subscribed, so no record is published into a feed nobody
+    /// listens to yet; code that never subscribes leaves the test parked for the runner's no-progress watchdog
+    /// instead of reading a count early. The wait is a tracked wait (backbone 3.7).
+    package func subscribed(atLeast count: Int) async -> ActivityWaitEnd {
+        let ticket = mailboxes.withLock { state -> Int in
+            state.nextWaiter += 1
+            return state.nextWaiter
+        }
+        return await withTaskCancellationHandler {
+            await TrackedContinuation.wait { (resumer: TrackedResumer<ActivityWaitEnd, Never>) in
+                let now = mailboxes.withLock { state -> ActivityWaitEnd? in
+                    if state.byNumber.count >= count {
+                        return .reached
+                    }
+                    if Task.isCancelled {
+                        return .cancelled
+                    }
+                    state.countWaiters[ticket] = SubscriberCountWaiter(count: count, resumer: resumer)
+                    return nil
+                }
+                if let now {
+                    resumer.resume(returning: now)
+                }
+            }
+        } onCancel: {
+            let waiter = mailboxes.withLock { $0.countWaiters.removeValue(forKey: ticket) }
+            waiter?.resumer.resume(returning: .cancelled)
+        }
+    }
+
+    /// Adds a mailbox and returns its subscription; wakes the count waiters the new count satisfies.
     private func register(_ mailbox: Mailbox) -> ChangeSubscription {
-        let number = mailboxes.withLock { state in
+        let (number, satisfied) = mailboxes.withLock { state in
             state.next += 1
             state.byNumber[state.next] = mailbox
-            return state.next
+            return (state.next, state.takeSatisfiedWaiters())
         }
+        satisfied.forEach { $0.resume(returning: .reached) }
         return ChangeSubscription(feed: self, number: number, mailbox: mailbox)
     }
 
@@ -60,8 +99,8 @@ package final class ChangeFeed: Sendable {
 
 /// One subscriber's coalescing mailbox (backbone 2.5).
 package final class ChangeSubscription: Sendable {
-    /// At most one buffered wakeup.
-    package let wakeups: AsyncStream<Void>
+    /// At most one buffered wakeup; waiting for one is a tracked wait (backbone 3.7).
+    package let wakeups: TrackedStream<Void>
     /// The feed it is registered with.
     private let feed: ChangeFeed
     /// Its number in the feed.
@@ -95,6 +134,25 @@ private struct FeedMailboxes: Sendable {
     var next = 0
     /// Live mailboxes.
     var byNumber: [Int: Mailbox] = [:]
+    /// Tasks waiting in `subscribed(atLeast:)`, by ticket.
+    var countWaiters: [Int: SubscriberCountWaiter] = [:]
+    /// The last waiter ticket handed out.
+    var nextWaiter = 0
+
+    /// Removes and returns the resumers of the waiters the live count satisfies.
+    mutating func takeSatisfiedWaiters() -> [TrackedResumer<ActivityWaitEnd, Never>] {
+        let live = byNumber.count
+        let tickets = countWaiters.filter { $0.value.count <= live }.keys
+        return tickets.compactMap { countWaiters.removeValue(forKey: $0)?.resumer }
+    }
+}
+
+/// One task waiting for a number of live subscriptions.
+private struct SubscriberCountWaiter: Sendable {
+    /// The number it waits for.
+    let count: Int
+    /// Its wait.
+    let resumer: TrackedResumer<ActivityWaitEnd, Never>
 }
 
 /// Pending records and the wakeup stream of one subscription.
@@ -104,14 +162,16 @@ private final class Mailbox: Sendable {
     /// Records not drained yet.
     private let pending = Mutex<[CommitRecord]>([])
     /// The wakeup stream handed to the subscriber.
-    let wakeups: AsyncStream<Void>
+    let wakeups: TrackedStream<Void>
     /// Its continuation, buffering at most one wakeup.
-    private let continuation: AsyncStream<Void>.Continuation
+    private let continuation: TrackedStream<Void>.Continuation
 
     /// An empty mailbox.
     init(interest: MailboxInterest) {
         self.interest = interest
-        (wakeups, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        wakeups = pair.stream
+        continuation = pair.continuation
     }
 
     /// Whether the subscriber wants the record.

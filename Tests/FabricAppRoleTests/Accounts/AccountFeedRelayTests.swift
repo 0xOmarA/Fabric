@@ -143,7 +143,7 @@ private struct RelayRig {
     /// A relay over the rig whose models read the store at `position`.
     func relay(position: FeedPosition) -> AccountFeedRelay {
         AccountFeedRelay(
-            account: account, ownership: ownership, readers: readers, feed: feed, signals: signals, sealing: sealing, clock: ContinuousClock(),
+            account: account, ownership: ownership, readers: readers, feed: feed, signals: signals, sealing: sealing, time: .system,
             position: position)
     }
 
@@ -212,20 +212,18 @@ private struct ScriptedOwnershipState: Sendable {
 /// does; a post while nobody listens is lost.
 private final class BroadcastSignals: ProcessSignals {
     /// The subscriptions.
-    private let subscribers = Mutex<[AsyncStream<ProcessSignal>.Continuation]>([])
+    private let subscribers = TrackedFanOut<ProcessSignal>(buffering: .unbounded)
 
     /// No subscriber.
     init() {}
 
     /// Delivers `signal` to every current subscription.
     func post(_ signal: ProcessSignal) {
-        subscribers.withLock { $0 }.forEach { $0.yield(signal) }
+        subscribers.publish(signal)
     }
 
     /// A fresh subscription.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        let (stream, continuation) = AsyncStream.makeStream(of: ProcessSignal.self)
-        subscribers.withLock { $0.append(continuation) }
-        return stream
+    func incoming() -> TrackedStream<ProcessSignal> {
+        subscribers.subscribe()
     }
 }

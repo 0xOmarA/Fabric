@@ -17,7 +17,7 @@ import Testing
         try jobs.register(MarkDrainJob<UrgentJob>(beforeCommit: .nothing))
         try await addMarks(LowJob.name, count: 3, owner: owner)
         try await addMarks(UrgentJob.name, count: 3, owner: owner)
-        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent)
+        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system)
 
         // Act
         let report = try await drain.drainAvailable()
@@ -37,8 +37,8 @@ import Testing
         var jobs = DeferredJobRegistry()
         try jobs.register(MarkDrainJob<AppOnlyJob>(beforeCommit: .nothing))
         try await addMarks(AppOnlyJob.name, count: 3, owner: owner)
-        let agent = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent)
-        let app = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .app)
+        let agent = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system)
+        let app = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .app, time: .system)
 
         // Act
         let agentReport = try await agent.drainAvailable()
@@ -66,7 +66,7 @@ import Testing
         var jobs = DeferredJobRegistry()
         try jobs.register(MarkDrainJob<UrgentJob>(beforeCommit: lateMark))
         try await addMarks(UrgentJob.name, count: 2, owner: owner)
-        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent)
+        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system)
 
         // Act
         let report = try await drain.drainAvailable()
@@ -89,7 +89,7 @@ import Testing
         var jobs = DeferredJobRegistry()
         try jobs.register(MarkDrainJob<UrgentJob>(beforeCommit: OneShot { await hold.holdUntilReleased() }))
         try await addMarks(UrgentJob.name, count: 20, owner: owner)
-        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent)
+        let drain = JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system)
 
         // Act
         let draining = Task { try await drain.drainAvailable() }
@@ -118,10 +118,10 @@ import Testing
         try await addMarks(UrgentJob.name, count: 2, owner: owner)
 
         // Act
-        let failed = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, jitter: .none).drainAvailable()
+        let failed = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system, jitter: .none).drainAvailable()
         let commitsAfterFailure = watch.commits
         let marksAfterFailure = try await markCount(UrgentJob.name, owner: owner)
-        let retried = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, jitter: .none).drainAvailable()
+        let retried = try await JobDrain(writer: owner.writer, readers: owner.readers, jobs: jobs, role: .agent, time: .system, jitter: .none).drainAvailable()
 
         // Assert
         #expect(failed.chunks.isEmpty)

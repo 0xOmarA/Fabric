@@ -86,7 +86,7 @@ struct SendHarness {
         let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
         let harness = SendHarness(
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers), inbox: inbox, submissions: OutgoingSubmissions(), staging: staging)
+            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: .system), inbox: inbox, submissions: OutgoingSubmissions(), staging: staging)
         try await harness.join(room)
         return harness
     }
@@ -158,7 +158,7 @@ struct SendHarness {
 
     /// Runs the intent engine until `condition` holds, then stops it.
     func runEngine(until description: String, _ condition: @Sendable () async throws -> Bool) async throws {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         let deadline = ContinuousClock.now + .seconds(20)
@@ -186,6 +186,49 @@ struct SendHarness {
         task.cancel()
         _ = await task.result
         return try result.get()
+    }
+
+    /// Runs the intent engine on the clocks of `time` under `conditions` (online unless a test says otherwise) until `condition` holds
+    /// on a snapshot, then stops it.
+    func runEngine(
+        on time: TimeSource, conditions: any WorkConditions = AlwaysOnline(),
+        until condition: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool
+    ) async throws {
+        _ = try await runEngine(on: time, conditions: conditions) { snapshot throws(StoreFailure) -> Bool? in try condition(snapshot) ? true : nil }
+    }
+
+    /// Runs the intent engine on the clocks of `time` under `conditions` until `read` finds a value on a snapshot, then releases the
+    /// server's held requests, stops the engine and returns the value.
+    ///
+    /// The read runs as the engine starts and again after every commit of the writer's feed, so the run stops at the
+    /// commit that made it find something, and what it found was read in that commit's snapshot; no timer and no
+    /// wall-clock deadline is involved. A test words its read so it finds a value whichever way the behaviour under test
+    /// goes (the item sent, or failed), so a wrong outcome fails the test's assertions instead of leaving the run waiting.
+    func runEngine<Value: Sendable>(
+        on time: TimeSource, conditions: any WorkConditions = AlwaysOnline(),
+        until read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value?
+    ) async throws -> Value {
+        let subscription = feed.subscribeToEveryCommit()
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, jitter: .none)
+        let task = Task { try await engine.run() }
+        var wakeups = subscription.wakeups.makeAsyncIterator()
+        var found = try await self.read(read)
+        while found == nil {
+            guard await wakeups.next() != nil else {
+                server.release()
+                task.cancel()
+                throw SendHarnessError.timedOut("the feed ended before the read found its value")
+            }
+            _ = subscription.drain()
+            found = try await self.read(read)
+        }
+        server.release()
+        task.cancel()
+        _ = await task.result
+        guard let found else {
+            throw SendHarnessError.timedOut("no value")
+        }
+        return found
     }
 
     /// Waits until `condition` holds.
