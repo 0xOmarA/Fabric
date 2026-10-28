@@ -93,31 +93,6 @@ struct SendQueueCompositionTests {
         #expect(puts == [Self.sendPrefix + send.transaction.rawValue])
     }
 
-    /// A message waiting for the network never gives up: ten minutes offline on the scene's clock leave it waiting,
-    /// with no request and no failure.
-    @Test func offlineSendNeverGivesUp() async throws {
-        // Arrange
-        let clock = SceneClock()
-        let events = ScriptedSystemEvents()
-        events.goOffline()
-        let open = try await Self.launch(time: clock.timeSource, systemEvents: events)
-        let send = Self.message("offline")
-        _ = try await open.session.surface.sends.submit(send, origin: .ui)
-        _ = await Self.storedItem(send.transaction, in: open)
-
-        // Act
-        clock.advance(by: .seconds(600))
-        let waiting = await Self.storedItem(send.transaction, in: open)
-        let unsent = try await Self.repository(open).failedItems()
-        let puts = open.scene.transport.paths(.put, prefix: Self.sendPrefix)
-        await open.close()
-
-        // Assert
-        #expect(waiting?.queue == .waiting)
-        #expect(unsent.isEmpty)
-        #expect(puts.isEmpty)
-    }
-
     // MARK: Reactions (A90)
 
     /// Reacting with "❤" and then "❤️" to one message, before either was sent, queues one annotation, whose key carries
@@ -132,7 +107,6 @@ struct SendQueueCompositionTests {
         // Act
         try await actions.react(to: Self.received, in: Self.room, with: "❤")
         try await actions.react(to: Self.received, in: Self.room, with: "❤\u{FE0F}")
-        _ = await Self.storedItem(where: { $0.kind == .reaction }, in: open)
         let reactions = try await Self.reactions(in: open)
         await open.close()
 
@@ -167,7 +141,8 @@ struct SendQueueCompositionTests {
 
     /// Room › React with a key the account already gave (synced) sends nothing; once that reaction is being taken back
     /// (its redaction queued), reacting again queues one new annotation behind the redaction, and reacting once more
-    /// sends nothing.
+    /// sends nothing. Each reaction is read as the window reads it once `react` returned: from the inbox it was written
+    /// to, or the store.
     @Test func reactingAgainWhileTheReactionIsBeingTakenBackQueuesOneNewAnnotation() async throws {
         // Arrange
         let annotation = SceneMessage(
@@ -181,11 +156,10 @@ struct SendQueueCompositionTests {
         try await actions.react(to: Self.received, in: Self.room, with: "👍")
         let whileConfirmed = try await Self.reactions(in: open)
         try await actions.toggleReaction(on: Self.received, in: Self.room, key: "👍")
-        _ = await Self.storedItem(where: { $0.kind == .redaction }, in: open)
+        _ = await Self.storedItem(where: { $0.kind == .redaction || $0.kind == .reaction }, in: open)
 
         // Act
         try await actions.react(to: Self.received, in: Self.room, with: "👍")
-        _ = await Self.storedItem(where: { $0.kind == .reaction }, in: open)
         try await actions.react(to: Self.received, in: Self.room, with: "👍")
         let reactions = try await Self.reactions(in: open)
         let redactions = try await Self.repository(open).items(in: Self.room).filter { $0.kind == .redaction }

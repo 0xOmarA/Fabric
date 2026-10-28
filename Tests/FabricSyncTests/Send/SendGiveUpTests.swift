@@ -76,6 +76,38 @@ struct SendGiveUpTests {
         #expect(Set(harness.server.puts.map(\.body)).count == 1)
     }
 
+    /// A send that keeps failing without a network path (twenty times, as a Mac going offline mid-request) never counts
+    /// those failures toward the give-up and waits no retry delay: once the path is back the message goes out under its
+    /// transaction ID and reads sent. (Were they counted, the clock driven through the room-send backoffs would let the
+    /// profile give up after the eighth.)
+    @Test func connectionFailuresNeverCountTowardTheGiveUp() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let clock = SteppedClock()
+        let send = try SendHarness.text("offline for a while")
+        harness.server.failWithoutPath(20)
+        try await harness.submit(send)
+        let driver = Self.drive(clock)
+
+        // Act
+        let phase = try await harness.runEngine(on: clock.timeSource) { snapshot throws(StoreFailure) -> OutgoingPhase? in
+            guard case .found(let record) = try OutgoingRows.record(of: send.transaction, in: snapshot) else {
+                return nil
+            }
+            switch record.phase {
+            case .sent, .failed: return record.phase
+            case .queued, .waiting, .uploading, .sending, .blocked: return nil
+            }
+        }
+        driver.cancel()
+
+        // Assert
+        #expect(phase == .sent(try EventId("$\(send.transaction.rawValue)")))
+        #expect(harness.server.pathlessAttempts == 20)
+        #expect(harness.server.puts.map(\.transaction) == [send.transaction])
+        #expect(clock.parkedLeads.isEmpty)
+    }
+
     /// Moves `clock` past each retry delay of the room-send profile once the engine went to sleep for it, for the
     /// profile's seven retries and one more, which a send that never gives up would wait for.
     static func drive(_ clock: SteppedClock) -> Task<Void, Never> {
