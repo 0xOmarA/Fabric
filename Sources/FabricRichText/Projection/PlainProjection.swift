@@ -156,7 +156,7 @@ private struct LineRenderer<Names: MentionNameLookup> {
                 return visible
             }
             return visible.isEmpty ? target.url.rawValue : "\(visible) (\(target.url.rawValue))"
-        case .mention(let target, let children):
+        case .mention(let target, let children, _):
             return mention(target, visible: text(of: children))
         case .spoiler(_, let children):
             return switch purpose {

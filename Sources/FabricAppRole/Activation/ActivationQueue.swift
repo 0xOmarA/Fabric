@@ -1,6 +1,7 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricNotify
 package import FabricPresentation
+internal import FabricRichText
 package import FabricRuntime
 package import FabricStore
 internal import os
@@ -11,6 +12,7 @@ internal import os
 /// |--------|----------------|
 /// | a click macOS delivered to this process | the notification response router's `.ui` routing (`navigate(to:)`) |
 /// | an `x-fabric-open:` URL (cold launch or while running, F-PN5) | `application(_:open:)` (`open(_:)`) |
+/// | a `matrix:` URI opened from outside Fabric (the registered scheme, ES 1.8.2) | `application(_:open:)` (`open(urls:)`), for the account the window shows |
 /// | a click the headless role received | an `activation_request` row in `agent.sqlite`, read at window-ready, on `activationRequested` and at every activation (`checkRequests()`) |
 ///
 /// Destinations that arrive before the store and window are ready are queued and the newest is opened right after the
@@ -51,25 +53,44 @@ package final class ActivationQueue: ActivationHandler {
 
     /// Opens `target` now, or queues it until the window is ready.
     package func open(_ target: ActivationTarget) async {
-        switch phase {
-        case .waiting(let queued):
-            phase = .waiting(queued + [target])
-            statistics.queued += 1
-        case .ready(let services):
-            await carryOut(target, with: services)
+        await open(QueuedActivation.target(target))
+    }
+
+    /// The URLs handed to `application(_:open:)`: `x-fabric-open:` activations, and `matrix:` URIs (spec appendices,
+    /// "Matrix URI scheme"), which open for the account the window shows with the action they ask for; other URLs are
+    /// not the queue's. A URL either codec refuses is logged and counted, never dropped silently.
+    package func open(urls: [String]) async {
+        for text in urls {
+            if text.hasPrefix(ActivationURL.scheme + ":") {
+                do {
+                    await open(.url(try ActivationURL(parsing: text)))
+                } catch {
+                    Log.launch.error("an activation URL was refused: \(String(describing: error), privacy: .public)")
+                    statistics.refusedURLs += 1
+                    await open(.lastState)
+                }
+            } else if text.lowercased().hasPrefix(Self.matrixScheme) {
+                guard let link = MatrixLink.parse(text) else {
+                    Log.launch.error("a matrix: URL names nothing Fabric can open")
+                    statistics.refusedURLs += 1
+                    continue
+                }
+                await open(QueuedActivation.link(link))
+            }
         }
     }
 
-    /// The `x-fabric-open:` URLs handed to `application(_:open:)`; other URLs are ignored here.
-    package func open(urls: [String]) async {
-        for text in urls where text.hasPrefix(ActivationURL.scheme + ":") {
-            do {
-                await open(.url(try ActivationURL(parsing: text)))
-            } catch {
-                Log.launch.error("an activation URL was refused: \(String(describing: error), privacy: .public)")
-                statistics.refusedURLs += 1
-                await open(.lastState)
-            }
+    /// The prefix of a `matrix:` URI.
+    private static let matrixScheme = "matrix:"
+
+    /// Opens `activation` now, or queues it until the window is ready.
+    private func open(_ activation: QueuedActivation) async {
+        switch phase {
+        case .waiting(let queued):
+            phase = .waiting(queued + [activation])
+            statistics.queued += 1
+        case .ready(let services):
+            await carryOut(activation, with: services)
         }
     }
 
@@ -80,7 +101,7 @@ package final class ActivationQueue: ActivationHandler {
             return
         }
         phase = .ready(services)
-        if let newest = queued.last(where: { if case .url = $0 { true } else { false } }) ?? queued.last {
+        if let newest = queued.last(where: \.namesDestination) ?? queued.last {
             await carryOut(newest, with: services)
         }
         await checkRequests()
@@ -141,6 +162,29 @@ package final class ActivationQueue: ActivationHandler {
         await carryOut(target, with: services)
     }
 
+    /// Opens a queued activation: a target from the store, a `matrix:` link in the account the window shows. A link
+    /// that arrives with no account shown, or names nothing the window opens, is logged and counted.
+    private func carryOut(_ activation: QueuedActivation, with services: ActivationServices) async {
+        switch activation {
+        case .target(let target):
+            await carryOut(target, with: services)
+        case .link(let link):
+            guard let account = services.navigator.shownAccount else {
+                Log.launch.error("a matrix: URL arrived with no signed-in account shown")
+                statistics.refusedURLs += 1
+                return
+            }
+            guard case .destination(let destination) = DestinationParser.resolve(link, in: account) else {
+                Log.launch.error("a matrix: URL names nothing Fabric can open")
+                statistics.refusedURLs += 1
+                return
+            }
+            services.navigator.navigate(to: destination)
+            statistics.opened += 1
+            services.activator.activateForDestination()
+        }
+    }
+
     /// Resolves `target` from the store, navigates, and brings the app forward.
     private func carryOut(_ target: ActivationTarget, with services: ActivationServices) async {
         switch target {
@@ -183,6 +227,8 @@ package struct ActivationServices {
 /// The window's navigation as the queue drives it.
 @MainActor
 package protocol DestinationNavigating: AnyObject {
+    /// The account the window shows, which a `matrix:` URL opened from outside Fabric is for; `nil` with none signed in.
+    var shownAccount: AccountKey? { get }
     /// Shows `destination` from the store (no network, N17).
     func navigate(to destination: Destination)
     /// Brings the window forward as it was (a click whose destination this build cannot open).
@@ -263,15 +309,32 @@ nonisolated package struct ActivationStatistics: Sendable, Equatable {
     package var opened = 0
     /// Request rows opened.
     package var requestsOpened = 0
-    /// `x-fabric-open:` URLs refused by the codec.
+    /// `x-fabric-open:` URLs refused by the codec, and `matrix:` URLs that name nothing Fabric opens or arrived with no
+    /// account to open them in.
     package var refusedURLs = 0
+}
+
+/// Something the queue opens once the window is ready.
+nonisolated private enum QueuedActivation: Sendable {
+    /// A notification's or the agent's target.
+    case target(ActivationTarget)
+    /// A `matrix:` URI opened from outside Fabric.
+    case link(MatrixLink)
+
+    /// Whether it names a destination, rather than only bringing the window forward as it was.
+    var namesDestination: Bool {
+        switch self {
+        case .target(.url), .link: true
+        case .target(.lastState): false
+        }
+    }
 }
 
 /// Whether the queue can open destinations.
 @MainActor
 private enum QueuePhase {
     /// Not yet: these arrived meanwhile, oldest first.
-    case waiting([ActivationTarget])
+    case waiting([QueuedActivation])
     /// The window is ready.
     case ready(ActivationServices)
 }

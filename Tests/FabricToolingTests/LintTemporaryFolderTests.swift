@@ -8,7 +8,8 @@ import Testing
 /// ends, and the folder of a killed run goes at the next run's start.
 @Suite(.scratchDirectory)
 struct LintTemporaryFolderTests {
-    /// A throwaway repository holding a copy of the lint script, so its `.build/lint-tmp` is the test's own.
+    /// A throwaway repository holding a copy of the lint script and its engine, so its `.build/lint-tmp` is the
+    /// test's own.
     private struct LintCopy {
         /// The copied repository's root.
         let repository: URL
@@ -18,13 +19,15 @@ struct LintTemporaryFolderTests {
         var lintTmp: URL { repository.appending(path: ".build/lint-tmp", directoryHint: .isDirectory) }
     }
 
-    /// Copies `scripts/lint.sh` into a fresh repository folder of the test's scratch scope.
+    /// Copies `scripts/lint.sh` and its engine (`scripts/lint/`) into a fresh repository folder of the test's
+    /// scratch scope.
     private func makeLintCopy() throws -> LintCopy {
         let repository = try Tooling.makeScratchDirectory().appending(path: "repository", directoryHint: .isDirectory)
         let scripts = repository.appending(path: "scripts", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
         let script = scripts.appending(path: "lint.sh")
         try FileManager.default.copyItem(at: Tooling.script("lint.sh"), to: script)
+        try FileManager.default.copyItem(at: Tooling.script("lint"), to: scripts.appending(path: "lint"))
         return LintCopy(repository: repository, script: script)
     }
 
@@ -73,6 +76,41 @@ struct LintTemporaryFolderTests {
         #expect(URL(filePath: seenFolder).lastPathComponent == "tmp")
         #expect(!FileManager.default.fileExists(atPath: seenFolder))
         #expect(leftWithCaller.isEmpty)
+        #expect(leftInLintTmp == [".runs.lock"])
+    }
+
+    /// A run keeps its run.lock until the rest of its folder is gone, so a concurrent run's sweep at any step of the
+    /// deletion leaves the folder alone until only the lock is left, and a sweep that then takes the folder first
+    /// does not change the run's exit status. The fixture rule L92 sweeps lint-tmp, as a starting run does, after
+    /// every entry the engine removes and logs whether the folder survived (the former deletion removed run.lock
+    /// early and died when a sweep took the folder under it, so lint exited 2).
+    @Test func lintKeepsItsRunLockUntilTheRestOfItsFolderIsGoneAndEndsWithItsOwnStatus() throws {
+        // Arrange
+        let copy = try makeLintCopy()
+        let root = try LintRoot.make()
+        try root.write("Sources/FabricCore/Plain.swift", "/// Nothing.\nstruct Plain {}\n")
+        let log = try Tooling.makeScratchDirectory().appending(path: "sweeps.log")
+        let fixtureRules = Tooling.lintFixtures.deletingLastPathComponent()
+            .appending(path: "lint-engine/rules", directoryHint: .isDirectory)
+
+        // Act
+        let result = try Tooling.run(
+            copy.script,
+            arguments: [
+                "--root", root.url.path(percentEncoded: false), "--rules", "L92",
+                "--rule-dir", fixtureRules.path(percentEncoded: false),
+            ],
+            environment: ["LINT_FIXTURE_SWEEP_LOG": log.path(percentEncoded: false)])
+        let sweeps = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
+        let leftInLintTmp = try FileManager.default.contentsOfDirectory(atPath: copy.lintTmp.path(percentEncoded: false))
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardOutput == "L92 Sources/FabricCore/Plain.swift:1: fixture finding\n")
+        #expect(!result.standardError.contains("cannot delete"))
+        #expect(sweeps.count > 1)
+        #expect(sweeps.last == "run.lock gone")
+        #expect(sweeps.dropLast().allSatisfy { $0.hasSuffix(" kept") && !$0.hasPrefix("run.lock") })
         #expect(leftInLintTmp == [".runs.lock"])
     }
 
