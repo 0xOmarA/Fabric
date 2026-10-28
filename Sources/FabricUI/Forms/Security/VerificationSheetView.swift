@@ -90,13 +90,13 @@ struct VerificationSheetView: View {
     @ViewBuilder private var buttons: some View {
         HStack {
             switch model.state.step {
-            case .incomingRequest:
-                button(VerificationCopy.decline) { model.perform(.cancel) }
-                Spacer()
-                button(VerificationCopy.accept) { model.perform(.accept) }
-            case .incomingRequestWithoutSupportedMethod:
-                button(VerificationCopy.decline) { model.perform(.cancel) }
-                Spacer()
+            case .incomingRequest, .incomingRequestWithoutSupportedMethod:
+                ForEach(Array(model.state.step.requestAnswers.enumerated()), id: \.offset) { index, answer in
+                    if index > 0 {
+                        Spacer()
+                    }
+                    button(VerificationCopy.label(of: answer)) { model.perform(answer.action) }
+                }
             case .choosingMethod(let choices):
                 button(VerificationCopy.cancel) { model.perform(.cancel) }
                 Spacer()

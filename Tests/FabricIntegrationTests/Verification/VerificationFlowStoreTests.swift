@@ -14,8 +14,8 @@ import Testing
 /// store, no counterpart reads it.
 @Suite(.scratchDirectory)
 struct VerificationFlowStoreTests {
-    /// One flow per phase is written and read back unchanged, with its identity, fixed keys, start and deadline; the
-    /// due-deadline query names exactly the open flows past the instant.
+    /// One flow per phase (every local cancel cause among the ends) is written and read back unchanged, with its
+    /// identity, fixed keys, start and deadline; the due-deadline query names exactly the open flows past the instant.
     @Test func everyPhaseRoundTripsThroughTheStore() async throws {
         // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -59,7 +59,7 @@ struct VerificationFlowStoreTests {
             .awaitingSecrets(PendingSecrets(subjects: subjects, requested: [.crossSigningSelfSigning], received: [], selfSignature: .uploading)),
             .done(.verifiedWithoutSecrets(missing: [.crossSigningMaster, .megolmBackupV1])), .done(.cancelled(by: .peer, code: .mismatchedSas)),
             .done(.failed(.signatureRejected(try ErrorCode("M_INVALID_SIGNATURE")))), .done(.timedOut),
-        ]
+        ] + LocalCancelCause.allCases.map { .done(.cancelled(by: .local($0), code: .keyMismatch)) }
         let flows = try phases.enumerated().map { index, phase in
             StoredFlow(
                 identity: FlowIdentity(

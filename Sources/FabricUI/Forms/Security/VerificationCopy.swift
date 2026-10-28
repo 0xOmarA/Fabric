@@ -36,6 +36,14 @@ nonisolated package enum VerificationCopy {
     /// What a screen reader says about the QR image.
     package static let qrLabel = "QR code to scan with the other device"
 
+    /// The button of an answer to an incoming request.
+    package static func label(of answer: RequestAnswer) -> String {
+        switch answer {
+        case .decline: decline
+        case .accept: accept
+        }
+    }
+
     /// What the screen says.
     package static func text(of step: VerificationStep) -> String {
         switch step {

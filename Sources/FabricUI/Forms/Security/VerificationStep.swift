@@ -86,4 +86,30 @@ nonisolated package enum VerificationStep: Sendable, Equatable {
         case .done(let result): self = .finished(result)
         }
     }
+
+    /// The answers the screen offers to an incoming request, in button order: Decline always, Accept only when the
+    /// request offers a method Fabric supports; none on every other screen.
+    package var requestAnswers: [RequestAnswer] {
+        switch self {
+        case .incomingRequest: [.decline, .accept]
+        case .incomingRequestWithoutSupportedMethod: [.decline]
+        case .waitingForPeer, .choosingMethod, .negotiating, .comparing, .waitingForPeerToConfirm, .peerScanned, .finishing, .finished: []
+        }
+    }
+}
+
+/// An answer to an incoming verification request.
+nonisolated package enum RequestAnswer: Sendable, Equatable {
+    /// Decline (`cancelVerification`, `m.user`): the spec's manual rejection.
+    case decline
+    /// Accept (`acceptVerification`).
+    case accept
+
+    /// The action the answer records.
+    package var action: VerificationAction {
+        switch self {
+        case .decline: .cancel
+        case .accept: .accept
+        }
+    }
 }
