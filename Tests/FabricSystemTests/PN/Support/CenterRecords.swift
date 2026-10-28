@@ -71,44 +71,12 @@ struct CenterRecords: Sendable {
         try journal().contains { $0 == .dismiss(identifier) }
     }
 
-    /// The adds of `identifier` journaled after the user dismissed it.
-    func addsAfterDismissal(of identifier: NotificationIdentifier) throws -> Int {
-        var dismissed = false
-        var adds = 0
-        for entry in try journal() {
-            switch entry {
-            case .dismiss(let dismissedIdentifier) where dismissedIdentifier == identifier: dismissed = true
-            case .add(let request, _, _) where dismissed && request.identifier == identifier: adds += 1
-            default: break
-            }
-        }
-        return adds
-    }
-
     /// The identifier of the one event notification whose text contains `text`.
     func identifier(containing text: String) throws -> NotificationIdentifier {
         guard let add = try eventAdds(containing: text).first else {
             throw HarnessFailure.malformed(what: "the center", reason: "no notification contains \(text)")
         }
         return add.request.identifier
-    }
-
-    /// Waits until each message of `texts` (the events `events`), which a response with a window over 120 s delivers,
-    /// is notified: by an event notification of its own, or, when the sweep leaves `unsigned.age` out (`spec-minimum`),
-    /// by its own or by its room's summary, since nothing then proves such an event younger than 120 s and it is a
-    /// catch-up candidate under the limits of PN 1.7.5 (PN 1.3.4 "unknown age"). Returns the event notifications found,
-    /// by text.
-    @discardableResult
-    func waitForEachNotified(_ texts: [String], events: [EventId], store: StoreRows, timeout: Duration = .seconds(90)) async throws
-        -> [String: [CenterAdd]]
-    {
-        guard HarnessEnvironment.current.profileSweep.age == .omitted else {
-            return try await waitForEvents(texts, timeout: timeout)
-        }
-        try await eventually("\(events.count) messages from \(texts.first ?? "") are notified", timeout: timeout, interval: .milliseconds(200)) {
-            try store.notifiedCount(of: events) == events.count
-        }
-        return try eventAdds(byText: texts)
     }
 
     /// Waits until every text of `texts` has an event notification; returns the adds of each, by text. The journal is
@@ -221,14 +189,6 @@ extension CenterAdd {
     /// Whether the add plays a sound.
     var sounds: Bool {
         request.sound != .none
-    }
-
-    /// The summary generation the add names, `nil` for other kinds.
-    var summaryGeneration: Int64? {
-        guard case .summary(_, let generation) = try? request.identifier.parts.subject else {
-            return nil
-        }
-        return generation
     }
 
     /// The room nid the add names, `nil` for alerts and health notices.

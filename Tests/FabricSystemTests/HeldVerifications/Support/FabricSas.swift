@@ -146,37 +146,6 @@ struct SasOutcome: Sendable, Equatable {
 }
 
 extension SystemScenario {
-    /// An encrypted room `creator` makes with `joiner` invited and joined, through tuwunel directly, so the Fabric devices
-    /// of both users track each other's device lists.
-    func sharedEncryptedRoom(creator: TestAccount, joiner: TestAccount) async throws -> RoomId {
-        let created = try await instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/createRoom",
-                body: [
-                    "invite": [.string(joiner.userID.rawValue)], "preset": "private_chat",
-                    "initial_state": [["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]]],
-                ]), as: creator
-        ).requiring(status: 200..<300, path: "createRoom")
-        let room = try RoomId(try created.document().root.decode(String.self, at: "room_id"))
-        try await join(room, user: joiner)
-        return room
-    }
-
-    /// Another session of `user` signed in with the password (`POST /login`): its device and token.
-    func newDevice(of user: TestAccount, name: String) async throws -> TestAccount {
-        let response = try await instance.request(
-            RawAdminRequest(
-                method: .post, path: "/_matrix/client/v3/login",
-                body: [
-                    "type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user.userID.rawValue)], "password": .string(user.password),
-                    "initial_device_display_name": .string(name),
-                ]), as: nil
-        ).requiring(status: 200..<300, path: "login")
-        let root = try response.document().root
-        return TestAccount(
-            userID: user.userID, deviceID: try root.decode(DeviceId.self, at: "device_id"), accessToken: try root.decode(String.self, at: "access_token"),
-            password: user.password)
-    }
 
     /// `owner`'s master key as tuwunel's `/keys/query` returns it to `asking`, with the IDs of the keys of `signer`'s
     /// user that signed it.

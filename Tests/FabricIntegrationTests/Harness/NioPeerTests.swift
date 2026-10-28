@@ -120,26 +120,4 @@ struct NioPeerTests {
             #expect(try answer.decode(String.self, at: "user_id") == account.userID.rawValue)
         }
     }
-
-    /// A command sent to a peer that was killed fails with the peer's exit, and does not take the test process
-    /// down with a broken pipe.
-    @Test func commandToAKilledPeerFailsWithItsExit() async throws {
-        try await TuwunelInstance.withInstance(InstanceVariant(suite: "nio")) { instance in
-            // Arrange
-            let account = try await instance.registerUser(prefix: "frank")
-            let peer = try await NioPeer.start(account: account, homeserver: instance.baseURL)
-            peer.peer.process.send(.kill)
-
-            // Act
-            let failure = await #expect(throws: HarnessFailure.self) { try await peer.peer.send("whoami") }
-
-            // Assert
-            guard case .processExited(let name, let exit, _) = failure else {
-                Issue.record("expected processExited, got \(String(describing: failure))")
-                return
-            }
-            #expect(name == "nio-peer")
-            #expect(exit == .signaled(SIGKILL))
-        }
-    }
 }

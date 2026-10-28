@@ -84,14 +84,6 @@ struct GuestSystem: Sendable {
         return try answer.decode(String.self, at: "outcome")
     }
 
-    /// "Finish creating your account" of an interrupted guest through `app`'s `finishGuestUpgrade` line; returns the
-    /// outcome's description.
-    func finish(_ guest: SystemGuest, through app: SystemHost) async throws -> String {
-        let answer = try await app.command(
-            "finishGuestUpgrade", ["account": .string(guest.key.rawValue), "password": .string(Self.password)], timeout: .seconds(180))
-        return try answer.decode(String.self, at: "outcome")
-    }
-
     /// Every registry row of `mac` (the scenario's own root unless given) as the system's `sqlite3` reads it.
     func registry(on mac: TestMac? = nil) throws -> [GuestRegistryRow] {
         try DatabaseWriteLock.values(
@@ -219,22 +211,9 @@ struct GuestSystem: Sendable {
         }
     }
 
-    /// The `pending_guest_leave` rows of `account` in `mac`'s registry.
-    func pendingLeaves(of account: AccountKey, on mac: TestMac? = nil) throws -> Int {
-        let values = try DatabaseWriteLock.values(
-            of: "SELECT count(*) FROM pending_guest_leave WHERE account_key = '\(account.rawValue)'",
-            in: (mac ?? home).root.appending(path: "registry.sqlite", directoryHint: .notDirectory))
-        return values.first.flatMap { Int($0) } ?? 0
-    }
-
     /// The requests `guest`'s token sent since `mark` whose path ends with `suffix`.
     func requests(of guest: SystemGuest, endingWith suffix: String, since mark: Int) async throws -> [ProxyLogEntry] {
         try await scenario.proxy.log(since: mark).filter { $0.accessToken == guest.user.accessToken && $0.path.hasSuffix(suffix) }
-    }
-
-    /// The requests `guest_strict` refused (403 by the proxy's guest rule), as `METHOD path`.
-    func strictRefusals() async throws -> [String] {
-        try await scenario.proxy.log().filter { $0.faults.contains("guest_rule") && $0.status == 403 }.map { "\($0.method) \($0.path)" }
     }
 
     /// The `/logout` requests since `mark`, of any token.
@@ -285,11 +264,6 @@ struct GuestRegistryRow: Sendable, Equatable, CustomStringConvertible {
         replaces = parts[6].isEmpty ? nil : try AccountKey(parts[6])
     }
 
-    /// Whether the row can be owned (`active` or `softLoggedOut`).
-    var isOwnable: Bool {
-        stage.code == 2 || stage.code == 3
-    }
-
     /// `<key> <stage> access <n>`.
     var description: String {
         "\(account.rawValue) \(stage) access \(access) replaces \(replaces?.rawValue ?? "-")"
@@ -321,73 +295,11 @@ struct RegistryStage: Sendable, Hashable, CustomStringConvertible {
     static let replacedAtUpgrade = RegistryStage(code: 4, detail: "07")
     /// `retired(.storeMissing)`.
     static let storeMissing = RegistryStage(code: 4, detail: "05")
-    /// `retired(.deviceRevoked(.hardLogout))`.
-    static let revokedHardLogout = RegistryStage(code: 4, detail: "0301")
 
     /// `<code> <detail>`.
     var description: String {
         "\(code) \(detail)"
     }
-}
-
-/// Reads the registry every 100 milliseconds while a scenario runs and keeps every reading that breaks EI 1.8's
-/// invariant: two ownable rows of one user, or a row that became `active` while another row of its user that it
-/// replaces is still ownable. A sampled check: it catches a state that lasts across one read, which a transition that
-/// is not one compare-and-set leaves for a whole commit.
-final class RegistryWatch: Sendable {
-    /// What the readings found, shared with the reading task.
-    private let state = WatchState()
-    /// The reading task.
-    private let task: Task<Void, Never>
-
-    /// Starts reading the registry of `guests`' `mac`.
-    init(_ guests: GuestSystem, on mac: TestMac? = nil) {
-        let state = state
-        task = Task {
-            while !Task.isCancelled {
-                if let rows = try? guests.registry(on: mac) {
-                    for row in rows where RegistryStage.isCreating(row.stage) {
-                        _ = state.creating.withLock { $0.insert(row.account) }
-                    }
-                    for row in rows where row.stage.code == 5 {
-                        _ = state.loggingOut.withLock { $0.insert(row.account) }
-                    }
-                    let ownable = Dictionary(grouping: rows.filter(\.isOwnable), by: \.user)
-                    for (user, rows) in ownable where rows.count > 1 {
-                        state.violations.withLock { $0.append("two ownable rows of \(user.rawValue): \(rows)") }
-                    }
-                }
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-        }
-    }
-
-    /// Stops reading; returns the violations seen.
-    func stop() async -> [String] {
-        task.cancel()
-        await task.value
-        return state.violations.withLock { $0 }
-    }
-
-    /// Every account seen `creating`.
-    var creatingAccounts: Set<AccountKey> {
-        state.creating.withLock { $0 }
-    }
-
-    /// Every account seen `loggingOut`.
-    var loggingOutAccounts: Set<AccountKey> {
-        state.loggingOut.withLock { $0 }
-    }
-}
-
-/// The readings of a `RegistryWatch`, shared with its task.
-private final class WatchState: Sendable {
-    /// The readings that broke the invariant, as text.
-    let violations = Mutex<[String]>([])
-    /// Every `creating` row ever seen.
-    let creating = Mutex<Set<AccountKey>>([])
-    /// Every `loggingOut` row ever seen.
-    let loggingOut = Mutex<Set<AccountKey>>([])
 }
 
 extension SystemHost {
@@ -425,40 +337,12 @@ extension SystemHost {
         try await command("attention", ["none": true])
     }
 
-    /// The confirmation `removeAccount` shows for `account` (the case name of `GuestRemovalConfirmation`) without
-    /// removing anything.
-    func removalConfirmation(of account: AccountKey) async throws -> String {
-        try await command("removeAccount", ["account": .string(account.rawValue), "confirm": false]).decode(String.self, at: "confirmation")
-    }
-
     /// Removes `account` through `GuestRemoval` as the Accounts pane does; returns the outcome's description.
     func removeAccount(_ account: AccountKey, leaveConversations: Bool) async throws -> String {
         try await command(
             "removeAccount", ["account": .string(account.rawValue), "leaveConversations": .bool(leaveConversations), "confirm": true],
             timeout: .seconds(120)
         ).decode(String.self, at: "outcome")
-    }
-
-    /// Types `text` into the production composer of `room` (a reply to `replyTo`, in the thread of `thread`, or an edit
-    /// of the own message `edit`) and sends it; returns the composer's outcome.
-    @discardableResult
-    func compose(
-        _ text: String, in room: RoomId, account: AccountKey, replyTo: EventId? = nil, thread: EventId? = nil, edit: EventId? = nil
-    ) async throws -> String {
-        var arguments: [JSONObject.Member] = [
-            JSONObject.Member(key: "account", value: .string(account.rawValue)), JSONObject.Member(key: "room", value: .string(room.rawValue)),
-            JSONObject.Member(key: "text", value: .string(text)),
-        ]
-        if let replyTo {
-            arguments.append(JSONObject.Member(key: "replyTo", value: .string(replyTo.rawValue)))
-        }
-        if let thread {
-            arguments.append(JSONObject.Member(key: "thread", value: .string(thread.rawValue)))
-        }
-        if let edit {
-            arguments.append(JSONObject.Member(key: "edit", value: .string(edit.rawValue)))
-        }
-        return try await command("compose", .object(JSONObject(members: arguments))).decode(String.self, at: "outcome")
     }
 
     /// Arms `rule` (`name` kills, `name=fail` fails) in this host.
@@ -481,15 +365,4 @@ struct GuestStoreReading: Sendable, Equatable {
     let directHeld: Int64
     /// The receipt-outbox rows not yet sent.
     let heldMarkers: Int64
-}
-
-/// What a failed guest step shows: the guest's registry row and the proxy's log of its token, for the failure's text.
-enum GuestDiagnosis {
-    /// A failure naming `what`, `cause`, the guest's row and the last requests of its token (method, path, status, faults).
-    static func failure(_ what: String, guest: SystemGuest, in guests: GuestSystem, on mac: TestMac? = nil, cause: any Error) async throws -> HarnessFailure {
-        let row = try guests.row(of: guest.key, on: mac)
-        let log = try await guests.scenario.proxy.log().filter { $0.accessToken == guest.user.accessToken || $0.path.hasSuffix("/register") }.suffix(40)
-        let lines = log.map { "\($0.method) \($0.path) \($0.status.map(String.init) ?? "-") \($0.faults)" }
-        return HarnessFailure.malformed(what: what, reason: "\(cause); row \(row.map(\.description) ?? "none"); requests \(lines)")
-    }
 }
