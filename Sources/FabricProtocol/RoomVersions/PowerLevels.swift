@@ -36,6 +36,23 @@ package struct RoomPowerLevels: Sendable, Equatable {
     package let users: [UserId: Int64]
     /// Levels required per notification key (`room` defaults to 50).
     package let notifications: [String: Int64]
+    /// The top-level levels the content states; the others hold their defaults. Auth rule 10.6 compares a
+    /// property that was added or removed, not only one whose value changed, so a mirror of it needs to know
+    /// which were present (DC 9.7).
+    package let stated: Set<PowerLevelScalar>
+
+    /// The value of one top-level level, stated or default.
+    package func value(of scalar: PowerLevelScalar) -> Int64 {
+        switch scalar {
+        case .usersDefault: usersDefault
+        case .eventsDefault: eventsDefault
+        case .stateDefault: stateDefault
+        case .ban: ban
+        case .redact: redact
+        case .kick: kick
+        case .invite: invite
+        }
+    }
 
     /// The level required for an `@room` notification (`notifications.room`, default 50).
     package var roomNotificationLevel: Int64 {
@@ -93,7 +110,7 @@ extension RoomVersionRules {
     package func powerLevelsWithoutEvent() -> RoomPowerLevels {
         RoomPowerLevels(
             source: .noEvent, ban: 50, invite: 0, kick: 50, redact: 50, eventsDefault: 0, stateDefault: 50, usersDefault: 0,
-            events: [:], users: [:], notifications: [:])
+            events: [:], users: [:], notifications: [:], stated: [])
     }
 
     /// Reads power levels, checking `users` against the creators when they are known. Top-level levels are read
@@ -122,9 +139,10 @@ extension RoomVersionRules {
         {
             throw .creatorListed(listed)
         }
+        let stated = Set(PowerLevelScalar.allCases.filter { content[$0.key] != nil })
         return RoomPowerLevels(
             source: .event, ban: ban, invite: invite, kick: kick, redact: redact, eventsDefault: eventsDefault, stateDefault: stateDefault,
-            usersDefault: usersDefault, events: events, users: users, notifications: notifications)
+            usersDefault: usersDefault, events: events, users: users, notifications: notifications, stated: stated)
     }
 
     /// One top-level level, or `fallback` when absent.
@@ -187,6 +205,37 @@ package enum PowerLevelSource: Sendable, Equatable {
     case event
     /// The room has no `m.room.power_levels` event (only possible before the creation events land).
     case noEvent
+}
+
+/// One top-level level of `m.room.power_levels` (spec auth rule 10.6 lists exactly these).
+package enum PowerLevelScalar: Sendable, Hashable, CaseIterable {
+    /// `users_default`.
+    case usersDefault
+    /// `events_default`.
+    case eventsDefault
+    /// `state_default`.
+    case stateDefault
+    /// `ban`.
+    case ban
+    /// `redact`.
+    case redact
+    /// `kick`.
+    case kick
+    /// `invite`.
+    case invite
+
+    /// The content key.
+    package var key: JSONKey {
+        switch self {
+        case .usersDefault: "users_default"
+        case .eventsDefault: "events_default"
+        case .stateDefault: "state_default"
+        case .ban: "ban"
+        case .redact: "redact"
+        case .kick: "kick"
+        case .invite: "invite"
+        }
+    }
 }
 
 /// Whether an event to be sent is a message or a state event, which picks the default level.
