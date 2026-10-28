@@ -133,8 +133,11 @@ package struct SQLiteIOOrdinal: Sendable, Hashable, Comparable, CustomStringConv
         self.value = value
     }
 
-    /// The ordinal after this one.
-    package var next: SQLiteIOOrdinal { SQLiteIOOrdinal(unchecked: value + 1) }
+    /// The ordinal after this one (the last representable one stays put rather than trap).
+    package var next: SQLiteIOOrdinal {
+        let (following, overflowed) = value.addingReportingOverflow(1)
+        return SQLiteIOOrdinal(unchecked: overflowed ? value : following)
+    }
 
     /// Orders by position.
     package static func < (lhs: SQLiteIOOrdinal, rhs: SQLiteIOOrdinal) -> Bool { lhs.value < rhs.value }

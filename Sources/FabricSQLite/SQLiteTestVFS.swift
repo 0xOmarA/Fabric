@@ -25,8 +25,8 @@ internal import Synchronization
     /// The name the VFS is registered under.
     package static let name = "fabric-test"
 
-    /// The VFS, registered once per process on first use.
-    private static let installation = Result { () throws(SQLiteFailure) -> SQLiteTestVFS in try SQLiteTestVFS() }
+    /// The VFS, registered once per process on first use; the C callbacks reach the world registry through it.
+    fileprivate static let installation = Result { () throws(SQLiteFailure) -> SQLiteTestVFS in try SQLiteTestVFS() }
 
     /// Installs the VFS as the process's default (once; later calls return the same instance).
     package static func installAsDefault() throws(SQLiteFailure) -> SQLiteTestVFS {
@@ -35,7 +35,10 @@ internal import Synchronization
 
     /// Whether this process loaded a test bundle (`*.xctest`, which both XCTest and Swift Testing run from): the
     /// processes whose connections must run on the test VFS. Spawned hosts and the app are not test processes.
-    package static let processRunsTests: Bool = {
+    package static let processRunsTests = loadedTestBundle()
+
+    /// Whether any image the process loaded lies inside a `.xctest` bundle.
+    private static func loadedTestBundle() -> Bool {
         let images = _dyld_image_count()
         for index in 0..<images {
             guard let name = unsafe _dyld_get_image_name(index) else {
@@ -46,7 +49,7 @@ internal import Synchronization
             }
         }
         return false
-    }()
+    }
 
     /// Installs the VFS when this process runs tests; does nothing in any other process.
     static func installInTestProcess() {
@@ -56,29 +59,23 @@ internal import Synchronization
         _ = try? installAsDefault()
     }
 
-    /// The unix VFS every call is forwarded to.
-    private nonisolated(unsafe) let unix: UnsafeMutablePointer<sqlite3_vfs>
-    /// This VFS's own `sqlite3_vfs`, alive for the life of the process (SQLite keeps the pointer).
-    private nonisolated(unsafe) let shim: UnsafeMutablePointer<sqlite3_vfs>
-    /// The I/O methods of every file the shim opens.
-    private nonisolated(unsafe) let methods: UnsafeMutablePointer<sqlite3_io_methods>
     /// The registered worlds, newest last.
     private let worlds: Mutex<[WorldRegistration]>
 
-    /// Builds the shim over the unix VFS and registers it as the default.
+    /// Builds the shim over the unix VFS and registers it as the default. The `sqlite3_vfs`, its I/O methods and
+    /// the context its `pAppData` points to live for the life of the process: SQLite keeps the pointers.
     private init() throws(SQLiteFailure) {
+        worlds = Mutex([])
         guard let unix = unsafe sqlite3_vfs_find("unix") else {
             throw SQLiteFailure(extendedCode: SQLITE_ERROR, systemError: .none, message: "SQLite has no unix VFS")
         }
-        unsafe self.unix = unix
         let shim = UnsafeMutablePointer<sqlite3_vfs>.allocate(capacity: 1)
         unsafe shim.initialize(to: unix.pointee)
         unsafe shim.pointee.zName = UnsafePointer(strdup(Self.name))
         unsafe shim.pointee.pNext = nil
-        unsafe shim.pointee.szOsFile = Int32(ShimLayout.innerOffset) + unix.pointee.szOsFile
+        unsafe shim.pointee.szOsFile = Int32(truncatingIfNeeded: ShimLayout.innerOffset) &+ unix.pointee.szOsFile
         unsafe shim.pointee.xOpen = shimOpen
         unsafe shim.pointee.xDelete = shimDelete
-        unsafe self.shim = shim
         let methods = UnsafeMutablePointer<sqlite3_io_methods>.allocate(capacity: 1)
         unsafe methods.initialize(
             to: sqlite3_io_methods(
@@ -87,9 +84,9 @@ internal import Synchronization
                 xCheckReservedLock: shimCheckReservedLock, xFileControl: shimFileControl, xSectorSize: shimSectorSize,
                 xDeviceCharacteristics: shimDeviceCharacteristics, xShmMap: shimShmMap, xShmLock: shimShmLock,
                 xShmBarrier: shimShmBarrier, xShmUnmap: shimShmUnmap, xFetch: shimFetch, xUnfetch: shimUnfetch))
-        unsafe self.methods = methods
-        worlds = Mutex([])
-        unsafe shim.pointee.pAppData = Unmanaged.passRetained(self).toOpaque()
+        let context = UnsafeMutablePointer<ShimContext>.allocate(capacity: 1)
+        unsafe context.initialize(to: ShimContext(unix: unix, methods: methods))
+        unsafe shim.pointee.pAppData = UnsafeMutableRawPointer(context)
         let status = unsafe sqlite3_vfs_register(shim, 1)
         guard status == SQLITE_OK else {
             throw SQLiteFailure(extendedCode: status, systemError: .none, message: "sqlite3_vfs_register failed")
@@ -122,9 +119,10 @@ internal import Synchronization
 
     /// `xOpen`: opens the file through the unix VFS into the inner part of `file` and attaches its context.
     fileprivate func open(
-        _ name: sqlite3_filename?, _ file: UnsafeMutablePointer<sqlite3_file>, _ flags: Int32,
+        _ context: ShimContext, _ name: sqlite3_filename?, _ file: UnsafeMutablePointer<sqlite3_file>, _ flags: Int32,
         _ outFlags: UnsafeMutablePointer<Int32>?
     ) -> Int32 {
+        let unix = unsafe context.unix
         let raw = UnsafeMutableRawPointer(file)
         unsafe file.pointee.pMethods = nil
         unsafe raw.storeBytes(of: nil, toByteOffset: ShimLayout.contextOffset, as: UnsafeMutableRawPointer?.self)
@@ -136,11 +134,11 @@ internal import Synchronization
         guard unsafe inner.pointee.pMethods != nil else {
             return code
         }
-        let context = OpenFile(membership: unsafe membership(of: name, flags: flags))
+        let opened = OpenFile(membership: unsafe membership(of: name, flags: flags))
         unsafe raw.storeBytes(
-            of: Unmanaged.passRetained(context).toOpaque(), toByteOffset: ShimLayout.contextOffset,
+            of: Unmanaged.passRetained(opened).toOpaque(), toByteOffset: ShimLayout.contextOffset,
             as: UnsafeMutableRawPointer?.self)
-        unsafe file.pointee.pMethods = UnsafePointer(methods)
+        unsafe file.pointee.pMethods = UnsafePointer(context.methods)
         return code
     }
 
@@ -163,7 +161,8 @@ internal import Synchronization
 
     /// `xDelete`: deletes through the unix VFS without its directory sync (a real flush), recording the sync it
     /// was asked for in the ledger of the file's world.
-    fileprivate func delete(_ name: UnsafePointer<CChar>, syncDirectory: Int32) -> Int32 {
+    fileprivate func delete(_ context: ShimContext, _ name: UnsafePointer<CChar>, syncDirectory: Int32) -> Int32 {
+        let unix = unsafe context.unix
         guard let delete = unsafe unix.pointee.xDelete else {
             return IOErrorCode.delete
         }
@@ -199,6 +198,14 @@ internal import Synchronization
             .main
         }
     }
+}
+
+/// What the shim's C callbacks need besides the world registry, kept where the shim's `pAppData` points.
+@unsafe private struct ShimContext {
+    /// The unix VFS every call is forwarded to.
+    let unix: UnsafeMutablePointer<sqlite3_vfs>
+    /// The I/O methods of every file the shim opens.
+    let methods: UnsafeMutablePointer<sqlite3_io_methods>
 }
 
 /// A weak entry of the world registry.
@@ -294,7 +301,7 @@ private final class OpenFile: Sendable {
 
     /// The bytes now at `offset ..< offset + count` that lie inside the file's current `size`.
     func bytes(at offset: Int64, count: Int, size: Int64) -> Data {
-        let available = Int(clamping: max(0, min(Int64(count), size - offset)))
+        let available = Int(clamping: max(0, min(Int64(count), size &- offset)))
         guard available > 0, let read = unsafe methods.xRead else {
             return Data()
         }
@@ -320,20 +327,26 @@ private func shimOpen(
     _ vfs: UnsafeMutablePointer<sqlite3_vfs>?, _ name: sqlite3_filename?, _ file: UnsafeMutablePointer<sqlite3_file>?,
     _ flags: Int32, _ outFlags: UnsafeMutablePointer<Int32>?
 ) -> Int32 {
-    guard let vfs = unsafe vfs, let file = unsafe file, let owner = unsafe vfs.pointee.pAppData else {
+    guard let vfs = unsafe vfs, let file = unsafe file, let appData = unsafe vfs.pointee.pAppData,
+        case .success(let owner) = SQLiteTestVFS.installation
+    else {
         return SQLITE_CANTOPEN
     }
-    return unsafe Unmanaged<SQLiteTestVFS>.fromOpaque(owner).takeUnretainedValue().open(name, file, flags, outFlags)
+    let context = unsafe appData.assumingMemoryBound(to: ShimContext.self).pointee
+    return unsafe owner.open(context, name, file, flags, outFlags)
 }
 
 /// `xDelete` of the shim VFS.
 private func shimDelete(_ vfs: UnsafeMutablePointer<sqlite3_vfs>?, _ name: UnsafePointer<CChar>?, _ syncDir: Int32)
     -> Int32
 {
-    guard let vfs = unsafe vfs, let name = unsafe name, let owner = unsafe vfs.pointee.pAppData else {
+    guard let vfs = unsafe vfs, let name = unsafe name, let appData = unsafe vfs.pointee.pAppData,
+        case .success(let owner) = SQLiteTestVFS.installation
+    else {
         return IOErrorCode.delete
     }
-    return unsafe Unmanaged<SQLiteTestVFS>.fromOpaque(owner).takeUnretainedValue().delete(name, syncDirectory: syncDir)
+    let context = unsafe appData.assumingMemoryBound(to: ShimContext.self).pointee
+    return unsafe owner.delete(context, name, syncDirectory: syncDir)
 }
 
 /// `xClose`: closes the unix file and releases the context.
@@ -403,7 +416,7 @@ private func shimTruncate(_ file: UnsafeMutablePointer<sqlite3_file>?, _ size: s
         var change: UnsyncedChange?
         if case .unsyncedWrites = world.tracking {
             let before = unsafe shim.size()
-            let removed = unsafe shim.bytes(at: size, count: Int(clamping: before - size), size: before)
+            let removed = unsafe shim.bytes(at: size, count: Int(clamping: before &- size), size: before)
             change = UnsyncedChange(
                 path: identity.absolutePath, kind: .truncate(size: size, removed: removed), sizeBefore: before)
         }

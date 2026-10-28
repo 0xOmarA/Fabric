@@ -100,7 +100,7 @@ struct UnsyncedChanges: Sendable {
             return changes.map { _ in .lost }
         }
         var prefix = 1 + Int(truncatingIfNeeded: generator.next() % UInt64(written.count - 1))
-        if (offset + Int64(prefix)) % Int64(Self.sectorBytes) == 0 {
+        if (offset &+ Int64(prefix)) % Int64(Self.sectorBytes) == 0 {
             prefix = prefix > 1 ? prefix - 1 : prefix + 1
         }
         return changes.indices.map { index in

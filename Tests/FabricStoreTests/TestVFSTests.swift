@@ -284,7 +284,7 @@ struct TestVFSTests {
 
     /// In a test process every connection opens on the test VFS, and the debug check of `ConnectionOpener`
     /// refuses a store connection on the plain unix VFS as a store invariant.
-    @Test func testProcessRefusesAStoreConnectionOnThePlainUnixVFS() throws {
+    @Test func plainUnixStoreConnectionIsRefusedInATestProcess() throws {
         // Arrange
         let folder = try TestScratch.newFolder(named: "check")
         let onDefault = try SQLiteConnection(path: folder.appending(path: "a.sqlite").path(percentEncoded: false), mode: .createIfMissing)
