@@ -36,7 +36,7 @@ struct EphemeralHarness {
             fixture.schema.store.paths, profile: ConnectionProfile(.app), sealing: fixture.schema.keys, modules: .inbox)
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: fixture.schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
-        let importer = CommandImporter(inbox: inbox, writer: fixture.writer, handlers: handlers)
+        let importer = CommandImporter(inbox: inbox, writer: fixture.writer, handlers: handlers, time: .system)
         return EphemeralHarness(fixture: fixture, server: server, kinds: kinds, submitter: submitter, importer: importer)
     }
 
@@ -51,7 +51,7 @@ struct EphemeralHarness {
     /// Runs the intent engine while `body` runs, then stops it.
     func running(_ body: () async throws -> Void) async throws {
         let engine = IntentEngine(
-            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         try await body()

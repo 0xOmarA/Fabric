@@ -60,6 +60,34 @@ package struct RequestInfo: Sendable, Equatable {
         self.origin = origin
         self.buffered = buffered
     }
+
+    /// The methods this device's `ready` advertises in answer to the request (spec "Key verification framework" and
+    /// "QR codes"): SAS when the requester offers it; showing a code when the requester can scan one, and scanning
+    /// when it can show one, each with `m.reciprocate.v1` on both sides; `m.reciprocate.v1` when either QR method is
+    /// in. Showing and scanning answer each other, so they are never matched by name: a requester that only shows a
+    /// code (Element) gets a ready that scans.
+    package var readyMethods: [VerificationMethod] {
+        let reciprocates = ourMethods.contains(.reciprocateV1) && theirMethods.contains(.reciprocateV1)
+        let shows = reciprocates && ourMethods.contains(.qrCodeShowV1) && theirMethods.contains(.qrCodeScanV1)
+        let scans = reciprocates && ourMethods.contains(.qrCodeScanV1) && theirMethods.contains(.qrCodeShowV1)
+        return ourMethods.filter { method in
+            switch method {
+            case .sasV1: theirMethods.contains(.sasV1)
+            case .qrCodeShowV1: shows
+            case .qrCodeScanV1: scans
+            case .reciprocateV1: shows || scans
+            case .unknown: false
+            }
+        }
+    }
+
+    /// Whether this device could answer the request with a method both sides run (`readyMethods` is not empty). When it
+    /// cannot, the spec has the user told that no supported method was found and left to reject the request by hand:
+    /// nothing cancels it, and Accept is neither offered nor applied (`VerificationMachine.accept` and the sheet's
+    /// step read this one predicate).
+    package var sharesAMethod: Bool {
+        !readyMethods.isEmpty
+    }
 }
 
 /// How a requested flow came about.

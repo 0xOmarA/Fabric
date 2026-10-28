@@ -45,8 +45,8 @@ struct PresentationCodingTests {
             .missedCall(room: label, caller: user, media: .voice), .unsupportedCall(room: label, caller: sender),
             .summary(room: label, count: SummaryCount(messages: 12, mentions: 2, more: .unfilledGap)),
             .activity(AccountLabel(user: try! UserId("@me:example.org"))),
-            .verificationRequest(account: AccountLabel(user: try! UserId("@me:example.org")), requester: .ownDevice(try! DeviceId("PHONE"))),
-            .verificationRequest(account: AccountLabel(user: try! UserId("@me:example.org")), requester: .user(user)),
+            .verificationRequest(account: AccountLabel(user: try! UserId("@me:example.org")), requester: .ownDevice(try! DeviceId("PHONE")), supportedMethod: true),
+            .verificationRequest(account: AccountLabel(user: try! UserId("@me:example.org")), requester: .user(user), supportedMethod: false),
             .responseNotSent(room: label, reason: .interactiveAuthRequired), .quarantinedActivity(room: label),
             .messageViaOtherUsersDevice(
                 room: label, sender: sender, owner: SessionOwner(label: .name(UserText("Bridge \"bot\"")), user: try! UserId("@bridge:example.org")),

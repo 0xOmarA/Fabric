@@ -1,3 +1,4 @@
+import FabricCore
 import FabricPlatform
 import FabricStore
 import Foundation

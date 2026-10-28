@@ -41,7 +41,7 @@ extension IntentEngine {
         let resetIDs = Set(reset)
         if let first = reset.first {
             do {
-                _ = try await writer.write(.intent(first, TraceID.random()), context: context.context()) {
+                _ = try await writer.write(.intent(first, TraceID.random()), context: context.context(on: time)) {
                     txn throws(StoreFailure) in
                     for id in reset {
                         try txn.execute(IntentRowStatement.resetAttempts, id.bytes, effect: .bookkeeping)

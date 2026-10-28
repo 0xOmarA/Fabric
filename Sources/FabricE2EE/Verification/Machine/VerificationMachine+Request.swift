@@ -38,8 +38,9 @@ extension VerificationMachine {
         }
     }
 
-    /// The user accepts a requested flow: a received request is answered with `ready` (the methods both
-    /// support); a legacy start is answered with `accept`.
+    /// The user accepts a requested flow: a received request is answered with `ready` advertising
+    /// `RequestInfo.readyMethods`; a legacy start is answered with `accept`. A request that shares no method
+    /// (`sharesAMethod`) is not answered: the user can only decline it.
     static func accept(_ request: RequestInfo, context: VerificationContext) -> VerificationTransition {
         let phase = VerificationPhase.requested(request)
         guard context.flow.role == .responder else {
@@ -50,14 +51,14 @@ extension VerificationMachine {
             guard let device = context.flow.peerDevice else {
                 return .ignoring(phase, .notApplicable)
             }
-            let common = request.ourMethods.filter { request.theirMethods.contains($0) }
-            guard !common.isEmpty else {
+            guard request.sharesAMethod else {
                 return .ignoring(phase, .notApplicable)
             }
+            let methods = request.readyMethods
             let ready = ReadyInfo(
-                ourMethods: common, theirMethods: request.theirMethods,
-                shownCode: shownCode(ourMethods: common, theirMethods: request.theirMethods, peerDevice: device, context: context))
-            let body = VerificationBody.ready(VerificationReady(fromDevice: context.own.device, methods: common))
+                ourMethods: methods, theirMethods: request.theirMethods,
+                shownCode: shownCode(ourMethods: methods, theirMethods: request.theirMethods, peerDevice: device, context: context))
+            let body = VerificationBody.ready(VerificationReady(fromDevice: context.own.device, methods: methods))
             return .moving(to: .ready(ready), [.send(body, to: .peer)])
         case .legacyStart(let start):
             return acceptStart(

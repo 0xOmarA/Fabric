@@ -34,7 +34,7 @@ struct VerificationAlertTests {
         fixture.homeserver.set(Self.start)
         try await fixture.createRoom(Self.room, members: [Self.alice, Self.bob])
         let key = AlertKey.verificationFlow("$toMe")
-        let text = NotificationText.verificationRequest(account: AccountLabel(user: LedgerFixture.me), requester: .user(.userId(Self.alice)))
+        let text = NotificationText.verificationRequest(account: AccountLabel(user: LedgerFixture.me), requester: .user(.userId(Self.alice)), supportedMethod: true)
 
         // Act
         try await fixture.sync(Self.room, [Self.request("$toMe", to: LedgerFixture.me), Self.request("$toBob", to: Self.bob)], origin: LedgerOrigins.live())

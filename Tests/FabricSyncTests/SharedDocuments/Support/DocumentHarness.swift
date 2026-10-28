@@ -50,7 +50,7 @@ struct DocumentHarness {
             inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
         return DocumentHarness(
             schema: schema, writer: writer, readers: try schema.readers(), feed: feed, server: server, kinds: kinds, submitter: submitter,
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers))
+            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: .system))
     }
 
     /// Submits `edit` as the UI does, imports it, and returns its intent.
@@ -65,7 +65,7 @@ struct DocumentHarness {
     /// Runs the intent engine until `intent` settles or parks, then stops it.
     func run(_ intent: IntentID) async throws -> IntentOutcome {
         let engine = IntentEngine(
-            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+            writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         let outcome = await engine.handle(for: intent).outcome()
         task.cancel()

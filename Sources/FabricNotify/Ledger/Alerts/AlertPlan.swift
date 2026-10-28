@@ -76,7 +76,8 @@ extension LedgerPass {
             switch demand.origin {
             case .verification(let request):
                 let text = NotificationText.verificationRequest(
-                    account: AccountLabel(user: configuration.account), requester: try requester(of: request, in: txn))
+                    account: AccountLabel(user: configuration.account), requester: try requester(of: request, in: txn),
+                    supportedMethod: request.supportedMethod)
                 try raiseAlert(demand.key, room: nil, text: text, expiresAt: request.expiresAt, rule: .always, in: &txn)
             case .response(let response):
                 let text = NotificationText.responseNotSent(

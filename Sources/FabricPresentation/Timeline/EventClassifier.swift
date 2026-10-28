@@ -311,7 +311,8 @@ nonisolated struct EventClassifier {
         return EventHeader(
             event: event.id, sender: event.sender, senderLabel: label, authorship: event.sender == account ? .own : .others,
             timestamp: event.timestamp, time: formatter.time(of: event.timestamp), edit: edit,
-            reactions: event.reactions.map(Self.reaction), thread: thread, authenticity: Self.authenticity(of: event))
+            reactions: event.reactions.map(Self.reaction), thread: thread, authenticity: Self.authenticity(of: event),
+            pendingRedaction: event.pendingRedaction)
     }
 
     /// The authenticity of the content the row shows: a decrypted edit's when its replacement applies, the event's
@@ -342,8 +343,8 @@ nonisolated struct EventClassifier {
         let own: OwnReactionMark =
             switch group.own {
             case .none: .none
-            case .confirmed: .reacted
-            case .outgoing: .sending
+            case .confirmed(let annotation): .reacted(annotation)
+            case .outgoing(let transaction): .sending(transaction)
             }
         return ReactionItem(key: group.key, count: group.count, own: own)
     }

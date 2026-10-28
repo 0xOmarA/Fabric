@@ -1,11 +1,12 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStore
 internal import os
 
 /// Moves commands from the inbox into intents, exactly once, in lane order (backbone 4.2, DC 5.6).
 ///
-/// A call reads the inbox in pages of up to 256 rows in `seq` order, each page starting after the last row of
-/// the one before, so rows that stay in the inbox never hide later ones. Each page is one fenced transaction
+/// A call reads the inbox in pages of up to 256 rows (`ImportPageSize.standard`; a test passes a smaller page to
+/// exercise paging with a handful of rows) in `seq` order, each page starting after the last row of the one before,
+/// so rows that stay in the inbox never hide later ones. Each page is one fenced transaction
 /// that skips every command with an `imported_command` tombstone, runs each remaining kind's
 /// `CommandHandler` and writes its tombstone; the finished rows are then deleted from the inbox. Exactly-once
 /// import rests on the tombstone, never on the intent row surviving or on the delete succeeding (attack
@@ -17,14 +18,14 @@ internal import os
 /// lanes and independent commands continue on this page and later ones (attack R2-INTEGRITY-11). The first
 /// owner whose build knows the kind imports it in order.
 ///
+/// The run loop's waits (its wakeups, the safety net) are tracked waits of `time`'s activity and its children are tracked
+/// tasks (backbone 3.7).
+///
 /// ```swift
-/// let importer = CommandImporter(inbox: inbox, writer: writer, handlers: handlers)
+/// let importer = CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time)
 /// try await importer.run(wakeups: trigger.wakeups)
 /// ```
 package actor CommandImporter {
-    /// The most rows one page reads.
-    package static let batchSize = 256
-
     /// The account's inbox.
     private let inbox: any CommandInbox
     /// The fenced writer, proof of ownership.
@@ -33,15 +34,21 @@ package actor CommandImporter {
     private let handlers: CommandHandlerRegistry
     /// The context of import transactions.
     private let context: WriteContextSource
+    /// The clocks of the safety net and the context, and the activity of the run loop.
+    private let time: TimeSource
+    /// The most rows one page reads.
+    private let pageSize: ImportPageSize
 
     /// An importer for one owned account.
     package init(
-        inbox: any CommandInbox, writer: FencedWriter, handlers: CommandHandlerRegistry,
-        context: WriteContextSource = .withoutAttention
+        inbox: any CommandInbox, writer: FencedWriter, handlers: CommandHandlerRegistry, time: TimeSource,
+        pageSize: ImportPageSize = .standard, context: WriteContextSource = .withoutAttention
     ) {
         self.inbox = inbox
         self.writer = writer
         self.handlers = handlers
+        self.time = time
+        self.pageSize = pageSize
         self.context = context
     }
 
@@ -56,11 +63,11 @@ package actor CommandImporter {
         var report = ImportReport()
         var progress = ImportProgress()
         while true {
-            let entries = try await inbox.entries(from: progress.position, limit: Self.batchSize)
+            let entries = try await inbox.entries(from: progress.position, limit: pageSize.rows)
             progress.readIDs.formUnion(entries.map(\.commandID.bytes))
             let end: PageEnd =
                 switch entries.last {
-                case .some(let last) where entries.count >= Self.batchSize: .continuesAfter(last)
+                case .some(let last) where entries.count >= pageSize.rows: .continuesAfter(last)
                 case .some, .none: .reachedEnd
                 }
             let pruning: TombstonePruning =
@@ -87,23 +94,25 @@ package actor CommandImporter {
     }
 
     /// Imports on every wakeup (submissions of any process, acquisition) and on a safety-net timer (backbone
-    /// 4.2, 2.5) until the task is cancelled or ownership is lost.
-    package func run(
-        wakeups: AsyncStream<Void>, clock: any Clock<Duration> = ContinuousClock(),
-        safetyNet: Duration = .seconds(300)
+    /// 4.2, 2.5) until the task is cancelled or ownership is lost. `wakeups` is the caller's stream; a tracked one
+    /// (`ImportTrigger`, `TrackedFanOut`) keeps the forwarding child's wait tracked.
+    package func run<Wakeups: AsyncSequence<Void, Never> & Sendable>(
+        wakeups: Wakeups, safetyNet: Duration = .seconds(300)
     ) async throws(WorkStop) {
-        let timer = EngineClock(clock)
-        let (passes, sink) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let exit = await withDiscardingTaskGroup(returning: ImporterExit.self) { group in
-            group.addTask {
+        let timer = OpenedClock.continuous(of: time)
+        let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let passes = pair.stream
+        let sink = pair.continuation
+        let exit = await withTrackedDiscardingTaskGroup(in: time.activity, returning: ImporterExit.self) { group in
+            group.addTask("work.import.wakeups") {
                 for await _ in wakeups {
                     sink.yield(())
                 }
             }
-            group.addTask {
+            group.addTask("work.import.safetyNet") {
                 while true {
                     do {
-                        try await timer.sleep(safetyNet)
+                        try await timer.sleep(for: safetyNet)
                     } catch {
                         return
                     }
@@ -152,7 +161,7 @@ package actor CommandImporter {
     {
         let handlers = handlers
         let trace = TraceID.random()
-        return try await writer.write(.commandImport(trace), context: context.context()) { txn throws(StoreFailure) in
+        return try await writer.write(.commandImport(trace), context: context.context(on: time)) { txn throws(StoreFailure) in
             let tombstoned = Set(try txn.query(TombstoneQuery.all, NoBindings()))
             if case .prune(let present) = pruning {
                 for gone in tombstoned.subtracting(present) {
@@ -230,6 +239,34 @@ package actor CommandImporter {
             return .waiting
         }
     }
+}
+
+/// How many inbox rows one page of an import call reads: at least one.
+package struct ImportPageSize: Sendable, Hashable {
+    /// The production page: 256 rows (backbone 4.2).
+    package static let standard = ImportPageSize(validated: 256)
+
+    /// The number of rows.
+    package let rows: Int
+
+    /// A page of `rows` rows; refused below one row, which could never move past a row.
+    package init(_ rows: Int) throws(ImportPageSizeError) {
+        guard rows >= 1 else {
+            throw .notPositive(rows)
+        }
+        self.rows = rows
+    }
+
+    /// Wraps a count known to be valid.
+    private init(validated rows: Int) {
+        self.rows = rows
+    }
+}
+
+/// Why a page size was refused.
+package enum ImportPageSizeError: Error, Sendable, Equatable {
+    /// A page holds at least one row.
+    case notPositive(Int)
 }
 
 /// The inbox as the importer uses it; `InboxWriter` is the production conformance, tests wrap it to inject

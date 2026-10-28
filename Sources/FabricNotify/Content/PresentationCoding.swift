@@ -73,7 +73,8 @@ extension NotificationText {
                 .number(JSONNumber(count.more.rawValue)),
             ]
         case .activity(let account): ["activity", account.user.jsonValue()]
-        case .verificationRequest(let account, let requester): ["verificationRequest", account.user.jsonValue(), requester.payloadValue]
+        case .verificationRequest(let account, let requester, let supportedMethod):
+            ["verificationRequest", account.user.jsonValue(), requester.payloadValue, .bool(supportedMethod)]
         case .responseNotSent(let room, let reason): ["responseNotSent", room.payloadValue, .string(reason.rawValue)]
         case .quarantinedActivity(let room): ["quarantinedActivity", room.payloadValue]
         }
@@ -121,7 +122,12 @@ extension NotificationText {
             self = .activity(AccountLabel(user: try parts.values[0].decode(UserId.self)))
         case ("verificationRequest", 2):
             self = .verificationRequest(
-                account: AccountLabel(user: try parts.values[0].decode(UserId.self)), requester: try VerificationRequester(payload: parts.values[1]))
+                account: AccountLabel(user: try parts.values[0].decode(UserId.self)), requester: try VerificationRequester(payload: parts.values[1]),
+                supportedMethod: true)
+        case ("verificationRequest", 3):
+            self = .verificationRequest(
+                account: AccountLabel(user: try parts.values[0].decode(UserId.self)), requester: try VerificationRequester(payload: parts.values[1]),
+                supportedMethod: try parts.values[2].bool())
         case ("responseNotSent", 2):
             self = .responseNotSent(
                 room: try RoomLabel(payload: parts.values[0]), reason: try PayloadJSON.enumerated(NotSentReason.self, parts.values[1]))

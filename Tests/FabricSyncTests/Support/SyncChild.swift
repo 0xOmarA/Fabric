@@ -163,7 +163,7 @@ struct SyncChildProcess {
             _ = try await JobDrain(
                 writer: writer, readers: try fixture.readers(), jobs: try MigrationScenarioModules.digestJobs(),
                 role: .app
-            ).drainAvailable()
+            , time: .system).drainAvailable()
         }
         try Data().write(to: root.appending(path: SyncChild.finishedMarker))
 

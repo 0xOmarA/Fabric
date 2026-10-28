@@ -70,10 +70,11 @@ package final class BackgroundCheckpointer: Sendable {
     }
 
     /// Waits until every pass queued so far has ended, and returns what the checkpointer has done; a pass is
-    /// queued inside the commit that schedules it, so after a write returns its pass is already ahead.
+    /// queued inside the commit that schedules it, so after a write returns its pass is already ahead. The passes run
+    /// on the checkpointer's dispatch queue, outside every tracked task, so the wait is an external one (backbone 3.7).
     package func settled() async -> CheckpointHistory {
-        await withCheckedContinuation { continuation in
-            queue.async { continuation.resume() }
+        await ExternalWait.wait(on: "store.checkpoint") { (resumer: TrackedResumer<Void, Never>) in
+            queue.async { resumer.resume(returning: ()) }
         }
         let largest = demand.withLock { $0.largest.frames }
         return link.withLock { CheckpointHistory(passes: $0.passes, lastPass: $0.lastPass, largestLogFrames: largest) }

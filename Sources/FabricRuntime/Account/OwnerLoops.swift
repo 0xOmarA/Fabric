@@ -107,14 +107,11 @@ package struct ImportLoop: SupervisedLoop {
     private let importer: CommandImporter
     /// The wakeups, one subscription per run.
     private let wakeups: RuntimeBroadcast<Void>
-    /// The safety net's clock.
-    private let clock: any Clock<Duration>
 
-    /// A loop over `importer`.
-    package init(importer: CommandImporter, wakeups: RuntimeBroadcast<Void>, clock: any Clock<Duration>) {
+    /// A loop over `importer`, whose clocks run its safety net.
+    package init(importer: CommandImporter, wakeups: RuntimeBroadcast<Void>) {
         self.importer = importer
         self.wakeups = wakeups
-        self.clock = clock
     }
 
     /// Imports until cancelled or ownership is lost.
@@ -127,7 +124,7 @@ package struct ImportLoop: SupervisedLoop {
             throw LoopExit(error)
         }
         do {
-            try await importer.run(wakeups: stream, clock: clock)
+            try await importer.run(wakeups: stream)
         } catch {
             throw .ownershipLost
         }
