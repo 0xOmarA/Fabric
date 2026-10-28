@@ -138,13 +138,15 @@ if [[ "$COMMAND" == assemble || ( "$COMMAND" == sign && "$SIGN_MODE" == identity
     resolve_identity
 fi
 
-# render_agent_plist FILE IDENTIFIER: the launch-agent plist from the checked-in template; only the label and
-# the bundle identifier are rendered, and the result must keep the template's ProgramArguments (1.4.1).
+# render_agent_plist FILE IDENTIFIER: the launch-agent plist from the checked-in template; only the label, the
+# bundle identifier and the agent-access Mach service name (<identifier>.mcp, AA 3.4) are rendered, and the result
+# must keep the template's ProgramArguments (1.4.1) and its MachServices dictionary with the name rendered.
 render_agent_plist() {
     local file="$1" identifier="$2"
     cp "$TEMPLATE" "$file" || fail "cannot copy $TEMPLATE"
     plutil -replace Label -string "$identifier.agent" "$file" \
         && plutil -replace AssociatedBundleIdentifiers -json "[\"$identifier\"]" "$file" \
+        && plutil -replace MachServices -json "{\"$identifier.mcp\":true}" "$file" \
         || fail "cannot render $file"
     plutil -lint -s "$file" || fail "$file does not lint"
     check_agent_plist "$file"
@@ -159,12 +161,21 @@ check_agent_plist() {
         actual="$(plutil -extract "$key" json -o - "$file")" || fail "$file has no $key"
         [[ "$actual" == "$expected" ]] || fail "$file $key $actual differ from the template's $expected"
     done
+    local label service
+    label="$(plutil -extract Label raw -o - "$file")" || fail "$file has no Label"
+    service="${label%.agent}.mcp"
+    expected="$(plutil -extract MachServices json -o - "$TEMPLATE" | sed "s/@AGENT_ACCESS_SERVICE@/$service/")" \
+        || fail "the template has no MachServices"
+    actual="$(plutil -extract MachServices json -o - "$file")" || fail "$file has no MachServices"
+    [[ "$actual" == "$expected" ]] || fail "$file MachServices $actual differ from the template's rendered $expected"
     if grep -q '@[A-Z_]*@' "$file"; then
         fail "$file still holds a template placeholder"
     fi
 }
 
-# sign_bundle APP IDENTIFIER: inside out, the frameworks and then the app, no timestamp, no hardened runtime.
+# sign_bundle APP IDENTIFIER: inside out, the frameworks, the agent-access helper (its own identifier
+# <identifier>.mcp, the hardened runtime and no entitlements, AA 3.2) and then the app, no timestamp, no hardened
+# runtime for the app.
 sign_bundle() {
     local app="$1" identifier="$2" signer framework
     signer="$SIGNING_SHA1"
@@ -174,6 +185,10 @@ sign_bundle() {
         codesign --force --sign "$signer" --timestamp=none "$framework" >/dev/null 2>&1 \
             || fail "codesign failed on $framework"
     done
+    if [[ -f "$app/Contents/Helpers/fabric-mcp" ]]; then
+        codesign --force --sign "$signer" --identifier "$identifier.mcp" --options runtime --timestamp=none \
+            "$app/Contents/Helpers/fabric-mcp" >/dev/null 2>&1 || fail "codesign failed on the fabric-mcp helper"
+    fi
     codesign --force --sign "$signer" --identifier "$identifier" --timestamp=none "$app" >/dev/null 2>&1 \
         || fail "codesign failed on $app"
 }
@@ -186,21 +201,8 @@ verify_bundle() {
         || fail "$app has no CFBundleIdentifier"
     codesign --verify --deep --strict "$app" >/dev/null 2>&1 || fail "codesign --verify --deep --strict rejects $app"
     requirement="$(codesign -dr - "$app" 2>/dev/null)" || fail "codesign -dr - failed on $app"
-    if [[ $ACCEPT_ADHOC -eq 1 && "$requirement" == *"cdhash"* ]]; then
-        echo "bundle.sh: $app is ad-hoc signed, accepted for a unit-test bundle" >&2
-    else
-        [[ -n "$SIGNING_NAME" ]] || resolve_identity
-        [[ "$requirement" != *"cdhash"* ]] \
-            || fail "the designated requirement of $app contains a cdhash, so it would change with every build: $requirement"
-        [[ "$requirement" == *"identifier \"$identifier\""* ]] \
-            || fail "the designated requirement of $app does not name identifier \"$identifier\": $requirement"
-        [[ "$requirement" == *"anchor apple generic"* ]] \
-            || fail "the designated requirement of $app lacks anchor apple generic (ad-hoc or self-signed): $requirement"
-        [[ "$requirement" == *"certificate leaf[subject.CN] = \"$SIGNING_NAME\""* ]] \
-            || fail "the designated requirement of $app does not name the leaf \"$SIGNING_NAME\": $requirement"
-        [[ "$requirement" == *"$DEVELOPER_MARKER"* ]] \
-            || fail "the designated requirement of $app lacks the developer intermediate marker: $requirement"
-    fi
+    check_requirement "$app" "$requirement" "$identifier"
+    verify_helper "$app" "$identifier"
     nested="$(find "$app/Contents" -mindepth 1 \( -name '*.app' -o -name LoginItems \) -print -quit)"
     [[ -z "$nested" ]] || fail "$app holds a nested bundle at $nested; there is exactly one bundle (PN 1.2.1)"
     for agent in "$app"/Contents/Library/LaunchAgents/*.plist; do
@@ -208,6 +210,41 @@ verify_bundle() {
         check_agent_plist "$agent"
     done
     return 0
+}
+
+# check_requirement CODE REQUIREMENT IDENTIFIER: the designated requirement of signed code names IDENTIFIER under the
+# Apple Development leaf with the developer intermediate marker and holds no cdhash (it would change with every build);
+# an ad-hoc requirement (`cdhash H"..."`, which names no identifier) is accepted only for a unit-test bundle.
+check_requirement() {
+    local code="$1" requirement="$2" identifier="$3"
+    if [[ $ACCEPT_ADHOC -eq 1 && "$requirement" == *"cdhash"* ]]; then
+        echo "bundle.sh: $code is ad-hoc signed, accepted for a unit-test bundle" >&2
+        return 0
+    fi
+    [[ -n "$SIGNING_NAME" ]] || resolve_identity
+    [[ "$requirement" != *"cdhash"* ]] \
+        || fail "the designated requirement of $code contains a cdhash, so it would change with every build: $requirement"
+    [[ "$requirement" == *"identifier \"$identifier\""* ]] \
+        || fail "the designated requirement of $code does not name identifier \"$identifier\": $requirement"
+    [[ "$requirement" == *"anchor apple generic"* ]] \
+        || fail "the designated requirement of $code lacks anchor apple generic (ad-hoc or self-signed): $requirement"
+    [[ "$requirement" == *"certificate leaf[subject.CN] = \"$SIGNING_NAME\""* ]] \
+        || fail "the designated requirement of $code does not name the leaf \"$SIGNING_NAME\": $requirement"
+    [[ "$requirement" == *"$DEVELOPER_MARKER"* ]] \
+        || fail "the designated requirement of $code lacks the developer intermediate marker: $requirement"
+}
+
+# verify_helper APP IDENTIFIER: the agent-access helper, when the bundle has one, is signed as <identifier>.mcp with
+# the hardened runtime (the `runtime` flag among the signature's flags, beside `adhoc` in a unit-test bundle) and a
+# designated requirement checked as the app's is (AA 3.2).
+verify_helper() {
+    local app="$1" identifier="$2" helper="$1/Contents/Helpers/fabric-mcp" details requirement
+    [[ -f "$helper" ]] || return 0
+    details="$(codesign -dv "$helper" 2>&1)" || fail "codesign -dv failed on $helper"
+    [[ "$details" == *"Identifier=$identifier.mcp"* ]] || fail "$helper is not signed as $identifier.mcp"
+    [[ "$details" =~ flags=0x[0-9a-f]+\(([a-z-]+,)*runtime(,[a-z-]+)*\) ]] || fail "$helper lacks the hardened runtime"
+    requirement="$(codesign -dr - "$helper" 2>/dev/null)" || fail "codesign -dr - failed on $helper"
+    check_requirement "$helper" "$requirement" "$identifier.mcp"
 }
 
 case "$COMMAND" in
@@ -264,6 +301,7 @@ SWIFT_FLAGS=(-c "$CONFIGURATION" --cache-path "$SWIFTPM_CACHE")
 PRODUCT=Fabric
 [[ "$SUITE" == platform ]] && PRODUCT=FabricPlatformProbe
 (cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --product "$PRODUCT" >&2) || fail "swift build --product $PRODUCT failed"
+(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --product FabricMCPBridge >&2) || fail "swift build --product FabricMCPBridge failed"
 BIN_PATH="$(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --show-bin-path)" || fail "cannot locate the build products"
 
 # 3. Layout (backbone 1.4; PN 1.2.1; ES 1.12 steps 3 to 6), assembled beside the target and moved into place.
@@ -273,9 +311,10 @@ mkdir -p "$OUTPUT" || fail "cannot create $OUTPUT"
 OUTPUT="$(cd "$OUTPUT" && pwd -P)"
 STAGING="$(mktemp -d "$OUTPUT/.staging.XXXXXX")" || fail "cannot create a staging folder in $OUTPUT"
 APP="$STAGING/$BUNDLE_NAME.app"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Sounds" "$APP/Contents/Library/LaunchAgents" \
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources/Sounds" "$APP/Contents/Library/LaunchAgents" \
     || fail "cannot create the bundle folders"
 cp "$BIN_PATH/$PRODUCT" "$APP/Contents/MacOS/Fabric" || fail "cannot copy the $PRODUCT executable"
+cp "$BIN_PATH/FabricMCPBridge" "$APP/Contents/Helpers/fabric-mcp" || fail "cannot copy the fabric-mcp helper"
 app_render_info_plist "$APP" || fail "rendering Info.plist failed"
 if [[ "$SUITE" == platform ]]; then
     # The scratch bundle must never become a handler of `matrix:` links on the owner's Mac.

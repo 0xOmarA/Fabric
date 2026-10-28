@@ -306,6 +306,10 @@ frameworks_of() {
         FabricAppRole) echo "$common AppKit" ;;
         FabricPlatformProbe) echo "$common AppKit UserNotifications ServiceManagement Security" ;;
         FabricTestDriver) echo "$common AppKit ApplicationServices CoreGraphics" ;;
+        FabricMCP) echo "$common CryptoKit" ;;
+        FabricMCPTesting) echo "$common CryptoKit" ;;
+        FabricMCPBridge) echo "$common Security Dispatch" ;;
+        FabricHost) echo "$common Network" ;;
         *) echo "$common" ;;
     esac
 }
@@ -355,6 +359,9 @@ Sources/FabricCrypto/Primitives/CommonCryptoShim.swift
 Sources/FabricCrypto/Primitives/SharedSecretBytes.swift
 Sources/FabricAccount/Keychain/KeychainCalls.swift
 Sources/FabricAccount/Platform/HostIdentity.swift
+Sources/FabricAccount/CodeIdentity/ProcessCodeCalls.swift
+Sources/FabricMCPRelay/Files/PosixRelayFiles.swift
+Sources/FabricMCPBridge/OwnSignature.swift
 Sources/FabricTextLayout/CoreTextBridge.swift
 Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift
 Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift

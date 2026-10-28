@@ -1,10 +1,11 @@
 package import AppKit
 package import FabricTextLayout
+package import FabricCore
 internal import FabricRichText
 
 /// Draws one message's prepared Core Text lines and lets the user select, copy and follow what they show (ES 1.8.5,
 /// 1.7.8): text selection within the message, copy as plain text and RTF, Look Up, Services, link and pill clicks,
-/// and spoiler reveal.
+/// spoiler reveal, and the images of inline pictures and custom emotes with their tooltips (`image_packs.md`).
 ///
 /// The view only draws what `PreparedText` computed off the main actor: lines with `CTLineDraw`, decorations behind
 /// and over them, and selection rectangles; every range it uses comes from that one prepared text and lies on
@@ -27,6 +28,19 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     private var revealed: Set<SpoilerID> = []
     /// What the current mouse press started.
     private var press = PressState.idle
+    /// The inline images of the shown text: their interests, the images delivered and the tooltip views.
+    private var inline = ShownInlineImages()
+    /// Where inline pictures and custom emotes get their images; nil when the timeline shows no media, and their slots
+    /// keep the placeholder. Changing it moves the shown text's interest to the new source.
+    package var inlineImages: TimelineInlineImages? {
+        didSet {
+            guard inlineImages !== oldValue else {
+                return
+            }
+            releaseInlineImages(from: oldValue)
+            requestInlineImages()
+        }
+    }
 
     /// An empty view.
     package override init(frame frameRect: NSRect) {
@@ -62,15 +76,49 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
     }
 
-    /// Shows `text`, or nothing while it is being prepared; a new text clears the selection and the revealed spoilers.
+    /// Shows `text`, or nothing while it is being prepared; a new text clears the selection and the revealed spoilers,
+    /// releases the inline images of the old text and asks for those of the new one (ES 1.8.5: a reused row holds no
+    /// interest of the text it showed before). Showing the same text again asks again for its inline images if they
+    /// were suspended.
     package func show(_ text: PreparedText?) {
         guard text !== prepared else {
+            resumeInlineImages()
             return
         }
+        releaseInlineImages(from: inlineImages)
         prepared = text
         selection = .none
         revealed = []
+        requestInlineImages()
         needsDisplay = true
+    }
+
+    /// Releases the inline image interest of the shown text and forgets its images and tooltips, keeping the text: the
+    /// row view left the table and waits in AppKit's reuse queue, where it must hold no interest (ES 1.8.5, C78).
+    package func suspendInlineImages() {
+        releaseInlineImages(from: inlineImages)
+        inline.interest = .suspended
+    }
+
+    /// Asks again for the inline images of the shown text after `suspendInlineImages` (the row view is back in the
+    /// table); a view whose interest was never suspended keeps what it holds.
+    package func resumeInlineImages() {
+        guard case .suspended = inline.interest else {
+            return
+        }
+        inline.interest = .held
+        requestInlineImages()
+        needsDisplay = true
+    }
+
+    /// What hovering `point` shows: the tooltip of the inline image under it (an emote's title, else the alt text).
+    package func toolTip(at point: CGPoint) -> String? {
+        inline.tips.first { $0.frame.contains(point) }?.toolTip
+    }
+
+    /// Whether the inline image of `source` has arrived (tests and diagnostics).
+    package func hasInlineImage(_ source: MxcUri) -> Bool {
+        inline.images[source] != nil
     }
 
     /// Selects every character.
@@ -135,9 +183,16 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
     }
 
-    /// Draws one decoration in its system colour, skipping revealed spoilers.
+    /// Draws one decoration in its system colour, skipping revealed spoilers; an inline image that has arrived is
+    /// drawn instead of its placeholder.
     private func draw(_ decoration: TextDecoration) {
         if case .spoiler(let spoiler) = decoration.kind, revealed.contains(spoiler) {
+            return
+        }
+        if case .inlineImage(let image) = decoration.kind, let decoded = inline.images[image.source] {
+            for rect in decoration.rects {
+                draw(decoded, in: rect.cgRect)
+            }
             return
         }
         TextDecorationStyle.color(of: decoration.kind).setFill()
@@ -149,6 +204,79 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                 rect.cgRect.fill()
             }
         }
+    }
+
+    /// Draws `image` aspect-fit and centred in `slot`, clipped to the placeholder's rounded rectangle. The view is
+    /// flipped and Core Graphics draws images bottom-up, so the image is flipped back about its own frame.
+    private func draw(_ image: CGImage, in slot: CGRect) {
+        guard let context = NSGraphicsContext.current?.cgContext, image.width > 0, image.height > 0 else {
+            return
+        }
+        let fit = min(slot.width / CGFloat(image.width), slot.height / CGFloat(image.height))
+        let size = CGSize(width: CGFloat(image.width) * fit, height: CGFloat(image.height) * fit)
+        let frame = CGRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2, width: size.width, height: size.height)
+        context.saveGState()
+        NSBezierPath(roundedRect: slot, xRadius: 3, yRadius: 3).addClip()
+        context.translateBy(x: 0, y: frame.minY + frame.maxY)
+        context.scaleBy(x: 1, y: -1)
+        context.draw(image, in: frame)
+        context.restoreGState()
+    }
+
+    /// Asks `inlineImages` for each distinct inline image of the shown text, at the largest slot it fills, and places a
+    /// tooltip view over every slot whose image has a tooltip.
+    private func requestInlineImages() {
+        guard let prepared else {
+            return
+        }
+        var slots: [InlineImageSlot] = []
+        for decoration in prepared.decorations {
+            guard case .inlineImage(let image) = decoration.kind else {
+                continue
+            }
+            let side = decoration.rects.map { max($0.width, $0.height) }.max() ?? 0
+            if let index = slots.firstIndex(where: { $0.image.source == image.source }) {
+                slots[index].side = max(slots[index].side, side)
+            } else {
+                slots.append(InlineImageSlot(image: image, side: side))
+            }
+            for rect in decoration.rects {
+                guard let tooltip = image.tooltip else {
+                    continue
+                }
+                let tip = InlineImageTipView(frame: rect.cgRect)
+                tip.toolTip = tooltip.revealForDisplay()
+                addSubview(tip)
+                inline.tips.append(tip)
+            }
+        }
+        guard let inlineImages else {
+            return
+        }
+        for slot in slots {
+            let source = slot.image.source
+            let token = inlineImages.subscribe(slot.image, points: slot.side) { [weak self] decoded in
+                self?.inlineImageArrived(decoded, for: source)
+            }
+            inline.tokens.append(token)
+        }
+    }
+
+    /// Releases the shown text's inline image interests with `source`, forgets the images and removes the tooltips.
+    private func releaseInlineImages(from source: TimelineInlineImages?) {
+        for token in inline.tokens {
+            source?.release(token)
+        }
+        for tip in inline.tips {
+            tip.removeFromSuperview()
+        }
+        inline = ShownInlineImages()
+    }
+
+    /// Keeps an image that arrived and redraws its slots.
+    private func inlineImageArrived(_ image: CGImage, for source: MxcUri) {
+        inline.images[source] = image
+        needsDisplay = true
     }
 
     /// Starts a click on a region or a selection.
@@ -311,10 +439,11 @@ package nonisolated final class TextRegionElement: NSAccessibilityElement {
     }
 }
 
-/// The colours and layering of text decorations.
-private enum TextDecorationStyle {
+/// The colours and layering of text decorations. Package access so tests can check that a pill draws behind its text
+/// in a tint no link gets (`mentions.md`: mentions look different from other links).
+package enum TextDecorationStyle {
     /// Whether a decoration sits behind the lines (backgrounds) rather than over them.
-    static func isBehindText(_ kind: DecorationKind) -> Bool {
+    package static func isBehindText(_ kind: DecorationKind) -> Bool {
         switch kind {
         case .pill, .inlineCode, .highlight, .codeBlock, .quoteBar, .rule, .inlineImage: true
         case .spoiler, .strikethrough: false
@@ -322,7 +451,7 @@ private enum TextDecorationStyle {
     }
 
     /// The system colour of a decoration for the current appearance.
-    static func color(of kind: DecorationKind) -> NSColor {
+    package static func color(of kind: DecorationKind) -> NSColor {
         switch kind {
         case .pill: LegacyStyle.timelinePillFill
         case .spoiler: FabricColor.color(.label)
@@ -334,6 +463,55 @@ private enum TextDecorationStyle {
         case .quoteBar, .rule: FabricColor.color(.separator)
         }
     }
+}
+
+/// An invisible view over one inline image slot that carries its tooltip, so AppKit shows the title or alt text on
+/// hover; clicks and drags pass through to the text view, and it is no accessibility element (the row reads the alt
+/// text).
+private final class InlineImageTipView: NSView {
+    /// A tip view framed at `frame`.
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setAccessibilityElement(false)
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Never the target of a click.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+}
+
+/// The inline images of the text a view shows.
+private struct ShownInlineImages {
+    /// The interests asked for.
+    var tokens: [MediaInterestToken] = []
+    /// The images delivered, by source.
+    var images: [MxcUri: CGImage] = [:]
+    /// The tooltip views.
+    var tips: [InlineImageTipView] = []
+    /// Whether the interests are held or were suspended while the view is out of the table.
+    var interest = InlineInterest.held
+}
+
+/// Whether a text view holds the interest of its text's inline images.
+private enum InlineInterest {
+    /// Held (or nothing to hold): the view is in the table.
+    case held
+    /// Released while the view is out of the table; asked for again when it comes back.
+    case suspended
+}
+
+/// One distinct inline image of a text and the largest slot it fills, in points.
+private struct InlineImageSlot {
+    /// The image.
+    let image: InlineImage
+    /// The longer side of its largest slot.
+    var side: Double
 }
 
 /// What the text has selected.

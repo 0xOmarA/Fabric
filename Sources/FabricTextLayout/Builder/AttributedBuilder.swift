@@ -83,8 +83,11 @@ struct DocumentWriter {
             blocks(inner, in: context.quoted(metrics))
         case .codeBlock(_, let code):
             codeParagraph(code.revealForDisplay(), in: context)
-        case .maths(let source, _):
-            codeParagraph(source.revealForDisplay(), in: context)
+        case .maths(let source, let fallback):
+            switch MathsDisplay.of(source: source, fallback: fallback) {
+            case .fallback(let shown): blocks(shown, in: context)
+            case .source(let shown): codeParagraph(shown.revealForDisplay(), in: context)
+            }
         case .list(let style, let items):
             list(style, items: items, in: context)
         case .table(let table):
@@ -101,7 +104,7 @@ struct DocumentWriter {
         output.closeParagraph(format, separatorAttributes: bodyAttributes)
     }
 
-    /// Writes a code or maths block as one monospace paragraph whose line breaks are hard line breaks, so the
+    /// Writes a code block, or a maths block whose fallback shows nothing, as one monospace paragraph whose line breaks are hard line breaks, so the
     /// block keeps one background and the typesetter treats it as one unit.
     private mutating func codeParagraph(_ code: String, in context: BlockContext) {
         let normalized = code.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
@@ -191,7 +194,12 @@ struct DocumentWriter {
             switch block {
             case .paragraph(let content), .heading(_, let content): content
             case .quote(let inner): flattened(inner)
-            case .codeBlock(_, let code), .maths(let code, _): [.styled(.code, [.text(code)])]
+            case .codeBlock(_, let code): [.styled(.code, [.text(code)])]
+            case .maths(let source, let fallback):
+                switch MathsDisplay.of(source: source, fallback: fallback) {
+                case .fallback(let shown): flattened(shown)
+                case .source(let shown): [.styled(.code, [.text(shown)])]
+                }
             case .list(_, let items): flattened(items.flatMap { $0 })
             case .table(let table): flattened((table.header + table.body).flatMap(\.cells).flatMap(\.content))
             case .details(let summary, let body): summary + [.text(" ")] + flattened(body)
@@ -227,7 +235,8 @@ private struct SkippedCounts {
     }
 
     /// Adds the counts of blocks. Table cells are flattened by the writer, so a `details` inside one is not a
-    /// block there and is not counted here either.
+    /// block there and is not counted here either. A maths block counts its fallback exactly when the writer writes
+    /// it (`MathsDisplay`).
     private mutating func add(_ blocks: [RichBlock]) {
         for block in blocks {
             switch block {
@@ -243,7 +252,11 @@ private struct SkippedCounts {
                 details += 1
                 add(summary)
                 add(body)
-            case .codeBlock, .maths, .rule: break
+            case .maths(let source, let fallback):
+                if case .fallback(let shown) = MathsDisplay.of(source: source, fallback: fallback) {
+                    add(shown)
+                }
+            case .codeBlock, .rule: break
             }
         }
     }
@@ -259,12 +272,17 @@ private struct SkippedCounts {
             case .details(let summary, let body):
                 add(summary)
                 addFlattened(body)
-            case .codeBlock, .maths, .rule: break
+            case .maths(let source, let fallback):
+                if case .fallback(let shown) = MathsDisplay.of(source: source, fallback: fallback) {
+                    addFlattened(shown)
+                }
+            case .codeBlock, .rule: break
             }
         }
     }
 
-    /// Adds the spoilers of inlines; the writer writes a maths span's source, never its fallback.
+    /// Adds the spoilers of inlines; a maths span counts its fallback exactly when the writer writes it
+    /// (`MathsDisplay`).
     private mutating func add(_ inlines: [RichInline]) {
         for inline in inlines {
             switch inline {
@@ -272,7 +290,11 @@ private struct SkippedCounts {
                 spoilers += 1
                 add(children)
             case .styled(_, let children), .link(_, let children), .colored(_, let children): add(children)
-            case .mention, .text, .inlineImage, .maths, .lineBreak: break
+            case .maths(let source, let fallback):
+                if case .fallback(let shown) = MathsDisplay.of(source: source, fallback: fallback) {
+                    add(shown)
+                }
+            case .mention, .text, .inlineImage, .lineBreak: break
             }
         }
     }
