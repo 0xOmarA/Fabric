@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricJSON
+internal import FabricProtocol
 package import FabricRichText
 package import FabricStore
 internal import os
