@@ -17,22 +17,20 @@
 # is and narrows as well. `bench` narrows its Budget run this way and hands the other extra arguments to bench.sh.
 #
 # Suites that run under `swift test` (a test target or name filter each, see `run_suite`):
-#   unit         every library's tests plus the tooling tests
+#   unit         every library's tests but the app role's (`ui` runs those) plus the tooling tests
 #   integration  one runtime against tuwunel (FabricIntegrationTests)
 #   interop      Fabric against nio, vodozemac, aiortc (FabricInteropTests, calls suites excluded)
 #   calls        the media call tests against aiortc: the suites whose type name ends in CallsTests (CALLS_SUITES,
 #                `AiortcMediaCallsTests` of FabricCallMediaTests)
 #   system       FabricHost processes (FabricSystemTests)
-#   ui           FabricUITests
+#   ui           the interface tests: FabricUITests and FabricAppRoleTests (the app role's composition, scenes and
+#                settings panes), which `unit` leaves to it
 #   locale       the wire-bytes tests under tr_TR, ar_EG and fa_IR (names containing WireBytes)
 #   design       the design harness and renders of wave 14 (FabricDesignTests) against tuwunel and the nio venv,
 #                offscreen: no window is shown, nothing reads the screen, nothing asks for a permission and no
 #                logged-in GUI session is needed beyond the one every AppKit test uses; not part of `all`, since
 #                its renders take minutes (DESIGN.md 4.4, 5.1; CR-W14-14)
-#   long         soaks and 4 GB transfers: the suites whose type name ends in LongTests (LONG_SUITES); not part of `all`
-#                ES-B15's 4 GB transfer (SPACE_EFFICIENT_LONG_SUITES) runs in a `swift test` process of its own,
-#                launched with MallocSpaceEfficient=1, so its footprint is read in a defined allocator mode
-#   all          every suite above plus bench, except long and design
+#   all          every suite above except design, after `scripts/lint.sh`; bench is not part of it
 # Opt-in suites (refused without --opt-in):
 #   keychain     writes the login keychain from the signed bundle (EI 4.2); needs the owner at the machine
 #   platform     the wave-0 probes and PN's platform tests on the scratch identifier, unattended: interface steps
@@ -48,19 +46,25 @@
 #                Every recorded fact and each check's pass, fail or skip end up in
 #                <run>/platform-facts/summary.json and build/platform-facts-summary.json
 #   gui          the bundled app and app benchmarks; needs the owner at the machine
-# Dispatch-only subcommands (outside `swift test`, the scripts belong to later packages; `bench` also runs
-# inside `all`; profile, gui-automation and gui-notify refuse a --filter after `--`, which only narrows a
-# `swift test` run):
+# Dispatch-only subcommands (outside `swift test` and outside `all`, the scripts belong to later packages;
+# profile, gui-automation and gui-notify refuse a --filter after `--`, which only narrows a `swift test` run):
+#   lint           `scripts/lint.sh` alone, with the run's temporary folder and build folder and no build; extra
+#                  arguments after `--` go to lint.sh (`-- --rules L15`). `all` and `lint` are the only runs that
+#                  lint: a suite run (a one-test --filter run above all) checks tests, not the sources' rules
 #   bench          the wall-clock Budget suites (names containing Budget, which unit and the target suites
 #                  integration, interop, system and ui skip) in a release build with testing enabled, since their
 #                  budgets are release budgets, in the build folder's budget-release subfolder so bench.sh's own
-#                  release build stays untouched; then scripts/bench.sh
+#                  release build stays untouched; then scripts/bench.sh. Never part of `all`: a wall-clock figure
+#                  must not fail the run (docs/TESTING.md rule 4); the daily health run calls it on its own
 #   profile        scripts/profile.sh
 #   gui-automation scripts/gui-automation.sh
 #   gui-notify     scripts/gui-automation.sh gui-notify
 #
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_MAX_SERVERS, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests).
+# Refused: FABRIC_PROXY_PROFILE. A whole suite never runs under one fault-proxy profile; a test whose behaviour depends
+# on a server quirk names its profiles as cases of its own (docs/TESTING.md, PLAN section 0), so a run with the
+# variable set is refused before anything starts rather than run under a profile its tests no longer expect.
 # Exported to every tool the run starts: TMPDIR and FABRIC_TEST_SCRATCH_ROOT, both inside a folder
 # .build/test-tmp/run-XXXXXXXX of this run, which is deleted when the run ends (lint, swift build, swift test and
 # bench never write the per-user temporary folder). Every tool inherits descriptor 9, the run folder's lock, so a
@@ -74,6 +78,9 @@ SWIFTPM_CACHE="$TOOLS/swiftpm-cache"
 TESTING_MACROS="/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing/libTestingMacros.dylib"
 
 fail() { echo "test.sh: $*" >&2; exit 1; }
+
+[[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
+    || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
 
 SUITE="${1:-}"
 [[ -n "$SUITE" ]] || fail "no suite given; see the header of scripts/test.sh"
@@ -122,8 +129,8 @@ if [[ -n "$SCRATCH_PATH" ]]; then
 fi
 
 case "$SUITE" in
-    unit | integration | interop | calls | system | ui | locale | design | long | all | keychain | platform | gui) ;;
-    bench | profile | gui-automation | gui-notify) ;;
+    unit | integration | interop | calls | system | ui | locale | design | all | keychain | platform | gui) ;;
+    lint | bench | profile | gui-automation | gui-notify) ;;
     *) fail "unknown suite $SUITE" ;;
 esac
 
@@ -137,6 +144,7 @@ dispatch() {
     exec "$script" "$@" ${EXTRA[@]+"${EXTRA[@]}"}
 }
 case "$SUITE" in
+    lint) [[ ${#USER_FILTERS[@]} -eq 0 ]] || fail "--filter narrows a swift test suite; the lint run takes none" ;;
     profile) dispatch profile.sh ;;
     gui-automation) dispatch gui-automation.sh ;;
     gui-notify) dispatch gui-automation.sh gui-notify ;;
@@ -223,7 +231,8 @@ exec 8>&-
 mkdir -p "$RUN_TMP/tmp" "$RUN_TMP/test-scratch" || fail "cannot create the run's temporary folder $RUN_TMP"
 export TMPDIR="$RUN_TMP/tmp" FABRIC_TEST_SCRATCH_ROOT="$RUN_TMP/test-scratch"
 
-# 1. Preflight: a missing tool fails the run with its name, never a silent skip.
+# 1. Preflight: a missing tool fails the run with its name, never a silent skip. Lint runs only for `all` and `lint`:
+# it checks every source file and takes minutes, so a suite run (a one-test --filter run above all) never waits for it.
 FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}"
 FABRIC_PYTHON="${FABRIC_PYTHON:-$TOOLS/venv/bin/python}"
 
@@ -236,7 +245,12 @@ for module in nio vodozemac aiortc av aiohttp jsonschema yaml; do
     "$FABRIC_PYTHON" -c "import $module" >/dev/null 2>&1 || fail "python module $module is missing in $FABRIC_PYTHON"
 done
 "$SCRIPT_DIR/fetch-webrtc.sh" || fail "WebRTC is not available"
-"$SCRIPT_DIR/lint.sh" || fail "lint failed"
+case "$SUITE" in
+    all) "$SCRIPT_DIR/lint.sh" || fail "lint failed" ;;
+    lint)
+        "$SCRIPT_DIR/lint.sh" ${EXTRA[@]+"${EXTRA[@]}"} || fail "lint failed"
+        exit 0 ;;
+esac
 
 # 2. Environment of the run.
 RUN_ROOT="$TOOLS/run"
@@ -642,7 +656,7 @@ esac
 # see the header): one lookahead pattern per pair, so a test runs only when its ID matches both. A suite selected by
 # skips alone (unit) takes the caller's patterns as they are; without caller patterns ARGS stay as they were. Every
 # suite pattern matches a selected test's own ID, which holds its suites' IDs: each is an unanchored name, and the
-# long and calls suites' patterns also match the IDs inside such a suite (LONG_SUITES, CALLS_SUITES).
+# calls suite's pattern also matches the IDs inside such a suite (CALLS_SUITES).
 narrow() {
     local own=() pattern mine
     NARROWED=()
@@ -678,53 +692,33 @@ swift_test() {
     return "$status"
 }
 
-# The long suite's selector: suites whose type name ends in `LongTests` (`MediaTransferLongTests`). Swift Testing matches
-# a selector as an unanchored regex against the ID of every test and of each suite above it (`Module.Suite` for a suite,
-# `Module.Suite/test()/File.swift:line:column` for a test), so a bare `Long` also caught every test whose name or file
-# held the word (`blackHoledLongPoll...`) and left it out of the integration suite. Only a suite's own ID ends in its
-# type name, and only the IDs inside such a suite continue it with `/`, so the pattern selects exactly those suites with
-# every test in them; matching the IDs inside as well lets `narrow` AND it with a caller's pattern on one test ID.
-LONG_SUITES='LongTests(/|$)'
-
-# The long suites whose footprint budget is measured in the system allocator's space-efficient mode (ES-B15, CR-W13-13):
-# `MediaTransferLongTests`. The allocator reads MallocSpaceEfficient once, when a process starts, and an exit-test child
-# inherits its parent's environment, so the variable has to be in the launch environment of the `swift test` process.
-# That process runs nothing else: a host or tool another long suite starts (PN-S28c's app host) would inherit the
-# variable too and be measured in a mode it does not ship in. In the default mode, freed memory stays in the footprint
-# for as long as the allocator keeps it, so the same transfer measured 15 to 70 MiB of growth (PN F-PN33).
-SPACE_EFFICIENT_LONG_SUITES='MediaTransferLongTests(/|$)'
-
 # The calls suite's selector, anchored the same way: suites whose type name ends in `CallsTests`
 # (`AiortcMediaCallsTests`). A bare `Calls` also caught every test whose name or file held the word
 # (`firstFrameMakesZeroRequestsAndZeroDecryptCalls`, `twoLogCallsOfTheSameTextCountTwice`), so `unit` left them out and
 # `calls` ran them, and ran a system test (`endedOrExpiredCallsNeverRing`) a second time.
 CALLS_SUITES='CallsTests(/|$)'
 
-# Everything `unit` leaves to another suite: the five integration-style targets (design's among them), the opt-in and
-# long suites that are selected by name (an opt-in test in a library test target must not run without the owner
-# present) and the suites that run on their own (CALLS_SUITES, WireBytes, and the wall-clock Budget suites, which run
-# with bench so a loaded machine cannot fail them) so no test runs twice. The target suites (integration, interop,
-# system, ui, design) skip the Budget suites of their targets for the same reason: a debug build cannot meet a release
-# budget.
+# Everything `unit` leaves to another suite: the five integration-style targets (design's among them), the app role's
+# tests that `ui` runs with them, the opt-in suites that are selected by name (an opt-in test in a library test target
+# must not run without the owner present) and the suites that run on their own (CALLS_SUITES, WireBytes, and the
+# wall-clock Budget suites, which run with bench so a loaded machine cannot fail them) so no test runs twice. The target
+# suites (integration, interop, system, ui, design) skip the Budget suites of their targets for the same reason: a debug
+# build cannot meet a release budget.
 UNIT_SKIPS=(
     --skip FabricIntegrationTests --skip FabricInteropTests --skip FabricSystemTests --skip FabricUITests --skip FabricDesignTests
-    --skip Keychain --skip FabricPlatformChecks --skip Gui --skip "$LONG_SUITES" --skip "$CALLS_SUITES" --skip WireBytes --skip Budget
+    --skip FabricAppRoleTests --skip Keychain --skip FabricPlatformChecks --skip Gui --skip "$CALLS_SUITES" --skip WireBytes
+    --skip Budget
 )
 
 run_suite() {
     case "$1" in
         unit) swift_test unit "${UNIT_SKIPS[@]}" ;;
-        integration) swift_test integration --filter FabricIntegrationTests --skip "$LONG_SUITES" --skip Budget ;;
-        interop) swift_test interop --filter FabricInteropTests --skip "$CALLS_SUITES" --skip "$LONG_SUITES" --skip Budget ;;
+        integration) swift_test integration --filter FabricIntegrationTests --skip Budget ;;
+        interop) swift_test interop --filter FabricInteropTests --skip "$CALLS_SUITES" --skip Budget ;;
         calls) swift_test calls --filter "$CALLS_SUITES" ;;
-        system) swift_test system --filter FabricSystemTests --skip "$LONG_SUITES" --skip Budget ;;
-        ui) swift_test ui --filter FabricUITests --skip Budget ;;
+        system) swift_test system --filter FabricSystemTests --skip Budget ;;
+        ui) swift_test ui --filter FabricUITests --filter FabricAppRoleTests --skip Budget ;;
         design) swift_test design --filter FabricDesignTests --skip Budget ;;
-        long)
-            local status=0
-            swift_test long --filter "$LONG_SUITES" --skip "$SPACE_EFFICIENT_LONG_SUITES" || status=1
-            MallocSpaceEfficient=1 swift_test long-space-efficient --filter "$SPACE_EFFICIENT_LONG_SUITES" || status=1
-            return $status ;;
         keychain) swift_test keychain --filter Keychain ;;
         platform)
             local status=0 restore=complete
@@ -761,7 +755,7 @@ run_suite() {
 OVERALL=0
 case "$SUITE" in
     all)
-        for suite in unit integration interop calls system ui locale bench; do
+        for suite in unit integration interop calls system ui locale; do
             run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
         done ;;
     *) run_suite "$SUITE" || OVERALL=1 ;;
