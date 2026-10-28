@@ -1252,13 +1252,22 @@ attack R2-INTEGRITY-05).
 - Subscribers get a `ChangeSubscription`: a `Mutex`-guarded pending list plus a
   `bufferingNewest(1)` wakeup stream (F15). Consumers drain everything at once
   and coalesce, so a burst of 300 commits during catch-up produces one UI
-  application per frame (Law 21).
+  application per frame (Law 21). The wakeup stream is a `TrackedStream` (3.7):
+  a subscriber parked on it is idle for a manual clock, and a publish counts it
+  busy before it runs (CR-W13-38). `subscribed(atLeast:)` waits until that many
+  subscriptions are live, so a test publishes only once the code under test
+  listens.
 - There is no persisted change log, and no consumer in the design keeps a
   cursor over another file: a consumer of derived rows (the owner's
   presentation reconciler) converges on rows in the same store, read in a
   snapshot (3.6).
 - The owner posts `storeCommitted` at most once per 100 ms per account
-  (trailing edge). A lost wakeup costs latency, never correctness.
+  (trailing edge). A lost wakeup costs latency, never correctness. The poster
+  subscribes when it is made, so a commit made before its loop starts is
+  posted too (CR-W13-38).
+- `ProcessSignals.incoming()` hands out a `TrackedStream`; implementations fan
+  out through FabricStore's `TrackedFanOut`, which the intent engine's
+  `WorkConditions.events()` also uses (CR-W13-38).
 
 ```swift
 /// Delivery of commit records to in-process subscribers, from the writer or the watcher.
@@ -1267,12 +1276,14 @@ package final class ChangeFeed: Sendable {
     package func publish(_ record: CommitRecord)
     /// Registers a subscriber; it owns the returned subscription and cancels it in deinit.
     package func subscribe(_ interest: Set<InputKind>) -> ChangeSubscription
+    /// Returns once at least `count` subscriptions are live, `cancelled` when the caller is cancelled first (CR-W13-38).
+    package func subscribed(atLeast count: Int) async -> ActivityWaitEnd
 }
 
 /// One subscriber's coalescing mailbox.
 package final class ChangeSubscription: Sendable {
-    /// At most one buffered wakeup.
-    package let wakeups: AsyncStream<Void>
+    /// At most one buffered wakeup; waiting for one is a tracked wait (3.7, CR-W13-38).
+    package let wakeups: TrackedStream<Void>
     /// Takes every pending record.
     package func drain() -> [CommitRecord]
 }
@@ -1283,8 +1294,8 @@ package final class ChangeSubscription: Sendable {
 package protocol ProcessSignals: Sendable {
     /// Posts a signal to every Fabric process of this user.
     func post(_ signal: ProcessSignal)
-    /// Signals posted by other processes.
-    func incoming() -> AsyncStream<ProcessSignal>
+    /// Signals posted by other processes; waiting for one is a tracked wait (3.7, CR-W13-38).
+    func incoming() -> TrackedStream<ProcessSignal>
 }
 
 /// The closed set of wakeups (additions through 10.5).
@@ -2277,7 +2288,21 @@ command submitted (any process, inbox commit, echo visible)
   every request is also subject to the coordinator's rate classes.
 - Handles: `IntentHandle.outcome() async -> IntentOutcome` resolves when the
   intent reaches a terminal state or parks; it is how "create the DM, then send"
-  waits for the room to exist in the store (C35, C50).
+  waits for the room to exist in the store (C35, C50). `IntentEngine.watch(_:)`
+  registers such a wait on the engine before it returns (`IntentWatch`, with
+  `outcome()` and the non-blocking `settled`), so a caller that acts afterwards
+  never races it; a stopped engine hands out watches resolved `engineStopped`
+  (CR-W13-38).
+- Quiescence (3.7, CR-W13-38): the engine's loop, its plans, checks and timers
+  are tracked tasks of its `TimeSource`'s activity and every wait among them is
+  tracked. `runUntilQuiescent()` starts the loop as a tracked root unless it
+  runs, and returns once the activity is quiescent (`EngineQuiescence`:
+  `waiting`, or `stopped` with the reason); it refuses (`QuiescenceRefusal`) on
+  untracked clocks, for a loop `run()` started on an untracked task, and for a
+  tracked caller. `stop()` ends a loop it started. The engine, the job drain and
+  the command importer take their `time:` without a default; the importer's
+  page size (`ImportPageSize`, 256 in production) is injectable so paging is
+  tested with a handful of rows.
 - Freezing just in time: a `.local(.freezesRequest)` step runs only when the
   remote step it prepares can be issued at once (lane head, satisfied path, no
   retry delay pending, dependencies done, and every readiness condition the
@@ -3588,3 +3613,4 @@ what replaced each one.
 | CR-W7-23 | W7.3, W11.4 (spec audit A45: R190, R063, with its extra), consumed by W14.5, W14.11, W14.14 | No frozen API changed (FabricE2EE, FabricNotify, FabricUI and FabricAppRole are not frozen targets). EI 1.24: `RequestInfo.readyMethods` builds the ready a responder sends (SAS when the requester offers it; showing a code when it scans, scanning when it shows, each with `m.reciprocate.v1` on both sides; reciprocate when either QR method is in) and `RequestInfo.sharesAMethod` (`readyMethods` not empty) is the one predicate `VerificationMachine.accept` and FabricUI's `VerificationStep` read; a request without a supported method is neither answered nor cancelled. `CancelParty.local` carries `LocalCancelCause` (`user`, `codesDiffer`, `scannedCodeIncorrect`, `reciprocateSecretMismatch`, `sasMacMismatch`, `commitmentMismatch`, `repeatedAttempt`, `protocolViolation`), persisted as `cause` in the sealed phase and `outcome_detail` (a row without it reads `.user`); the wire codes are unchanged. `VerificationFlowReader.requestedFlows` returns newest received first with the request's `methods`, `support: RequestSupport` and `receivedAt`; `FlowSummary` gains `startedAt` and a package initializer. PN 1.7.10: `NotificationText.verificationRequest` gains `supportedMethod: Bool` (payload tag with three values; two values read as `true`), from `PendingVerification.supportedMethod`; the renderer's sentence is unchanged until W14.14's category. ES: `VerificationStep.incomingRequestWithoutSupportedMethod` with its sentence, `requestAnswers` (`RequestAnswer` decline, accept) drive the request buttons, `VerificationCopy` gives each local cause and `m.accepted` a plain sentence (W14.11 words them per DESIGN 3.14.10), `VerificationComparison.numbers` documented as present whenever decimals were agreed. The EI driver gains no QR commands (`ext_ei_verify.py` waits for I-VERIFICATION's event-driven rewrite; new tuwunel tests on real time are not admitted under docs/TESTING.md), so QR is tested on the machine with codes of other clients built byte by byte from the spec; EI's peer tables say so. | Element's requests offer `m.qr_code.show.v1` and were answered with the intersection, so neither side could scan; a request with no common method showed Accept, which did nothing; a detected mismatch or attack read "You cancelled the verification."; QR modes 0x01 and 0x02 had no test. |
 | CR-W7-24 | W7.3, W12.1, W6.x (DC 12.1) (spec audit A46: R191, R033), consumed by W14.5, W14.11 | No frozen API changed. EI 1.24: `VerificationRoomTransport` gains `ownRequest(to:in:in:) -> OwnRequestSend` (`unrecorded`, `absent`; `UnavailableRoomTransport` answers `absent`), which DC's `VerificationRoomSends` answers from the room's `outgoing` rows of kind `verification` that are neither sent nor failed and carry a request to that user. `receiveInRoom` keeps an event of an unknown flow in a placeholder only then; every other one (a flow between other people, a peer's answer to another own device's request) opens nothing and sends nothing. Placeholders are left out of `VerificationFlowReader.flows` and `flow(_:)`, their cancel sends nothing, and `expireDue` deletes an expired one (`VerificationFlowStore.delete`). A request, legacy start or in-room request from a device with an open attempt (before `confirmingSignatures`) applies the new input `VerificationInput.repeatedAttempt` to every such attempt and to the new flow: `cancelled(by: .local(.repeatedAttempt), code: .unexpectedMessage)`, sent to that device or relating to its request. FabricAppRole: `AccountVerifications` reads through `VerificationFlowSource` (production `StoreFlowSource`), takes reads in `take(_:)`, closes a sheet quietly (`dismiss`, wired by the window) when `closesQuietly` holds (role responder, `SheetInteraction.untouched`, ended by a peer cancel or `timedOut`) and offers the newest open flow by `startedAt`; FabricUI's `VerificationSheetModel.interaction` records the user's first action. EI 1.24's table, DC 12.1's verification send row and ES 1.8.11 updated. | In-room events of other people's verifications, or answers to another own device's request, opened "Waiting for the other device" sheets whose Cancel sent a cancel into someone else's flow; repeated attempts from one device were never cancelled as the spec asks; a request answered on another own device left an error sheet open. |
 | CR-W7-25 | W7.3 (spec audit A47: R192, with its extra), consumed by W14.5, W14.11, W14.14 | No frozen API changed (the `e2ee` schema is unchanged: the start instant is sealed with the phase). EI 1.24: `StoredFlow.startedAt` (the receipt for a responder, the recording of this device's request for an initiator; a row written before reads its deadline minus 10 minutes) is sealed as `startedAt` beside the phase. A received request's deadline is its prompt deadline, the earlier of its timestamp plus 10 minutes and its receipt plus 2 minutes (`VerificationService.promptLifetime`; a legacy start: receipt plus 2 minutes), where it ends `timedOut` with nothing sent; every progress before `confirmingSignatures` sets the deadline to the earlier of the progress plus 10 minutes and `startedAt` plus 10 minutes (`VerificationService.deadline(of:progressedAt:startedAt:)`), so a flow that keeps progressing still times out with `m.timeout`. PN's `verificationRequest` alert takes the prompt deadline as its `expiresAt` through the existing path. EI 1.5's table comment, EI 1.24 (the table and R2-NOTIFICATIONS-13) and PN 1.7.3 and its interface row and PN-T20 updated. Tests run on the homeserver clock the test sets and `expireDue`, with no timer. | An unanswered prompt lasted 10 minutes after receipt instead of at most 2, and a flow that progressed inside every 10-minute window never timed out (spec "Key verification framework"). |
+| CR-W13-38 | run-17 C-WORK-STORE (test overhaul; W0.3, W0.4, W8.x, W12.x) | Frozen API changed (FabricStore, FabricWork; 2.5, 3.7, 4.2, 4.4); production behaviour unchanged except where noted. FabricStore: `ChangeSubscription.wakeups`, `ProcessSignals.incoming()` and every implementation hand out `TrackedStream` instead of `AsyncStream`; `TrackedFanOut` (`subscribe()`, `publish`, `finish`, `subscriberCount`) and `TrackedStream.ended()` are the shared fan-out; `ChangeFeed.subscribed(atLeast:)` answers `ActivityWaitEnd`; `CommitSignalPoster` takes `clock: OpenedClock` and subscribes in its initializer (the owner builds it with the lease's helpers, so a commit made before its loop starts is posted too); `CrossProcessCommitWatcher` takes `time:` instead of `clock:` and runs its three loops in a tracked group (`AccountFeedRelay` likewise takes `time:`); the lease thread (`DedicatedThread`, external wait `store.lock`), `BackgroundCheckpointer.settled()` (external `store.checkpoint`) and the crash-point driver's child (external `crash.child`) are external waits; `CrashPause.arrival()` is a tracked wait; `Migrator` times steps with `Stopwatch`, so `AppliedSchemaWork.duration` is a `DiagnosticDuration` and `MigrationReport` is no longer `Equatable`. FabricWork: `EngineClock` is gone (`OpenedClock`); `IntentEngine`, `JobDrain` and `CommandImporter` take `time: TimeSource` without a default, run their children in tracked groups with labels (`work.engine.*`, `work.intent.*`, `work.drain.*`, `work.import.*`) and wait on `TrackedStream`s (the engine's mailbox, `ImportTrigger.wakeups`); `CommandImporter.run(wakeups:safetyNet:)` and `JobDrain.run(wakeups:)` take any `AsyncSequence<Void, Never>` and the safety net's clock comes from the importer's `time` (`ImportLoop` loses `clock:`); `ImportPageSize` (`standard` 256, refusing fewer than one row, `ImportPageSizeError`) replaces `CommandImporter.batchSize`; `WorkConditions.events()` returns `TrackedStream`; `WriteContextSource.withoutAttention` stamps its instants from the writing component's continuous clock (`context(on:)`; `RestrictionProbe` takes `time:`), not `ContinuousClock.now`; `IntentEngine` gains `watch(_:) -> IntentWatch` (`outcome()`, `settled`), `runUntilQuiescent() async throws(QuiescenceRefusal) -> EngineQuiescence` (`waiting`, `stopped(EngineStop)`; refusals `untrackedTime`, `untrackedLoop`, `trackedCaller`) and `stop()`; handles are tracked waits. Every L23 debt entry of C-WORK-STORE is paid, as are the AsyncStream sites of other modules that only carried these types (agent role, app relay, host signals and standing, platform signals, session facts, account work conditions, loopback signals); the default clocks L18 lists for FabricWork and FabricStore are gone. Tests: `EngineQuiescenceTests`, `ImportPagingTests` (FabricWorkTests), `ChangeFeedTrackingTests`, `LeaseWaitTests` (FabricStoreTests), each with a mutation proof; they also carry the gating clauses of `IntentEngineHandoverBudgetTests` (every pending intent succeeds; a stopped engine starts no further plan), the import wake path, and the lease's next generation for the paths this change touches. | Run-17 C-WORK-STORE: the work and store loops must be drivable by a manual clock with no polling (owner decision 18), so every wait in them must be tracked or declared external and no clock may default to the system's; engine tests need a deterministic quiescence point and a race-free wait for outcomes (analyses G38, G65). |

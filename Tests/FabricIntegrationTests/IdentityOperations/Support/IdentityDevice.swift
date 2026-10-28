@@ -256,7 +256,7 @@ final class IdentityDevice: Sendable {
 
     /// An engine over this device's store and kinds.
     private func makeEngine() -> IntentEngine {
-        IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
     }
 }
 

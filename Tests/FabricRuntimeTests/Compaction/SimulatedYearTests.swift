@@ -125,7 +125,7 @@ struct SimulatedYear: Sendable {
         var jobs = DeferredJobRegistry()
         try jobs.register(store.job(policy: policy))
         try jobs.register(NotifyPruneJob())
-        return JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .agent)
+        return JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .agent, time: .system)
     }
 }
 

@@ -168,10 +168,45 @@ package struct EngineLoopStatistics: Sendable, Equatable {
 enum EngineRun: Sendable {
     /// `run()` has not been called.
     case notStarted
-    /// The loop runs; events go to this mailbox.
-    case running(EngineMailbox)
-    /// The loop ended.
-    case stopped
+    /// The loop runs; events go to this mailbox. `counting` says whether the task running it is a tracked task.
+    case running(EngineMailbox, LoopCounting)
+    /// The loop ended, for this reason.
+    case stopped(EngineExit)
+}
+
+/// Whether the task that runs an engine's loop is a tracked task (backbone 3.7), so that quiescence covers the loop.
+enum LoopCounting: Sendable {
+    /// `run()` was called on a tracked task (`runUntilQuiescent()`, a tracked runtime).
+    case tracked
+    /// `run()` was called on a task no activity counts.
+    case untracked
+}
+
+/// What `IntentEngine.runUntilQuiescent()` found once everything had reached a wait.
+package enum EngineQuiescence: Sendable, Equatable {
+    /// The loop runs and waits for its next stimulus: every intent it could start has started and reached a wait or
+    /// finished.
+    case waiting
+    /// The loop has ended.
+    case stopped(EngineStop)
+}
+
+/// Why an engine's loop ended.
+package enum EngineStop: Sendable, Equatable {
+    /// Its task was cancelled.
+    case cancelled
+    /// The writer was fenced: another process owns the store.
+    case ownershipLost
+}
+
+/// Why `IntentEngine.runUntilQuiescent()` cannot tell quiescence.
+package enum QuiescenceRefusal: Error, Sendable, Equatable {
+    /// The engine runs on clocks whose activity counts nothing (the system clocks): nothing tells when it is quiescent.
+    case untrackedTime
+    /// The loop was started by `run()` on a task its activity does not count, so the loop's own work is not seen.
+    case untrackedLoop
+    /// The caller is a tracked task: it is busy itself, so the activity would never be quiescent while it waits.
+    case trackedCaller
 }
 
 /// Whether the loop goes on after handling one event.

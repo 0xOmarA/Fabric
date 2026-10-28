@@ -255,7 +255,7 @@ struct SummaryFixture {
     func drainScans() async throws -> Int {
         var jobs = DeferredJobRegistry()
         try jobs.register(LatestEventScanJob(ownUser: Self.me, plaintext: plaintexts, previewWords: Self.words))
-        return try await JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app).drainAvailable().chunks.count
+        return try await JobDrain(writer: writer, readers: readers, jobs: jobs, role: .app, time: .system).drainAvailable().chunks.count
     }
 
     /// The audit of `rooms` for every registered projection (relations, summary, list order, space graph): every
