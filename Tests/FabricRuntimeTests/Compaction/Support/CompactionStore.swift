@@ -36,6 +36,8 @@ struct CompactionStore: Sendable {
     let readers: ReaderPool
     /// EI's ingest, whose decryption service the participants use.
     let crypto: CryptoIngest
+    /// The projections the writer runs, which the projection audit compares with their rebuilds.
+    let registry: ProjectionRegistry
 
     /// A new store under a scratch folder.
     static func make(named name: String = "compaction") async throws -> CompactionStore {
@@ -61,7 +63,7 @@ struct CompactionStore: Sendable {
         let crypto = CryptoIngest(
             device: own, creator: IntentCreator(kinds: IntentKindRegistry()),
             sources: DecryptionSources(events: StoredEncryptedEvents(), membership: VisibleMembership(), relevance: MutedRelevance(), backup: KeyBackupStatus()))
-        return CompactionStore(store: store, writer: writer, readers: readers, crypto: crypto)
+        return CompactionStore(store: store, writer: writer, readers: readers, crypto: crypto, registry: registry)
     }
 
     /// The compaction job the runtime registers, under `policy`, with the homeserver at `now`.
@@ -418,6 +420,11 @@ struct CompactionStore: Sendable {
         try await writer.write(.commandImport(TraceID.random()), context: Self.context, body).value
     }
 
+    /// The projections of `rooms` whose stored rows differ from a rebuild (backbone 2.3's projection audit).
+    func audit(_ rooms: [RoomId]) async throws -> [ProjectionMismatch] {
+        try await ProjectionAudit(registry: registry, readers: readers).audit(rooms.map(DirtyScope.room)).mismatches
+    }
+
     /// Runs `body` on one snapshot.
     func read<Value: Sendable>(_ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value) async throws -> Value {
         try await readers.read(body).value
@@ -457,10 +464,17 @@ struct TestEvent: Sendable {
     let content: String
     /// Its server timestamp in milliseconds.
     let timestamp: Int64
+    /// Its state key; `nil` for an event that is not state.
+    var stateKey: String? = nil
 
     /// A text message from Alice.
     static func message(_ id: String, body: String, at timestamp: Int64) -> TestEvent {
         TestEvent(id: id, sender: CompactionStore.alice, type: "m.room.message", content: #"{"msgtype":"m.text","body":"\#(body)"}"#, timestamp: timestamp)
+    }
+
+    /// A topic change by Alice: a state event placed in the timeline.
+    static func topic(_ id: String, _ topic: String, at timestamp: Int64) -> TestEvent {
+        TestEvent(id: id, sender: CompactionStore.alice, type: "m.room.topic", content: #"{"topic":"\#(topic)"}"#, timestamp: timestamp, stateKey: "")
     }
 
     /// A reaction from Alice to `target`.
@@ -472,7 +486,8 @@ struct TestEvent: Sendable {
 
     /// The batch form DC merges.
     func batchEvent(in room: RoomId) throws -> BatchEvent {
-        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)}"#
+        let state = stateKey.map { #","state_key":"\#($0)""# } ?? ""
+        let json = #"{"event_id":"\#(id)","type":"\#(type)","sender":"\#(sender.rawValue)","origin_server_ts":\#(timestamp),"content":\#(content)\#(state)}"#
         guard case .valid(let event, let raw) = try CompactionStore.event(json, in: room) else {
             throw CompactionStoreError.undecodable(id)
         }

@@ -1,5 +1,5 @@
 internal import FabricCore
-internal import FabricSQLite
+package import FabricSQLite
 internal import Foundation
 
 /// Per-process connection sizes (DC 2.1): the agent's footprint stays under 40 MB (backbone 9.1).
@@ -80,6 +80,14 @@ struct ConnectionOpener: Sendable {
         } catch {
             throw StoreFailure(error)
         }
+        #if DEBUG
+            do {
+                try TestProcessFileSystem.verify(connection, processRunsTests: SQLiteTestVFS.processRunsTests)
+            } catch {
+                connection.close()
+                throw error
+            }
+        #endif
         try StatementRunner.script(
             """
             PRAGMA foreign_keys = OFF;
@@ -140,6 +148,30 @@ extension ConnectionPurpose {
         case .writer: 5000
         case .reader, .inspection: 1000
         case .checkpoint: 0
+        }
+    }
+}
+
+/// The debug check that a test process's store connections run on the test VFS (docs/TESTING.md "Stores"): its
+/// durability is asserted through the VFS's sync ledger, and a connection on the plain unix VFS would flush to the
+/// disk on every commit, making the test slow and its time depend on the machine's load.
+package enum TestProcessFileSystem {
+    /// Refuses `connection` when the process runs tests and the connection is not on the test VFS.
+    package static func verify(_ connection: SQLiteConnection, processRunsTests: Bool) throws(StoreFailure) {
+        guard processRunsTests else {
+            return
+        }
+        let name: String
+        do {
+            name = try connection.fileSystemName()
+        } catch {
+            throw StoreFailure(error)
+        }
+        guard name == SQLiteTestVFS.name else {
+            throw .constraint(
+                ConstraintName(
+                    kind: .storeInvariant,
+                    detail: "a test process opened a store connection on the \(name) VFS instead of \(SQLiteTestVFS.name)"))
         }
     }
 }

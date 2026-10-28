@@ -157,6 +157,18 @@ class Peer:
         self.require(await self.client.room_leave(args["room"]))
         return {}
 
+    async def cmd_kick(self, args):
+        self.require(await self.client.room_kick(args["room"], args["user_id"], reason=args.get("reason")))
+        return {}
+
+    async def cmd_ban(self, args):
+        self.require(await self.client.room_ban(args["room"], args["user_id"], reason=args.get("reason")))
+        return {}
+
+    async def cmd_unban(self, args):
+        self.require(await self.client.room_unban(args["room"], args["user_id"]))
+        return {}
+
     async def cmd_send_text(self, args):
         return await self._send(args["room"], "m.room.message", {"msgtype": "m.text", "body": args["body"]})
 
