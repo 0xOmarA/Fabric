@@ -13,6 +13,7 @@ run fails, 0 when it passes and 2 when its own inputs are unusable.
 
 A run fails on:
   - a failed test (an issue that counts as a failure, recorded in any of its iterations or cases);
+  - an issue that counts as a failure recorded outside any test (with no test ID, or against a suite);
   - a missing stream, an unreadable line, a stream without a run, or fewer ended than started events (a test, case or
     run that started and never ended: the test process crashed or was killed);
   - a discovered test whose ID is listed in scripts/test-verdicts.txt, whatever the line's state;

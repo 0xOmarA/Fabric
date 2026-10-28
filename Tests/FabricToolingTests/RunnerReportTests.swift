@@ -304,6 +304,82 @@ struct RunnerReportTests {
         ])
     }
 
+    /// A call that exited non-zero fails the run although every test its stream holds passed: the stream may
+    /// miss what made the process fail, so the exit status is a failure rule of its own.
+    @Test func callThatExitedNonZeroWithEveryTestPassedFailsTheRun() throws {
+        // Arrange
+        let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
+
+        // Act
+        let judged = try ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 1, stream: stream)])
+
+        // Assert
+        #expect(judged.status == 1)
+        #expect(judged.report.failures == ["unit: swift test exited 1"])
+        #expect(judged.report.tests.map(\.outcome) == ["passed"])
+    }
+
+    /// An issue that counts as a failure and belongs to no test (recorded with no test ID, or against a suite)
+    /// fails the run although every test passed and the call exited 0.
+    @Test(arguments: [LooseIssue.withoutATestID, .againstASuite])
+    func issueRecordedOutsideAnyTestFailsTheRun(issue: LooseIssue) throws {
+        // Arrange
+        let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
+            .recordingIssue(afterStartOf: "RecorderBetaTests.SharedNameTests", testID: issue.testID)
+
+        // Act
+        let judged = try ReportRun.judge(mode: .run, streams: [.init(label: "unit", status: 0, stream: stream)])
+
+        // Assert
+        #expect(judged.status == 1)
+        #expect(judged.report.failures == ["unit: an issue outside any test: \(issue.reported)"])
+        #expect(judged.report.tests.map(\.outcome) == ["passed"])
+    }
+
+    /// A `Module.Suite` row decides over its module's row however the file orders them: a cost test of 20 s whose
+    /// suite is classed `calls` (ceiling 60 s) passes although its module is classed `unit` (ceiling 10 s).
+    @Test func costTestIsJudgedByItsLongestClassPrefix() throws {
+        // Arrange
+        let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
+            .delayingEnd(of: "RecorderBetaTests.SharedNameTests/same()", bySeconds: 20)
+        let classes = """
+            class unit 1 10
+            class calls 30 60
+            RecorderBetaTests unit
+            RecorderBetaTests.SharedNameTests calls
+
+            """
+
+        // Act
+        let judged = try ReportRun.judge(
+            mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)], classes: classes)
+
+        // Assert
+        #expect(judged.status == 0, "\(judged.report.failures)")
+        #expect(judged.report.tests.map(\.class) == ["calls"])
+        #expect(judged.workItems.isEmpty)
+    }
+
+    /// A cost run measures each case of a parameterized test on its own: case 3 of `cases(value:)` taking 20 s is
+    /// over the unit ceiling and is named as the slow unit, while its quick cases 1 and 2 are no work items.
+    @Test func costMeasuresEachCaseOfAParameterizedTestOnItsOwn() throws {
+        // Arrange
+        let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderAlphaTests")
+            .delayingCaseEnd(of: "RecorderAlphaTests.OutcomeTests/cases(value:)", caseNamed: "3", bySeconds: 20)
+
+        // Act
+        let judged = try ReportRun.judge(
+            mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)], classes: ReportRun.recorderClasses)
+        let slow = judged.workItems.filter { $0.kind == "slow" }
+
+        // Assert
+        #expect(judged.status == 1)
+        #expect(slow.map(\.testID) == ["RecorderAlphaTests.OutcomeTests/cases(value:)"])
+        #expect(slow.map(\.unit) == ["case 3"])
+        #expect(slow.first?.breach == "ceiling")
+        #expect(judged.report.failures.contains { $0.hasPrefix("CEILING RecorderAlphaTests.OutcomeTests/cases(value:) case 3 (cost-unit): 20.") })
+    }
+
     /// Every test target of Package.swift has a module row in scripts/test-classes.txt, so `cost` classifies every
     /// test, and every module row names a test target that exists.
     @Test func everyTestTargetHasAClassAndEveryClassRowATarget() throws {
@@ -497,6 +573,33 @@ enum StreamCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
     }
 }
 
+/// Where an issue that belongs to no test is recorded, and how the report names it.
+enum LooseIssue: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// An issue event that carries no test ID.
+    case withoutATestID
+    /// An issue event that carries the ID of the suite `RecorderBetaTests.SharedNameTests`.
+    case againstASuite
+
+    /// The case's name.
+    var testDescription: String { rawValue }
+
+    /// The test ID the issue event carries, if any.
+    var testID: String? {
+        switch self {
+        case .withoutATestID: nil
+        case .againstASuite: "RecorderBetaTests.SharedNameTests"
+        }
+    }
+
+    /// How the report's failure line names the issue (the event carries no source location).
+    var reported: String {
+        switch self {
+        case .withoutATestID: "issue at an unknown place"
+        case .againstASuite: "RecorderBetaTests.SharedNameTests: issue at an unknown place"
+        }
+    }
+}
+
 /// An event stream as JSON lines: one recorded in `Fixtures/events`, or one derived from it the way a crash, a delay
 /// or a failure changes what `swift test` writes.
 struct EventStream {
@@ -552,6 +655,53 @@ struct EventStream {
             record.json["payload"] = payload
             return try record.serialized()
         })
+    }
+
+    /// The stream with the function `identity`'s events from the `testCaseEnded` event of its case displayed as
+    /// `name` on moved `seconds` later, as if that case alone had taken that much longer; the tests running beside
+    /// it keep their instants.
+    func delayingCaseEnd(of identity: String, caseNamed name: String, bySeconds seconds: Double) throws -> EventStream {
+        var delayed = false
+        return EventStream(lines: try lines.map { line in
+            var record = try Self.object(line)
+            let ofTheTest = record.testID?.hasPrefix(identity + "/") == true
+            if record.payloadKind == "testCaseEnded" && ofTheTest && record.caseName == name {
+                delayed = true
+            }
+            guard delayed, ofTheTest, var payload = record.json["payload"] as? [String: Any],
+                var instant = payload["instant"] as? [String: Any], let absolute = instant["absolute"] as? Double
+            else {
+                return line
+            }
+            instant["absolute"] = absolute + seconds
+            payload["instant"] = instant
+            record.json["payload"] = payload
+            return try record.serialized()
+        })
+    }
+
+    /// The stream with an issue that counts as a failure recorded right after the suite or function whose test ID is
+    /// exactly `started` started; the issue's event carries `testID`, or no test ID when it is nil.
+    func recordingIssue(afterStartOf started: String, testID: String?) throws -> EventStream {
+        var result: [String] = []
+        for line in lines {
+            result.append(line)
+            let record = try Self.object(line)
+            guard record.payloadKind == "testStarted", record.testID == started,
+                let payload = record.json["payload"] as? [String: Any]
+            else {
+                continue
+            }
+            var issue: [String: Any] = [
+                "kind": "issueRecorded", "instant": payload["instant"] ?? [:], "messages": [],
+                "issue": ["isKnown": false, "isFailure": true, "severity": "error"],
+            ]
+            if let testID {
+                issue["testID"] = testID
+            }
+            result.append(try EventRecord(json: ["kind": "event", "version": "6.4.0", "payload": issue]).serialized())
+        }
+        return EventStream(lines: result)
     }
 
     /// The stream with an expectation failure recorded for the function `identity` right after it started.
@@ -629,6 +779,11 @@ struct EventRecord {
     var testID: String? {
         let payload = json["payload"] as? [String: Any]
         return (payload?["testID"] as? String) ?? (payload?["id"] as? String)
+    }
+
+    /// The display name of the parameterized case an event belongs to, if any.
+    var caseName: String? {
+        ((json["payload"] as? [String: Any])?["_testCase"] as? [String: Any])?["displayName"] as? String
     }
 
     /// The record as one JSON line.
@@ -748,6 +903,8 @@ struct Report: Decodable {
 
         /// `Module.Suite/name()`.
         let id: String
+        /// The class scripts/test-classes.txt gives it, if any row covers it.
+        let `class`: String?
         /// passed, failed, skipped or unfinished.
         let outcome: String
         /// Its longest duration.
@@ -774,6 +931,8 @@ struct WorkItem: Decodable {
     let breach: String?
     /// The test.
     let testID: String
+    /// For a slow item: the case or iteration measured (`case 3`), empty for the test's only run.
+    let unit: String?
     /// For a slow item: its own duration.
     let observedSeconds: Double?
 }

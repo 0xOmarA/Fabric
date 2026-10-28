@@ -3996,7 +3996,8 @@ one fault-proxy profile.
    missing stream (SwiftPM writes none when a test process crashes), a stream
    without a run, an unreadable line, or fewer ended than started events of a
    test, case, suite or run; on a discovered test whose `Module.Suite/name` is
-   listed in `scripts/test-verdicts.txt`, whatever the line's state; on a call
+   listed in `scripts/test-verdicts.txt`, whatever the line's state; on an issue
+   recorded outside any test (with no test ID, or against a suite); on a call
    that exited non-zero or whose xUnit report names more failed tests than its
    stream. Durations of ordinary runs are queue-inclusive (the tests run in
    parallel) and never fail a run; `build/test-report.md` lists the longest and

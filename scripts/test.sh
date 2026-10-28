@@ -40,12 +40,14 @@
 #
 # Outcomes come from Swift Testing's event stream, never from the console (run-17 package E-REPORT): every `swift
 # test` call writes <run>/events-<label>.jsonl and an xUnit report, and scripts/test-report.py pairs each test's and
-# each case's started and ended events. The run fails on a failed test; on a missing stream, a stream without a run or
-# with fewer ended than started events (a crash or a kill); on a discovered test that scripts/test-verdicts.txt lists
-# as deleted; and, for `cost` only, on a test over its class ceiling. Durations of the ordinary, parallel runs include
-# the time a test waited for the others: the report shows them as queue-inclusive and never fails on them, and shows
-# each suite's total beside scripts/test-budgets.txt. Reports: build/test-report.md, build/test-work-items.json (slow,
-# unfinished and still-present deleted tests) and <run>/test-report.json.
+# each case's started and ended events. The run fails on a failed test; on an issue recorded outside any test; on a
+# missing stream, a stream without a run or with fewer ended than started events (a crash or a kill); on a discovered
+# test that scripts/test-verdicts.txt lists as deleted; on a call that exited non-zero or whose xUnit report names more
+# failures than its stream; and, for `cost` only, on a test (each case of a parameterized one) over its class ceiling
+# or that no class row covers. Durations of the ordinary, parallel runs include the time a test waited for the others:
+# the report shows them as queue-inclusive and never fails on them, and shows each suite's total beside
+# scripts/test-budgets.txt. Reports: build/test-report.md, build/test-work-items.json (slow and unfinished tests) and
+# <run>/test-report.json (which also lists the still-present deleted tests).
 # Opt-in suites (refused without --opt-in):
 #   keychain     writes the login keychain from the signed bundle (EI 4.2); needs the owner at the machine
 #   platform     the wave-0 probes and PN's platform tests on the scratch identifier, unattended: interface steps
