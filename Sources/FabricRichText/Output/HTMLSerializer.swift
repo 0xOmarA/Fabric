@@ -178,8 +178,8 @@ private struct HTMLWriter {
             output += "<a href=\"\(Self.escapedAttribute(target.url.rawValue))\">"
             writeInlines(children, lineEnd: lineEnd)
             output += "</a>"
-        case .mention(let target, let children):
-            guard let url = target.matrixToURL else {
+        case .mention(let target, let children, let action):
+            guard let url = action.flatMap({ MatrixLink(target: target, action: $0).matrixURI }) ?? target.matrixToURL else {
                 writeInlines(children.isEmpty ? [.text(MentionTarget.roomNotificationText)] : children, lineEnd: lineEnd)
                 return
             }

@@ -101,10 +101,10 @@ struct LinkScan {
             return nil
         }
         let end = urlEnd(from: position)
-        guard let target = MentionTarget.fromLink(string(position, end)) else {
+        guard let link = MatrixLink.parse(string(position, end)) else {
             return nil
         }
-        return Found(start: position, end: end, kind: .mention(target))
+        return Found(start: position, end: end, kind: .mention(link.target, action: link.action))
     }
 
     /// `@room` followed by something that cannot continue an identifier.
