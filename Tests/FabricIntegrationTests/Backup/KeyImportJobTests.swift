@@ -221,7 +221,7 @@ struct ImportHarness: Sendable {
 
     /// Runs a new drain of `jobs` until it is drained or waiting out a failure's backoff.
     func drain(_ jobs: DeferredJobRegistry) async throws {
-        _ = try await JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .app, jitter: .none).drainAvailable()
+        _ = try await JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .app, time: .system, jitter: .none).drainAvailable()
     }
 
     /// The import's outcome once it finished; nil while it waits.

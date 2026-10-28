@@ -356,8 +356,8 @@ final class CountingSignals: ProcessSignals {
     }
 
     /// No other process.
-    func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
-        AsyncStream { $0.finish() }
+    func incoming() -> TrackedStream<FabricStore.ProcessSignal> {
+        .ended()
     }
 }
 

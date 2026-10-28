@@ -69,7 +69,7 @@ struct HostStanding: Sendable {
 
     /// Follows `signals` while the runtime runs; returns once a re-read finds background delivery switched off (the
     /// caller then quits), or when the stream ends.
-    func watchWhileRunning(_ signals: AsyncStream<ProcessSignal>) async -> RunningStanding {
+    func watchWhileRunning(_ signals: TrackedStream<ProcessSignal>) async -> RunningStanding {
         for await signal in signals where Self.mayChangeStanding(signal) {
             if case .dormant = await read() {
                 report()

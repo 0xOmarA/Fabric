@@ -43,7 +43,7 @@ package struct AccountComposition: Sendable {
             configuration: LedgerConfiguration(
                 account: context.user, accountKey: context.key, plaintext: plaintext,
                 homeserverClock: LedgerHomeserverClock(clock: context.homeserverClock), vocabulary: context.vocabulary,
-                profile: context.access.dataCore))
+                profile: context.access.dataCore, incomingCalls: context.access.incomingCalls))
         self.ledger = ledger
         projections = [
             RelationsIndex(ownUser: context.user, plaintext: plaintext),

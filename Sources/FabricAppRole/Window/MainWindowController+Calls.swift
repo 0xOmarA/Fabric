@@ -7,7 +7,8 @@ internal import os
 /// The Room menu's call commands and Window › Call Window (ES 1.6.1, 1.6.7, 1.8.8).
 ///
 /// Start Voice Call and Start Video Call are enabled in a shown room with exactly the account's user and one other
-/// joined, while no call is placed, answered or held on the account; Call Window while the account has a live call.
+/// joined, while no call is placed, answered or held on the account and the account is offered calls (ES 1.4.7: a
+/// guest from v1.2; DESIGN 3.29's placing fact); Call Window while the account has a live call.
 extension MainWindowController {
     /// Whether the call command `command` applies now.
     func canPerformCall(_ command: MenuCommand) -> Bool {
@@ -19,7 +20,7 @@ extension MainWindowController {
             guard let room = session.shownRoom, case .known(room, .user) = session.callPeer else {
                 return false
             }
-            return session.calls.live[room] == nil && !session.calls.hasActiveCall
+            return session.calls.offersCalls && session.calls.live[room] == nil && !session.calls.hasActiveCall
         case .showCallWindow:
             return !session.calls.live.isEmpty
         default:
@@ -50,6 +51,7 @@ extension MainWindowController {
             switch await calls.start(media, in: room) {
             case .placed: break
             case .notOneToOne: Log.voip.notice("a call was asked for in a room that is not one to one")
+            case .needsFullAccount: Log.voip.notice("a call was asked for by an account not offered calls")
             case .refused(let refusal): Log.voip.notice("a call was refused: \(String(describing: refusal), privacy: .public)")
             case .captureFailed(let failure): Log.voip.notice("a call's capture failed: \(String(describing: failure), privacy: .public)")
             }

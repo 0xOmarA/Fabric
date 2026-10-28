@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -86,7 +87,7 @@ import Testing
         await server.setCheckedValue("Z")
 
         // Act
-        clock.advance(by: .seconds(2))
+        await clock.advance(by: .seconds(2))
         try await eventually("the intent fails its check") { try await harness.owner.header(write.id).state == .failed }
         await running.stop()
 
@@ -121,7 +122,7 @@ import Testing
         await server.editDocument("base,X,Y")
 
         // Act
-        clock.advance(by: .seconds(60))
+        await clock.advance(by: .seconds(60))
         try await eventually("the edit settles") { try await harness.owner.header(edit.id) == .noRow }
         await running.stop()
 

@@ -103,7 +103,8 @@ struct DeadlineUnit: Sendable {
     ) async throws {
         let flow = StoredFlow(
             identity: FlowIdentity(id: try FlowID(id), transport: .toDevice, role: role, peerUser: peer, peerDevice: device, pinned: nil),
-            state: VerificationFlowState(phase: phase, seen: []), expiresAt: expiresAt, secrets: try FlowSecrets.generate())
+            state: VerificationFlowState(phase: phase, seen: []), startedAt: expiresAt.advanced(by: .seconds(-600)), expiresAt: expiresAt,
+            secrets: try FlowSecrets.generate())
         let owner = own.user
         try await store.write { txn throws(StoreFailure) in try VerificationFlowStore.save(flow, own: owner, in: &txn) }
     }

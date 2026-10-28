@@ -73,7 +73,7 @@ struct GateUnit {
     /// Runs an intent engine until `id` settles, then stops it.
     func runEngine(until id: IntentID) async throws -> IntentOutcome {
         let engine = IntentEngine(
-            writer: writer, readers: try fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+            writer: writer, readers: try fixture.readers(), feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         let outcome = await engine.handle(for: id).outcome()
         task.cancel()
