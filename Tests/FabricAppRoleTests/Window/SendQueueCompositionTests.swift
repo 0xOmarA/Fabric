@@ -27,11 +27,11 @@ struct SendQueueCompositionTests {
     /// Alice's message the scene places in it.
     nonisolated static let received = try! EventId("$m0-0:fabric.test")
     /// The path every text send into the room starts with.
-    static let sendPrefix = "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.room.message/"
+    nonisolated static let sendPrefix = "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.room.message/"
     /// The path every reaction into the room starts with.
-    static let reactionPrefix = "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.reaction/"
+    nonisolated static let reactionPrefix = "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.reaction/"
     /// The path of every `/sync` request.
-    static let syncPath = "/_matrix/client/v3/sync"
+    nonisolated static let syncPath = "/_matrix/client/v3/sync"
 
     // MARK: Unsent messages (A86)
 
@@ -49,14 +49,14 @@ struct SendQueueCompositionTests {
 
         // Act
         try await open.session.actions.retryOutgoing(send.transaction, in: Self.room)
-        let delivered = await Self.item(send.transaction, in: open) { if case .sent = $0.phase { true } else { false } }
+        let delivered = await Self.settledItem(send.transaction, in: open) { if case .sent = $0.phase { true } else { false } }
         let puts = transport.requests(.put, under: Self.sendPrefix)
         let paths = transport.paths(.put, prefix: Self.sendPrefix)
         await open.close()
 
         // Assert
         #expect(refused?.phase == .failed(.rejected(try ErrorCode("M_FORBIDDEN"))))
-        #expect(delivered?.phase == .sent(try EventId("$delivered:fabric.test")))
+        #expect(delivered == .present(.sent(try EventId("$delivered:fabric.test"))))
         #expect(paths == Array(repeating: Self.sendPrefix + send.transaction.rawValue, count: 2))
         #expect(Set(puts.map(\.body)).count == 1)
     }
@@ -75,7 +75,8 @@ struct SendQueueCompositionTests {
         // Act
         try await open.session.actions.discardOutgoing(send.transaction, in: Self.room)
         let echoes = await Self.firstRead(of: open) { () async -> [TransactionId]? in
-            guard let items = try? await open.session.surface.echoes.echoes(in: Self.room), !items.contains(where: { $0.transaction == send.transaction })
+            guard let items = try? await open.session.surface.echoes.echoes(in: Self.room),
+                !items.contains(where: { $0.transaction == send.transaction }) || open.scene.transport.paths(.put, prefix: Self.sendPrefix).count > 1
             else {
                 return nil
             }
@@ -154,12 +155,13 @@ struct SendQueueCompositionTests {
 
         // Act
         try await open.session.actions.toggleReaction(on: Self.received, in: Self.room, key: "👍")
-        let redaction = await Self.storedItem(where: { $0.kind == .redaction }, in: open)
+        let queued = await Self.storedItem(where: { $0.kind == .redaction || $0.kind == .reaction }, in: open)
         let reactions = try await Self.reactions(in: open)
         await open.close()
 
         // Assert
-        #expect(redaction?.target == .event(try EventId("$thumb-me:fabric.test")))
+        #expect(queued?.kind == .redaction)
+        #expect(queued?.target == .event(try EventId("$thumb-me:fabric.test")))
         #expect(reactions.isEmpty)
     }
 
@@ -208,7 +210,7 @@ struct SendQueueCompositionTests {
         // Act
         try await actions.toggleReaction(on: Self.received, in: Self.room, key: "🎉")
         let remaining = await Self.firstRead(of: open) { () async -> [OutgoingItem]? in
-            guard let items = try? await Self.repository(open).items(in: Self.room), !items.contains(where: { $0.kind == .reaction }) else {
+            guard let items = try? await open.session.surface.echoes.echoes(in: Self.room), items.filter({ $0.kind == .reaction }).count != 1 else {
                 return nil
             }
             return items
@@ -355,7 +357,13 @@ struct SendQueueCompositionTests {
 
         // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: ignoring)
-        await open.scene.settle { threads?.displayed.isEmpty == true }
+        let readers = open.session.surface.readers
+        _ = await Self.firstRead(of: open) { () async -> Bool? in
+            let ignored = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(IgnoredUsersProbe.count, NoBindings()).first }.value
+            return (ignored ?? 0) > 0 ? true : nil
+        }
+        let applied = threads?.model?.statistics.applications ?? 0
+        await open.scene.settle { threads?.displayed.isEmpty == true || (threads?.model?.statistics.applications ?? 0) > applied }
         let afterwards = threads?.displayed.map(\.id)
         await open.close()
 
@@ -432,6 +440,22 @@ struct SendQueueCompositionTests {
                 return nil
             }
             return item
+        }
+    }
+
+    /// The outgoing item `transaction` once `accept` takes it, or `gone` once the window no longer reads it.
+    static func settledItem(_ transaction: TransactionId, in open: OpenWindow, where accept: @escaping @Sendable (OutgoingItem) -> Bool) async
+        -> SettledItem?
+    {
+        let echoes = open.session.surface.echoes
+        return await firstRead(of: open) { () async -> SettledItem? in
+            guard let items = try? await echoes.echoes(in: room) else {
+                return nil
+            }
+            guard let item = items.first(where: { $0.transaction == transaction }) else {
+                return .gone
+            }
+            return accept(item) ? .present(item.phase) : nil
         }
     }
 
@@ -521,4 +545,28 @@ struct OwnRow: Sendable, Equatable {
     let redacted: Bool
     /// The redaction on its way, if any.
     let pending: PendingRedactionMark
+}
+
+/// Where an outgoing item ended up.
+enum SettledItem: Sendable, Equatable {
+    /// It is still read, in this phase.
+    case present(OutgoingPhase)
+    /// It is no longer read.
+    case gone
+}
+
+/// How many users the account ignores (`ignored_user`).
+enum IgnoredUsersProbe: StoreQuery {
+    /// The count.
+    case count
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT COUNT(*) FROM ignored_user" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
