@@ -5,6 +5,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricRichText
+import FabricSync
 import FabricTestScratchTesting
 import FabricTextLayout
 import FabricUI
@@ -150,11 +151,13 @@ struct RoomLinksCompositionTests {
 
         // Act
         open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/invited:fabric.test?via=fabric.test&action=join", in: open.account.key))
-        await open.scene.settle { open.session.shownRoom == invited }
+        await open.scene.settle { open.session.shownRoom == invited || !open.scene.prompts.confirmations.isEmpty }
+        let shown = open.session.shownRoom
         let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
         // Assert
+        #expect(shown == invited)
         #expect(open.scene.prompts.confirmations.isEmpty)
         #expect(!intents.contains("sync.membership"))
     }
@@ -196,10 +199,12 @@ struct RoomLinksCompositionTests {
     @Test func chatActionAsksBeforeStartingADirectChat() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
+        let carol = try UserId("@carol:fabric.test")
         let link = DestinationParser.resolve("matrix:u/carol:fabric.test?action=chat", in: open.account.key)
         open.scene.prompts.confirmation = .cancelled
         open.window.pane.navigate(link)
-        await open.scene.settle { open.scene.prompts.confirmations.count == 1 }
+        await open.scene.settle { open.scene.prompts.confirmations.count == 1 || open.window.inspector.content == .profile(carol) }
+        let profileShown = open.window.inspector.content == .profile(carol)
         let intentsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
 
         // Act
@@ -209,8 +214,9 @@ struct RoomLinksCompositionTests {
         await open.close()
 
         // Assert
+        #expect(!profileShown)
         #expect(!intentsAfterCancel.contains("sync.openDM"))
-        #expect(open.scene.prompts.confirmations.map(\.message) == [AppCopy.chatQuestion(try UserId("@carol:fabric.test")), AppCopy.chatQuestion(try UserId("@carol:fabric.test"))])
+        #expect(open.scene.prompts.confirmations.map(\.message) == [AppCopy.chatQuestion(carol), AppCopy.chatQuestion(carol)])
     }
 
     /// A `matrix:` URI handed to `application(_:open:)` reaches the production window for the shown account: a user URI
@@ -218,15 +224,62 @@ struct RoomLinksCompositionTests {
     @Test func externalMatrixUriNavigatesTheProductionWindow() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
+        let openedBefore = open.composition.queue.statistics.opened
 
         // Act
         await open.composition.queue.open(urls: open.composition.takeSignInCallbacks(["matrix:u/alice:fabric.test"]))
-        await open.scene.settle { open.window.inspector.content == .profile(AppScene.alice) }
+        let openedByURL = open.composition.queue.statistics.opened - openedBefore
+        await open.scene.settle { openedByURL == 0 || open.window.inspector.content == .profile(AppScene.alice) }
         await open.close()
 
         // Assert
+        #expect(openedByURL == 1)
         #expect(open.scene.milestones.milestones.contains(.navigated(.profile(open.account.key, AppScene.alice))))
         #expect(open.composition.queue.statistics.refusedURLs == 0)
+    }
+
+    /// A link to a room the account is not in reads as not joined with its `via`, and the production preview model the
+    /// account composes (`AccountSurface.makeRoomPreview()`) shows the room from its summary: on a server advertising
+    /// v1.14 with `im.nheko.summary`, through MSC3266's unstable path with the link's `via`, never the stable path.
+    @Test func unjoinedLinkOpensAComposedPreviewThroughTheSummaryGate() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let room = try RoomId("!elsewhere:a.example")
+        let via = [try ServerName("b.example")]
+        let unstablePath = "/_matrix/client/unstable/im.nheko.summary/summary/!elsewhere:a.example"
+        let stablePath = "/_matrix/client/v1/room_summary/!elsewhere:a.example"
+        open.scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.14"],"unstable_features":{"im.nheko.summary":true}}"#)
+        let summary = #"{"room_id":"!elsewhere:a.example","name":"Elsewhere","num_joined_members":4,"world_readable":false,"guest_can_join":false,"join_rule":"public"}"#
+        open.scene.transport.answer(.get, unstablePath, status: 200, body: summary)
+        open.scene.transport.answer(.get, stablePath, status: 200, body: summary)
+
+        // Act
+        let state = await open.session.surface.links.state(of: RoomLink(room: .room(room), event: nil, via: via, intent: .open))
+        let preview = open.session.surface.makeRoomPreview()
+        if case .notJoined(let target, let servers) = state {
+            preview.open(.room(target), via: servers)
+        }
+        await open.scene.settle { Self.hasSettled(preview.state) }
+        let shown: UnjoinedRoomPreview? = if case .showing(let shown) = preview.state { shown } else { nil }
+        let unstable = open.scene.transport.requests(.get, unstablePath)
+        let stableCount = open.scene.transport.count(.get, stablePath)
+        await open.close()
+
+        // Assert
+        #expect(state == .notJoined(room, via: via))
+        #expect(shown?.summary.name == UserText("Elsewhere"))
+        #expect(shown?.action == .join)
+        #expect(unstable.map { $0.query.filter { $0.name == "via" }.map(\.value) } == [["b.example"]])
+        #expect(stableCount == 0)
+    }
+
+    /// Whether a preview has finished loading, either way.
+    static func hasSettled(_ state: RoomPreviewState) -> Bool {
+        switch state {
+        case .showing, .failed: true
+        case .idle, .loading: false
+        }
     }
 
     /// Whether `item` is the message `event`.
