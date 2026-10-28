@@ -120,7 +120,7 @@ means `.tools/src/tuwunel` at v1.9.3.
 | `FabricSync` | Sync engine, normaliser, ingest, room state, timeline, pagination, relations, membership, summaries, room list, receipts and unread, send intents, shared-document editor, repair; implements `RoomFactsSource` and `PushContextSource`. | `SyncEngine`, `Normalizer`, `RoomIngest`, `TimelineMerge`, `PaginationController`, `RoomRepair`, repositories |
 | `FabricSearch` | Search index projection, tokenizer, coverage, back-fill job, query engine, room and people search. | `SearchTokenizer`, `SearchIndexProjection`, `SearchQueryEngine` |
 | `FabricTestHarness` | tuwunel, nio, vodozemac, aiortc peers; fault proxy; port reservation (20). | `TuwunelInstance`, `NioPeer`, `FaultProxy`, `ProxyProfile` |
-| `FabricBench` | Release-mode budget benchmarks (17). | `BenchScenario` |
+| `FabricBench` | Release-mode benchmarks of 17's rows for the release report (CR-W13-26). | `BenchScenario` |
 
 ### 1.2 Runtime components of one account (owner process)
 
@@ -3524,7 +3524,7 @@ How the job does it (W12.3, BB CR-W12-11):
 
 ## 17. Performance budgets
 
-Measured by `FabricBench` (release mode, seeded stores, 10% regression gate)
+Measured by `FabricBench` (release mode, seeded stores, into the non-gating release report, CR-W13-26)
 and signposts in integration tests. Backbone budgets apply unchanged; these
 are DC's.
 
@@ -3628,7 +3628,7 @@ mechanism is backbone-wide and DC's part is named.
 | 19 Serialise per room, cancel stale work | Single writer, room lanes, `room_epoch` and gap checks on pagination, repair, member fetch and jobs. | `delayedMessagesResponseAppliedToItsGapOrDiscarded` |
 | 20 Every resource has an owner | All DC loops and jobs are children of `AccountRuntime`; staged files deleted with their intents or after import into the media cache; spill files under one fixed name per concurrent reader, scratch that readers refetch when missing, emptied at acquisition and after their consuming commit (16). | agent footprint test, `spillDirectoryHoldsOneFilePerReaderAcrossFiftyEngineCrashes`, `repairResumesAfterHandoverBetweenStateChunks` |
 | 21 Coalesce ephemeral and bulk data | Receipts coalesced per key, typing and presence in memory, coalescing change feed, chunked jobs. | BB-A8 |
-| 22 Budgets enforced | 17 in `FabricBench`. | bench gate |
+| 22 Budgets protected by counts | 17's rows by counted tests; `FabricBench` reports their times. | counted tests; release report |
 | 23 Observability without secrets | Categories `sync`, `timeline`, `store`, `migration`, `intents`, `search`; IDs hash-masked; user text unloggable (backbone 7). | BB-A17 |
 | 24 Safe strings and locales | Byte identity in SQL (`BINARY`), locale-independent folding (D17). | BB-A18 |
 

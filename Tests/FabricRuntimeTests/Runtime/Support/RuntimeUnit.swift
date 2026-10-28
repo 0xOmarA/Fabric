@@ -80,7 +80,8 @@ final class RuntimeUnit: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
-            deliveredList: .shared, probe: NoHolderProbe(), activity: activity, safetyPasses: safetyPasses, migrations: migrations,
+            deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
+            safetyPasses: safetyPasses, migrations: migrations,
             accountSet: reading)
         return RuntimeUnit(
             paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
@@ -118,7 +119,8 @@ final class RuntimeUnit: Sendable {
             signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter,
             authorization: AuthorizationMonitor(presenter: base.presenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
             board: board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer, vocabulary: base.vocabulary,
-            temporary: base.temporary, uploadLimit: base.uploadLimit, deliveredList: base.deliveredList, probe: base.probe)
+            temporary: base.temporary, uploadLimit: base.uploadLimit, deliveredList: base.deliveredList, probe: base.probe,
+            resources: base.resources)
     }
 
     /// A process runtime over the unit's environment.
