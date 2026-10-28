@@ -10,7 +10,6 @@ enum StatementRunner {
     ) throws(StoreFailure) {
         let prepared = try bound(statement, bindings, on: connection)
         while try step(prepared) == .row {}
-        connection.countSteps(of: prepared)
     }
 
     /// Runs a single-row insert and returns the rowid it assigned, read from the connection right after the step.
@@ -37,7 +36,6 @@ enum StatementRunner {
         while try step(prepared) == .row {
             rows.append(try Query.Row(row: RowCursor(statement: prepared, module: query.module)))
         }
-        connection.countSteps(of: prepared)
         return rows
     }
 

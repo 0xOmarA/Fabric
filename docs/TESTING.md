@@ -48,6 +48,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 - `ResourceCensus` (FabricCore, instance-scoped), `HeldBytes`, `WorkReading`, `ReadTransaction.statementSteps`, `SQLiteConnection` statement counters, the TestVFS sync ledger, `LayoutWorkMeter`. FabricHost exposes the census through the `census` control line.
 - Assert exact deltas between snapshots. Allowlist only append-only tables, each with an exact expected delta.
+- For scale invariance use `WorkScaling.expectIndependent(sizes: [n, 10 * n], tolerance: k)` or `expectAtMostLinear` (FabricTestStore) and assert `verdict.violations == []`. A `WorkReading`'s `pageRequests` is the pager's hits plus misses: the same at a cold and a warm cache. Its `commits` counts only on a connection whose WAL hook is observed (writers).
 
 ### Stores
 

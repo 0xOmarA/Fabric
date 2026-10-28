@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 package import FabricSync
 
@@ -11,32 +12,44 @@ package import FabricSync
 /// reaches the timelines of the rooms shared with them (DC 9.9), without every account-wide document re-reading
 /// every open timeline.
 nonisolated package struct TimelineDefinition: LiveQueryDefinition {
+    /// This device of the account: its user decides authorship, mentions and the push rules, the device the
+    /// authenticity of decrypted rows.
+    package let own: OwnDevice
+
+    /// A definition for the timelines of `own`'s account.
+    package init(own: OwnDevice) {
+        self.own = own
+    }
+
     /// The account's own user.
-    package let account: UserId
-
-    /// A definition for `account`'s timelines.
-    package init(account: UserId) {
-        self.account = account
+    package var account: UserId {
+        own.user
     }
 
-    /// The inputs a timeline row is made of, at its room or account-wide.
-    private static let rowInputs: Set<InputKind> = [.timeline, .relations, .redactions, .decryption, .receipts, .membership, .summary, .health]
+    /// The inputs a timeline row is made of, at its room or account-wide (the push rules decide each row's highlight).
+    private static let rowInputs: Set<InputKind> = [
+        .timeline, .relations, .redactions, .decryption, .receipts, .membership, .summary, .health, .pushRules,
+    ]
 
-    /// The inputs a timeline row is made of, and account data, which concerns it only when marked at its room.
+    /// The inputs a timeline row is made of, account data, which concerns it only when marked at its room, and trust,
+    /// which concerns it wherever it is marked: authenticity is computed at read time and never stored (EI 1.23), so a
+    /// verification, an identity change or a deleted device anywhere re-reads the window, and only the rows whose
+    /// authenticity changed differ (PERF-15).
     package var interest: Set<InputKind> {
-        Self.rowInputs.union([.accountData])
+        Self.rowInputs.union([.accountData, .trust])
     }
 
-    /// Changes of a row input inside the window's room (or account-wide), and account data marked at the window's
-    /// room (an ignored-user change, DC 9.9), concern it.
+    /// Changes of a row input inside the window's room (or account-wide), account data marked at the window's room
+    /// (an ignored-user change, DC 9.9), and any trust change concern it.
     package func touches(_ changes: DirtySet, parameters: TimelineParameters) -> Bool {
         ChangeMatch.touches(changes, kinds: Self.rowInputs, room: parameters.room)
             || !changes.restricted(to: [.accountData], .room(parameters.room)).isEmpty
+            || ChangeMatch.touches(changes, kinds: [.trust])
     }
 
-    /// The window and its rows' relations, decryptions and sender names, in one snapshot.
+    /// The window and its rows' relations, decryptions, authenticity, highlights and sender names, in one snapshot.
     package func read(_ parameters: TimelineParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
-        try TimelineSnapshot(account: account).read(parameters, in: snapshot)
+        try TimelineSnapshot(own: own).read(parameters, in: snapshot)
     }
 
     /// The rows of `page` and the diff from what the table shows.
