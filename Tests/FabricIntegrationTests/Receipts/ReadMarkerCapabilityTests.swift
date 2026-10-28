@@ -1,0 +1,285 @@
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricRuntime
+import FabricStore
+import FabricSync
+import FabricTestHarness
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// The read-marker line and the readers of the newest own message through the app's production composition against
+/// tuwunel (spec `read_markers.md`, `receipts.md`; PN 5.1, ES 3.2; CR-W14-37): the timeline and the readers summary are
+/// built over the `AccountSurface` the window opens, and the other side of the room is another client talking to the
+/// server directly, so what the models show reached the app only through its `/sync`.
+///
+/// Nothing waits on a clock: each wait is for the account's next commit (`CommitWait`) or the model's next frame
+/// request. A model is built once the store holds what it should show, so its first read already sees it and a model
+/// that shows something else fails the assertion instead of waiting.
+@MainActor
+@Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
+struct ReadMarkerCapabilityTests {
+    /// Bob posts three messages; another device of the account moves only `m.fully_read` to the second (no receipt).
+    /// A timeline opened after the app synced the marker places its read-marker line after that message, though the
+    /// account's read receipt never moved; a timeline opened before the marker existed placed it elsewhere.
+    @Test func fullyReadSetByAnotherDeviceMovesTheLine() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a71-line"), user: "alice") { scenario in
+            // Arrange
+            let surface = scenario.surface
+            let bob = ServerSide(try await scenario.instance.registerUser(prefix: "bob"), at: scenario.instance.baseURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let room = try await bob.createRoom(inviting: [scenario.user.userID])
+            try await otherDevice.join(room)
+            _ = try await bob.send("one", in: room)
+            let second = try await bob.send("two", in: room)
+            let third = try await bob.send("three", in: room)
+            try await Self.untilStored(surface, "the third message") { snapshot throws(StoreFailure) in
+                (try snapshot.query(PlacedEventProbe.byID, third.rawValue).first ?? 0) > 0 ? true : nil
+            }
+            let before = await Self.lineOfNewTimeline(over: surface, room: room, showing: third)
+
+            // Act
+            try await otherDevice.setFullyRead(second, in: room)
+            try await Self.untilStored(surface, "the fully-read marker") { snapshot throws(StoreFailure) in
+                try snapshot.query(ResolvedFullyReadProbe.ofRoom, room.rawValue).first == second.rawValue ? true : nil
+            }
+            let after = await Self.lineOfNewTimeline(over: surface, room: room, showing: third)
+
+            // Assert
+            #expect(before != second)
+            #expect(after == second)
+        }
+    }
+
+    /// The account sends a message (from another of its devices) and Bob posts an `m.read` receipt on it: the readers
+    /// summary of the room's newest own message, built over the production surface, lists Bob, and listed nobody
+    /// before the receipt.
+    @Test func readerSeesOtherUsersReceiptOnNewestOwnMessage() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a71-readers"), user: "alice") { scenario in
+            // Arrange
+            let surface = scenario.surface
+            let bob = ServerSide(try await scenario.instance.registerUser(prefix: "bob"), at: scenario.instance.baseURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let room = try await bob.createRoom(inviting: [scenario.user.userID])
+            try await otherDevice.join(room)
+            let own = try await otherDevice.send("hello", in: room)
+            try await Self.untilStored(surface, "the own message") { snapshot throws(StoreFailure) in
+                (try snapshot.query(PlacedEventProbe.byID, own.rawValue).first ?? 0) > 0 ? true : nil
+            }
+            let before = await Self.summaryOfNewModel(over: surface, room: room)
+
+            // Act
+            try await bob.postReadReceipt(own, in: room)
+            try await Self.untilStored(surface, "Bob's receipt") { snapshot throws(StoreFailure) in
+                try snapshot.query(PlacedReadReceiptProbe.ofUser, bob.account.userID.rawValue).first == own.rawValue ? true : nil
+            }
+            let after = await Self.summaryOfNewModel(over: surface, room: room)
+
+            // Assert
+            #expect(before == .readers(own, by: []))
+            #expect(after == .readers(own, by: [bob.account.userID]))
+        }
+    }
+
+    /// Returns once `read` finds a value in `surface`'s store, read now and after each of its commits.
+    private static func untilStored(
+        _ surface: AccountSurface, _ what: String, _ read: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Bool?
+    ) async throws {
+        let readers = surface.readers
+        guard await CommitWait.until(feed: surface.feed, { () async -> Bool? in try? await readers.read(read).value }) != nil else {
+            throw CapabilityWaitError.stoppedWaiting(what)
+        }
+    }
+
+    /// The event before the read-marker line of a timeline of `room` opened now over `surface`, once it shows `event`.
+    private static func lineOfNewTimeline(over surface: AccountSurface, room: RoomId, showing event: EventId) async -> EventId? {
+        let frames = SurfaceFrames()
+        let timeline = TimelineModel(context: context(of: surface, frames: frames), room: room, thread: .main)
+        await frames.run { events(in: timeline).contains(event) }
+        return eventBeforeLine(timeline)
+    }
+
+    /// The first summary a readers model of `room`'s main timeline built now over `surface` shows.
+    private static func summaryOfNewModel(over surface: AccountSurface, room: RoomId) async -> ReadersSummaryProbe {
+        let model = ReadersSummaryModel(room: room, thread: .main, account: surface.account.userId, readers: surface.readers, feed: surface.feed)
+        await model.applied(atLeast: 1)
+        return ReadersSummaryProbe(model.summary)
+    }
+
+    /// The timeline context the window builds for `surface` (`AccountSession.context(for:capabilities:)`), with frames
+    /// from `frames`.
+    private static func context(of surface: AccountSurface, frames: SurfaceFrames) -> TimelineContext {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
+        return TimelineContext(
+            account: surface.key, ownUser: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: frames,
+            pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: FreshnessBoard(), warm: WarmTimelines(),
+            formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
+    }
+
+    /// The events of the timeline's rows, in order.
+    private static func events(in timeline: TimelineModel) -> [EventId] {
+        timeline.rows.compactMap { row in if case .item(.event(let event)) = row.id { event } else { nil } }
+    }
+
+    /// The event of the last event row before the read-marker line, if the timeline shows the line.
+    private static func eventBeforeLine(_ timeline: TimelineModel) -> EventId? {
+        var last: EventId?
+        for row in timeline.rows {
+            switch row.id {
+            case .readMarker: return last
+            case .item(.event(let event)): last = event
+            case .item, .daySeparator, .collapsed: continue
+            }
+        }
+        return nil
+    }
+}
+
+/// Why a capability test stopped waiting.
+enum CapabilityWaitError: Error {
+    /// The wait ended (its task cancelled or the feed closed) before it found what it waited for.
+    case stoppedWaiting(String)
+}
+
+/// A readers summary reduced to its message and its readers' users, in order.
+struct ReadersSummaryProbe: Equatable {
+    /// The newest own message, if any.
+    let event: EventId?
+    /// Its readers.
+    let readers: [UserId]
+
+    /// The probe of `summary`.
+    init(_ summary: ReadersSummary) {
+        switch summary {
+        case .noOwnMessage:
+            event = nil
+            readers = []
+        case .readers(let shown):
+            event = shown.event
+            readers = shown.readers.map(\.reader.user)
+        }
+    }
+
+    /// `event` read by `readers`.
+    private init(event: EventId, readers: [UserId]) {
+        self.event = event
+        self.readers = readers
+    }
+
+    /// The probe of `event` read by `readers`.
+    static func readers(_ event: EventId, by readers: [UserId]) -> ReadersSummaryProbe {
+        ReadersSummaryProbe(event: event, readers: readers)
+    }
+}
+
+/// How many timeline items place an event, by event ID.
+private enum PlacedEventProbe: StoreQuery {
+    /// By event ID.
+    case byID
+
+    /// The event ID.
+    typealias Bindings = String
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT count(*) FROM timeline_item AS t JOIN event_ref AS e ON e.event_nid = t.event_nid WHERE e.event_id = ?1 AND t.kind = 1"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The event a room's stored `m.fully_read` names, once it is placed.
+private enum ResolvedFullyReadProbe: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The event ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT e.event_id FROM fully_read AS f JOIN room_ref AS r ON r.room_nid = f.room_nid JOIN event_ref AS e ON e.event_nid = f.event_nid
+        WHERE r.room_id = ?1 AND f.resolved_key IS NOT NULL
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The events a user's placed `m.read` receipts name.
+private enum PlacedReadReceiptProbe: StoreQuery {
+    /// By user ID.
+    case ofUser
+
+    /// The user ID.
+    typealias Bindings = String
+    /// The event ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT e.event_id FROM receipt AS c JOIN user_ref AS u ON u.user_nid = c.user_nid JOIN event_ref AS e ON e.event_nid = c.event_nid
+        WHERE u.user_id = ?1 AND c.receipt_type = 1 AND c.resolved_key IS NOT NULL
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// A frame scheduler the test drives: frames run as the models ask for them, only while the test waits.
+@MainActor
+final class SurfaceFrames: FrameScheduling {
+    /// The clients that asked for the next frame.
+    private var pending: [any FrameClient] = []
+    /// The number of the last frame.
+    private var number: UInt64 = 0
+    /// The test waiting for a request.
+    private var waiter: CheckedContinuation<Void, Never>?
+
+    /// A scheduler with no requests.
+    init() {}
+
+    /// Records the request once per frame and wakes the waiting test.
+    func requestFrame(for client: any FrameClient) {
+        guard !pending.contains(where: { $0 === client }) else {
+            return
+        }
+        pending.append(client)
+        waiter?.resume()
+        waiter = nil
+    }
+
+    /// Runs frames as clients ask for them until `done` holds after a frame, or the test is cancelled.
+    func run(until done: () -> Bool) async {
+        while !done(), !Task.isCancelled {
+            if pending.isEmpty {
+                await withTaskCancellationHandler {
+                    await withCheckedContinuation { waiter = $0 }
+                } onCancel: {
+                    Task { @MainActor in self.wake() }
+                }
+            }
+            number += 1
+            let clients = pending
+            pending.removeAll()
+            for client in clients {
+                client.frame(FrameTick(number: number))
+            }
+        }
+    }
+
+    /// Wakes the waiting test.
+    private func wake() {
+        waiter?.resume()
+        waiter = nil
+    }
+}
