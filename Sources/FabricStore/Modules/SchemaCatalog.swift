@@ -35,6 +35,26 @@ package struct SchemaModuleSet: Sendable {
     func module(_ id: SchemaModuleID) -> (any SchemaModule.Type)? {
         modules.first { $0.id == id }
     }
+
+    /// The module types in registration order, the identity of the set.
+    private var typeIdentities: [ObjectIdentifier] {
+        modules.map { ObjectIdentifier($0) }
+    }
+}
+
+/// Two sets are equal when they register the same module types in the same order, so a new file of either has the same
+/// schema: test support keys its per-process store templates by the set (`StoreTemplates`, CR-W13-28). Types, not IDs,
+/// are compared, since tests declare different modules under one ID.
+extension SchemaModuleSet: Hashable {
+    /// Whether both register the same module types in the same order.
+    package static func == (lhs: SchemaModuleSet, rhs: SchemaModuleSet) -> Bool {
+        lhs.typeIdentities == rhs.typeIdentities
+    }
+
+    /// Hashes the module types in order.
+    package func hash(into hasher: inout Hasher) {
+        hasher.combine(typeIdentities)
+    }
 }
 
 /// One row of a file's `schema_module` catalog.

@@ -8,6 +8,7 @@ import FabricStrings
 import FabricSync
 import FabricTestDoubles
 import FabricTestScratch
+import FabricTestTime
 import FabricVoIP
 import Foundation
 import Synchronization
