@@ -4168,7 +4168,10 @@ DESIGN.md 4.4 and 5; CR-W14-14), `all` (everything except `keychain`,
 `platform`, `gui`, `profile`, `gui-automation`, `bench`, `design`, whose renders
 take minutes), `cost [suite]` (never part of `all`: the named suite, or every suite
 of `all`, run serially with `--no-parallel` so each test's own duration is measured;
-CR-W13-25). There is no `long` suite (CR-W13-23). A run whose environment sets
+CR-W13-25), `report flaky|slow|hang [--json]` (reads the outcome history of step
+4b and never writes it: no build, no run folder; CR-W13-33), `tree` (prints the
+tree hash a run of this work tree records its outcomes under; CR-W13-33). There is
+no `long` suite (CR-W13-23). A run whose environment sets
 `FABRIC_PROXY_PROFILE` is refused before anything starts: no whole suite runs under
 one fault-proxy profile.
 
@@ -4224,11 +4227,29 @@ one fault-proxy profile.
    integration, interop, calls, system, ui, design and platform: 10 s and 60 s;
    the longest module or `Module.Suite` prefix decides, and every test target
    has a row): over the target it is a slow work item, over the ceiling it also
-   fails the run, and an unclassified test fails it. Nothing in the report marks
-   a test flaky. Outputs: `build/test-report.md`, `build/test-work-items.json`
+   fails the run, and an unclassified test fails it. A slow test is never marked
+   flaky. Outputs: `build/test-report.md`, `build/test-work-items.json`
    (`slow` with its breach, `unfinished`) and `<run>/test-report.json`. The
    stream format is pinned by streams recorded with the toolchain in use
    (`Tests/FabricToolingTests/Fixtures/events`, with their recorder package).
+4b. History (CR-W13-33, docs/TESTING.md section 4): before the build the runner
+   names the code under test by its tree hash (`HEAD^{tree}` when the work tree
+   is clean, otherwise the tree a temporary copy of the index writes after
+   `git add -A`; the real index, HEAD and every tracked file stay as they were),
+   finds the first-parent develop commit with that tree, if any, and the merge
+   base with `develop` and its tree. The report records each finished
+   iteration's (each case's) passed or failed outcome under the tree in
+   `.tools/test-history/history.sqlite` (WAL, shared by every worktree), and
+   unfinished tests and a cost run's slow tests apart as hang and slow items. A
+   test this run recorded whose history on the tree holds both outcomes of one
+   case and suite variant (the label without `cost-`) prints `FLAKY`, fails the
+   run, becomes a `flaky` work item and gets a verdict row attributed to
+   `develop` (the tree is a develop commit's, or the merge base's tree shows the
+   same test's flip) or to `branch`. A history that cannot be written (its
+   folder or database unwritable, a damaged file, or a database of another
+   layout, which is refused and never rewritten) fails the run. Nothing writes a
+   tracked file: the flake intake copies a develop verdict's
+   line into `scripts/test-verdicts.txt` in the change that deletes the test.
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays
    changed is named and fails the run); kill any process still holding a
