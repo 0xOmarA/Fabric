@@ -30,19 +30,20 @@ enum TypingOutbox {
 /// The coalescing point of presence commands and `sync.presence`, and the choice the app's `/sync` requests send as
 /// `set_presence` (DC 6.3 step 2): without a row the user never chose, and the app is `online`.
 package enum PresenceOutbox {
-    /// Makes `presence` the desired choice, one revision newer than the last.
-    static func desire(_ presence: OwnPresence, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(PresenceOutboxDesire.overwrite, Parameters(presence), effect: .bookkeeping)
+    /// Makes `presence` with `status` the desired choice, one revision newer than the last; `.unchanged` keeps the
+    /// status message the user last set or cleared, so the next request sends it again.
+    static func desire(_ presence: OwnPresence, status: PresenceStatusChoice, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(PresenceOutboxDesire.overwrite, Parameters(presence, status.sent), effect: .bookkeeping)
     }
 
     /// The desired choice with its revision and the acknowledged revision, when the user ever chose.
-    static func row(in txn: borrowing WriteTransaction) throws(StoreFailure) -> EphemeralOutboxRow<OwnPresence>? {
+    static func row(in txn: borrowing WriteTransaction) throws(StoreFailure) -> PresenceOutboxRow? {
         try txn.query(PresenceOutboxQuery.current, NoBindings()).first
     }
 
     /// The presence the user chose, read in a snapshot; `online` until the user chooses.
     package static func chosen(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> OwnPresence {
-        try snapshot.query(PresenceOutboxQuery.current, NoBindings()).first?.desired ?? .online
+        try snapshot.query(PresenceOutboxQuery.current, NoBindings()).first?.row.desired ?? .online
     }
 
     /// Records that the server acknowledged `revision`; an older acknowledgement never lowers the recorded one.
@@ -160,17 +161,19 @@ enum TypingOutboxQuery: StoreQuery {
 
 /// Overwrites the desired presence choice.
 enum PresenceOutboxDesire: StoreStatement {
-    /// Insert, or overwrite the choice one revision later.
+    /// Insert, or overwrite the choice one revision later; a choice that leaves the status message keeps the stored one.
     case overwrite
 
-    /// The choice.
-    typealias Bindings = Parameters<OwnPresence>
+    /// The choice and the `status_msg` it sends, absent when it leaves the message.
+    typealias Bindings = Parameters<OwnPresence, String?>
 
     /// The SQL.
     var sql: StaticString {
         """
-        INSERT INTO presence_outbox (id, desired, revision, sent_revision) VALUES (1, ?1, 1, NULL)
-        ON CONFLICT (id) DO UPDATE SET desired = excluded.desired, revision = presence_outbox.revision + 1
+        INSERT INTO presence_outbox (id, desired, revision, sent_revision, status) VALUES (1, ?1, 1, NULL, ?2)
+        ON CONFLICT (id) DO UPDATE SET
+          desired = excluded.desired, status = COALESCE(excluded.status, presence_outbox.status),
+          revision = presence_outbox.revision + 1
         """
     }
     /// `sync`.
@@ -201,10 +204,28 @@ enum PresenceOutboxQuery: StoreQuery {
     /// No parameters.
     typealias Bindings = NoBindings
     /// The row.
-    typealias Row = EphemeralOutboxRow<OwnPresence>
+    typealias Row = PresenceOutboxRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT desired, revision, sent_revision FROM presence_outbox WHERE id = 1" }
+    var sql: StaticString { "SELECT desired, revision, sent_revision, status FROM presence_outbox WHERE id = 1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
+}
+
+/// The presence row: the choice, its revisions and what it does to the status message.
+struct PresenceOutboxRow: Sendable, SQLRowDecodable {
+    /// The choice with its revision and acknowledgement.
+    let row: EphemeralOutboxRow<OwnPresence>
+    /// What the choice does to the status message.
+    let status: PresenceStatusChoice
+
+    /// Decodes `desired, revision, sent_revision, status`; a stored status that is not a valid message is a corrupt row.
+    init(row cursor: borrowing RowCursor) throws(StoreFailure) {
+        row = try EphemeralOutboxRow(row: cursor)
+        do throws(JSONDecodingError) {
+            status = try PresenceStatusChoice(sent: try cursor.optionalText(3))
+        } catch {
+            throw cursor.failure(3, .outOfRange)
+        }
+    }
 }
