@@ -52,8 +52,14 @@ struct UnreadRules: Sendable {
             room: roomId, own: own, account: facts, push: push, serverNotices: try ServerNoticeRoom.of(room, in: store), plaintext: plaintext)
     }
 
-    /// Whether `event` counts, and what its decision adds when it does.
+    /// Whether the placed `event` counts, and what its decision adds when it does.
     func counts<Store: UnreadReading & ~Copyable>(_ event: ScopeEvent, in store: borrowing Store) throws(StoreFailure) -> EventCount {
+        try counts(event.countable, in: store)
+    }
+
+    /// Whether `event` counts, and what its decision adds when it does: the one decision counts, PN's ledger and the
+    /// timeline's mention mark (`EventHighlights`) share.
+    func counts<Store: UnreadReading & ~Copyable>(_ event: CountableEvent, in store: borrowing Store) throws(StoreFailure) -> EventCount {
         guard event.decode != .malformed, event.sender != own, !account.ignoredNids.contains(event.sender), event.redaction == .none,
             event.category == .message || event.type == Self.tombstone, !Self.neverCounting.contains(event.type)
         else {
@@ -86,7 +92,7 @@ struct UnreadRules: Sendable {
 
     /// The event as the evaluator reads it: decrypted when the payload is available, the envelope otherwise;
     /// `nil` for an event that does not parse or that the room ignores (a server notice outside the notices room).
-    private func pushable<Store: UnreadReading & ~Copyable>(_ event: ScopeEvent, envelope: JSONView, in store: borrowing Store)
+    private func pushable<Store: UnreadReading & ~Copyable>(_ event: CountableEvent, envelope: JSONView, in store: borrowing Store)
         throws(StoreFailure) -> PushableRead?
     {
         guard event.type == EventTypeNames.encrypted else {
@@ -108,6 +114,31 @@ struct UnreadRules: Sendable {
         case .notDecrypted:
             return (try? PushableEvent(undecryptable: envelope, room: room)).map { PushableRead(event: $0, decryption: .undecryptable) }
         }
+    }
+}
+
+/// The columns of an event the classification reads, wherever the event sits.
+struct CountableEvent: Sendable {
+    /// The event.
+    let nid: EventNid
+    /// The sender.
+    let sender: UserNid
+    /// The outer type.
+    let type: String
+    /// Message or state.
+    let category: StoredEventCategory
+    /// Whether the stored bytes are the redacted form.
+    let redaction: RedactionState
+    /// The stored bytes.
+    let raw: [UInt8]
+    /// How far the stored event decoded.
+    let decode: DecodeOutcome
+}
+
+extension ScopeEvent {
+    /// The columns the classification reads.
+    var countable: CountableEvent {
+        CountableEvent(nid: nid, sender: sender, type: type, category: category, redaction: redaction, raw: raw, decode: decode)
     }
 }
 

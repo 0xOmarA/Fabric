@@ -90,6 +90,10 @@ package struct RuntimeEnvironment: Sendable {
     package let guestUpgrades = GuestUpgradeQueue()
     /// Hears what each creation recovery of the app's launch resolved: the test host reports it, nobody else.
     package let creationRecoveries: any CreationRecoveryObserver
+    /// Every account restriction the process's requests showed (CR-W12-72): each account's `AccountRestrictionWatch`
+    /// signals into it, the process's `StoredLocks` keeps the locks in the registry, and the app's `RestrictionBoard`
+    /// follows it. One per environment, so every copy of the environment shares it.
+    package let restrictions = RestrictionReports()
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,

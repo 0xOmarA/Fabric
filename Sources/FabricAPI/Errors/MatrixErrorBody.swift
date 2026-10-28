@@ -89,7 +89,8 @@ package struct MatrixErrorBody: Sendable, Equatable {
 extension MatrixErrorKind {
     /// The kind of `code`, with the payload its members define. A code the specification does not define
     /// becomes `unrecognizedCode`; a payload member that is missing or malformed never fails the error:
-    /// `soft_logout` defaults to the spec's `false`, a missing delay is `notGiven`.
+    /// `soft_logout` defaults to the spec's `false`, a missing delay is `notGiven`, a resource limit's missing
+    /// `admin_contact` and a user limit's unusable `info_uri` are absent and its `can_upgrade` defaults to `false`.
     package init(
         code: ErrorCode, members: JSONView, retryAfterHeader: Duration?
     ) throws(JSONDecodingError) {
@@ -101,8 +102,9 @@ extension MatrixErrorKind {
             let milliseconds = try members.decodeOptional(Int64.self, at: "retry_after_ms")
             self = .limitExceeded(retryAfter: Self.delay(header: retryAfterHeader, milliseconds: milliseconds))
         case "M_RESOURCE_LIMIT_EXCEEDED":
-            let contact = try members.decodeOptional(UserText.self, at: "admin_contact")
-            self = .resourceLimitExceeded(adminContact: contact ?? UserText(""))
+            self = .resourceLimitExceeded(ResourceLimit(members: members))
+        case "M_USER_LIMIT_EXCEEDED":
+            self = .userLimitExceeded(UserLimit(members: members))
         case "M_INCOMPATIBLE_ROOM_VERSION":
             let version = try members.decodeOptional(RoomVersionId.self, at: "room_version")
             self = version.map(MatrixErrorKind.incompatibleRoomVersion) ?? .unrecognizedCode(code)
