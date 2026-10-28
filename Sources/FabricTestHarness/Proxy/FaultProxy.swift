@@ -43,7 +43,7 @@ package struct FaultProxy: Sendable {
                 environment.specDirectory.path(), "--log-limit", String(logLimit),
             ] + (port.map { ["--port", String($0)] } ?? []))
         do throws(HarnessFailure) {
-            let listening = try await peer.waitForEvent(named: "listening", timeout: .seconds(15))
+            let listening = try await peer.waitForEvent(named: "listening")
             let port = try Self.decoded("listening event") { () throws(JSONDecodingError) in
                 try listening.data.decode(Int.self, at: "port")
             }

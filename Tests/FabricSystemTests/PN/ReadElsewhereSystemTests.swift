@@ -226,7 +226,7 @@ struct ReadElsewhereSystemTests {
             // Act
             for (room, event) in zip(rooms, newest) {
                 try await app.showRoom(room, rows: [event], account: account)
-                _ = try await app.channel.waitForEvent(named: "receipt", timeout: .seconds(30)) { data in
+                _ = try await app.channel.waitForEvent(named: "receipt") { data in
                     (try? data.decode(String.self, at: "room")) == room.rawValue
                 }
             }

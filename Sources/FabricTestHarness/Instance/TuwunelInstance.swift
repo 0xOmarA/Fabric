@@ -118,11 +118,13 @@ package actor TuwunelInstance {
         }
     }
 
-    /// Builds the template database of `variant` now, so the next `start` of it only clones. A variant whose
-    /// database comes from a prebuilt folder has nothing to build.
-    package static func prepareTemplate(for variant: InstanceVariant) async throws(HarnessFailure) {
+    /// Builds the template database of `variant` now, so the next `start` of it only clones, and returns its folder
+    /// (a variant whose `DatabaseSource.prebuilt` names it, as an exit-test child of the same run does). A
+    /// variant whose database comes from a prebuilt folder has nothing to build.
+    @discardableResult
+    package static func prepareTemplate(for variant: InstanceVariant) async throws(HarnessFailure) -> URL {
         let launcher = TuwunelLauncher(environment: HarnessEnvironment.current)
-        _ = try await databaseSource(for: variant, pool: HarnessPool.shared, launcher: launcher)
+        return try await databaseSource(for: variant, pool: HarnessPool.shared, launcher: launcher)
     }
 
     /// Runs `body` against a fresh instance and stops it afterwards, whatever `body` does.

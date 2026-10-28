@@ -163,7 +163,8 @@ enum GuestEncryption {
     static func receive(_ body: String, by nio: NioPeer) async throws -> Bool {
         for _ in 0..<30 {
             try await nio.syncOnce(timeout: .seconds(1))
-            if (try? await nio.waitForMessage(body: body, timeout: .milliseconds(200))) != nil {
+            /* The peer prints the events of a sync before its answer, so they are in once syncOnce returned. */
+            if nio.peer.events(named: "room_message").contains(where: { (try? $0.data.decode(String.self, at: "body")) == body }) {
                 return true
             }
         }

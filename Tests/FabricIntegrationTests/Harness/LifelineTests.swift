@@ -8,30 +8,30 @@ import FabricTestHarness
 /// moment, it is cancelled while its server starts), the processes the harness started go with it, and a
 /// server's slot goes back only once the server is gone.
 struct LifelineTests {
-    /// A child test process starts a server, a nio peer and a proxy, reports every process they consist of (the
-    /// server, its lifeline reader and the reader's `cat`, the peer, the proxy) and kills itself with `SIGKILL`;
-    /// the parent then waits for every one of them to disappear.
+    /// A child test process starts a server (from the template this process built, so the child builds none), a nio
+    /// peer and a proxy, reports every process they consist of (the server, its lifeline reader and the reader's
+    /// `cat`, the peer, the proxy) and kills itself with `SIGKILL`; every one of them then exits, which this process
+    /// observes as kernel exit events. This is the lifeline's one real-kill test.
     @Test func crashedTestLeavesNoServerOrPeer() async throws {
         // Arrange
-        let expectedExit = ExitTest.Condition.signal(SIGKILL)
+        let template = try await TuwunelInstance.prepareTemplate(for: CrashingChild.variant(database: .freshTemplate))
+        let templatePath = template.path(percentEncoded: false)
 
         // Act
-        let result = await #expect(processExitsWith: expectedExit, observing: [\.standardOutputContent]) {
-            let started = try await CrashingChild.startServerPeerAndProxy()
+        let result = await #expect(processExitsWith: .signal(SIGKILL), observing: [\.standardOutputContent]) {
+            [templatePath = templatePath as String] in
+            let started = try await CrashingChild.startServerPeerAndProxy(template: URL(filePath: templatePath, directoryHint: .isDirectory))
             CrashingChild.reportProcesses(of: started)
             withExtendedLifetime(started) {
                 CrashingChild.killItselfNow()
             }
         }
-        let output = String(decoding: result?.standardOutputContent ?? [], as: UTF8.self)
-        let processes = CrashingChild.processes(in: output)
-        try await eventually("every process of the crashed test to be gone", timeout: .seconds(30)) {
-            (processes ?? []).allSatisfy { ProcessStatus.of($0) == .gone }
-        }
+        let processes = CrashingChild.processes(in: String(decoding: result?.standardOutputContent ?? [], as: UTF8.self)) ?? []
+        let exited = await ProcessExitWatch.exits(of: processes)
 
         // Assert
-        #expect((processes ?? []).count >= 5, "processes before the crash: \(String(describing: processes))")
-        #expect((processes ?? []).allSatisfy { ProcessStatus.of($0) == .gone })
+        #expect(processes.count >= 5, "processes before the crash: \(processes)")
+        #expect(exited == Set(processes))
     }
 
     /// A child test process that `SIGKILL` ends at some moment while it launches a server and, once that listens,
@@ -120,7 +120,7 @@ struct LifelineTests {
 
         // Act
         process.closeInput()
-        let exit = await process.waitForExit(timeout: .seconds(20))
+        let exit = await process.exited()
         let servers = LeftoverProcesses.servers(in: folder)
         LeftoverProcesses.discard(folder, when: servers.isEmpty)
 
@@ -130,24 +130,27 @@ struct LifelineTests {
         #expect(servers.isEmpty)
     }
 
-    /// A program that ignores `SIGTERM` and `SIGINT` is ended with `SIGKILL` once its lifeline closes.
+    /// A program that ignores `SIGTERM` and `SIGINT` is ended with `SIGKILL` once its lifeline closes. The program runs
+    /// with no grace, so the wrapper escalates at once instead of after the production grace; the default spec's grace
+    /// is checked where the wrapper is rendered (`ProcessIOTests`).
     @Test func programIgnoringTerminationEndsWithSigkillOnceItsLifelineCloses() async throws {
         // Arrange
         let folder = try LeftoverProcesses.freshFolder("lifeline-stubborn")
         let process = try ManagedProcess.launch(
             ProcessSpec(
                 name: "stubborn", executable: URL(filePath: "/bin/sh"),
-                arguments: ["-c", "trap '' TERM INT; echo ready; while :; do sleep 0.05; done"],
+                arguments: ["-c", "trap '' TERM INT; echo ready; exec sleep 86400"],
                 logFile: folder.appending(path: "stubborn.log", directoryHint: .notDirectory), input: .lifeline,
-                output: .lines))
-        try await eventually("the program to ignore its signals") { process.output.lines == ["ready"] }
+                output: .lines, lifelineGrace: .immediate))
+        let ready = await process.output.firstLine { $0 == "ready" }
 
         // Act
         process.closeInput()
-        let exit = await process.waitForExit(timeout: .seconds(20))
-        LeftoverProcesses.discard(folder, when: exit != nil)
+        let exit = await process.exited()
+        LeftoverProcesses.discard(folder, when: true)
 
         // Assert
+        #expect(ready == .found("ready"))
         #expect(exit == .signaled(SIGKILL))
     }
 
@@ -165,8 +168,8 @@ struct LifelineTests {
 
         // Act
         process.closeInput()
-        let exit = await process.waitForExit(timeout: .seconds(20))
-        LeftoverProcesses.discard(folder, when: exit != nil)
+        let exit = await process.exited()
+        LeftoverProcesses.discard(folder, when: true)
 
         // Assert
         #expect(exit == .signaled(SIGTERM))

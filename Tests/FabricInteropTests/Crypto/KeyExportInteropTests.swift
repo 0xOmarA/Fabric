@@ -35,14 +35,13 @@ import Testing
         try Self.writeExport(sessions, to: fabricFile, passphrase: passphrase)
         let nio = try await EIPeer.with(.nio) { nio in
             let imported = try await nio.send(
-                "import_keys", ["path": .string(fabricFile.path(percentEncoded: false)), "passphrase": "export passphrase 42"], timeout: .seconds(900))
+                "import_keys", ["path": .string(fabricFile.path(percentEncoded: false)), "passphrase": "export passphrase 42"])
             let exported = try await nio.send(
                 "export_keys",
                 [
                     "path": .string(nioFile.path(percentEncoded: false)), "passphrase": "export passphrase 42", "count": .number(JSONNumber(sessionCount)),
                     "rooms": 50, "rounds": 10_000,
-                ],
-                timeout: .seconds(900))
+                ])
             return NioObservation(
                 importedCount: Int(try imported.member("count").int64()), importedDigest: try imported.member("digest").string(),
                 exportedCount: Int(try exported.member("count").int64()), exportedDigest: try exported.member("digest").string())

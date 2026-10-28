@@ -35,7 +35,7 @@ package struct LargeAccount: Sendable {
     /// The finished cache folder for `script`: the existing one, or one built now and published by renaming, so two
     /// processes that build at once both end with a complete folder (the second discards its own).
     private static func cacheFolder(of script: URL, in environment: HarnessEnvironment) async throws(HarnessFailure) -> URL {
-        let digest = try SeedDigest.of(script)
+        let digest = try await SeedDigest.of(script)
         let templates = environment.toolsDirectory.appending(path: "templates", directoryHint: .isDirectory)
         let final = templates.appending(path: "large-account-\(digest)", directoryHint: .isDirectory)
         let manager = FileManager.default
@@ -132,9 +132,6 @@ package struct LargeAccountManifest: Sendable, Equatable {
 
 /// Builds the large-account database into a folder.
 enum LargeAccountSeeder {
-    /// How long the seed may take before it counts as hung.
-    static let seedTimeout = Duration.seconds(3_600)
-
     /// Starts a server from the plain template, runs the seed script against it (the manifest goes to `folder`), stops
     /// the server cleanly and moves its database to `folder/db`.
     static func seed(into folder: URL, script: URL, environment: HarnessEnvironment) async throws(HarnessFailure) {
@@ -178,14 +175,9 @@ enum LargeAccountSeeder {
                 ],
                 environment: ["PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": directory.path(percentEncoded: false)],
                 logFile: directory.appending(path: "seed.log", directoryHint: .notDirectory)))
-        switch await process.waitForExit(timeout: seedTimeout) {
-        case .exited(0):
-            return
-        case .some(let exit):
+        let exit = await process.exited()
+        guard exit == .exited(0) else {
             throw .processExited(name: "seed_large_account.py", exit: exit, logTail: process.logTail(lines: 40))
-        case .none:
-            process.closeInput()
-            throw .timedOut(what: "seed_large_account.py")
         }
     }
 }
@@ -194,8 +186,8 @@ enum LargeAccountSeeder {
 /// hashing framework).
 enum SeedDigest {
     /// The hex digest of `file`.
-    static func of(_ file: URL) throws(HarnessFailure) -> String {
-        let output = try CommandRunner.run("/usr/bin/shasum", ["-a", "256", file.path(percentEncoded: false)])
+    static func of(_ file: URL) async throws(HarnessFailure) -> String {
+        let output = try await CommandRunner.run("/usr/bin/shasum", ["-a", "256", file.path(percentEncoded: false)])
         let digest = output.standardOutput.prefix { !$0.isWhitespace }
         guard output.status == 0, digest.count == 64 else {
             throw .malformed(what: "shasum of \(file.lastPathComponent)", reason: output.text)

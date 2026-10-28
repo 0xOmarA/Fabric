@@ -107,7 +107,7 @@ struct HostControlLineSystemTests {
 
             // Act
             let agent = try await scenario.launch(.agent)
-            _ = try await agent.channel.waitForEvent(named: "dormant", timeout: .seconds(30))
+            _ = try await agent.channel.waitForEvent(named: "dormant")
             let again = try await scenario.launch(.app)
             try await again.waitForOwning(account.key)
             let ownedWhileOff = agent.ownership(of: account.key).contains { $0.state == "owning" }
@@ -134,7 +134,7 @@ struct HostControlLineSystemTests {
 
             // Act
             try await app.command("notificationSettings", ["backgroundDelivery": "off"])
-            let exit = await agent.controller.process.waitForExit(timeout: .seconds(30))
+            let exit = await agent.controller.process.exited()
 
             // Assert
             #expect(exit == .exited(EXIT_SUCCESS))
@@ -166,7 +166,7 @@ struct HostControlLineSystemTests {
             }
             try await app.advanceAwake(by: .seconds(12), step: .seconds(2))
             try await app.waitForOwning(account.key)
-            let exit = await agent.controller.process.waitForExit(timeout: .seconds(30))
+            let exit = try? await withinDeadline("the agent to end", timeout: .seconds(30)) { await agent.controller.process.exited() }
             let requestedYields = agent.ownership(of: account.key).filter { $0.state == "yielding" && $0.reason == "requested" }
             try await quiet.end(waking: [app])
 

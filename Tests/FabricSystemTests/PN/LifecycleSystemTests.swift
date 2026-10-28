@@ -178,9 +178,9 @@ struct LifecycleSystemTests {
             try await SecondSession.login(account.user, in: scenario).receipt(event, in: room)
             try await center.waitUntilGone(containing: "agent-posted-s56")
             try await app.quit()
-            let stopped = await agent.controller.process.waitForExit(timeout: .seconds(30)) != nil
+            let stopped = (try? await withinDeadline("the agent to stop", timeout: .seconds(30)) { await agent.controller.process.exited() }) != nil
             let byHand = try await scenario.launch(.agent)
-            _ = try await byHand.channel.waitForEvent(named: "dormant", timeout: .seconds(30))
+            _ = try await byHand.channel.waitForEvent(named: "dormant")
             let ownedWhileOff = byHand.ownership(of: account.key).contains { $0.state == "owning" }
             let again = try await scenario.launch(.app)
             try await again.command("notificationSettings", ["account": .string(account.key.rawValue), "backgroundDelivery": "on"])
@@ -352,7 +352,7 @@ enum StoppedOwner: String, Sendable, CaseIterable, CustomTestStringConvertible {
             let acquired = app.ownership(of: account.key).contains { $0.state == "owning" }
             try await app.advanceAwake(by: .seconds(4), step: .seconds(2))
             try await app.waitForOwning(account.key, timeout: .seconds(60))
-            _ = await agent.controller.process.waitForExit(timeout: .seconds(30))
+            _ = await agent.controller.process.exited()
             try await quiet.end(waking: [app])
             return StoppedOutcome(appAcquiredWhileBlocked: acquired, appOwnsAtEnd: true, agentEnding: agent.hasExited ? .terminated : .yielded)
         }

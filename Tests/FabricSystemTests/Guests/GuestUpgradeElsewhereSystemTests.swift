@@ -37,7 +37,7 @@ struct GuestUpgradeElsewhereSystemTests {
 
             // Act
             let next = try await scenario.launch(.app)
-            let resolutions = try await next.creationRecovery(timeout: .seconds(90))
+            let resolutions = try await next.creationRecovery()
             try await next.waitForOwning(replacing.account, timeout: .seconds(90))
             let rows = try guests.registry()
             let guestOwnership = next.ownership(of: guest.key)

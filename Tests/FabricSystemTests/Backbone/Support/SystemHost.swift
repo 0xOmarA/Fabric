@@ -37,7 +37,7 @@ final class SystemHost: Sendable {
             input: .commands, output: .lines)
         let controller = try ProcessController.launch(spec, crashPoints: crashPoints)
         let host = SystemHost(role: role, controller: controller, channel: JSONLinePeer(process: controller.process))
-        _ = try await host.channel.waitForEvent(named: "ready", timeout: .seconds(60))
+        _ = try await host.channel.waitForEvent(named: "ready")
         return host
     }
 
@@ -71,8 +71,8 @@ final class SystemHost: Sendable {
 
     /// Sends a control line and returns its result.
     @discardableResult
-    func command(_ name: String, _ arguments: JSONValue = [:], timeout: Duration = .seconds(60)) async throws -> JSONView {
-        try await channel.send(name, arguments, timeout: timeout)
+    func command(_ name: String, _ arguments: JSONValue = [:]) async throws -> JSONView {
+        try await channel.send(name, arguments)
     }
 
     /// Signs `user` in as an account of the root through this host; returns the account.
@@ -143,8 +143,9 @@ final class SystemHost: Sendable {
 
     /// Asks the host to quit and waits until it exited.
     func quit(timeout: Duration = .seconds(60)) async throws {
-        _ = try? await channel.send("quit", [:], timeout: .seconds(10))
-        guard await controller.process.waitForExit(timeout: timeout) != nil else {
+        _ = try? await channel.send("quit", [:])
+        let process = controller.process
+        guard (try? await withinDeadline("\(process.name) to quit", timeout: timeout) { await process.exited() }) != nil else {
             throw HarnessFailure.timedOut(what: "\(controller.process.name) to quit")
         }
     }
@@ -154,7 +155,8 @@ final class SystemHost: Sendable {
     /// `_exit(EXIT_FAILURE)` that follows the self-signal can win the race (`CrashPoint.reach()`), so an exit with status
     /// 1 and no `exited` event counts as the crash too; any other end is a failure.
     func waitForCrashPoint(timeout: Duration = .seconds(60)) async throws -> Bool {
-        switch await controller.process.waitForExit(timeout: timeout) {
+        let process = controller.process
+        switch try? await withinDeadline("\(process.name) to reach its crash point", timeout: timeout, { await process.exited() }) {
         case .none:
             try await quit()
             return false
@@ -169,7 +171,7 @@ final class SystemHost: Sendable {
 
     /// Ends the host with `SIGKILL`.
     func kill() async throws {
-        try await controller.kill()
+        await controller.kill()
     }
 
     /// Ends the host however it is doing: closes its lifeline, then kills what is left.

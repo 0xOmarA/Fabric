@@ -47,7 +47,7 @@ struct GuestSystem: Sendable {
     func signInGuest(through app: SystemHost, on mac: TestMac? = nil, name: String = "Ada", owner: SystemHost? = nil) async throws -> SystemGuest {
         let before = Set(try await scenario.proxy.guestState().guestTokens)
         let result = try await app.command(
-            "guestSignIn", ["homeserver": .string(scenario.homeserver.absoluteString), "name": .string(name)], timeout: .seconds(120))
+            "guestSignIn", ["homeserver": .string(scenario.homeserver.absoluteString), "name": .string(name)])
         let key = try result.decode(AccountKey.self, at: "account")
         let issued = Set(try await scenario.proxy.guestState().guestTokens).subtracting(before)
         guard issued.count == 1, let token = issued.first else {
@@ -80,7 +80,7 @@ struct GuestSystem: Sendable {
             [
                 "account": .string(guest.key.rawValue), "password": .string(Self.password),
                 "registrationToken": .string(scenario.instance.registrationToken),
-            ], timeout: .seconds(180))
+            ])
         return try answer.decode(String.self, at: "outcome")
     }
 
@@ -88,7 +88,7 @@ struct GuestSystem: Sendable {
     /// outcome's description.
     func finish(_ guest: SystemGuest, through app: SystemHost) async throws -> String {
         let answer = try await app.command(
-            "finishGuestUpgrade", ["account": .string(guest.key.rawValue), "password": .string(Self.password)], timeout: .seconds(180))
+            "finishGuestUpgrade", ["account": .string(guest.key.rawValue), "password": .string(Self.password)])
         return try answer.decode(String.self, at: "outcome")
     }
 
@@ -434,9 +434,7 @@ extension SystemHost {
     /// Removes `account` through `GuestRemoval` as the Accounts pane does; returns the outcome's description.
     func removeAccount(_ account: AccountKey, leaveConversations: Bool) async throws -> String {
         try await command(
-            "removeAccount", ["account": .string(account.rawValue), "leaveConversations": .bool(leaveConversations), "confirm": true],
-            timeout: .seconds(120)
-        ).decode(String.self, at: "outcome")
+            "removeAccount", ["account": .string(account.rawValue), "leaveConversations": .bool(leaveConversations), "confirm": true]).decode(String.self, at: "outcome")
     }
 
     /// Types `text` into the production composer of `room` (a reply to `replyTo`, in the thread of `thread`, or an edit

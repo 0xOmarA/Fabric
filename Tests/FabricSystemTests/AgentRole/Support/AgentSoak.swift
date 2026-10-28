@@ -81,7 +81,7 @@ struct SoakTraffic: Sendable {
             [
                 "rooms": .array(rooms.map { .string($0.rawValue) }), "per_room": .number(JSONNumber(Int64(perRoom))), "label": .string(label),
                 "width": 8,
-            ], timeout: .seconds(3_600))
+            ])
         return try result.member("newest").members().map { member in try member.value.decode(EventId.self) }
     }
 
@@ -336,6 +336,6 @@ final class LeaseFaultCapture: Sendable {
     /// Ends the stream.
     func stop() async {
         process.closeInput()
-        _ = await process.waitForExit(timeout: .seconds(10))
+        _ = await process.exited()
     }
 }

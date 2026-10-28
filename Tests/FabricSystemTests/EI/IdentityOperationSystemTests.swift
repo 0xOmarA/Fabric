@@ -87,7 +87,7 @@ struct IdentityOperationSystemTests {
             let held = try await scenario.proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/client/v3/room_keys/keys"), .hold(name: "c71", until: .release))
 
             // Act
-            async let reset = app.identity("resetBackup", account: account, timeout: .seconds(240))
+            async let reset = app.identity("resetBackup", account: account)
             try await eventually("the new version's uploads are held", timeout: .seconds(120), interval: .milliseconds(200)) {
                 !(try await scenario.proxy.pending().holds.isEmpty)
             }
@@ -159,7 +159,7 @@ struct IdentityOperationSystemTests {
             let before = try await BackupVersions.keyCount(of: account.user, in: scenario)
 
             // Act
-            let answer = try await app.identity("resetBackup", account: account, timeout: .seconds(240))
+            let answer = try await app.identity("resetBackup", account: account)
             let outcome = try answer.decode(String.self, at: "outcome")
             let named = try? answer.decode(Int64.self, at: "serverOnlyKeys")
             let newVersion = try await BackupVersions.current(of: account.user, in: scenario)

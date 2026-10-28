@@ -39,7 +39,7 @@ final class SyncRelay: Sendable {
                 environment: ["PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": folder.path(percentEncoded: false)],
                 logFile: folder.appending(path: "sync-relay.log", directoryHint: .notDirectory), input: .commands, output: .lines))
         let channel = JSONLinePeer(process: process)
-        let listening = try await channel.waitForEvent(named: "listening", timeout: .seconds(15))
+        let listening = try await channel.waitForEvent(named: "listening")
         let port = try listening.data.decode(Int.self, at: "port")
         guard let url = URL(string: "http://127.0.0.1:\(port)") else {
             throw HarnessFailure.malformed(what: "relay port", reason: String(port))

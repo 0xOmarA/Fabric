@@ -82,10 +82,15 @@ enum CrashingChild {
     /// The line prefix of the processes the child started, reported just before it kills itself.
     static let processesPrefix = "PROCESSES "
 
-    /// Starts what a server test starts, through the harness's own entry points: a tuwunel instance (building its
-    /// template first, since the child is a fresh process), a registered user, a nio peer and a fault proxy.
-    static func startServerPeerAndProxy() async throws -> StartedProcesses {
-        let instance = try await TuwunelInstance.start(InstanceVariant(suite: "lifeline", serverName: "crash.test"))
+    /// The server variant of the crash test, starting from `database`.
+    static func variant(database: DatabaseSource) -> InstanceVariant {
+        InstanceVariant(suite: "lifeline", serverName: "crash.test", database: database)
+    }
+
+    /// Starts what a server test starts, through the harness's own entry points: a tuwunel instance cloned from
+    /// `template` (the parent built it, so the child builds none), a registered user, a nio peer and a fault proxy.
+    static func startServerPeerAndProxy(template: URL) async throws -> StartedProcesses {
+        let instance = try await TuwunelInstance.start(variant(database: .prebuilt(template)))
         let account = try await instance.registerUser(prefix: "crash")
         let nio = try await NioPeer.start(account: account, homeserver: instance.baseURL)
         let proxy = try await FaultProxy.start(upstream: instance.baseURL)

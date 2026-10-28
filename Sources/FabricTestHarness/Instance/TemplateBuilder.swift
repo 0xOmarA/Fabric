@@ -3,8 +3,9 @@ internal import Foundation
 /// Creates template databases and clones them into instance folders.
 ///
 /// A template is what a fresh tuwunel leaves behind after a clean start and stop: the RocksDB folder with the
-/// server name and, when configured, the admin room. Instances then start from an APFS clone (`cp -c -R`,
-/// copy-on-write, a few milliseconds), which is what makes `tuwunelStartsFromTemplateUnderOneSecond` possible.
+/// server name and, when configured, the admin room. Instances then start from an APFS clone (`clonefile(2)`,
+/// copy-on-write, one system call for the whole folder and no process spawned), which is what makes
+/// `tuwunelStartsFromTemplateUnderOneSecond` possible.
 struct TemplateBuilder: Sendable {
     /// Where tuwunel and the run folder are.
     let environment: HarnessEnvironment
@@ -23,21 +24,23 @@ struct TemplateBuilder: Sendable {
         let plain = InstanceVariant(serverName: variant.serverName, adminRoom: variant.adminRoom)
         let server = try await launcher.start(variant: plain, directory: directory, registrationToken: "template")
         await TuwunelLauncher.terminate(server.process)
-        switch server.process.exit {
-        case .exited(0):
-            return directory.appending(path: "db", directoryHint: .isDirectory)
-        case .some(let exit):
+        let exit = await server.process.exited()
+        guard exit == .exited(0) else {
             throw .processExited(name: "template tuwunel", exit: exit, logTail: server.process.logTail(lines: 40))
-        case .none:
-            throw .timedOut(what: "the template server to stop")
         }
+        return directory.appending(path: "db", directoryHint: .isDirectory)
     }
 
-    /// Clones `source` to `destination` with `cp -c -R`, which uses APFS copy-on-write.
+    /// Clones the folder `source` to `destination`, which must not exist yet, with `clonefile(2)` (APFS
+    /// copy-on-write).
     static func clone(_ source: URL, to destination: URL) throws(HarnessFailure) {
-        let output = try CommandRunner.run("/bin/cp", ["-c", "-R", source.path(), destination.path()])
-        guard output.status == 0 else {
-            throw .fileSystem(operation: "clone template", path: source.path(), reason: output.text)
+        switch KernelCalls.clone(source.path(percentEncoded: false), to: destination.path(percentEncoded: false)) {
+        case .cloned:
+            return
+        case .failed(let reason):
+            throw .fileSystem(
+                operation: "clone template to \(destination.path(percentEncoded: false))", path: source.path(percentEncoded: false),
+                reason: reason)
         }
     }
 }

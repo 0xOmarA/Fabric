@@ -162,7 +162,7 @@ extension SystemHost {
                 return states
             }
             let answer = try await command(
-                "paginate", ["account": .string(account.rawValue), "room": .string(room.rawValue), "pages": 5, "visibleItems": 200], timeout: .seconds(120))
+                "paginate", ["account": .string(account.rawValue), "room": .string(room.rawValue), "pages": 5, "visibleItems": 200])
             guard !(try answer.member("demands").elements().isEmpty) else {
                 return states
             }

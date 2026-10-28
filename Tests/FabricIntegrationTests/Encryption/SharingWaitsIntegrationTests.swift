@@ -50,7 +50,7 @@ struct SharingWaitsIntegrationTests {
                 _ = try await scenario.proxy.release(name: "claim")
                 _ = try await carolsNio.peer.send("start_sync", ["timeout_ms": .number(JSONNumber(1_000))])
                 let session = sent.encrypted.session.sessionId.rawValue
-                let lateKey = try await carolsNio.peer.waitForEvent(named: "to_device", timeout: .seconds(60)) { data in
+                let lateKey = try await carolsNio.peer.waitForEvent(named: "to_device") { data in
                     (try? data.member("source").member("content").decode(String.self, at: "session_id")) == session
                         && (try? data.member("source").decode(String.self, at: "type")) == "m.room_key"
                 }
@@ -101,7 +101,7 @@ struct SharingWaitsIntegrationTests {
             _ = try await nio.peer.send("start_sync", ["timeout_ms": .number(JSONNumber(1_000))])
             var received: [PeerEvent] = []
             for body in bodies {
-                received.append(try await nio.waitForMessage(body: body, timeout: .seconds(60)))
+                received.append(try await nio.waitForMessage(body: body))
             }
 
             // Assert

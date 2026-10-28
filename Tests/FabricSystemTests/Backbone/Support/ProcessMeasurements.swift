@@ -58,7 +58,7 @@ final class SignpostCapture: Sendable {
     /// Ends the stream.
     func stop() async {
         process.closeInput()
-        _ = await process.waitForExit(timeout: .seconds(10))
+        _ = await process.exited()
     }
 
     /// The record's time in seconds since the epoch, from its `timestamp` text (`yyyy-MM-dd HH:mm:ss.SSSSSS±zzzz`).

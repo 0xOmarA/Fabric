@@ -534,7 +534,7 @@ struct OfferedActionsRig: Sendable {
         let file = try TestScratch.newFolder(named: "keys-\(tag)").appending(path: "keys.txt")
         let passphrase = "export passphrase \(tag)"
         let answer = try await host.command(
-            "exportKeys", ["account": .string(guest.key.rawValue), "file": .string(file.path), "passphrase": .string(passphrase)], timeout: .seconds(120))
+            "exportKeys", ["account": .string(guest.key.rawValue), "file": .string(file.path), "passphrase": .string(passphrase)])
         return ExportedKeys(file: file, passphrase: passphrase, sessions: try answer.decode(Int.self, at: "sessions"))
     }
 

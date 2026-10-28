@@ -57,7 +57,7 @@ struct VerifyDriver: Sendable {
         if let txn {
             arguments.append(JSONObject.Member(key: "txn", value: .string(txn)))
         }
-        return try await nio.peer.send("ext_ei_verify_await", .object(JSONObject(members: arguments)), timeout: timeout + .seconds(30))
+        return try await nio.peer.send("ext_ei_verify_await", .object(JSONObject(members: arguments)))
             .member("content").value()
     }
 
@@ -139,8 +139,7 @@ struct VerifyDriver: Sendable {
     /// The secret that answered `requestID`, if one arrived within `timeout`.
     func secretReceived(_ requestID: String, timeout: Duration = .seconds(8)) async throws -> String? {
         let result = try await nio.peer.send(
-            "ext_ei_secret_received", ["request_id": .string(requestID), "timeout_s": .number(JSONNumber(timeout.wholeMilliseconds / 1000))],
-            timeout: timeout + .seconds(30))
+            "ext_ei_secret_received", ["request_id": .string(requestID), "timeout_s": .number(JSONNumber(timeout.wholeMilliseconds / 1000))])
         return try result.decode(Bool.self, at: "received") ? try result.decode(String.self, at: "secret") : nil
     }
 }

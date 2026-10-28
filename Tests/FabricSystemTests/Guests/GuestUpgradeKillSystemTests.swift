@@ -217,7 +217,7 @@ struct KillRound: Sendable {
         }
         if point.kills {
             current = try await scenario.launch(.app, on: mac)
-            resolvedAtLaunch = Set(try await current.creationRecovery(timeout: .seconds(90)).map(\.account))
+            resolvedAtLaunch = Set(try await current.creationRecovery().map(\.account))
         }
         let end = try await settle(guest, expecting: point.end, through: current, on: mac, guests: guests)
         let rows = try guests.registry(on: mac)

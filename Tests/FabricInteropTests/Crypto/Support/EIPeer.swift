@@ -46,13 +46,13 @@ struct EIPeer: Sendable {
     }
 
     /// One command.
-    func send(_ command: String, _ arguments: JSONValue, timeout: Duration = .seconds(60)) async throws -> JSONView {
-        try await peer.send(command, arguments, timeout: timeout)
+    func send(_ command: String, _ arguments: JSONValue) async throws -> JSONView {
+        try await peer.send(command, arguments)
     }
 
     /// The same command for every item, in one round trip.
     func many(_ command: String, _ items: [JSONValue]) async throws -> [JSONView] {
-        try await send("many", ["cmd": .string(command), "items": .array(items)], timeout: .seconds(300)).member("results").elements()
+        try await send("many", ["cmd": .string(command), "items": .array(items)]).member("results").elements()
     }
 }
 

@@ -31,7 +31,7 @@ struct KeyExportJobInteropTests {
         // Act
         _ = try await drain.drainAvailable()
         let nio = try await EIPeer.with(.nio) { nio in
-            try await nio.send("import_keys", ["path": .string(file.path(percentEncoded: false)), "passphrase": "job export"], timeout: .seconds(300))
+            try await nio.send("import_keys", ["path": .string(file.path(percentEncoded: false)), "passphrase": "job export"])
         }
 
         // Assert

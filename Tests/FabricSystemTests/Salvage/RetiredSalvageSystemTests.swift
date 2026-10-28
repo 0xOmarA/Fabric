@@ -75,8 +75,7 @@ struct RetiredSalvageSystemTests {
             let offeredBefore = try await second.bootstrapState("retiredSessionsOffered", of: new)
             let listing = try await second.sessionList(of: new)
             let removal = try await second.command(
-                "signOutSessions", ["account": .string(new.rawValue), "devices": [.string(oldDevice.rawValue)], "password": .string(user.password)],
-                timeout: .seconds(120))
+                "signOutSessions", ["account": .string(new.rawValue), "devices": [.string(oldDevice.rawValue)], "password": .string(user.password)])
             try await second.command("answerOldSessions", ["account": .string(new.rawValue), "answer": "removed"])
             let offeredAfter = try await eventuallyFinds("the offer is answered", timeout: .seconds(60), interval: .milliseconds(100)) {
                 try await second.bootstrapState("retiredSessionsOffered", of: new).flatMap { $0 == "done" ? $0 : nil }

@@ -1,0 +1,107 @@
+import FabricJSON
+import FabricTestScratch
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+@testable import FabricTestHarness
+
+/// Tests of how a JSON-lines peer is waited on (ES 1.13.2): answers resume their command by id, events their waiter by
+/// name, the end of the peer fails what still waits with its exit and log, and cancellation ends a wait. The
+/// counterpart is `Tests/Peers/harness/scripted_peer.py`, which prints only the lines a command tells it to, so no
+/// outcome depends on timing.
+@Suite(.scratchDirectory) struct JSONLinePeerTests {
+    /// Starts the scripted peer with its log in a fresh scratch folder.
+    private static func scriptedPeer() throws -> JSONLinePeer {
+        let environment = HarnessEnvironment.current
+        let folder = try TestScratch.newFolder(named: "scripted-peer")
+        let process = try ManagedProcess.launch(
+            ProcessSpec(
+                name: "scripted-peer", executable: environment.python,
+                arguments: ["-u", environment.peersDirectory.appending(path: "harness/scripted_peer.py").path(percentEncoded: false)],
+                environment: ["PYTHONDONTWRITEBYTECODE": "1"], logFile: folder.appending(path: "scripted-peer.log"),
+                input: .commands, output: .lines))
+        return JSONLinePeer(process: process)
+    }
+
+    /// An event line and an answer to another id printed before a command's own answer neither answer it nor get lost:
+    /// the command gets its own result, the events are kept in order, and the next command gets the next answer.
+    @Test func answerIsMatchedByItsIdAmongEventsAndForeignAnswers() async throws {
+        // Arrange
+        let peer = try Self.scriptedPeer()
+        let lines: JSONValue = [
+            #"{"event": "tick", "data": {"n": 1}}"#, #"{"id": 99, "ok": true, "result": {"foreign": true}}"#,
+            #"{"event": "tick", "data": {"n": 2}}"#,
+        ]
+
+        // Act
+        let emitted = try await peer.send("emit", ["lines": lines])
+        let echoed = try await peer.send("echo", ["value": 7])
+        await peer.stop()
+
+        // Assert
+        #expect(try emitted.decode(Int.self, at: "emitted") == 3)
+        #expect(try echoed.decode(Int.self, at: "value") == 7)
+        #expect(try peer.events(named: "tick").map { try $0.data.decode(Int.self, at: "n") } == [1, 2])
+    }
+
+    /// An event wait takes the first event of its name that its predicate accepts, skipping earlier ones of the name.
+    @Test func eventWaitTakesTheFirstEventItsPredicateAccepts() async throws {
+        // Arrange
+        let peer = try Self.scriptedPeer()
+        let wait = Task { try await peer.waitForEvent(named: "tick") { (try? $0.decode(Int.self, at: "n")) == 2 } }
+
+        // Act
+        _ = try await peer.send(
+            "emit",
+            ["lines": [#"{"event": "tock", "data": {"n": 2}}"#, #"{"event": "tick", "data": {"n": 1}}"#, #"{"event": "tick", "data": {"n": 2}}"#]])
+        let event = try await wait.value
+        await peer.stop()
+
+        // Assert
+        #expect(event.name == "tick")
+        #expect(try event.data.decode(Int.self, at: "n") == 2)
+    }
+
+    /// A peer that exits while a command waits fails the command with its exit status and the tail of its log, and a
+    /// wait for an event that never came fails the same way.
+    @Test func peerExitFailsTheWaitingCommandAndEventWaitWithItsExitAndLog() async throws {
+        // Arrange
+        let peer = try Self.scriptedPeer()
+        let eventWait = Task { try await peer.waitForEvent(named: "never") }
+
+        // Act
+        let commandFailure = await #expect(throws: HarnessFailure.self) {
+            _ = try await peer.send("exit", ["status": 3, "stderr": "going away"])
+        }
+        let eventFailure = await #expect(throws: HarnessFailure.self) { _ = try await eventWait.value }
+
+        // Assert
+        guard case .processExited(let name, let exit, let tail) = commandFailure else {
+            Issue.record("expected processExited, got \(String(describing: commandFailure))")
+            return
+        }
+        #expect(name == "scripted-peer")
+        #expect(exit == .exited(3))
+        #expect(tail.contains("going away"))
+        #expect(eventFailure == .processExited(name: "scripted-peer", exit: .exited(3), logTail: tail))
+    }
+
+    /// Cancelling the task of a command the peer never answers ends the wait as cancelled, and the peer still serves
+    /// the next command.
+    @Test func cancelledCommandWaitEndsCancelledAndThePeerKeepsServing() async throws {
+        // Arrange
+        let peer = try Self.scriptedPeer()
+        let silent = Task { try await peer.send("silent") }
+
+        // Act
+        silent.cancel()
+        let failure = await #expect(throws: HarnessFailure.self) { _ = try await silent.value }
+        let echoed = try await peer.send("echo", ["after": true])
+        await peer.stop()
+
+        // Assert
+        #expect(failure == .cancelled(what: "scripted-peer to answer silent"))
+        #expect(try echoed.decode(Bool.self, at: "after"))
+    }
+}

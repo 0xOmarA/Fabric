@@ -269,7 +269,7 @@ private struct HalfUpgradeRemoval {
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: storeFile)
             digestsWhileBlocked = try RootFiles.digests(of: ["store.sqlite", "store.sqlite-wal"], in: store)
             let next = try await scenario.launch(.app, on: mac)
-            _ = try await next.creationRecovery(timeout: .seconds(90))
+            _ = try await next.creationRecovery()
             try await next.waitForOwning(replacing, timeout: .seconds(90))
             try await next.quit()
         }
