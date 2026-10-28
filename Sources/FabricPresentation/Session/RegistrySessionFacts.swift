@@ -69,7 +69,7 @@ nonisolated package struct RegistrySessionFacts: SessionFactsSource {
     }
 
     /// EI's credential changes of `account`.
-    package func credentialChanges(of account: AccountKey) -> AsyncStream<CredentialGeneration> {
+    package func credentialChanges(of account: AccountKey) -> TrackedStream<CredentialGeneration> {
         credentials.generationChanges(account)
     }
 

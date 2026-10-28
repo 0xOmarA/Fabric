@@ -82,10 +82,10 @@ package struct CoordinatorNetwork: NetworkControl, ResponseByteSource {
 /// An iterator over the progress board's stream, held by an actor so the unfolding closure can share it.
 private actor ByteTotals {
     /// The board's iterator.
-    private var iterator: AsyncStream<ReceivedBytes>.Iterator
+    private var iterator: TrackedStream<ReceivedBytes>.Iterator
 
     /// Totals of `stream`.
-    init(stream: AsyncStream<ReceivedBytes>) {
+    init(stream: TrackedStream<ReceivedBytes>) {
         iterator = stream.makeAsyncIterator()
     }
 
@@ -93,7 +93,7 @@ private actor ByteTotals {
     /// local copy advances the same stream.
     func next() async -> Int? {
         var local = iterator
-        let received = await local.next(isolation: self)
+        let received = await local.next()
         iterator = local
         return received?.total
     }

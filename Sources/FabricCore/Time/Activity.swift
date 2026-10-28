@@ -73,6 +73,13 @@ package enum Activity: Sendable {
     package static var currentLabel: String? {
         TrackedTaskMark.current?.label
     }
+
+    /// The activity that counts the calling task: its ledger when it is tracked, `.untracked` otherwise. A component that
+    /// runs inside its caller's task and fans out into children (`ServerFactsJob`'s concurrent reads) counts them where
+    /// its caller is counted, without being handed a `TimeSource` it would need for nothing else.
+    package static var current: Activity {
+        TrackedTaskMark.current.map { .tracked($0.ledger) } ?? .untracked
+    }
 }
 
 /// Why a wait for a state of an `Activity` returned.

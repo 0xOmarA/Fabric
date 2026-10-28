@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 @testable import FabricNet
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -20,7 +21,7 @@ struct TransferProgressBoardTests {
 
         // Act
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [total = total as Int] in
-            let board = TransferProgressBoard(clock: NetClock(ManualClock().timeSource))
+            let board = TransferProgressBoard(clock: OpenedClock.continuous(of: ManualTimeSource().timeSource))
             let delivered = RequestTrace(id: .random(), attempt: 1)
             let executor = HookedTaskExecutor()
             let deliveredStream = board.receivedBytes(of: delivered.id)
@@ -68,7 +69,7 @@ struct TransferProgressBoardTests {
 
         // Act
         let result = await #expect(processExitsWith: .success, observing: [\.standardOutputContent]) { [completed = completed as Int64] in
-            let board = TransferProgressBoard(clock: NetClock(ManualClock().timeSource))
+            let board = TransferProgressBoard(clock: OpenedClock.continuous(of: ManualTimeSource().timeSource))
             let delivered = TransferID(owner: "delivered", part: .original)
             let executor = HookedTaskExecutor()
             let deliveredStream = board.progress(of: delivered)

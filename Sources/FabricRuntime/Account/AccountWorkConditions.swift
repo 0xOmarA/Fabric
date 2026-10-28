@@ -1,4 +1,5 @@
 package import FabricAPI
+package import FabricCore
 package import FabricWork
 internal import Synchronization
 
@@ -46,8 +47,9 @@ package final class AccountWorkConditions: WorkConditions {
         }
     }
 
-    /// Follows the account's credential generations until `generations` ends (the lease ends).
-    package func follow(_ generations: AsyncStream<CredentialGeneration>) async {
+    /// Follows the account's credential generations until `generations` ends (the lease ends); `CredentialSource`'s
+    /// tracked stream, so the loop parks as a tracked wait between announcements.
+    package func follow(_ generations: TrackedStream<CredentialGeneration>) async {
         for await generation in generations {
             let next = CredentialEpoch(generation.value)
             let changed = epoch.withLock { current -> Bool in

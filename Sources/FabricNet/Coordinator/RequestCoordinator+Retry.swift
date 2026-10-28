@@ -3,8 +3,8 @@ import FabricCore
 internal import os
 
 /// Coordinator retries for reads that ask for them (`CoordinatorRetry.retryRead`, ES 1.3.6): every delay
-/// and every give-up comes from `RetryPolicy.decide`; side effects are retried by the intent engine with the
-/// same committed bytes, and `/sync` by DC's engine.
+/// and every give-up comes from `RetryPolicy.decide`, with the jitter of `CoordinatorConfiguration.jitter`; side
+/// effects are retried by the intent engine with the same committed bytes, and `/sync` by DC's engine.
 extension RequestCoordinator {
     /// Runs `endpoint` until it succeeds, fails with a class the policy does not retry, or the caller is
     /// cancelled.
@@ -42,7 +42,7 @@ extension RequestCoordinator {
         if case .protocolViolation = failure, attempt.ordinal >= Self.protocolViolationFaultThreshold {
             Log.network.fault("read keeps answering undecodable bodies after \(attempt.ordinal, privacy: .public) attempts")
         }
-        switch failure.failureClass.map({ RetryPolicy.decide($0, profile: profile, attempt: attempt, idempotency: .idempotent, jitter: .random()) }) {
+        switch failure.failureClass.map({ RetryPolicy.decide($0, profile: profile, attempt: attempt, idempotency: .idempotent, jitter: configuration.jitter.next()) }) {
         case .none:
             throw failure
         case .retry(let delay), .verifyThenRetry(let delay):
@@ -74,7 +74,7 @@ extension RequestCoordinator {
         case .unsatisfied:
             return attempt
         case .satisfied:
-            try await sleep(RetryPolicy.backoff(profile: profile, attempt: attempt, jitter: .random()))
+            try await sleep(RetryPolicy.backoff(profile: profile, attempt: attempt, jitter: configuration.jitter.next()))
             return attempt.next
         }
     }
