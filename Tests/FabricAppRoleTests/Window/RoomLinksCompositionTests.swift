@@ -195,7 +195,8 @@ struct RoomLinksCompositionTests {
     }
 
     /// `matrix:u/…?action=chat` with nobody to reuse asks before starting a chat: cancelled, nothing is queued; agreed, the
-    /// direct chat is queued.
+    /// direct chat is queued. A link the window sent to the profile instead never starts a chat, so the test waits for
+    /// the chat only when the link asked, and fails rather than waiting forever.
     @Test func chatActionAsksBeforeStartingADirectChat() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -210,7 +211,9 @@ struct RoomLinksCompositionTests {
         // Act
         open.scene.prompts.confirmation = .confirmed
         open.window.pane.navigate(link)
-        try await open.scene.waitForIntent("sync.openDM", of: open.account.key, feed: open.session.surface.feed)
+        if !profileShown {
+            try await open.scene.waitForIntent("sync.openDM", of: open.account.key, feed: open.session.surface.feed)
+        }
         await open.close()
 
         // Assert
