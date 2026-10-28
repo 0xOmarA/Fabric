@@ -43,8 +43,9 @@ package struct StateSnapshotSteps: Sendable {
         self.init(sender: sender, account: account, readers: readers, paths: paths, ingest: ingest, limits: .standard)
     }
 
-    /// Steps with explicit chunk bounds.
-    init(
+    /// Steps with explicit chunk bounds (production keeps `standard`; a test lowers them to see several chunks in a
+    /// small room).
+    package init(
         sender: any RequestSender, account: AccountKey, readers: ReaderPool, paths: AccountPaths, ingest: RoomStateIngest,
         limits: SnapshotChunkLimits
     ) {

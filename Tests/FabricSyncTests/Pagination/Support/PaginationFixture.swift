@@ -51,9 +51,11 @@ struct PaginationFixture {
     let repair: RepairRoomKind
 
     /// A fresh store whose room is `room`, with `projections` registered and the fetched events' payloads handled
-    /// by `payloads` (none stored unless given).
+    /// by `payloads` (none stored unless given); the repair's chunks are bounded by `snapshotLimits` and
+    /// `rebuildBudget` (the production bounds unless given).
     static func make(
-        _ room: ServerRoom, projections: [any Projection] = [], payloads: any FetchedEventPayloads = NoStoredPayloads()
+        _ room: ServerRoom, projections: [any Projection] = [], payloads: any FetchedEventPayloads = NoStoredPayloads(),
+        snapshotLimits: SnapshotChunkLimits = .standard, rebuildBudget: RoomRebuildBudget = .standard
     ) async throws -> PaginationFixture {
         let schema = try SchemaFixture.fresh()
         let lease = try await FileLeaseAcquirer(modules: schema.modules, build: BuildIdentity.buildNumber).acquire(schema.store, as: .app, wait: .immediate)
@@ -64,9 +66,10 @@ struct PaginationFixture {
         let server = ScriptedHomeserver(room)
         let settlement = FetchedEventSettlement(account: me, payloads: payloads)
         let steps = StateSnapshotSteps(
-            sender: server, account: schema.store.account, readers: readers, paths: schema.store.paths, ingest: RoomStateIngest(account: me))
+            sender: server, account: schema.store.account, readers: readers, paths: schema.store.paths, ingest: RoomStateIngest(account: me),
+            limits: snapshotLimits)
         var kinds = IntentKindRegistry()
-        let repair = RepairRoomKind(steps: steps, account: me, projections: projections)
+        let repair = RepairRoomKind(steps: steps, account: me, projections: projections, rebuildBudget: rebuildBudget)
         try kinds.register(repair)
         try kinds.register(RefreshRoomStateKind(steps: steps))
         let anomalies = RoomAnomalies(kinds: kinds)

@@ -59,7 +59,7 @@ final class SpillReader {
     /// once a bound or the end of the file is reached.
     func nextBatch() throws(SpillFailure) -> [SpillRecord] {
         var batch: [SpillRecord] = []
-        while batch.count < max(limits.batch, 1), let record = try nextRecord() {
+        while batch.count < limits.batch, let record = try nextRecord() {
             batch.append(record)
         }
         return batch
@@ -138,14 +138,38 @@ enum SpillChunkPosition: Sendable, Equatable {
 /// boundaries of a snapshot are the same on every machine, under any load and in every run, and a crash injected at a
 /// chunk boundary lands on the same keys each time. Batches of `batch` events keep what the transaction holds in memory
 /// small. The cursor then points at the first event not applied, and the next transaction continues there.
-struct SnapshotChunkLimits: Sendable, Hashable {
+///
+/// Production uses `standard`. The validating initialiser exists so a test sees several chunks in a room of a handful
+/// of keys; it refuses a bound that is not positive.
+package struct SnapshotChunkLimits: Sendable, Hashable {
     /// The most events per chunk.
-    let events: Int
+    package let events: Int
     /// The most event bytes per chunk, unless one event alone is larger.
-    let bytes: Int
+    package let bytes: Int
     /// The events read and applied at a time.
-    let batch: Int
+    package let batch: Int
 
     /// 2,000 keys or 2 MiB, batches of 25.
-    static let standard = SnapshotChunkLimits(events: 2_000, bytes: 2 * 1_024 * 1_024, batch: 25)
+    package static let standard = SnapshotChunkLimits(validatedEvents: 2_000, bytes: 2 * 1_024 * 1_024, batch: 25)
+
+    /// Limits of `events` events or `bytes` event bytes per chunk, read `batch` at a time, every bound positive.
+    package init(events: Int, bytes: Int, batch: Int) throws(SnapshotChunkLimitsError) {
+        guard events > 0, bytes > 0, batch > 0 else {
+            throw .notPositive
+        }
+        self.init(validatedEvents: events, bytes: bytes, batch: batch)
+    }
+
+    /// Limits known to be positive.
+    private init(validatedEvents events: Int, bytes: Int, batch: Int) {
+        self.events = events
+        self.bytes = bytes
+        self.batch = batch
+    }
+}
+
+/// Why snapshot chunk limits were refused.
+package enum SnapshotChunkLimitsError: Error, Sendable, Equatable {
+    /// A bound was zero or negative.
+    case notPositive
 }

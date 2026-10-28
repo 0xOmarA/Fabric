@@ -126,31 +126,33 @@ package enum RoomRebuildBudgetError: Error, Sendable, Equatable {
 
 /// Runs one transaction of a repair's `rebuild` step for one projection (DC 6.9).
 enum RoomRebuildRun {
-    /// Rebuilds the next chunk of `room` for `projection` from `progress` and returns where the step stands
-    /// after it: the same projection at its new cursor, or the next projection once this one finished. A
+    /// Rebuilds the next chunk of `room` for `projection` from `progress`, within `budget`, and returns where the
+    /// step stands after it: the same projection at its new cursor, or the next projection once this one finished. A
     /// projection that is not a `ChunkedRoomRebuild` rebuilds the room in this one transaction.
-    static func chunk(of projection: any Projection, room: RoomId, from progress: RebuildProgress, in txn: inout WriteTransaction)
-        throws(StoreFailure) -> RebuildProgress
-    {
+    static func chunk(
+        of projection: any Projection, room: RoomId, from progress: RebuildProgress, within budget: RoomRebuildBudget,
+        in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> RebuildProgress {
         guard let chunked = projection as? any ChunkedRoomRebuild else {
             try projection.rebuild(.room(room), in: &txn)
             return progress.nextProjection()
         }
-        return try chunkedStep(of: chunked, room: room, from: progress, in: &txn)
+        return try chunkedStep(of: chunked, room: room, from: progress, within: budget, in: &txn)
     }
 
     /// One chunk of a chunked projection (its own name, so the call above opens the existential rather than
     /// resolving to the non-generic overload); a stored cursor this build cannot decode (only a Fabric bug
     /// writes one) restarts the projection's rebuild at `.start`, which is always correct.
     private static func chunkedStep<Chunked: ChunkedRoomRebuild>(
-        of projection: Chunked, room: RoomId, from progress: RebuildProgress, in txn: inout WriteTransaction
+        of projection: Chunked, room: RoomId, from progress: RebuildProgress, within budget: RoomRebuildBudget,
+        in txn: inout WriteTransaction
     ) throws(StoreFailure) -> RebuildProgress {
         let position: RoomRebuildPosition<Chunked.RebuildCursor> =
             switch progress.position {
             case .start: .start
             case .resume(let stored): cursor(Chunked.RebuildCursor.self, from: stored, of: Chunked.name).map { .resume($0) } ?? .start
             }
-        return switch try projection.rebuildChunk(of: room, from: position, within: .standard, in: &txn) {
+        return switch try projection.rebuildChunk(of: room, from: position, within: budget, in: &txn) {
         case .more(let cursor): progress.resumed(at: cursor.jsonValue())
         case .finished: progress.nextProjection()
         }
