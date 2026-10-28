@@ -65,7 +65,7 @@ extension FabricJSONSuite {
         /// Parts honour both the element and byte limits of the part budget, an element larger than the byte
         /// budget is yielded alone rather than split or dropped, and in-memory and source bodies part
         /// identically.
-        @Test func partsRespectTheByteBudgetAndKeepOversizedElementsAlone() throws {
+        @Test func partsRespectTheByteLimitAndKeepOversizedElementsAlone() throws {
             // Arrange
             let big = String(repeating: "b", count: 3_000)
             let elements = [10, 10, 10, big.count, 10, 10].enumerated().map { index, length in
