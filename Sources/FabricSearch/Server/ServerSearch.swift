@@ -98,8 +98,8 @@ package enum ServerSearchContinuation: Sendable, Equatable {
 /// Why a server search page failed; shown inline once per query, never with a URL or token (SEARCH-10).
 package enum ServerSearchFailure: Error, Sendable, Equatable {
     /// The server does not search: FabricNet classified the answer as `NetworkFailure.rejected(.unrecognized, status:)`
-    /// (`M_UNRECOGNIZED`, a 404 or 405 with no Matrix error body, or a 501). The surface stops offering the server
-    /// search for the account rather than offering a retry that cannot work (DESIGN 3.6, CR-W6-15).
+    /// (`M_UNRECOGNIZED`, a 404 or 405 with no Matrix error body, or a 501), so the surface can say the server does not
+    /// search instead of offering a retry that cannot work (DESIGN 4.4, W14.4; CR-W6-15).
     case unrecognized
     /// The request failed with this failure class.
     case failed(FailureClass)
