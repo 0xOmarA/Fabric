@@ -70,16 +70,6 @@ final class RecordingSyncObserver: SyncObserver {
         }
     }
 
-    /// The byte counts reported so far.
-    var byteReports: [Int] {
-        all.compactMap { report in
-            guard case .progress(.responseBytes(let count)) = report else {
-                return nil
-            }
-            return count
-        }
-    }
-
     /// The committed unit indexes so far.
     var committedUnits: [Int] {
         all.compactMap { report in
