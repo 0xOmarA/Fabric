@@ -11,7 +11,7 @@ import Testing
     /// A pool over budget evicts least recently used files down to 80% of its budget, keeps the file just
     /// committed and the file read most recently (its batched access is written before eviction), and
     /// leaves other pools alone.
-    @Test func poolOverBudgetEvictsLeastRecentlyUsedToEightyPercent() async throws {
+    @Test func poolOverItsCapEvictsLeastRecentlyUsedToEightyPercent() async throws {
         // Arrange
         let scratch = try TestScratch.newFolder(named: "media")
         let cache = DiskMediaCache(directory: scratch.appending(path: "media"), budgets: CacheBudgets([.thumbnails: 1_000]))

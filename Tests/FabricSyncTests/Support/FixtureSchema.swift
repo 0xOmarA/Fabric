@@ -11,7 +11,7 @@ import Foundation
 ///
 /// A module's `creation` describes its tables at `currentVersion` only, so a fixture is held to it for each
 /// module its catalog records at this build's version; once a version is superseded its fixture is frozen and
-/// `everyFixtureMigratesUnderBudget` covers it. Modules this target cannot see (`account`, which FabricSync
+/// `everyFixtureMigratesAndReadsBack` covers it. Modules this target cannot see (`account`, which FabricSync
 /// does not depend on) are left to their owner's tests: a fixture holding one is checked only on the objects
 /// of the modules judged here. Every fixture is read through a copy in a temporary folder, so the checked-in
 /// files never gain `-wal` or `-shm` side files and are never written.
