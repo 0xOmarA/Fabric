@@ -81,11 +81,10 @@ package struct CallSignal: Sendable, Equatable {
                 InviteSignal(
                     offer: SignallingPayload(invite.offer), lifetime: .milliseconds(max(invite.lifetime, 0)),
                     target: invite.invitee.map(InviteTarget.user) ?? .anyMember,
-                    media: SignallingPayload(invite.offer).offeredMedia,
-                    streams: invite.streamMetadata == nil ? .notDescribed : .described))
+                    media: SignallingPayload(invite.offer).offeredMedia, streams: RemoteStreamDescription(invite.streamMetadata)))
         case .callAnswer(let answer):
             identity = answer.identity
-            kind = .answer(SignallingPayload(answer.answer))
+            kind = .answer(AnswerSignal(answer: SignallingPayload(answer.answer), streams: RemoteStreamDescription(answer.streamMetadata)))
         case .callCandidates(let candidates):
             identity = candidates.identity
             kind = .candidates(SignallingPayload(candidates.candidates))
@@ -97,7 +96,7 @@ package struct CallSignal: Sendable, Equatable {
             kind = .negotiate(
                 NegotiateSignal(
                     description: SignallingPayload(negotiate.sessionDescription),
-                    lifetime: .milliseconds(max(negotiate.lifetime, 0))))
+                    lifetime: .milliseconds(max(negotiate.lifetime, 0)), streams: RemoteStreamDescription(negotiate.streamMetadata)))
         case .callReject(let reject):
             identity = reject.identity
             kind = .reject
@@ -106,7 +105,7 @@ package struct CallSignal: Sendable, Equatable {
             kind = .selectAnswer(try party(select.selectedPartyId, key: "selected_party_id"))
         case .callStreamMetadataChanged(let change):
             identity = change.identity
-            kind = .streamMetadataChanged
+            kind = .streamMetadataChanged(change.streamMetadata.streams.map(DescribedStream.init))
         default:
             return nil
         }
@@ -130,8 +129,8 @@ package struct CallSignal: Sendable, Equatable {
 package enum CallSignalKind: Sendable, Equatable {
     /// `m.call.invite`.
     case invite(InviteSignal)
-    /// `m.call.answer` with the answer SDP.
-    case answer(SignallingPayload<SessionDescription>)
+    /// `m.call.answer` with the answer SDP and the answerer's streams.
+    case answer(AnswerSignal)
     /// `m.call.candidates`.
     case candidates(SignallingPayload<[IceCandidate]>)
     /// `m.call.select_answer` naming the selected answer's party.
@@ -142,8 +141,9 @@ package enum CallSignalKind: Sendable, Equatable {
     case hangup(CallHangupReason)
     /// `m.call.negotiate`.
     case negotiate(NegotiateSignal)
-    /// `m.call.sdp_stream_metadata_changed`; no session state depends on it before screen share.
-    case streamMetadataChanged
+    /// `m.call.sdp_stream_metadata_changed` with the sender's new stream list; it replaces the description of a
+    /// call whose peer describes its streams (spec "Streams").
+    case streamMetadataChanged([DescribedStream])
 }
 
 /// The parts of an invite the projection and the sessions read.
@@ -156,13 +156,13 @@ package struct InviteSignal: Sendable, Equatable {
     package let target: InviteTarget
     /// Voice or video, from the offer's sending sections.
     package let media: CallMedia
-    /// Whether the invite describes its streams (`sdp_stream_metadata` absent means a single stream).
-    package let streams: StreamDescriptionSupport
+    /// The caller's streams (`sdp_stream_metadata` absent means a single stream).
+    package let streams: RemoteStreamDescription
 
     /// An invite.
     package init(
         offer: SignallingPayload<SessionDescription>, lifetime: Duration, target: InviteTarget, media: CallMedia,
-        streams: StreamDescriptionSupport
+        streams: RemoteStreamDescription
     ) {
         self.offer = offer
         self.lifetime = lifetime
@@ -178,21 +178,30 @@ package struct NegotiateSignal: Sendable, Equatable {
     package let description: SignallingPayload<SessionDescription>
     /// The declared lifetime, never negative.
     package let lifetime: Duration
+    /// The sender's streams after the negotiation, when it describes them.
+    package let streams: RemoteStreamDescription
 
     /// A negotiation.
-    package init(description: SignallingPayload<SessionDescription>, lifetime: Duration) {
+    package init(description: SignallingPayload<SessionDescription>, lifetime: Duration, streams: RemoteStreamDescription) {
         self.description = description
         self.lifetime = lifetime
+        self.streams = streams
     }
 }
 
-/// Whether the sender describes its streams (spec "Streams": without `sdp_stream_metadata` only the first
-/// incoming stream is used).
-package enum StreamDescriptionSupport: Sendable, Equatable {
-    /// `sdp_stream_metadata` present.
-    case described
-    /// Absent: one stream.
-    case notDescribed
+/// The parts of an answer the sessions read.
+package struct AnswerSignal: Sendable, Equatable {
+    /// The answer.
+    package let answer: SignallingPayload<SessionDescription>
+    /// The answerer's streams; absent metadata fixes the single-stream rule for the whole call once this answer
+    /// is selected.
+    package let streams: RemoteStreamDescription
+
+    /// An answer.
+    package init(answer: SignallingPayload<SessionDescription>, streams: RemoteStreamDescription) {
+        self.answer = answer
+        self.streams = streams
+    }
 }
 
 /// The outcome of decoding one event as a call signal.

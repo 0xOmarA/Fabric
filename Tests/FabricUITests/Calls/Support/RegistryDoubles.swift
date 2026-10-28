@@ -19,12 +19,18 @@ final class ScriptedEngine: CallMediaEngine {
         state.withLock { $0.ended }
     }
 
+    /// The capture plans of the prepared sessions, in order.
+    var plans: [CapturePlan] {
+        state.withLock { $0.plans }
+    }
+
     /// Creates a session.
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID {
         state.withLock { state in
             state.next += 1
             let session = MediaSessionID(state.next)
             state.prepared.append(session)
+            state.plans.append(request.capture)
             return session
         }
     }
@@ -52,6 +58,12 @@ final class ScriptedEngine: CallMediaEngine {
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
 
+    /// Ignores stream descriptions.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
+
+    /// Shares nothing: these calls are never placed by sharing.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {}
+
     /// A stream that ends with the session.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
         AsyncStream { $0.finish() }
@@ -74,6 +86,8 @@ private struct ScriptedEngineState: Sendable {
     var prepared: [MediaSessionID] = []
     /// Sessions ended, in order.
     var ended: [MediaSessionID] = []
+    /// The capture plans of the prepared sessions, in order.
+    var plans: [CapturePlan] = []
 }
 
 /// A signalling path that accepts every send and reports nothing.
