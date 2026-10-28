@@ -1,4 +1,3 @@
-package import FabricAPI
 internal import FabricCore
 package import FabricStore
 package import FabricSync
@@ -17,43 +16,23 @@ internal import os
 /// one (the specification asks for that when a pack carries abusive content), and `isUsedEverywhere` answers for one
 /// pack. Both follow sync's echo, so a caller reads again on the account feed's `accountData` scope.
 ///
-/// Image packs are a v1.19 module, so `availability()` offers the two writes only on a server that advertises v1.19
-/// (owner decision 15); received packs are shown whatever the server advertises.
+/// The writes are offered on every server: packs are room state and account data, which every server stores, so the
+/// v1.19 added-in tag of `image_packs.md` is not a gate (DESIGN's surface map, the sticker picker); received packs are
+/// shown whatever the server advertises.
 ///
 /// ```swift
-/// guard await surface.imagePacks.availability() == .offered else { return }
 /// _ = await surface.imagePacks.useEverywhere(pack.id)
 /// ```
 nonisolated package struct ImagePackPreferences: Sendable {
-    /// The first version whose servers carry the image-pack module.
-    package static let firstVersion = MatrixVersion(major: 1, minor: 19)
-
     /// The account's UI reader pool.
     private let readers: ReaderPool
     /// The account's command submitter.
     private let commands: any CommandSubmitter
-    /// The versions the account's server last advertised.
-    private let versions: any SupportedVersionsReading
 
-    /// The preferences of the account whose store `readers` read, recording through `commands`, gated on `versions`.
-    package init(readers: ReaderPool, commands: any CommandSubmitter, versions: any SupportedVersionsReading) {
+    /// The preferences of the account whose store `readers` read, recording through `commands`.
+    package init(readers: ReaderPool, commands: any CommandSubmitter) {
         self.readers = readers
         self.commands = commands
-        self.versions = versions
-    }
-
-    /// Whether the writes are offered: only when the server is known to advertise v1.19 or later.
-    package func availability() async -> ImagePackFeatureAvailability {
-        await Self.availability(of: versions)
-    }
-
-    /// Whether image-pack writes are offered on the server whose versions `versions` reads (the preferences here, the
-    /// pack editor in the app role).
-    package static func availability(of versions: any SupportedVersionsReading) async -> ImagePackFeatureAvailability {
-        guard case .known(let supported) = await versions.supportedVersions() else {
-            return .serverVersionUnknown
-        }
-        return supported.advertises(atLeast: firstVersion) ? .offered : .notSupportedByServer
     }
 
     /// Records that the account uses `pack` in every room.
@@ -89,16 +68,6 @@ nonisolated package struct ImagePackPreferences: Sendable {
             return .failed
         }
     }
-}
-
-/// Whether the account's server carries image packs, so their writes are offered (owner decision 15).
-nonisolated package enum ImagePackFeatureAvailability: Sendable, Equatable {
-    /// The server advertises v1.19 or later.
-    case offered
-    /// The server's advertised versions are all older than v1.19: the controls are not shown.
-    case notSupportedByServer
-    /// The server's versions are not known yet: the controls wait for them.
-    case serverVersionUnknown
 }
 
 /// What recording a pack preference did.

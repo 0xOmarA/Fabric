@@ -1,7 +1,6 @@
 package import FabricAPI
 package import FabricCore
 package import FabricE2EE
-package import FabricPresentation
 package import FabricProtocol
 package import FabricRuntime
 package import FabricStore
@@ -19,8 +18,8 @@ internal import os
 /// (`AccountRuntime.uploadMedia`), since an upload changes the server's state and only the owner sends such requests,
 /// and while another process owns the account it answers `notOwned` without uploading.
 ///
-/// Image packs are a v1.19 module: `availability()` offers the editor only on a server that advertises v1.19 (owner
-/// decision 15), as `ImagePackPreferences` does.
+/// The editor is offered on every server: packs are room state, which every server stores, so the v1.19 added-in tag
+/// of `image_packs.md` is not a gate (DESIGN's surface map); the power to send the pack's event is.
 ///
 /// ```swift
 /// let outcome = await surface.packEditor.uploadAndAdd(file, as: "party_parrot", body: "Party parrot", info: info, to: pack)
@@ -34,24 +33,13 @@ nonisolated package struct ImagePackEditorBackend: Sendable {
     private let commands: any CommandSubmitter
     /// The ownership coordinator, for the lease an upload goes through.
     private let coordinator: OwnershipCoordinator
-    /// The versions the account's server last advertised.
-    private let versions: any SupportedVersionsReading
 
-    /// The editor of `device`'s account over its `readers` and `commands`, uploading through `coordinator`'s lease,
-    /// gated on `versions`.
-    package init(
-        device: OwnDevice, readers: ReaderPool, commands: any CommandSubmitter, coordinator: OwnershipCoordinator, versions: any SupportedVersionsReading
-    ) {
+    /// The editor of `device`'s account over its `readers` and `commands`, uploading through `coordinator`'s lease.
+    package init(device: OwnDevice, readers: ReaderPool, commands: any CommandSubmitter, coordinator: OwnershipCoordinator) {
         self.device = device
         self.readers = readers
         self.commands = commands
         self.coordinator = coordinator
-        self.versions = versions
-    }
-
-    /// Whether the editor is offered: only when the server is known to advertise v1.19 or later.
-    package func availability() async -> ImagePackFeatureAvailability {
-        await ImagePackPreferences.availability(of: versions)
     }
 
     /// Creates an empty pack in `room` named `displayName` (absent: the room's name), with `avatar` and `usage`.

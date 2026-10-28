@@ -64,11 +64,11 @@ nonisolated package struct AccountSurface: Sendable {
     /// Any room's notification state and the write of its setting: Hide Alerts, Notify for Every Message and the muted
     /// marks (PN 1.12, DESIGN 3.4, 3.13).
     package let notifications: RoomNotificationBackend
-    /// The image packs the account uses in every room (`m.image_pack.rooms`), gated on the server's v1.19 (W14.7, W14.10).
+    /// The image packs the account uses in every room (`m.image_pack.rooms`; W14.7, W14.10).
     package let imagePacks: ImagePackPreferences
     /// Block and Unblock, and the account's ignored users (`m.ignored_user_list`).
     package let ignoredUsers: IgnoredUsersBackend
-    /// The image-pack editor of the account's rooms, gated on the server's v1.19 (W14.10).
+    /// The image-pack editor of the account's rooms (W14.10).
     package let packEditor: ImagePackEditorBackend
 
     /// The account's key.
@@ -135,11 +135,9 @@ nonisolated package struct AccountSurface: Sendable {
                 admin: admin,
                 owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
                 notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),
-                imagePacks: ImagePackPreferences(readers: readers, commands: commands, versions: StoredServerVersions(readers: readers)),
+                imagePacks: ImagePackPreferences(readers: readers, commands: commands),
                 ignoredUsers: IgnoredUsersBackend(ownUser: account.userId, readers: readers, commands: commands),
-                packEditor: ImagePackEditorBackend(
-                    device: device, readers: readers, commands: commands, coordinator: process.runtime.coordinator,
-                    versions: StoredServerVersions(readers: readers))))
+                packEditor: ImagePackEditorBackend(device: device, readers: readers, commands: commands, coordinator: process.runtime.coordinator)))
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already
