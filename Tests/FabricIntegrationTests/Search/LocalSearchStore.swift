@@ -63,6 +63,26 @@ struct LocalSearchStore {
         }
     }
 
+    /// Stores `events` of `room` that a server search returned, timeline-entered as the islands of the account runtime
+    /// hold them, without touching the room's setup.
+    func storeServerResults(_ events: [TimelineEvent], raw: [RawJSON], in room: RoomId) async throws {
+        let now = ContinuousClock.now
+        _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
+            txn throws(StoreFailure) in
+            let roomNid = try txn.intern(room)
+            for (event, bytes) in zip(events, raw) {
+                let reference = try txn.intern(event.eventId, receivedIn: roomNid)
+                let sender = try txn.intern(event.sender)
+                try txn.execute(
+                    LocalEventInsert.ifAbsent,
+                    Parameters(
+                        reference.nid, roomNid, sender, event.type.rawValue, event.originServerTimestamp.milliseconds, bytes.bytes,
+                        Int64(bytes.bytes.count)),
+                    effect: .changes([.timeline: [.room(room), .event(room, event.eventId)]]))
+            }
+        }
+    }
+
     /// Releases the writer.
     func close() async {
         await writer.release()

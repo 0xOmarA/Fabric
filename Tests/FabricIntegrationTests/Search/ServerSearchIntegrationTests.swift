@@ -16,8 +16,9 @@ struct ServerSearchIntegrationTests {
     /// A room's twelve "budget review" messages are on tuwunel; Fabric stored only the newest six (and a sticker the
     /// server's search never covers). The local page finds the six and the sticker; the room is eligible for server
     /// search (unencrypted, history not reaching the start); tuwunel's results, fetched through the generated
-    /// endpoint, are merged: the six stored messages appear once each as `.both`, the six older ones as `.server`,
-    /// the sticker as `.local`, nothing twice, newest message first.
+    /// endpoint and stored as the account runtime's islands store them, are read back by event ID and merged: the six
+    /// stored messages appear once each labelled `.both`, the six older ones `.server`, the sticker unlabelled (local
+    /// only), nothing twice, newest message first.
     @Test func mergedLocalAndServerResultsLabelledAndDeduped() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "search-merge")) { instance in
             // Arrange
@@ -51,7 +52,7 @@ struct ServerSearchIntegrationTests {
             let local = try await LocalSearchStore.make(owner: alice.userID)
             try await local.store(stored.map(\.event), raw: stored.map(\.raw), in: room)
             let session = SearchSession(readers: local.readers, damage: IgnoredDamage())
-            let source = TuwunelServerSearch(executor: executor, account: alice)
+            let source = TuwunelServerSearch(executor: executor, account: alice, local: local)
 
             // Act
             guard case .page(let page) = try await session.firstPage(SearchQuery(text: UserText("budget review"), scope: .account, sequence: 1)) else {
@@ -62,15 +63,20 @@ struct ServerSearchIntegrationTests {
             }.value
             let pager = ServerSearchPager(source: source, term: UserText("budget review"), rooms: eligible)
             var serverResults: [ServerSearchResult] = []
+            var serverHits: [SearchHit] = []
+            let hitReader = ServerSearchHitReader(readers: local.readers, plaintext: DecryptedPayloadSearchSource())
             pagination: while true {
                 switch await pager.next() {
-                case .page(let results, _): serverResults += results
+                case .page(let serverPage, _):
+                    serverResults += serverPage.results
+                    serverHits += try await hitReader.hits(of: serverPage)
                 case .end: break pagination
                 case .failed(let failure): throw failure
                 case .stoppedAfterFailure: throw SearchIntegrationError.stopped
                 }
             }
-            let merged = SearchMerge.merge(local: page.hits, server: serverResults, receiveLimit: LocalSearchStore.receiveLimit)
+            let merged = SearchMerge.merge(local: page.hits, server: serverHits)
+            let labels = SearchMerge.labels(of: serverHits, against: page.hits)
             await local.close()
 
             // Assert
@@ -79,10 +85,10 @@ struct ServerSearchIntegrationTests {
             #expect(Set(serverResults.map(\.event)) == Set(sent))
             #expect(merged.count == 13)
             #expect(Set(merged.map(\.event)).count == 13)
-            #expect(Set(merged.filter { $0.source == .both }.map(\.event)) == Set(sent.suffix(6)))
-            #expect(Set(merged.filter { $0.source == .server }.map(\.event)) == Set(sent.prefix(6)))
-            #expect(merged.filter { $0.source == .local }.map(\.event) == [sticker])
-            #expect(merged.map(\.milliseconds) == merged.map(\.milliseconds).sorted(by: >))
+            #expect(Set(merged.filter { labels[$0.event] == .both }.map(\.event)) == Set(sent.suffix(6)))
+            #expect(Set(merged.filter { labels[$0.event] == .server }.map(\.event)) == Set(sent.prefix(6)))
+            #expect(merged.filter { labels[$0.event] == nil }.map(\.event) == [sticker])
+            #expect(merged.map(\.key) == merged.map(\.key).sorted(by: >))
             #expect(source.requests.allSatisfy { $0 == ["order_by": "recent", "rooms": room.rawValue, "before": "3", "after": "3"] })
         }
     }
@@ -96,9 +102,10 @@ struct StoredItem: Sendable {
     let raw: RawJSON
 }
 
-/// A request-only `ServerSearchSource` over tuwunel through the generated `search` endpoint that records what each
-/// request asked for and stores nothing, so this merge test runs over a store without DC's timeline; the account
-/// runtime's `AccountServerSearch` (stored islands) is checked in `AccountServerSearchIntegrationTests`.
+/// A `ServerSearchSource` over tuwunel through the generated `search` endpoint that records what each request asked
+/// for and stores each page's results (not their context) in the local store before answering, as the account
+/// runtime's islands do, so this merge test runs over a store without DC's timeline; the account runtime's
+/// `AccountServerSearch` (stored islands) is checked in `AccountServerSearchIntegrationTests`.
 final class TuwunelServerSearch: ServerSearchSource {
     /// The executor.
     private let executor: EndpointExecutor
@@ -106,11 +113,14 @@ final class TuwunelServerSearch: ServerSearchSource {
     private let account: TestAccount
     /// The order, rooms and context limits of every request, as text.
     private let seen = Mutex<[[String: String]]>([])
+    /// The store each page's results are written to.
+    private let local: LocalSearchStore
 
-    /// A source for `account`.
-    init(executor: EndpointExecutor, account: TestAccount) {
+    /// A source for `account` storing into `local`.
+    init(executor: EndpointExecutor, account: TestAccount, local: LocalSearchStore) {
         self.executor = executor
         self.account = account
+        self.local = local
     }
 
     /// What each request asked for.
@@ -138,13 +148,25 @@ final class TuwunelServerSearch: ServerSearchSource {
             throw .failed(.serverTransient)
         }
         let events = response.searchCategories.roomEvents
-        let results = (events?.results ?? []).compactMap { result -> ServerSearchResult? in
-            guard case .valid(let event, _)? = result.result?.event else {
+        let valid = (events?.results ?? []).compactMap { result -> StoredItem? in
+            guard case .valid(let event, let raw)? = result.result?.event else {
                 return nil
             }
-            return ServerSearchResult(event: event.eventId, room: event.room, originServerTimestamp: event.originServerTimestamp.milliseconds)
+            return StoredItem(event: event, raw: raw)
         }
-        return ServerSearchPage(results: results, continuation: events?.nextBatch.map { .more(ServerSearchBatch(token: $0)) } ?? .end)
+        for item in valid {
+            do {
+                try await local.storeServerResults([item.event], raw: [item.raw], in: item.event.room)
+            } catch {
+                throw .failed(.storageTransient)
+            }
+        }
+        return ServerSearchPage(
+            results: valid.map {
+                ServerSearchResult(event: $0.event.eventId, room: $0.event.room, originServerTimestamp: $0.event.originServerTimestamp.milliseconds)
+            },
+            highlights: (events?.highlights ?? []).map { UserText($0) }, receiveLimit: LocalSearchStore.receiveLimit,
+            continuation: events?.nextBatch.map { .more(ServerSearchBatch(token: $0)) } ?? .end)
     }
 }
 
