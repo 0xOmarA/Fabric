@@ -26,7 +26,7 @@ package final class ManagedProcess: Sendable {
     /// The file that receives standard error (and standard output for `ProcessOutput.log`).
     package let logFile: URL
     /// Lines of standard output for `ProcessOutput.lines`, of the whole log for `ProcessOutput.watchedLog`; empty
-    /// for `ProcessOutput.log`.
+    /// and already ended for `ProcessOutput.log`.
     package let output: LineBuffer
 
     /// The exit, recorded by the termination handler.
@@ -66,6 +66,8 @@ package final class ManagedProcess: Sendable {
         case .log:
             process.standardOutput = log
             follower = nil
+            /* No line ever arrives, so a wait for one ends at once instead of never. */
+            output.close()
         case .lines:
             process.standardOutput = outputPipe
             Self.feed(output, from: outputPipe.fileHandleForReading)
