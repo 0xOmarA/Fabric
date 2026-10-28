@@ -14,7 +14,7 @@ extension MemoryHomeserver: RequestSender {
         async throws(NetworkFailure) -> Received<E.Response>
     {
         let reply = await exchange(ServerRequest(endpoint, scope: scope))
-        let delivered: DeliveredResponse
+        let delivered: DeliveredAnswer
         switch reply {
         case .answered(let response): delivered = response
         case .failed(let fault): throw ServerAnswerClassification.failure(fault, effect: E.effect)

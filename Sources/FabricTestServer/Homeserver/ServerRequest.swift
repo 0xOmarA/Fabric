@@ -113,7 +113,7 @@ package enum ServerCaller: Sendable, Equatable {
 }
 
 /// Which requests a script, a route, a shaping rule or a wait applies to: a method, a path pattern and a caller.
-package struct RequestMatch: Sendable, Equatable {
+package struct RequestPattern: Sendable, Equatable {
     /// The method.
     package let method: HTTPMethod
     /// The path.
@@ -136,7 +136,7 @@ package struct RequestMatch: Sendable, Equatable {
     }
 
     /// `GET /_matrix/client/v3/sync` of any caller: the long poll.
-    package static let sync = RequestMatch(.get, "/_matrix/client/v3/sync")
+    package static let sync = RequestPattern(.get, "/_matrix/client/v3/sync")
 
     /// Whether `request` is one of the requests this match names.
     package func matches(_ request: ServerRequest) -> Bool {

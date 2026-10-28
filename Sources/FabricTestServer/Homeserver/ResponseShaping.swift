@@ -114,9 +114,15 @@ enum Shaper {
         }
         switch age {
         case .set(let milliseconds): unsigned["age"] = .number(JSONNumber(milliseconds))
-        case .remove: unsigned["age"] = nil
+        case .remove: unsigned["age"] = Optional.none
         }
-        edited["unsigned"] = unsigned.members.isEmpty && event["unsigned"] == nil ? nil : .object(unsigned)
+        // An event that had no `unsigned` gets none for a removed age; `Optional.none` because `JSONValue` is a nil
+        // literal itself.
+        if unsigned.members.isEmpty && event["unsigned"] == nil {
+            edited["unsigned"] = Optional.none
+        } else {
+            edited["unsigned"] = .object(unsigned)
+        }
         return edited
     }
 
@@ -131,7 +137,12 @@ enum Shaper {
             guard let member = object[JSONKey(key)] else {
                 return value
             }
-            object[JSONKey(key)] = rest.isEmpty ? nil : removing(rest, from: member)
+            // `JSONValue` is a nil literal itself, so a removal assigns `Optional.none`, never `nil` through a ternary.
+            if rest.isEmpty {
+                object[JSONKey(key)] = Optional.none
+            } else {
+                object[JSONKey(key)] = removing(rest, from: member)
+            }
             return .object(object)
         case (.each, .object(let object)):
             guard !rest.isEmpty else {

@@ -91,7 +91,7 @@ package final class MemoryTransport: HTTPTransport {
     }
 
     /// The completion of an answer: a download's 2xx body written to its file, every other body in memory.
-    private static func completion(of response: DeliveredResponse, destination: BodyDestination) -> TransportCompletion {
+    private static func completion(of response: DeliveredAnswer, destination: BodyDestination) -> TransportCompletion {
         guard case .file(let plan) = destination else {
             return .response(TransportResponse(status: response.status, headers: response.headers, body: .memory(response.body)))
         }

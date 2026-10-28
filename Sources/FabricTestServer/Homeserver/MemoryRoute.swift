@@ -12,13 +12,13 @@ package struct MemoryRoute: Sendable {
     /// The name the request log records for answers the route gives.
     package let name: String
     /// The requests the route serves.
-    package let match: RequestMatch
+    package let match: RequestPattern
     /// The decision for one arriving request.
     package let respond: @Sendable (ServerRequest, inout RouteContext) -> RouteReply
 
     /// A route named `name` serving `match`.
     package init(
-        _ name: String, serving match: RequestMatch,
+        _ name: String, serving match: RequestPattern,
         respond: @escaping @Sendable (ServerRequest, inout RouteContext) -> RouteReply
     ) {
         self.name = name
@@ -54,7 +54,7 @@ package struct RouteContext: Sendable {
     }
 
     /// The parked requests `match` names, oldest first.
-    package func parked(matching match: RequestMatch) -> [ParkedRequest] {
+    package func parked(matching match: RequestPattern) -> [ParkedRequest] {
         parked.filter { match.matches($0.request) }
     }
 

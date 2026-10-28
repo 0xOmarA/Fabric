@@ -120,7 +120,7 @@ struct MemoryTransportTests {
         let server = MemoryHomeserver(time: ManualTimeSource())
         let transport = MemoryTransport(servers: ["example.org": server])
         let folder = try TestScratch.newFolder(named: "downloads")
-        let media = RequestMatch(.get, pathPrefix: "/_matrix/client/v1/media/download/")
+        let media = RequestPattern(.get, pathPrefix: "/_matrix/client/v1/media/download/")
         server.enqueue(.response(ServerResponse(status: 200, body: .bytes([1, 2, 3], contentType: "image/png"))), for: media)
         server.enqueue(.response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "gone")), for: media)
         let saved = Self.plan(folder.appending(path: "saved"))
@@ -144,9 +144,9 @@ struct MemoryTransportTests {
     // MARK: Support
 
     /// The versions requests.
-    private static let versions = RequestMatch(.get, "/_matrix/client/versions")
+    private static let versions = RequestPattern(.get, "/_matrix/client/versions")
     /// The logout requests.
-    private static let logout = RequestMatch(.post, "/_matrix/client/v3/logout")
+    private static let logout = RequestPattern(.post, "/_matrix/client/v3/logout")
     /// A media download URL.
     private static let mediaURL = "https://example.org/_matrix/client/v1/media/download/example.org/abc"
 

@@ -61,13 +61,13 @@ package final class MemoryHomeserver: Sendable {
 
     /// Answers the next request `match` names with `outcome`, once, ahead of routes and standing answers; outcomes
     /// queued for one match answer in queue order.
-    package func enqueue(_ outcome: ServerOutcome, for match: RequestMatch) {
+    package func enqueue(_ outcome: ServerOutcome, for match: RequestPattern) {
         state.withLock { $0.queued.append(ScriptedAnswer(match: match, outcome: outcome)) }
     }
 
     /// Answers every request `match` names with `outcome`: the parked ones now, oldest first, and every later one on
     /// arrival, until `stopAnswering(match)`. A later standing answer for the same match replaces this one.
-    package func answerAlways(_ match: RequestMatch, with outcome: ServerOutcome) {
+    package func answerAlways(_ match: RequestPattern, with outcome: ServerOutcome) {
         let effects = state.withLock { state -> ArrivalEffects in
             state.standing.removeAll { $0.match == match }
             state.standing.append(ScriptedAnswer(match: match, outcome: outcome))
@@ -81,21 +81,21 @@ package final class MemoryHomeserver: Sendable {
     }
 
     /// Ends the standing answer of `match`.
-    package func stopAnswering(_ match: RequestMatch) {
+    package func stopAnswering(_ match: RequestPattern) {
         state.withLock { $0.standing.removeAll { $0.match == match } }
     }
 
     /// Answers the oldest parked request `match` names with `response` and returns its exchange as answered; absent
     /// when none is parked.
     @discardableResult
-    package func answer(_ match: RequestMatch, with response: ServerResponse) -> ServerExchange? {
+    package func answer(_ match: RequestPattern, with response: ServerResponse) -> ServerExchange? {
         answerOldest(match, with: .response(response))
     }
 
     /// Fails the oldest parked request `match` names with `fault` and returns its exchange as failed; absent when
     /// none is parked.
     @discardableResult
-    package func fail(_ match: RequestMatch, with fault: ServerFault) -> ServerExchange? {
+    package func fail(_ match: RequestPattern, with fault: ServerFault) -> ServerExchange? {
         answerOldest(match, with: .fault(fault))
     }
 
@@ -105,7 +105,7 @@ package final class MemoryHomeserver: Sendable {
     }
 
     /// Shapes every later answer to the requests `match` names; rules apply in the order they were added.
-    package func shape(_ match: RequestMatch, _ shaping: ResponseShaping) {
+    package func shape(_ match: RequestPattern, _ shaping: ResponseShaping) {
         state.withLock { $0.shapings.append(ShapingRule(match: match, shaping: shaping)) }
     }
 
@@ -151,12 +151,12 @@ package final class MemoryHomeserver: Sendable {
     }
 
     /// The exchanges of the requests `match` names, in arrival order.
-    package func exchanges(matching match: RequestMatch) -> [ServerExchange] {
+    package func exchanges(matching match: RequestPattern) -> [ServerExchange] {
         exchanges.filter { match.matches($0.request) }
     }
 
     /// How many requests `match` names were received.
-    package func count(matching match: RequestMatch) -> Int {
+    package func count(matching match: RequestPattern) -> Int {
         state.withLock { state in state.log.filter { match.matches($0.request) }.count }
     }
 
@@ -167,7 +167,7 @@ package final class MemoryHomeserver: Sendable {
 
     /// The most requests `match` names that were in flight at once, from arrival to answer; a request answered on
     /// arrival counts as in flight for that instant.
-    package func peakInFlight(matching match: RequestMatch) -> Int {
+    package func peakInFlight(matching match: RequestPattern) -> Int {
         state.withLock { $0.peakInFlight(matching: match) }
     }
 
@@ -179,7 +179,7 @@ package final class MemoryHomeserver: Sendable {
     /// Returns once the `count`-th request `match` names has arrived (at once when it already has; a count below 1 is
     /// 1), with its exchange as it stood after the arrival was handled; or when the calling task is cancelled or the
     /// server shuts down first. The arrival resumes the wait, so a test never polls the log.
-    package func awaitRequest(_ match: RequestMatch, count: Int = 1) async -> RequestWait {
+    package func awaitRequest(_ match: RequestPattern, count: Int = 1) async -> RequestWait {
         let ticket = state.withLock { $0.issueWaiterTicket() }
         let target = max(count, 1)
         return await withTaskCancellationHandler {
@@ -211,7 +211,7 @@ package final class MemoryHomeserver: Sendable {
 
     /// `awaitRequest` for the first request with `method` and exactly `path`.
     package func awaitRequest(method: HTTPMethod, path: String) async -> RequestWait {
-        await awaitRequest(RequestMatch(method, path))
+        await awaitRequest(RequestPattern(method, path))
     }
 
     // MARK: Exchanges
@@ -271,7 +271,7 @@ package final class MemoryHomeserver: Sendable {
     // MARK: Internal
 
     /// Answers the oldest parked request `match` names.
-    private func answerOldest(_ match: RequestMatch, with outcome: ServerOutcome) -> ServerExchange? {
+    private func answerOldest(_ match: RequestPattern, with outcome: ServerOutcome) -> ServerExchange? {
         let answered = state.withLock { state -> AnsweredOldest? in
             guard let oldest = state.parked.first(where: { match.matches($0.request) }) else {
                 return nil
@@ -298,7 +298,7 @@ package final class MemoryHomeserver: Sendable {
 
     /// The answer `response` to `request` as it leaves the server: shaped by the rules that match, with its headers.
     fileprivate func deliver(_ response: ServerResponse, to request: ServerRequest, rules: [ShapingRule])
-        -> DeliveredResponse
+        -> DeliveredAnswer
     {
         let serverNow = now
         let applying = rules.filter { $0.match.matches(request) }.map(\.shaping)
@@ -317,7 +317,7 @@ package final class MemoryHomeserver: Sendable {
         if dated {
             fields.append(ResponseHeaders.Field(name: "Date", value: HTTPDateText.format(serverNow)))
         }
-        return DeliveredResponse(
+        return DeliveredAnswer(
             status: response.status, headers: ResponseHeaders(fields: fields + response.headers), body: body,
             serverDate: dated ? .known(serverNow) : .unknown(.notReportedByServer))
     }
@@ -359,7 +359,7 @@ enum LongPolls {
     static func deadline(of request: ServerRequest, mode: LongPollMode, arrivedAt: ManualClock.Instant)
         -> LongPollDeadline
     {
-        guard case .answerEmptyAtTimeout = mode, RequestMatch.sync.matches(request),
+        guard case .answerEmptyAtTimeout = mode, RequestPattern.sync.matches(request),
             let since = request.queryValue("since")
         else {
             return .notALongPoll
@@ -412,7 +412,7 @@ private struct AnsweredOldest {
 /// A queued or standing scripted answer.
 private struct ScriptedAnswer: Sendable {
     /// The requests it answers.
-    let match: RequestMatch
+    let match: RequestPattern
     /// The answer.
     let outcome: ServerOutcome
 }
@@ -420,7 +420,7 @@ private struct ScriptedAnswer: Sendable {
 /// A shaping rule.
 struct ShapingRule: Sendable {
     /// The requests whose answers it shapes.
-    let match: RequestMatch
+    let match: RequestPattern
     /// The rewrite.
     let shaping: ResponseShaping
 }
@@ -470,7 +470,7 @@ private struct ExchangeRecord {
 /// A task waiting in `awaitRequest`.
 private struct RequestWaiter {
     /// The requests it counts.
-    let match: RequestMatch
+    let match: RequestPattern
     /// How many more must arrive.
     var remaining: Int
     /// Ends its wait.
@@ -724,7 +724,7 @@ private struct HomeserverState {
     }
 
     /// The most requests `match` names that were open at once.
-    func peakInFlight(matching match: RequestMatch) -> Int {
+    func peakInFlight(matching match: RequestPattern) -> Int {
         let steps = log.filter { match.matches($0.request) }.flatMap { record -> [InFlightStep] in
             [InFlightStep(event: record.opened, change: 1)]
                 + (record.closed.map { [InFlightStep(event: $0, change: -1)] } ?? [])

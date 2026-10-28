@@ -65,7 +65,7 @@ package enum ServerFault: Sendable, Hashable {
 /// What the caller of one request gets back.
 package enum ServerReply: Sendable, Equatable {
     /// The server answered.
-    case answered(DeliveredResponse)
+    case answered(DeliveredAnswer)
     /// The connection failed.
     case failed(ServerFault)
     /// The server never served the request: its caller is gone.
@@ -82,7 +82,7 @@ package enum ServerRefusal: Sendable, Hashable {
 }
 
 /// An answer as it leaves the server: shaped, with its headers and encoded body.
-package struct DeliveredResponse: Sendable, Equatable {
+package struct DeliveredAnswer: Sendable, Equatable {
     /// The HTTP status.
     package let status: Int
     /// Every header, `Content-Type` and `Date` included.

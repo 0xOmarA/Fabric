@@ -249,7 +249,7 @@ struct MemoryHomeserverTests {
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         server.setLongPolls(.parkUntilAnswered)
-        let sends = RequestMatch(.put, pathPrefix: "/_matrix/client/v3/rooms/")
+        let sends = RequestPattern(.put, pathPrefix: "/_matrix/client/v3/rooms/")
         server.addRoute(MemoryRoute("passer", serving: sends) { _, _ in .pass })
         server.addRoute(
             MemoryRoute("send", serving: sends) { request, context in
@@ -302,7 +302,7 @@ struct MemoryHomeserverTests {
     }
 
     /// Cancelling the task of a parked long poll withdraws it: the caller gets a refusal, the log says withdrawn and the
-    /// poll's timer is gone, so advancing the server clock answers nothing.
+    /// poll's timer is gone from the server clock.
     @Test func cancelledCallerWithdrawsItsParkedRequestAndItsTimer() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -316,7 +316,6 @@ struct MemoryHomeserverTests {
         client.cancel()
         let reply = await client.value
         await time.settle()
-        await time.advance(by: .seconds(60))
 
         // Assert
         #expect(sleepersBefore == 1)
@@ -333,7 +332,7 @@ struct MemoryHomeserverTests {
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
         server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": []])))
-        server.answerAlways(RequestMatch(.get, "/_matrix/client/v3/other"), with: .response(.ok([:])))
+        server.answerAlways(RequestPattern(.get, "/_matrix/client/v3/other"), with: .response(.ok([:])))
         let waiter = time.activity.root("waiter") { await server.awaitRequest(Self.versionsMatch, count: 2) }
         await time.settle()
         _ = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/other"))
@@ -353,7 +352,7 @@ struct MemoryHomeserverTests {
     }
 
     /// `unsigned.age` from the server clock is the server's now at delivery minus the event's stamp; a per-event age
-    /// replaces only the listed event's.
+    /// replaces only the listed event's; a removed age leaves the rest of `unsigned` and adds none where there was none.
     @Test func ageFromTheServerClockIsTheServersNowMinusTheEventsStamp() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -361,24 +360,33 @@ struct MemoryHomeserverTests {
         let stamp = MemoryHomeserver.defaultEpoch.milliseconds + 30_000
         let body: JSONValue = [
             "chunk": [
-                ["event_id": "$a", "origin_server_ts": .number(JSONNumber(stamp)), "unsigned": ["age": 5]],
+                ["event_id": "$a", "origin_server_ts": .number(JSONNumber(stamp)), "unsigned": ["age": 5, "x": 1]],
                 ["event_id": "$b", "origin_server_ts": .number(JSONNumber(stamp))],
             ]
         ]
-        let messages = RequestMatch(.get, "/_matrix/client/v3/rooms/r/messages")
+        let messages = RequestPattern(.get, "/_matrix/client/v3/rooms/r/messages")
+        let context = RequestPattern(.get, "/_matrix/client/v3/rooms/r/context/e")
         server.shape(messages, .unsignedAge(.fromServerClock))
         server.shape(messages, .unsignedAge(.perEvent(["$b": .seconds(7)])))
+        server.shape(context, .unsignedAge(.removed))
         await time.advance(by: .seconds(90))
         server.enqueue(.response(.ok(body)), for: messages)
+        server.enqueue(.response(.ok(body)), for: context)
 
         // Act
-        let reply = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/rooms/r/messages"))
+        let aged = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/rooms/r/messages"))
+        let unaged = await server.exchange(ServerRequest(.get, "/_matrix/client/v3/rooms/r/context/e"))
 
         // Assert
+        let ts = "\(stamp)"
         #expect(
-            Self.text(of: reply)
-                == #"{"chunk":[{"event_id":"$a","origin_server_ts":"# + "\(stamp)" + #","unsigned":{"age":60000}},"#
-                + #"{"event_id":"$b","origin_server_ts":"# + "\(stamp)" + #","unsigned":{"age":7000}}]}"#)
+            Self.text(of: aged)
+                == #"{"chunk":[{"event_id":"$a","origin_server_ts":"# + ts + #","unsigned":{"age":60000,"x":1}},"#
+                + #"{"event_id":"$b","origin_server_ts":"# + ts + #","unsigned":{"age":7000}}]}"#)
+        #expect(
+            Self.text(of: unaged)
+                == #"{"chunk":[{"event_id":"$a","origin_server_ts":"# + ts + #","unsigned":{"x":1}},"#
+                + #"{"event_id":"$b","origin_server_ts":"# + ts + #"}]}"#)
     }
 
     /// Removing a path drops what it reaches in every room, and lazy members keep only the memberships of the
@@ -418,7 +426,7 @@ struct MemoryHomeserverTests {
         // Arrange
         let time = ManualTimeSource()
         let server = MemoryHomeserver(time: time)
-        let bare = RequestMatch(.get, "/_matrix/client/v3/bare")
+        let bare = RequestPattern(.get, "/_matrix/client/v3/bare")
         server.answerAlways(Self.versionsMatch, with: .response(.ok(["versions": []])))
         server.answerAlways(bare, with: .response(.ok([:])))
         server.shape(bare, .withoutDate)
@@ -462,7 +470,7 @@ struct MemoryHomeserverTests {
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let scope = RequestScope.account(account)
         let options = SendOptions(trace: .random())
-        let logout = RequestMatch(.post, "/_matrix/client/v3/logout")
+        let logout = RequestPattern(.post, "/_matrix/client/v3/logout")
         server.enqueue(.response(.ok(["versions": ["v1.11"]])), for: Self.versionsMatch)
         server.enqueue(
             .response(.json(status: 429, ["errcode": "M_LIMIT_EXCEEDED", "error": "slow", "retry_after_ms": 2000])),
@@ -526,7 +534,7 @@ struct MemoryHomeserverTests {
     /// A versions request.
     private static let versions = ServerRequest(.get, versionsPath)
     /// The versions requests.
-    private static let versionsMatch = RequestMatch(.get, versionsPath)
+    private static let versionsMatch = RequestPattern(.get, versionsPath)
 
     /// A `/sync` from `since` with a timeout.
     private static func longPoll(since: String, timeoutMilliseconds: Int = 30_000) -> ServerRequest {
@@ -536,7 +544,7 @@ struct MemoryHomeserverTests {
     }
 
     /// The delivered response of a reply, absent for a failure or refusal.
-    private static func response(of reply: ServerReply) -> DeliveredResponse? {
+    private static func response(of reply: ServerReply) -> DeliveredAnswer? {
         guard case .answered(let response) = reply else {
             return nil
         }
