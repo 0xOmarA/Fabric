@@ -1,3 +1,4 @@
+package import FabricAccount
 package import FabricAPI
 package import FabricCore
 internal import FabricStore
@@ -26,27 +27,37 @@ internal import os
 /// every other restricted park at once. A request begun before the restriction was learned proves nothing when it is
 /// answered later, since the server may have taken it before restricting the account.
 ///
-/// Nothing here is stored: the parked intents are the durable record, and a new process learns the restriction
-/// again from its first refused request or ends it with its first probe.
+/// Every signal also goes to the process's `RestrictionReports`, which the app's `RestrictionBoard` follows and from
+/// which the process stores each account's lock with the server's reason in the registry (`StoredLocks`, CR-W12-72), so
+/// the next launch of the app shows a locked account locked from its first frame. Nothing else is stored: the parked
+/// intents are the durable record of a suspension, and a new process learns it again from its first refused request
+/// or ends it with its first probe.
 ///
 /// ```swift
 /// for await signal in context.restrictions.signals() {
-///     switch signal { case .restricted(let account, let kind): ...; case .lifted(let account): ... }
+///     switch signal { case .restricted(let account, let kind, let reason): ...; case .lifted(let account): ... }
 /// }
 /// ```
 package final class AccountRestrictionWatch: Sendable {
     /// The account.
     package let account: AccountKey
     /// The restriction last learned and the request count.
-    private let state = Mutex(WatchState())
+    private let state: Mutex<WatchState>
     /// The restricted and lifted signals, in order.
     private let changes = RuntimeBroadcast<AccountRestrictionSignal>()
+    /// The process's signals of every account, which also receive this watch's.
+    private let reports: RestrictionReports
     /// Advanced each time a restriction is seen to lift, for the owner's release.
     let lifts = WakeSignal()
 
-    /// A watch of `account`, which starts unrestricted.
-    package init(account: AccountKey) {
+    /// A watch of `account`, signalling into the process's `reports` as well. It starts from the lock the registry
+    /// stores (`stored`), since a lock refuses every authenticated request: the first one this process begins and the
+    /// server answers proves it lifted, which signals `lifted` and clears the stored lock. Without one it starts
+    /// unrestricted.
+    package init(account: AccountKey, reports: RestrictionReports = RestrictionReports(), stored: StoredLock = .unlocked) {
         self.account = account
+        self.reports = reports
+        state = Mutex(WatchState(stored: stored))
     }
 
     /// The restriction last learned.
@@ -55,7 +66,7 @@ package final class AccountRestrictionWatch: Sendable {
     }
 
     /// Every later signal: `restricted` when a request is refused with a restriction other than the one already
-    /// known, `lifted` when a known restriction is proven lifted.
+    /// known, or with the known one and another reason, `lifted` when a known restriction is proven lifted.
     package func signals() -> AsyncStream<AccountRestrictionSignal> {
         changes.subscribe()
     }
@@ -68,19 +79,21 @@ package final class AccountRestrictionWatch: Sendable {
         }
     }
 
-    /// An authenticated request of the account, of `kind`, was refused with `restriction`.
-    package func refused(_ restriction: AccountRestriction, kind: AccountRequestKind) {
+    /// An authenticated request of the account, of `kind`, was refused with `restriction` and the server's `reason`.
+    package func refused(_ restriction: AccountRestriction, reason: ServerMessage?, kind: AccountRequestKind) {
         let changed = state.withLock { state -> Bool in
             // Only a request that begins after this refusal counts as a later success of `kind`.
             let after = state.next
+            let sameReason = state.reason == reason
+            state.reason = reason
             switch (state.learned, restriction) {
             case (.locked, .locked):
                 state.learned = .locked(since: after)
-                return false
+                return !sameReason
             case (.suspended(var refused), .suspended):
                 refused[kind] = after
                 state.learned = .suspended(refused: refused)
-                return false
+                return !sameReason
             case (_, .locked):
                 state.learned = .locked(since: after)
                 return true
@@ -93,7 +106,7 @@ package final class AccountRestrictionWatch: Sendable {
             return
         }
         Log.identity.notice("the server restricts the account: \(restriction.logName, privacy: .public)")
-        changes.publish(.restricted(account, restriction))
+        publish(.restricted(account, restriction, reason: reason))
     }
 
     /// An authenticated request of the account, of `kind`, begun at `order`, was answered: a lock, which refuses every
@@ -148,10 +161,16 @@ package final class AccountRestrictionWatch: Sendable {
         publishLifted()
     }
 
-    /// Signals a lift to the session state and to the owner's release.
+    /// Signals a lift to the session state, the process's reports and the owner's release.
     private func publishLifted() {
-        changes.publish(.lifted(account))
+        publish(.lifted(account))
         lifts.notify()
+    }
+
+    /// Signals `signal` to this watch's subscribers and to the process's reports.
+    private func publish(_ signal: AccountRestrictionSignal) {
+        changes.publish(signal)
+        reports.publish(signal)
     }
 }
 
@@ -187,10 +206,24 @@ private struct WatchState {
     var next = RequestOrder.first
     /// When the last lift was proven.
     var lastLift = LastLift.never
+    /// The server's reason of the last refusal; none once a lift was proven.
+    var reason: ServerMessage?
+
+    /// The state of a process that starts from the registry's `stored` lock.
+    init(stored: StoredLock) {
+        switch stored {
+        case .locked(let lock):
+            learned = .locked(since: .first)
+            reason = lock.reason
+        case .unlocked:
+            break
+        }
+    }
 
     /// Records a proven lift.
     mutating func lift() {
         learned = .unrestricted
+        reason = nil
         lastLift = .before(next)
     }
 
@@ -240,8 +273,8 @@ package enum RestrictionStanding: Sendable, Hashable {
 
 /// A change of an account's restriction, for the session state and banners (ES 1.4.5; `RestrictionBoard`).
 package enum AccountRestrictionSignal: Sendable, Hashable {
-    /// The server refused a request of the account with this restriction.
-    case restricted(AccountKey, AccountRestriction)
+    /// The server refused a request of the account with this restriction and the error's `error` text, if any.
+    case restricted(AccountKey, AccountRestriction, reason: ServerMessage?)
     /// The restriction was proven lifted: after a lock, an authenticated request begun after it was answered; after a
     /// suspension, a request of a kind it refused was answered, or the owner's probe went through. Only this clears a
     /// suspension: a `/sync` or another request it never refused proves nothing about it.
@@ -256,5 +289,31 @@ extension AccountRestriction {
         case .locked: "locked"
         case .suspended: "suspended"
         }
+    }
+}
+
+/// Every account restriction signal of the process, in order, from every account's `AccountRestrictionWatch`
+/// (CR-W12-72): one per `RuntimeEnvironment`, so the app's `RestrictionBoard` follows the accounts the app owns and the
+/// process's `StoredLocks` keeps each lock in the registry, whichever role owns the account.
+///
+/// ```swift
+/// let signals = environment.restrictions.signals()     // before the runtime runs
+/// for await signal in signals { board.apply(signal) }
+/// ```
+package final class RestrictionReports: Sendable {
+    /// The fan-out; a burst of refusals across many accounts stays well under its buffer.
+    private let broadcast = RuntimeBroadcast<AccountRestrictionSignal>(buffer: 256)
+
+    /// Reports nobody follows yet.
+    package init() {}
+
+    /// Every signal published after the call.
+    package func signals() -> AsyncStream<AccountRestrictionSignal> {
+        broadcast.subscribe()
+    }
+
+    /// Hands `signal` to every follower.
+    func publish(_ signal: AccountRestrictionSignal) {
+        broadcast.publish(signal)
     }
 }

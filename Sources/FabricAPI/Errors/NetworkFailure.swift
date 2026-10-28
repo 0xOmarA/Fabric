@@ -105,8 +105,9 @@ package enum AuthenticationFailure: Sendable, Hashable {
     case tokenRejected(generation: CredentialGeneration, softLogout: SoftLogout)
     /// The token endpoint answered `invalid_grant` for the refresh token.
     case refreshRejected
-    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`.
-    case accountRestricted(AccountRestriction)
+    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`, with the error's `error` text: the server's reason, which the locked
+    /// views and the suspended card quote and the registry stores with a lock (DESIGN 3.20.5, 3.20.6; CR-W12-72).
+    case accountRestricted(AccountRestriction, reason: ServerMessage?)
     /// No credentials can be attached: the account is soft logged out, retired or logging out (EI 1.10).
     case notSignedIn
 

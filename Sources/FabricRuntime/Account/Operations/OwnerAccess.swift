@@ -1,6 +1,15 @@
+package import FabricAPI
 package import FabricCore
 
 package import FabricStore
+
+/// What a settings flow reads to name the restriction that refused its operation (CR-W12-72): an operation parked
+/// `accountRestricted` says only that a restriction refused it, and the account's `AccountRestrictionWatch` in the owner
+/// knows which.
+package protocol RestrictionReading: Sendable {
+    /// The restriction the account's owner last learned, none when it knows of none or this process does not own it.
+    func currentRestriction() async -> AccountRestriction?
+}
 
 /// Where an account's owner runs, if this process owns the account (backbone 3.3: the app owns every account while it
 /// runs and is able to): the window's operations that EI, PN and DC run only in the owner (identity operations, device
@@ -88,4 +97,15 @@ package enum OwnerWriteFailure: Error, Sendable, Equatable {
     case notOwned
     /// The owner's transaction failed.
     case store(StoreFailure)
+}
+
+/// The owner's restriction watch answers which restriction refused an operation.
+extension OwnerAccess: RestrictionReading {
+    /// The owner's watch's restriction, none when this process does not own the account.
+    package func currentRestriction() async -> AccountRestriction? {
+        guard let runtime = await runtime(), case .restricted(let restriction) = runtime.restrictions.current else {
+            return nil
+        }
+        return restriction
+    }
 }

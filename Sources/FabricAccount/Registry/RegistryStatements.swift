@@ -198,3 +198,87 @@ enum PendingGuestLeaveClear: StoreStatement {
     /// `registry`.
     var module: SchemaModuleID { .accountRegistry }
 }
+
+/// Reads of `account_lock` (CR-W12-72).
+enum AccountLockQuery: StoreQuery {
+    /// Every stored lock.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One row.
+    typealias Row = AccountLockRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT account_key, reason FROM account_lock ORDER BY account_key" }
+
+    /// `account_lock`.
+    var module: SchemaModuleID { .accountLock }
+}
+
+/// The lock of one account.
+enum AccountLockByKeyQuery: StoreQuery {
+    /// The row of one key.
+    case byKey
+
+    /// The account key.
+    typealias Bindings = String
+    /// One row.
+    typealias Row = AccountLockRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT account_key, reason FROM account_lock WHERE account_key = ?" }
+
+    /// `account_lock`.
+    var module: SchemaModuleID { .accountLock }
+}
+
+/// One `account_lock` row.
+struct AccountLockRow: Sendable, SQLRowDecodable {
+    /// The account key's text.
+    let key: String
+    /// The server's reason, if it gave one.
+    let reason: String?
+
+    /// Decodes `account_key, reason`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        key = try row.text(0)
+        reason = try row.optionalText(1)
+    }
+}
+
+/// Writes of `account_lock`.
+enum AccountLockStatement: StoreStatement {
+    /// Stores the lock of an account the registry lists, replacing its reason; an account without a row stores none.
+    case store
+
+    /// Account key, reason, account key.
+    typealias Bindings = Parameters<String, String?, String>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO account_lock (account_key, reason)
+        SELECT ?, ? WHERE EXISTS (SELECT 1 FROM account WHERE account_key = ?)
+        ON CONFLICT (account_key) DO UPDATE SET reason = excluded.reason
+        """
+    }
+
+    /// `account_lock`.
+    var module: SchemaModuleID { .accountLock }
+}
+
+/// Removes the lock of an account: lifted, found suspended instead, or the account's row removed.
+enum AccountLockClear: StoreStatement {
+    /// The account's row.
+    case one
+
+    /// The account key.
+    typealias Bindings = String
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM account_lock WHERE account_key = ?" }
+
+    /// `account_lock`.
+    var module: SchemaModuleID { .accountLock }
+}

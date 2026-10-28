@@ -782,6 +782,12 @@ CREATE TABLE pending_guest_leave (       -- a removed guest's rooms to leave aft
   room_id        TEXT    NOT NULL,       -- a room the guest had joined or was invited to
   PRIMARY KEY (account_key, room_id)
 ) STRICT;
+
+-- module account_lock (v1, CR-W12-72): the lock the server last put on an account (1.11)
+CREATE TABLE account_lock (
+  account_key    TEXT    PRIMARY KEY,    -- a registry row's AccountKey; removed with the row
+  reason         TEXT                    -- the error's `error` text; NULL when the server gave none
+) STRICT;
 ```
 
 ### 1.6 Secrets custody: the Keychain and the sealing key
@@ -1473,7 +1479,14 @@ Refresh sequence (single flight per account inside the owner):
    item, or the same action done again with nothing parked; the rest are
    reopened then. Nothing else, `/sync` included, proves it lifted. An
    attachment's upload counts as a request like any other: its refusal marks
-   the account restricted and its later answer proves the lift (CR-W0-19). Transport errors, 5xx, HTML bodies and
+   the account restricted and its later answer proves the lift (CR-W0-19).
+   Whichever role owns the account stores a lock, with the server's reason,
+   in the registry's `account_lock` (either writer, `StoredLocks`) and removes
+   it when the lock is proven lifted or the account is found suspended
+   instead; a suspension is never stored. A process that starts owning the
+   account starts its restriction watch from the stored lock, so its first
+   answered request clears it, and the app shows the account locked from its
+   first frame (CR-W12-72). Transport errors, 5xx, HTML bodies and
    metadata failures are never definitive (C58); they return
    `CredentialRecovery.retryLater(failure)` to the coordinator.
 
@@ -3144,7 +3157,12 @@ attempt is a new operation with what the user enters then. So
 `OwnerOperations.run` removes an account operation's intent once it read its
 failure (`IntentControl.cancel` of the failed row, in the owner) and a failed
 account operation never stays the failed head of `.serial(.accountSecurity)`
-in front of the user's next account or identity operation. Identity
+in front of the user's next account or identity operation. An account
+operation a lock or suspension refused (parked `accountRestricted`) is removed
+the same way (`IntentControl.dismiss`, CR-W12-72), and the settings end it as
+`.failed(.accountRestricted(kind))`, so the owner's restriction release never
+sends it again after the user saw it refused; an identity operation so refused
+stays parked and its journal resumes when the restriction lifts. Identity
 operations keep their failed intents (1.28: the user's retry resumes the
 journal); `OwnerOperations.follow`, which `SecurityGateway` uses for them,
 removes nothing. Known limit: an account operation that fails while no
