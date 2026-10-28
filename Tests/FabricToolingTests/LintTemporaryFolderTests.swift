@@ -79,6 +79,41 @@ struct LintTemporaryFolderTests {
         #expect(leftInLintTmp == [".runs.lock"])
     }
 
+    /// A run keeps its run.lock until the rest of its folder is gone, so a concurrent run's sweep at any step of the
+    /// deletion leaves the folder alone until only the lock is left, and a sweep that then takes the folder first
+    /// does not change the run's exit status. The fixture rule L92 sweeps lint-tmp, as a starting run does, after
+    /// every entry the engine removes and logs whether the folder survived (the former deletion removed run.lock
+    /// early and died when a sweep took the folder under it, so lint exited 2).
+    @Test func lintKeepsItsRunLockUntilTheRestOfItsFolderIsGoneAndEndsWithItsOwnStatus() throws {
+        // Arrange
+        let copy = try makeLintCopy()
+        let root = try LintRoot.make()
+        try root.write("Sources/FabricCore/Plain.swift", "/// Nothing.\nstruct Plain {}\n")
+        let log = try Tooling.makeScratchDirectory().appending(path: "sweeps.log")
+        let fixtureRules = Tooling.lintFixtures.deletingLastPathComponent()
+            .appending(path: "lint-engine/rules", directoryHint: .isDirectory)
+
+        // Act
+        let result = try Tooling.run(
+            copy.script,
+            arguments: [
+                "--root", root.url.path(percentEncoded: false), "--rules", "L92",
+                "--rule-dir", fixtureRules.path(percentEncoded: false),
+            ],
+            environment: ["LINT_FIXTURE_SWEEP_LOG": log.path(percentEncoded: false)])
+        let sweeps = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
+        let leftInLintTmp = try FileManager.default.contentsOfDirectory(atPath: copy.lintTmp.path(percentEncoded: false))
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardOutput == "L92 Sources/FabricCore/Plain.swift:1: fixture finding\n")
+        #expect(!result.standardError.contains("cannot delete"))
+        #expect(sweeps.count > 1)
+        #expect(sweeps.last == "run.lock gone")
+        #expect(sweeps.dropLast().allSatisfy { $0.hasSuffix(" kept") && !$0.hasPrefix("run.lock") })
+        #expect(leftInLintTmp == [".runs.lock"])
+    }
+
     /// A lint run killed with `SIGKILL` leaves its folder behind; the next run deletes it, and a half-made folder
     /// without a lock, but keeps a folder whose run lock a live process holds (a tool the killed run started)
     /// until that process is gone.

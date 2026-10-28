@@ -82,18 +82,7 @@ lint_lock_descriptor() {
 # lint_sweep_run_folders ROOT: deletes every run-* folder of ROOT whose run.lock can be taken; a folder without
 # run.lock is half made by a run that was killed, and no run can be making one during the sweep.
 lint_sweep_run_folders() {
-    perl -MFcntl=:flock -e '
-        my $root = $ARGV[0];
-        opendir(my $listing, $root) or exit 0;
-        my @runs = grep { /^run-/ && -d "$root/$_" } readdir($listing);
-        closedir($listing);
-        for my $run (@runs) {
-            my $folder = "$root/$run";
-            if (open(my $fh, "<", "$folder/run.lock")) {
-                next unless flock($fh, LOCK_EX | LOCK_NB);
-            }
-            system("rm", "-rf", $folder) == 0 or print STDERR "lint: cannot delete the abandoned run folder $folder\n";
-        }' "$1"
+    perl -I"$SCRIPT_DIR/lint/lib" -MLint::RunFolder -e 'Lint::RunFolder::sweep($ARGV[0])' "$1"
 }
 
 lint_scratch_failure() { echo "lint: internal error: $*" >&2; exit 70; }

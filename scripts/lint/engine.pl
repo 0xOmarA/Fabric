@@ -21,11 +21,11 @@ use warnings;
 use FindBin;
 use lib "$FindBin::RealBin/lib";
 use File::Glob qw(bsd_glob);
-use File::Path qw(remove_tree);
 use POSIX ();
 use Storable qw(nstore retrieve);
 use Lint::Views;
 use Lint::Lists;
+use Lint::RunFolder;
 
 # The number of forked workers that read the files. Fixed, so a run's process count never depends on the tree.
 my $WORKERS = 8;
@@ -58,11 +58,13 @@ while (@ARGV) {
     else { usage_error("unknown argument $arg") }
 }
 
-# The run folder belongs to this run: it goes when the engine ends, whatever the outcome.
+# The run folder belongs to this run: it goes when the engine ends, whatever the outcome. Its run.lock goes last and
+# nothing in the deletion dies (Lint::RunFolder), so a concurrent run's sweep never takes the folder while it is
+# still in use and the exit status stays the run's own.
 END {
     if ($$ == $parent && defined $opt{work} && -d $opt{work}) {
         my $status = $?;
-        remove_tree($opt{work});
+        Lint::RunFolder::remove_run_folder($opt{work});
         $? = $status;
     }
 }
