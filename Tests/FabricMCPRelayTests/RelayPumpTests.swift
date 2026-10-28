@@ -7,23 +7,28 @@ extension FabricMCPRelaySuite {
     /// replays after a reconnect and never writes past a cut reply (agent access 3.2, 3.3).
     @Suite struct RelayPumpTests {
         /// Random bytes cut into random reads reach the agent as the same lines, and the agent's random lines, whole
-        /// or chunked, reach stdout byte for byte. The shipped bounds scaled down by 1024 (256-byte chunks, a 5 KiB line
-        /// bound, 256 bytes kept unacknowledged) keep every edge the shipped sizes cross: lines of up to 2.7 chunks,
-        /// reads of up to 1.6 chunks that split lines and chunks anywhere, lines past the unacknowledged budget, and
-        /// replies cut off the chunk grid, in a few kilobytes instead of 14 MB.
+        /// or chunked, reach stdout byte for byte. The shipped byte bounds divided by 1024 (`RelayLimits.standard`'s
+        /// 256 KiB chunks become 256 bytes, the 5 MiB line bound 5 KiB, the 256 KiB unacknowledged budget 256 bytes)
+        /// keep every edge the shipped sizes cross, and the data is sized in chunks of those bounds: lines of up to
+        /// 2.75 chunks, reads of up to 1.5 chunks that split lines and chunks anywhere, lines past the unacknowledged
+        /// budget, and replies cut off the chunk grid, in a few kilobytes instead of 14 MB. Built from the shipped value,
+        /// so a change to it changes what this test checks; `shippedRelayLimitsAreTheAgentAccessBounds` pins the value.
         @Test func relayPumpForwardsBytesUnchanged() async throws {
             // Arrange
-            let limits = RelayLimits(
-                chunkBytes: 256, inboundLineBytes: 5 * 1024, retainedLines: 40, retainedBytes: 256, unacknowledgedBytes: 256,
-                heldLines: 64, reconnectWindow: .seconds(30), reconnectPause: .milliseconds(250))
+            let limits = RelayLimits.standard.bytesDivided(by: 1024)
+            let chunk = limits.chunkBytes
             var random = SeededRandom(seed: 0x5EED)
-            let lines = (0..<40).map { _ in Data((0..<Int.random(in: 0..<700, using: &random)).map { _ in random.byteExceptNewline() }) }
+            let lines = (0..<40).map { _ in
+                Data((0..<Int.random(in: 0..<(chunk * 11 / 4), using: &random)).map { _ in random.byteExceptNewline() })
+            }
             var stdin = Data()
             for line in lines {
                 stdin.append(line)
                 stdin.append(0x0A)
             }
-            let replies = (0..<20).map { _ in Data((0..<Int.random(in: 1..<300, using: &random)).map { _ in random.byteExceptNewline() }) }
+            let replies = (0..<20).map { _ in
+                Data((0..<Int.random(in: 1..<(chunk * 5 / 4), using: &random)).map { _ in random.byteExceptNewline() })
+            }
             let session = FakeSession()
             let terminal = FakeTerminal()
             let pump = makePump(ScriptedUpstream([.session(session)]), terminal, limits: limits)
@@ -35,7 +40,7 @@ extension FabricMCPRelaySuite {
             async let exit = pump.run()
             var offset = 0
             while offset < stdin.count {
-                let end = min(stdin.count, offset + Int.random(in: 1...400, using: &random))
+                let end = min(stdin.count, offset + Int.random(in: 1...(chunk * 3 / 2), using: &random))
                 terminal.type(stdin[offset..<end])
                 offset = end
             }
@@ -46,7 +51,7 @@ extension FabricMCPRelaySuite {
                 } else {
                     var cut = reply.startIndex
                     while cut < reply.endIndex {
-                        let end = reply.index(cut, offsetBy: 70, limitedBy: reply.endIndex) ?? reply.endIndex
+                        let end = reply.index(cut, offsetBy: chunk * 2 / 7, limitedBy: reply.endIndex) ?? reply.endIndex
                         session.push(.lineChunk(bytes: reply[cut..<end]))
                         cut = end
                     }
