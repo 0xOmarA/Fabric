@@ -150,13 +150,17 @@ private enum FocusTimeline {
         return timeline.focus
     }
 
-    /// Focuses on `link` and runs frames until the window shows `expected`.
+    /// Focuses on `link`, waits for DC's answer, and when it placed `expected` runs frames until the window shows it.
     static func open(_ link: EventId, showing expected: EventId, in room: RoomId, fixture: HistoryFixture) async throws -> ShownFocus {
         let frames = FocusFrames()
         let timeline = model(of: room, thread: .main, fixture: fixture, frames: frames)
         await frames.run { timeline.statistics.applications >= 1 }
         timeline.focus(on: link)
-        await frames.run { timeline.rows.contains { $0.id == .item(.event(expected)) } }
+        await frames.run { timeline.statistics.applications >= 2 }
+        await untilObservedFocus { timeline.focus != .placing(link) }
+        if timeline.focus == .placed(expected) {
+            await frames.run { timeline.rows.contains { $0.id == .item(.event(expected)) } }
+        }
         let text: RichDocument? =
             if case .message(let message)? = timeline.rows.first(where: { $0.id == .item(.event(expected)) })?.content { message.document } else { nil }
         return ShownFocus(focus: timeline.focus, anchor: timeline.anchor, text: text)
