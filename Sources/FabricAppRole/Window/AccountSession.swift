@@ -526,7 +526,7 @@ package struct SessionServices {
     /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow.
     func context(for surface: AccountSurface, capabilities: LiveCapabilities) -> TimelineContext {
         TimelineContext(
-            account: surface.key, ownUser: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
+            account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
             pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities)
     }

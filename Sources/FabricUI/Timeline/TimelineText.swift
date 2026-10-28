@@ -110,6 +110,10 @@ nonisolated private enum StateChangeText {
         case .policyRule(_, .rule(let tile)): return policyRule(tile, sender: sender)
         case .policyServer(.some(let server)): return L10n.statePolicyServerSet(sender: sender, server: server)
         case .policyServer(.none): return L10n.statePolicyServerRemoved(sender: sender)
+        case .serverACL: return L10n.stateServerACLChanged(sender: sender)
+        case .thirdPartyInvite(let invitee): return L10n.stateThirdPartyInvite(sender: sender, invitee: invitee)
+        case .thirdPartyInviteRevoked(.some(let invitee)): return L10n.stateThirdPartyInviteRevoked(sender: sender, invitee: invitee)
+        case .thirdPartyInviteRevoked(.none): return L10n.stateThirdPartyInviteRevokedUnnamed(sender: sender)
         }
     }
 
@@ -136,7 +140,13 @@ nonisolated private enum StateChangeText {
         case .kicked: L10n.memberRemoved(member: subject)
         case .banned: L10n.memberBanned(member: subject)
         case .unbanned: L10n.memberUnbanned(member: subject)
+        case .kickedAndBanned: L10n.memberRemovedAndBanned(member: subject)
         case .knocked: L10n.memberKnocked(member: subject)
+        case .knockedAgain: L10n.memberKnockedAgain(member: subject)
+        case .knockAccepted: L10n.memberKnockAccepted(member: subject)
+        case .knockWithdrawn: L10n.memberKnockWithdrawn(member: subject)
+        case .knockDeclined: L10n.memberKnockDeclined(member: subject)
+        case .thirdPartyInviteBound(let invitation): L10n.memberThirdPartyInviteBound(invitation: invitation, member: subject)
         case .profileChanged: L10n.memberProfileChanged(member: subject)
         case .other: L10n.memberChanged(member: subject)
         }

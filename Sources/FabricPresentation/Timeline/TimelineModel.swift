@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 package import FabricSync
 internal import FabricJSON
@@ -88,7 +89,7 @@ package final class TimelineModel: Observable {
             storedContent = .loaded(warmWindow)
         }
         query = LiveQuery(
-            definition: TimelineDefinition(account: context.ownUser),
+            definition: TimelineDefinition(own: context.own),
             parameters: TimelineParameters(room: room, thread: thread, anchor: anchor, rows: .page, formatter: context.formatter),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
@@ -320,11 +321,12 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// The reply targets of `items` that are missing and need a fetch, each once, in row order.
+    /// The reply targets of `items` that are missing and need a fetch, each once, in row order, whatever the replying
+    /// row's content kind (a text, media, sticker, location or poll reply).
     private static func missingTargets(of items: [TimelineItem]) -> [EventId] {
         var seen: Set<EventId> = []
         return items.compactMap { item -> EventId? in
-            guard case .message(let message) = item.content, case .to(let quote) = message.reply, case .missing(let missing) = quote.target,
+            guard case .to(let quote) = item.content.reply, case .missing(let missing) = quote.target,
                 missing.needsFetch, seen.insert(quote.event).inserted
             else {
                 return nil
@@ -398,6 +400,13 @@ package final class TimelineModel: Observable {
     }
 }
 
+extension TimelineContext {
+    /// This device of the account as EI names it.
+    package var own: OwnDevice {
+        OwnDevice(user: ownUser, device: ownDevice, account: account)
+    }
+}
+
 /// Whether a timeline asked DC to place the event it is focused on (DC 7.5).
 private enum FocusRequest: Equatable {
     /// Not asked since the last focus or refresh.
@@ -412,6 +421,8 @@ package struct TimelineContext {
     package let account: AccountKey
     /// The account's own user.
     package let ownUser: UserId
+    /// This device, whose trust decides the authenticity decrypted rows carry (EI 1.23).
+    package let ownDevice: DeviceId
     /// The reader hop.
     package let reader: any SnapshotReading
     /// The account store's change feed.
@@ -435,13 +446,14 @@ package struct TimelineContext {
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise.
     package init(
-        account: AccountKey, ownUser: UserId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
+        account: AccountKey, ownUser: UserId, ownDevice: DeviceId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
         pagination: any PaginationRequesting, events: any EventFetching, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines,
         formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member)
     ) {
         self.capabilities = capabilities
         self.account = account
         self.ownUser = ownUser
+        self.ownDevice = ownDevice
         self.reader = reader
         self.feed = feed
         self.scheduler = scheduler

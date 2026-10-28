@@ -72,7 +72,7 @@ final class TimelineWindow {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
-            account: ListsStore.account, ownUser: ListsStore.me, reader: store.readers, feed: store.feed, scheduler: scheduler,
+            account: ListsStore.account, ownUser: ListsStore.me, ownDevice: try! DeviceId("LISTS"), reader: store.readers, feed: store.feed, scheduler: scheduler,
             pagination: pagination, events: ListsNoFetches(), echoes: ListsNoEchoes(), freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         return TimelineModel(context: context, room: room, thread: .main)

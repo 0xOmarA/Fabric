@@ -1,5 +1,6 @@
 import CryptoKit
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricRichText
@@ -26,6 +27,10 @@ struct PresentationStore: Sendable {
     static let bob = try! UserId("@bob:example.org")
     /// The account's key.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
+    /// This device of the account.
+    static let device = try! DeviceId("PRESENTATION")
+    /// This device as EI names it.
+    static let own = OwnDevice(user: me, device: device, account: account)
 
     /// The store's location.
     let store: StoreLocation
