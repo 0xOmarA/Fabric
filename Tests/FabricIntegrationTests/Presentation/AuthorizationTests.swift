@@ -3,6 +3,7 @@ import FabricNotify
 import FabricStore
 import FabricTestDoubles
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// PN-T19: the one permission governs posting (PN 1.8.1). Only `authorized` adds first presents; under
@@ -29,16 +30,16 @@ struct AuthorizationTests {
         let kept = try await fixture.identifier(of: try EventId("$kept"), in: Self.room)
         let read = try await fixture.identifier(of: try EventId("$read"), in: Self.room)
         try fixture.center.setAuthorization(state)
-        fixture.time.advanceAwake(by: AuthorizationMonitor.passReadInterval)
+        await fixture.time.advance(by: AuthorizationMonitor.passReadInterval)
         try await fixture.sync(Self.room, [.text("$fresh", from: Self.bob, "fresh")])
         try await fixture.receipt(Self.room, at: try EventId("$read"))
         let fresh = try await fixture.identifier(of: try EventId("$fresh"), in: Self.room)
 
         // Act
         let waiting = try await fixture.reconciler.pass()
-        fixture.time.advanceAwake(by: .seconds(119))
+        await fixture.time.advance(by: .seconds(119))
         let stillWaiting = try await fixture.reconciler.pass()
-        fixture.time.advanceAwake(by: .seconds(2))
+        await fixture.time.advance(by: .seconds(2))
         let rejecting = try await fixture.reconciler.pass()
         try await fixture.sync(Self.room, [.text("$inherited", from: Self.bob, "inherited")])
         let inherited = try await fixture.identifier(of: try EventId("$inherited"), in: Self.room)
@@ -71,9 +72,9 @@ struct AuthorizationTests {
         try await fixture.sync(Self.room, [.text("$m1", from: Self.bob, "first")])
         let identifier = try await fixture.identifier(of: try EventId("$m1"), in: Self.room)
         try await fixture.reconciler.pass()
-        fixture.time.advanceAwake(by: .seconds(60))
+        await fixture.time.advance(by: .seconds(60))
         try fixture.center.setAuthorization(.authorized)
-        fixture.time.advanceAwake(by: .seconds(1))
+        await fixture.time.advance(by: .seconds(1))
 
         // Act
         let outcome = try await fixture.reconciler.pass()
@@ -95,10 +96,10 @@ struct AuthorizationTests {
         try await fixture.createRoom(Self.room, members: [Self.bob])
         try await fixture.sync(Self.room, (1...300).map { .text("$m\($0)", from: Self.bob, "message \($0)") })
         try await fixture.reconciler.pass()
-        fixture.time.advanceAwake(by: .seconds(2 * 24 * 3_600))
+        await fixture.time.advance(by: .seconds(2 * 24 * 3_600))
         try await fixture.reconciler.pass()
         try fixture.center.setAuthorization(.authorized)
-        fixture.time.advanceAwake(by: .seconds(1))
+        await fixture.time.advance(by: .seconds(1))
         try await fixture.sync(Self.room, [.text("$after", from: Self.bob, "after the grant")])
         let after = try await fixture.identifier(of: try EventId("$after"), in: Self.room)
 

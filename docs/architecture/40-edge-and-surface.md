@@ -4059,7 +4059,9 @@ offscreen windows only, no screen capture, no permission and no session
 beyond the one every AppKit test uses; its Budget suites go to `bench`;
 DESIGN.md 4.4 and 5; CR-W14-14), `all` (everything except `keychain`,
 `platform`, `gui`, `profile`, `gui-automation`, `bench`, `design`, whose renders
-take minutes). There is no `long` suite (CR-W13-23). A run whose environment sets
+take minutes), `cost [suite]` (never part of `all`: the named suite, or every suite
+of `all`, run serially with `--no-parallel` so each test's own duration is measured;
+CR-W13-25). There is no `long` suite (CR-W13-23). A run whose environment sets
 `FABRIC_PROXY_PROFILE` is refused before anything starts: no whole suite runs under
 one fault-proxy profile.
 
@@ -4090,7 +4092,36 @@ one fault-proxy profile.
    Budget run and hands its other extra arguments to `bench.sh` (CR-W0-13).
    The dispatch-only subcommands (`profile`, `gui-automation`, `gui-notify`)
    run no `swift test` of the runner's, so they refuse a `--filter` instead of
-   dropping it and running everything (CR-W0-15).
+   dropping it and running everything (CR-W0-15). Every `swift test` call also
+   gets `--event-stream-output-path <run>/events-<label>.jsonl` and
+   `--xunit-output <run>/xunit-<label>.xml`, runs with
+   `SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1` (each parameterized case's
+   events then carry the case's ID) and is listed in `<run>/streams.tsv` with its
+   exit status and seconds (CR-W13-25).
+4a. Judgement (CR-W13-25): `scripts/test-report.py` reads every stream of the
+   run, never the console. It pairs each test's started and ended events by test
+   ID and iteration, and each case's by case ID, and derives passed, failed (an
+   issue that counts as a failure), skipped or unfinished (started and never
+   ended, or discovered and never started). The run fails on a failed test; on a
+   missing stream (SwiftPM writes none when a test process crashes), a stream
+   without a run, an unreadable line, or fewer ended than started events of a
+   test, case, suite or run; on a discovered test whose `Module.Suite/name` is
+   listed in `scripts/test-verdicts.txt`, whatever the line's state; on an issue
+   recorded outside any test (with no test ID, or against a suite); on a call
+   that exited non-zero or whose xUnit report names more failed tests than its
+   stream. Durations of ordinary runs are queue-inclusive (the tests run in
+   parallel) and never fail a run; `build/test-report.md` lists the longest and
+   each suite's total beside `scripts/test-budgets.txt`. A `cost` run checks each
+   test's own duration (each case's, for a parameterized test) against its class
+   in `scripts/test-classes.txt` (unit: target 1 s, ceiling 10 s; process,
+   integration, interop, calls, system, ui, design and platform: 10 s and 60 s;
+   the longest module or `Module.Suite` prefix decides, and every test target
+   has a row): over the target it is a slow work item, over the ceiling it also
+   fails the run, and an unclassified test fails it. Nothing in the report marks
+   a test flaky. Outputs: `build/test-report.md`, `build/test-work-items.json`
+   (`slow` with its breach, `unfinished`) and `<run>/test-report.json`. The
+   stream format is pinned by streams recorded with the toolchain in use
+   (`Tests/FabricToolingTests/Fixtures/events`, with their recorder package).
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays
    changed is named and fails the run); kill any process still holding a
