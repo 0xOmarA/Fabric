@@ -37,7 +37,7 @@ enum IntentWrites {
             try succeed(header, retention: kind.behaviour.succeededRetention, in: &txn)
             return .settled(.succeeded)
         case .park(let reason):
-            if reason.waitsForUser, case .never = kind.behaviour.userParking {
+            if case .undeclaredUserPark = kind.behaviour.userParking.permission(for: reason) {
                 Log.intents.fault(
                     "intent \(header.id.description, privacy: .public) of a kind that never parks on the user parked for the user")
             }
