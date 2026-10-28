@@ -11,15 +11,20 @@ import Testing
 /// C7, C24) migrate to head and read back their samples (`everyFixtureMigratesAndReadsBack`, in `unit`), and every
 /// unit of schema work of the migration stays within its budget (`everyFixtureMigratesUnderBudget`, a wall-clock
 /// budget left to `scripts/test.sh bench`).
+///
+/// The correctness test keeps each fixture's cost small, since it pays it once per released module version: the
+/// grown events carry a 16-byte payload instead of the budget test's 200 bytes (nothing it asserts reads them), the
+/// growth appends rows in key order without a durable commit, and the fixtures, each in its own root, migrate side by
+/// side. The budget test grows and migrates them one at a time so its step timings stay its own.
 @Suite(.serialized, .scratchDirectory)
 struct FixtureMigrationTests {
     /// The environment value that makes `missingFixturesAreGeneratedOnRequest` write fixtures.
     static let generateVariable = "FABRIC_GENERATE_SCHEMA_FIXTURES"
-    /// The events the correctness test grows each fixture to: enough for every migration step to work through
-    /// rows in more than one place, small enough for a unit test.
-    static let correctnessEvents: Int64 = 10_000
-    /// The event count the schema-step budget is defined on (backbone 3.8).
-    static let budgetEvents: Int64 = 100_000
+    /// The growth of the correctness test: 10,000 events, enough for every migration step to work through rows in
+    /// more than one place, with payloads no assertion reads, so small enough for a unit test.
+    static let correctnessGrowth = FixtureGrowth(events: 10_000, payloadBytes: 16)
+    /// The growth the schema-step budget is defined on (backbone 3.8): 100,000 events of 200-byte payloads.
+    static let budgetGrowth = FixtureGrowth(events: 100_000, payloadBytes: 200)
 
     /// Every module of this build has a fixture for each of its versions; each account-store fixture, grown to
     /// 10,000 events, migrates to the current versions from the version its catalog records, passes the projection
@@ -37,20 +42,17 @@ struct FixtureMigrationTests {
         let accountFixtures = Self.accountFixtures()
 
         // Act
-        var results: [FixtureResult] = []
-        for fixture in accountFixtures {
-            results.append(try await Self.migrate(fixture, growingTo: Self.correctnessEvents))
-        }
+        let results = try await Self.migrateSideBySide(accountFixtures, growth: Self.correctnessGrowth)
         let inboxLines = try await Self.openInboxFixture()
 
         // Assert
         #expect(missing.isEmpty, "missing fixtures: \(missing)")
-        #expect(results.count == accountFixtures.count)
+        #expect(results.map(\.fixture.description) == accountFixtures.map(\.description))
         for result in results {
             #expect(result.recordedVersion == result.fixture.version.value, "\(result.fixture)")
             #expect(result.state == .readable(.current), "\(result.fixture)")
             #expect(result.auditMismatches == 0, "\(result.fixture)")
-            #expect(result.events == Self.correctnessEvents, "\(result.fixture)")
+            #expect(result.events == Self.correctnessGrowth.events, "\(result.fixture)")
             #expect(result.samples == FixtureSamples.expected(result.fixture.module), "\(result.fixture)")
         }
         #expect(inboxLines == FixtureSamples.expectedInbox)
@@ -66,13 +68,13 @@ struct FixtureMigrationTests {
         // Act
         var results: [FixtureResult] = []
         for fixture in accountFixtures {
-            results.append(try await Self.migrate(fixture, growingTo: Self.budgetEvents))
+            results.append(try await Self.migrate(fixture, growth: Self.budgetGrowth))
         }
 
         // Assert
         #expect(results.count == accountFixtures.count)
         for result in results {
-            #expect(result.events == Self.budgetEvents, "\(result.fixture)")
+            #expect(result.events == Self.budgetGrowth.events, "\(result.fixture)")
             #expect(result.slowUnits.isEmpty, "\(result.fixture): \(result.slowUnits)")
         }
     }
@@ -131,15 +133,31 @@ struct FixtureMigrationTests {
         }
     }
 
-    /// Copies one fixture into a fresh root, grows it to `events` events, migrates it and reads it back.
-    private static func migrate(_ fixture: FixtureCase, growingTo events: Int64) async throws -> FixtureResult {
+    /// Migrates every fixture in a child task of its own (each copy has its own root, store and lease, so nothing
+    /// is shared) and returns the results in the order of `fixtures`; a fixture whose result is missing leaves the
+    /// list short.
+    private static func migrateSideBySide(_ fixtures: [FixtureCase], growth: FixtureGrowth) async throws -> [FixtureResult] {
+        try await withThrowingTaskGroup(of: FixtureResult.self) { group in
+            for fixture in fixtures {
+                group.addTask { try await migrate(fixture, growth: growth) }
+            }
+            var byFixture: [String: FixtureResult] = [:]
+            for try await result in group {
+                byFixture[result.fixture.description] = result
+            }
+            return fixtures.compactMap { byFixture[$0.description] }
+        }
+    }
+
+    /// Copies one fixture into a fresh root, grows it by `growth`, migrates it and reads it back.
+    private static func migrate(_ fixture: FixtureCase, growth: FixtureGrowth) async throws -> FixtureResult {
         let target = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.spill, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: FixtureContent.url(fixture.module, fixture.version), to: target.store.paths.store)
         let recorded = try RawStore.integer(
             "SELECT version FROM schema_module WHERE module = '\(fixture.module.rawValue)'", on: target.store)
-        try FixtureGrowth.growEvents(to: events, in: target.store)
+        try growth.grow(target.store)
         let writer = try await target.writer()
         let report = try await target.migrator().runPendingSteps(
             writer: writer, context: SchemaFixture.context, trace: TraceID.random())
@@ -215,30 +233,42 @@ struct FixtureResult: Sendable {
     let samples: [String]
 }
 
-/// Grows a fixture to a given event count: the one the schema-step budget is defined on (backbone 3.8), or the
-/// smaller one the correctness test uses.
-enum FixtureGrowth {
-    /// Adds synthetic events until the store holds `count`; the statements are those of `sync` version 1, which version
-    /// 2 keeps for `event` (it only adds two guest tables), and a fixture of a later `sync` version needs its own growth
-    /// statements here.
-    static func growEvents(to count: Int64, in store: StoreLocation) throws {
+/// How a fixture is grown before it migrates: the event count the schema-step budget is defined on (backbone 3.8),
+/// or the smaller one the correctness test uses, and the payload of each synthetic event.
+struct FixtureGrowth: Sendable {
+    /// The events the store holds after growth.
+    let events: Int64
+    /// The bytes of each synthetic event's `raw` (and its `raw_size`).
+    let payloadBytes: Int64
+
+    /// Adds synthetic events until the store holds `events`; the statements are those of `sync` version 1, which
+    /// version 2 keeps for `event` (it only adds two guest tables), and a fixture of a later `sync` version needs its
+    /// own growth statements here.
+    ///
+    /// The rows take the event numbers after the store's highest and IDs that sort in that order, so every insert
+    /// appends to its indexes; the connection commits without syncing (`synchronous = OFF`), since the growth is the
+    /// test's setup and the store's writer, opened afterwards, applies its own durability.
+    func grow(_ store: StoreLocation) throws {
         let syncVersion = try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: store)
         guard syncVersion == 1 || syncVersion == 2 else {
             throw FixtureGrowthError.unknownSyncVersion(syncVersion)
         }
-        let missing = count - (try RawStore.integer("SELECT count(*) FROM event", on: store))
+        let missing = events - (try RawStore.integer("SELECT count(*) FROM event", on: store))
         guard missing > 0 else {
             return
         }
+        let base = try RawStore.integer("SELECT coalesce(max(event_nid), 0) FROM event_ref", on: store)
         try RawStore.execute(
             """
+            PRAGMA synchronous = OFF;
             BEGIN;
             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < \(missing))
-            INSERT INTO event_ref (event_id, room_nid) SELECT '$grown' || i, 1 FROM n;
+            INSERT INTO event_ref (event_nid, event_id, room_nid) SELECT \(base) + i, printf('$grown%09d', i), 1 FROM n;
             INSERT INTO event (event_nid, room_nid, sender_nid, type, state_key, origin_ts, decode, redaction,
                                redacted_by, raw, raw_size, first_arrival, first_commit, timeline_entry)
-            SELECT event_nid, 1, 1, 'm.room.message', NULL, 1700000000000 + event_nid, 1, 1, NULL, randomblob(200), 200, 1, 1, 2
-            FROM event_ref WHERE event_id LIKE '$grown%';
+            SELECT event_nid, 1, 1, 'm.room.message', NULL, 1700000000000 + event_nid, 1, 1, NULL,
+                   randomblob(\(payloadBytes)), \(payloadBytes), 1, 1, 2
+            FROM event_ref WHERE event_nid > \(base);
             COMMIT;
             """, on: store)
     }
