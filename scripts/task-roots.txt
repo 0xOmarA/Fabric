@@ -14,3 +14,6 @@ Sources/FabricAppRole/AppRole.swift
 # FabricTestHarness: bounded waits of the test suites; a body that ignores cancellation is left to an unowned task so
 # the wait fails at its deadline instead of hanging the run (W4.1, CR-W4-8).
 Sources/FabricTestHarness/Support/WithinDeadline.swift
+# FabricCore: Activity.root, the tracked wrapper every task root of the process starts through; it counts the task for
+# the test clock's quiescence (BB 3.7, CR-W13-19).
+Sources/FabricCore/Time/ActivityRoot.swift

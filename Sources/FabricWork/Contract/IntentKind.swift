@@ -200,6 +200,25 @@ package enum UserParking: Sendable, Hashable {
     case never
     /// Some step may.
     case mayPark
+
+    /// Whether a kind of this declaration may park for `reason`. A reason that waits for the user is permitted only to a
+    /// `.mayPark` kind; every other reason (a restriction, a dependency, the session, the store) is permitted to any
+    /// kind, because nobody but the server, the dependency or a repair answers it. `IntentWrites` logs an undeclared
+    /// park as a fault, and tests ask this, not the log, whether a park was declared.
+    package func permission(for reason: ParkReason) -> ParkPermission {
+        switch (self, reason.waitsForUser) {
+        case (.never, true): .undeclaredUserPark
+        case (.never, false), (.mayPark, _): .permitted
+        }
+    }
+}
+
+/// Whether a kind's `UserParking` declaration allows one of its intents to park for a reason (backbone 4.3).
+package enum ParkPermission: Sendable, Hashable {
+    /// The declaration allows the park.
+    case permitted
+    /// A kind declared `.never` parked for the user's answer: a local fault, logged when it is written.
+    case undeclaredUserPark
 }
 
 /// What a definitive rejection means for a step (backbone 4.3).
