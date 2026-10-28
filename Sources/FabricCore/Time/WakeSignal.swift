@@ -79,6 +79,10 @@ package final class WakeSignal: Sendable {
             }
             waiter?.resume()
         }
+        // A cancellation that arrives after the wait ended (woken by `notify()`, or the generation had moved) finds no
+        // waiter and records the ticket; the handler has finished once `withTaskCancellationHandler` returns, so
+        // dropping the ticket here keeps `cancelled` from growing by one per such race.
+        state.withLock { _ = $0.cancelled.remove(ticket) }
     }
 }
 
