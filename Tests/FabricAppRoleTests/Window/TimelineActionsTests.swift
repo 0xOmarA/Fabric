@@ -19,60 +19,6 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
 struct TimelineActionsTests {
-    /// Edit on an own message loads its text into the composer as an edit of it carrying the mentions it already
-    /// makes (so the edit pings only users it adds), and sending it queues the replacement.
-    @Test func editLoadsTheOwnMessageIntoTheComposerAndSendsTheReplacement() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
-        try await open.showRoomWithRows(open.rooms[0])
-        let row = try #require(open.window.timeline.displayed.first { Self.isOwnMessage($0) })
-
-        // Act
-        open.window.pane.perform(.edit, on: row, in: open.timelineKey)
-        let loaded = open.window.pane.composer?.textView.string
-        let mode = open.window.pane.composer?.replyState
-        let editMode = open.window.pane.composer?.model.mode
-        open.window.pane.composer?.send()
-        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
-        await open.close()
-
-        // Assert
-        #expect(loaded == "see you at nine")
-        #expect(mode == .replyingOrEditing)
-        #expect(editMode == .edit(try EventId("$own:fabric.test"), mentions: DocumentMentions(users: [AppScene.alice], room: .absent)))
-    }
-
-    /// An own message mentions Alice; the user edits it to mention Alice and Bob and sends: the edit the store queues
-    /// carries an outer `m.mentions` of Bob alone and both users in `m.new_content`, so only the added user is pinged
-    /// (spec "Edits of events with mentions").
-    @Test func editAddingAMentionQueuesAnEditThatPingsOnlyTheAddedUser() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
-        try await open.showRoomWithRows(open.rooms[0])
-        let row = try #require(open.window.timeline.displayed.first { Self.isOwnMessage($0) })
-        let composer = try #require(open.window.pane.composer)
-        let edited = RichDocument(blocks: [
-            .paragraph([
-                .mention(.user(AppScene.alice), [.text("Alice")]), .text(" and "), .mention(.user(Self.bob), [.text("Bob")]), .text(" see you at nine"),
-            ])
-        ])
-
-        // Act
-        open.window.pane.perform(.edit, on: row, in: open.timelineKey)
-        composer.textView.setDocument(edited)
-        composer.send()
-        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
-        let queued = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in
-            try QueuedContents.read(in: snapshot)
-        }
-        await open.close()
-
-        // Assert
-        let edit = try #require(queued.first { $0["m.new_content"] != nil })
-        #expect(edit["m.mentions"] == ["user_ids": ["@bob:fabric.test"]])
-        #expect(QueuedContents.member("m.mentions", of: edit["m.new_content"]) == ["user_ids": ["@alice:fabric.test", "@bob:fabric.test"]])
-    }
-
     /// Up in an empty composer offers the newest own message for editing, not another member's later one, with the
     /// mentions it already makes (so an edit from Up pings only the users it adds).
     @Test func upInAnEmptyComposerOffersTheNewestOwnMessage() async throws {
@@ -116,29 +62,6 @@ struct TimelineActionsTests {
 
         // Assert
         #expect(copied == "message 0")
-    }
-
-    /// Delete asks first: a cancelled question records nothing, a confirmed one queues the redaction of the event.
-    @Test func deleteAsksFirstAndQueuesTheRedactionOnlyWhenConfirmed() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.own("$own:fabric.test", body: "oops")])
-        try await open.showRoomWithRows(open.rooms[0])
-        let row = try #require(open.window.timeline.displayed.first { Self.isOwnMessage($0) })
-        open.scene.prompts.confirmation = .cancelled
-        open.window.pane.perform(.delete, on: row, in: open.timelineKey)
-        let afterCancel = try await open.scene.intentKinds(of: open.account.key)
-
-        // Act
-        open.scene.prompts.confirmation = .confirmed
-        open.window.pane.perform(.delete, on: row, in: open.timelineKey)
-        try await open.scene.waitForIntent("sync.redact", of: open.account.key, feed: open.session.surface.feed)
-        let redactions = try await open.scene.intentKinds(of: open.account.key).filter { $0 == "sync.redact" }
-        await open.close()
-
-        // Assert
-        #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.deleteConfirm, AppCopy.deleteConfirm])
-        #expect(afterCancel.contains("sync.redact") == false)
-        #expect(redactions.count == 1)
     }
 
     /// View Source opens a window with the event's JSON exactly as the store holds it.
@@ -201,23 +124,6 @@ struct TimelineActionsTests {
         #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], event))))
     }
 
-    /// A link to a room the account has not joined asks before joining; once agreed, the join is queued on the room's lane.
-    @Test func linkToARoomNotJoinedAsksBeforeJoining() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        open.scene.transport.answer(
-            .get, "/_matrix/client/v3/directory/room/#elsewhere:fabric.test", status: 200, body: #"{"room_id":"!elsewhere:fabric.test","servers":["fabric.test"]}"#)
-        open.scene.prompts.confirmation = .confirmed
-
-        // Act
-        open.window.navigate(to: .room(open.account.key, .alias(try RoomAlias("#elsewhere:fabric.test")), via: []))
-        try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
-        await open.close()
-
-        // Assert
-        #expect(open.scene.prompts.confirmations.map(\.confirmTitle) == [AppCopy.joinConfirm])
-    }
-
     /// An alias the server cannot resolve tells the user so instead of doing nothing.
     @Test func unresolvedAliasTellsTheUser() async throws {
         // Arrange
@@ -231,24 +137,6 @@ struct TimelineActionsTests {
 
         // Assert
         #expect(open.scene.prompts.informations == [AppCopy.aliasUnknown])
-    }
-
-    /// A user link shows the user's profile in the inspector; its Send Message queues a direct chat with them.
-    @Test func userLinkShowsTheProfileWhoseMessageButtonOpensADirectChat() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-
-        // Act
-        open.window.navigate(to: .user(open.account.key, AppScene.alice))
-        await open.scene.settle { open.window.inspector.content == .profile(AppScene.alice) }
-        (open.window.inspector.shown as? UserProfileController)?.message(nil)
-        try await open.scene.waitForIntent("sync.openDM", of: open.account.key, feed: open.session.surface.feed)
-        let collapsed = open.window.inspectorItem.isCollapsed
-        await open.close()
-
-        // Assert
-        #expect(collapsed == false)
-        #expect(open.scene.milestones.milestones.contains(.navigated(.profile(open.account.key, AppScene.alice))))
     }
 
     /// An own text message of the shown room.

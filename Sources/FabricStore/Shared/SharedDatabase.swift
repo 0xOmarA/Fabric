@@ -68,7 +68,8 @@ package actor SharedDatabase {
     }
 
     /// Runs `body` in one `BEGIN IMMEDIATE` transaction; a database this build may not write throws
-    /// `schemaTooNew` before anything runs.
+    /// `schemaTooNew` before anything runs. The generic crash points `shared.<kind>.beforeCommit` and
+    /// `shared.<kind>.afterCommit` (DC 20.3) surround the `COMMIT`.
     package func write<Value: Sendable>(
         _ body: @Sendable (inout DatabaseTransaction) throws(StoreFailure) -> Value
     ) throws(StoreFailure) -> Value {
@@ -77,15 +78,18 @@ package actor SharedDatabase {
         case .readOnly(let version), .unreadable(let version): throw .schemaTooNew(version)
         }
         try StatementRunner.script("BEGIN IMMEDIATE", on: connection)
+        let value: Value
         do {
             var transaction = DatabaseTransaction(connection: connection, sealing: sealing)
-            let value = try body(&transaction)
+            value = try body(&transaction)
+            try CrashSite.reach(CommitBoundary.shared(kind, .beforeCommit, file: url))
             try StatementRunner.script("COMMIT", on: connection)
-            return value
         } catch {
             try? StatementRunner.script("ROLLBACK", on: connection)
             throw error
         }
+        try CrashSite.reach(CommitBoundary.shared(kind, .afterCommit, file: url))
+        return value
     }
 
     /// Runs `body` in one read transaction.
@@ -138,7 +142,7 @@ package actor SharedDatabase {
                 try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL; VACUUM", on: connection)
             }
             let checkpointer = try BackgroundCheckpointer.attached(to: connection, file: url, kind: kind, profile: profile, policy: .standard)
-            try applyPending(verdict.pending, on: connection)
+            try applyPending(verdict.pending, on: connection, kind: kind, file: url)
             return PreparedDatabase(access: .writable, connection: connection, checkpointer: checkpointer, recovery: recovery)
         }
     }
@@ -182,29 +186,34 @@ package actor SharedDatabase {
     }
 
     /// Creates the catalog and missing modules and runs additive steps, each in its own transaction.
-    private static func applyPending(_ pending: [PendingSchemaWork], on connection: SQLiteConnection) throws(StoreFailure) {
-        try inTransaction(connection) { () throws(StoreFailure) in
+    private static func applyPending(
+        _ pending: [PendingSchemaWork], on connection: SQLiteConnection, kind: StoreFileKind, file: URL
+    ) throws(StoreFailure) {
+        try inTransaction(connection, kind: kind, file: file) { () throws(StoreFailure) in
             try StatementRunner.script(SchemaCatalog.creation, on: connection)
         }
         for work in pending {
-            try inTransaction(connection) { () throws(StoreFailure) in
+            try inTransaction(connection, kind: kind, file: file) { () throws(StoreFailure) in
                 _ = try SchemaCatalog.apply(work, on: connection)
             }
         }
     }
 
-    /// Runs `body` in `BEGIN IMMEDIATE ... COMMIT`, rolling back on failure.
-    private static func inTransaction(_ connection: SQLiteConnection, _ body: () throws(StoreFailure) -> Void)
-        throws(StoreFailure)
-    {
+    /// Runs `body` in `BEGIN IMMEDIATE ... COMMIT`, rolling back on failure, with the same generic crash points
+    /// around the `COMMIT` as `write`.
+    private static func inTransaction(
+        _ connection: SQLiteConnection, kind: StoreFileKind, file: URL, _ body: () throws(StoreFailure) -> Void
+    ) throws(StoreFailure) {
         try StatementRunner.script("BEGIN IMMEDIATE", on: connection)
         do {
             try body()
+            try CrashSite.reach(CommitBoundary.shared(kind, .beforeCommit, file: file))
             try StatementRunner.script("COMMIT", on: connection)
         } catch {
             try? StatementRunner.script("ROLLBACK", on: connection)
             throw error
         }
+        try CrashSite.reach(CommitBoundary.shared(kind, .afterCommit, file: file))
     }
 }
 

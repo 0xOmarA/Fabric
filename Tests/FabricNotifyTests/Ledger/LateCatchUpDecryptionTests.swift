@@ -108,7 +108,7 @@ struct LateCatchUpDecryptionTests {
 
     /// An open episode whose room already holds its 3 individual grants has no budget for the room: the mention that
     /// decrypts afterwards joins the summary.
-    @Test func lateDecryptedMentionJoinsTheSummaryWhenTheRoomBudgetIsSpent() async throws {
+    @Test func lateDecryptedMentionJoinsTheSummaryWhenTheRoomAllowanceIsSpent() async throws {
         // Arrange
         let fixture = try await Self.prepared()
         let clear = (0..<3).map { TestEvent.text("$m\($0)", from: Self.alice, "ping \($0)", age: Self.twoHours, mentions: [LedgerFixture.me]) }

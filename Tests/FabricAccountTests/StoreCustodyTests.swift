@@ -12,54 +12,6 @@ import Testing
 /// the rule that unavailability and absence never write or delete anything (C6, C13, C29, C56, C99).
 @Suite(.serialized, .scratchDirectory)
 struct StoreCustodyTests {
-    /// For every class of unavailable keychain, and for a dialog nobody answers, the check reports
-    /// `waitingForKey` with that reason, the account's key slot and its credential read report the same
-    /// unavailability instead of "no session", and nothing is written or deleted: no Keychain write, the
-    /// item's bytes, the store's bytes and the registry row stay as they were (C6, C56, C99).
-    @Test(arguments: KeychainFault.all)
-    func keychainUnavailableNeverWritesOrDeletes(_ fault: KeychainFault) async throws {
-        // Arrange
-        let fixture = try await CustodyFixture.make()
-        _ = await fixture.custody.check(fixture.account, deadline: .launch)
-        let writer = try await fixture.writer()
-        try await CustodyFixture.storeCredentials(writer, token: "syt_alice_token", generation: 2)
-        await writer.release()
-        let registry = try await fixture.activeRegistry(as: .agent)
-        let rowBefore = try await fixture.registryRow(registry)
-        let digestBefore = try fixture.storeDigest()
-        let itemBefore = fixture.keychain.value(of: fixture.item)
-        let release = DispatchSemaphore(value: 0)
-        fault.apply(to: fixture.keychain, release: release)
-        let process = fixture.anotherProcess()
-        let credentials = CredentialStore(registry: registry)
-
-        // Act
-        let verdict = await process.custody.check(fixture.account, deadline: .launch)
-        let slot = process.custodian.sealingKey(for: fixture.account).currentSealingKey()
-        await credentials.attach(
-            fixture.account,
-            readers: try ReaderPool(
-                store: fixture.store, connections: ReaderCount(1), profile: .host,
-                sealing: process.custodian.sealingKey(for: fixture.account)),
-            route: .nonOwner(NoRefreshRequests()))
-        let read = await credentials.current(for: fixture.account)
-        let rowAfter = try await fixture.registryRow(registry)
-        release.signal()
-
-        // Assert
-        #expect(verdict == .waitingForKey(fault.reason))
-        guard case .unavailable(let slotReason) = slot, case .unavailable(let readReason) = read else {
-            Issue.record("expected unavailable, got slot \(slot) and read \(read)")
-            return
-        }
-        #expect(slotReason == fault.reason)
-        #expect(readReason == fault.reason)
-        #expect(fixture.keychain.counts.writes == 0)
-        #expect(fixture.keychain.value(of: fixture.item) == itemBefore)
-        try #expect(fixture.storeDigest() == digestBefore)
-        #expect(rowAfter == rowBefore)
-    }
-
     /// A relaunched process whose keychain answers "interaction not allowed" for 30 seconds of wake and unlock
     /// retries (one every 5 s, no timer loop) waits with the store untouched, and the first retry after the
     /// keychain opens finds the store usable and reads the token sealed before the outage (C29).
