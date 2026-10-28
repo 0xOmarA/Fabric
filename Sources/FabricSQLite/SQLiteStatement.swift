@@ -6,9 +6,9 @@ internal import SQLite3
 /// columns are read back the same way, so no value ever travels through a string.
 ///
 /// The statement reports its own work to its connection's ledger, so no caller can forget to count it: the first
-/// step of each run counts one execution, and the run's SQLite counters (`SQLITE_STMTSTATUS_VM_STEP`,
-/// `FULLSCAN_STEP`, `SORT`, `AUTOINDEX`) join the ledger when the run ends, at its last step (done or failed), at
-/// a reset or when the statement is finalised.
+/// step after a prepare or a reset starts a run and counts one execution, and the run's SQLite counters
+/// (`SQLITE_STMTSTATUS_VM_STEP`, `FULLSCAN_STEP`, `SORT`, `AUTOINDEX`) join the ledger when the run ends, at its
+/// last step (done or failed), at a reset or when the statement is finalised.
 @safe package final class SQLiteStatement {
     /// The prepared statement.
     private let handle: OpaquePointer
@@ -18,7 +18,7 @@ internal import SQLite3
     private let ledger: SQLiteWorkLedger
     /// Whether `finalize()` already ran.
     private var finalized: StatementLifecycle = .live
-    /// Whether the next step starts a new run, which counts as one executed statement.
+    /// Where the statement is in its run; the step that starts a run counts as one executed statement.
     private var run: StatementRun = .ready
 
     /// Wraps a statement prepared on `connection`, whose work joins `ledger`.
@@ -61,8 +61,8 @@ internal import SQLite3
 
     /// Advances the statement by one row.
     ///
-    /// A step after `done` or a failure starts a new run (SQLite resets the statement itself), so it counts as a
-    /// new execution, as it does after `reset()`.
+    /// Only the first step after a prepare or a reset counts an execution. A step after `done` or a failure
+    /// starts nothing (this build of SQLite answers `misuse` until the statement is reset), so it counts none.
     package func step() throws(SQLiteFailure) -> SQLiteStepResult {
         try ensureLive()
         if case .ready = run {
@@ -122,6 +122,7 @@ internal import SQLite3
     package func reset() throws(SQLiteFailure) {
         try ensureLive()
         endRun()
+        run = .ready
         _ = unsafe sqlite3_reset(handle)
         unsafe sqlite3_clear_bindings(handle)
     }
@@ -138,17 +139,19 @@ internal import SQLite3
     }
 
     /// Ends the current run: moves the statement's SQLite counters into the ledger (each is reset on read, so a
-    /// later run counts only its own work) and makes the next step start a new execution.
+    /// later run counts only its own work). A reset makes the next step start a new run.
     ///
     /// `VM_STEP` is a deterministic measure of the rows SQLite visited, including rows a scan reads and discards;
-    /// `FULLSCAN_STEP` counts the steps forward of full table scans, so an index seek adds none; `SORT` and
-    /// `AUTOINDEX` count sorts and automatic indexes the plan needed.
+    /// `FULLSCAN_STEP` counts the steps forward of full table scans, so an index seek adds none; `SORT` counts
+    /// sort operations and `AUTOINDEX` the steps of the loops that fill automatic indexes.
     private func endRun() {
-        run = .ready
+        if case .running = run {
+            run = .finished
+        }
         ledger.virtualMachineSteps &+= takeCounter(SQLITE_STMTSTATUS_VM_STEP)
         ledger.fullScanSteps &+= takeCounter(SQLITE_STMTSTATUS_FULLSCAN_STEP)
         ledger.sorts &+= takeCounter(SQLITE_STMTSTATUS_SORT)
-        ledger.autoIndexes &+= takeCounter(SQLITE_STMTSTATUS_AUTOINDEX)
+        ledger.autoIndexSteps &+= takeCounter(SQLITE_STMTSTATUS_AUTOINDEX)
     }
 
     /// One statement counter since its last read, resetting it (`sqlite3_stmt_status` with the reset flag).
@@ -218,10 +221,12 @@ package enum SQLiteStatementAccess: Sendable, Equatable {
 
 /// Whether the next step of a statement starts a new run.
 private enum StatementRun {
-    /// Prepared, reset, or past its last step: the next step is the first of a new run.
+    /// Prepared or reset: the next step is the first of a new run.
     case ready
     /// Stepped at least once and not yet done, failed or reset.
     case running
+    /// Done or failed; nothing runs until a reset.
+    case finished
 }
 
 /// Whether a statement has been finalised.

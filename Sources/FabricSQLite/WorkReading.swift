@@ -13,10 +13,12 @@ package struct WorkReading: Sendable, Hashable, CustomStringConvertible {
     package let virtualMachineSteps: Int64
     /// Steps forward of full table scans (`SQLITE_STMTSTATUS_FULLSCAN_STEP`); an index seek adds none.
     package let fullScanSteps: Int64
-    /// Sorts the plans needed (`SQLITE_STMTSTATUS_SORT`); an order an index provides adds none.
+    /// Sort operations the plans needed (`SQLITE_STMTSTATUS_SORT`); an order an index provides adds none.
     package let sorts: Int64
-    /// Automatic indexes SQLite built for a join it had no index for (`SQLITE_STMTSTATUS_AUTOINDEX`).
-    package let autoIndexes: Int64
+    /// Steps forward of the loops that filled automatic indexes, the transient indexes SQLite builds for a join it
+    /// has no index for (`SQLITE_STMTSTATUS_AUTOINDEX`): about one per row indexed, so a missing index shows up as
+    /// steps that grow with the joined table.
+    package let autoIndexSteps: Int64
     /// Commits that appended frames to the write-ahead log, counted by the WAL hook from
     /// `SQLiteConnection.observeWALCommits` on (a connection without that hook counts none).
     package let commits: Int64
@@ -27,14 +29,14 @@ package struct WorkReading: Sendable, Hashable, CustomStringConvertible {
     /// A reading of the given counts.
     package init(
         executedStatements: Int64, preparedStatements: Int64, virtualMachineSteps: Int64, fullScanSteps: Int64,
-        sorts: Int64, autoIndexes: Int64, commits: Int64, pageRequests: Int64
+        sorts: Int64, autoIndexSteps: Int64, commits: Int64, pageRequests: Int64
     ) {
         self.executedStatements = executedStatements
         self.preparedStatements = preparedStatements
         self.virtualMachineSteps = virtualMachineSteps
         self.fullScanSteps = fullScanSteps
         self.sorts = sorts
-        self.autoIndexes = autoIndexes
+        self.autoIndexSteps = autoIndexSteps
         self.commits = commits
         self.pageRequests = pageRequests
     }
@@ -42,7 +44,7 @@ package struct WorkReading: Sendable, Hashable, CustomStringConvertible {
     /// No work: the reading of a connection that has run nothing, and the difference of two equal readings.
     package static let zero = WorkReading(
         executedStatements: 0, preparedStatements: 0, virtualMachineSteps: 0, fullScanSteps: 0, sorts: 0,
-        autoIndexes: 0, commits: 0, pageRequests: 0)
+        autoIndexSteps: 0, commits: 0, pageRequests: 0)
 
     /// The work done between two readings of one connection, field by field. Wrapping arithmetic, because the
     /// counters only grow and a difference of two readings of the same connection never overflows.
@@ -53,7 +55,7 @@ package struct WorkReading: Sendable, Hashable, CustomStringConvertible {
             virtualMachineSteps: after.virtualMachineSteps &- before.virtualMachineSteps,
             fullScanSteps: after.fullScanSteps &- before.fullScanSteps,
             sorts: after.sorts &- before.sorts,
-            autoIndexes: after.autoIndexes &- before.autoIndexes,
+            autoIndexSteps: after.autoIndexSteps &- before.autoIndexSteps,
             commits: after.commits &- before.commits,
             pageRequests: after.pageRequests &- before.pageRequests)
     }
@@ -61,7 +63,7 @@ package struct WorkReading: Sendable, Hashable, CustomStringConvertible {
     /// Every field by name, so a failed expectation shows which count moved.
     package var description: String {
         "executed \(executedStatements), prepared \(preparedStatements), steps \(virtualMachineSteps), "
-            + "full-scan steps \(fullScanSteps), sorts \(sorts), auto indexes \(autoIndexes), commits \(commits), "
+            + "full-scan steps \(fullScanSteps), sorts \(sorts), auto-index steps \(autoIndexSteps), commits \(commits), "
             + "page requests \(pageRequests)"
     }
 }
@@ -83,8 +85,8 @@ final class SQLiteWorkLedger {
     var fullScanSteps: Int64 = 0
     /// See `WorkReading.sorts`.
     var sorts: Int64 = 0
-    /// See `WorkReading.autoIndexes`.
-    var autoIndexes: Int64 = 0
+    /// See `WorkReading.autoIndexSteps`.
+    var autoIndexSteps: Int64 = 0
     /// See `WorkReading.commits`.
     var commits: Int64 = 0
 
@@ -96,6 +98,6 @@ final class SQLiteWorkLedger {
         WorkReading(
             executedStatements: executedStatements, preparedStatements: preparedStatements,
             virtualMachineSteps: virtualMachineSteps, fullScanSteps: fullScanSteps, sorts: sorts,
-            autoIndexes: autoIndexes, commits: commits, pageRequests: pageRequests)
+            autoIndexSteps: autoIndexSteps, commits: commits, pageRequests: pageRequests)
     }
 }

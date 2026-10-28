@@ -66,8 +66,9 @@ internal import SQLite3
     /// Sorts the plans of this connection's statements needed (`WorkReading.sorts`).
     package var sorts: Int64 { ledger.sorts }
 
-    /// Automatic indexes SQLite built for this connection's statements (`WorkReading.autoIndexes`).
-    package var autoIndexes: Int64 { ledger.autoIndexes }
+    /// Steps forward of the loops that filled automatic indexes for this connection's statements
+    /// (`WorkReading.autoIndexSteps`).
+    package var autoIndexSteps: Int64 { ledger.autoIndexSteps }
 
     /// Commits that appended frames to the write-ahead log, counted by the WAL hook once `observeWALCommits`
     /// installed it (`WorkReading.commits`). The hook is not installed for counting alone, because installing it

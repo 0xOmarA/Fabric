@@ -20,7 +20,7 @@ package enum WorkScaling {
     package static func expectIndependent<Failure: Error>(
         sizes: [Int], tolerance: Int64, work: (Int) async throws(Failure) -> Int64
     ) async throws(Failure) -> WorkScalingVerdict {
-        try await measure(sizes: sizes, tolerance: tolerance, bound: .independent, work: work)
+        try await sampleAndJudge(sizes: sizes, tolerance: tolerance, bound: .independent, work: work)
     }
 
     /// Measures `work` once at every size, in the given order, and checks that each count is at most the count at
@@ -29,11 +29,11 @@ package enum WorkScaling {
     package static func expectAtMostLinear<Failure: Error>(
         sizes: [Int], tolerance: Int64, work: (Int) async throws(Failure) -> Int64
     ) async throws(Failure) -> WorkScalingVerdict {
-        try await measure(sizes: sizes, tolerance: tolerance, bound: .atMostLinear, work: work)
+        try await sampleAndJudge(sizes: sizes, tolerance: tolerance, bound: .atMostLinear, work: work)
     }
 
     /// Validates the sizes and the tolerance, measures every size and judges each against the first.
-    private static func measure<Failure: Error>(
+    private static func sampleAndJudge<Failure: Error>(
         sizes: [Int], tolerance: Int64, bound: WorkScalingBound, work: (Int) async throws(Failure) -> Int64
     ) async throws(Failure) -> WorkScalingVerdict {
         let setupViolations = setupViolations(sizes: sizes, tolerance: tolerance)
@@ -114,6 +114,12 @@ package struct WorkSample: Sendable, Hashable {
     package let size: Int
     /// The work it counted.
     package let work: Int64
+
+    /// The work counted at `size`.
+    package init(size: Int, work: Int64) {
+        self.size = size
+        self.work = work
+    }
 }
 
 /// Why a `WorkScaling` check failed.
