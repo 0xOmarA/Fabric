@@ -2334,6 +2334,32 @@ Interop (V11): `version` accepted as `"1"`, `1` or `0` (v0 invites without
 kept raw. `sdp_stream_metadata` absent means a single stream (spec
 compatibility rule).
 
+Streams (spec "Streams", CR-W14-17, CR-W14-36): a call sends exactly one
+stream, `CapturePlan.stream`: `fabric-usermedia` with purpose `m.usermedia`
+(the microphone and the camera or synthetic picture), or, for a call placed
+by sharing, `fabric-screenshare` with purpose `m.screenshare` holding the
+microphone's audio and the screen's video (a recorded deviation from
+`sdp_stream_metadata.yaml`). The invite, the answer and every
+`m.call.negotiate` carry its `sdp_stream_metadata` entry, with `audio_muted`
+and `video_muted` true for a muted or absent track. A mute change of an
+established call that changes the entry is sent untracked as
+`m.call.sdp_stream_metadata_changed`, so a refused one leaves the mute and
+the call as they are; a mute changed while the invite rings is applied at
+once and sent again in one metadata change right after the answer is
+selected. On receipt, `InviteSignal`, `AnswerSignal` and `NegotiateSignal`
+carry a `RemoteStreamDescription` (`.notDescribed`, or the decoded entries
+with unknown purposes kept), and `.streamMetadataChanged` carries the new
+entries. The call's description is fixed to `.notDescribed` when the
+peer's invite (callee) or selected answer (caller) has none; otherwise each
+negotiation or metadata change of the selected party replaces it, and other
+parties' and own echoes are ignored. The session hands it to the engine
+(`describeRemoteStreams`, effect `describeRemote`) before the description it
+came with is applied. An invite that lists an `m.screenshare` stream and no
+`m.usermedia` stream (`RemoteStreamDescription.placement == .bySharing`) is
+answered by `RegistryCallActions` with the microphone and no camera. A
+capture that fails while the invite is still being prepared ends the call
+with nothing sent, not even a hangup.
+
 App-role composition (W12.1, CR-W12-5): each account the window opens gets
 its `AccountCalls`: one registry over the process's one `WebRTCCallEngine`
 (constructed with the first account, its factory created at the first
@@ -2381,8 +2407,14 @@ package protocol CallMediaEngine: Sendable {
     func accept(_ session: MediaSessionID, _ answer: SessionDescription) async throws(CallMediaFailure)
     /// Adds remote candidates; the empty candidate ends remote gathering.
     func addRemote(_ session: MediaSessionID, _ candidates: [IceCandidate]) async
-    /// Mutes or unmutes a local track.
+    /// Mutes or unmutes a local track (`microphone`, `camera`, or `screen` for Stop Sharing in a call placed by
+    /// sharing; unmuting the screen does nothing, sharing starts again only through `shareScreen`).
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async
+    /// Shares a picked screen again in a call placed by sharing: the capture switches to it, the same track sends
+    /// it, no renegotiation (CR-W14-36).
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure)
+    /// Applies the peer's `sdp_stream_metadata` (CR-W14-36).
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async
     /// Local candidates, gathering and connection states, remote stream changes, stats.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent>
     /// Closes the peer connection and releases capture.
@@ -2452,36 +2484,80 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
 - Track wrappers: the engine stores every `RTCVideoTrack` it renders and
   releases it only when the session ends (E6).
 - Capture authorisation (`CaptureAuthorizer`): status from
-  `AVCaptureDevice.authorizationStatus` (camera, microphone) and
-  `CGPreflightScreenCaptureAccess`; the app requests access before capture
-  (`AVCaptureDevice.requestAccess`, `CGRequestScreenCaptureAccess`); the
-  test host's policy is `neverRequest`, which yields `receiveOnly` audio and
-  `none` or `synthetic` video, so no automated test can trigger a TCC prompt
-  (E5).
+  `AVCaptureDevice.authorizationStatus` for the camera and the microphone
+  (`CaptureAccessProvider` takes a `CaptureDevice`, which has no screen); the
+  app requests their access before capture (`AVCaptureDevice.requestAccess`).
+  A screen is neither preflighted nor requested (CR-W14-17, CR-W14-36):
+  `SCContentSharingPicker` is the consent, and only ScreenCaptureKit's
+  user-declined error, when capture starts, fails as
+  `permissionDenied(.screen)` (`ScreenCaptureRefusal`); every other start
+  failure is `deviceUnavailable(.screen)`. The test host's policy is
+  `neverRequest`, which yields `receiveOnly` audio and `none` or `synthetic`
+  video, so no automated test can trigger a TCC prompt (E5).
 - Cameras: `RTCCameraVideoCapturer` with the system default unless pinned; a
   pinned camera that disappears falls back to the default; device
   connect/disconnect notifications re-evaluate. Audio input and output follow
   the macOS defaults (WebRTC's audio device module).
 - Screen share: `SCStream` sample buffers → `CMSampleBufferGetImageBuffer` →
-  `RTCCVPixelBuffer` → the screen source; a second video track with
-  `sdp_stream_metadata` purpose `m.screenshare`, added through
-  `m.call.negotiate` (not yet built: `CallUserAction` has no screen-share
-  action, so W8.4 supports screen share only as the session's video source at
-  prepare). CR-W14-17 supersedes this note once the audit repairs A105 and
-  A121 land: a call placed by sharing sends one `m.screenshare` stream holding
-  the microphone and the screen, and a connected call adds and removes a
-  second `m.screenshare` stream through `m.call.negotiate` (DESIGN 3.25).
-  The screen path then neither preflights nor requests screen-recording
-  access: `SCContentSharingPicker` is the consent, and a refusal arrives as
-  ScreenCaptureKit's user-declined error. The camera and microphone paths
-  above are unchanged.
+  `RTCCVPixelBuffer` → the screen source. A call placed by sharing (A105,
+  CR-W14-36) is `AccountCalls.startScreenShare(_:in:)` over the picked
+  content `AccountCalls.registerScreenContent(_:)` handed over as
+  `PickedScreenContent` (only FabricCallMedia may import ScreenCaptureKit,
+  lint L1): the plan is `CapturePlan(audio: .microphone, video:
+  .screen(selection))`, every track joins the one `fabric-screenshare` stream,
+  a selection the engine does not hold is refused as
+  `captureFailed(.noDevice(.screen))` before anything is prepared, and a
+  capture refused when it starts is `captureFailed` with that failure.
+  `setMute(_, .screen, .muted)` (Stop Sharing) disables the track and stops
+  the capture without renegotiating, and an `SCStream` that stops on its own
+  (the system's menu bar item, a closed shared window) reports
+  `CallMediaEvent.screenShareStopped`, which the session takes as the same
+  Stop Sharing, so the call goes on. Unmuting the screen through `setMute`
+  is ignored: the restart from the picker, or other content picked while
+  sharing, is `AccountCalls.shareScreen(_:in:)` →
+  `CallSessionRegistry.shareScreen(_:in:)`, which queues the session effect
+  `shareScreen` (in order with the session's other engine operations) and
+  returns a `ScreenShareOutcome`: the engine's `shareScreen` stops the
+  running `SCStream` and starts one on the new content feeding the same
+  source and track, and only once it runs does the session send `video_muted`
+  false (while the invite rings, after the answer is selected). A refusal
+  (`noDevice(.screen)` for content no longer picked, `permissionDenied(.screen)`
+  for the user-declined error, `deviceUnavailable(.screen)` otherwise) leaves
+  the screen muted and sends nothing; `noScreenStream` answers a call not
+  placed by sharing. Neither path touches the SDP (CR-W14-17 (1)). The camera
+  of a call placed by sharing, an `m.usermedia` stream added through
+  `m.call.negotiate`, needs the negotiate rules (A100) and the upgrade (A103)
+  and is W14.12's. Sharing during a connected call, a second `m.screenshare`
+  stream added and removed through `m.call.negotiate`, is A121's (CR-W14-17,
+  DESIGN 3.25).
+- Remote streams (A104, CR-W14-36): `RemoteRouting` decides from the
+  applied remote description's sections (`RemoteSections`: each section's
+  `a=mid`, kind, direction and first `a=msid` stream) and the peer's
+  `RemoteStreamDescription` which remote media is used. Streamless tracks are
+  ignored; a peer that does not describe its streams gives only its first
+  incoming stream, as the camera; a peer that does gives the streams it lists
+  as `m.usermedia` or `m.screenshare`, and unlisted or unknown-purpose
+  streams are ignored. The audio of every stream given plays, whatever its
+  `audio_muted` or `video_muted`; an ignored audio track is disabled. The
+  video of the first stream given of each purpose feeds that purpose's
+  renderers (`remoteVideoView(for:view:)`, `remoteVideoFrames(of:view:)` with
+  `RemoteVideoPurpose`), so a shared screen never draws as the camera; a
+  stream whose `video_muted` is true feeds none. The routing is recomputed
+  when a description is applied, the receivers change or the peer redescribes
+  its streams, and the engine reports it as `CallMediaEvent.remoteMedia`
+  (`RemoteMedia`: per purpose absent, or present with its audio and its
+  video drawn, muted or none), which `MediaState.drawn` keeps for the call
+  window. The display stays awake while any remote video is drawn, and the
+  setup interval ends at connection when no camera video is drawn.
 - Power: `ProcessInfo.beginActivity` with `.userInitiated`,
   `.idleSystemSleepDisabled` (and `.idleDisplaySleepDisabled` for video) from
   ICE connected until `ended` (V10, 1.6.4); safe API, no IOKit.
 - Surface (CR-W8-1): `CallMediaConfiguration`, `CaptureAccessPolicy`,
-  `CaptureAccessProvider`, and the engine's `prewarm`, `registerScreenContent`,
-  `remoteVideoView`, `localPreview`, `setStatisticsSampling`, `statistics`,
-  `remoteVideoFrames` and `resources`.
+  `CaptureAccessProvider` with `CaptureDevice`, `PickedScreenContent`,
+  `RemoteVideoPurpose`, and the engine's `prewarm`, `registerScreenContent`,
+  `forgetScreenContent`, `holdsScreenContent`, `remoteVideoView` (also per
+  view), `localPreview`, `setStatisticsSampling`, `statistics`,
+  `remoteVideoFrames` (also per view) and `resources` (CR-W14-36).
 - Stats: `statistics()` every 2 s only while the call window is visible
   (quality indicator).
 
