@@ -18,7 +18,7 @@ import Testing
 ///
 /// No wait has a clock: each test runs frames until the list shows what the store holds (the model's first read, which
 /// asks for the whole list), waits for the `/members` request on the wire, then for the store's coverage at the
-/// account's commits (`CommitWait`), then for the frames that show the list.
+/// account's commits (`CommitWait`), then for the frames that drop the list's "Loading all members" line.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MemberLoadingCompositionTests {
@@ -45,9 +45,10 @@ struct MemberLoadingCompositionTests {
         let members = open.window.inspector.shown as? MemberListViewController
         await open.scene.settle { members?.displayed.isEmpty == false }
         let firstShown = members?.displayed.count
+        let firstStatus = members?.statusText
         await open.scene.transport.waitForRequests(1, .get, prefix: Self.membersPath)
         await Self.untilComplete(in: open)
-        await open.scene.settle { members?.displayed.count == 5 }
+        await open.scene.settle { members?.statusText == nil }
         let shown = Set(members?.displayed.map(\.id) ?? [])
         let requests = open.scene.transport.count(.get, Self.membersPath)
         await open.close()
@@ -55,6 +56,7 @@ struct MemberLoadingCompositionTests {
         // Assert
         #expect(before == .partial)
         #expect(firstShown == 3)
+        #expect(firstStatus != nil)
         #expect(shown == Set([AppScene.me, AppScene.alice, Self.bob] + Self.quiet))
         #expect(requests == 1)
     }
