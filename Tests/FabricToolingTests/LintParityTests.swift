@@ -10,6 +10,30 @@ enum ParitySide: String {
     case new
 }
 
+/// How a `capture-old` run names the source of the old script, among them the two invalid ways.
+enum OldScriptSource: CaseIterable, CustomTestStringConvertible {
+    /// Neither `--ref` nor `--old-script`.
+    case neither
+    /// Both `--ref` and `--old-script`, which would leave it open which script is the reference.
+    case both
+
+    /// The case's name in the test report.
+    var testDescription: String {
+        switch self {
+        case .neither: "neither --ref nor --old-script"
+        case .both: "both --ref and --old-script"
+        }
+    }
+
+    /// The capture-old arguments that name the source this way, with `oldScript` as the file.
+    func arguments(oldScript: URL) -> [String] {
+        switch self {
+        case .neither: []
+        case .both: ["--ref", "HEAD", "--old-script", oldScript.path(percentEncoded: false)]
+        }
+    }
+}
+
 /// What one lint run on one corpus wrote: the triplet `<rule>.{out,err,status}` that `compare` reads.
 struct LintRunRecord {
     /// The run's standard output.
@@ -95,6 +119,11 @@ struct ParityCheckout {
         try parity(["capture-old", "--old-script", oldScript.path(percentEncoded: false)])
     }
 
+    /// Runs `capture-old` on the fixture corpora naming the old script's source as `source` does.
+    func captureOld(naming source: OldScriptSource, oldScript: URL) throws -> ProcessResult {
+        try parity(["capture-old"] + source.arguments(oldScript: oldScript))
+    }
+
     /// Runs `compare` on the fixture corpora.
     func compare() throws -> ProcessResult {
         try parity(["compare"])
@@ -156,5 +185,23 @@ struct LintParityTests {
                 == "VOID reference fx-L29-bad-colour/L29: the old script found nothing in a bad fixture, so it did not run the rule\n"
                 + "parity: 1 runs compared, 1 differ, 0 finding lines in the references\n")
         #expect(compare.status == 1)
+    }
+
+    /// The old script comes from a git revision or from a file, never both and never neither: a run with both
+    /// would leave it open which one the references hold, so capture-old refuses it as a usage error before it
+    /// makes a corpus or runs a script.
+    @Test(arguments: OldScriptSource.allCases)
+    func captureOldRefusesARunThatDoesNotNameExactlyOneOldScript(_ source: OldScriptSource) throws {
+        // Arrange
+        let checkout = try ParityCheckout.make()
+        let oldScript = try checkout.writeOldScriptStandIn()
+
+        // Act
+        let capture = try checkout.captureOld(naming: source, oldScript: oldScript)
+
+        // Assert
+        #expect(capture.standardError == "parity: capture-old needs exactly one of --ref and --old-script\n")
+        #expect(capture.status == 64)
+        #expect(!FileManager.default.fileExists(atPath: checkout.output.appending(path: "old").path(percentEncoded: false)))
     }
 }
