@@ -30,8 +30,19 @@ package protocol CallMediaEngine: Sendable {
     func accept(_ session: MediaSessionID, _ answer: SignallingPayload<SessionDescription>) async throws(CallMediaFailure)
     /// Adds remote candidates; the empty candidate ends remote gathering.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async
-    /// Mutes or unmutes a local track.
+    /// Mutes or unmutes a local track. Unmuting the screen of a call placed by sharing does nothing: sharing starts
+    /// again only through `shareScreen(_:_:)`, whose capture start can fail.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async
+    /// Shares `selection` as the screen of a call placed by sharing, the restart from the picker (CR-W14-17 (1)):
+    /// the capture switches to it and feeds the track the call already sends, which sends again, so the SDP is
+    /// untouched. A failure leaves the capture stopped and the track silent: `noDevice(.screen)` for a selection
+    /// that names nothing or a session that shares no screen, `permissionDenied(.screen)` only for
+    /// ScreenCaptureKit's user-declined error, `deviceUnavailable(.screen)` for any other capture failure.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure)
+    /// Applies what the peer says about its streams (`sdp_stream_metadata`), which decides the incoming streams
+    /// that are drawn and played (spec "Streams"); the session machine hands it over before the description it
+    /// came with, and again for each `m.call.sdp_stream_metadata_changed`.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async
     /// Local candidates, gathering and connection states, remote stream changes, stats; finishes at `end`.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent>
     /// Closes the peer connection and releases capture.
@@ -78,8 +89,11 @@ package enum IceRestart: Sendable, Hashable {
 package enum LocalTrackKind: Sendable, Hashable, CaseIterable {
     /// The microphone.
     case microphone
-    /// The camera.
+    /// The camera (or the synthetic picture standing in for it).
     case camera
+    /// The shared screen of a call placed by sharing: muting it is Stop Sharing, which stops the capture and
+    /// sends `video_muted` without renegotiating (CR-W14-17 (1)).
+    case screen
 }
 
 /// Whether a track sends.
@@ -100,10 +114,28 @@ package enum CallMediaEvent: Sendable, Equatable {
     case connection(IceConnectionState)
     /// The remote streams changed.
     case remoteStreams(RemoteStreams)
+    /// What of the remote streams is drawn and played changed (spec "Streams", ES 1.6.6).
+    case remoteMedia(RemoteMedia)
     /// A statistics sample (every 2 s while the call window is visible).
     case stats(CallQuality)
     /// Capture failed after the session started (a device disappeared).
     case captureFailed(CallMediaFailure)
+    /// The screen capture of a call placed by sharing stopped on its own: the system's menu bar item stopped it,
+    /// the shared window closed or access was revoked. The session takes it as Stop Sharing (`video_muted`, no
+    /// renegotiation, CR-W14-17 (1)), so the call goes on.
+    case screenShareStopped
+}
+
+/// What sharing a screen again in a call placed by sharing came to (`CallSessionRegistry.shareScreen(_:in:)`): the
+/// window shows the System Settings alert for `refused(.permissionDenied(.screen))` and "Couldn't share your
+/// screen" for any other refusal (CR-W14-17 (1)).
+package enum ScreenShareOutcome: Sendable, Equatable {
+    /// The screen is shared and the peer was told it is no longer `video_muted`.
+    case sharing
+    /// The room has no call placed by sharing whose invite is out, so there is no screen stream to share into.
+    case noScreenStream
+    /// The capture did not start; the screen stays muted and nothing was sent.
+    case refused(CallMediaFailure)
 }
 
 /// ICE connection states (WebRTC `RTCIceConnectionState`, reduced to what the session machine reads).
@@ -132,6 +164,55 @@ package struct RemoteStreams: Sendable, Hashable {
         self.audio = audio
         self.video = video
     }
+}
+
+/// The incoming media as the engine draws and plays it under the peer's `sdp_stream_metadata` (spec "Streams";
+/// ES 1.6.6): the peer's camera stream and its shared screen, each its own view, so a screen never draws as the
+/// camera.
+///
+/// Unlisted, unknown-purpose and streamless media, and every stream after the first when the peer does not
+/// describe its streams, are in neither.
+package struct RemoteMedia: Sendable, Hashable {
+    /// The `m.usermedia` stream (the only stream of a peer that does not describe its streams).
+    package let userMedia: RemoteStreamMedia
+    /// The `m.screenshare` stream.
+    package let screenShare: RemoteStreamMedia
+
+    /// Nothing drawn or played.
+    package static let nothing = RemoteMedia(userMedia: .absent, screenShare: .absent)
+
+    /// A view of the remote media.
+    package init(userMedia: RemoteStreamMedia, screenShare: RemoteStreamMedia) {
+        self.userMedia = userMedia
+        self.screenShare = screenShare
+    }
+}
+
+/// What one remote stream of a purpose brings.
+package enum RemoteStreamMedia: Sendable, Hashable {
+    /// No such stream is received.
+    case absent
+    /// The stream is received: its audio and its video.
+    case present(audio: RemoteAudio, video: RemoteVideo)
+}
+
+/// The audio of a remote stream.
+package enum RemoteAudio: Sendable, Hashable {
+    /// The stream sends no audio.
+    case none
+    /// Played, whatever its `audio_muted` says (spec lines 188-194).
+    case playing
+}
+
+/// The video of a remote stream.
+package enum RemoteVideo: Sendable, Hashable {
+    /// The stream sends no video.
+    case none
+    /// Drawn in the stream's view.
+    case drawn
+    /// Not drawn because the peer set `video_muted` (spec lines 196-197): the window shows the camera-off state or
+    /// ends the share in place of a black or frozen picture.
+    case muted
 }
 
 /// A coarse quality indicator from WebRTC statistics.

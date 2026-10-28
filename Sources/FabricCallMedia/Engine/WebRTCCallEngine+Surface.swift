@@ -15,18 +15,37 @@ extension WebRTCCallEngine {
         return selection
     }
 
+    /// Registers picked content handed over by a target that cannot import ScreenCaptureKit.
+    package func registerScreenContent(_ content: PickedScreenContent) -> ScreenShareSelection {
+        registerScreenContent(content.filter)
+    }
+
     /// Forgets picked content once no plan will name it again.
     package func forgetScreenContent(_ selection: ScreenShareSelection) {
         screenContent[selection] = nil
     }
 
-    /// A Metal view rendering the session's remote video, for the call window (ES 1.6.7); it stays attached
-    /// until `detachRemoteVideo(_:from:)` or the end of the session.
+    /// Whether `selection` names content registered and not forgotten, so a plan naming it can capture.
+    package func holdsScreenContent(_ selection: ScreenShareSelection) -> Bool {
+        screenContent[selection] != nil
+    }
+
+    /// A Metal view rendering the session's remote camera video (the peer's `m.usermedia` stream, or its one stream
+    /// when it does not describe them), for the call window (ES 1.6.7); it stays attached until
+    /// `detachRemoteVideo(_:from:)` or the end of the session.
     package func remoteVideoView(for session: MediaSessionID) throws(CallMediaFailure) -> RTCMTLNSVideoView {
+        try remoteVideoView(for: session, view: .userMedia)
+    }
+
+    /// A Metal view rendering the session's remote video of `view`: the peer's camera, or its shared screen, which
+    /// never draws in the camera's view (spec "Streams", CR-W14-17 (4)).
+    package func remoteVideoView(for session: MediaSessionID, view: RemoteVideoPurpose) throws(CallMediaFailure)
+        -> RTCMTLNSVideoView
+    {
         let media = try live(session)
-        let view = RTCMTLNSVideoView(frame: .zero)
-        media.attach(view as any RTCVideoRenderer)
-        return view
+        let renderer = RTCMTLNSVideoView(frame: .zero)
+        media.attach(renderer as any RTCVideoRenderer, to: view)
+        return renderer
     }
 
     /// Stops feeding a renderer that `remoteVideoView(for:)` returned.
@@ -58,12 +77,19 @@ extension WebRTCCallEngine {
         return CallStatistics(report)
     }
 
-    /// Every remote video frame of the session from now on, with the frame counter its picture shows; the
+    /// Every remote camera video frame of the session from now on, with the frame counter its picture shows; the
     /// stream finishes when the session ends.
     package func remoteVideoFrames(of session: MediaSessionID) throws(CallMediaFailure) -> AsyncStream<ReceivedVideoFrame> {
+        try remoteVideoFrames(of: session, view: .userMedia)
+    }
+
+    /// Every remote video frame of `view` from now on.
+    package func remoteVideoFrames(of session: MediaSessionID, view: RemoteVideoPurpose) throws(CallMediaFailure)
+        -> AsyncStream<ReceivedVideoFrame>
+    {
         let media = try live(session)
         let (stream, continuation) = AsyncStream.makeStream(of: ReceivedVideoFrame.self)
-        media.attach(RemoteFrameProbe(continuation: continuation))
+        media.attach(RemoteFrameProbe(continuation: continuation), to: view)
         return stream
     }
 
@@ -91,4 +117,16 @@ package struct EngineResources: Sendable, Equatable {
 
     /// Nothing held.
     package static let idle = EngineResources(sessions: 0, runningCaptures: 0, powerActivities: 0, retainedRemoteVideoTracks: 0)
+}
+
+/// The content the user picked in `SCContentSharingPicker`, as targets that may not import ScreenCaptureKit (lint L1:
+/// only FabricCallMedia does) hand it to `AccountCalls.registerScreenContent(_:)` and on to the engine.
+package struct PickedScreenContent {
+    /// The picker's content filter.
+    package let filter: SCContentFilter
+
+    /// The content of `filter`.
+    package init(_ filter: SCContentFilter) {
+        self.filter = filter
+    }
 }

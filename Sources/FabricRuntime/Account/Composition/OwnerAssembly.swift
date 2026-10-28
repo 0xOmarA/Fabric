@@ -174,6 +174,7 @@ package struct OwnerAssembly: Sendable {
             try handlers.register(VerificationCommandHandler(service: services.verification))
             try handlers.register(PinCommandHandler(release: services.release))
             try StorageCommandImport(clock: context.homeserverClock).register(into: &handlers)
+            try HeldRoomImport().register(into: &handlers)
         } catch {
             throw .handlers(error)
         }
@@ -193,6 +194,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(NotifyPruneJob())
             try jobs.register(UnreadRecountJob(counts: UnreadCounts(account: context.user, plaintext: plaintext)))
             try jobs.register(LatestEventScanJob(ownUser: context.user, plaintext: plaintext, previewWords: context.vocabulary))
+            try jobs.register(RoomListRekeyJob())
             try jobs.register(
                 ProjectionAuditJob(
                     audit: ProjectionAudit(registry: lease.registryOfProjections, readers: lease.readers), anomalies: RoomAnomalies(kinds: kinds),

@@ -93,6 +93,8 @@ enum BridgeEvent: Sendable {
     case stats(CallQuality)
     /// A capture device failed after the session started.
     case captureFailed(CallMediaFailure)
+    /// The screen capture of a call placed by sharing stopped on its own.
+    case screenShareStopped
 }
 
 /// WebRTC's ICE connection states, as the bridge copies them.

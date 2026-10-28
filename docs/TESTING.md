@@ -53,6 +53,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 - Unit fixtures get account stores from `StoreTemplates`: a per-process template cloned with clonefile and given a fresh StoreID.
 - Test processes register TestVFS as the default SQLite VFS. It forwards every call except `xSync`, which it records in the sync ledger. Pragmas stay production. Durability is asserted through the ledger: a power-safe commit makes exactly one FULL sync of the WAL.
+- Get a ledger with `TestStorage.world(at: root)` (FabricTestStore) before opening the store under `root`; only files opened afterwards join the world. Compare `world.ledger.since(before)`, never the whole ledger. Debug builds refuse a test-process store connection on any other VFS.
 - Never run blocking store creation on the cooperative pool or the main actor.
 
 ### Crash injection
@@ -114,7 +115,8 @@ Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a r
 2. `scripts/test.sh admit` passes:
    - It selects tests whose own files changed. A change to a test-support module adds one 20-repetition run of that module's self-tests, not its importers.
    - 20 repetitions with the enclosing suite at default width, then a contention pass at 4x CPU width. Any differing outcome refuses admission. The contention pass judges outcomes only.
-   - A serial pass (`--no-parallel`, 3 repetitions): a new test whose median is over its target, or any test over its ceiling, is refused.
+   - A serial pass (`--no-parallel`, 3 repetitions): a new test whose median is over its target, or any test over its ceiling, is refused. So is a test that fails or does not finish (the process crashed or hung inside it), and a changed test that did not run all 3 iterations, since its time cannot be judged.
+   - A pass that exits non-zero with no failed or unfinished test to blame ends in an error, never an admission.
 3. A mutation proof. The verifier names the production line each test guards, applies a minimal mutation, sees the test fail, and restores the line.
 4. No assertion is weaker than in the test it replaces. A replacement maps every old `#expect` to an equal or stronger one. A replacement has a new name.
 
@@ -134,3 +136,14 @@ During the overhaul T3 is replaced by the transition rule:
 - Cross-area regressions are left to the daily health run on develop, which bisects over merge commits.
 - Coverage gaps are tracked files that map to source paths: the pending lines of `scripts/test-verdicts.txt` (deleted tests not yet replaced) and `scripts/coverage-suspended.txt` (the functional and count clauses of Budget suites that stop gating once `bench` leaves `all`, each with its replacement package; CR-W13-16). A change touching one of those paths waits for the replacement package or brings its own deterministic tests for those clauses. The daily health run runs the Budget half of `bench`, non-gating, and turns a functional failure into a fix item.
 - A legacy test that fails on the branch runs once on the merge base. If it fails there too, it goes to flake intake. If it passes there, it blocks the change.
+
+Interim tools, until E-AFFECTED and E-ADMIT-GATE land (P0-PROCESS, CR-W13-21). They live in the untracked, shared `.tools/process` and keep their state in the main checkout's `.build/process`:
+
+- `verifykit tiers` prints a change's T1 and T2 checks under the transition rule. It reads `.build/process/targets.json`, which also holds the interim area map: the production folders each area folder of the four big targets is the primary test of.
+- `verifykit scan` greps the changed lines and changed `@Test` bodies for L17 to L21 and L28. It also refuses a test in a changed file that reuses an ID from `scripts/test-verdicts.txt`.
+- `verifykit admit` admits the tests whose own files changed, plus one 20-repetition run of a changed support module's self-tests. It runs 20 repetitions of the enclosing suites and a serial pass judged on median and ceiling. The serial pass also refuses a test that failed or did not finish and a changed test that missed an iteration. A non-zero exit with no failed test to blame (no failed or unfinished one in the serial pass) is an error. It has no contention pass; E-ADMIT-GATE adds that.
+- `verifykit mutate-one` applies one mutation, runs once and restores the file byte for byte.
+- `verifykit base-run` runs a legacy test that failed on the branch once on the merge base, in a detached worktree of the base. If it fails there too, it goes to `.build/run17/intake.jsonl`. If it passes there, or does not exist there, it blocks the change.
+- `verifykit gaps` lists the pending verdict lines and suspended Budget lines whose source paths a change touches. Each pending verdict line is mapped through the tree of its first commit, where the deleted suite still exists.
+- `health` is the daily health run. It runs on develop's tip at queue priority 0 in `.claude/worktrees/health`: the legacy `unit`, `ui`, `integration`, `interop` and `system` suites, and the Budget half of `bench`. `ui` holds FabricAppRoleTests since P0-RUNNER moved that target out of `unit`. `ui`, `integration`, `interop` and `system` run as filtered queue jobs of five area folders each, plus a last job that skips every suite the others name, so together the jobs run exactly the whole suite. A whole-suite job waits behind the agents' load limit and never starts. For the Budget half, bench.sh gets an empty `--measurements` folder, so no FabricBench scenario is built or timed. Nothing in it gates. `health bisect` skips a failing test that develop's `scripts/test-verdicts.txt` already lists: it is recorded as deleted and never probed. It runs each other failing test once on the previous run's commit, then searches the first-parent landings since then, probing each commit at most once. A failure that is already present goes to `.build/run17/intake.jsonl`. Otherwise the first failing landing gets a fix item. A Budget test's outcome depends on the machine's load, so the report marks its item as a lead for the replacement package, not a verdict on the landing.
+- `.build/process/leases.json` records the path leases. The exclusive infra paths are `Package.swift`, `scripts/test.sh`, `scripts/lint.sh`, `Sources/FabricTest*` and `Sources/FabricCore/Time`. A feature may add new test files in a folder that an overhaul package leases, but may not edit existing ones. `lease check` also reports the verdict and suspended-coverage paths a change touches.

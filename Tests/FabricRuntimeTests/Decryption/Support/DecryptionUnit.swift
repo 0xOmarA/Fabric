@@ -24,12 +24,15 @@ struct DecryptionUnit {
     let ingest: CryptoIngest
     /// The room of the tests.
     let room: RoomId
+    /// What the ingest reads of DC and PN, kept so a relaunch reads the same.
+    let sources: DecryptionSources
 
     /// The decryption service.
     var decryption: DecryptionService { ingest.decryption }
 
-    /// A fresh store whose `device_since` is 1,000 ms.
-    static func make() async throws -> DecryptionUnit {
+    /// A fresh store whose `device_since` is 1,000 ms, whose notification relevance is `relevance` (every event
+    /// muted unless given).
+    static func make(relevance: any NotificationRelevance = UnitMutedRelevance()) async throws -> DecryptionUnit {
         let unit = try await CoreUnitStore.make()
         var kinds = unit.kinds
         try kinds.register(RequestKeyKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody()))
@@ -40,12 +43,16 @@ struct DecryptionUnit {
             _ = try KeyMaintenance(creator: creator).createAccount(for: own, in: &txn)
             try txn.execute(UnitDeviceSince.set, Int64(1_000), effect: .bookkeeping)
         }
+        let sources = DecryptionSources(events: events, membership: UnitVisibleMembership(), relevance: relevance, backup: NoKeyBackup())
         return DecryptionUnit(
-            unit: unit, creator: creator, events: events,
-            ingest: CryptoIngest(
-                device: unit.own, creator: creator,
-                sources: DecryptionSources(events: events, membership: UnitVisibleMembership(), relevance: UnitMutedRelevance(), backup: NoKeyBackup())),
-            room: try RoomId("!room:fabric.test"))
+            unit: unit, creator: creator, events: events, ingest: CryptoIngest(device: unit.own, creator: creator, sources: sources),
+            room: try RoomId("!room:fabric.test"), sources: sources)
+    }
+
+    /// The ingest a relaunch of the same store builds: a new decryption service, with a meter and a ratchet cache
+    /// of its own, over the same sources.
+    func relaunchedIngest() -> CryptoIngest {
+        CryptoIngest(device: unit.own, creator: creator, sources: sources)
     }
 
     /// Runs `body` in one write.

@@ -54,7 +54,17 @@ package actor CallSessionRegistry {
     var nextSerial = SessionSerial(1)
     /// The deadline of the wake-up last requested from `run()`, while any session has one.
     var timer: CallInstant?
-    /// Work for `run()`: event subscriptions and wake-ups, consumed by its one task group.
+    /// How far one `shareScreen(_:in:)` call is.
+enum ShareProgress {
+    /// The engine has not answered and nobody waits yet.
+    case running
+    /// The caller waits for the engine's answer.
+    case awaited(CheckedContinuation<ScreenShareOutcome, Never>)
+    /// The engine answered before the caller started waiting.
+    case finished(ScreenShareOutcome)
+}
+
+/// Work for `run()`: event subscriptions and wake-ups, consumed by its one task group.
     let jobs: AsyncStream<RegistryJob>
     /// The producing side of `jobs`.
     let jobSink: AsyncStream<RegistryJob>.Continuation
@@ -62,6 +72,10 @@ package actor CallSessionRegistry {
     var observers: [Int: AsyncStream<CallSessionSnapshot>.Continuation] = [:]
     /// The next observer key.
     var nextObserver = 0
+    /// Screen shares the engine has not answered yet or whose caller has not collected the answer, by ticket.
+    var shares: [ShareTicket: ShareProgress] = [:]
+    /// The next share ticket.
+    var nextShare = ShareTicket(value: 1)
 
     /// A registry for `ownUser`'s account.
     package init(
@@ -125,7 +139,7 @@ package actor CallSessionRegistry {
         }
         let session = CallSession.outgoing(
             call: call, ownUser: ownUser, party: .random(using: &generator),
-            setup: CallSetup(target: target, media: media, step: .preparingMedia))
+            setup: CallSetup(target: target, media: media, stream: capture.stream, step: .preparingMedia))
         let serial = install(session, effects: [.prepare(capture)])
         await drain(serial)
         return call
@@ -156,6 +170,27 @@ package actor CallSessionRegistry {
     /// Mutes or unmutes a local track of the room's call.
     package func setMute(_ track: LocalTrackKind, _ state: MuteState, in room: RoomId) async {
         await act(.setMute(track, state), in: room)
+    }
+
+    /// Shares `selection` again in the room's call placed by sharing: the restart from the picker after Stop Sharing,
+    /// or another screen or window picked while sharing (CR-W14-17 (1)). The engine switches the capture to it and
+    /// the track the call already sends carries it, so nothing is renegotiated; once the capture runs, the session
+    /// sends `video_muted` false in `m.call.sdp_stream_metadata_changed` (while the invite rings, after the answer is
+    /// selected).
+    ///
+    /// The engine is asked through the session's effects, in order with its other operations, and the outcome comes
+    /// back under a ticket even when another caller is carrying out the session's effects: a refusal leaves the
+    /// screen muted, sends nothing, and is returned for the window to answer (the System Settings alert for
+    /// `permissionDenied(.screen)`).
+    package func shareScreen(_ selection: ScreenShareSelection, in room: RoomId) async -> ScreenShareOutcome {
+        guard let serial = rooms[room], slots[serial]?.session.phase.screenStream != nil else {
+            return .noScreenStream
+        }
+        let ticket = nextShare
+        nextShare = ticket.next
+        shares[ticket] = .running
+        await process(serial, .shareScreen(selection, ticket))
+        return await outcome(of: ticket)
     }
 
     /// Applies one call event of `room`, decoded after decryption; `age` is the event's clamped age at receipt,
@@ -225,11 +260,12 @@ package actor CallSessionRegistry {
         finished.last { $0.call == call }?.reason
     }
 
-    /// What the registry still holds: live and retiring sessions, attached media sessions and the wake-up.
+    /// What the registry still holds: live and retiring sessions, attached media sessions, screen shares whose outcome
+    /// has not reached their caller, and the wake-up.
     package func activity() -> RegistryActivity {
         RegistryActivity(
             liveSessions: rooms.count, retiringSessions: slots.count - rooms.count, attachedMedia: mediaOwners.count,
-            wake: timer == nil ? .idle : .scheduled)
+            pendingShares: shares.count, wake: timer == nil ? .idle : .scheduled)
     }
 
     /// Every session change from now on, ending with each session's `ended` snapshot; an observer whose stream
@@ -302,11 +338,15 @@ package struct RegistryActivity: Sendable, Equatable {
     package let retiringSessions: Int
     /// Media sessions the engine prepared and the registry has not released.
     package let attachedMedia: Int
+    /// Restarts from the picker (`shareScreen(_:in:)`) whose outcome has not reached their caller; a ticket left here
+    /// would be a caller waiting for ever.
+    package let pendingShares: Int
     /// Whether a deadline wake-up is scheduled.
     package let wake: WakeState
 
-    /// Nothing held: no session, no media, no wake-up.
-    package static let quiescent = RegistryActivity(liveSessions: 0, retiringSessions: 0, attachedMedia: 0, wake: .idle)
+    /// Nothing held: no session, no media, no pending share, no wake-up.
+    package static let quiescent = RegistryActivity(
+        liveSessions: 0, retiringSessions: 0, attachedMedia: 0, pendingShares: 0, wake: .idle)
 }
 
 /// Whether the registry's deadline wake-up is scheduled.

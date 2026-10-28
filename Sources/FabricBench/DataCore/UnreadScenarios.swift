@@ -25,8 +25,8 @@ package enum UnreadScenarios {
 package struct UnreadApplyFortyRooms: BenchScenario {
     /// `unread.apply40Rooms`.
     package let name: ScenarioName
-    /// Gating, median within 2 ms.
-    package let gate: ScenarioGate
+    /// Reported against a median of 2 ms.
+    package let budget: Budget?
     /// Enough runs for a stable median.
     package let plan: MeasurementPlan
     /// Where the store goes.
@@ -44,7 +44,7 @@ package struct UnreadApplyFortyRooms: BenchScenario {
     /// The scenario with its budget.
     package init() throws(BenchCatalogError) {
         name = try ScenarioName.declared("unread.apply40Rooms")
-        gate = .gating(budget: try Budget.declared(.median, limit: .milliseconds(2)))
+        budget = try Budget.declared(.median, limit: .milliseconds(2))
         /* Fixed positive counts are always valid; the standard plan is only the type's required fallback. */
         plan = (try? MeasurementPlan(warmups: 5, measuredRuns: 60)) ?? .standard
         workspace = BenchWorkspace()

@@ -32,7 +32,7 @@ import Testing
 
         // Assert
         #expect(harness.sender.types == ["m.call.invite", "m.call.candidates", "m.call.candidates"])
-        guard case .invite(let offer, let lifetime, _) = harness.sender.submissions[0].signal.kind else {
+        guard case .invite(let offer, let lifetime, _, _) = harness.sender.submissions[0].signal.kind else {
             Issue.record("the first submission is not an invite")
             return
         }
