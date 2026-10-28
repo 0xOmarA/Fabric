@@ -338,21 +338,16 @@ struct RunnerReportTests {
 
     /// A `Module.Suite` row decides over its module's row however the file orders them: a cost test of 20 s whose
     /// suite is classed `calls` (ceiling 60 s) passes although its module is classed `unit` (ceiling 10 s).
-    @Test func costTestIsJudgedByItsLongestClassPrefix() throws {
+    /// Both row orders run, so neither a first-match nor a last-match rule passes.
+    @Test(arguments: ClassRowOrder.allCases)
+    func costTestIsJudgedByItsLongestClassPrefix(order: ClassRowOrder) throws {
         // Arrange
         let stream = try EventStream.recorded("recorded-parallel").onlyBundle(of: "RecorderBetaTests")
             .delayingEnd(of: "RecorderBetaTests.SharedNameTests/same()", bySeconds: 20)
-        let classes = """
-            class unit 1 10
-            class calls 30 60
-            RecorderBetaTests unit
-            RecorderBetaTests.SharedNameTests calls
-
-            """
 
         // Act
         let judged = try ReportRun.judge(
-            mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)], classes: classes)
+            mode: .cost, streams: [.init(label: "cost-unit", status: 0, stream: stream)], classes: order.classes)
 
         // Assert
         #expect(judged.status == 0, "\(judged.report.failures)")
@@ -597,6 +592,30 @@ enum LooseIssue: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .withoutATestID: "issue at an unknown place"
         case .againstASuite: "RecorderBetaTests.SharedNameTests: issue at an unknown place"
         }
+    }
+}
+
+/// The order in which a classes file lists a module's row and its suite's row, so a test of the longest-prefix
+/// rule fails under a first-match rule (module row first) and under a last-match rule (suite row first).
+enum ClassRowOrder: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// The `RecorderBetaTests unit` row comes before the `RecorderBetaTests.SharedNameTests calls` row.
+    case moduleRowFirst
+    /// The `RecorderBetaTests.SharedNameTests calls` row comes before the `RecorderBetaTests unit` row.
+    case suiteRowFirst
+
+    /// The case's name.
+    var testDescription: String { rawValue }
+
+    /// The classes file: the `unit` (ceiling 10 s) and `calls` (ceiling 60 s) classes, then the module's and the
+    /// suite's rows in this order.
+    var classes: String {
+        let module = "RecorderBetaTests unit"
+        let suite = "RecorderBetaTests.SharedNameTests calls"
+        let rows = switch self {
+        case .moduleRowFirst: [module, suite]
+        case .suiteRowFirst: [suite, module]
+        }
+        return (["class unit 1 10", "class calls 30 60"] + rows).joined(separator: "\n") + "\n"
     }
 }
 
