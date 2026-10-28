@@ -251,6 +251,13 @@ nonisolated package struct ThreadListParameters: Sendable, Equatable {
     package let rows: PageRows
     /// The formatter of times.
     package let formatter: TimeFormatter
+
+    /// The first `rows` threads of `room`, their times formatted by `formatter`.
+    package init(room: RoomId, rows: PageRows, formatter: TimeFormatter) {
+        self.room = room
+        self.rows = rows
+        self.formatter = formatter
+    }
 }
 
 /// One snapshot's threads.

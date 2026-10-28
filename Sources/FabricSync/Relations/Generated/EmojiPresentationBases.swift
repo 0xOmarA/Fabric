@@ -3,12 +3,12 @@
 
 /// The code points Unicode lists with an emoji presentation sequence (`<base> FE0F ; emoji style`), without the ASCII
 /// keycap bases, which are text on their own (`scripts/gen-emoji-variations.rb`).
-enum EmojiPresentationBases {
+package enum EmojiPresentationBases {
     /// The SHA-256 of the list the table was generated from, as lowercase hex.
-    static let inputDigest = "71d93ec015011371a027ba2bc0a63155d381c6e0b94a586c1a88a49400cd6864"
+    package static let inputDigest = "71d93ec015011371a027ba2bc0a63155d381c6e0b94a586c1a88a49400cd6864"
 
     /// The bases, in the list's order.
-    static let codePoints: Set<UInt32> = [
+    package static let codePoints: Set<UInt32> = [
         0x00A9, 0x00AE, 0x203C, 0x2049, 0x2122, 0x2139, 0x2194, 0x2195,
         0x2196, 0x2197, 0x2198, 0x2199, 0x21A9, 0x21AA, 0x231A, 0x231B,
         0x2328, 0x23CF, 0x23E9, 0x23EA, 0x23EB, 0x23EC, 0x23ED, 0x23EE,

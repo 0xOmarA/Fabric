@@ -52,12 +52,12 @@ def swift(bases, digest)
 
     /// The code points Unicode lists with an emoji presentation sequence (`<base> FE0F ; emoji style`), without the ASCII
     /// keycap bases, which are text on their own (`scripts/gen-emoji-variations.rb`).
-    enum EmojiPresentationBases {
+    package enum EmojiPresentationBases {
         /// The SHA-256 of the list the table was generated from, as lowercase hex.
-        static let inputDigest = "#{digest}"
+        package static let inputDigest = "#{digest}"
 
         /// The bases, in the list's order.
-        static let codePoints: Set<UInt32> = [
+        package static let codePoints: Set<UInt32> = [
     #{rows.join("\n")}
         ]
     }

@@ -50,6 +50,11 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.creationAnswer = .refused(SendRefusal(kind: kind, status: status)) }
     }
 
+    /// Refuses the next `count` redactions with `kind` and `status`; the refused redactions are logged like the others.
+    func refuseRedactions(_ count: Int, with kind: MatrixErrorKind, status: Int) {
+        state.withLock { $0.redactionRefusals += Array(repeating: SendRefusal(kind: kind, status: status), count: count) }
+    }
+
     /// Applies the next `count` redactions but loses their responses (the connection drops after the request).
     func loseRedactionResponses(_ count: Int) {
         state.withLock { $0.lostRedactions += count }
@@ -120,14 +125,20 @@ final class ScriptedSendServer: RequestSender, TransferSender {
             return try Self.answer(E.self, json: #"{"room_id":"\#(join.roomIdOrAlias.rawValue)"}"#, trace: options.trace)
         }
         if let redaction = endpoint as? RedactEvent {
-            let lost = state.withLock { state -> Bool in
+            let (lost, refusal) = state.withLock { state -> (Bool, SendRefusal?) in
                 state.redactions.append(
                     ServedRedaction(event: redaction.eventId, transaction: redaction.txnId, reason: redaction.request.reason))
+                if !state.redactionRefusals.isEmpty {
+                    return (false, state.redactionRefusals.removeFirst())
+                }
                 guard state.lostRedactions > 0 else {
-                    return false
+                    return (false, nil)
                 }
                 state.lostRedactions -= 1
-                return true
+                return (true, nil)
+            }
+            if let refusal {
+                throw .rejected(refusal.kind, status: refusal.status)
             }
             if lost {
                 throw .outcomeUnknown(.connectionLostAfterSend)
@@ -262,6 +273,8 @@ private struct SendServerState: Sendable {
     var roomCreations = 0
     /// How many more redactions lose their response.
     var lostRedactions = 0
+    /// The refusals the next redactions get.
+    var redactionRefusals: [SendRefusal] = []
     /// The redactions received.
     var redactions: [ServedRedaction] = []
     /// Whether `create` is recognised.
