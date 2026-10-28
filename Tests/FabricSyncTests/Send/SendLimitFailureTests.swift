@@ -78,10 +78,13 @@ struct SendLimitFailureTests {
 
         // Assert
         #expect(read == written)
-        #expect(encoded == #"{"failure":"rejected","code":"M_USER_LIMIT_EXCEEDED","info_uri":"https://example.org/limits","can_upgrade":true}"#)
+        #expect(encoded == Self.storedUserLimit)
         #expect(oldLimit == .userLimited(UserLimit(info: .absent, upgrade: .hard)))
         #expect(forbidden == .rejected(try ErrorCode("M_FORBIDDEN")))
     }
+
+    /// How a user limit with its page and `can_upgrade` is stored.
+    static let storedUserLimit = #"{"failure":"rejected","code":"M_USER_LIMIT_EXCEEDED","info_uri":"https://example.org/limits","can_upgrade":true}"#
 
     /// The failure of `transaction`'s row once it is `failed`, read now and after every commit of the harness's feed;
     /// the runner's no-progress watchdog bounds the wait.
