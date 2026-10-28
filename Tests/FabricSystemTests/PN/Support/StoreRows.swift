@@ -84,11 +84,6 @@ struct StoreRows: Sendable {
         }
     }
 
-    /// The rooms that have gap work, as room IDs.
-    func roomsWithGapWork() throws -> Set<String> {
-        Set(try values("SELECT DISTINCT r.room_id FROM notify_gap_work AS g JOIN room_ref AS r ON r.room_nid = g.room_nid"))
-    }
-
     /// The room nid of `room`.
     func roomNid(_ room: RoomId) throws -> Int64 {
         try integer("SELECT room_nid FROM room_ref WHERE room_id = '\(room.rawValue)'")
@@ -145,22 +140,6 @@ struct StoreRows: Sendable {
             states[String(fields[0])] = try Self.code(PresentedState.self, raw, column: "notify_presented.state")
         }
         return states
-    }
-
-    /// The revision each presented row reached (`notify_presented.revision`, raised by every present or update
-    /// decision, PN 1.8.2), by identifier: what PN-S4's oracle needs to tell PN 1.8.3 step 5's quiet re-add of an
-    /// unrecorded later revision from a second post of revision 1. Read it after the adds it judges: revisions only
-    /// grow, so a later read never shows a revision below the one an add carried.
-    func presentedRevisions() throws -> PresentedRevisions {
-        var revisions: [String: Int64] = [:]
-        for line in try values("SELECT identifier || '|' || revision FROM notify_presented") {
-            let fields = line.split(separator: "|")
-            guard fields.count == 2, let revision = Int64(fields[1]) else {
-                throw HarnessFailure.malformed(what: "a notify_presented row", reason: line)
-            }
-            revisions[String(fields[0])] = revision
-        }
-        return PresentedRevisions(byIdentifier: revisions)
     }
 
     /// The identifiers of the presented rows still `pending`: decided by the ledger, not yet given to the presenter.

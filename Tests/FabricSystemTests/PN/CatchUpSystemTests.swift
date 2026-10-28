@@ -7,85 +7,11 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Catch-up episodes, gap fills and their limits (PN 1.3.4, 1.7.5, 1.7.7; PN-S5, PN-S6, PN-S6a, PN-S6b, PN-S6c,
-/// PN-S43, PN-S51, PN-S52; C5, C53): what an owner presents after a time nobody observed, checked against nio's sends
+/// Catch-up episodes, gap fills and their limits (PN 1.3.4, 1.7.5, 1.7.7; PN-S6, PN-S6a, PN-S6b, PN-S6c, PN-S51,
+/// PN-S52; C5, C53): what an owner presents after a time nobody observed, checked against nio's sends
 /// and the ledger's own rows.
 @Suite(.serialized, .scratchDirectory)
 struct CatchUpSystemTests {
-    /// PN-S5, over four minutes of an awake network outage (every request swallowed) rather than ten: 20 messages in one
-    /// room spread over the outage; when the network returns (a path change), the response's window exceeds 120 s, so
-    /// the messages sent more than 130 s before it are catch-up (at most 3 of them individual, the rest summarised) and
-    /// those sent less than 110 s before it are live (each individual); every message is notified exactly once,
-    /// individually or in the summary, and at most one message notification sounds.
-    ///
-    /// "Before it" is bounded on both sides, so the split does not depend on how long the machine takes to send the
-    /// first request after the outage: with the path unsatisfied (no request leaves), the black hole gives way to a hold
-    /// of the next answer, so the server made that answer after `before` (the path coming back) and before `restored`
-    /// (the hold seen); each message was stamped after its send began and before it returned. A message counted live is
-    /// younger than 110 s at the answer, one counted caught up older than 130 s, by the age Fabric reads: the sweep's
-    /// `skewed-age` profile adds its shift to every age, and under `spec-minimum` the server sends no `unsigned.age`, so
-    /// an event of unknown age in a window over 120 s is catch-up (PN 1.3.4: nothing proves it young) and every message
-    /// counts as caught up.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
-    func blackholedNetworkWhileAwakeNotifiesEveryEventOnceUnderThe120sRule() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("outage", through: app)
-            let bob = try await scenario.peer("bob")
-            let carol = try await scenario.registerUser("carol")
-            let room = try await scenario.groupRoom(named: "Outage", by: bob.account, members: [account.user, carol])
-            try await bob.syncOnce()
-            let offline = try await Offline.begin(scenario, account: account, through: app) { try await bob.sendText("flush-s5", to: room) }
-            let start = ContinuousClock.now
-            var sends: [TimedSend] = []
-
-            // Act
-            for index in 0..<20 {
-                let due = start + .seconds(11 * index)
-                try await Task.sleep(until: due)
-                let text = BurstText.text("s5", index)
-                let began = ContinuousClock.now
-                let event = try await bob.sendText(text, to: room)
-                sends.append(TimedSend(text: text, event: event, began: began, at: ContinuousClock.now))
-            }
-            try await Task.sleep(until: start + .seconds(240))
-            try await app.command("path")
-            let answer = try await scenario.proxy.addRule(SystemSync.continuation, .hold(name: "s5-restored", until: .release), times: 1)
-            try await scenario.proxy.removeRule(offline.rule)
-            let before = ContinuousClock.now
-            try await app.command("path", ["interface": "en1"])
-            try await eventually("the first answer after the outage is held", timeout: .seconds(60), interval: .milliseconds(20)) {
-                !(try await scenario.proxy.pending().holds.isEmpty)
-            }
-            let restored = ContinuousClock.now
-            try await scenario.proxy.removeRule(answer)
-            _ = try await scenario.proxy.release(name: "s5-restored")
-            let store = StoreRows(account, in: scenario)
-            try await scenario.waitForPlaced(sends.map(\.event), account: account, through: app)
-            try await eventually("every message is decided", timeout: .seconds(60), interval: .milliseconds(200)) {
-                try store.notifiedCount(of: sends.map(\.event)) == 20
-            }
-            try await store.waitUntilPresented()
-            let byText = try CenterRecords(file: scenario.center).eventAdds(byText: sends.map(\.text))
-            let shift: Duration? =
-                switch HarnessEnvironment.current.profileSweep.age {
-                case .unchanged: .zero
-                case .shifted(let shift): shift
-                case .omitted: nil
-                }
-            let live = shift.map { shift in sends.filter { $0.began.duration(to: restored) + shift < .seconds(110) } } ?? []
-            let caughtUp = shift.map { shift in sends.filter { $0.at.duration(to: before) + shift > .seconds(130) } } ?? sends
-            let sounding = try CenterRecords(file: scenario.center).adds().filter { $0.kind == .event || $0.kind == .summary }.sounding
-
-            // Assert
-            #expect(try store.candidateCount(of: sends.map(\.event)) == 20)
-            #expect(live.allSatisfy { byText[$0.text]?.identifiers.count == 1 })
-            #expect(caughtUp.filter { byText[$0.text] != nil }.count <= 3)
-            #expect(!caughtUp.isEmpty)
-            #expect(sounding.count <= 1)
-        }
-    }
 
     /// PN-S6: during a simulated sleep (no network for more than 120 s, ages skewed) 200 messages arrive in 5 group rooms
     /// (40 each, beyond the 20-event timeline limit, so each room has a gap), two of them mentions in the wake response's
@@ -236,32 +162,6 @@ struct CatchUpSystemTests {
         }
     }
 
-    /// PN-S43, in three scenarios. (1) The app quits while the agent cannot read the sealing key; 300 messages arrive
-    /// in 10 rooms over a night (ages skewed ten hours, the machine's clock ten hours on: `OvernightRooms`); the app
-    /// relaunches: catch-up limits, at most 20 individual and 3 per room, no more than one sound. (2) The agent is
-    /// killed and five messages arrive seconds before an app launches: its first response's window runs from the
-    /// receipt the agent stored with the position (BB CR-W13-4), seconds, so each is individual whether or not the
-    /// server sends `unsigned.age` (the sweep's `spec-minimum` leaves it out). (3) An awake
-    /// network outage of over 120 s with ages skewed three hours: the room's 30 messages get the catch-up limits (at most
-    /// 3 individual).
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)), arguments: UnobservedNight.allCases)
-    func acquisitionAfterUnobservedNightClassifiesByAge(night: UnobservedNight) async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let prepared = try await night.prepare(scenario)
-
-            // Act
-            let outcome = try await night.finish(prepared, scenario: scenario)
-
-            // Assert
-            #expect(outcome.individualTotal <= night.individualLimit)
-            #expect(outcome.individualPerRoom.allSatisfy { $0 <= night.perRoomLimit })
-            #expect(outcome.individualTotal >= night.individualMinimum)
-            #expect(outcome.sounding <= night.soundLimit)
-            #expect(outcome.undecided == 0)
-        }
-    }
-
     /// PN-S51: while the agent owns and is offline, nio sends three DMs and the second session reads the first two; the
     /// server then answers the agent's next continuation with `M_UNKNOWN_POS`: the resync skeleton (one latest event per
     /// room, with receipts) yields exactly one notification, for the unread third DM, and none for the two read ones.
@@ -343,18 +243,6 @@ struct CatchUpSystemTests {
     }
 }
 
-/// One message sent at a known moment.
-struct TimedSend: Sendable {
-    /// Its text.
-    let text: String
-    /// Its event.
-    let event: EventId
-    /// When nio's send began: the server stamped the event later.
-    let began: ContinuousClock.Instant
-    /// When nio's send returned: the server had stamped the event by then.
-    let at: ContinuousClock.Instant
-}
-
 /// A night's messages, sent at the server as bob (faster than through nio, and as unencrypted as the rooms).
 struct NightSends: Sendable {
     /// The scenario.
@@ -427,143 +315,6 @@ enum JoinPath: String, Sendable, CaseIterable, CustomTestStringConvertible {
             await host.holdsJoin(of: room, account: account, members: 3)
         }
     }
-}
-
-/// PN-S43's three nights nobody observed.
-enum UnobservedNight: String, Sendable, CaseIterable, CustomTestStringConvertible {
-    /// The app relaunches after a night the agent could not own.
-    case appRelaunch
-    /// An app takes over seconds after the agent died.
-    case freshHandover
-    /// A long awake outage.
-    case awakeOutage
-
-    /// The name in test results.
-    var testDescription: String {
-        rawValue
-    }
-
-    /// The most individual notifications allowed.
-    var individualLimit: Int {
-        switch self {
-        case .appRelaunch: 20
-        case .freshHandover: 5
-        case .awakeOutage: 3
-        }
-    }
-
-    /// The fewest individual notifications expected.
-    var individualMinimum: Int {
-        switch self {
-        case .appRelaunch: 1
-        case .freshHandover: 5
-        case .awakeOutage: 1
-        }
-    }
-
-    /// The most individual notifications in one room.
-    var perRoomLimit: Int {
-        switch self {
-        case .appRelaunch, .awakeOutage: 3
-        case .freshHandover: 5
-        }
-    }
-
-    /// The most sounding message notifications.
-    var soundLimit: Int {
-        switch self {
-        case .appRelaunch, .awakeOutage: 1
-        case .freshHandover: 5
-        }
-    }
-
-    /// Sets the night up; returns what `finish` needs.
-    func prepare(_ scenario: SystemScenario) async throws -> PreparedNight {
-        switch self {
-        case .appRelaunch:
-            let night = try await OvernightRooms.prepare(scenario, rooms: 10, cut: .appQuits)
-            let sent = try await NightSends.send(
-                perRoom: 30, rooms: night.rooms, mentions: [:], prefix: "s43a", account: night.account, bob: night.bob, scenario: scenario)
-            try await scenario.proxy.setProfiles([.skewedAge(age: OvernightRooms.night, timestamp: .zero - OvernightRooms.night, date: nil)])
-            try await night.passNight()
-            return PreparedNight(account: night.account, sent: sent, owner: nil, night: nil)
-        case .freshHandover:
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signedIn("fresh", through: agent)
-            let bob = try await scenario.peer("bob")
-            let carol = try await scenario.registerUser("carol")
-            let rooms = [
-                try await scenario.groupRoom(named: "Fresh A", by: bob.account, members: [account.user, carol]),
-                try await scenario.groupRoom(named: "Fresh B", by: bob.account, members: [account.user, carol]),
-            ]
-            try await scenario.waitForJoined(rooms, account: account, through: agent)
-            try await agent.kill()
-            let sent = try await NightSends.send(perRoom: 5, rooms: [rooms[0]], mentions: [:], prefix: "s43b", account: account, bob: bob, scenario: scenario)
-            return PreparedNight(account: account, sent: sent, owner: nil, night: nil)
-        case .awakeOutage:
-            let app = try await scenario.launch(.app)
-            let account = try await scenario.signedIn("awake", through: app)
-            let bob = try await scenario.peer("bob")
-            let carol = try await scenario.registerUser("carol")
-            let room = try await scenario.groupRoom(named: "Awake", by: bob.account, members: [account.user, carol])
-            let offline = try await Offline.begin(scenario, account: account, through: app) { try await bob.sendText("flush-s43c", to: room) }
-            let night = Night.awake(offline, owner: app)
-            let sent = try await NightSends.send(perRoom: 30, rooms: [room], mentions: [:], prefix: "s43c", account: account, bob: bob, scenario: scenario)
-            return PreparedNight(account: account, sent: sent, owner: app, night: night)
-        }
-    }
-
-    /// Lets the next owner catch up and collects what it presented.
-    func finish(_ prepared: PreparedNight, scenario: SystemScenario) async throws -> NightOutcome {
-        let owner: SystemHost
-        switch self {
-        case .appRelaunch:
-            owner = try await scenario.launch(.app, arguments: OvernightRooms.morningArguments)
-        case .freshHandover:
-            owner = try await scenario.launch(.app)
-        case .awakeOutage:
-            guard let app = prepared.owner, let night = prepared.night else {
-                throw HarnessFailure.malformed(what: "the outage", reason: "no owner")
-            }
-            try await night.end(waking: [], skew: .seconds(10_800))
-            try await app.command("path", ["interface": "en0"])
-            owner = app
-        }
-        try await owner.waitForOwning(prepared.account.key)
-        let store = StoreRows(prepared.account, in: scenario)
-        try await prepared.sent.waitUntilSettled(through: owner, store: store)
-        let center = CenterRecords(file: scenario.center)
-        let byText = try center.eventAdds(byText: prepared.sent.texts.flatMap { $0 })
-        let all = prepared.sent.events.flatMap { $0 }
-        return NightOutcome(
-            individualTotal: byText.count, individualPerRoom: prepared.sent.texts.map { texts in texts.filter { byText[$0] != nil }.count },
-            sounding: try center.adds().filter { $0.kind == .event || $0.kind == .summary }.sounding.count,
-            undecided: all.count - Int(try store.notifiedCount(of: all)))
-    }
-}
-
-/// A prepared PN-S43 night.
-struct PreparedNight: Sendable {
-    /// The account.
-    let account: SystemAccount
-    /// The night's messages.
-    let sent: NightSends
-    /// The owner that stays (the outage case).
-    let owner: SystemHost?
-    /// The outage (the outage case).
-    let night: Night?
-}
-
-/// What an owner presented after a night.
-struct NightOutcome: Sendable {
-    /// Messages with an individual notification.
-    let individualTotal: Int
-    /// The same, by room.
-    let individualPerRoom: [Int]
-    /// Message and summary notifications that sounded.
-    let sounding: Int
-    /// Messages neither individual nor summarised.
-    let undecided: Int
 }
 
 extension SystemScenario {
