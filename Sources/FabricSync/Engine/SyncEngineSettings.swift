@@ -56,10 +56,7 @@ package struct SyncLogSink: Sendable {
 
     /// The unified log's `sync` category, every value public (backbone 7.2: only counts, reason names and traces).
     package static let unified = SyncLogSink { line in
-        switch line {
-        case .malformedTimeline(let items, let trace):
-            Log.sync.error("\(items.line(trace: trace), privacy: .public)")
-        }
+        Log.sync.error("\(line.text, privacy: .public)")
     }
 
     /// Writes `line`.
@@ -73,4 +70,11 @@ package enum SyncLogLine: Sendable, Equatable {
     /// A committed unit's count of malformed timeline items, with the trace of the request that delivered it
     /// (`MalformedTimelineItems.line(trace:)` is its text).
     case malformedTimeline(MalformedTimelineItems, trace: TraceID)
+
+    /// The line's text, every part of it public (backbone 7.2).
+    package var text: String {
+        switch self {
+        case .malformedTimeline(let items, let trace): items.line(trace: trace)
+        }
+    }
 }
