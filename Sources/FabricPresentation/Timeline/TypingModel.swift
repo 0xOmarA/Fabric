@@ -9,7 +9,8 @@ internal import os
 /// with their names in the room from the member-name lookup.
 ///
 /// It reads the account's typing map (`EphemeralReading`, in the app the account's `AccountEphemeral`) and wakes on its
-/// changes and on membership commits. The list is the server's whole list each time (the map replaces it, never merges),
+/// changes and on membership commits. Both wake one reading loop, so reads never overlap and each one is applied before
+/// the next takes its snapshot: a slow read can never land after a newer one and put back a list that has ended. The list is the server's whole list each time (the map replaces it, never merges),
 /// it empties when the account's sync stops (the relay goes empty when the lease ends) and while the account is not
 /// joined to the room (a left room's last list is never shown). It is a value of its own beside the timeline's rows, so
 /// typing traffic never lays rows out again.
@@ -42,15 +43,21 @@ package final class TypingModel: Observable {
         let changes = source.changes()
         let memberships = feed.subscribe([.membership])
         let reading = TypingRead(source: source, room: room, account: account, readers: readers)
-        tasks.spawn { [weak self] in
-            self?.apply(await reading.current())
+        let (wakes, wake) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        tasks.spawn {
             for await _ in changes {
-                self?.apply(await reading.current())
+                wake.yield()
+            }
+        }
+        tasks.spawn {
+            for await _ in memberships.wakeups {
+                _ = memberships.drain()
+                wake.yield()
             }
         }
         tasks.spawn { [weak self] in
-            for await _ in memberships.wakeups {
-                _ = memberships.drain()
+            self?.apply(await reading.current())
+            for await _ in wakes {
                 self?.apply(await reading.current())
             }
         }
