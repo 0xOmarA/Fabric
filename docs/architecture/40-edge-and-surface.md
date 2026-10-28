@@ -4239,8 +4239,10 @@ one fault-proxy profile.
    case and suite variant (the label without `cost-`) prints `FLAKY`, fails the
    run, becomes a `flaky` work item and gets a verdict row attributed to
    `develop` (the tree is a develop commit's, or the merge base's tree shows the
-   same test's flip) or to `branch`. A history that cannot be written fails the
-   run. Nothing writes a tracked file: the flake intake copies a develop verdict's
+   same test's flip) or to `branch`. A history that cannot be written (its
+   folder or database unwritable, a damaged file, or a database of another
+   layout, which is refused and never rewritten) fails the run. Nothing writes a
+   tracked file: the flake intake copies a develop verdict's
    line into `scripts/test-verdicts.txt` in the change that deletes the test.
 5. Afterwards: restore every setting `FabricTestDriver` changed and quit it,
    killing it if it does not answer (platform suite; a setting that stays
