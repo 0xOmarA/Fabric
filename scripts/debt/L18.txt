@@ -55,7 +55,6 @@ Sources/FabricRuntime/Ownership/RoleLocks.swift:clock-now#2  # C-RT-A: real cloc
 Sources/FabricRuntime/Ownership/RoleLocks.swift:thread-sleep#1  # C-RT-A: Thread.sleep
 Sources/FabricRuntime/Receipts/ReceiptGateDriver.swift:clock-construction#1  # C-APP: real clock constructed
 Sources/FabricRuntime/Receipts/ReceiptGateDriver.swift:clock-now#1  # C-APP: real clock read
-Sources/FabricStore/Schema/Migration/Migrator.swift:clock-construction#1  # C-WORK-STORE: real clock constructed
 Sources/FabricSync/Bootstrap/BootstrapJob.swift:clock-now#1  # C-SYNC: real clock read
 Sources/FabricSync/Bootstrap/BootstrapJob.swift:clock-now#2  # C-SYNC: real clock read
 Sources/FabricSync/Engine/MachineReceipt.swift:clock-now#1  # C-SYNC: real clock read
@@ -85,7 +84,3 @@ Sources/FabricUI/Forms/Security/SecurityActionModel.swift:default-clock#1  # C-U
 Sources/FabricUI/Forms/Security/VerificationSheetModel.swift:default-clock#1  # C-UI: real clock as a default
 Sources/FabricUI/Forms/Sessions/SessionsModel.swift:default-clock#1  # C-UI: real clock as a default
 Sources/FabricUI/Forms/Support/AttemptRunner.swift:default-clock#1  # C-UI: real clock as a default
-Sources/FabricWork/Engine/EngineSupport.swift:clock-now#1  # C-WORK-STORE: real clock read
-Sources/FabricWork/Engine/IntentEngine.swift:default-clock#1  # C-WORK-STORE: real clock as a default
-Sources/FabricWork/Import/CommandImporter.swift:default-clock#1  # C-WORK-STORE: real clock as a default
-Sources/FabricWork/Jobs/JobDrain.swift:default-clock#1  # C-WORK-STORE: real clock as a default
