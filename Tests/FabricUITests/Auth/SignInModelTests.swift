@@ -12,7 +12,8 @@ struct SignInModelTests {
     /// The account every successful scenario creates.
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
-    /// A model over `script`, creating `account` for every session, with the methods screen already shown for `profile`.
+    /// A model over `script`, creating `account` for every session, with the methods screen already shown for `profile`;
+    /// its reset probe's 5 s run on a manual clock no test moves, so the scripted probe's answer always decides.
     private static func harness(
         _ script: ScriptedSignInBackend.Script, profile: HomeserverProfile, completion: ScriptedAccountCompletion? = nil
     ) async -> SignInHarness {
@@ -20,7 +21,7 @@ struct SignInModelTests {
         script.discovery = { _ in .ready(profile) }
         let backend = ScriptedSignInBackend(script)
         let accounts = completion ?? ScriptedAccountCompletion(.success(account))
-        let model = SignInModel(backend: backend, accounts: accounts, deviceName: "Fabric on this Mac")
+        let model = SignInModel(backend: backend, accounts: accounts, deviceName: "Fabric on this Mac", clock: ManualTestClock())
         model.submitServer("example.org")
         _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
         return SignInHarness(model: model, backend: backend, accounts: accounts)
@@ -44,7 +45,7 @@ struct SignInModelTests {
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordAndSSO) }
         let backend = ScriptedSignInBackend(script)
-        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, clock: ManualTestClock())
 
         // Act
         model.submitServer("  example.org ")
@@ -62,7 +63,7 @@ struct SignInModelTests {
     @Test func emptyServerFieldShowsTheEntryProblemWithoutARequest() {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
-        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, clock: ManualTestClock())
 
         // Act
         model.submitServer("   ")
@@ -80,7 +81,7 @@ struct SignInModelTests {
             if case .url = input { .ready(Self.passwordAndSSO) } else { .prompt(.wellKnownInvalid) }
         }
         let backend = ScriptedSignInBackend(script)
-        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil)
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, clock: ManualTestClock())
         model.submitServer("example.org")
         let prompted = await awaitState(of: model) { if case .confirmingServer = $0 { true } else { false } }
 
@@ -559,7 +560,7 @@ struct SignInModelTests {
         // Assert
         #expect(signUpAfter == signUpMethods)
         #expect(legacyAfter == legacyMethods)
-        #expect(legacyForm.backend.calls.count == 1)
+        #expect(legacyForm.backend.calls == [.discover(.serverName(try ServerName("example.org"))), .resetProbe(.failImmediately)])
         #expect(legacyForm.model.state == .registrationRequested(try #require(Self.options(of: legacyMethods))))
     }
 
@@ -679,7 +680,8 @@ struct SignInModelTests {
         #expect(harness.accounts.sessions.isEmpty)
     }
 
-    /// A blank code sends nothing, even where codes are taken.
+    /// A blank code sends nothing, even where codes are taken: the backend saw only the look-up and the page's reset
+    /// probe.
     @Test func blankSignInCodeSendsNothing() async throws {
         // Arrange
         let profile = AuthFixtures.legacyProfile([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)])
@@ -689,8 +691,8 @@ struct SignInModelTests {
         harness.model.signIn(code: " \n\t ")
 
         // Assert
-        #expect(harness.model.state == .choosing(SignInOptions(profile), nil))
-        #expect(harness.backend.calls.count == 1)
+        #expect(harness.model.state == .choosing(Self.shown(profile), nil))
+        #expect(harness.backend.calls == [.discover(.serverName(try ServerName("example.org"))), .resetProbe(.failImmediately)])
     }
 }
 

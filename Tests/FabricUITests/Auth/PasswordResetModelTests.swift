@@ -38,7 +38,7 @@ struct PasswordResetModelTests {
         script.discovery = { _ in .ready(profile) }
         script.resetProbe = { _ in probe }
         let backend = ScriptedSignInBackend(script)
-        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(account)), deviceName: nil)
+        let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(account)), deviceName: nil, clock: ManualTestClock())
         model.submitServer("example.org")
         _ = await awaitState(of: model) { if case .choosing = $0 { true } else { false } }
         return ResetHarness(signIn: model, backend: backend)
