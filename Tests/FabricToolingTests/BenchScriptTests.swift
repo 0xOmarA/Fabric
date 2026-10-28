@@ -160,13 +160,14 @@ struct BenchScriptTests {
         #expect(result.standardOutput.contains("store.fence\tmedian 1000 ns"))
     }
 
-    /// A figure in a format the script does not know (the retired format 2 here) is refused with status 70 rather
-    /// than skipped.
+    /// A figure of a format version the script does not know is refused with status 70 rather than skipped, even
+    /// when it carries every key of format 3.
     @Test func benchReportRefusesAFigureOfAnotherFormat() throws {
         // Arrange
         let fixture = try ReportFixture()
         try fixture.writeRaw(
-            #"{"formatVersion": 2, "scenario": "store.fence", "gateClass": "gating", "medianNanoseconds": 1}"#, named: "old.json")
+            ReportFixture.figure(scenario: "store.fence", unit: "nanoseconds", median: 1, p95: 1).replacingOccurrences(
+                of: #""formatVersion": 3"#, with: #""formatVersion": 4"#), named: "future.json")
 
         // Act
         let result = try fixture.report()

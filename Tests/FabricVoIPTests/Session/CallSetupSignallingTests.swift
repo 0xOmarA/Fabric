@@ -37,8 +37,9 @@ import Testing
         }
         await registry.deliver(.gatheringComplete, from: media)
         let sentBeforeAnswer = sender.types
-        await sender.submissions[0].reporter.report(.transmitAttempted)
-        await sender.submissions[0].reporter.report(.delivered(try EventId("$invite:fabric.test")))
+        let invite = try #require(sender.submissions.first, "no invite left before the clock moved")
+        await invite.reporter.report(.transmitAttempted)
+        await invite.reporter.report(.delivered(try EventId("$invite:fabric.test")))
         await registry.receive(
             Signals.decode("m.call.answer", CallContent.answer(call.call.rawValue, party: "BOBONE"), from: SessionHarness.bob), in: room,
             age: .unknown(.notReportedByServer))
@@ -53,7 +54,7 @@ import Testing
         #expect(turn.requests == 1)
         #expect(engine.requests[media]?.iceServers == [])
         #expect(sentBeforeAnswer == ["m.call.invite", "m.call.candidates"])
-        #expect(Self.embeddedCandidates(of: sender.submissions[0]) == 2)
+        #expect(Self.embeddedCandidates(of: invite) == 2)
         #expect(sender.types == ["m.call.invite", "m.call.candidates", "m.call.select_answer", "m.call.hangup"])
         #expect(connected.isConnected)
         #expect(whileConnected.wake == .idle)
