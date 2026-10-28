@@ -3,6 +3,7 @@ package import FabricCore
 internal import FabricJSON
 internal import FabricNotify
 package import FabricPresentation
+internal import FabricProtocol
 package import FabricRuntime
 package import FabricStore
 package import FabricSync
@@ -10,9 +11,10 @@ package import FabricUI
 package import FabricWork
 internal import os
 
-/// The Room menu's commands on one account (ES 1.8.8): Mark as Read, Leave and React, File › New Message, a timeline row's Delete,
-/// recorded as commands in the account's inbox through whichever process owns it (backbone 3.4), and the reads of where Jump to First
-/// Unread goes and of a row's View Source.
+/// The Room menu's commands on one account (ES 1.8.8): Mark as Read, Mark as Unread, Pin and Unpin, Move to and
+/// Remove from Low Priority, Leave and React, File › New Message, a timeline row's Delete, recorded as commands in the
+/// account's inbox through whichever process owns it (backbone 3.4), and the reads of where Jump to First Unread goes
+/// and of a row's View Source.
 ///
 /// Mark as Read is an explicit user action, so it carries `ReadEvidence(userAction: .markRoomRead)` (PN 1.11.3,
 /// lint L12: this file is on the read-evidence allowlist) with the receipt type the user chose for the account
@@ -21,8 +23,26 @@ internal import os
 /// (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM` for the server notices room, `server_notices.md`), so the window acts on the
 /// answer rather than on the queueing. A reaction is an `m.annotation` sent like any message, with its echo rendered from the submission at once (DC 12.8).
 ///
+/// Mark as Unread sets the room's `m.marked_unread` room account data to `{"unread": true}` (spec `read_markers.md`,
+/// "Unread markers": clients update the marker by modifying that event and SHOULD NOT change `m.fully_read`), so it
+/// sends no receipt and leaves the read position where it is; opening the room clears it again (DC 11.3). It is plain
+/// room account data, so it works on every server and for a guest, whose flag DC 9.10 keeps on the Mac.
+///
+/// Pin, Unpin, Move to Low Priority and Remove from Low Priority edit the room's `m.tag` through the per-tag
+/// endpoints (spec `tags.md`; `PUT` and `DELETE /user/{userId}/rooms/{roomId}/tags/{tag}`), each as a shared-document
+/// edit on the room's tag lane (DC 13.2), so they queue offline and reach the server in the order given. Pin writes
+/// `m.favourite` with the `order` `PinOrder` chose (inside [0, 1], `tag.yaml`); because the room list takes favourites
+/// before low priority (DC 10.5), Pin first removes `m.lowpriority` and Move to Low Priority first removes
+/// `m.favourite`, or the room would stay where it was and the action would seem to do nothing. The removal is queued
+/// whether or not the store shows the tag: the store learns a tag only from the server's echo, so a Pin made right
+/// after a Move to Low Priority could read a copy without `m.lowpriority` yet; the edit itself reads the server's copy
+/// first and sends no request for a tag that is not there (DC 13.2). Guests cannot tag rooms (ES 1.4.7): W14.3's
+/// Conversation menu and W14.4's sidebar leave these four out through `AccountCapabilities.tagRoom`
+/// (40-edge-and-surface.md, the guest table), so this type does not ask.
+///
 /// ```swift
 /// try await actions.markRead(room)
+/// try await actions.pin(room, order: placed)
 /// if case .event(let event) = await actions.firstUnread(in: room) { timeline.focus(on: event) }
 /// ```
 nonisolated package struct RoomActions: Sendable {
@@ -55,6 +75,34 @@ nonisolated package struct RoomActions: Sendable {
         let receipt = await receiptKind()
         let mark = MarkRoomReadCommand(room: room, receipt: receipt, evidence: ReadEvidence(userAction: .markRoomRead))
         _ = try await commands.submit(try RoomCommands.command(mark, lane: .independent))
+    }
+
+    /// Room › Mark as Unread: sets the room's `m.marked_unread` flag (`sync.setMarkedUnread`, DC 11.5) on an
+    /// independent lane, as the reset on opening is; no receipt and no `m.fully_read` move (`read_markers.md`).
+    package func markUnread(_ room: RoomId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(SetMarkedUnreadCommand(room: room, flag: .yes), lane: .independent))
+    }
+
+    /// Pin: tags the room `m.favourite` at `order`, first removing `m.lowpriority` (a no-op where the room has none),
+    /// so a Low Priority room leaves Low Priority and Unpin later returns it to the main list.
+    package func pin(_ room: RoomId, order: TagOrder) async throws(CommandSubmitFailure) {
+        try await edit(room, [.remove(.lowPriority), .add(.favourite, order)])
+    }
+
+    /// Unpin: removes `m.favourite`.
+    package func unpin(_ room: RoomId) async throws(CommandSubmitFailure) {
+        try await edit(room, [.remove(.favourite)])
+    }
+
+    /// Move to Low Priority: tags the room `m.lowpriority` without an order, first removing `m.favourite` (a no-op
+    /// where the room has none), because favourites take precedence in the list's sections (DC 10.5).
+    package func moveToLowPriority(_ room: RoomId) async throws(CommandSubmitFailure) {
+        try await edit(room, [.remove(.favourite), .add(.lowPriority, nil)])
+    }
+
+    /// Remove from Low Priority: removes `m.lowpriority`.
+    package func removeFromLowPriority(_ room: RoomId) async throws(CommandSubmitFailure) {
+        try await edit(room, [.remove(.lowPriority)])
     }
 
     /// The standing bar's Accept: joins the room the account is invited to, by room ID (a guest's join can carry no
@@ -143,6 +191,19 @@ nonisolated package struct RoomActions: Sendable {
     /// (`FirstUnreadSearch`).
     package func firstUnread(in room: RoomId) async -> FirstUnread {
         await FirstUnreadSearch(user: user, readers: readers).firstUnread(in: room)
+    }
+
+    /// Submits `patches` of `room`'s tags in order, each on the tag document's lane.
+    private func edit(_ room: RoomId, _ patches: [TagPatch]) async throws(CommandSubmitFailure) {
+        for patch in patches {
+            let keyed: KeyedDocumentEdit
+            do throws(IdentifierError) {
+                keyed = try KeyedDocumentEdit(.roomTags(room, patch))
+            } catch {
+                throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "a room tag edit has no document key")))
+            }
+            _ = try await commands.submit(try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane))
+        }
     }
 
     /// The receipt type the account sends: public unless the user chose private.
