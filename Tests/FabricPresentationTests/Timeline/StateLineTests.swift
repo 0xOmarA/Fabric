@@ -68,7 +68,7 @@ struct StateLineTests {
         // Arrange
         let event = Self.state(
             "$tpi", type: "m.room.third_party_invite", key: "token1",
-            content: #"{"display_name":"s...@example.com","key_validity_url":"https://id.example.org/v","public_key":"abc"}"#, previous: nil)
+            content: Hoisted.literal1, previous: nil)
 
         // Act
         let change = try await Self.change(of: event)
@@ -82,7 +82,7 @@ struct StateLineTests {
         // Arrange
         let event = Self.state(
             "$tpi", type: "m.room.third_party_invite", key: "token1", content: "{}",
-            previous: #"{"display_name":"s...@example.com","key_validity_url":"https://id.example.org/v","public_key":"abc"}"#)
+            previous: Hoisted.literal2)
 
         // Act
         let change = try await Self.change(of: event)
@@ -157,4 +157,12 @@ struct StateLineTests {
         await store.release()
         return change
     }
+}
+
+/// The JSON texts of this file's tests whose URLs hold `//`, kept outside the test bodies.
+private enum Hoisted {
+    /// A fixture text.
+    static let literal1 = #"{"display_name":"s...@example.com","key_validity_url":"https://id.example.org/v","public_key":"abc"}"#
+    /// A fixture text.
+    static let literal2 = #"{"display_name":"s...@example.com","key_validity_url":"https://id.example.org/v","public_key":"abc"}"#
 }

@@ -27,7 +27,7 @@ struct ReplyKindQuoteTests {
         try await store.sync([
             TestMessage(
                 "$reply", in: Self.room, from: PresentationStore.bob,
-                content: #"{"msgtype":"m.image","body":"cat.png","url":"mxc://example.org/cat","m.relates_to":{"m.in_reply_to":{"event_id":"$target"}}}"#,
+                content: Hoisted.literal1,
                 at: 1_700_000_200_000)
         ])
 
@@ -48,7 +48,7 @@ struct ReplyKindQuoteTests {
         try await store.sync([
             TestMessage(
                 "$reply", in: Self.room, from: PresentationStore.bob, type: "m.sticker", extra: "",
-                content: #"{"body":"thumbs up","url":"mxc://example.org/thumb","info":{"w":64,"h":64,"mimetype":"image/png"},"m.relates_to":{"m.in_reply_to":{"event_id":"$target"}}}"#,
+                content: Hoisted.literal2,
                 at: 1_700_000_200_000)
         ])
 
@@ -121,7 +121,7 @@ struct ReplyKindQuoteTests {
         try await store.sync([
             TestMessage(
                 "$reply", in: Self.room, from: PresentationStore.bob,
-                content: #"{"msgtype":"m.image","body":"cat.png","url":"mxc://example.org/cat","m.relates_to":{"m.in_reply_to":{"event_id":"$target"}}}"#,
+                content: Hoisted.literal3,
                 at: 1_700_000_200_000)
         ])
         let server = ScriptedEventServer(events: [
@@ -225,4 +225,14 @@ struct ReplyKindQuoteTests {
         }
         return VisibleText.of(message.document)
     }
+}
+
+/// The JSON texts of this file's tests whose URLs hold `//`, kept outside the test bodies.
+private enum Hoisted {
+    /// A fixture text.
+    static let literal1 = #"{"msgtype":"m.image","body":"cat.png","url":"mxc://example.org/cat","m.relates_to":{"m.in_reply_to":{"event_id":"$target"}}}"#
+    /// A fixture text.
+    static let literal2 = #"{"body":"thumbs up","url":"mxc://example.org/thumb","info":{"w":64,"h":64,"mimetype":"image/png"},"m.relates_to":{"m.in_reply_to":{"event_id":"$target"}}}"#
+    /// A fixture text.
+    static let literal3 = #"{"msgtype":"m.image","body":"cat.png","url":"mxc://example.org/cat","m.relates_to":{"m.in_reply_to":{"event_id":"$target"}}}"#
 }

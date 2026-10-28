@@ -27,7 +27,7 @@ struct StickerMediaInterestTests {
         try await store.sync([
             ListsMessage(
                 "$sticker", in: Self.room, from: ListsStore.alice, type: "m.sticker",
-                content: #"{"body":"waving cat","url":"mxc://example.org/cat","info":{"w":200,"h":100,"mimetype":"image/png"}}"#, at: 1_700_000_100_000)
+                content: Hoisted.literal1, at: 1_700_000_100_000)
         ])
         let window = TimelineWindow(store: store)
         _ = await window.show(Self.room)
@@ -60,4 +60,10 @@ struct StickerMediaInterestTests {
             Issue.record("the sticker is not a media row: \(sticker.content)")
         }
     }
+}
+
+/// The JSON texts of this file's tests whose URLs hold `//`, kept outside the test bodies.
+private enum Hoisted {
+    /// A fixture text.
+    static let literal1 = #"{"body":"waving cat","url":"mxc://example.org/cat","info":{"w":200,"h":100,"mimetype":"image/png"}}"#
 }

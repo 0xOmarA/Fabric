@@ -149,13 +149,13 @@ struct MembershipLineTests {
         try await store.sync([
             Self.member(
                 "$avatar", subject: "@sam:example.org", sender: "@sam:example.org",
-                content: #"{"membership":"join","displayname":"Sam","avatar_url":"mxc://example.org/new"}"#,
-                previous: #"{"membership":"join","displayname":"Sam","avatar_url":"mxc://example.org/old"}"#, at: 1_700_000_100_000),
+                content: Hoisted.literal1,
+                previous: Hoisted.literal2, at: 1_700_000_100_000),
             TestMessage("$spacer", in: Self.room, body: "between", at: 1_700_000_150_000),
             Self.member(
                 "$same", subject: "@sam:example.org", sender: "@sam:example.org",
-                content: #"{"membership":"join","displayname":"Sam","avatar_url":"mxc://example.org/new"}"#,
-                previous: #"{"membership":"join","displayname":"Sam","avatar_url":"mxc://example.org/new"}"#, at: 1_700_000_200_000),
+                content: Hoisted.literal3,
+                previous: Hoisted.literal4, at: 1_700_000_200_000),
         ])
 
         // Act
@@ -189,4 +189,16 @@ struct MembershipLineTests {
         }
         return change
     }
+}
+
+/// The JSON texts of this file's tests whose URLs hold `//`, kept outside the test bodies.
+private enum Hoisted {
+    /// A fixture text.
+    static let literal1 = #"{"membership":"join","displayname":"Sam","avatar_url":"mxc://example.org/new"}"#
+    /// A fixture text.
+    static let literal2 = #"{"membership":"join","displayname":"Sam","avatar_url":"mxc://example.org/old"}"#
+    /// A fixture text.
+    static let literal3 = #"{"membership":"join","displayname":"Sam","avatar_url":"mxc://example.org/new"}"#
+    /// A fixture text.
+    static let literal4 = #"{"membership":"join","displayname":"Sam","avatar_url":"mxc://example.org/new"}"#
 }

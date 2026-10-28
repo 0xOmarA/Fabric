@@ -21,7 +21,7 @@ struct MediaCaptionTests {
     @Test func imageWithFilenameAndDifferentBodyCarriesCaption() async throws {
         // Arrange
         let store = try await Self.store(
-            #"{"msgtype":"m.image","body":"our dog at the beach","filename":"dog.jpg","url":"mxc://example.org/dog"}"#)
+            Hoisted.literal1)
 
         // Act
         let media = await Self.media(in: store)
@@ -35,7 +35,7 @@ struct MediaCaptionTests {
     @Test func formattedCaptionIsPreferred() async throws {
         // Arrange
         let store = try await Self.store(
-            #"{"msgtype":"m.image","body":"our dog","format":"org.matrix.custom.html","formatted_body":"<strong>our</strong> dog","filename":"dog.jpg","url":"mxc://example.org/dog"}"#
+            Hoisted.literal2
         )
 
         // Act
@@ -49,7 +49,7 @@ struct MediaCaptionTests {
     /// A `body` equal to the `filename` is the file's name, not a caption.
     @Test func bodyEqualToFilenameIsNoCaption() async throws {
         // Arrange
-        let store = try await Self.store(#"{"msgtype":"m.image","body":"dog.jpg","filename":"dog.jpg","url":"mxc://example.org/dog"}"#)
+        let store = try await Self.store(Hoisted.literal3)
 
         // Act
         let media = await Self.media(in: store)
@@ -63,7 +63,7 @@ struct MediaCaptionTests {
     /// Without a `filename`, the `body` is the file's name.
     @Test func missingFilenameMeansBodyIsTheName() async throws {
         // Arrange
-        let store = try await Self.store(#"{"msgtype":"m.file","body":"report.pdf","url":"mxc://example.org/report"}"#)
+        let store = try await Self.store(Hoisted.literal4)
 
         // Act
         let media = await Self.media(in: store)
@@ -77,11 +77,11 @@ struct MediaCaptionTests {
     /// An edit of the caption shows the new caption.
     @Test func editedCaptionShowsTheNewCaption() async throws {
         // Arrange
-        let store = try await Self.store(#"{"msgtype":"m.image","body":"our dog","filename":"dog.jpg","url":"mxc://example.org/dog"}"#)
+        let store = try await Self.store(Hoisted.literal5)
         try await store.sync([
             TestMessage(
                 "$edit", in: Self.room, from: PresentationStore.alice,
-                content: #"{"msgtype":"m.image","body":"* our good dog","filename":"dog.jpg","url":"mxc://example.org/dog","m.new_content":{"msgtype":"m.image","body":"our good dog","filename":"dog.jpg","url":"mxc://example.org/dog"},"m.relates_to":{"rel_type":"m.replace","event_id":"$media"}}"#,
+                content: Hoisted.literal6,
                 at: 1_700_000_200_000)
         ])
 
@@ -107,4 +107,20 @@ struct MediaCaptionTests {
         await store.release()
         return media
     }
+}
+
+/// The JSON texts of this file's tests whose URLs hold `//`, kept outside the test bodies.
+private enum Hoisted {
+    /// A fixture text.
+    static let literal1 = #"{"msgtype":"m.image","body":"our dog at the beach","filename":"dog.jpg","url":"mxc://example.org/dog"}"#
+    /// A fixture text.
+    static let literal2 = #"{"msgtype":"m.image","body":"our dog","format":"org.matrix.custom.html","formatted_body":"<strong>our</strong> dog","filename":"dog.jpg","url":"mxc://example.org/dog"}"#
+    /// A fixture text.
+    static let literal3 = #"{"msgtype":"m.image","body":"dog.jpg","filename":"dog.jpg","url":"mxc://example.org/dog"}"#
+    /// A fixture text.
+    static let literal4 = #"{"msgtype":"m.file","body":"report.pdf","url":"mxc://example.org/report"}"#
+    /// A fixture text.
+    static let literal5 = #"{"msgtype":"m.image","body":"our dog","filename":"dog.jpg","url":"mxc://example.org/dog"}"#
+    /// A fixture text.
+    static let literal6 = #"{"msgtype":"m.image","body":"* our good dog","filename":"dog.jpg","url":"mxc://example.org/dog","m.new_content":{"msgtype":"m.image","body":"our good dog","filename":"dog.jpg","url":"mxc://example.org/dog"},"m.relates_to":{"rel_type":"m.replace","event_id":"$media"}}"#
 }

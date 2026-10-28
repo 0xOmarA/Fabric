@@ -25,7 +25,7 @@ struct StickerRowTests {
         try await store.sync([
             TestMessage(
                 "$sticker", in: Self.room, from: PresentationStore.alice, type: "m.sticker", extra: "",
-                content: #"{"body":"waving cat","url":"mxc://example.org/cat","info":{"w":128,"h":96,"mimetype":"image/png"}}"#, at: 1_700_000_100_000)
+                content: Hoisted.literal1, at: 1_700_000_100_000)
         ])
 
         // Act
@@ -67,7 +67,7 @@ struct StickerRowTests {
         let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
         let initial = try Megolm.newOutbound()
         var session = initial
-        let file = #"{"url":"mxc://example.org/enc","key":{"kty":"oct","key_ops":["encrypt","decrypt"],"alg":"A256CTR","k":"AAAA","ext":true},"iv":"AAAA","hashes":{"sha256":"AAAA"},"v":"v2"}"#
+        let file = Hoisted.literal2
         let sticker = try PresentationCrypto.encrypted(
             "$sticker", in: Self.room, from: PresentationStore.alice, type: "m.sticker",
             content: #"{"body":"secret cat","file":\#(file),"info":{"w":64,"h":64,"mimetype":"image/png"}}"#, session: &session, at: 1_700_000_100_000)
@@ -95,4 +95,12 @@ struct StickerRowTests {
         try await store.join(room, name: "Stickers", members: [PresentationStore.alice])
         return store
     }
+}
+
+/// The JSON texts of this file's tests whose URLs hold `//`, kept outside the test bodies.
+private enum Hoisted {
+    /// A fixture text.
+    static let literal1 = #"{"body":"waving cat","url":"mxc://example.org/cat","info":{"w":128,"h":96,"mimetype":"image/png"}}"#
+    /// A fixture text.
+    static let literal2 = #"{"url":"mxc://example.org/enc","key":{"kty":"oct","key_ops":["encrypt","decrypt"],"alg":"A256CTR","k":"AAAA","ext":true},"iv":"AAAA","hashes":{"sha256":"AAAA"},"v":"v2"}"#
 }
