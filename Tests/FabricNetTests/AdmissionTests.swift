@@ -53,7 +53,7 @@ struct AdmissionTests {
     /// as the path is satisfied again, with nothing sent meanwhile.
     @Test func offlineRequestsFailOrWaitPerTheirBehaviour() async throws {
         // Arrange
-        let fixture = try CoordinatorFixture()
+        let fixture = try CoordinatorFixture(responder: { _ in .respond(status: 200, headers: [:], body: Array(#"{"capabilities":{}}"#.utf8)) })
         let result = await following(fixture) { network in
             await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
             await network.observe(.pathUnsatisfied)
@@ -70,7 +70,6 @@ struct AdmissionTests {
             await fixture.settle()
             let sentWhileOffline = fixture.transport.requests.count
             await network.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
-            await fixture.transport.next().respond(status: 200, body: #"{"capabilities":{}}"#)
             return OfflineObservation(immediate: immediate.failure, sentWhileOffline: sentWhileOffline, waited: await waiting.value.failure)
         }
 
@@ -78,6 +77,7 @@ struct AdmissionTests {
         #expect(result.immediate == .connectivity(.noPath))
         #expect(result.sentWhileOffline == 0)
         #expect(result.waited == nil)
+        #expect(fixture.transport.requests.count == 1)
     }
 
     /// Identical reads in flight share one exchange; a caller that leaves does not cancel it for the others. Only the

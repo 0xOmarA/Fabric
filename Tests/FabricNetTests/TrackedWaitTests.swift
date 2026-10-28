@@ -110,10 +110,9 @@ struct TrackedWaitTests {
         await fixture.settle()
         let onTheWire = fixture.transport.requests.count
         let waiting = fixture.time.activity.snapshot?.external
-        for exchange in await fixture.transport.next(3) {
-            exchange.respond(status: 404, headers: ["Content-Type": "application/json"], body: #"{"errcode":"M_NOT_FOUND"}"#)
+        for _ in 0..<4 {
+            await fixture.transport.next().respond(status: 404, headers: ["Content-Type": "application/json"], body: #"{"errcode":"M_NOT_FOUND"}"#)
         }
-        await fixture.transport.next().respond(status: 404, headers: ["Content-Type": "application/json"], body: #"{"errcode":"M_NOT_FOUND"}"#)
         let update = await refresh.value
 
         // Assert
