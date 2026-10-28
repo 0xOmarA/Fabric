@@ -52,6 +52,7 @@ package actor CrossProcessCommitWatcher {
         clock = .continuous(of: time)
         activity = time.activity
         last = baseline
+        /// The poke stream, buffering at most one poke, and its continuation.
         let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         pokes = pair.stream
         pokeContinuation = pair.continuation
