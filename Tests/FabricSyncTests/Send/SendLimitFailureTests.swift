@@ -109,13 +109,19 @@ struct SendLimitFailureTests {
     static let storedUserLimit = #"{"failure":"rejected","code":"M_USER_LIMIT_EXCEEDED","info_uri":"https://example.org/limits","can_upgrade":true}"#
 
     /// The failure of `transaction`'s row once it is `failed`, read now and after every commit of the harness's feed;
-    /// the runner's no-progress watchdog bounds the wait.
+    /// none once the send's intent ended with the row in any other phase, so a refusal recorded wrongly fails the test
+    /// instead of leaving it waiting.
     static func failure(of transaction: TransactionId, in harness: SendHarness) async throws -> SendFailure? {
         let subscription = harness.feed.subscribeToEveryCommit()
         var wakeups = subscription.wakeups.makeAsyncIterator()
         while !Task.isCancelled {
-            if case .found(let record) = try await harness.outgoing(transaction), case .failed(let failure) = record.phase {
+            switch try await standing(of: transaction, in: harness) {
+            case .failed(let failure):
                 return failure
+            case .endedOtherwise:
+                return nil
+            case .running:
+                break
             }
             guard await wakeups.next() != nil else {
                 return nil
@@ -123,6 +129,19 @@ struct SendLimitFailureTests {
             _ = subscription.drain()
         }
         return nil
+    }
+
+    /// Where `transaction`'s send stands, its row and its intent read in one snapshot, so a recording that fails the
+    /// intent and the row together is never seen half done.
+    private static func standing(of transaction: TransactionId, in harness: SendHarness) async throws -> SendStanding {
+        let ended = [IntentState.succeeded, .failed, .cancelled].map { "\(SendRoomEventKind.id.rawValue):\($0.rawValue)" }
+        return try await harness.read { snapshot throws(StoreFailure) -> SendStanding in
+            if case .found(let record) = try OutgoingRows.record(of: transaction, in: snapshot), case .failed(let failure) = record.phase {
+                return .failed(failure)
+            }
+            let intents = try snapshot.query(SendIntentsProbe.all, NoBindings())
+            return !intents.isEmpty && intents.allSatisfy(ended.contains) ? .endedOtherwise : .running
+        }
     }
 
     /// The failure of `transaction`'s row as a reader pool opened now reads it from the store's file.
@@ -153,4 +172,14 @@ struct SendLimitFailureTests {
             content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.image"), JSONObject.Member(key: "body", value: "p.png")]),
             kind: .media, attachment: .media(MediaFiles(file: file, thumbnail: nil)))
     }
+}
+
+/// Where a send of the tests stands.
+private enum SendStanding: Sendable {
+    /// Its row is `failed` with this failure.
+    case failed(SendFailure)
+    /// Its intent ended and the row is in another phase.
+    case endedOtherwise
+    /// Its intent has not ended.
+    case running
 }
