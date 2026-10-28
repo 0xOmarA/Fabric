@@ -146,6 +146,154 @@ struct ManualTimeSourceTests {
         #expect(time.activity.snapshot?.live == 0)
     }
 
+    /// Cancelling the task of a parked sleeper ends its sleep with `CancellationError` at once, without any advance, and
+    /// leaves both clocks where they were.
+    @Test func cancellingAParkedSleeperThrowsCancellationErrorAndLeavesBothClocksWhereTheyWere() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let sleeper = time.activity.root("sleeper") {
+            await Self.outcome {
+                try await time.suspending.sleep(until: ManualClock.Instant(offset: .seconds(60)), tolerance: nil)
+            }
+        }
+        await Self.untilSleepers(1, on: time)
+
+        // Act
+        sleeper.cancel()
+        let outcome = await sleeper.value
+
+        // Assert
+        #expect(outcome == .cancelled)
+        #expect(time.sleeperCount == 0)
+        #expect(time.suspending.now.offset == .zero)
+        #expect(time.continuous.now.offset == .zero)
+        #expect(time.activity.snapshot?.live == 0)
+    }
+
+    /// While wakeups are held, a sleeper that arrives with its deadline already passed is held with the one whose
+    /// deadline the advance passed and the one whose task was cancelled; the release delivers the three in the order
+    /// they became due, and from then on a wakeup, by arrival or by advance, is delivered at once again.
+    @Test func heldWakeupsKeepALateArrivalUntilTheReleaseAndLaterWakeupsArriveAtOnce() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let clock = time.suspending
+        let journal = TimeRecorder([String]())
+        Self.startRecordedSleeper("due", until: .seconds(60), on: clock, time: time, journal: journal)
+        await Self.untilSleepers(1, on: time)
+        let cancelled = Self.startRecordedSleeper("cancelled", until: .seconds(600), on: clock, time: time, journal: journal)
+        await Self.untilSleepers(2, on: time)
+        time.holdWakeups()
+
+        // Act
+        await time.advance(by: .seconds(60))
+        cancelled.cancel()
+        Self.startRecordedSleeper("late", until: .seconds(30), on: clock, time: time, journal: journal)
+        await time.settle()
+        let whileHeld = journal.value
+        let heldCount = clock.heldWakeupCount
+        let parkedWhileHeld = time.sleeperCount
+        await time.releaseWakeups()
+        let afterRelease = journal.value
+        Self.startRecordedSleeper("atNow", until: .seconds(60), on: clock, time: time, journal: journal)
+        await time.settle()
+        Self.startRecordedSleeper("next", until: .seconds(70), on: clock, time: time, journal: journal)
+        await Self.untilSleepers(1, on: time)
+        await time.advance(by: .seconds(10))
+
+        // Assert
+        #expect(whileHeld.isEmpty)
+        #expect(heldCount == 3)
+        #expect(parkedWhileHeld == 0)
+        #expect(afterRelease == ["due woke", "cancelled cancelled", "late woke"])
+        #expect(journal.value == ["due woke", "cancelled cancelled", "late woke", "atNow woke", "next woke"])
+        #expect(clock.heldWakeupCount == 0)
+        #expect(clock.now.offset == .seconds(70))
+        #expect(time.activity.snapshot?.live == 0)
+    }
+
+    /// A deadline the clock has reached, whether passed or exactly now, returns without parking and without an
+    /// advance; a negative advance of one clock moves neither: the clocks are monotonic.
+    @Test func aDeadlineAtOrBeforeNowReturnsWithoutParkingAndANegativeAdvanceMovesNeitherClock() async {
+        // Arrange
+        let time = ManualTimeSource()
+        await time.advance(by: .seconds(10))
+        let journal = TimeRecorder([String]())
+
+        // Act
+        Self.startRecordedSleeper("past", until: .seconds(5), on: time.continuous, time: time, journal: journal)
+        await time.settle()
+        Self.startRecordedSleeper("now", until: .seconds(10), on: time.continuous, time: time, journal: journal)
+        await time.settle()
+        let parked = time.sleeperCount
+        await time.continuous.advance(by: .seconds(-4))
+
+        // Assert
+        #expect(journal.value == ["past woke", "now woke"])
+        #expect(parked == 0)
+        #expect(time.continuous.now.offset == .seconds(10))
+        #expect(time.suspending.now.offset == .seconds(10))
+        #expect(time.activity.snapshot?.live == 0)
+    }
+
+    /// An advance that stops short of a deadline leaves its sleeper parked; the advance that reaches it wakes that
+    /// sleeper and no later one, and the next deadline is then the later sleeper's.
+    @Test func anAdvanceShortOfADeadlineLeavesItsSleeperParkedUntilTheClockReachesIt() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let journal = TimeRecorder([String]())
+        Self.startRecordedSleeper("short", until: .seconds(30), on: time.continuous, time: time, journal: journal)
+        await Self.untilSleepers(1, on: time)
+        Self.startRecordedSleeper("long", until: .seconds(90), on: time.continuous, time: time, journal: journal)
+        await Self.untilSleepers(2, on: time)
+
+        // Act
+        await time.advance(by: .seconds(29))
+        let shortOfTheDeadline = journal.value
+        let parkedShortOfTheDeadline = time.sleeperCount
+        await time.advance(by: .seconds(1))
+        let atTheShortDeadline = journal.value
+        let nextAfterTheShort = time.nextDeadline
+        await time.advance(by: .seconds(60))
+
+        // Assert
+        #expect(shortOfTheDeadline.isEmpty)
+        #expect(parkedShortOfTheDeadline == 2)
+        #expect(atTheShortDeadline == ["short woke"])
+        #expect(nextAfterTheShort == ManualDeadline(on: .continuous, at: .seconds(90), after: .seconds(60)))
+        #expect(journal.value == ["short woke", "long woke"])
+        #expect(time.sleeperCount == 0)
+    }
+
+    /// Machine sleep wakes the continuous sleeper and leaves the suspending one parked at its unmoved clock; awake time
+    /// afterwards moves both clocks and wakes the suspending sleeper on its own clock.
+    @Test func machineSleepWakesTheContinuousSleeperAndAwakeTimeThenWakesTheSuspendingOne() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let journal = TimeRecorder([String]())
+        Self.startRecordedSleeper("continuous", until: .seconds(3_600), on: time.continuous, time: time, journal: journal)
+        await Self.untilSleepers(1, on: time)
+        Self.startRecordedSleeper("suspending", until: .seconds(3_600), on: time.suspending, time: time, journal: journal)
+        await Self.untilSleepers(2, on: time)
+
+        // Act
+        await time.sleepMachine(for: .seconds(7_200))
+        let afterSleep = journal.value
+        let continuousAfterSleep = time.continuous.now.offset
+        let suspendingAfterSleep = time.suspending.now.offset
+        let suspendingParkedAfterSleep = time.suspending.sleeperCount
+        await time.advance(by: .seconds(3_600))
+
+        // Assert
+        #expect(afterSleep == ["continuous woke"])
+        #expect(continuousAfterSleep == .seconds(7_200))
+        #expect(suspendingAfterSleep == .zero)
+        #expect(suspendingParkedAfterSleep == 1)
+        #expect(journal.value == ["continuous woke", "suspending woke"])
+        #expect(time.suspending.now.offset == .seconds(3_600))
+        #expect(time.continuous.now.offset == .seconds(10_800))
+        #expect(time.sleeperCount == 0)
+    }
+
     /// A loop that sleeps five minutes per pass runs exactly twelve passes per simulated hour, each to completion, and
     /// leaves exactly one sleeper five minutes ahead; cancelling it leaves no sleeper and no task.
     @Test func aFiveMinuteLoopRunsExactlyTwelvePassesPerSimulatedHour() async {
@@ -281,6 +429,32 @@ struct ManualTimeSourceTests {
         }
     }
 
+    /// Starts a tracked task named `name` that sleeps on `clock` until `deadline` and records `<name> <outcome>`.
+    @discardableResult
+    private static func startRecordedSleeper(
+        _ name: String, until deadline: Duration, on clock: ManualClock, time: ManualTimeSource,
+        journal: TimeRecorder<[String]>
+    ) -> Task<Void, Never> {
+        time.activity.root(name) {
+            let ending = await Self.outcome {
+                try await clock.sleep(until: ManualClock.Instant(offset: deadline), tolerance: nil)
+            }
+            journal.update { $0.append("\(name) \(ending)") }
+        }
+    }
+
+    /// How a sleep ended.
+    private static func outcome(_ sleep: () async throws -> Void) async -> SleepOutcome {
+        do {
+            try await sleep()
+            return .woke
+        } catch is CancellationError {
+            return .cancelled
+        } catch {
+            return .failed
+        }
+    }
+
     /// Returns once `count` tasks sleep on the source's two clocks together.
     private static func untilSleepers(_ count: Int, on time: ManualTimeSource) async {
         await time.settle()
@@ -298,6 +472,21 @@ struct OrderCase: Sendable, CustomTestStringConvertible {
     /// The order, as the test list shows it.
     var testDescription: String {
         "\(order)"
+    }
+}
+
+/// How a sleep on a manual clock ended.
+private enum SleepOutcome: String, Sendable, CustomStringConvertible {
+    /// It returned: its deadline came.
+    case woke
+    /// It threw `CancellationError`: its task was cancelled.
+    case cancelled
+    /// It threw another error, which a manual clock never throws.
+    case failed
+
+    /// The outcome as the journal records it.
+    var description: String {
+        rawValue
     }
 }
 
