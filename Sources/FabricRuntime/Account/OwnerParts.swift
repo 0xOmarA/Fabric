@@ -130,7 +130,7 @@ struct OwnerParts: Sendable {
                 ledger: composition.ledger, writer: writer, readers: readers, feed: feed, homeserver: LedgerHomeserverClock(clock: context.homeserverClock),
                 time: environment.time),
             verificationDeadlines: VerificationDeadlines(
-                service: assembly.services.verification, writer: writer, readers: readers, feed: feed, continuous: environment.time.continuous),
+                service: assembly.services.verification, writer: writer, readers: readers, feed: feed, time: environment.time),
             refresher: refresher,
             submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger),
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: assembly.handlers, context: environment.attention.workContexts),

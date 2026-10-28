@@ -77,7 +77,7 @@ final class VerificationDevice: Sendable {
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
         try kinds.register(GatedSendKind())
         let rooms = RoomRecipientsBoard()
-        let encryption = EncryptionContext(device: own, facts: rooms, homeserverClock: clock)
+        let encryption = EncryptionContext(device: own, facts: rooms, homeserverClock: clock, time: .system)
         let reporting = VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: clock, room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: encryption, kinds: kinds))
@@ -195,7 +195,7 @@ final class VerificationDevice: Sendable {
 
     /// Runs `body` while the owner's deadline timer runs on this device, then stops the timer.
     func withDeadlines<Value: Sendable>(_ body: @Sendable () async throws -> Value) async throws -> Value {
-        try await VerificationDeadlines(service: service, writer: store.writer, readers: store.readers, feed: store.feed, continuous: continuous)
+        try await VerificationDeadlines(service: service, writer: store.writer, readers: store.readers, feed: store.feed, time: TimeSource(continuous: continuous, suspending: continuous))
             .running(body)
     }
 

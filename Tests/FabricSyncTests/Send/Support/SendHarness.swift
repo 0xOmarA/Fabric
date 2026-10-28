@@ -69,7 +69,7 @@ struct SendHarness {
         let editor = SharedDocumentEditor(account: me, accountKey: schema.store.account, sender: server)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
-        let encryptionContext = EncryptionContext(device: own, facts: facts, homeserverClock: FixedHomeserverClock())
+        let encryptionContext = EncryptionContext(device: own, facts: facts, homeserverClock: FixedHomeserverClock(), time: .system)
         let encryption = EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds))
         let verification = VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport(),

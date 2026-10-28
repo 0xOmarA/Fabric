@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import Synchronization
 
 /// Delivery of values to every live subscriber without blocking the sender: the custodian's late-answer
@@ -7,7 +8,8 @@ internal import Synchronization
 /// resumes on unlock, EI 1.10).
 ///
 /// Each subscriber gets every value sent after it subscribed, buffered up to the newest 16; a subscriber that
-/// stops iterating is removed when its stream terminates.
+/// stops iterating is removed when its stream terminates. The streams are `TrackedStream`s (backbone 3.7): a tracked
+/// subscriber waiting for the next value is parked, so a manual clock sees it idle.
 final class Broadcast<Value: Sendable>: Sendable {
     /// The live subscribers by number, and the next number.
     private let state = Mutex(Subscribers<Value>())
@@ -16,8 +18,9 @@ final class Broadcast<Value: Sendable>: Sendable {
     init() {}
 
     /// A stream of the values sent from now on.
-    func subscribe() -> AsyncStream<Value> {
-        let (stream, continuation) = AsyncStream<Value>.makeStream(bufferingPolicy: .bufferingNewest(16))
+    func subscribe() -> TrackedStream<Value> {
+        let pair = TrackedStream<Value>.makeStream(bufferingPolicy: .bufferingNewest(16))
+        let continuation = pair.continuation
         let number = state.withLock { state -> Int in
             state.next += 1
             state.byNumber[state.next] = continuation
@@ -26,7 +29,7 @@ final class Broadcast<Value: Sendable>: Sendable {
         continuation.onTermination = { [weak self] _ in
             self?.remove(number)
         }
-        return stream
+        return pair.stream
     }
 
     /// Sends `value` to every subscriber.
@@ -44,7 +47,7 @@ final class Broadcast<Value: Sendable>: Sendable {
 /// The subscribers of a `Broadcast`.
 private struct Subscribers<Value: Sendable> {
     /// The continuation of each live stream.
-    var byNumber: [Int: AsyncStream<Value>.Continuation] = [:]
+    var byNumber: [Int: TrackedStream<Value>.Continuation] = [:]
     /// The last number handed out.
     var next = 0
 }
