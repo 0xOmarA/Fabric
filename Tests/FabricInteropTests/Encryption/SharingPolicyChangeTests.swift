@@ -143,7 +143,7 @@ private struct PolicyInbox {
         let inbox = try await InboxWriter.open(unit.core.writer.store.paths, profile: ConnectionProfile(.app), sealing: CoreSealingKey(), modules: .inbox)
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: unit.core.writer.store.account, role: .app, signals: SilentSignals(), localImports: ImportTrigger())
-        return PolicyInbox(submitter: submitter, importer: CommandImporter(inbox: inbox, writer: unit.core.writer, handlers: handlers))
+        return PolicyInbox(submitter: submitter, importer: CommandImporter(inbox: inbox, writer: unit.core.writer, handlers: handlers, time: .system))
     }
 
     /// Submits `setSharingPolicy` with `change` and imports it.
