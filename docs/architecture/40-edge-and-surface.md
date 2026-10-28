@@ -2685,6 +2685,31 @@ package indirect enum RichInline: Sendable, Hashable {
   inside code. A link whose visible text is itself a URL with a different host
   than its target gets a "destination differs" marker, and opening it confirms
   the real target.
+- `MatrixLink.parse(_:)` is the one parser of matrix.to permalinks and
+  `matrix:` URIs (CR-W14-35): it returns the target (`MentionTarget`) and,
+  for a `matrix:` URI only, its `action` (`MatrixURIAction.join` or
+  `.chat`; `appendices.md` lines 783-784 and 831-844). `join` is kept only on
+  a room or event target and `chat` only on a user; a mismatched, unknown,
+  empty, differently cased or repeated `action` is ignored without failing
+  the parse ("it has no meaning and is ignored otherwise"). matrix.to links
+  carry no action. `MentionTarget.fromLink` is its target-only view, which
+  pills, `m.mentions` and the HTML round trip use. `LinkScanner`'s
+  `.mention` match, the sanitized `RichInline.mention` and the laid-out
+  pill's `RegionTarget.mention` carry the action, so a clicked pill reaches
+  the window's link path (1.8.2) with the intent;
+  `HTMLSerializer` writes a mention with an action back as its `matrix:`
+  URI (`MatrixLink.matrixURI`) and every other mention as a matrix.to link,
+  so Fabric's own pills serialise byte for byte as before.
+- `Permalink.event(_:in:via:)` and `Permalink.room(_:canonicalAlias:via:)`
+  (FabricRichText, beside the encoder) write every link Fabric hands out:
+  Copy Link, W14.4's Copy Link to Conversation and any Share action. Every
+  component is percent-encoded (`appendices.md` 902-914: version 3 event IDs
+  hold `/` and `+`), a room with a canonical alias is linked by the alias
+  without `via`, and other links carry the servers of FabricSync's
+  `PermalinkServers` ("Routing", 966-990: the server of the most powerful
+  joined member at 50 or above, a version 12 creator first, then the most
+  populous; unique, at most three, never an IP literal or an ACL-denied
+  server).
 - `MentionExtractor.mentions(in:)` returns the user and room mentions of a
   document (for legacy events without `m.mentions`, and for the composer's
   `m.mentions`), the extraction DC asks for (20-data-core 21.4).
@@ -2917,8 +2942,12 @@ names). Navigation is typed:
 package enum Destination: Sendable, Hashable {
     /// A room by ID or alias, with routing servers.
     case room(AccountKey, RoomOrAlias, via: [ServerName])
-    /// An event, in the main timeline or a thread.
+    /// An event, in the main timeline or a thread (notifications, search, pins).
     case event(AccountKey, RoomId, EventId, ThreadSelection)
+    /// A room or event a link named, with its `via` and intent (CR-W14-35).
+    case link(AccountKey, RoomLink)
+    /// The direct chat a `matrix:` URI asked for with `action=chat`.
+    case chat(AccountKey, UserId)
     /// A user's profile.
     case user(AccountKey, UserId)
     /// A call action from a notification.
@@ -2952,10 +2981,31 @@ argument, so a cold launch from a click always starts the UI role. A destination
 before the UI is ready is queued and applied after the first frame
 (DESKTOP-10). Links Fabric does not handle open through `NSWorkspace` (http,
 https, mailto only), with failures shown. Link parsing returns a
-`LinkResolution`: `destination(Destination)`, `aliasedEvent(AccountKey,
-RoomAlias, EventId, via:)` (a permalink to an event in a room named by alias:
-the alias is resolved by a server query before the event opens, because
-`Destination.event` holds a `RoomId`), `external(LinkURL)` or `unsupported`.
+`LinkResolution`: `destination(Destination)`, `external(LinkURL)` or
+`unsupported`. Every room and event link (a matrix.to permalink, a `matrix:`
+URI, a pill) is `Destination.link(AccountKey, RoomLink)`: the room by ID or
+alias, the event of a permalink, the link's `via` and its intent (`open`, or
+`join` for a room link with `action=join`; DESIGN 3.15 ignores `join` on an
+event link). The window opens every one through one membership-aware path,
+`RoomLinks.state(of:)` (CR-W14-35): an alias is resolved by a server query
+first and its servers join the `via`; then the store's own membership
+decides: joined opens at once (around the event of a permalink), invited
+shows the invite and never joins silently, anything else is
+`notJoined(RoomId, via:)`, which today asks the join question and joins
+through `via` (a refused join is said, worded for the account's access; one
+the store could not record is said as `/join` says it; each answer is counted
+in `MainWindowStatistics.linkJoinAnswers` once the join it started ended,
+whichever way), and which W14.10's preview opens in
+`AccountSurface.makeRoomPreview()`'s model instead. `Destination.event` stays
+the direct path of notifications, search and pins. A `matrix:` user URI with
+`action=chat` is `Destination.chat`: the existing direct chat
+(`DirectRooms.existing`, joined or invited) opens, and with none the user is
+asked before New Message's direct chat starts (`appendices.md`: "prompt for
+confirmation prior to creating the DM"). A `matrix:` URL handed to
+`application(_:open:)` is parsed by `ActivationQueue.open(urls:)` and queued
+like other targets until the window is ready, then opened for the account the
+window shows; one that names nothing Fabric opens, or arrives with no account
+shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 
 #### 1.8.3 View models and per-frame application
 
