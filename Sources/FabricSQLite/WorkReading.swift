@@ -5,7 +5,8 @@
 /// difference (`after - before`), so performance is checked by counted work instead of by a clock. Production
 /// reads no field to decide anything.
 package struct WorkReading: Sendable, Hashable, CustomStringConvertible {
-    /// Runs of prepared statements: the first step after a prepare, a reset, a finished run or a failed step.
+    /// Runs of prepared statements: the first step after a prepare or a reset. A step after `done` or a failure
+    /// starts no run (this build of SQLite answers `misuse` until the statement is reset), so it adds none.
     package let executedStatements: Int64
     /// Statements compiled with `sqlite3_prepare_v3`; a statement served from the connection's cache adds none.
     package let preparedStatements: Int64

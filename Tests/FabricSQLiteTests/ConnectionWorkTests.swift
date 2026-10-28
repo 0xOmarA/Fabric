@@ -167,6 +167,30 @@ struct ConnectionWorkTests {
         #expect(counted.executedStatements == 3)
     }
 
+    /// A step after a finished run starts no new run: SQLite answers `misuse` until the statement is reset (this
+    /// build omits the automatic reset), so neither a step after `done` nor one after a failed step counts an
+    /// execution.
+    @Test func stepAfterAFinishedRunCountsNoExecutedStatement() throws {
+        // Arrange
+        let connection = try Self.connection(withRows: 3)
+        let rows = try connection.prepared("SELECT id FROM t ORDER BY id")
+        let insert = try connection.prepared("INSERT INTO t (id, v, payload) VALUES (1, 1, x'')")
+        while try rows.step() == .row {}
+        let failed = Result { () throws(SQLiteFailure) in try insert.step() }
+        let start = connection.work
+
+        // Act
+        let afterDone = Result { () throws(SQLiteFailure) in try rows.step() }
+        let afterFailure = Result { () throws(SQLiteFailure) in try insert.step() }
+        let counted = connection.work - start
+
+        // Assert
+        #expect(throws: SQLiteFailure.self) { try failed.get() }
+        #expect(afterDone.failureCode == .misuse)
+        #expect(afterFailure.failureCode == .misuse)
+        #expect(counted.executedStatements == 0)
+    }
+
     /// A run left unfinished still counts its work: once its statement is reset for the next use, and once an
     /// uncached statement is released. Each first row comes after 40 rejected rows, 40 steps forward of the scan.
     @Test func unfinishedRunCountsItsWorkWhenResetOrReleased() throws {
@@ -276,5 +300,14 @@ struct ConnectionWorkTests {
                     executedStatements: 10, preparedStatements: 20, virtualMachineSteps: 30, fullScanSteps: 40,
                     sorts: 50, autoIndexSteps: 60, commits: 70, pageRequests: 80))
         #expect(before - before == .zero)
+    }
+}
+
+extension Result where Failure == SQLiteFailure {
+    /// The SQLite result code of a failed step, or `nil` for a step that succeeded, so a test can name the code it
+    /// expects without unwrapping the failure.
+    fileprivate var failureCode: SQLiteResultCode? {
+        guard case .failure(let failure) = self else { return nil }
+        return failure.code
     }
 }
