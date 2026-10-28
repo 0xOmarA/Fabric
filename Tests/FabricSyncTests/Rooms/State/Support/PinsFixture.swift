@@ -1,7 +1,6 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
-import FabricNet
 import FabricProtocol
 import FabricStore
 import FabricSync
