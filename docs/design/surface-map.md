@@ -1,209 +1,520 @@
 # Fabric surface map
 
-Status: design direction, research stage. Nothing here changes app code on
-`develop`. This document lists every surface Fabric shows to a user, gives
-each one its counterpart in Messages for macOS 27 (or in the Apple app that
-covers that job), and sets out the Matrix tuning. The visual specification
-(colours, metrics, materials) and the prototypes are separate documents. This
-one fixes structure, placement, wording patterns and behaviour.
+Status: design direction. Nothing here changes app code on `develop`. This document lists every surface Fabric
+shows to a user, gives each one its counterpart in Slack, and sets out the Matrix tuning. The binding visual
+specification is `docs/design/DESIGN.md` revision 3; this map fixes structure, wording patterns and behaviour, and
+DESIGN.md cites it as MAP §n. Section 0 explains what changed on 2026-10-28.
 
-## 0. How to read this
+The screenshots of the UI before wave 14 (`.build/screens/*.png`, git-ignored) show a plain two-column window: an
+untitled sidebar of 52 pt rows with letter avatars and numeric counts, a flat timeline with bold sender names and
+right-aligned times, a borderless composer line, a System Settings-style sidebar Settings window and a bare sign-in
+form. Every surface below starts from that state.
 
-Each surface section contains:
+Each surface section (3 to 32) contains:
 
-- **Fabric today**: what the code and the ES document (docs/architecture/
-  40-edge-and-surface.md) define, with the owning files.
-- **Apple counterpart**: the Messages surface, or the Apple app that covers the
-  job when Messages has nothing comparable.
-- **Design**: the layout, as an ASCII sketch, and the behaviour.
-- **Matrix tuning**: what Matrix needs beyond Messages, and how it is fitted in
-  without breaking the Messages model.
-- **Changes to ES/code**: where the design departs from what ES or the code
-  prescribes today. These are inputs for the implementation plan and do not
-  change ES yet.
+- **Fabric today**: what the code and the ES document (`docs/architecture/40-edge-and-surface.md`) define, with
+  the owning files.
+- **Slack counterpart**: the Slack patterns DESIGN.md builds the surface from, with their references.
+- **Design (revision 2)**: the behaviour and wording revision 2 set, read as section 0.1 says.
+- **Matrix tuning**: what Matrix needs beyond the pattern.
+- **Changes to ES/code**: where the design departs from what ES or the code prescribes. These are inputs for the
+  implementation plan and do not change ES by themselves.
 
-Every fact about Messages is tagged with its source:
+## 0. The Slack mapping (revision 3)
 
-- **(guide)**: Apple's *Messages User Guide for macOS 27*,
-  support.apple.com/guide/messages (pages read on 2026-10-08: Welcome, What's
-  new, Send messages, Keep track of messages, Screen and filter texts, Manage a
-  group conversation, View all shared images and links, Search for a
-  conversation, Mute and manage notifications, Keyboard shortcuts).
-- **(bundle)**: public resources of /System/Applications/Messages.app: English
-  (en_GB) strings of `MessagesAppKitBridge.bundle` and the asset names that
-  `assetutil --info` lists. Nothing was extracted into the repository.
-- **(HIG)**: Human Interface Guidelines pages for sidebars, toolbars, split
-  views, sheets, alerts, materials, notifications, onboarding and settings
-  (copies in the worktree's `.build/refs/hig`, which is not committed).
-- **(recall)**: how Messages on macOS 15 and 26 looked, from memory. Treat it as
-  a hypothesis. It must be checked against the owner's screenshots in
-  `.build/design-refs/owner/`, which was empty when this was written and now
-  holds 80 dark-mode captures of macOS 27.0.1 Messages. Where an owner
-  screenshot disagrees, the screenshot wins; section 0.1 lists the
-  corrections.
+### 0.1 How to read this map
 
-Every API named here was checked in the macOS 27 SDK (MacOSX27.0.sdk, Xcode
-27): AppKit headers, the SwiftUI and SwiftUICore `.swiftinterface` files, and
-the UserNotifications, Intents, QuickLookUI and ServiceManagement headers.
-Every SF Symbol name was checked in CoreGlyphs' `name_availability.plist`.
-Section 33 lists them all.
+Revision 3 of DESIGN.md (2026-10-28) replaced the Messages look with a modern Slack (owner decision 19). This map
+replaced its Messages mapping the same day: where revision 2 gave each surface its counterpart in Messages for macOS
+27, it now gives Slack's. Section 0 is the Slack mapping as a whole, copied from the designer's map
+(`.build/redesign/map/slack-map.md` and `.json`, git-ignored, cited in DESIGN.md as SMAP §n: SMAP §1 is 0.2 here, §2
+is 0.3, §5 is 0.4, §6 is 0.5 and §7 is 0.6). Sections 3 to 32 keep revision 2's numbers, so DESIGN.md's [S n] and
+MAP §n citations still land on the same surface. Each keeps what it says about Fabric: **Fabric today**, the
+**Matrix tuning**, the **Changes to ES/code**, the additions of the change records, and the tables and wording that
+DESIGN.md cites as binding (MAP §20 to §23 and §29 to §32 among them). Each gains a **Slack counterpart** block in
+place of the Apple counterpart.
 
-The screenshots of today's UI (`.build/screens/*.png`) show a plain two-column
-window: an untitled sidebar of 52 pt rows with letter avatars and numeric
-counts, a flat timeline with bold sender names and right-aligned times, a
-borderless composer line, a System Settings-style sidebar Settings window and
-a bare sign-in form. Every surface below starts from that state.
+Rules:
 
-## 0.1 Corrections from the owner's screenshots
+- Slack guides look, feel, layout, density and interaction only. Every feature comes from the Matrix specification
+  and Fabric's documents (owner decision 2). Nothing Slack-only is drawn (0.4). Fabric features without a Slack
+  pattern get a Slack-style treatment (0.5).
+- Public AppKit and SwiftUI API only; SF Symbols and SF Pro; no Slack assets, fonts or sounds.
+- Owner decision 15 holds everywhere: unsupported actions are not drawn; disabled only for temporary states.
+- Fictional data only in mockups and renders: Ava Chen, Ben Ortiz, #design-review, example.org.
+- References look like `messages/008`: an area folder and an image number under `.build/design-refs/slack/`
+  (git-ignored). Never copy an image into a tracked file, and never describe the real people in one.
+- This is a map, not the spec. Look, metrics, colours and placement are DESIGN.md's; where this map and DESIGN.md
+  differ, DESIGN.md wins. The map's sizes and colours below are its first readings, made before the approved
+  direction and the corrected palette.
+- The **Design** blocks of sections 3 to 32 are revision 2's. Their facts, strings and tables stand where DESIGN.md
+  cites them; what they say about Messages' look and placement (bubbles, the title chip, the Filter menu as the
+  home of spaces, the inspector column, the sidebar search, the reply overlay) is replaced by DESIGN.md revision 3
+  and the Slack counterpart above them. Revision 2's sketches and its "Corrections from the owner's screenshots"
+  are in git history (`git show b9393481:docs/design/surface-map.md`).
 
-The owner's 80 dark-mode captures of Messages on macOS 27.0.1 arrived after
-this map was written. `docs/design/DESIGN.md` revision 2 measures them (its
-section 2.12) and applies the owner's rules: the captures set the look and
-interaction, never the features; Fabric's features come only from the Matrix
-specification and Fabric's documents; captures are cited by number and their
-personal content is never described. Where a section below disagrees with this
-table, this table and DESIGN.md win.
+Counts: 123 surfaces, 913 states, 37 exclusions, 37 inventions, 19 open questions.
 
-| Section | Was | Now |
-|---------|-----|-----|
-| 2 (decision 2), 5 | Filter menu with All, Unread, People, Unknown Senders, Low Priority and spaces; the button names the scope | Messages' shape (41a): scopes with icons (Messages, then spaces), a "Filter By" header with Unread and People, no key equivalents shown; the circle never names the scope (41b); a space scope shows a caption row at the top of the list |
-| 2 (decision 6), 9 | Threads in a centred overlay column with a Done capsule; replies through a "Replying to" strip | Reply… and Reply in Thread… both open Messages' overlay over the dimmed, blurred transcript, at full transcript width with its own date lines, placeholder "Reply", no Done (16, 17); rich replies show Messages' connector, and the quoted bubble when the original is not just above |
-| 2 (decision 9), 24 | System Settings grouped forms | Messages 27 keeps the classic form with right-aligned labels and a seven-step text size slider (45a); DESIGN.md D13 defaults to it, grouped forms are the checkpoint 1 alternative |
-| 3 | Details toolbar button; title capsule | no Details button; the chip is a 40 pt avatar over a 29 pt capsule overhanging the 52 pt toolbar row (09); New Message puts a full-width "To:" capsule with a trailing `plus` in the toolbar row and hides Compose, chip and call (01 to 03) |
-| 4 | Rows 52 pt (ES) or 78 pt; `bell.slash` after the name; unread mark centred in the gutter | 86 pt rows (08, 09), compact 52 pt kept from ES; `bell.slash` at the end of the first preview line under the time (09); a 10 pt dot centred 19 pt from the edge (08); pinned grid with centred partial rows, grey names and group composites (09, 42); the table needs per-kind heights from a cache |
-| 6 | Filter tokens (People, Photos, Links, Files) under the field; text results | focused empty field shows suggestions (recent conversations, Photos) (38); message results are mini bubbles with conversation and time above and a chevron (39); no tokens or chips; no Links (Fabric has no link collection); no results uses the symbol empty state (40) |
-| 7 | Room intro block at the top of every conversation | a compact two-line header (address, then lock and "Encrypted" or "Not Encrypted") above the first date line (09); the full intro only for empty rooms and previews |
-| 8 | Separators with a bold day; stroked "Message deleted" bubbles | date lines entirely 10 pt semibold ("Fri, Aug 28 at 11:30 AM"), one above every system event (10a, 50a); removals are centred lines, "You unsent a message" (20) or "Alice unsent a message", "Bob removed a message" |
-| 8.4 | One-row palette, grey glyphs | two palette rows (classics, recent emoji from `m.recent_emoji`), Tapback Details…, colourful Fabric-drawn glyphs, a picker that dims the window with an attribution panel (12, 13, 14, 50c) |
-| 8.5 | Edit through the composer | edit in place in the transcript, history inline with "Hide Edits" (18, 19b) |
-| 11 | Context strip for reply and edit; 56 pt attachment chips; record button | no strip; drafts show as 176 × 124 pt previews inside the grown field (25, 27a); no voice recording (Fabric has none); Add menu Photos…, Stickers (image packs), Files…, Location, Poll |
-| 13 | Details overlays below 900 pt; tabs Photos, Links, Files; member grid after the boxes | a 300 pt column that narrows the transcript (33, 50b); text tabs Info, Photos, Documents; the member grid of 70 pt avatars comes before the switch boxes; 47 pt rows in boxes 16 pt apart (50b); Photos in three columns with a bottom bar (34a) |
-| 15 | Unknown Senders list, media hidden, a new DC query | withdrawn: no Fabric document defines it; invites are list rows; DC 9.2 already hides invites that `m.invite_permission_config` blocks, and Settings gets "Allow invitations" |
-| 19, 29 | File > New Window, Open in New Window | withdrawn: no source in Fabric's documents; one window shows one account at a time |
-| 26 | A gallery window | the Details Photos and Documents tabs plus Quick Look; consecutive photos form stacks with an in-transcript grid (27b, 27e) |
-| 31 | `ContentUnavailableView` everywhere | sidebar states use it (40); transcript-pane states are text only, a 26 pt bold secondary title with small buttons (44) |
-| Throughout | Polls as a single bubble with bars; "Add Choice" | option capsules above the question whose widths show the vote share, Poll Details, an options editor in the composer, no Add Choice (Matrix polls cannot gain options) (24a, 49a to 49d) |
-| Throughout | Messages features listed as possible tunings (Unknown Senders, voice messages, Show Times placement) | DESIGN.md section 1.4 excludes every Messages feature without a Fabric source; Show Times stays because ES 1.8.9 shows message times |
+### 0.2 The shell
+
+Slack's four-part window (top bar, tab rail, sidebar, content card, optional right side panel) built from macOS 27 parts: the theme colour is a content-layer backdrop under a transparent toolbar, the rail and the sidebar are one edge-to-edge sidebar column on the system material with a translucent theme wash, the conversation is an opaque card inset in the frame, and only floating controls are Liquid Glass (glass/design.md sections 2 to 5).
+
+#### Toolbar (Slack's top bar)
+
+- **Slack.** 38 to 40 pt full-width top bar: traffic lights, back/forward, history clock, centred search, help. Refs: `shell/003`, `shell/063`, `search/019`, `visual-language/012`, `glass/031`, `glass/053`.
+- **Fabric.** Transparent unified toolbar over the theme backdrop. Leading: Show Sidebar toggle (shell/063 puts it right of the traffic lights), Back and Forward in one glass group. Centre: the search capsule (Fabric's sidebar search moves here), 'Search example.org' naming the account when several are signed in. Trailing: the in-call item (the toolbar's one prominent item, green) only while a call runs. No history clock and no help button: Fabric has neither feature; Help lives in the menu bar.
+- **Glass.** System toolbar glass; plain monochrome symbols; one prominent item at most (glass/011).
+
+#### Tab rail
+
+- **Slack.** 70 pt rail: workspace tile, Home/DMs/Activity tabs (20 pt glyph over 11 pt label, selected on a 36 pt translucent tile), + Create, own avatar. Refs: `shell/009`, `shell/011`, `shell/013`, `shell/016`, `sidebar/002`, `sidebar/003`, `visual-language/043`.
+- **Fabric.** Top: the account tile (Slack's workspace tile, see accounts in the concept map). Tabs: Home (the conversation list), DMs (Fabric's People filter as Slack's DMs tab) and Mentions (Fabric's Mentions list in Slack's Activity slot, 'at' glyph). Below a hairline: the account's top-level spaces as 36 pt rounded-square tiles with unread dots and mention counts, scrolling when they overflow (Slack's workspace switcher column folded into the rail). Bottom: '+' Create (36 pt circle) and the own avatar with its presence dot opening the profile menu.
+- **Glass.** Part of the sidebar column (layer 2): tiles use fills and vibrancy, never glass (glass/design.md section 4).
+
+#### Sidebar
+
+- **Slack.** 240 to 260 pt resizable list: header (workspace name ⌄, filter, compose), sections with 28 pt rows, selected inset pill. Refs: `sidebar/005`, `sidebar/041`, `sidebar/042`, `sidebar/046`, `sidebar/052`, `sidebar/037`.
+- **Fabric.** Home tab: header with the scope name (Home, or the space's name) and a chevron opening the space menu, a filter button (Unread, Tags) and a compose button (New Message). Sections: Invitations, Favourites, one section per user tag, Rooms, Direct Messages, Low Priority (collapsed), and in a space scope one section per subspace. The health footer sits at the bottom of the column. Resizable 96 to 420 pt with Slack's accent line on the edge.
+- **Glass.** System sidebar material with the theme wash; rows, headers and selection are fills (glass/design.md 9).
+
+#### Content card
+
+- **Slack.** White (light) or #1A1D21 (dark) card with a rounded top-leading corner inset in the chrome; header title row + tab bar + hairline, message list, composer. Refs: `shell/003`, `shell/020`, `channel-header/001`, `channel-header/002`, `messages/004`, `messages/001`.
+- **Fabric.** Opaque card in the system text background colour. Header: Slack's title row and tab bar. Message list in Slack's clean layout. Composer: one Liquid Glass shape. Typing line and the Return hint under the composer.
+- **Glass.** Layer 1 (opaque). The header is a split-item accessory with the hard edge (tab row); the composer gets the soft or automatic edge.
+
+#### Right side panel
+
+- **Slack.** 270 to 500 pt resizable panel for a thread or a profile, header 48 pt with title, context and close. Refs: `threads/001`, `threads/002`, `threads/009`, `people/027`, `shell/020`.
+- **Fabric.** One slot that holds a thread (Fabric's thread view) or a person's profile (Fabric's person Info and person page). Parallel work, so nothing dims. On a narrow window opening it collapses the sidebar, as Fabric's Details does today (shell/041).
+- **Glass.** Content layer, same background as the conversation; its header matches the channel header's height.
+
+#### Modal layer
+
+- **Slack.** Centred modals over a 60 percent scrim: 22 pt bold title, close ×, grey body with white cards, bordered Cancel + green primary or red destructive. Refs: `channel-management/021`, `states/046`, `states/047`, `states/050`, `channel-management/035`.
+- **Fabric.** Window-modal sheets and NSAlert sheets: the system draws the glass and the dim; Fabric draws Slack's content anatomy inside (title, body, preview card, cards with Edit links, button order). Stacked sheets follow Slack's second-scrim stacking (states/050).
+- **Glass.** Layer 4, system glass; contents are forms (content layer).
+
+#### Slack entry points that hold existing Fabric actions
+
+These Slack menus and lists have no surface of their own in Fabric's inventory. Each holds only actions Fabric already has, listed here so nothing new slips in.
+
+- **Account tile menu (rail top).** Slack: Workspace menu from the rail's workspace tile (`shell/018`, `shell/022`, `preferences/062`, `sidebar/025`). Holds: One 56 pt row per signed-in account (avatar, display name, grey user ID, checkmark, unread dot), Add Account… (Settings > Accounts +), Settings… . Replaces the Filter menu's accounts section.
+- **Profile menu (rail bottom avatar).** Slack: Profile menu rising from the rail avatar (`shell/026`, `shell/028`, `shell/029`, `shell/030`, `preferences/001`, `sidebar/040`). Holds: Identity header (avatar, name, user ID, presence line), Status… (the status message from Settings > Accounts), 'Show when I'm online' with a checkmark (own presence), View Profile, Settings… (Cmd-,), Sign Out… (the Settings sign-out flow). No pause, away timer, status emoji or downloads.
+- **Create menu (rail '+').** Slack: Create popover with 44 pt rows, 32 pt round tinted glyphs, bold title and grey subtitle (`shell/035`, `shell/036`, `sidebar/013`, `visual-language/036`). Holds: New Message (Cmd-N), New Group or Room… (Shift-Cmd-N), Create Space…, Browse Public Rooms… (Cmd-J). No canvas, list, workflow or huddle rows.
+- **Sidebar header filter menu.** Slack: Home filter menu with checkmarked groups (`sidebar/027`, `sidebar/028`). Holds: Unread (Fabric's Unread filter, combinable), Tags › (only with user tags; shows only that tag's section). The button fills with the accent while a filter is on.
+- **DMs tab list.** Slack: DMs tab: list column with header, Unreads switch, filter and compose; 36 pt avatar rows with previews (`people/001`, `people/002`, `people/003`, `sidebar/009`, `sidebar/011`, `sidebar/032`). Holds: Fabric's People filter (direct conversations) as standard-density rows; header 'Direct Messages', an Unreads switch (Fabric's Unread filter combined), compose (New Message). No internal or external filter.
+- **Header bell menu.** Slack: Bell button menu with two-line notification levels (`channel-header/021`, `channel-header/022`, `activity/052`, `activity/054`). Holds: Only the levels Fabric offers for the room: Every message (Notify for Every Message in mentions-only rooms), Mentions and keywords (the account default), Hide alerts. Absent for guests. No temporary mute or advanced dialog.
+- **Header kebab menu.** Slack: Channel kebab menu (details, notifications, star, copy, search, leave in red) (`channel-header/020`, `channel-header/017`, `sidebar/050`). Holds: Conversation Details…, Add to Favourites, Mark as Unread / Read, Move to Low Priority, Tags ›, Copy Link to Conversation, Search in Conversation, Jump to Date…, Leave Conversation… (red) or Forget / Remove from List… for held rooms. Each item gated as in Fabric's Conversation menu.
+- **Profile card (popover).** Slack: Hover/click profile card with Message and Huddle buttons (`people/023`, `people/022`, `people/024`). Holds: Fabric's person data: photo, name, seal, user ID, presence line, status message, local time; Message and Call (where a call can be placed); View Profile opens the side panel.
+
+### 0.3 How Matrix lands in Slack's model
+
+#### 0.3.1 Accounts on several homeservers
+
+Slack: Workspaces: the rail's workspace tile and its menu; optional switcher column; Cmd-number shortcuts.
+
+An account is a Slack workspace: its own sign-in, its own everything, and the window shows one at a time. The rail's top tile is the current account, drawn like Slack's initials tile: a 36 pt rounded square (radius 9) with the server's first letter. Clicking it opens Slack's workspace menu: one 56 pt row per account (avatar, display name, user ID in grey where Slack shows the domain, checkmark on the current one, unread dot when it has unread), then Add Account… and Settings > Accounts. An unread dot on the tile marks unread on another account (Fabric's 'unread elsewhere'). Switching swaps rail, sidebar and content, as Slack does.
+
+Refs: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`, `preferences/063`, `states/013`.
+
+#### 0.3.2 Spaces, nested (top-level spaces, subspaces, space children)
+
+Slack: Workspace switcher tiles for the top level; sidebar sections for the levels below; Browse channels for unjoined children.
+
+Top-level spaces are tiles in the rail below the tabs (36 pt rounded squares, unread dot or count, hover name tooltip), the way Slack's switcher column lists workspaces. Choosing one scopes the Home list, like switching workspace. The sidebar header then reads the space's name with a chevron (Slack's workspace-name menu) and its topic as one grey line. Subspaces become collapsible sidebar sections (two levels; deeper ones flattened). Unjoined children show as Slack's dimmed '+ Add channels' row worded 'N more conversations to join', which opens the space browser. Home (no space) is the first rail tab.
+
+Refs: `shell/020`, `shell/021`, `preferences/064`, `sidebar/033`, `shell/023`, `sidebar/046`, `sidebar/024`.
+
+#### 0.3.3 Rooms: public, private (invite, knock, restricted), encrypted
+
+Slack: Channels: # for public, padlock for private; channel header; channel details.
+
+A room is a channel. Glyph by join rule: '#' when anyone can join (public, and restricted rooms for members of their space), a padlock when people must be invited or ask (invite, knock, knock_restricted). Encryption keeps its own vocabulary so the two never mix: Fabric draws encryption with shields, never padlocks (open question 1). Encryption stays silent when normal; an unencrypted room carries a small 'Not encrypted' badge in the header's badge slot (channel-header/012) and a line in the history intro.
+
+Refs: `sidebar/005`, `sidebar/039`, `channel-header/001`, `channel-header/009`, `channel-management/021`.
+
+#### 0.3.4 Federation: rooms hosted on other servers, people from other servers, bridged networks
+
+Slack: Shared and external channels: double-diamond glyph, External connections section, org badges, the pale-yellow 'N external people' strip.
+
+Federation is normal in Matrix, so rooms on other servers get no glyph and no section; marking them would be noise and is not a Fabric feature. Slack's external cues are reused only where Fabric already names a server: the server part of a user ID shown for duplicate names becomes Slack's grey suffix (sidebar/039 'guest' suffix style); the directory's server pop-up and network choice use Slack's outlined filter chips; bridged senders keep Fabric's red authenticity shield, drawn in the badge slot where Slack puts an org badge. Federation trouble stays inline secondary text, never Slack's yellow strip.
+
+Refs: `sidebar/022`, `channel-management/049`, `channel-management/050`, `channel-management/054`, `channel-header/051`.
+
+#### 0.3.5 Direct messages (m.direct) and group conversations of several people
+
+Slack: DMs: rows with 20 pt avatars and presence; DMs tab with previews; group DMs with stacked avatars and comma-joined names.
+
+One-to-one DMs are Slack DMs: avatar with presence dot in the row and header, the 72 pt intro block 'This conversation is just between Ava Chen and you', the call button in the header. A conversation of three or more people without a name is a group DM: Slack's square member-count glyph in compact rows, a two-avatar stack in standard rows and the header, and Fabric's 'Ava, Ben and 3 others' name. The DMs tab is Fabric's People filter drawn as Slack's DMs tab list.
+
+Refs: `people/001`, `people/002`, `people/015`, `people/005`, `sidebar/077`, `channel-header/008`, `people/008`.
+
+#### 0.3.6 Threads (m.thread)
+
+Slack: Thread side panel; reply bar under the parent; Threads view.
+
+Slack's model fits directly: the root shows Slack's reply bar (up to three 20 pt replier avatars, 'N replies' in bold link blue, 'Last reply today at 4:34 PM'); Reply in Thread opens the right side panel with the root, a 'N replies' divider and the replies, and a thread composer ('Reply…'). The open root is tinted pale yellow in the channel. Per-room thread lists become the header's Threads tab. Slack's 'Also send to #channel' checkbox and follow/unfollow toggles are not Fabric features and are not drawn.
+
+Refs: `threads/001`, `threads/002`, `threads/009`, `threads/017`, `threads/021`, `threads/028`, `threads/043`.
+
+#### 0.3.7 Inline rich replies (m.in_reply_to)
+
+Slack: None. Nearest patterns: the 'replied to a thread:' context line, the shared-message card and the composer's attached banner.
+
+Invention. A reply carries a 13 pt secondary context line above its body, '↩ Replying to Ava Chen', followed by a one-line quote with Slack's 4 pt grey quote bar (#DDDDDD) holding the original's first line, or a 40 pt thumbnail for media. When the original is the message right above, only the context line shows (Fabric's 'connector only'). Clicking the quote scrolls to the original and flashes it pale yellow (Slack's jump highlight). In the composer, 'Replying to Ava Chen ×' is a fill row inside the composer's glass, in Slack's attached-banner slot. Reply and Reply in Thread are separate buttons in the hover bar.
+
+Refs: `threads/016`, `rich-content/036`, `rich-content/037`, `composer/036`, `rich-content/013`.
+
+#### 0.3.8 Reactions (m.reaction)
+
+Slack: Reaction pills under the message, add-reaction pill, who-reacted tooltip, one-click recent reactions in the hover bar, emoji picker popover.
+
+Fabric's reaction clusters become Slack's pills: 24 pt capsules, 16 pt emoji and 12 to 13 pt semibold count, 4 pt gaps, wrapping. Own reaction: light #E7F8FE fill with a 1 pt link-blue outline; dark a solid blue fill with a white count (outline kept for Differentiate Without Color). The hover bar's three one-click slots are the three most recent emoji from m.recent_emoji. Tapback Details becomes Slack's who-reacted tooltip on hover and, on click, a popover listing everyone by emoji. Pills stay content-layer fills, never glass.
+
+Refs: `message-actions/061`, `message-actions/062`, `message-actions/066`, `message-actions/002`, `message-actions/053`, `message-actions/056`.
+
+#### 0.3.9 Edits (m.replace) and redactions
+
+Slack: Inline edit (pale yellow row, mini composer, Cancel and green Save); '(edited)' grey label; tombstone 'This message was deleted.'.
+
+Editing happens in place exactly as in Slack, with the field drawn in the composer's glass recipe. '(edited)' follows the last word in 12 pt grey; clicking it expands earlier versions as indented grey rows with 'Hide edits' (invention: Slack has no edit history). Fabric keeps a line for every redaction, so every removal uses Slack's tombstone: a 36 pt grey tile with a trash glyph in the avatar column and 15 pt secondary text ('You unsent a message', 'Ben Ortiz removed a message: "spam"'). Thread replies under a removed root stay.
+
+Refs: `message-actions/033`, `message-actions/035`, `messages/049`, `messages/020`, `messages/065`, `message-actions/039`.
+
+#### 0.3.10 Read receipts (m.read, private receipts, threaded receipts)
+
+Slack: None. Nearest quiet patterns: the reply bar's small facepile and grey time, the '(edited)' label.
+
+Invention, kept quiet. Only under the newest own message: a 12 pt secondary line aligned to the text column, 'Delivered', 'Read 9:41 AM' in a DM, or in a group a stack of up to three 16 pt rounded-square reader avatars and 'Read by Ava, Ben and 12 others', styled like Slack's reply bar but grey, never link blue. Clicking opens a readers popover (avatar, name, time). Nothing per message, nothing in the sidebar.
+
+Refs: `threads/021`, `threads/017`, `message-actions/035`.
+
+#### 0.3.11 Typing notifications (m.typing)
+
+Slack: One italic 13 pt line under the composer's bottom-leading edge with animated dots; height reserved.
+
+Fabric's typing row moves out of the transcript to Slack's line under the composer: 'Ava Chen is typing…', 'Ava Chen and Ben Ortiz are typing…', 'Several people are typing…'. Standard-density sidebar rows say 'typing…' in the preview; compact rows show a small three-dot glyph before the badge. Dots are still under Reduce Motion.
+
+Refs: `composer/043`, `composer/045`, `composer/054`, `composer/055`.
+
+#### 0.3.12 Encryption states (encrypted, unencrypted, waiting for keys, undecryptable, unverified device, bridged sender)
+
+Slack: None. Slack idioms used: the header badge slot, the tombstone row, the ephemeral 'Only visible to you' band, tooltips.
+
+Invention in Slack's idiom. Encrypted: silent (a line in the history intro only). Unencrypted: 'Not encrypted' badge after the room name and the composer placeholder 'Message #room (not encrypted)'. Waiting for keys and undecryptable messages keep the sender's name and avatar and replace the body with a tombstone-style secondary line ('Waiting for this message…', 'Unable to decrypt · This Mac isn't verified', with a 'Why?' link opening the fix popover). Unverified-device messages collapse to a secondary line with 'Show message'. Authenticity shields sit after the timestamp in the name row, where Slack puts its APP badge.
+
+Refs: `channel-header/012`, `messages/065`, `messages/026`, `states/028`, `states/029`.
+
+#### 0.3.13 Verification (people and own devices), identity changes, recovery
+
+Slack: None. Slack idioms used: ephemeral band with outlined buttons, profile-card badge slot, confirmation modal, QR dialog, onboarding modal.
+
+Invention. Requests and identity changes are local notices in Slack's 'Only visible to you' band (#F6F6F6 band, system tile with a shield glyph, 13 pt grey 'Only visible to you', bold sentence, small outlined buttons 'Ignore' / 'Verify Ava…'); once answered they become a one-line system row. The verified seal (checkmark.seal.fill, accent) sits in Slack's badge slot after names in the header, profile card, profile panel and member rows, never in message rows. The verification sheet uses Slack's modal anatomy with the seven emoji in 64 pt white tiles (the who-reacted tooltip's tile).
+
+Refs: `messages/027`, `states/029`, `people/023`, `states/015`, `states/061`, `message-actions/036`.
+
+#### 0.3.14 Invites
+
+Slack: Directories > Invitations cards; the not-member join banner that replaces the composer; channel intro.
+
+Pending invites form an 'Invitations' section at the top of the Home list (bold name, grey 'Sam Taylor invited you'). Selecting one opens the room intro and, for world-readable rooms, the dimmed peek; the composer is replaced by Slack's grey join card with Decline, Block Sam… (both outlined) and a green Join.
+
+Refs: `people/066`, `channel-management/047`, `channel-management/048`, `messages/036`, `states/066`.
+
+#### 0.3.15 Knocking (Ask to Join, requests, Asked to Join group)
+
+Slack: None for private channels. Nearest: 'Awaiting admin approval' invitation card and the join card.
+
+Invention on Slack's join card: 'Ask to Join' opens a request field inside the card ('Add a message (optional)') with Cancel and a green Send Request; pending shows 'Request sent' with a grey clock and Cancel Request; a declined request reads its caption with Ask Again. Moderators see an 'Asked to Join' group at the top of the Members tab: Slack member rows with the reason in grey and small outlined Decline and green Accept buttons.
+
+Refs: `channel-management/051`, `channel-management/047`, `channel-management/025`.
+
+#### 0.3.16 Room directory, room previews, joining by address, third-party networks
+
+Slack: Channel browser page (search, outlined filter chips, rows with '✓ Joined', Join on hover); channel preview with join banner.
+
+Browse Public Rooms becomes Slack's full content-pane browser: title, full-width search, outlined chips for the server ('on example.org ⌄') and network ('All networks ⌄'), one bordered list of 72 pt rows (avatar, bold name, '1,204 members · topic', green '✓ Joined'), View and Join shown on hover and on keyboard focus. Opening a room previews it Slack-style: readable history (dimmed when peeking), header and join card in place of the composer.
+
+Refs: `channel-management/040`, `channel-management/041`, `channel-management/042`, `channel-management/045`, `channel-management/047`, `search/053`.
+
+#### 0.3.17 Calls (1:1 voice and video, screen share, hold; no group calls)
+
+Slack: Huddles: header split button, green active state, separate huddle window and mini window, toolbar of round controls, red Leave, ringing invite card, live and ended rows in the timeline.
+
+Only one-to-one calls exist, so the huddle split button appears only in a DM where a call can be placed: the phone glyph starts a voice call, the chevron offers Video Call, Voice Call and Share My Screen…. In a call it turns Slack green with a white glyph. Fabric's video call window takes the huddle window's layout (stage, bottom toolbar of 44 pt controls, red End trailing) with clear glass controls over the video; the audio window takes the mini window's shape. Ringing uses the invite card's content in Fabric's glass ring panel. Timeline: Slack's mint 'live' row while a call is up, the grey ended row after.
+
+Refs: `huddles/001`, `huddles/003`, `huddles/013`, `huddles/028`, `huddles/031`, `huddles/038`, `huddles/039`, `huddles/049`, `huddles/055`, `channel-header/015`.
+
+#### 0.3.18 Presence and status message
+
+Slack: Filled green dot for active, hollow ring for away, presence line in profile card and menu; custom status after the name.
+
+Online: filled green dot cut out of the avatar's bottom-trailing corner with a 2 pt ring. Idle or away: hollow ring. Offline or unknown: no dot. The profile card and panel carry Fabric's presence line ('Online, last active 12 minutes ago'). The status message is plain text (Matrix has no status emoji): it follows the name in the DM header in grey and gets its own row in the profile card. Slack's emoji statuses, durations and suggestions are not drawn.
+
+Refs: `people/039`, `people/041`, `people/042`, `people/022`, `people/023`, `shell/029`, `shell/030`.
+
+#### 0.3.19 Favourites (m.favourite with order), Low Priority (m.lowpriority), user tags (u.*)
+
+Slack: Starred section and star button; collapsed sections; custom sidebar sections with drag to move.
+
+Favourites are Slack's Starred section (star glyph header), kept in m.favourite order; the header's star button toggles it; the first nine keep Fabric's Go to Pinned 1-9 keys. Each user tag is a custom section in the tags' order; dragging a row between sections moves its tag as Slack's drag moves a channel; the Tags › submenu keeps multi-tag rooms possible (such a room shows in each of its sections). Low Priority is the last section, collapsed by default, still showing unread rows like Slack's collapsed sections. New Tag… is Slack's create-section dialog without the emoji button.
+
+Refs: `sidebar/021`, `channel-header/023`, `sidebar/046`, `sidebar/053`, `sidebar/054`, `sidebar/055`, `sidebar/015`, `sidebar/051`.
+
+#### 0.3.20 Notification levels (push rules: room override, mentions and keywords, Hide Alerts)
+
+Slack: Header bell button and its menu (All new posts / Just mentions / Mute and hide); muted rows dimmed with bell-slash.
+
+The header's bell button shows the room's level (bell, or bell.slash when alerts are hidden) and opens Slack's two-line menu holding only the levels Fabric offers for that room: 'Every message' (Fabric's Notify for Every Message, in mentions-only rooms), 'Mentions and keywords' (the account default) and 'Hide alerts'. Hidden-alert rows are dimmed with a 12 pt bell.slash; unread in them shows a hollow dot.
+
+Refs: `channel-header/021`, `channel-header/022`, `activity/052`, `activity/053`, `sidebar/041`, `channel-header/010`.
+
+#### 0.3.21 Unread, notification and highlight counts; mentions
+
+Slack: Bold unread rows; count pills; red New divider; blue new-messages pills; yellow own-mention highlight; Activity view.
+
+Unread rooms are bold full-contrast with a small dot (Differentiate Without Color). The count pill shows the notification count, with an '@' inside when it holds a mention of you. Fabric's read marker is Slack's red 'New' divider; the floating capsules are Slack's '↓ 3 new messages' and '↑' pills; messages that mention you get Slack's pale yellow row highlight and your pill is yellow. Fabric's Mentions list is the rail's Mentions tab with Slack Activity rows.
+
+Refs: `sidebar/005`, `sidebar/041`, `messages/008`, `messages/009`, `messages/023`, `messages/024`, `activity/001`, `activity/010`.
+
+#### 0.3.22 Pinned events (m.room.pinned_events)
+
+Slack: Pinned row tint with 'Pinned by' label; Pins tab in the header.
+
+Pinned messages get Slack's row tint (#FCFAEF light, #312C27 dark) and an amber pin with a 12 pt 'Pinned by Ava Chen' line. The Pinned Messages page is the header's Pins tab.
+
+Refs: `messages/014`, `messages/015`, `messages/016`, `channel-header/036`, `message-actions/041`.
+
+#### 0.3.23 Room upgrades (tombstone, predecessor)
+
+Slack: Archived channel: archive-box glyph, '(archived)' title, footer band replacing the composer.
+
+An upgraded room reads like an archived channel: archive-box glyph, read-only history, and Slack's grey footer band 'This conversation continues in a new room. Go to New Room'. The predecessor link is a system row at the top of history with 'Go to Earlier Room'.
+
+Refs: `messages/032`, `composer/019`, `channel-header/047`, `channel-management/029`.
+
+#### 0.3.24 Held conversations (left on this Mac, removed, banned) and forgetting
+
+Slack: After-leave join banner; dimmed sidebar rows.
+
+Held rows stay in place dimmed with a grey suffix ('left', 'removed', 'banned') and the reason in the tooltip and standard-density preview. The open transcript ends with the removal row and Slack's join card holds Rejoin, Ask to Join, Go to New Room and Forget Conversation… as Fabric allows.
+
+Refs: `channel-management/048`, `sidebar/072`.
+
+#### 0.3.25 Server notices room
+
+Slack: Slackbot DM: system app tile, notices in the DM.
+
+The server notices room is drawn like Slack's Slackbot DM: a system tile (the server's monogram with a seal badge), kept at the top of Direct Messages while unread, notices in secondary text, leave refused.
+
+Refs: `people/009`, `messages/029`, `states/028`.
+
+#### 0.3.26 Guest accounts
+
+Slack: Guest suffix on rows; join-workspace name step; read-only bars.
+
+A guest account shows Slack's grey 'guest' suffix after its own name in the profile menu and the account menu. Absent actions follow owner decision 15; fixed controls open the 'Needs a full account' sheet; the composer replacement card holds Create Account….
+
+Refs: `sidebar/039`, `states/011`, `composer/028`.
+
+#### 0.3.27 Polls (m.poll.*), stickers, image packs, location, spoilers, maths
+
+Slack: No native pattern (Slack polls are apps); custom emoji and jumbomoji for packs; link-unfurl cards for location.
+
+Inventions listed in the inventions section, each built from Slack's card, pill and emoji parts.
+
+Refs: `rich-content/059`, `rich-content/019`, `rich-content/024`, `rich-content/027`, `rich-content/032`.
+
+#### 0.3.28 Power levels and roles
+
+Slack: 'Channel Manager' grey pill on member rows; Make Channel Manager / Remove from channel in the member kebab.
+
+Fabric's role text (Creator, Admin, Moderator, Bot, 'Custom (75)') is Slack's grey right-aligned pill on member rows. The member kebab holds Fabric's member menu with Role › in Slack's menu style.
+
+Refs: `channel-management/025`, `channel-management/026`, `channel-management/027`.
+
+### 0.4 Slack things Fabric does not have (exclusions)
+
+Seen in the references, not drawn. Their layout slots may carry Fabric's own content where this map says so.
+
+- Workflows, Workflow Builder, Tools tab, workflow badges and steps. Refs: `shell/034`.
+- Apps and bots as products: App Home, APP badge on app messages, 'Agents & apps' sections and tabs, '+ Add apps' rows, Integrations tab, Connect to apps menu, app shortcuts. Refs: `sidebar/010`, `sidebar/021`, `channel-management/023`, `rich-content/017`.
+- Canvases: canvas tabs, channel canvas, 'Add canvas', canvas file cards. Refs: `channel-header/006`, `channel-header/066`, `channel-management/013`.
+- Lists.
+- Clips and voice or video recording in the composer (mic and camera buttons, record countdown, recorded clip chips); Fabric plays received audio but does not record (DESIGN 1.4). Refs: `composer/057`, `composer/058`, `composer/059`, `rich-content/058`.
+- Slack Connect administration: external organisation invitations and approvals, org badges as an org concept, External connections section, 'N external people are from <Org>' strip. Refs: `channel-management/049`, `channel-management/051`, `sidebar/022`.
+- Slack AI: Recap, channel and thread summaries, AI search answers, Today tab, assistant panel, AI notes. Refs: `shell/062`, `shell/063`, `search/026`.
+- Reminders, Later, To-dos, Save for later and the saved-message tint and banner (Fabric has no saved or bookmarked messages). Refs: `activity/037`, `activity/043`, `message-actions/044`, `messages/017`.
+- Scheduled send and the send button's chevron menu. Refs: `composer/011`, `composer/012`.
+- Polls as apps (Fabric's polls are native MSC3381 polls, drawn as an invention). Refs: `rich-content/059`.
+- Huddle notes, transcripts, captions, huddle themes, effects, GIF reactions, stickers on tiles, raise hand, hold music, huddle thread, huddle links, huddle invites of other people, the Huddles page and directory. Refs: `huddles/014`, `huddles/016`, `huddles/023`, `huddles/009`.
+- Group calls of any size (Fabric's calls are one-to-one; no MatrixRTC group calls). Refs: `huddles/015`, `huddles/017`.
+- History clock, help '?' button and 'More' tab in the top bar and rail. Refs: `shell/005`, `shell/031`.
+- Global Files tab, Directories (people directory pages), Today tab, Later tab. Refs: `shell/006`, `shell/033`.
+- Unreads view (grouped unread messages page) and 'Mark all read' triage; Fabric's Unread filter narrows the list instead. Refs: `activity/035`, `activity/036`.
+- Cross-room Threads view and Threads top item, follow and unfollow thread toggles, 'Follow every thread' channel setting. Refs: `threads/028`, `threads/025`, `threads/026`, `threads/042`.
+- 'Also send to #channel' thread broadcast and 'replied to a thread:' rows. Refs: `threads/016`, `composer/017`.
+- Drafts & sent view (Fabric keeps drafts per room and thread but lists none). Refs: `composer/025`.
+- Activity view's tabs, filters, saved custom views, Dense/Detailed toggle, bulk selection, Clear and snooze, reaction notifications. Refs: `activity/002`, `activity/006`, `activity/008`, `activity/012`.
+- Search modifiers and filter chips (from:, in:, has:, during:), Filter By modal, sort menu, recent searches list, People results tab. Refs: `search/008`, `search/010`, `search/039`, `search/016`.
+- Channel templates, naming prefixes, channel description field, archive and unarchive, delete channel, channel IDs as a Slack concept. Refs: `channel-management/003`, `channel-management/008`, `channel-management/035`, `channel-management/036`.
+- Bookmarks bar, folder tabs, custom tabs and the '+' add-tab menu. Refs: `channel-header/024`, `channel-header/025`, `channel-header/053`.
+- Message-level Mark unread (Fabric's Mark as Unread is per conversation, m.marked_unread). Refs: `message-actions/048`.
+- Single-key message shortcuts (E, P, L, U, A) and the keyboard shortcuts panel; Fabric keeps its menu-bar key equivalents. Refs: `message-actions/073`.
+- Customising one-click reactions, skin-tone preference, GIFs tab, 'Add Emoji' upload in the picker, jumbomoji and plain-text emoji preferences. Refs: `message-actions/003`, `rich-content/022`, `rich-content/025`.
+- Custom status with emoji, durations, suggestions and schedules; 'Notify anyway' override; 'View as' profile preview; profile fields such as title, pronouns, pronunciation, About me, org chart. Refs: `people/048`, `people/049`, `people/028`, `people/036`.
+- Pause notifications with durations and schedules, working hours, VIPs, focus mode. Refs: `people/057`, `people/060`, `preferences/016`, `shell/048`.
+- 'Mentioned person is not in this channel' prompt with Add Them. Refs: `people/071`.
+- Undo toasts and success toasts ('Created …', 'Removed … Undo', 'Link copied'); Fabric shows outcomes in place and never uses toasts for errors. Refs: `sidebar/045`, `sidebar/059`, `states/040`.
+- Section sort and show settings (A-Z, recency, priority; unreads only per section) and section emoji. Refs: `sidebar/029`, `sidebar/030`, `sidebar/043`.
+- Conversation pop-out windows and split view. Refs: `shell/049`, `shell/050`.
+- Simplified layout mode. Refs: `shell/044`, `visual-language/021`.
+- Theme picker, custom theme editor, font menu, Navigation, Home, Language & region, Mark as read and Slack AI preference panes (theme picker is open question 4). Refs: `preferences/030`, `preferences/034`, `preferences/029`, `preferences/019`, `preferences/046`.
+- App update prompts and blocking out-of-date panes. Refs: `states/041`, `states/042`.
+- Workspace sign-in by email magic link, 'Find your workspace', Create a new workspace. Refs: `states/002`, `states/014`.
+- Upgrade Plan, PRO badges, history-limit banner, upsells. Refs: `messages/039`.
+- Slack's illustrations, logo, wordmark, Lato and its display face, Slack icon font and sounds.
+
+### 0.5 Fabric things Slack has no pattern for (inventions)
+
+Each is built from Slack parts (cards, pills, bands, banners, modal anatomy) so it reads as Slack.
+
+- **Inline rich replies.** Context line '↩ Replying to Ava Chen' above the body plus a one-line quote with Slack's 4 pt grey quote bar; composer 'Replying to…' fill row inside the composer glass; click to jump and flash. Nearest refs: `threads/016`, `rich-content/036`, `composer/036`.
+- **Read receipts and the readers popover.** Grey 12 pt line under the newest own message only: 'Delivered', 'Read 9:41 AM', or three 16 pt avatars and 'Read by …'; popover lists readers. Styled like the reply bar but never link blue. Nearest refs: `threads/021`.
+- **Sending states and Not Delivered.** Pending rows at 60 percent opacity after 2 s with a grey 'Sending…' line; a red exclamation in the avatar gutter and 'Not delivered · reason' in red 13 pt with Try Again and a ⋯ fix menu; waits never red. Nearest refs: `states/039`, `states/027`.
+- **Encryption indicators: Not encrypted badge, waiting for keys, undecryptable with Why?, unverified-device collapse, authenticity shields, shared-history notice.** Header badge slot, tombstone-style secondary bodies, shields in the name row's badge slot, one intro line for encryption and shared history. Nearest refs: `channel-header/012`, `messages/065`.
+- **Verification of people and devices, verification sheet with emoji, numbers and QR, verified seal.** Requests as 'Only visible to you' bands; sheet in Slack's modal anatomy; emoji in 64 pt tiles; QR in Slack's QR dialog frame; seal in the badge slot. Nearest refs: `states/015`, `message-actions/062`, `states/046`.
+- **Identity change card.** Local notice band with a warning shield tile, bold 'Ava Chen's identity changed', body, outlined Not Now and Verify Ava…. Nearest refs: `messages/026`, `states/029`.
+- **Own-device verification request, This Mac unverified and other health footer lines.** Lines in the sidebar's bottom slot where Slack docks its huddle card and permission banner: 13 pt glyph, one line, one small button. Nearest refs: `states/038`, `huddles/049`.
+- **Recovery key, key backup, key export and import, key sharing policy, Review Devices, Verify This Mac.** Settings cards with a status line and one repair button; first-run steps in Slack's onboarding modal frame; the key as monospaced groups of four in a bordered card. Nearest refs: `preferences/056`, `states/061`.
+- **Knocking: Ask to Join, Request sent, Ask Again, Asked to Join group.** Request field inside the join card; member rows with Decline and Accept buttons at the top of the Members tab. Nearest refs: `channel-management/047`, `channel-management/051`.
+- **Server choice in the room directory, third-party networks, Find a Channel, Find on Another Network.** Outlined filter chips for server and network on the browser page; protocol field sheets in Slack's form-field style. Nearest refs: `channel-management/043`, `search/036`.
+- **Space hierarchy browser with Join All, Add Conversations to Space, Remove from Space.** Browser page grouped by subspace sections with a footer Join All; Slack's create-section step 2 multi-select list for adding rooms. Nearest refs: `channel-management/040`, `sidebar/049`.
+- **Native polls.** Bordered card (1 pt, radius 8, 12 pt padding): bold question, full-width option rows with a radio circle and an accent fill bar at 15 percent behind the label sized by share, count trailing, voter facepile, footer '12 votes' and End Poll link for the creator; undisclosed polls show no bars until ended. Nearest refs: `rich-content/037`, `threads/021`.
+- **Spoilers.** Text covered by an opaque rounded fill in the secondary label colour, inline-code geometry, 'Spoiler' tooltip; click reveals. Nearest refs: `rich-content/002`.
+- **Maths (LaTeX).** Inline maths typeset on the baseline; display maths in Slack's code-block box without monospace; source in the tooltip. Nearest refs: `rich-content/008`.
+- **Location card.** Link-unfurl card: bold place title, coordinates in grey, map snapshot thumbnail trailing, Open in Maps button. Nearest refs: `rich-content/027`.
+- **Stickers, sticker picker, Manage Packs, image pack editor, pack-not-encrypted footers.** Stickers unframed up to 160 pt like jumbomoji; picker in the emoji picker's frame with pack tabs; packs editor as a Settings-tab table. Nearest refs: `rich-content/024`, `message-actions/056`, `rich-content/019`.
+- **Edit history.** Clicking '(edited)' expands earlier versions as indented grey rows with their times and 'Hide edits'. Nearest refs: `message-actions/035`.
+- **Room upgrades and the Upgrade Room sheet.** Archived-channel look for the old room; upgrade confirmation in the 'Change to a private channel?' template. Nearest refs: `composer/019`, `channel-management/033`.
+- **Held conversations with Forget and Remove from List.** Dimmed rows with a grey suffix; join card with Rejoin and Forget. Nearest refs: `channel-management/048`.
+- **Server ACL, policy server, permissions and roles editor, image packs, addresses.** Cards in the details sheet's Settings tab: bold label, grey value, blue Edit link; read-only rows drop the link and add 'Only admins can change this.' Nearest refs: `channel-management/022`, `channel-management/031`.
+- **Federation weather lines (server not responding, ACL refusals).** 13 pt secondary text with an outline warning triangle beside the control, Try Again; red only for failed sends. Nearest refs: `states/026`.
+- **Account status cards: session ended, disk full, store damaged, server notices, resource limits, suspension.** Slack's banner family across the top of the content card under the header: tinted fill by kind, 20 pt glyph, one sentence, inline action. Nearest refs: `states/033`, `states/034`, `states/036`.
+- **Locked account views and the store-cannot-open window.** Slack's full-page failure state: centred SF Symbol in place of an illustration, 22 pt headline, one sentence, one primary button. Nearest refs: `states/021`, `states/022`.
+- **Guest accounts: Create Account bars, Needs a full account sheet, guest removal.** Composer replacement card with Create Account…; single-message alert template. Nearest refs: `composer/028`, `states/058`.
+- **Identity server choice, unhashed lookup warning and terms.** Slack's confirmation modal with checkbox rows and policy links. Nearest refs: `states/046`.
+- **Agents pane, approval, step and activity sheets.** A Preferences pane in Slack's layout (no Slack app directory); approval and step sheets in the confirmation template with a labelled-rows card and 'Requested by' block; activity as a bordered table. Nearest refs: `preferences/056`, `states/046`.
+- **Server Administration (suspend, lock, sessions) and reports.** Profile panel section with switch rows and session cards; report sheets in the confirmation template with a reason field. Nearest refs: `preferences/071`, `states/020`.
+- **View Source.** Snippet frame: monospaced JSON with line numbers and a header holding the event type and Copy. Nearest refs: `rich-content/009`.
+- **Gap rows (Load missing messages, Offline).** Slack's grey 'Load new messages' pill centred on a hairline, small spinner while loading. Nearest refs: `states/024`, `messages/064`.
+- **Jump to the next mention ('@' button).** Glass capsule '@ 2' beside the new-messages pill, Slack's 'Unread mentions' capsule moved into the transcript. Nearest refs: `messages/008`, `sidebar/041`.
+- **Typing in sidebar rows.** Standard rows say 'typing…' in the preview; compact rows show a three-dot glyph before the badge. Nearest refs: `sidebar/005`.
+- **Unencrypted-room marking of own messages.** No bubble colour exists any more; the header badge, intro line and composer placeholder carry it (open question 2). Nearest refs: `composer/042`.
+- **Call hold and resume, voice-to-video upgrade, remote screen share framing.** Huddle-window controls; hold dims and blurs the stage with 'Ava Chen put the call on hold' in the name pill. Nearest refs: `huddles/053`, `huddles/028`.
+- **Shared Conversations (mutual rooms).** A section of compact rows in the profile panel with Show More. Nearest refs: `people/027`.
+- **Sign-in by code and device authorization grant QR.** Slack's QR dialog frame and code field; six-cell code entry only where the length is known. Nearest refs: `states/015`, `states/005`.
+- **Dock badge and Dock menu, Quit sheet, Export Logs.** System surfaces; Dock badge carries the summed count like Slack's red tray badge. Nearest refs: `activity/075`.
+- **Contact Server Support sheet.** Details-sheet cards per contact (Administrator, Security) with Message and email actions. Nearest refs: `channel-management/021`.
+
+### 0.6 The map's open questions
+
+Each was settled on 2026-10-28, by the owner or by the product owner; DESIGN.md 1.7 records the decision.
+
+1. Padlock or shield: Slack's padlock means 'private channel'. This map gives the padlock to invite and knock rooms and moves every encryption indicator to shields ('Not encrypted' badge, authenticity shields, the Encryption row). DESIGN currently draws Not Encrypted with lock.open. Confirm, or keep locks for encryption and draw private rooms with another glyph. Settled: DESIGN.md D40, owner decision 25.
+2. Unencrypted own messages: owner decision 9's green bubbles have no Slack equivalent (no bubbles). Is the header badge plus the composer placeholder ('Message #release (not encrypted)') enough, or should own rows in unencrypted rooms carry a small marker? Settled: DESIGN.md D3, owner decision 24.
+3. Accounts versus spaces in the rail: this map puts the account in the rail's top tile (Slack's workspace tile, a server-initial monogram) and top-level spaces as tiles under the tabs (Slack's switcher column folded into the rail). Alternatives: spaces in a separate switcher column, or spaces in a sidebar-header scope menu (Enterprise Grid's 'All workspaces', shell/023). Two accounts on one server share a monogram; should the tile add the user's avatar? Settled: DESIGN.md D39 and D8, owner decision 20.
+4. Themes: Slack's soul includes its theme picker (four roles, window gradient, darker sidebars). Fabric has no theme feature; this map ships one aubergine-family theme in light and dark. Add a theme choice as a feature, or keep one theme? Settled: DESIGN.md D41, owner decision 22.
+5. Room avatars in compact rows: Slack shows '#' and padlock glyphs, Matrix rooms have avatars. This map uses glyphs in compact rows and avatars in standard rows, intros, the browser and the details sheet. Should compact rows show a 20 pt room avatar when one is set? Settled: DESIGN.md D23.
+6. Primary colour: Slack's safe primary buttons and Send are green (#007A5A); macOS default buttons follow the accent. This map uses green for Send, Join, Accept, Save and Create (bezel tint) and the accent for links, selection and focus. Confirm green, or let the accent drive primaries. Settled: DESIGN.md D44.
+7. Sidebar sections: splitting Fabric's single recency list into Rooms and Direct Messages sections, and showing a room in every tag section it carries. Confirm both, and the section names ('Rooms' versus 'Channels', 'Favourites' versus 'Starred'). Settled: DESIGN.md D45.
+8. Default row density: Slack's 28 pt rows without previews as the default (compact), previews kept in standard density and always in the DMs tab. Confirm the default and that compact drops the preview line. Settled: DESIGN.md D5.
+9. Message times: Slack always shows the time in the name row and shows continuation times on hover; Fabric hides times by default with View > Show Times. This map shows name-row times always and makes Show Times reveal continuation times. Confirm the changed default. Settled: DESIGN.md D19.
+10. Room details: a centred details sheet (Slack's channel details with About, Members, Settings tabs, Room Settings merged into Settings) versus glass/design.md's inspector column. This map follows Slack for rooms and uses the right side panel for people. Settled: DESIGN.md D7.
+11. Search results: Slack's content-pane results page with master-detail (results column plus conversation) replaces Fabric's sidebar results. Confirm, including the narrow-window fallback (results replace the content, Back returns). Settled: DESIGN.md D52.
+12. Send button: Slack and glass/design.md have a tinted Send; Fabric's composer had none (Return sends). This map adds a Send button with no chevron. Settled: DESIGN.md D47.
+13. Slack's floating 'Unread mentions' capsule at the bottom of the sidebar and the draft pencil on rows with a saved draft: both present existing Fabric state in Slack's idiom; adopt them? Settled: DESIGN.md D48.
+14. Profile menu: should Fabric's account-wide 'Everything off' push rule appear in the profile menu where Slack puts Pause notifications (no durations), with Slack's graphite focus-mode chrome while it is on? Settled: DESIGN.md D49.
+15. Message grouping window: Slack groups a sender's messages over a few minutes; Fabric groups within 60 s. Keep 60 s? Settled: DESIGN.md D46.
+16. Narrow windows: does the inset content card survive below about 900 pt, or go edge to edge (glass/design.md 15)? Settled: DESIGN.md D38 and DESIGN.md 2.9.12.
+17. Dark mode references are thin in every area (most current Slack captures are light). The dark palette here is sampled from few images and must be designed and checked against macOS 27 dark materials, not copied. Settled: DESIGN.md D42 and principle 14.
+18. The More Spaces sheet: with spaces as scrolling rail tiles the sheet is no longer needed for overflow. This map keeps it as 'Go to Space…' (View menu and the rail's context menu) for keyboard search; retire it instead? Settled: DESIGN.md D50.
+19. Date-pill presets (Yesterday, Last Week, Last Month, The Very Beginning) are quick entries into Fabric's existing Jump to Date (timestamp_to_event). Adopt them, or keep only Jump to Latest and Jump to a Specific Date…? Settled: DESIGN.md D51.
 
 ## 1. Inventory
 
-| # | Surface | Kind | Fabric source today | Apple counterpart |
+| # | Surface | Kind | Fabric source today | Slack counterpart |
 |---|---------|------|---------------------|-------------------|
-| 3 | Main window shell, toolbar | window | `FabricAppRole/Window/MainWindowController.swift` | Messages main window |
-| 4 | Conversation list | sidebar | `FabricUI/RoomList/RoomListViewController.swift`, `RoomListRowView.swift` | Messages sidebar |
-| 5 | Spaces and list filters | sidebar control | `FabricUI/RoomList/SpacesRail*.swift`, `RoomListFilter` | Messages Filter button (guide) |
-| 6 | Search, quick switcher, search results | sidebar field, panel, list | `FabricUI/Focus/QuickSwitcher.swift`, `RoomList/SearchResultsViewController.swift` | Messages sidebar search (guide), Spotlight |
-| 7 | Conversation header, name, topic | toolbar | ES 1.8.2 toolbar row | Messages contact/group icon at the top (guide) |
-| 8 | Transcript | content | `FabricUI/Timeline/*` | Messages transcript |
-| 9 | Replies and threads | content, overlay | `ComposerMode.reply/.thread`, `ThreadListModel` | Messages inline replies (guide) |
-| 10 | Read receipts and typing | content | ES 1.8.5 receipts, typing row | Messages Delivered/Read, typing bubble (recall) |
-| 11 | Composer | content | `FabricUI/Composer/*` | Messages message field (guide) |
-| 12 | Sending states, Not Delivered | content | `OutgoingEchoItem`, `OutgoingPhase`, `ComposerNotice` | Messages red exclamation, "Not Delivered" (recall) |
-| 13 | Details panel (inspector) | inspector | ES 1.8.2 inspector, `MemberListViewController`, gallery | Messages details view (guide) |
-| 14 | Encryption, verification, devices | inline, sheet | `Forms/Security/*`, `SecurityModel`, EI 1.23-1.24 | Contact Key Verification in Messages, Apple Account device approval |
-| 15 | Invites, previews, unknown senders | list, content | `RoomPreviewModel`, invite category | Messages Unknown Senders, Mark as Known (guide) |
-| 16 | Room directory, space browser, join | sheet, content | `Forms/Rooms/DirectoryView.swift`, `SpaceExplorerView.swift` | none in Messages; App Store search list, Podcasts browse |
-| 17 | New message, create room, invite people | sheet | `CreateRoomView.swift`, `InviteView.swift` | Messages Compose and To field (guide), Add Member (guide) |
-| 18 | Room settings | sheet | `RoomSettingsView.swift` | Messages "Change Group Name and Photo" (guide) |
-| 19 | Multiple accounts | window, menu | `AppComposition` (one account per window) | Mail accounts |
-| 20 | Health and status | banner, footer | `Forms/Banners/*`, `MigrationBannerView` | Mail account status, Photos library status |
-| 21 | Federation and server errors | inline, alert | `RoomAdminFailure`, `ConnectionNotice` | none; Mail "server not responding" |
-| 22 | Sign-in, registration, re-authentication | window, sheet | `FabricUI/Auth/*` | Apple Account sign-in in setup and System Settings |
-| 23 | First-run setup | window | none yet (pieces in Auth, Security, Notifications) | Messages first launch, macOS Setup Assistant |
-| 24 | Settings window | window | `Forms/Settings/SettingsRootView.swift` and panes | Messages Settings (toolbar panes), Mail Settings |
-| 25 | Calls | window, panel | `FabricUI/Calls/*` | FaceTime |
-| 26 | Media viewing, gallery | Quick Look, window | `FabricUI/Media/*` | Quick Look, Photos |
-| 27 | System notifications | Notification Center | PN 1.7-1.9 presenter and categories | Messages notifications (communication style) |
-| 28 | Dock tile, badge, Dock menu | Dock | ES 1.8.10, PN 1.11.2 | Messages Dock tile |
-| 29 | Menus and keyboard | menu bar | `FabricUI/Menus/*` | Messages menus and shortcuts (guide) |
-| 30 | Alerts, sheets, confirmations | sheet | `QuitSheetView`, `ComposerAlerts`, `ReportView`, `ExportLogsSheet`, consent dialogs | macOS alerts and sheets (HIG) |
-| 31 | Empty, loading and error states | content | `AppCopy`, freshness lines | `ContentUnavailableView` pattern |
-| 32 | Accessibility shape | all | `FabricUI/Accessibility/*` | Messages VoiceOver behaviour |
+| 3 | Main window shell, toolbar | window | `FabricAppRole/Window/MainWindowController.swift` | Slack's 2023+ window: top bar, tab rail, sidebar, inset content card, optional right side panel |
+| 4 | Conversation list | sidebar | `FabricUI/RoomList/RoomListViewController.swift`, `RoomListRowView.swift` | Slack's Home sidebar: header with name, filter and compose; sections (Starred, custom, Channels, Direct messages) with 28 pt rows; section menus; drag between sections |
+| 5 | Spaces and list filters | sidebar control | `FabricUI/RoomList/SpacesRail*.swift`, `RoomListFilter` | Slack workspace scope: header with the workspace name and chevron, sections, collapsed sections, '+ Add channels' row |
+| 6 | Search, quick switcher, search results | sidebar field, panel, list | `FabricUI/Focus/QuickSwitcher.swift`, `RoomList/SearchResultsViewController.swift` | Slack's top-bar search field focused: floating panel under the field with recent items |
+| 7 | Conversation header, name, topic | toolbar | ES 1.8.2 toolbar row | Replaced by the header title row: glyph or avatar, bold name, chevron opening details (glass/design.md 13: the chip goes) |
+| 8 | Transcript | content | `FabricUI/Timeline/*` | Slack's message list: clean rows in runs, sticky date pill, red New divider, blue new-messages pills, intro at the top, hover rows |
+| 9 | Replies and threads | content, overlay | `ComposerMode.reply/.thread`, `ThreadListModel` | Invention on Slack's 'replied to a thread:' context line and quote bar; reply bar for thread roots |
+| 10 | Read receipts and typing | content | ES 1.8.5 receipts, typing row | Invention, quiet: a grey line styled like Slack's reply bar and '(edited)' label |
+| 11 | Composer | content | `FabricUI/Composer/*` | Slack composer: rounded box, optional formatting row, action row (+, Aa, emoji, @, /), Send, attachment chips inside, autocomplete popovers, attached banners on top |
+| 12 | Sending states, Not Delivered | content | `OutgoingEchoItem`, `OutgoingPhase`, `ComposerNotice` | Invention in Slack's idiom: pending rows, upload pill, red failure line with a fix menu |
+| 13 | Details panel (inspector) | inspector | ES 1.8.2 inspector, `MemberListViewController`, gallery | Slack's channel details modal (About, Members, Settings) for rooms and spaces; Slack's profile card and profile pane for people |
+| 14 | Encryption, verification, devices | inline, sheet | `Forms/Security/*`, `SecurityModel`, EI 1.23-1.24 | Slack's header badge slot and name-suffix badges |
+| 15 | Invites, previews, unknown senders | list, content | `RoomPreviewModel`, invite category | Invitations section row; Slack channel intro; join card replacing the composer |
+| 16 | Room directory, space browser, join | sheet, content | `Forms/Rooms/DirectoryView.swift`, `SpaceExplorerView.swift` | Slack channel browser page (Directories > Channels): title, Create button, search, outlined filter chips, sort, bordered list with Join on hover |
+| 17 | New message, create room, invite people | sheet | `CreateRoomView.swift`, `InviteView.swift` | Slack 'New message' pane with the 'To:' token field and suggestions |
+| 18 | Room settings | sheet | `RoomSettingsView.swift` | Slack rename-channel modal stacked over details; profile photo edit with remove-photo confirmation |
+| 19 | Multiple accounts | window, menu | `AppComposition` (one account per window) | Slack workspace tile and workspace menu |
+| 20 | Health and status | banner, footer | `Forms/Banners/*`, `MigrationBannerView` | Slack's sidebar-bottom slot and banner family (permission banner, stale pill wording) |
+| 21 | Federation and server errors | inline, alert | `RoomAdminFailure`, `ConnectionNotice` | Slack's in-place error lines and 'trouble connecting' banner wording, without red |
+| 22 | Sign-in, registration, re-authentication | window, sheet | `FabricUI/Auth/*` | Slack sign-in page, workspace-URL entry with a fixed suffix |
+| 23 | First-run setup | window | none yet (pieces in Auth, Security, Notifications) | Slack onboarding steps and split-hero onboarding modal |
+| 24 | Settings window | window | `Forms/Settings/SettingsRootView.swift` and panes | Invention on Slack's code snippet frame (filename header, line numbers, copy) |
+| 25 | Calls | window, panel | `FabricUI/Calls/*` | Slack huddle window (2026): title bar, full-bleed stage, name pills, bottom toolbar of 44 pt controls, red Leave trailing |
+| 26 | Media viewing, gallery | Quick Look, window | `FabricUI/Media/*` | Slack's multi-attachment row: '2 attachments ▾ | Download all' header and equal square tiles |
+| 27 | System notifications | Notification Center | PN 1.7-1.9 presenter and categories | Slack uses system banners (macOS Notifications settings), no custom banner window |
+| 28 | Dock tile, badge, Dock menu | Dock | ES 1.8.10, PN 1.11.2 | Slack's tray badge (red count for mentions); Dock menu has no Slack pattern |
+| 29 | Menus and keyboard | menu bar | `FabricUI/Menus/*` | Slack's keyboard model where it does not collide (Cmd-[ and Cmd-] back and forward; F6 cycles regions); no Slack menu bar captured |
+| 30 | Alerts, sheets, confirmations | sheet | `QuitSheetView`, `ComposerAlerts`, `ReportView`, `ExportLogsSheet`, consent dialogs | Slack's link dialog (not captured) built from its modal template; failed-command local notice |
+| 31 | Empty, loading and error states | content | `AppCopy`, freshness lines | Slack empty states (bottom-anchored channel intro, list-level empty states top-aligned, two-line tab empty states), skeletons, full-page failure |
+| 32 | Accessibility shape | all | `FabricUI/Accessibility/*` | Slack's focus rings (2 to 3 pt inset outline on rows, blue halo on controls), F6 region cycling, accessibility themes inform only |
 
 ## 2. Decisions that shape several surfaces
 
-Each decision is summarised here and argued in its own section.
+Revision 2's ten decisions followed Messages. Revision 3's, each with the DESIGN.md decision that holds it:
 
-1. **Two columns, like Messages.** The window is sidebar plus transcript.
-   Details open as a trailing inspector on request. There is no permanent
-   third column and no spaces rail (section 5).
-2. **Spaces live in the sidebar's Filter menu.** The menu sits at the top of the
-   sidebar, as in Messages macOS 27, which has "a Filter button at the top of
-   the sidebar" (guide). It holds the fixed lists (All, Unread, People,
-   Unknown Senders, Low Priority), then the account's spaces. The chosen scope
-   names the list. Subspaces become sections inside the list (section 5).
-   (Corrected in 0.1: Messages' menu is scopes plus a "Filter By" section;
-   Fabric's is Messages and the spaces as scopes, Unread and People as
-   filters; Unknown Senders is withdrawn; Low Priority is a list section; the
-   button never names the scope.)
-3. **Search lives in the sidebar.** "Click in the search field at the top of
-   the sidebar" (guide). Its suggestions cover the quick switcher's job, and
-   its results replace the conversation list instead of opening in the
-   inspector (section 6).
-4. **Encryption is normal and stays silent.** As in Messages, an encrypted
-   conversation shows no lock. Only the exceptions show: an unencrypted
-   conversation, a verified person (checkmark seal), and a broken or changed
-   identity (an inline notice in the Contact Key Verification style)
-   (section 14).
-5. **Unread is a dot, not a number.** Messages marks unread conversations with
-   "A dot in the conversation list" (guide). Fabric adds an "@" glyph for
-   mentions. Numbers appear only on the Dock badge and in accessibility labels
-   (section 4).
-6. **Matrix threads open as Messages inline-reply overlays** over a blurred
-   transcript, not in the inspector (section 9).
-7. **Receipts sit only under your own messages**, as text in the Messages
-   form: "Delivered", "Read 9:41 AM", and in groups "Read by Alice, Bob and
-   12 others". Avatars appear only in the popover that lists everyone
-   (section 10).
-8. **Failures use Messages' "Not Delivered" pattern.** A red exclamation sits
-   outside the bubble, a red caption sits under it, and the menu behind the
-   icon holds the fixes. A queued message is never red. Red appears only on a
-   definitive failure (section 12).
-9. **Settings is a toolbar-pane window**, like the Settings of Messages and
-   Mail, with System Settings-style grouped forms inside each pane. This
-   departs from today's sidebar Settings window (section 24). (Corrected in
-   0.1: Messages 27 uses the classic form; DESIGN.md D13 defaults to it and
-   offers grouped forms at checkpoint 1.)
-10. **The vocabulary is "conversation".** The visible word is "conversation",
-    as in Messages, and the menu is named Conversation. "Room" is kept only
-    where Matrix users need it to find something: Public Rooms, room address,
-    Room Settings for admins. This is open question Q1.
+1. **Slack's frame.** A field of colour holds the rail, the list pane and opaque cards: the conversation card and a
+   right card for a thread or a person. Glass only on controls ([D1], [D38]).
+2. **Spaces are rail tiles.** Top-level spaces are tiles under the rail's tabs; choosing one scopes the list.
+   Subspaces become sections inside the list (section 5; [D8], owner decision 20).
+3. **Search is the toolbar's centred field.** Its suggestions do the quick switcher's job, and its results open as a
+   results card beside the conversation (section 6; [D15], [D52]).
+4. **Encryption shows only its exceptions.** An encrypted conversation shows no mark. An unencrypted one shows the
+   "Not encrypted" badge, a line at the top of history and "(not encrypted)" in the placeholder. A padlock means a
+   room people must be invited to or ask to join; encryption uses shields (section 14; [D3], [D40]).
+5. **Unread is Bold with a count.** Unread rows are Bold; a count pill shows the highlight or notification count
+   (section 4; [D9]).
+6. **Threads open in the thread card** beside the conversation; a rich reply adds a "Replying to" row to the
+   composer (section 9; [D10]).
+7. **Receipts sit only under your newest message** as a status line (section 10; [D11]).
+8. **Failures are red only when definitive**: "Not delivered" with its fixes; a queued message is never red
+   (section 12; [D12]).
+9. **Settings is Slack's Preferences layout** in a macOS 27 Settings window: account rows, Add Account… and eight
+   panes (section 24; [D13]).
+10. **The vocabulary is "conversation".** "Room" stays in Public Rooms, room addresses, Room Settings and the list's
+    Rooms section; Fabric never says Channel, Workspace, Starred or Huddle ([D14]).
 
-## 3. Main window shell and toolbar
+## 3. Main window, toolbar and strip
 
 **Fabric today.** `NSWindow` with a title, 1,100 x 720, minimum 760 x 480, and
 an `NSSplitViewController` of sidebar and content. There is no toolbar yet. ES
 1.8.2 draws a toolbar holding avatar, name, topic, call, threads, search and
 inspector buttons, and a third inspector column.
 
-**Apple counterpart.** The Messages window: a Liquid Glass sidebar floating
-over the window background, the transcript filling the rest, a unified
-toolbar whose leading part sits over the sidebar (Compose button, guide: "the
-Compose button") and whose trailing part sits over the transcript (the
-conversation's icon and name, then the call buttons) (recall for positions).
+**Slack counterpart.** DESIGN.md 3.3 holds the look and placement; the Slack patterns behind it:
 
-```
-┌───────────────────────────────────────────────────────────────────────────────┐
-│ ● ● ●   [≡ All ▾]            [✎]   │        (◉ Design Review ›)      [􀍉] [ⓘ] │  unified toolbar
-├────────────────────────────────────┤                                          │
-│╭──────────────────────────────────╮│                                          │
-││ 🔍 Search                        ││          Today 9:41 AM                   │
-││ ◉ ◉ ◉   pinned                   ││   ╭──────────────╮                       │
-││ ◉ ◉ ◉                            ││   │ incoming     │                       │
-││──────────────────────────────────││   ╰──────────────╯                       │
-││● ◉ Weekend Climbing       9:12 AM││                     ╭────────────────╮   │
-││    Sam: bring the extra rope…    ││                     │ outgoing       │   │
-││  ◉ Family               Yesterday││                     ╰────────────────╯   │
-││    I'll bring dessert            ││                                Delivered │
-││  …                               ││                                          │
-││──────────────────────────────────││ ╭──────────────────────────────────────╮ │
-││ ⚠︎ Offline · reconnecting         ││ │(+) Message                      (☺) │ │  composer
-│╰──────────────────────────────────╯│ ╰──────────────────────────────────────╯ │
-└───────────────────────────────────────────────────────────────────────────────┘
-   floating glass sidebar               transcript (content layer)
-```
+- Main window shell (restyled): Slack's 2023+ window: top bar, tab rail, sidebar, inset content card, optional right side panel. Refs: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/043`, `visual-language/012`. Matrix: Window title stays the conversation name; with several accounts the user ID is appended (Slack shows the workspace name).
+- Main toolbar (replaced): Slack's top bar: back/forward, centred search capsule; the header's huddle split button carries the call items. Refs: `shell/003`, `shell/063`, `search/019`, `search/001`, `huddles/001`, `huddles/003`.
 
-**Design.**
+**Design (revision 2).**
 
 - `NSWindow` with `.fullSizeContentView` and a unified `NSToolbar`. The
   sidebar is an `NSSplitViewItem(sidebarWithViewController:)`, which on macOS
@@ -231,8 +542,8 @@ conversation's icon and name, then the call buttons) (recall for positions).
   hidden visually (`titleVisibility = .hidden`) because the conversation
   capsule carries the name.
 
-**Matrix tuning.** None for the shell. Its job is to look exactly like
-Messages.
+**Matrix tuning.** None for the shell itself. Accounts, spaces and health have
+their own sections (19, 5 and 20).
 
 **Changes to ES/code.** ES 1.8.2's four-pane sketch becomes two panes plus an
 on-demand inspector. The toolbar loses Threads and Search and gains Filter and
@@ -248,38 +559,14 @@ frozen under keyboard and VoiceOver focus, failed and pending sends visible in
 every filter. Code: `RoomListViewController`, `RoomListRowView`,
 `RoomListItem`.
 
-**Apple counterpart.** The Messages sidebar: a search field at the top
-(guide), pinned conversations "in a section at the top of the sidebar" (guide),
-then every other conversation, newest first. A row has an avatar, name, a
-two-line preview, the time at the trailing top, and a blue unread dot at the
-leading edge (dot: guide; layout: recall). Context menu entries: Pin, Unpin,
-Mark as Unread, Hide Alerts, Delete (guide). Two-finger swipes reveal Mark as
-Unread and Hide Alerts buttons (guide).
+**Slack counterpart.** DESIGN.md 3.4 holds the look and placement; the Slack patterns behind it:
 
-```
-╭────────────────────────────────────────╮
-│ 🔍 Search                              │
-│                                        │
-│   (◉)      (◉)      (◉)                │  Pinned: large avatars, 3 per row,
-│  Alice    Family   Design              │  unread dot on the avatar's ring,
-│                                        │  typing bubble over the avatar
-│────────────────────────────────────────│
-│● (◉) Weekend Climbing        9:12 AM  › │  ● unread (blue)
-│      Sam: bring the extra rope for the  │  2-line preview; group previews
-│      second pitch                       │  start with the sender's first name
-│@ (◉) Release Planning        8:40 AM    │  @ you were mentioned
-│      Priya: @Omar can you sign off…     │
-│  (◉) Book Club  🔕           Yesterday  │  🔕 Hide Alerts (bell.slash)
-│      Next pick: The Left Hand of…       │
-│  (◉) Bob Martinez            Tuesday    │
-│      ⓘ Not Delivered                    │  red: your last message failed
-│  (◉) #matrix-dev  ◌ ◌ ◌      8/14/26    │  typing in preview position
-│────────────────────────────────────────│
-│ Low Priority                         ⌄ │  collapsible, closed by default
-╰────────────────────────────────────────╯
-```
+- Conversation list (sidebar) (restyled): Slack's Home sidebar: header with name, filter and compose; sections (Starred, custom, Channels, Direct messages) with 28 pt rows; section menus; drag between sections. Refs: `sidebar/005`, `sidebar/041`, `sidebar/042`, `sidebar/046`, `sidebar/050`, `sidebar/053`. Matrix: Favourites keep m.favourite order; tag sections keep the tags' order; other sections follow Fabric's room list order (recency).
+- Conversation row (restyled): Slack sidebar row (28 pt glyph or avatar, name, count pill) for compact; Slack DMs-tab row (36 pt avatar, name, time, preview) for standard. Refs: `sidebar/005`, `sidebar/041`, `sidebar/042`, `sidebar/052`, `sidebar/039`, `people/001`.
+- Pinned grid (merged): Slack's Starred section and the header star button. Refs: `sidebar/021`, `sidebar/036`, `channel-header/023`, `sidebar/053`, `sidebar/055`. Matrix: m.favourite with order; first nine reachable with Go to Pinned 1-9.
+- Tags submenu and New Tag sheet (restyled): Slack's create-section dialog and the 'Move to…' section submenu. Refs: `sidebar/048`, `sidebar/015`, `sidebar/051`, `sidebar/073`. Matrix: u.* user tags; a tag becomes a sidebar section.
 
-**Design.**
+**Design (revision 2).**
 
 - Row: 52 pt comfortable at the default text size, as ES says. Avatar 40 pt
   round, name in body semibold, preview in secondary colour (two lines), time
@@ -402,18 +689,18 @@ offered only where its fact holds and is otherwise left out.
 - A guest is offered none of the tag, push-rule or forget items (ES 1.4.7);
   Mark as Read or Unread and Copy Link to Conversation stay.
 
-## 5. Spaces and list filters (decision)
+## 5. Spaces and the Filter menu
 
 **Fabric today.** A spaces rail (`SpacesRailViewController`,
 `SpacesRailDefinition`, top-level spaces, up to 200), `RoomListFilter.space`,
 and ES's View and Go menus with "Spaces 1 to 9" on ⌘1 to ⌘9.
 
-**Apple counterpart.** Messages macOS 27 has "a Filter button at the top of
-the sidebar". Its lists switch with ⌃⌘1 to ⌃⌘5: all conversations, known
-senders, unknown senders, unread, recently deleted (guide, Keyboard
-shortcuts). Messages has no groups of conversations. Apple's apps with
-containers (Mail mailboxes, Notes folders) use source-list sections or a
-separate content list.
+**Slack counterpart.** DESIGN.md 3.5 holds the look and placement; the Slack patterns behind it:
+
+- Space scope list (subspace sections) (restyled): Slack workspace scope: header with the workspace name and chevron, sections, collapsed sections, '+ Add channels' row. Refs: `sidebar/033`, `sidebar/046`, `sidebar/024`, `sidebar/010`, `shell/023`.
+- Filter menu (scopes, filters, accounts) (replaced): Split three ways: Slack's workspace menu (accounts), rail tiles (scopes), sidebar filter menu (filters). Refs: `sidebar/025`, `shell/018`, `preferences/062`, `sidebar/027`, `sidebar/028`, `shell/020`.
+- More Spaces sheet (kept): Slack's channel-browser search typeahead in a small sheet. Refs: `channel-management/041`.
+- Mentions list (restyled): Slack's Activity list (2023 tab: list in the sidebar column, conversation in the content) with detailed rows. Refs: `activity/029`, `activity/030`, `activity/010`, `activity/011`, `activity/001`, `activity/014`. Matrix: Fabric's local highlight records (mentions, @room, keywords) across all accounts, newest first.
 
 **Options considered.**
 
@@ -433,43 +720,6 @@ Option B stays as a fallback if testing with heavy space users (20 or more
 spaces) shows D is too slow. It would be a View > Show Spaces command, not the
 default.
 
-```
-toolbar over the sidebar
-[ ≡ Matrix Dev ▾ ]   [✎]
-   │
-   ▼  Filter menu (NSMenu from an NSMenuToolbarItem)
-┌─────────────────────────────────────┐
-│ ✓ ◉ omar@example.org                │  accounts section, only when >1 (section 19)
-│   ◉ omar@work.example               │
-│─────────────────────────────────────│
-│   All Conversations           ⌃⌘1   │
-│   Unread                      ⌃⌘2   │
-│   People                      ⌃⌘3   │
-│   Unknown Senders  (2)        ⌃⌘4   │  invites from strangers (section 15)
-│─────────────────────────────────────│
-│   Spaces                            │  section header
-│ ✓ ◉ Matrix Dev                ⌃⌘5   │
-│   ◉ Climbing Club             ⌃⌘6   │
-│   ◉ Family                    ⌃⌘7   │
-│   More Spaces                    ›  │  submenu past 9
-│─────────────────────────────────────│
-│   Browse Public Rooms…              │  (section 16)
-│   Manage Filtering…                 │  Settings › General (Messages wording)
-└─────────────────────────────────────┘
-
-sidebar while scoped to a space
-╭──────────────────────────────────────╮
-│ 🔍 Search Matrix Dev                 │
-│ (◉) Matrix Dev                    ⓘ │  scope header: space avatar, name,
-│──────────────────────────────────────│  Details button (space details)
-│   #general            9:12 AM        │
-│   #releases           8:40 AM        │
-│ Design                             ⌄ │  subspace = collapsible section
-│   #design-crit        Yesterday      │
-│ 4 more conversations to join       › │  opens the space browser (section 16)
-╰──────────────────────────────────────╯
-```
-
 **Design details.**
 
 - The toolbar item shows the scope's name next to the filter glyph
@@ -488,10 +738,11 @@ sidebar while scoped to a space
   rail does today (SpacesRailDefinition). Drag ordering is in the "More
   Spaces" window only, not in a menu.
 
-**Changes to ES/code.** The spaces rail is replaced by the Filter menu (the
-live query `SpacesRailDefinition` stays and feeds the menu). ⌘1 to ⌘9 move
-from spaces to pinned conversations, and spaces take ⌃⌘number after the fixed
-lists, matching Messages (guide).
+**Changes to ES/code.** Revision 3 keeps the spaces rail, as the rail's space
+tiles (DESIGN.md [D8]); the live query `SpacesRailDefinition` feeds them.
+Revision 2's move of spaces into the Filter menu is withdrawn. ⌘1 to ⌘9 go to
+the first nine favourites; Home is ⌃⌘1 and the first five spaces ⌃⌘2 to ⌃⌘6
+(DESIGN.md 3.29.1).
 
 **Additions (CR-W14-18).** Under Filter By, after Unread and People (DESIGN.md
 3.5):
@@ -520,35 +771,12 @@ in the inspector (`SearchResultsViewController`), newest first, with coverage
 labels for encrypted rooms (local only) and server results for unencrypted
 history. Edit menu: Find in Room ⌘F, Search All Rooms ⇧⌘F.
 
-**Apple counterpart.** The Messages search field at the top of the sidebar.
-Smart Search suggestions such as a conversation, photo or location jump
-straight there. Results are "sorted into conversations, collaborations,
-links, photos, locations, and documents", filters appear below the field,
-and opening a result shows the transcript at the match with matching terms in
-bold (guide). ⌘F is "Search all conversations" (guide). Spotlight is the model
-for a type-to-jump panel.
+**Slack counterpart.** DESIGN.md 3.6 holds the look and placement; the Slack patterns behind it:
 
-```
-╭──────────────────────────────────────╮
-│ 🔍 ali                          ⓧ    │
-│ [People] [Photos] [Links] [Files]    │  filter tokens below the field (guide)
-│──────────────────────────────────────│
-│ Conversations                        │  = the quick switcher's job
-│   (◉) Alice Chen                     │  ↩ opens; ↑↓ move
-│   (◉) Climbing with Ali              │
-│ Messages                             │
-│   (◉) Design Review       Yesterday  │
-│       …the final sign-off from Alice │  match in bold
-│   (◉) #matrix-dev          8/14/26   │
-│       …ali's patch landed…           │
-│ ──────────────────────────────────── │
-│ ⓘ Encrypted conversations are        │  coverage note, once per result list,
-│   searched on this Mac only.         │  not per row
-│   3 conversations still indexing…    │
-╰──────────────────────────────────────╯
-```
+- Sidebar search: suggestions (moved): Slack's top-bar search field focused: floating panel under the field with recent items. Refs: `search/004`, `search/005`, `search/006`, `search/016`, `search/013`.
+- Sidebar search: results (moved): Slack's search: typing suggestions dropdown, then the results page with tabs and cards, master-detail on selection. Refs: `search/006`, `search/007`, `search/018`, `search/020`, `search/021`, `search/027`. Matrix: Encrypted rooms are searched on this Mac; server search covers unencrypted history.
 
-**Design.**
+**Design (revision 2).**
 
 - One field, at the top of the sidebar (`NSSearchField` in the sidebar header,
   or SwiftUI `.searchable` placed in the sidebar). Results replace the
@@ -597,31 +825,18 @@ inspector to the sidebar. ⇧⌘F becomes redundant.
   server found is listed as an event line. This replaces "merge into the same
   groups with no badge" above.
 
-## 7. Conversation header, name and topic
+## 7. Conversation header and tabs
 
 **Fabric today.** ES 1.8.2: a toolbar row with room avatar, name and topic.
 There is none in code yet. Room names come from `RoomTitle`, topics from room
 state.
 
-**Apple counterpart.** The conversation's icon and name at the top of the
-transcript. Clicking "the contact or group icon at the top" opens the details
-view (guide). There is no subtitle line (recall).
+**Slack counterpart.** DESIGN.md 3.7 holds the look and placement; the Slack patterns behind it:
 
-```
-            ╭────────────────────────────╮
-            │ (◉)  Design Review   ›     │   glass capsule, toolbar item
-            ╰────────────────────────────╯
-              click / ⌥⌘I → Details (section 13)
+- Title chip (retired): Replaced by the header title row: glyph or avatar, bold name, chevron opening details (glass/design.md 13: the chip goes). Refs: `channel-header/001`, `channel-header/008`, `channel-management/020`, `channel-header/062`.
+- Conversation header and room intro (restyled): Slack's channel header title row plus the top-of-history intro ('This is the very beginning of #x', DM intro block). Refs: `channel-header/001`, `channel-header/004`, `channel-header/005`, `channel-header/012`, `messages/032`, `messages/036`.
 
-top of history (boundary row), first screen of a conversation:
-                       (◉◉)
-                  Design Review
-     Weekly crit for the design team. Bring WIP.      ← topic, 3 lines max
-         #design-review:example.org · 24 people
-            🔒 Messages are end-to-end encrypted.      ← once, here only
-```
-
-**Design.**
+**Design (revision 2).**
 
 - The capsule holds the avatar (group monogram or photo) and the name, with a
   chevron that hints it opens Details. It is a toolbar item, so it takes the
@@ -653,7 +868,19 @@ outgoing echo. Today every row is full-width with the sender in bold and the
 time on the right (screenshots). There is a hover bar with reply, react and
 reply in thread, plus context-menu actions.
 
-**Apple counterpart.** The Messages transcript (recall, to verify):
+**Slack counterpart.** DESIGN.md 3.8 holds the look and placement; the Slack patterns behind it:
+
+- Transcript (conversation timeline) (restyled): Slack's message list: clean rows in runs, sticky date pill, red New divider, blue new-messages pills, intro at the top, hover rows. Refs: `messages/004`, `messages/001`, `messages/008`, `messages/009`, `messages/013`, `messages/059`.
+- Message bubble and content kinds (restyled): Slack message anatomy and rich content: formatting, mentions, code, quotes, lists, custom emoji, jumbomoji, image and file attachments, link unfurl cards. Refs: `messages/066`, `rich-content/002`, `rich-content/004`, `rich-content/006`, `rich-content/019`, `rich-content/024`. Matrix: Mention pills: others light blue on #E9F6FC; you pale yellow #FBF5DE; rooms on #F0F7FC.
+- Floating transcript buttons (restyled): Slack's floating '↓ N new messages' and '↑ N new messages' pills; the sidebar's 'Unread mentions' capsule. Refs: `messages/008`, `messages/009`, `messages/054`, `messages/055`, `sidebar/041`.
+- System event lines (restyled): Slack system rows: glyph in the avatar column with 13 pt grey text and time; grouped joins; tombstones; archived intro rows. Refs: `messages/029`, `messages/031`, `messages/032`, `messages/033`, `messages/034`, `messages/053`.
+- Decryption and authenticity states of a message (restyled): Invention in Slack's idiom: tombstone-style secondary bodies, links to popovers, badges in the name row. Refs: `messages/065`, `messages/020`, `message-actions/039`, `rich-content/021`, `channel-header/012`.
+- Edit in place and edit history (restyled): Slack inline edit: row tinted pale yellow, mini composer, Cancel and green Save; '(edited)' label. Refs: `message-actions/033`, `messages/049`, `composer/047`, `message-actions/035`, `messages/050`.
+- Reactions: tapback cluster, palette, picker and attribution (restyled): Slack reaction pills, add-reaction pill, who-reacted tooltip, one-click reactions in the hover bar, emoji picker popover. Refs: `message-actions/061`, `message-actions/062`, `message-actions/063`, `message-actions/064`, `message-actions/066`, `message-actions/002`. Matrix: Tapback Details becomes a reactions popover listing people by emoji.
+- Message context menu and actions (restyled): Slack hover action bar and the more-actions menu (sections, red destructive item, items removed when unusable). Refs: `message-actions/001`, `message-actions/002`, `message-actions/006`, `message-actions/015`, `message-actions/016`, `message-actions/017`.
+- Poll, poll editor and Poll Details (restyled): Invention: Slack's bordered card with full-width option rows, a reply-bar facepile and Slack's confirmation dialog. Refs: `rich-content/037`, `rich-content/059`, `threads/021`, `states/046`.
+- Focused message and link-open failures (restyled): Slack's jump highlight (pale yellow flash) and its single-message alert dialog. Refs: `activity/030`, `message-actions/021`, `states/058`.
+- Jump to Date sheet (restyled): Slack's date pill Jump-to menu (Most recent, Last week, Last month, The very beginning, specific date). Refs: `messages/043`, `messages/059`.
 
 - incoming bubbles on the left in a neutral grey, outgoing on the right in
   blue;
@@ -673,29 +900,6 @@ The tapback glyph assets in the bundle (`heart_108`, `thumbsup_073`,
 Fabric does not use them (section 8.4).
 
 ### 8.1 Layout
-
-```
-                        Today 9:41 AM                        ← centred header
- Priya                                                       ← sender name, run start
- ╭──────────────────────────────╮
- │ That one takes 4 seconds    │
- ╰──────────────────────────────╯
- ╭───────────────╮
- │ for me 😬      │╮                                         ← tail on last bubble only
- ╰───────────────╯
-(◉)                                                          ← avatar beside the run's end
- Alice
- ╭──────────────────────────────────╮
- │ [ image, aspect-fit, max 320 pt ]│
- ╰──────────────────────────────────╯ ❤️ 1                    ← reaction badge
-                                     ╭──────────────────────╮
-                                     │ Love the new layout. │
-                                     ╰──────────────────────╯
-                                                    Delivered ← own last message only
-              Alice changed the topic to "Ship Friday"        ← centred system caption
-              3 people joined · 1 left  ›                     ← collapsed run, discloses
-                        Yesterday 6:02 PM
-```
 
 - Runs: consecutive events from one sender within 5 minutes. A run breaks on
   a sender change, a timestamp header, a system caption, or an event that
@@ -925,36 +1129,16 @@ decision 15):
 `ThreadListModel` in the inspector; ES 1.8.2 puts the thread timeline and its
 composer in the inspector, with ⇧⌘T for Threads and ⇧⌘R for Reply in Thread.
 
-**Apple counterpart.** Messages inline replies. Control-click a message and
-choose Reply, or swipe right with two fingers. The reply view opens over the
-conversation, and you return by "click[ing] the blurred background". Everyone
-in a group sees inline replies (guide). In the main transcript, a reply shows
-a reduced copy of the message it answers, with a connecting line, and a
-"N Replies" link under the original (recall).
+**Slack counterpart.** DESIGN.md 3.9 holds the look and placement; the Slack patterns behind it:
+
+- Reply connector and quote (restyled): Invention on Slack's 'replied to a thread:' context line and quote bar; reply bar for thread roots. Refs: `threads/016`, `rich-content/013`, `rich-content/002`, `threads/017`, `threads/019`.
+- Reply and thread overlay (replaced): Slack's thread side panel for threads; the composer's attached banner for rich replies. Refs: `threads/001`, `threads/002`, `threads/006`, `threads/009`, `threads/010`, `threads/013`. Matrix: Thread status line uses thread receipts.
+- Threads list (moved): Slack's header tab (content in the conversation pane) with Threads-view row anatomy. Refs: `channel-header/034`, `channel-header/007`, `threads/028`, `threads/031`, `activity/039`.
 
 Matrix has two kinds of reply. A rich reply (`m.in_reply_to`) lives in the
 main timeline and quotes its target. A thread (`m.thread`) lives in its own
 timeline. Messages has one concept that looks like both: replies appear in the
 main transcript, and opening one focuses the chain. Fabric maps them like this:
-
-```
-Main transcript                                   Thread overlay (⇧⌘R / click "4 Replies")
- Alice                                            ┌ blurred, dimmed transcript ──────────────┐
- ╭───────────────────────────╮                    │                                          │
- │ Should we ship Friday?    │                    │  Alice                                   │
- ╰───────────────────────────╯                    │  ╭───────────────────────────╮           │
-  ╰ 4 Replies · Bob, Priya                        │  │ Should we ship Friday?    │  ← root   │
-                                                  │  ╰───────────────────────────╯           │
-     ┊ ╭ Should we ship Friday? ╮  (reduced)      │  │ Bob                                   │
-     ╰─ ╭────────────────────╮                    │  │ ╭────────────────────╮                │
-        │ Yes, after review   │ ← rich reply      │  │ │ Yes, after review  │                │
-        ╰────────────────────╯                    │  │ ╰────────────────────╯                │
-                                                  │  ╰ …                                     │
-                                                  │ ╭──────────────────────────────────────╮ │
-                                                  │ │(+) Reply                        (☺) │ │
-                                                  │ ╰──────────────────────────────────────╯ │
-                                                  └──────────────── click outside / Esc closes┘
-```
 
 - **Rich reply → Messages inline reply in the main transcript.** The answered
   message shows as a reduced, faded copy above the reply bubble, joined by a
@@ -1011,37 +1195,12 @@ summarised in the row's accessibility label ("read by Alice and 2 others").
 Typing is a fixed-height row outside the table. PN's `ReceiptGate` decides
 sending, and private receipts depend on the user's visibility setting.
 
-**Apple counterpart.** Under your last message: "Delivered", or "Read" plus a
-time in one-to-one conversations when the other person sends read receipts
-(recall). Messages Settings has "Send read receipts", and the details view has
-a per-conversation "Send Read Receipts" (bundle: "Send read receipts", "When
-this is on, people are notified when you have read their messages"; guide:
-"Turn read receipts on or off"). The typing indicator is a grey bubble with
-three animated dots at the bottom of the transcript (recall).
+**Slack counterpart.** DESIGN.md 3.10 holds the look and placement; the Slack patterns behind it:
 
-```
-                                         ╭──────────────────────╮
-                                         │ Ship it after review │
-                                         ╰──────────────────────╯
-                                                  Read 9:41 AM     ← 1:1
-                                     Read by Alice, Bob and 12 others ← group (click → popover)
+- Status line and readers popover (receipts) (restyled): Invention, quiet: a grey line styled like Slack's reply bar and '(edited)' label. Refs: `threads/021`, `threads/017`, `message-actions/062`.
+- Typing indicator (moved): Slack's typing line under the composer. Refs: `composer/043`, `composer/045`, `composer/054`, `composer/055`.
 
- popover:
- ┌─────────────────────────────────┐
- │ Read by 14                      │
- │ (◉) Alice Chen        9:41 AM   │
- │ (◉) Bob Martinez      9:40 AM   │
- │ …                               │
- │ Delivered to the room, not yet  │
- │ read by 9 others                │
- └─────────────────────────────────┘
-
- (◉) ╭─────────╮
-     │ ● ● ●   │   Alice is typing           ← typing bubble; group: avatars of up to 3
-     ╰─────────╯
-```
-
-**Design.**
+**Design (revision 2).**
 
 - Receipts show only under your own most recent message, as text: "Sending…",
   "Delivered" (the server accepted it), "Read 9:41 AM" (1:1), or "Read by
@@ -1081,32 +1240,16 @@ submissions (`ComposerNotice`), and sheets for an unknown command, long paste
 and link address (`ComposerAlerts`). Screenshot: a bare full-width text line
 with no container.
 
-**Apple counterpart.** The message field at the bottom of the window, with an
-Add button (photos, videos, stickers, polls, location), an Emoji key and a
-Record Audio button. Return sends; ⌥↩ or ⇧↩ inserts a line break (guide). The
-placeholder names the service: "iMessage", or "Text Message" for SMS (bundle:
-the string "Text Message"; recall: placeholder use).
+**Slack counterpart.** DESIGN.md 3.11 holds the look and placement; the Slack patterns behind it:
 
-```
-replying:
- ╭──────────────────────────────────────────────────╮
- │ ↩ Replying to Alice                          ⓧ  │   context strip (reply / edit)
- │   "Should we ship Friday?"                       │
- │──────────────────────────────────────────────────│
- │ (+)  Message                       (☺)  (🎙)     │   capsule field, glass layer
- ╰──────────────────────────────────────────────────╯
- typing @al:
-   ┌────────────────────────────┐
-   │ (◉) Alice Chen  @alice:ex… │   autocomplete above the field (NSPanel,
-   │ (◉) Alan Smith  @alan:ex…  │   never key, ES rule 4)
-   └────────────────────────────┘
- unencrypted conversation:
- │ (+)  Unencrypted Message           (☺)  (🎙)     │   placeholder carries the state
- send failed before it left (disk full):
- │ ⚠︎ Couldn't save your message. Free some space…   │   notice line above the field
-```
+- Composer (restyled): Slack composer: rounded box, optional formatting row, action row (+, Aa, emoji, @, /), Send, attachment chips inside, autocomplete popovers, attached banners on top. Refs: `composer/001`, `composer/004`, `composer/010`, `composer/016`, `composer/009`, `composer/020`.
+- Composer replacement bars (restyled): Slack's composer replacements: the not-member join card, the after-leave card, the archived footer band and the no-permission bar. Refs: `channel-management/047`, `channel-management/048`, `composer/019`, `composer/028`, `messages/031`, `channel-management/051`. Matrix: Every bar maps one membership or permission fact; the request field is an invention (Slack has no knock).
+- Composer Add menu (restyled): Slack's '+' attach menu (rich rows with tinted glyph tiles). Refs: `composer/026`, `composer/037`, `visual-language/036`.
+- Sticker picker (restyled): Slack's emoji picker frame: tab strip, search, sections, grid, preview footer. Refs: `message-actions/052`, `message-actions/056`, `message-actions/057`, `rich-content/025`.
+- Manage Packs sheet (restyled): Slack's Preferences list rows with Remove (Privacy & visibility blocked list style). Refs: `preferences/057`.
+- Autocomplete panel (restyled): Slack's @, : and / autocomplete popovers. Refs: `composer/005`, `composer/006`, `composer/021`, `composer/022`, `composer/030`, `composer/032`.
 
-**Design.**
+**Design (revision 2).**
 
 - A capsule field floating in the glass layer over the transcript's bottom
   edge (a SwiftUI `.glassEffect(.regular, in: .capsule)` around an AppKit
@@ -1200,35 +1343,10 @@ attachmentUnreadable, targetGone, localFault)`. Echoes render in the same
 frame. The room list shows failed sends in every filter. A PN notification
 category `responseNotSent` exists.
 
-**Apple counterpart.** In Messages, an undelivered message shows a red
-exclamation-mark circle beside the bubble and the red caption "Not Delivered"
-under it. Clicking the icon offers Try Again (recall, corroborated by
-third-party write-ups: slashgear.com, 9to5mac.com).
+**Slack counterpart.** DESIGN.md 3.12 holds the look and placement; the Slack patterns behind it:
 
-```
-                              ╭──────────────────────╮
-                              │ Ship it after review │  ⓘ   ← red exclamationmark.circle.fill,
-                              ╰──────────────────────╯       outside the bubble
-                                         Not Delivered      ← red caption
-   click ⓘ ▸ ┌───────────────────────┐
-             │ Try Again             │
-             │ Delete Message        │
-             │ Copy                  │
-             └───────────────────────┘
-
- waiting (offline / keys / joining):            uploading:
-   ╭──────────────╮                               ╭──────────────────╮
-   │ On my way    │  (bubble at 60% opacity)      │ [ photo ]        │
-   ╰──────────────╯                               │ ━━━━━━━━──  62%  │
-      Waiting for network                         ╰──────────────────╯
-
- blocked by unverified devices:
-   ╭───────────────╮
-   │ Plans attached│  ⓘ
-   ╰───────────────╯
-     Not Sent · Alice has a new device    ← red caption names the reason
-   ⓘ ▸ Review Devices… | Send Anyway | Delete Message
-```
+- Sending states and Not Delivered (restyled): Invention in Slack's idiom: pending rows, upload pill, red failure line with a fix menu. Refs: `states/039`, `rich-content/064`, `states/027`, `message-actions/015`.
+- Review Devices sheet (trust policy and identity gate) (restyled): Slack's confirmation modal with a bordered preview card. Refs: `states/046`, `message-actions/036`, `preferences/071`.
 
 **Design rules.**
 
@@ -1274,55 +1392,31 @@ in place of Undo Send and keeps Copy and Share…. Copy Link, Forward… and Pin
 are disabled while the message will still send by itself and absent once it
 failed or was blocked (DESIGN 3.12, 3.8.5).
 
-## 13. Details panel (inspector)
+## 13. Details
 
 **Fabric today.** ES 1.8.2's inspector for thread, members, room info and
 search results; `MemberListViewController` ("Loading all members" while
 partial); the gallery window (`GalleryViewController`); the room settings,
 invite and report sheets. ⌥⌘I is Room Info.
 
-**Apple counterpart.** The Messages details view opens from the contact or
-group icon at the top (guide). It holds: "Change Group Name and Photo", the
-member list with "Add Member", "Remove From Conversation" in a member's
-context menu, the "Hide Alerts" checkbox, "Leave this Conversation" below the
-member list, categories such as Photos and Links, and "Share Focus Status" and
-read-receipt switches for one-to-one conversations (guide; bundle). ⌥⌘I is
-"Open the conversation Info view" (guide).
+**Slack counterpart.** DESIGN.md 3.13 holds the look and placement; the Slack patterns behind it:
 
-```
-╭──────────────────────────────────────╮  trailing inspector
-│                (◉◉)                  │  NSSplitViewItem(inspectorWithViewController:)
-│            Design Review             │
-│  Weekly crit for the design team…  ⌄ │  topic, expandable, links active
-│  #design-review:example.org    ⧉     │  address, copy
-│                                      │
-│  [ 📞 Call ] [ 📹 Video ] [ ⧉ Link ] │  action buttons row
-│──────────────────────────────────────│
-│  Hide Alerts                    [ ]  │  Messages wording
-│  Send Read Receipts             [✓]  │
-│──────────────────────────────────────│
-│  🔒 Encrypted                     ›  │  → encryption pane (section 14)
-│  Threads                     3 ●  ›  │  → threads list (section 9)
-│  Pinned Messages               2  ›  │
-│──────────────────────────────────────│
-│  24 People                           │
-│  (◉) Alice Chen ✓        Admin       │  ✓ = verified (checkmark.seal.fill)
-│  (◉) Bob Martinez                    │
-│  (◉) bridge-bot          Bot         │
-│  Show All 24                      ›  │
-│  (+) Add Member…                     │
-│──────────────────────────────────────│
-│  Photos  Links  Files                │  segmented, grid below (section 26)
-│  ▢ ▢ ▢ ▢                             │
-│  ▢ ▢ ▢ ▢           See All        ›  │
-│──────────────────────────────────────│
-│  Room Settings…                      │  admins and moderators (section 18)
-│  Report Conversation…                │
-│  Leave this Conversation             │  red text, confirmation
-╰──────────────────────────────────────╯
-```
+- Details panel shell (replaced): Slack's channel details modal (About, Members, Settings) for rooms and spaces; Slack's profile card and profile pane for people. Refs: `channel-management/021`, `channel-management/022`, `channel-management/025`, `channel-management/030`, `channel-header/039`, `channel-header/062`. Matrix: Inspector retired (open question 10).
+- Details: group conversation Info tab (replaced): Slack channel details About tab (cards with Edit links, Leave card), pills row, Members tab, Settings tab; header tabs for Threads and Pins. Refs: `channel-management/021`, `channel-management/030`, `channel-header/038`, `channel-header/039`, `channel-management/022`, `channel-header/021`.
+- Details: person (one-to-one) Info tab (replaced): Slack profile pane (right side panel) and profile card. Refs: `people/027`, `people/023`, `people/024`, `people/031`, `people/039`, `people/041`.
+- Details: space Info tab (replaced): Slack's workspace-name menu from the sidebar header, plus the details sheet for the space. Refs: `sidebar/038`, `sidebar/078`, `preferences/063`, `channel-management/021`.
+- Person page (pushed) (replaced): Slack profile card with Message and Huddle buttons; profile pane. Refs: `people/023`, `people/022`, `people/027`, `people/029`.
+- Full member list (moved): Slack details Members tab: search, filter select, Add people row, member rows with presence and role pill, hover kebab. Refs: `channel-management/025`, `channel-management/026`, `channel-header/041`, `channel-header/042`, `channel-management/024`.
+- Member context menu and moderation alerts (restyled): Slack's member-row kebab menu and remove-member confirmation. Refs: `channel-management/026`, `channel-management/027`, `states/055`, `states/046`.
+- Details: Photos and Documents tabs (moved): Slack's Files header tab and file results list. Refs: `channel-header/034`, `search/049`, `rich-content/041`, `rich-content/050`.
+- Pinned Messages page (moved): Slack's Pins header tab with pinned message cards. Refs: `channel-header/035`, `channel-header/036`, `channel-header/037`, `messages/016`, `message-actions/042`.
+- Shared Conversations page (moved): Invention: a compact-row section in Slack's profile pane. Refs: `people/027`, `people/034`.
+- Encryption pane (per conversation) (moved): Invention: a pushed page of Slack-style cards inside the details sheet. Refs: `channel-management/022`, `preferences/059`.
+- Server Administration page (moved): Invention: profile-panel section with switch rows and session cards (Slack's account sessions page look). Refs: `preferences/071`, `people/029`, `channel-management/022`.
+- Report Conversation and Report person sheets (restyled): Slack's confirmation dialog template with a text field. Refs: `states/046`, `states/031`, `states/052`.
+- Block and Unblock person (restyled): Slack's hide-person pattern and confirmation dialog. Refs: `preferences/057`, `preferences/058`, `states/046`.
 
-**Design.**
+**Design (revision 2).**
 
 - An inspector split item, as ES says. It opens from the title capsule, the
   Details toolbar button or ⌥⌘I, and closes the same ways. Below about 900 pt
@@ -1465,15 +1559,17 @@ identity-changed health banner sends the user to Security. The send block
 `trustPolicy` exists. The timeline has no per-message authenticity marking
 yet.
 
-**Apple counterpart.** Messages is end-to-end encrypted with no lock icons.
-The Apple feature that matches Matrix cross-signing is Contact Key
-Verification in Messages: a verified contact shows a checkmark next to their
-name, and when "an unrecognized device" appears on a verified contact's
-account, an alert appears inside the conversation (bundle: "Contact Key
-Verification" strings in `MessagesAppKitBridgeLocalizable`; recall for
-placement). For approving a new device of your own, the counterpart is Apple
-Account sign-in on a new Mac, which asks you to approve from another device or
-enter a code (recall).
+**Slack counterpart.** DESIGN.md 3.14 holds the look and placement; the Slack patterns behind it:
+
+- Encryption indicators (header, verified seal) (restyled): Slack's header badge slot and name-suffix badges. Refs: `channel-header/012`, `channel-header/013`, `people/026`, `channel-management/025`.
+- Identity change card (restyled): Slack's 'Only visible to you' ephemeral band with outlined buttons. Refs: `messages/026`, `messages/027`, `states/028`, `states/029`.
+- Verification request card (in conversation) (restyled): Slack ephemeral band while open; Slack system row once answered. Refs: `messages/026`, `states/029`, `messages/029`.
+- Own-device verification request footer line (restyled): Slack's sidebar-bottom slot (huddle card, permission banner). Refs: `states/038`, `huddles/049`, `sidebar/018`.
+- Verification sheet (restyled): Slack modal anatomy; emoji tiles from the who-reacted tooltip; QR dialog frame. Refs: `states/046`, `message-actions/062`, `states/015`, `visual-language/026`.
+- Verify This Mac sheet (restyled): Slack's add-workspace dialog choice rows and onboarding modal. Refs: `states/014`, `states/061`, `states/062`.
+- Recovery key setup and display (restyled): Slack's code-entry and confirmation dialogs. Refs: `states/005`, `states/046`, `states/032`.
+- Sign-In Code sheet (restyled): Slack's sign-in-on-mobile QR code dialog. Refs: `states/015`.
+- Settings: Accounts pane, Devices tab (restyled): Slack account web sessions list and 'sign out all other sessions' confirmation. Refs: `preferences/071`, `preferences/069`, `preferences/070`, `states/017`.
 
 ### 14.1 The rule: show only exceptions
 
@@ -1494,15 +1590,6 @@ enter a code (recall).
 
 ### 14.2 Identity change notice (Contact Key Verification pattern)
 
-```
- ┌───────────────────────────────────────────────────────────────┐
- │ ⚠︎  Alice's identity changed                                  │  centred card in the
- │    This can happen when Alice resets their account or        │  transcript (content layer),
- │    signs in on a new device. Verify Alice again to be sure.  │  not a banner
- │                         [ Verify Alice… ]  [ Not Now ]       │
- └───────────────────────────────────────────────────────────────┘
-```
-
 The card is at the transcript position where the change was seen, so later
 messages read in context. When the room's trust policy blocks sending (C69),
 the composer shows "Sending is paused until you verify Alice or choose Send
@@ -1510,22 +1597,6 @@ Anyway", and failed bubbles carry the "Not Sent · Alice has a new device"
 caption of section 12.
 
 ### 14.3 Verification sheet
-
-```
-╭──────────────────────────────────────────────╮  window-modal sheet
-│              (◉)  Verify Alice               │
-│   Compare these emoji with the ones on        │
-│   Alice's screen.                             │
-│                                               │
-│   🐶    🔑    🎸    🚀    🌵    🍕    ⚓️        │  7 emoji, 48 pt, names below
-│   Dog   Key  Guitar Rocket Cactus Pizza Anchor │
-│                                               │
-│   [ They Don't Match ]          [ They Match ] │  prominent = They Match
-╰──────────────────────────────────────────────╯
- other screens: "Waiting for Alice to accept…" (spinner, Cancel),
- "Choose how to verify" (Compare Emoji | Scan QR Code | Show QR Code),
- "Alice is verified" (✓ seal, Done), failure with the typed reason and Try Again.
-```
 
 When both emoji and numbers were agreed, an "Emoji | Numbers" segmented
 control sits above the codes (emoji first); switching sends nothing. A failed
@@ -1613,34 +1684,13 @@ notification (Accept, Decline). `RoomPreviewModel` shows the summary and then
 a peek of world-readable rooms, in memory only. There is no invite screen in
 code.
 
-**Apple counterpart.** macOS 27 Messages filters unknown senders out of the
-main list into an "Unknown Senders" folder. "Links and images from unknown
-senders stay hidden until you decide a sender is legitimate", and "Mark as
-Known" is offered on the conversation (guide, What's new and Screen and
-filter). Older Messages shows "Report Junk" under a message from an unknown
-sender (recall).
+**Slack counterpart.** DESIGN.md 3.15 holds the look and placement; the Slack patterns behind it:
 
-```
- list row:
- ●  (◉) Climbing Club            9:12 AM
-        Sam invited you
+- Invite (selected invite row) (restyled): Invitations section row; Slack channel intro; join card replacing the composer. Refs: `people/066`, `messages/036`, `states/066`, `channel-management/047`, `states/068`.
+- Room preview pane (restyled): Slack channel preview: readable history, header with facepile, join card in place of the composer, sidebar row highlighted temporarily. Refs: `channel-management/047`, `channel-management/048`, `messages/031`, `states/077`.
+- Join and Ask to Join link sheets (restyled): Slack confirmation dialog. Refs: `states/046`, `states/052`, `channel-management/046`.
 
- transcript area for an invite:
-                       (◉◉)
-                   Climbing Club
-          Weekend climbing in the Bay Area.
-         #climbing:example.org · 212 people
-               Sam Taylor invited you
-                                                  ← world-readable: peeked messages,
-   ╭────────────────────╮                            dimmed, read-only
-   │ Saturday at 8?     │
-   ╰────────────────────╯
- ╭──────────────────────────────────────────────────────────╮
- │   [ Decline ]   [ Block Sam… ]          [ Join ]          │  replaces the composer
- ╰──────────────────────────────────────────────────────────╯
-```
-
-**Design.**
+**Design (revision 2).**
 
 - Invites from people you share a conversation with appear in All, at their
   time position, with a blue dot and the preview "Sam invited you".
@@ -1791,28 +1841,12 @@ join), `SpaceExplorerView` (a space's children via `/hierarchy`, Join, Join
 all with a report), ⌘J Join Room. W12.2 adds aliases, previews, room summary
 and server ACL display.
 
-**Apple counterpart.** Messages has nothing comparable. The closest Apple
-patterns are search-and-list browsers: the App Store's search results list
-(rows with icon, name, one-line description and an action button) and
-Podcasts' search. Joining by address matches typing an address into Messages'
-To field.
+**Slack counterpart.** DESIGN.md 3.16 holds the look and placement; the Slack patterns behind it:
 
-```
-╭────────────────────────────────────────────────────────────╮  sheet, 560 x 600
-│ Browse Public Rooms                                        │
-│ 🔍 Search rooms                     on [ example.org ▾ ]   │  server popup: your server,
-│────────────────────────────────────────────────────────────│  recent servers, Other…
-│ (◉) Matrix HQ                                     [ Join ] │
-│     The Matrix project's main room · 12,402 people         │
-│ (◉) Climbing                             [ View ] [ Join ] │  View = preview first,
-│     Weekend climbing in the Bay Area · 212 people          │  world-readable rooms only
-│ …                                                          │
-│                       Load More                            │
-│────────────────────────────────────────────────────────────│
-│ Have an address? #room:server              [ Open ]        │
-│                                               [ Done ]     │
-╰────────────────────────────────────────────────────────────╯
-```
+- Browse Public Rooms sheet (room directory) (moved): Slack channel browser page (Directories > Channels): title, Create button, search, outlined filter chips, sort, bordered list with Join on hover. Refs: `channel-management/040`, `channel-management/041`, `channel-management/042`, `channel-management/043`, `channel-management/045`, `channel-management/046`.
+- Find a Channel sheet (restyled): Slack form modal with field help. Refs: `states/032`, `states/030`.
+- Space browser (restyled): Slack channel browser rows grouped like sidebar sections. Refs: `channel-management/040`, `channel-management/045`, `sidebar/046`.
+- Add Conversations to Space sheet (restyled): Slack create-section step 2 multi-select list ('Add conversations') and the invite token field. Refs: `sidebar/049`, `channel-management/016`.
 
 - A sheet from File > Browse Public Rooms… (⌘J kept as ES says), the Filter
   menu and the search field's "Open #room:server" suggestion.
@@ -1864,28 +1898,13 @@ To field.
 address, invitees, space flag), `InviteView` (list of Matrix IDs, per-person
 results), ⌘N New Message and ⇧⌘N New Room (ES).
 
-**Apple counterpart.** The Compose button opens a new conversation with a
-"To" field that takes names and addresses, plus an "Add" button. The
-conversation starts when you send. Adding people to a group is "Add Member"
-in details (guide).
+**Slack counterpart.** DESIGN.md 3.17 holds the look and placement; the Slack patterns behind it:
 
-```
-New Message (⌘N): the transcript pane becomes
-╭──────────────────────────────────────────────────────────╮
-│ To: (Alice Chen ×) (bob@… ×) ali|                    (+) │  token field, people search
-│     ┌──────────────────────────────────┐                 │  (user directory + known people)
-│     │ (◉) Alice Chen   @alice:ex.org   │                 │
-│     │ (◉) Ali Rahman   @ali:matrix.org │                 │
-│     └──────────────────────────────────┘                 │
-│                                                          │
-│                      (empty transcript)                  │
-│ ╭──────────────────────────────────────────────────────╮ │
-│ │(+) Message                                       (☺) │ │
-│ ╰──────────────────────────────────────────────────────╯ │
-╰──────────────────────────────────────────────────────────╯
- one person  → DM (reuses an existing DM if there is one)
- several     → private encrypted group, named later from Details
-```
+- New Message (To: capsule) (restyled): Slack 'New message' pane with the 'To:' token field and suggestions. Refs: `people/069`, `composer/049`, `people/043`, `channel-management/015`, `channel-management/016`, `people/065`.
+- New Group or Room / Create Space sheet (restyled): Slack create-channel modal: step 1 name, step 2 visibility radios with grey sub-lines, then 'Add people'. Refs: `channel-management/005`, `channel-management/006`, `channel-management/007`, `channel-management/009`, `channel-management/012`, `channel-management/010`.
+- Add (invite people) sheet (restyled): Slack 'Add people to #channel' modal. Refs: `channel-management/015`, `channel-management/016`, `channel-management/017`, `channel-management/018`.
+- Identity server, unhashed lookup and terms sheets (restyled): Slack confirmation modal with checkbox gate. Refs: `states/046`, `states/049`.
+- Find on Another Network sheet (restyled): Slack form modal. Refs: `states/032`.
 
 - ⌘N follows Messages exactly. The transcript pane shows a To: token field
   (`NSTokenField`) with people suggestions. Sending the first message creates
@@ -1929,9 +1948,14 @@ knock), history visibility (invited, joined, shared, world-readable),
 encryption (switch on only). W12.2 adds aliases, upgrades, server ACL display,
 guest access and moderation policies.
 
-**Apple counterpart.** In Messages, "Change Group Name and Photo" from details
-opens a small sheet with name, monogram or photo, and Done (guide). Beyond
-that, System Settings' grouped forms.
+**Slack counterpart.** DESIGN.md 3.18 holds the look and placement; the Slack patterns behind it:
+
+- Change Name and Photo sheet (restyled): Slack rename-channel modal stacked over details; profile photo edit with remove-photo confirmation. Refs: `channel-management/032`, `people/037`, `states/056`.
+- Room Settings sheet (merged): Slack channel details Settings tab: cards with bold labels, grey values and blue Edit links; destructive rows last in red. Refs: `channel-management/022`, `channel-management/028`, `channel-management/031`, `channel-header/043`, `channel-header/044`, `channel-management/033`.
+- Addresses sheet (restyled): Slack small edit modal stacked over details. Refs: `channel-management/032`, `states/030`.
+- Policy server Set sheet (restyled): Slack form modal. Refs: `states/046`.
+- Image pack editor (restyled): Invention on Slack's settings cards and form fields (Slack's emoji upload is web-only). Refs: `channel-management/022`, `states/032`, `rich-content/019`.
+- Upgrade Room sheet (restyled): Slack 'Change to a private channel?' confirmation. Refs: `channel-management/033`, `channel-management/034`, `states/059`.
 
 - "Change Name and Photo…" in Details, for anyone allowed, is the Messages
   sheet: large avatar with Edit, name field, Done. It covers the common case.
@@ -1980,12 +2004,11 @@ a time (`AppComposition` picks the selected account and swaps
 account. Notifications are per account. The quit sheet names accounts by user
 ID.
 
-**Apple counterpart.** Messages has one account. Mail is the Apple app with
-several accounts: accounts in Settings > Accounts (a list on the left with +
-and −, details on the right), and mailboxes per account in the sidebar
-(recall).
+**Slack counterpart.** DESIGN.md 3.19 holds the look and placement; the Slack patterns behind it:
 
-**Design.**
+- Account switcher (multiple accounts) (replaced): Slack workspace tile and workspace menu. Refs: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`, `preferences/063`, `states/013`.
+
+**Design (revision 2).**
 
 - One window shows one account, as the code does. The Filter menu's first
   section lists accounts (avatar, display name, user ID) when there is more
@@ -2021,34 +2044,13 @@ changed. Catching up is progress, not a banner (`catchUpLine`). There is a
 migration banner with a progress bar (`MigrationBannerView`) and the quit
 sheet.
 
-**Apple counterpart.** Apple apps avoid window banners for background state.
-Mail shows a per-account status glyph in the sidebar with a popover that
-explains it ("server not responding", recall). Photos and Music show library
-sync progress in a footer at the bottom of the sidebar (recall). An alert is
-used only when the user must act now (the HIG notifications page says to use an alert, not a
-notification, to show an error message).
+**Slack counterpart.** DESIGN.md 3.20 holds the look and placement; the Slack patterns behind it:
+
+- Sidebar status footer (health tiers 1 and 2) (restyled): Slack's sidebar-bottom slot and banner family (permission banner, stale pill wording). Refs: `states/038`, `states/037`, `states/024`, `activity/073`, `states/026`.
+- Account status cards (health tier 3) (restyled): Slack banner family: full-width, radius 8, tinted fill by kind, 20 pt glyph, one 15 pt sentence, inline action. Refs: `states/033`, `states/034`, `states/036`, `states/026`, `states/037`.
+- Locked account views (restyled): Slack full-page failure state (centred art, headline, sentence, one primary). Refs: `states/021`, `states/022`, `states/023`.
 
 Three tiers:
-
-```
-Tier 1: sidebar footer (waiting states, nothing to do)
-╭──────────────────────────────────────╮
-│ …conversation list…                  │
-│──────────────────────────────────────│
-│ ◌  Offline · Fabric will reconnect   │   footer status line, secondary text,
-│    Catching up on 3,204 messages…    │   optional determinate bar (migrations)
-╰──────────────────────────────────────╯
-
-Tier 2: sidebar footer with a button (the user should act, nothing is lost)
-│ ⚠︎  Notifications are off for Fabric  │
-│                        [ Turn On… ]  │
-
-Tier 3: card at the top of the transcript (the account cannot work without you)
- ┌───────────────────────────────────────────────────────────────┐
- │ ⚠︎  Your session ended. Your messages and keys stay on this   │  content-layer card,
- │    Mac.                                   [ Sign In Again ]   │  not glass
- └───────────────────────────────────────────────────────────────┘
-```
 
 | Fact | Tier | Wording pattern (keeps BannerCopy's sentences, Apple tone) |
 |------|------|------------------------------------------------------------|
@@ -2076,6 +2078,10 @@ Tier 3: card at the top of the transcript (the account cannot work without you)
 and storage and session facts become tier 3.
 
 ## 21. Federation and server errors
+
+**Slack counterpart.** DESIGN.md 3.21 holds the look and placement; the Slack patterns behind it:
+
+- Inline federation and server error lines (restyled): Slack's in-place error lines and 'trouble connecting' banner wording, without red. Refs: `states/026`, `states/032`, `states/035`.
 
 Matrix-specific. Messages has no federation, so the patterns come from Mail
 (an account's server not responding) and Safari (a site that can't be
@@ -2109,61 +2115,17 @@ OAuth, device grant, creating account), device grant (code and QR), and
 registration. `ReauthenticationView`, `UIAStageView`, the retired-session
 sheet and `SystemWebAuthenticator` (ASWebAuthenticationSession).
 
-**Apple counterpart.** Apple Account sign-in in Setup Assistant and in System
-Settings: a centred column with the product icon, a large title, one short
-sentence, one field at a time ("Email or Phone Number"), a prominent Continue
-button, secondary links below ("Forgot password?", "Create Apple Account"),
-and the next step sliding in with a Back button (recall). Device approval
-mirrors "Sign in with your iPhone" on Apple TV, with a QR code and a code to
-confirm.
+**Slack counterpart.** DESIGN.md 3.22 holds the look and placement; the Slack patterns behind it:
 
-```
-╭──────────────────────────────────────────────────╮   window, 520 x 600, no toolbar,
-│                                                  │   centred column 320 pt
-│                   [ app icon ]                   │
-│                                                  │
-│               Sign in to Matrix                  │   large title
-│     Use your Matrix ID, or the address of your    │
-│     server.                                       │
-│                                                  │
-│      ╭──────────────────────────────────╮        │
-│      │ @you:example.org                 │        │   one field
-│      ╰──────────────────────────────────╯        │
-│                                                  │
-│──────────────────────────────────────────────────│
-│  ‹ Back                          [ Continue ]    │   bottom bar, as Setup Assistant;
-╰──────────────────────────────────────────────────╯   Continue prominent, Return
-
-step 2 (server supports OAuth):          step 2 (password):
-  (◉) example.org                         (◉) example.org
-  [ Continue with example.org ] → browser  Matrix ID, Email or Phone Number
-  Sign In with Another Device…            ╭──────────────────────────────╮
-                                          ╰──────────────────────────────╯
-        Create Account…                   Password
-                                          ╭──────────────────────────────╮
-                                          ╰──────────────────────────────╯
-                                                         Forgot Password?
-                                                Create Account…
-                                            Other Sign-In Options ⌄
-                                              Use a Sign-In Code…
-                                              Continue as Guest…
-  ───────────────────────────────         ───────────────────────────────
-  ‹ Back                                  ‹ Back               [ Continue ]
-
-step 2 (legacy server listing m.login.password and m.login.sso):
-  (◉) example.org
-  Password
-  ╭──────────────────────────────╮
-  ╰──────────────────────────────╯
-                 Forgot Password?
-  ──────────── or ────────────            divider: `separator` lines, "or"
-  [ (◦) Google                   ]        provider buttons, icon when sent
-  [     Example SSO              ]
-           Create Account…
-           Use a Sign-In Code…            one uncommon way in: a link, no menu
-  ───────────────────────────────
-  ‹ Back               [ Continue ]       Continue signs in with the password
-```
+- Sign-in window: server step (restyled): Slack sign-in page, workspace-URL entry with a fixed suffix. Refs: `states/001`, `states/003`, `states/004`, `preferences/072`.
+- Sign-in window: method page (restyled): Slack sign-in page: provider buttons, 'OR' divider, email field, primary. Refs: `states/001`, `states/002`, `preferences/072`, `states/015`.
+- Create Account page and registration stages (restyled): Slack sign-in pages and six-cell code entry. Refs: `states/005`, `states/006`, `states/011`, `states/031`, `states/032`.
+- Forgot Password flow (restyled): Slack sign-in pages. Refs: `states/001`, `states/005`, `states/019`.
+- Sign-In Code entry page (restyled): Slack code-entry page. Refs: `states/005`.
+- Guest sign-in page (restyled): Slack join-workspace name step. Refs: `states/011`, `states/012`.
+- Re-authentication and UIA sheets (restyled): Slack account-security confirmation with password field. Refs: `states/017`, `preferences/069`.
+- Guest account sheets (restyled): Slack modal and single-message alert. Refs: `states/058`, `states/046`, `states/012`.
+- Retired session sheet (restyled): Slack account-security outcome pages. Refs: `states/018`, `preferences/070`.
 
 Step 2 keeps one order (DESIGN.md 3.22, CR-W14-23): the methods (password
 fields, then an "or" divider and the browser buttons, OAuth's "Continue
@@ -2264,24 +2226,11 @@ has no account-creation link, because the server is not known until step
 Items), own-device verification and recovery are each reached through banners
 or Settings.
 
-**Apple counterpart.** Messages' first launch asks for the Apple Account
-(recall). The HIG onboarding page asks for "a brief, delightful" start,
-permissions requested in context ("request permission only when your app
-needs it"), and no long tutorials.
+**Slack counterpart.** DESIGN.md 3.23 holds the look and placement; the Slack patterns behind it:
+
+- First run pages (restyled): Slack onboarding steps and split-hero onboarding modal. Refs: `states/012`, `states/061`, `states/062`.
 
 Sequence in the sign-in window, after the account exists:
-
-```
-1. Verify This Mac            (only if the account has an identity and other devices)
-   ┌ Use Another Device ┐ ┌ Use Recovery Key ┐   Skip for Now
-2. Keep Your Messages Safe    (only if no recovery is set up)
-   shows the recovery key → Copy / Save… → Continue      Later
-3. Get Notified               "Fabric can notify you about new messages, even when
-                               it's closed."  [ Turn On Notifications ]   Not Now
-   → system permission prompt (UNUserNotificationCenter), then the Login Items
-     approval for the background item (SMAppService), each explained first
-4. Done → main window opens; the list fills as the first sync commits
-```
 
 - Every step can be skipped. A skipped step becomes a tier-2 footer line
   (section 20) or a Settings badge, never a nag sheet.
@@ -2296,39 +2245,25 @@ Accounts, Notifications, Security, Appearance, Media, Calls, Storage, Advanced
 (`SettingsPane`, `SettingsRootView`; screenshot shows the sidebar with blue
 symbols and one card per pane).
 
-**Apple counterpart.** Messages Settings is a toolbar-pane window. Its panes
-include General, iMessage and Shared with You (bundle: `CKiMessagePreferences`
-has "Settings", "Blocked", and the General pane has "Keep messages:", "Text
-size:", "Message received sound:", "Notify me when my name is mentioned",
-"Notify me about messages from unknown contacts", "Play sound effects",
-"Filter spam"). Mail Settings has nine toolbar panes (recall). The HIG says a
-Mac app's settings window "contains a toolbar that includes buttons for
-switching between views", which it calls panes, uses a non-customisable toolbar,
-updates the title to the pane, restores the last pane, and dims minimise and
-zoom (HIG settings).
+**Slack counterpart.** DESIGN.md 3.24 holds the look and placement; the Slack patterns behind it:
+
+- View Source panel (restyled): Invention on Slack's code snippet frame (filename header, line numbers, copy). Refs: `rich-content/009`, `rich-content/004`.
+- Settings window shell (restyled): Slack Preferences: two columns (category list and scrolling sections), live changes, NEW pills on nav items. Refs: `preferences/003`, `preferences/004`, `preferences/026`, `preferences/027`, `preferences/040`, `preferences/059`.
+- Settings: General pane (restyled): Slack Messages & media (live 'Here's an example:' preview), Accessibility (zoom), Advanced input options (Enter to send). Refs: `preferences/040`, `preferences/041`, `preferences/043`, `preferences/059`, `visual-language/018`, `preferences/045`.
+- Settings: Accounts pane, Account Information tab (restyled): Slack profile edit dialog and own-profile menu for identity; Slack account web pages (expandable rows, red destructive) for account security. Refs: `people/037`, `people/029`, `preferences/068`, `preferences/069`, `states/017`, `states/019`.
+- Settings: Accounts pane, Server Settings tab (restyled): Slack Preferences popup rows and form modal. Refs: `preferences/046`, `states/032`.
+- Settings: Notifications pane (restyled): Slack Preferences > Notifications: 'Notify me about' radio group, keywords field, sound and preview options, OS permission banner. Refs: `preferences/003`, `preferences/004`, `preferences/006`, `preferences/010`, `activity/058`, `activity/060`.
+- Settings: Privacy & Security pane (restyled): Slack Privacy & visibility (blocked list in a grey well) plus Fabric's encryption groups as status cards (invention). Refs: `preferences/056`, `preferences/057`, `states/036`, `states/033`.
+- Settings: Agents pane (restyled): Invention in Slack's Preferences layout (rows of approved apps like a connected-accounts list); no Slack app directory. Refs: `preferences/056`, `preferences/059`, `states/036`.
+- Agent approval, step and activity sheets (restyled): Slack confirmation template with a labelled-rows card; a bordered table for activity. Refs: `states/046`, `states/057`, `states/049`.
+- Settings: Media, Calls, Storage and Advanced panes (restyled): Slack Audio & video (device pickers, troubleshooting), inline media options, Advanced. Refs: `preferences/052`, `preferences/053`, `preferences/055`, `preferences/045`, `preferences/059`.
+- Account restriction alerts (Settings) (restyled): Slack single-OK alert ('limit reached'). Refs: `states/058`.
 
 **Recommendation.** A toolbar-pane window like Messages and Mail, not
 System Settings' sidebar. System Settings is the system's settings app. Apple
 apps, Messages included, use toolbar panes for their own settings. "Follow
 System Settings" is honoured inside each pane: grouped forms
 (`Form { … }.formStyle(.grouped)`, SDK) with System Settings' row style.
-
-```
-╭──────────────────────────────────────────────────────────────────╮
-│ ● ○ ○                    General                                 │  title = pane name
-│  [⚙︎]    [@]      [🔔]        [🔒]       [▶︎]    [📞]   [💾]   [⋯]   │  toolbar panes
-│ General Accounts Notifications Privacy  Media  Calls Storage Advanced│
-│──────────────────────────────────────────────────────────────────│
-│  ╭────────────────────────────────────────────────────────────╮  │
-│  │ Text size                          ─────●──────  A  A      │  │  grouped form
-│  │ Send Read Receipts                                   [✓]   │  │
-│  │ Return key                       [ Sends Message ▾ ]       │  │
-│  ╰────────────────────────────────────────────────────────────╯  │
-│  ╭────────────────────────────────────────────────────────────╮  │
-│  │ Show Joins and Leaves                                [✓]   │  │
-│  ╰────────────────────────────────────────────────────────────╯  │
-╰──────────────────────────────────────────────────────────────────╯
-```
 
 | Pane (symbol) | Contents | Apple model |
 |---------------|----------|-------------|
@@ -2356,31 +2291,11 @@ share disabled before the call, hang up, device menu), status lines
 mirror panel (`RingMirrorPanel`) and call waiting inside the call window. The
 system notification rings.
 
-**Apple counterpart.** FaceTime: a window whose remote video fills it edge to
-edge, a draggable self-view tile in a corner, and a floating control bar that
-hides on inactivity, with microphone, camera, screen sharing and a red End
-button (recall). An incoming call is a system notification with Decline and
-Accept (recall). Audio calls show the caller's large avatar and name with the
-duration.
+**Slack counterpart.** DESIGN.md 3.25 holds the look and placement; the Slack patterns behind it:
 
-```
-video call window                                  audio call / connecting
-╭──────────────────────────────────────────╮       ╭───────────────────────────╮
-│ ● ● ●                                     │       │          (◉◉◉)            │
-│                                ╭───────╮  │       │        Alice Chen         │
-│        remote video            │ self  │  │       │        Calling…           │
-│        (aspect fill)           ╰───────╯  │       │                           │
-│                                           │       │  ( 🎙 ) ( 📹 ) ( ▢ ) ( ✕ ) │
-│   ╭─────────────────────────────────╮     │       ╰───────────────────────────╯
-│   │ (🎙) (📹) (▢ Share)   ( ✕ End ) │     │  ← glass control bar
-│   ╰─────────────────────────────────╯     │     (NSGlassEffectView), auto-hides
-╰──────────────────────────────────────────╯
-
-in-app ring mirror (app frontmost only)
-╭──────────────────────────────────────────────╮  small glass panel, top trailing
-│ (◉) Alice Chen · Video Call   (✕ Decline) (📹 Accept) │
-╰──────────────────────────────────────────────╯
-```
+- Video call window (restyled): Slack huddle window (2026): title bar, full-bleed stage, name pills, bottom toolbar of 44 pt controls, red Leave trailing. Refs: `huddles/013`, `huddles/020`, `huddles/028`, `huddles/029`, `huddles/053`, `huddles/018`.
+- Audio call window (restyled): Slack huddle mini window: small always-on-top window, compact stage, one-row toolbar with Leave. Refs: `huddles/031`, `huddles/032`, `huddles/037`, `huddles/026`.
+- Incoming call ring mirror (restyled): Slack incoming huddle invitation card (avatar, 'Ava Chen is inviting you…', Not Now and Join). Refs: `huddles/049`, `huddles/050`, `huddles/064`.
 
 - Controls are round glass buttons: `mic.fill`/`mic.slash.fill`,
   `video.fill`/`video.slash.fill`, screen share (`rectangle.on.rectangle`),
@@ -2506,10 +2421,10 @@ CR-W11-2), `AVMediaViewer`, `GalleryViewController` (filter bar, grid,
 "search older messages" control), safe file names, save panel, drag-out with
 file promises, Copy Image.
 
-**Apple counterpart.** Quick Look: Space opens the selected image (guide:
-Space shows the selected image in the Quick Look window), with system zoom,
-share, markup and full screen. Photos' grid for collections. The details
-view's Photos and Links categories (guide).
+**Slack counterpart.** DESIGN.md 3.26 holds the look and placement; the Slack patterns behind it:
+
+- Photo stack and photo grid (restyled): Slack's multi-attachment row: '2 attachments ▾ | Download all' header and equal square tiles. Refs: `rich-content/046`, `rich-content/041`, `rich-content/061`.
+- Quick Look media viewer (kept): Slack's file viewer modal informs only the media frame; macOS Quick Look stays. Refs: `rich-content/061`, `rich-content/043`.
 
 - Clicking an image or video bubble, or Space on a selected one, opens Quick
   Look with arrow keys moving through the conversation's media (ES's Fabric
@@ -2534,20 +2449,9 @@ levels: full (title = room or sender, subtitle = sender in groups, body =
 preview), senderOnly, hidden. No badge or attachments. `.timeSensitive` is
 not used because it needs a provisioning profile.
 
-**Apple counterpart.** Messages' notifications are communication
-notifications: "featuring prominent contact images (or avatars) and group
-names instead of the app icon", with the app icon as a small badge (HIG
-notifications). A reply field appears inline. "Avoid providing an action that
-merely opens your app" (HIG).
+**Slack counterpart.** DESIGN.md 3.27 holds the look and placement; the Slack patterns behind it:
 
-```
-╭────────────────────────────────────────────╮
-│ (◉)ᶠ  Design Review                    now │   avatar (person or group) with small
-│       Alice Chen                           │   Fabric badge; title = conversation,
-│       Can you give the final sign-off?     │   subtitle = sender in groups
-╰────────────────────────────────────────────╯
-  expanded: [ Reply… ] [ Mark as Read ]
-```
+- System notifications (kept): Slack uses system banners (macOS Notifications settings), no custom banner window. Refs: `activity/076`, `activity/074`, `activity/075`.
 
 - Recommended: communication notifications, which the SDK supports on macOS
   (`INSendMessageIntent` is available from macOS 12, and its
@@ -2591,8 +2495,9 @@ merely opens your app" (HIG).
 **Fabric today.** Dock badge from PN's `DockBadge` (rooms with notifications
 or highlights plus invites, "99+"), and a Dock menu of rooms with highlights.
 
-**Apple counterpart.** Messages badges the Dock with the unread count and has
-a Dock tile plug-in (bundle: `iChatDockTile.docktileplugin`).
+**Slack counterpart.** DESIGN.md 3.28 holds the look and placement; the Slack patterns behind it:
+
+- Dock tile and Dock menu (kept): Slack's tray badge (red count for mentions); Dock menu has no Slack pattern. Refs: `activity/074`, `activity/075`.
 
 - Badge unchanged, via `NSDockTile.badgeLabel`. Per the HIG, it is the
   notification count only.
@@ -2631,8 +2536,9 @@ Window, Help, with ⌘K Quick Switcher, ⌘1 to ⌘9 Spaces, ⇧⌘M Members, �
 Threads, ⌥⌘I Room Info, ⌘R Reply, ⇧⌘R Reply in Thread, ⌥⌘R React, ⇧⌘U Mark
 as Read.
 
-**Apple counterpart.** Messages' menus and shortcuts (guide, Keyboard
-shortcuts; "Conversation" menu named in Keep track of messages).
+**Slack counterpart.** DESIGN.md 3.29 holds the look and placement; the Slack patterns behind it:
+
+- Menu bar (kept): Slack's keyboard model where it does not collide (Cmd-[ and Cmd-] back and forward; F6 cycles regions); no Slack menu bar captured. Refs: `message-actions/073`, `shell/057`.
 
 Recommended menu bar, Messages order with Matrix additions:
 
@@ -2693,10 +2599,15 @@ reason), composer prompts (unknown command, long paste, link address), report
 (event, room, user with reason), Export Logs sheet, destructive consents (EI),
 UIA sheets, Leave.
 
-**Apple counterpart.** HIG alerts and sheets: a title that states the
-situation, an informative sentence only when needed, the default button on the
-trailing side, Cancel on the leading side of it, destructive actions named by
-what they do, and "Don't ask again" as a suppression checkbox.
+**Slack counterpart.** DESIGN.md 3.30 holds the look and placement; the Slack patterns behind it:
+
+- Composer prompts and Add Link sheet (restyled): Slack's link dialog (not captured) built from its modal template; failed-command local notice. Refs: `states/046`, `states/028`, `states/032`.
+- Alerts and confirmations (catalogue) (restyled): Slack confirmation dialogs: question title, short body, quoted preview card, Cancel and red or green primary, checkbox gate for irreversible actions. Refs: `states/046`, `states/047`, `states/048`, `states/049`, `states/050`, `states/052`.
+- Quit sheet (kept): No Slack pattern; Slack's connection-failure page lists fixes as numbered rows. Refs: `states/022`.
+- Export Logs save panel (kept): No Slack pattern (system save panel).
+- Report Message sheet (restyled): Slack confirmation dialog with the quoted message card. Refs: `states/046`, `message-actions/036`.
+- Account departure consents and progress (restyled): Slack account security pages: sign out all sessions confirm and success, deactivate confirm with warning. Refs: `states/017`, `states/018`, `states/020`, `preferences/069`, `preferences/070`.
+- Contact Server Support sheet (restyled): Slack details-sheet cards (label, value, action). Refs: `channel-management/021`, `channel-management/030`.
 
 - Leave: "Leave "Climbing Club"?" / "You'll stop receiving its messages. You
   can rejoin if it's public or someone invites you." / Cancel, Leave (the
@@ -2766,6 +2677,10 @@ what they do, and "Don't ask again" as a suppression checkbox.
 
 ## 31. Empty, loading and error states
 
+**Slack counterpart.** DESIGN.md 3.31 holds the look and placement; the Slack patterns behind it:
+
+- Empty, loading and error states (catalogue) (restyled): Slack empty states (bottom-anchored channel intro, list-level empty states top-aligned, two-line tab empty states), skeletons, full-page failure. Refs: `states/063`, `states/066`, `states/069`, `states/070`, `states/071`, `states/072`.
+
 | State | Where | Design |
 |-------|-------|--------|
 | No conversation selected | transcript | `ContentUnavailableView` (SwiftUI, SDK) with `bubble.left.and.bubble.right`, "No Conversation Selected" |
@@ -2780,6 +2695,10 @@ what they do, and "Don't ask again" as a suppression checkbox.
 | Members partial | Details | "Loading all members…" under the count |
 
 ## 32. Accessibility shape
+
+**Slack counterpart.** DESIGN.md 3.32 holds the look and placement; the Slack patterns behind it:
+
+- Accessibility shape (kept): Slack's focus rings (2 to 3 pt inset outline on rows, blue halo on controls), F6 region cycling, accessibility themes inform only. Refs: `visual-language/029`, `shell/057`, `message-actions/072`, `visual-language/019`, `preferences/049`.
 
 The ES rules stand: one element per row, custom actions, rotors, no
 hover-only action, frozen reorders under focus, announcements capped. The
@@ -2797,6 +2716,8 @@ bubble design adds:
 - Increase Contrast adds bubble outlines.
 
 ## 33. Verified APIs and symbols
+
+Revision 2's check of the APIs and symbols this map named. DESIGN.md Appendix A holds the check of every API revision 3 uses.
 
 AppKit (MacOSX27.0.sdk headers):
 
@@ -2843,24 +2764,14 @@ SF Symbols named here, all present in CoreGlyphs on this Mac:
 
 ## 34. Open questions for the owner
 
-- **Q1 Vocabulary.** Should the UI say "conversation" (Messages) everywhere,
-  keeping "room" only for Public Rooms, addresses and Room Settings? The
-  recommendation is yes.
-- **Q2 Communication notifications.** Avatars in notifications need the
-  Communication Notifications capability. Does it work in Fabric's signed
-  build without an embedded provisioning profile? This needs a one-time check
-  in the bundle, like PN's wave-0 checks.
-- **Q3 ⌘K.** Is moving the quick switcher into ⌘F's suggestions, and giving
-  ⌘K to Add Link, acceptable?
-- **Q4 ⌘E.** Messages uses ⌘E for Edit, and ES reserves it for Use Selection
-  for Find. Which one wins in a conversation?
-- **Q5 Typing notifications.** Should "Send Read Receipts" also control typing
-  notifications, as one privacy switch?
-- **Q6 Details as inspector or popover.** The guide does not say which the
-  macOS 27 details view is. The inspector is recommended for long member
-  lists. Owner screenshots will settle what Messages does. (Answered in 0.1:
-  a 300 pt column that narrows the transcript.)
-- **Q7 Timestamps.** Per-message time on hover only, or always visible for
-  large rooms? The owner's screenshots of a busy Messages group will show
-  Messages' own behaviour. (Still open: no capture shows Show Times; times sit
-  in date lines and status lines only, 0.1.)
+Revision 2's questions, with their answers:
+
+- **Q1 Vocabulary.** "Conversation" everywhere, "room" kept where Matrix users need it: settled, DESIGN.md [D14].
+- **Q2 Communication notifications.** Do communication notifications work in Fabric's signed build without an
+  embedded provisioning profile? Still open: W14.14's platform check answers it (DESIGN.md Appendix B item 7).
+- **Q3 ⌘K.** The quick switcher lives in ⌘F's suggestions and ⌘K is Add Link: settled, DESIGN.md [D15].
+- **Q4 ⌘E.** Edit Last Message in a conversation: settled, DESIGN.md [D16].
+- **Q5 Typing notifications.** One "Send read receipts" checkbox controls both: settled, DESIGN.md [D17].
+- **Q6 Details as inspector or popover.** Neither: a centred details sheet, a profile panel in the right card and a
+  profile card popover, DESIGN.md [D7].
+- **Q7 Timestamps.** Every name row shows its time, continuation rows on hover: settled, DESIGN.md [D19].

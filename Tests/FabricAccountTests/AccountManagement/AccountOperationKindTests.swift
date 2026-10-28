@@ -140,6 +140,30 @@ struct AccountOperationKindTests {
         #expect(kind.interpret(unrecognized, at: .send) == .failure)
     }
 
+    /// A device deletion refused because the account is suspended or locked (`M_USER_SUSPENDED`, `M_USER_LOCKED`)
+    /// fails its step as `needsUser(.accountRestricted)`, which parks the operation for the restriction instead of
+    /// as a bare class the engine could take for an interactive-auth wait (CR-W0-17); a rejected token keeps its
+    /// credential class.
+    @Test func restrictedAccountRefusalParksTheOperationAccountRestricted() async throws {
+        // Arrange
+        let fixture = try await OperationKindFixture.make()
+        fixture.sender.script(.deleteDevices, .failure(.authentication(.accountRestricted(.suspended))))
+        fixture.sender.script(.deleteDevices, .failure(.authentication(.accountRestricted(.locked))))
+        fixture.sender.script(.deleteDevices, .failure(.authentication(.tokenRejected(generation: .initial, softLogout: .hard))))
+        let kind = AccountOperationKind<DeleteDevicesOperation>(context: fixture.context)
+        let payload = AccountOperationPayload(DeleteDevicesOperation(devices: [try DeviceId("OLDDEVICE")]))
+
+        // Act
+        let suspended = await fixture.failure(of: payload, through: kind)
+        let locked = await fixture.failure(of: payload, through: kind)
+        let rejectedToken = await fixture.failure(of: payload, through: kind)
+
+        // Assert
+        #expect(suspended == .needsUser(.accountRestricted))
+        #expect(locked == .needsUser(.accountRestricted))
+        #expect(rejectedToken == .classified(.credentialsRejected))
+    }
+
     /// "Sign out everywhere" sends one `POST /logout/all` with the account's token and no stage, and succeeds on the
     /// response; it never parks.
     @Test func logoutAllSendsOneRequestAndSucceedsOnTheResponse() async throws {
