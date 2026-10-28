@@ -1,4 +1,5 @@
 package import FabricCallMedia
+package import FabricCore
 package import FabricMedia
 package import FabricVoIP
 internal import Foundation
@@ -106,6 +107,12 @@ nonisolated package enum AppCopy {
     package static let joinDetail = "You'll see its messages, and its members see that you joined."
     /// The confirming button of joining a linked room.
     package static let joinConfirm = "Join"
+    /// The question of a `matrix:` link asking to chat with someone the account has no direct chat with.
+    package static func chatQuestion(_ user: UserId) -> String {
+        "Start a chat with \(user.rawValue)?"
+    }
+    /// What starting a chat from a link does.
+    package static let chatDetail = "Fabric will create a new direct chat and invite them."
     /// The standing bar's line for an invite (DESIGN C14).
     package static let invitedLine = "You're invited to this room."
     /// The standing bar's button that accepts an invite.

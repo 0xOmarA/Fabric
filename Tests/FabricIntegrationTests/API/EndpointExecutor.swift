@@ -16,7 +16,12 @@ struct EndpointExecutor: Sendable {
 
     /// An executor for the instance.
     init(instance: TuwunelInstance) throws {
-        homeserver = try HomeserverURL(validating: instance.baseURL.absoluteString)
+        try self.init(base: instance.baseURL)
+    }
+
+    /// An executor for the homeserver at `base`, such as a fault proxy in front of an instance.
+    init(base: URL) throws {
+        homeserver = try HomeserverURL(validating: base.absoluteString)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 60
         session = URLSession(configuration: configuration)
