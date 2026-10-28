@@ -2316,6 +2316,11 @@ package enum DeliveryProblem: Sendable, Equatable {
     case catchUpKeepsFailing
     /// Account scope: five identical unparseable responses (backbone 2.7).
     case serverResponsesUnreadable
+    /// Account scope: a request of the account was refused with `M_RESOURCE_LIMIT_EXCEEDED`, with the error's
+    /// `admin_contact` and message, and whether the sync engine's maintenance retry waits on it (`syncRetrying`, the
+    /// card cannot be dismissed) or only the user's requests were refused (`awaitingUser`); codes
+    /// `resourceLimited.syncRetrying` and `resourceLimited.awaitingUser` (CR-W6-16).
+    case resourceLimited(ResourceLimit, retry: LimitRetry)
     /// Account scope: the agent should own the account but has not acquired it for 2 minutes.
     case ownershipUnavailable
     /// Account scope: pending presented rows made no progress for 5 minutes of awake time.
@@ -2365,6 +2370,7 @@ unsatisfied unless stated.
 | Sync loop progress | owner | no committed segment, completed request or received response byte for twice the current request's deadline (first-byte deadline before the first byte, idle deadline after; ES 1.2.1) of awake time on a satisfied path | loop restarted, `fault` log (backbone 6.4); a response that is still arriving is never cut (attack R1-P2) |
 | `syncStalled` | owner | 10 minutes awake on a satisfied path without a committed segment and without received bytes, excluding time in which a computed request (ES 1.2.1 `TimeoutProfile.computed`: skeleton, `timeout = 0`, bootstrap chunk) is inside its first-byte deadline; a run of computed attempts counts as stalled only once their cumulative first-byte waiting exceeds 30 minutes. A long poll repeated with an escalated first-byte deadline after a first-byte timeout is never excluded: it stays a long poll for health (backbone 9.1), because a missed first byte is as likely a dead path as a computing server (round 3: R3-PERFORMANCE-01) | degraded. While bytes flow without a commit the state is `catchingUp(.slowLink)`, and while a computed request waits within its deadline it is `catchingUp(.serverPreparing)`: both are shown as progress, never as a problem and never as a health notice (round 2: R2-PERFORMANCE-12) |
 | `serverResponsesUnreadable` | owner | backbone 2.7 rule | degraded |
+| `resourceLimited` | owner | a request of the account refused with `M_RESOURCE_LIMIT_EXCEEDED` (`ResourceLimitWatch`, source `requests`); cleared when a later state-changing request, or a request of a refused kind (the sync engine's own retry of `/sync`), is answered (CR-W6-16) | degraded |
 | `ownershipUnavailable` | agent | `app.lock` free, store initialised, not owning for 2 minutes awake | degraded, holder record logged |
 | `posterStalled` | owner | pending presented rows and no reconciler pass that recorded progress for 5 minutes awake (component restarted after 60 s) | degraded |
 | `sessionEnded`, `storageUnavailable`, `storeIntegrity`, `sealingKeyUnavailable` (except `locked`) | any | definitive state | degraded at once |

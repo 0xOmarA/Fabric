@@ -171,6 +171,37 @@ struct RestrictionSurfaceCompositionTests {
         #expect(renamed == .done)
     }
 
+    /// Creating the cross-signing identity while the account is locked (`401 M_USER_LOCKED` with `soft_logout: true` on
+    /// `POST /keys/device_signing/upload` and on `/sync`) ends with the lock named, not as an internal fault; the
+    /// operation stays parked for its journal to resume when the lock lifts.
+    @Test func securityOperationRefusedForLockReportsRestriction() async throws {
+        // Arrange
+        let clock = SceneClock()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, _ in
+            scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
+        }
+        await open.waitUntilOwned()
+        open.scene.transport.answer(
+            .post, "/_matrix/client/v3/keys/device_signing/upload", status: 401, body: AccountRestrictionCompositionTests.lockedBody)
+        let surface = open.session.surface
+        let device = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
+        let operations = OwnerOperations(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed,
+            context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)))
+        let gateway = SecurityGateway(
+            device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands,
+            verify: { _ in .stoppedWaiting })
+
+        // Act
+        let result = await gateway.perform(.bootstrapCrossSigning, consent: nil, responder: LateSheet())
+        let uploads = open.scene.transport.count(.post, "/_matrix/client/v3/keys/device_signing/upload")
+        await open.close()
+
+        // Assert
+        #expect(result == .failed(.accountRestricted(.locked)))
+        #expect(uploads == 1)
+    }
+
     /// The Settings › Accounts sessions of the shown account, built as `AccountSettings` builds them: the production
     /// `OwnerOperations` over the account's owner, its restriction read from the owner.
     static func deviceSessions(_ open: OpenWindow) throws -> DeviceSessions {
