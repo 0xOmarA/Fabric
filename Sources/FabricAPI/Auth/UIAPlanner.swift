@@ -1,3 +1,4 @@
+internal import FabricJSON
 package import Foundation
 
 /// What the UI must collect next for a challenge. The pure output of `UIAPlanner.next`.
@@ -29,17 +30,43 @@ package enum BrowserStage: Sendable, Hashable {
     case fallback(AuthStageType)
 }
 
-/// A third-party validation the executor already started: the session whose link the user must click.
+/// A third-party validation the executor already started: the session whose link the user must follow, or whose
+/// texted or mailed code the user must type for Fabric to submit.
 package struct ThreePidValidation: Sendable, Hashable {
     /// The session ID the identity server (or homeserver) returned for the token request.
     package let sid: String
     /// The client secret sent with the token request.
     package let clientSecret: String
+    /// Where the code must be submitted (`submit_url` of `request_token_response.yaml`); absent when the server
+    /// validates without the client (the user follows a link), so a code is never sent anywhere then.
+    package let submitURL: EndpointURL?
 
-    /// A pending validation.
-    package init(sid: String, clientSecret: String) {
+    /// A pending validation; `submitURL` is the answer's `submit_url`, when it named one.
+    package init(sid: String, clientSecret: String, submitURL: EndpointURL?) {
         self.sid = sid
         self.clientSecret = clientSecret
+        self.submitURL = submitURL
+    }
+
+    /// The validation a `requestToken` `answer` opened for `clientSecret`. A `submit_url` that is not an absolute
+    /// `http` or `https` URL is a protocol violation: the spec says the code must go there, so dropping it would
+    /// leave the user waiting for a link that never comes.
+    package init(clientSecret: String, answer: RequestTokenResponse) throws(NetworkFailure) {
+        let submitURL: EndpointURL?
+        switch answer.submitUrl {
+        case .none:
+            submitURL = nil
+        case .some(let text):
+            do throws(EndpointURLError) {
+                submitURL = try EndpointURL(text)
+            } catch {
+                throw .protocolViolation(
+                    .malformed(
+                        JSONDecodingError(
+                            path: [.key("submit_url")], failure: .constraint(JSONConstraintViolation(rule: "submitUrl.\(error)")))))
+            }
+        }
+        self.init(sid: answer.sid, clientSecret: clientSecret, submitURL: submitURL)
     }
 }
 
@@ -81,8 +108,10 @@ package struct SupportedAuthStages: Sendable, Hashable {
         self.unknownStages = unknownStages
     }
 
-    /// What Fabric implements: password, terms, registration token, dummy, `m.oauth`, `m.login.sso`,
-    /// reCAPTCHA and email identity, plus the fallback page for unknown types; not MSISDN.
+    /// What the UIA engine implements: password, terms, registration token, dummy, `m.oauth`, `m.login.sso`,
+    /// reCAPTCHA and email identity, plus the fallback page for unknown types. MSISDN is not among them: the one
+    /// flow that answers it, the signed-out password reset (FabricAccount's `PasswordReset`), chooses its flow with
+    /// a stage set of its own that holds the email or MSISDN stage alone.
     package static let fabric = SupportedAuthStages(
         types: [.password, .terms, .registrationToken, .dummy, .oauth, .sso, .recaptcha, .emailIdentity],
         unknownStages: .fallbackPage)

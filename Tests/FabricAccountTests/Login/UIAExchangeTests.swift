@@ -110,7 +110,7 @@ struct UIAExchangeTests {
 
         // Act
         let request = exchange.answer(.emailAddress("alice@example.org"))
-        let waiting = exchange.emailValidationStarted(ThreePidValidation(sid: "sid-1", clientSecret: "secret1"))
+        let waiting = exchange.emailValidationStarted(ThreePidValidation(sid: "sid-1", clientSecret: "secret1", submitURL: nil))
         let submitted = exchange.answer(.emailConfirmed)
 
         // Assert
@@ -119,7 +119,7 @@ struct UIAExchangeTests {
             waiting
                 == .ask(
                     UIAStageRequest(
-                        session: session, step: .awaitEmailValidation(ThreePidValidation(sid: "sid-1", clientSecret: "secret1")),
+                        session: session, step: .awaitEmailValidation(ThreePidValidation(sid: "sid-1", clientSecret: "secret1", submitURL: nil)),
                         previousAttempt: .none)))
         #expect(submitted == .submit(UIAAuthData(session: session, stage: .emailIdentity(ThreePidCredentials(sid: "sid-1", clientSecret: "secret1")))))
     }

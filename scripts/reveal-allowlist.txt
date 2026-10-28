@@ -89,3 +89,5 @@ Sources/FabricAppRole/Calls/RoomCallSignals.swift
 Sources/FabricRuntime/Account/Wiring/ServerPeopleDirectory.swift
 # FabricTestStore: the Keychain double, whose items tests place and read back as bytes (CR-W13-32).
 Sources/FabricTestStore/MemoryKeychain.swift
+# FabricAccount: the one file that puts a typed validation code into its submit_url body (EI 1.34, CR-W5-13).
+Sources/FabricAccount/AccountManagement/Tokens/TokenSubmission.swift

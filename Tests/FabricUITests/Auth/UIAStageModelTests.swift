@@ -78,7 +78,7 @@ struct UIAStageModelTests {
         let terms = UIAStageRequest(session: nil, step: .acceptTerms([]), previousAttempt: .none)
         let email = UIAStageRequest(session: nil, step: .collectEmailAddress, previousAttempt: .none)
         let validation = UIAStageRequest(
-            session: nil, step: .awaitEmailValidation(ThreePidValidation(sid: "sid", clientSecret: "secret")), previousAttempt: .none)
+            session: nil, step: .awaitEmailValidation(ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: nil)), previousAttempt: .none)
 
         // Act
         async let termsAnswer = Self.ask(model, terms)

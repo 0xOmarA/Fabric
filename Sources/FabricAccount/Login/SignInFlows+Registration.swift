@@ -83,20 +83,21 @@ private struct RegistrationEmailTokens: UIAEmailTokens {
     /// The registration's request options.
     let options: SendOptions
 
-    /// Requests the validation mail and returns its session ID.
-    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> String {
-        try await sender.send(
+    /// Requests the validation mail and returns the session it opened, `submit_url` included.
+    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> ThreePidValidation {
+        let answer = try await sender.send(
             RequestTokenToRegisterEmail(
                 request: RequestEmailValidation(clientSecret: clientSecret, email: address, sendAttempt: 1)),
             scope: .anonymous(homeserver), options: options
-        ).value.sid
+        ).value
+        return try ThreePidValidation(clientSecret: clientSecret, answer: answer)
     }
 }
 
 /// The email source of an operation whose flows have no email stage Fabric answers.
 private struct NoEmailStage: UIAEmailTokens {
     /// Refuses: the operation cannot validate an address.
-    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> String {
+    func requestToken(address: String, clientSecret: String) async throws(NetworkFailure) -> ThreePidValidation {
         throw .rejected(.threepidMediumNotSupported, status: 400)
     }
 }
