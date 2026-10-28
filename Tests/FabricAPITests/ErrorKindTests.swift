@@ -72,7 +72,7 @@ struct ErrorKindTests {
     /// The payloads of the other coded errors come out typed: the room version the server does not
     /// support, the backup version a key upload must use, the contact and message of a resource limit (a missing
     /// contact is absent), and a user limit's page and upgrade (v1.18): an `https` page with `can_upgrade` true, an
-    /// absent `can_upgrade` read as the spec's `false`, and a missing, malformed or non-web `info_uri` read as no page,
+    /// absent `can_upgrade` read as the spec's `false`, and a missing, malformed, script or `ftp` `info_uri` read as no page,
     /// still a user limit.
     @Test func payloadCodesCarryTheirMembers() throws {
         // Arrange
@@ -85,9 +85,10 @@ struct ErrorKindTests {
         let missing = "{\"errcode\":\"M_USER_LIMIT_EXCEEDED\",\"can_upgrade\":false}"
         let script = "{\"errcode\":\"M_USER_LIMIT_EXCEEDED\",\"info_uri\":\"javascript:x\",\"can_upgrade\":true}"
         let malformed = "{\"errcode\":\"M_USER_LIMIT_EXCEEDED\",\"info_uri\":7,\"can_upgrade\":\"yes\"}"
+        let otherScheme = "{\"errcode\":\"M_USER_LIMIT_EXCEEDED\",\"info_uri\":\"ftp://example.org/limits\"}"
 
         // Act
-        let kinds = try [incompatible, backup, limit, noContact, raisable, hard, missing, script, malformed].map { try Self.body($0).kind }
+        let kinds = try [incompatible, backup, limit, noContact, raisable, hard, missing, script, malformed, otherScheme].map { try Self.body($0).kind }
 
         // Assert
         let page = try #require(URL(string: "https://example.org/limits"))
@@ -101,6 +102,7 @@ struct ErrorKindTests {
         #expect(kinds[6] == .userLimitExceeded(UserLimit(info: .absent, upgrade: .hard)))
         #expect(kinds[7] == .userLimitExceeded(UserLimit(info: .absent, upgrade: .raisable)))
         #expect(kinds[8] == .userLimitExceeded(UserLimit(info: .absent, upgrade: .hard)))
+        #expect(kinds[9] == .userLimitExceeded(UserLimit(info: .absent, upgrade: .hard)))
     }
 
     /// A body without `errcode` is not a Matrix error, so reading it fails with the missing key and the

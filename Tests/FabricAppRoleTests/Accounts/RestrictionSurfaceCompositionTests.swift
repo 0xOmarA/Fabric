@@ -130,6 +130,38 @@ struct RestrictionSurfaceCompositionTests {
         #expect(process.restrictions.restriction(of: key) == .unrestricted)
     }
 
+    /// A lock the server lifted while the app was closed: the stored lock is on the board at launch, and the first
+    /// `/sync` the server answers, though nothing refused a request in this process, proves it lifted, because the
+    /// owner's restriction watch started from it; the board and the stored lock clear. Until then `/sync` is answered
+    /// `503`, so nothing is answered before the clock moves.
+    @Test func lockLiftedWhileClosedClearsAtTheFirstAnsweredSync() async throws {
+        // Arrange
+        let clock = SceneClock()
+        let open = try await OpenWindow.launch(rooms: 1, time: clock.timeSource, syncJitter: .none) { scene, account in
+            let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: NoProcessSignals())
+            try await agent.storeLock(AccountLock(reason: nil), for: account.key)
+            scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 503, body: "{}")
+        }
+        let process = try #require(open.composition.process)
+        let key = open.account.key
+        let atLaunch = process.restrictions.restriction(of: key)
+        await open.waitUntilOwned()
+        let backoff = RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none)
+        await clock.waitForSleeper(ahead: backoff)
+
+        // Act
+        open.scene.transport.answer(.get, AccountRestrictionCompositionTests.syncPath, status: 200, body: #"{"next_batch":"after"}"#)
+        clock.advance(by: backoff)
+        let cleared = await Self.storedLock(of: key, in: process) { $0 == .unlocked }
+        await open.scene.settle { process.restrictions.restriction(of: key) == .unrestricted }
+        await open.close()
+
+        // Assert
+        #expect(atLaunch == .restricted(.locked, reason: nil))
+        #expect(cleared == .unlocked)
+        #expect(process.restrictions.restriction(of: key) == .unrestricted)
+    }
+
     /// Signing out another device while the account is suspended (`403 M_USER_SUSPENDED` on `POST /delete_devices`)
     /// ends with the suspension named, not as a session that needs attention.
     @Test func deviceDeletionRefusedForSuspensionReportsRestriction() async throws {
