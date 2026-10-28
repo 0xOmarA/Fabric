@@ -105,7 +105,7 @@ extension PresentationStore {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         return TimelineContext(
-            account: Self.account, ownUser: Self.me, reader: reader ?? readers, feed: feed, scheduler: frames, pagination: pagination,
+            account: Self.account, ownUser: Self.me, ownDevice: Self.device, reader: reader ?? readers, feed: feed, scheduler: frames, pagination: pagination,
             events: events, echoes: NoEchoes(), freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
     }

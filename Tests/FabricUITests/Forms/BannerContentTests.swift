@@ -21,6 +21,7 @@ struct BannerContentTests {
         .storageUnavailable(.unavailable), .storageUnavailable(.corrupt), .storageUnavailable(.readOnly(.first)),
         .storeIntegrity(.retired(.copiedFromAnotherMac)), .storeIntegrity(.retired(.rolledBack(.serverAhead))),
         .storeIntegrity(.keyMissing(.itemAbsent)), .syncStalled, .catchUpKeepsFailing, .serverResponsesUnreadable,
+        .resourceLimited(ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: nil), retry: .syncRetrying),
         .ownershipUnavailable, .posterStalled,
     ]
 
@@ -46,7 +47,7 @@ struct BannerContentTests {
                 .showSettings(.storage), .showSettings(.storage), .showSettings(.storage),
                 .showSettings(.storage), .showSettings(.storage),
                 .showSettings(.storage), nil, nil, nil,
-                nil, nil,
+                nil, nil, nil,
             ])
     }
 

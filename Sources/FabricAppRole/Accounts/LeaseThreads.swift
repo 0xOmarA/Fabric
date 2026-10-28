@@ -15,7 +15,7 @@ internal import FabricSync
 ///
 /// ```swift
 /// let threads = LeaseThreads(device: own, coordinator: runtime.coordinator, sender: environment.network.sender, time: environment.time)
-/// let model = ThreadListModel(room: room, account: me, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: threads)
+/// let model = ThreadListModel(room: room, own: own, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: threads)
 /// ```
 package actor LeaseThreads: ThreadHistoryRequesting {
     /// The account and its device.
