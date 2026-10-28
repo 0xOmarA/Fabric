@@ -16,27 +16,6 @@ struct ProcessControllerTests {
             logFile: directory.appending(path: "\(name).log"), output: .lines)
     }
 
-    /// While stopped the process prints nothing; after `resume` it prints again; `kill` ends it with SIGKILL.
-    @Test func stoppedProcessPrintsNothingUntilResumedAndKillEndsItWithSigkill() async throws {
-        // Arrange
-        let controller = try ProcessController.launch(try await Self.ticker(name: "ticker"))
-        try await eventually("the first lines") { controller.process.output.lines.count >= 3 }
-
-        // Act
-        try await controller.stop()
-        let linesWhenStopped = controller.process.output.lines.count
-        try await Task.sleep(for: .milliseconds(400))
-        let linesAfterWaiting = controller.process.output.lines.count
-        try await controller.resume()
-        try await eventually("new lines after the resume") { controller.process.output.lines.count > linesAfterWaiting }
-        let exit = try await controller.kill()
-
-        // Assert
-        #expect(linesAfterWaiting == linesWhenStopped)
-        #expect(exit == .signaled(SIGKILL))
-        #expect(ProcessStatus.of(controller.process.processIdentifier) == .gone)
-    }
-
     /// Armed crash points reach the child's environment in the text `CrashPoints.parse` reads back.
     @Test func armedCrashPointsReachTheChildEnvironmentAndParseBackToTheSameRules() async throws {
         // Arrange

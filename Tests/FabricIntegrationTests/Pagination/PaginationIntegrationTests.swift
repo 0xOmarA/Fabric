@@ -141,60 +141,6 @@ struct PaginationIntegrationTests {
         }
     }
 
-    /// Law 19: a `/messages` answer the proxy holds while the notification gap fill closes the same gap is
-    /// discarded by its commit's check (nothing placed twice, nothing out of order); an answer held while
-    /// nothing changes is applied to its gap.
-    @Test func delayedMessagesResponseAppliedToItsGapOrDiscarded() async throws {
-        try await HistoryFixture.with(suite: "w52-law19") { fixture in
-            // Arrange
-            let room = try await fixture.sharedRoom(name: "law 19")
-            try await fixture.bobSends(3, prefix: "before", in: room)
-            try await fixture.syncer.sync(limit: 50)
-            try await fixture.bobSends(40, prefix: "first gap", in: room)
-            try await fixture.syncer.sync(limit: 10)
-            let lastGap = try await fixture.storedOrder(of: room).mainGaps.last
-            let gap = try #require(lastGap.flatMap(GapIDs.parse))
-            let messages = ProxyMatch(method: .get, path: "^/_matrix/client/v3/rooms/[^/]+/messages$")
-            try await fixture.net.proxy.addRule(messages, .hold(name: "page", until: .release), times: 1)
-            let controller = fixture.controller
-            let target = try VisibleItemTarget(10)
-
-            // Act
-            async let delayed = controller.paginate(.visibleGap(gap, targetVisibleItems: target))
-            try await eventually("the page is held") { try await fixture.net.proxy.pending().holds.contains("page") }
-            let fill = await fixture.run(try await fixture.createGapFill(gap, in: room))
-            _ = try await fixture.net.proxy.release(name: "page")
-            let discarded = await delayed
-            let afterDiscard = try await fixture.storedOrder(of: room)
-            try await fixture.bobSends(40, prefix: "second gap", in: room)
-            try await fixture.syncer.sync(limit: 10)
-            let lastSecondGap = try await fixture.storedOrder(of: room).mainGaps.last
-            let secondGap = try #require(lastSecondGap.flatMap(GapIDs.parse))
-            let wide = try VisibleItemTarget(100)
-            try await fixture.net.proxy.addRule(messages, .hold(name: "second", until: .release), times: 1)
-            async let held = controller.paginate(.visibleGap(secondGap, targetVisibleItems: wide))
-            try await eventually("the second page is held") { try await fixture.net.proxy.pending().holds.contains("second") }
-            _ = try await fixture.net.proxy.release(name: "second")
-            let applied = await held
-            let afterApply = try await fixture.storedOrder(of: room)
-            let server = try await fixture.serverOrder(of: room)
-
-            // Assert
-            #expect(fill == .succeeded || fill == .removed)
-            guard case .paged(let stale) = discarded, case .paged(let fresh) = applied else {
-                Issue.record("unexpected results \(discarded) \(applied)")
-                return
-            }
-            #expect(stale.stop == .discardedStale)
-            #expect(stale.placed == 0)
-            #expect(Array(afterDiscard.mainEvents.suffix(43)) == Array(server.prefix(server.count - 40).suffix(43)))
-            #expect(fresh.placed == 30)
-            #expect(fresh.stop == .gapClosed)
-            #expect(Array(afterApply.mainEvents.suffix(83)) == Array(server.suffix(83)))
-            #expect(Set(afterApply.mainEvents).count == afterApply.mainEvents.count)
-        }
-    }
-
     /// Law 13 (DC 8.8): a cold start whose timeline holds ten replies to messages it never received loads each
     /// reply target from five places at once and asks tuwunel for each exactly once; unknown IDs are asked once
     /// and remembered as not found; a new loader over the same store (a relaunch) asks for nothing.

@@ -224,14 +224,6 @@ func nextBatch(of body: RawResponseBody) throws -> SyncToken {
     return try SyncToken(try JSONDocument.parse(bytes).root.decode(String.self, at: "next_batch"))
 }
 
-/// Whether a raw `/sync` body contains `text`.
-func syncBody(_ body: RawResponseBody, contains text: String) -> Bool {
-    guard case .memory(let bytes) = body.body else {
-        return false
-    }
-    return String(decoding: bytes, as: UTF8.self).contains(text)
-}
-
 /// Why a net integration test could not proceed.
 enum NetTestFailure: Error {
     /// A body that was expected in memory spilled.

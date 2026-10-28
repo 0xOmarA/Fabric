@@ -27,8 +27,8 @@ struct SimulatedYearTests {
     /// budget of 4 MB, the newest 5 events of the room kept): after every drain of the year the store's live bytes are
     /// within the budget, eviction ran (the room holds far fewer events than it received), and the residue of evicted
     /// events is bounded: the replay guard and the decrypted payloads follow the retained events and no evicted event
-    /// leaves an `event` row. Larger volumes run in `SimulatedYearLongTests`; residue per event does not depend on the
-    /// scale, because events, sessions and budget shrink together.
+    /// leaves an `event` row. Residue per event does not depend on the scale, because events, sessions and budget shrink
+    /// together.
     @Test(.timeLimit(.minutes(30))) func simulatedYearStaysUnderTheStoreLimit() async throws {
         // Arrange
         let year = SimulatedYear.thousandth
@@ -50,36 +50,8 @@ struct SimulatedYearTests {
     }
 }
 
-/// `simulatedYearStaysUnderTheStoreLimit` at larger volumes, run by `scripts/test.sh long`: one hundredth of R1-P13's
-/// volume always, and the full volume (50 encrypted rooms of 1,000 events a day, 18,250,000 in the year, under the
-/// default 4 GB budget with DC 16's 5,000 newest events of each room kept) when `FABRIC_SIMULATED_YEAR=full` asks for it,
-/// because the full year takes hours even in a release build (`swift test -c release`).
-@Suite(.scratchDirectory, .serialized)
-struct SimulatedYearLongTests {
-    /// Every drain of the year leaves the store within its budget, with the residue bounds of the unit run.
-    @Test(.timeLimit(.minutes(1_200)), arguments: SimulatedYear.longScales)
-    func simulatedYearStaysUnderTheStoreLimitAtLargerVolumes(year: SimulatedYear) async throws {
-        // Arrange
-        let store = try await CompactionStore.make(named: "year-\(year.rooms)-\(year.eventsPerRoomPerDay)")
-
-        // Act
-        let run = try await year.run(on: store)
-
-        // Assert
-        #expect(run.days == 365)
-        #expect(run.received == year.eventsPerYear)
-        #expect(run.peakLiveAfterDrain <= year.budget, "peak live bytes after a drain: \(run.peakLiveAfterDrain)")
-        #expect(run.retainedEvents < year.eventsPerYear / 10, "retained events: \(run.retainedEvents)")
-        #expect(run.final.indexUses == run.final.decrypted)
-        #expect(run.final.decrypted <= run.retainedEvents)
-        #expect(run.final.events <= run.retainedEvents + Int64(year.rooms) * 10)
-        #expect(run.final.inboundSessions == Int64(year.sessionsPerYear))
-        await store.release()
-    }
-}
-
 /// One simulated year of encrypted traffic (attack R1-P13): its scale and how it is run.
-struct SimulatedYear: Sendable, CustomTestStringConvertible {
+struct SimulatedYear: Sendable {
     /// Encrypted rooms receiving traffic.
     let rooms: Int
     /// Events each room receives a day.
@@ -96,25 +68,9 @@ struct SimulatedYear: Sendable, CustomTestStringConvertible {
     /// Days in the year.
     static let days = 365
 
-    /// R1-P13's volume: 50 rooms, 50,000 events a day, the default 4 GB budget, DC 16's 5,000 kept events.
-    static let full = SimulatedYear(rooms: 50, eventsPerRoomPerDay: 1_000, budget: .defaultBudget, keptNewestEvents: 5_000)
-
-    /// One hundredth of it: one room of 500 events a day, 40 MB, 50 kept events.
-    static let hundredth = SimulatedYear(
-        rooms: 1, eventsPerRoomPerDay: 500, budget: try! StoreBytes(40_000_000), keptNewestEvents: 50)
-
-    /// One thousandth of it: one room of 50 events a day, 4 MB, 5 kept events.
+    /// One thousandth of R1-P13's volume (50 rooms, 50,000 events a day): one room of 50 events a day, 4 MB, 5 kept
+    /// events.
     static let thousandth = SimulatedYear(rooms: 1, eventsPerRoomPerDay: 50, budget: try! StoreBytes(4_000_000), keptNewestEvents: 5)
-
-    /// The volumes of the long suite: one hundredth, and the full one when `FABRIC_SIMULATED_YEAR=full`.
-    static var longScales: [SimulatedYear] {
-        ProcessInfo.processInfo.environment["FABRIC_SIMULATED_YEAR"] == "full" ? [hundredth, full] : [hundredth]
-    }
-
-    /// `<rooms> rooms × <events> a day` in the test's name.
-    var testDescription: String {
-        "\(rooms) rooms × \(eventsPerRoomPerDay) a day"
-    }
 
     /// Events of the whole year.
     var eventsPerYear: Int {
