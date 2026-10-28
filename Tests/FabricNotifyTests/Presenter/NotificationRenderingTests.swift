@@ -37,7 +37,8 @@ struct NotificationRenderingTests {
         .callWaiting(room: direct, caller: bob, media: .voice), .missedCall(room: direct, caller: carol, media: .voice),
         .missedCall(room: direct, caller: bob, media: .video), .unsupportedCall(room: lounge, caller: bob),
         .summary(room: lounge, count: SummaryCount(messages: 12, mentions: 2, more: .unfilledGap)), .activity(me),
-        .verificationRequest(account: me, requester: .ownDevice(try! DeviceId("PHONE"))), .verificationRequest(account: me, requester: .user(carol)),
+        .verificationRequest(account: me, requester: .ownDevice(try! DeviceId("PHONE")), supportedMethod: true),
+        .verificationRequest(account: me, requester: .user(carol), supportedMethod: true),
         .responseNotSent(room: lounge, reason: .interactiveAuthRequired), .responseNotSent(room: lounge, reason: .guestsNotAllowed),
         .quarantinedActivity(room: lounge),
     ]
