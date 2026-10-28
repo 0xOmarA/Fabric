@@ -191,7 +191,7 @@ package enum SearchDocumentKind: Int64, PersistedCode, CaseIterable {
     /// Any indexed message, sticker or poll.
     case message = 1
     /// An `m.room.message` whose effective `msgtype` is `m.server_notice`: listed only in a room carrying the
-    /// `m.server_notice` tag (`ServerNoticeRoom`).
+    /// `m.server_notice` tag (`ServerNoticeRule`).
     case serverNotice = 2
 }
 
