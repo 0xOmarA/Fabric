@@ -11,14 +11,21 @@ enum HostMain {
     /// Parses the options and runs the host.
     static func main() async {
         let output = HostOutput()
-        let options: HostOptions
+        let launch: HostLaunch
         do {
-            options = try HostOptions.parse(Array(CommandLine.arguments.dropFirst()))
+            launch = try HostLaunch.parse(Array(CommandLine.arguments.dropFirst()))
         } catch {
             Log.launch.fault("FabricHost refused its command line: \(String(describing: error), privacy: .public)")
             output.event("failed", JSONObject(members: [JSONObject.Member(key: "reason", value: .string(String(describing: error)))]))
             exit(EX_USAGE)
         }
-        exit(await HostProcess.run(options, output: output))
+        switch launch {
+        case .runtime(let options):
+            exit(await HostProcess.run(options, output: output))
+        case .relay(let options):
+            exit(await RelayHost.run(options))
+        case .protocolOnly(let port):
+            exit(await ProtocolOnlyHost.run(port: port, output: output))
+        }
     }
 }
