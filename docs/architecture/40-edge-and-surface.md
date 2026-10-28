@@ -1500,6 +1500,17 @@ hold; the session and the device ID are unchanged (C58 test).
   `account_management_uri?action=<AccountManagementAction>[&device_id=]` in the
   default browser (`NSWorkspace.open`); Fabric's own device-management actions
   that the server reserves for account management are replaced by these links.
+- Which account actions are offered (owner decision 15): EI's
+  `AccountManagementPolicy` over the stored facts of 1.2.5 (EI 1.34,
+  CR-W5-12) answers the password change, contact changes, deactivation, sign
+  out everywhere and another device's sign-out as native, unavailable with a
+  reason, or the account page's link (`org.matrix.profile`,
+  `org.matrix.account_deactivate`, `org.matrix.devices_list`,
+  `org.matrix.device_delete` with `device_id`), and each profile field as
+  editable (removal from v1.16) or managed by the server; the settings read it
+  through `AccountSettings.serverPermissions`, and the account operations
+  enforce it before sending, so a request the server withholds ends
+  `notPermittedByServer` without leaving.
 
 #### 1.4.6 The web authenticator
 
@@ -4519,7 +4530,7 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `appservice_room_directory.yaml` | 1 | idempotentWrite (send) | Appservice-token operation; implemented, not used; tuwunel ✗ |
 | `authed-content-repo.yaml` | 5 | read (mediaDownload; `getConfigAuthed` fetch) | `MediaLocator` and `MediaRepository` (ES); `getConfigAuthed` in `ServerFactsJob` |
 | `banning.yaml` | 2 | idempotentWrite (send) | Membership intents (DC); member actions UI (ES) |
-| `capabilities.yaml` | 1 | read (fetch) | `ServerFactsJob` (ES); gates change-password, profile fields, room versions, moderation UI |
+| `capabilities.yaml` | 1 | read (fetch) | `ServerFactsJob` (ES); its stored answer feeds EI's `AccountManagementPolicy` (EI 1.34, CR-W5-12), which gates `account.changePassword` (`m.change_password`), adding and removing contacts in `account.administrativeContact` (`m.3pid_changes`), `edge.profileEdit` per field (`m.profile_fields`, else `m.set_displayname` and `m.set_avatar_url`) and `edge.adminModeration` (`m.account_moderation`) before each request; `m.room_versions` is not read as built |
 | `content-repo.yaml` | 8 | `createContent`, `uploadContent` nonIdempotent, `uploadContentToMXC` idempotentWrite (mediaUpload); deprecated legacy reads (mediaDownload) | `MediaLocator`, `TransferSender` (ES) inside DC's send intent; legacy reads only for servers below v1.11 |
 | `create_room.yaml` | 1 | nonIdempotent (send) | Room creation intent with idempotency key (DC); create-room and new-DM sheets (ES) |
 | `cross_signing.yaml` | 2 | idempotentWrite + UIA (keys) | EI; reset UI and UIA sheet (ES) |

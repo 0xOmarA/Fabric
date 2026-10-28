@@ -132,7 +132,10 @@ package struct OwnerAssembly: Sendable {
                         progress: BackupRowWaiter(readers: lease.readers, feed: lease.feed, time: lease.time), creator: creator)))
             try kinds.register(ConfirmIdentityKind(marker: marker, retirements: RegistryRetirements(registry: lease.registry, account: context.key)))
             try AccountManagement.register(
-                into: &kinds, context: OperationContext(sender: sender, account: context.key, user: me, homeserver: context.account.homeserver))
+                into: &kinds,
+                context: OperationContext(
+                    sender: sender, account: context.key, user: me, homeserver: context.account.homeserver,
+                    facts: StoredPolicyFacts(readers: lease.readers)))
             try SendPipeline(context: sendContext(context: context, lease: lease, services: services), profile: context.access.dataCore)
                 .register(into: &kinds)
             try roomAdmin(context: context, lease: lease).register(into: &kinds)

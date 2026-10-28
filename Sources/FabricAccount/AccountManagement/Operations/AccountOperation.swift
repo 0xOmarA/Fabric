@@ -23,6 +23,10 @@ package protocol AccountOperation: Sendable, Equatable, JSONCodable {
     static var authentication: OperationAuthentication { get }
     /// How the effect is confirmed after the server accepted the request.
     static var confirmation: OperationConfirmation { get }
+    /// What the account's server must allow before the request leaves (owner decision 15, EI 1.34 "Account management
+    /// policy"): `AccountOperationKind`'s `send` step asks `ServerAccountPermissions` with this before every attempt and
+    /// ends the intent `notPermittedByServer`, sending nothing, when the server withholds it.
+    func permission(under policy: AccountManagementPolicy) -> OperationPermission
     /// Sends the request once, carrying `auth` when the exchange produced one.
     func send(auth: InteractiveAuthSubmission, in context: OperationContext, trace: TraceID) async throws(NetworkFailure)
     /// Reads whether the effect exists (operations confirmed by a read only).
@@ -88,7 +92,8 @@ package enum InteractiveAuthSubmission: Sendable, Equatable {
 }
 
 /// What every operation of one account sends with: the coordinator, the account's scope, its user and
-/// homeserver (which pre-fill the password stage and name the fallback pages).
+/// homeserver (which pre-fill the password stage and name the fallback pages), and the account's stored server facts,
+/// which decide whether the server allows the request at all.
 package struct OperationContext: Sendable {
     /// The request coordinator.
     package let sender: any RequestSender
@@ -98,13 +103,21 @@ package struct OperationContext: Sendable {
     package let user: UserId
     /// The account's homeserver.
     package let homeserver: HomeserverURL
+    /// The account's stored server facts.
+    private let facts: any StoredServerFactsSource
 
     /// A context of the given parts.
-    package init(sender: any RequestSender, account: AccountKey, user: UserId, homeserver: HomeserverURL) {
+    package init(sender: any RequestSender, account: AccountKey, user: UserId, homeserver: HomeserverURL, facts: any StoredServerFactsSource) {
         self.sender = sender
         self.account = account
         self.user = user
         self.homeserver = homeserver
+        self.facts = facts
+    }
+
+    /// What the account's server allows, over its stored facts and through the account's coordinator.
+    package var permissions: ServerAccountPermissions {
+        ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account))
     }
 
     /// The account's request scope.

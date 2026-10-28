@@ -82,7 +82,9 @@ final class GateOwner: Sendable {
                 retirements: RegistryRetirements(registry: device.registry, account: device.own.account)))
         try kinds.register(
             AccountOperationKind<DeleteDevicesOperation>(
-                context: OperationContext(sender: device.sender, account: device.own.account, user: device.own.user, homeserver: device.homeserver)))
+                context: OperationContext(
+                    sender: device.sender, account: device.own.account, user: device.own.user, homeserver: device.homeserver,
+                    facts: UnrecordedServerFacts())))
         let following = Task { await mirror.follow(feed) }
         return GateOwner(device: device, writer: writer, readers: readers, feed: feed, mirror: mirror, kinds: kinds, following: following)
     }
