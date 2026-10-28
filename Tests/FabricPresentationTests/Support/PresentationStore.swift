@@ -80,6 +80,31 @@ struct PresentationStore: Sendable {
     /// Joins `room` named `name` with the account and `members` joined; with `lazyMembers` the snapshot carries
     /// lazily loaded members, so the member list stays partial; `extra` adds state events (JSON) to the snapshot.
     func join(_ room: RoomId, name: String, members: [UserId] = [], lazyMembers: MemberLoading = .complete, state extra: [String] = []) async throws {
+        let delta = try Self.joinDelta(room, name: name, members: members, lazyMembers: lazyMembers, state: extra)
+        let ingest = RoomStateIngest(account: Self.me)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+            }
+        }
+    }
+
+    /// Joins every room of `rooms`, the one at index `n` named "Room n", with the account and `members` joined, in one
+    /// commit: a test that needs many rooms pays one transaction, not one per room.
+    func joinAll(_ rooms: [RoomId], members: [UserId] = []) async throws {
+        let deltas = try rooms.enumerated().map { try Self.joinDelta($0.element, name: "Room \($0.offset)", members: members, lazyMembers: .complete, state: []) }
+        let ingest = RoomStateIngest(account: Self.me)
+        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            for delta in deltas {
+                _ = try txn.isolated(.room(delta.room)) { txn throws(StoreFailure) in
+                    try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
+                }
+            }
+        }
+    }
+
+    /// The `join` section delta of `room` that `join` and `joinAll` apply.
+    private static func joinDelta(_ room: RoomId, name: String, members: [UserId], lazyMembers: MemberLoading, state extra: [String]) throws -> RoomDelta {
         let local = String(room.rawValue.dropFirst().prefix { $0 != ":" })
         var state = [
             try Self.event(#"{"event_id":"$\#(local)-create","type":"m.room.create","state_key":"","sender":"@alice:example.org","origin_server_ts":1700000000000,"content":{"room_version":"11"}}"#, in: room),
@@ -100,12 +125,7 @@ struct PresentationStore: Sendable {
             state: .after(StateBlock(events: state), scope: .complete(types: StateTypeSelection(types: .all, members: lazyMembers))),
             timeline: TimelineBatch(events: [], limited: .notLimited, prevBatch: nil, requestedLimit: try TimelineLimit(20)), receipts: [],
             accountData: [], hints: .none)
-        let ingest = RoomStateIngest(account: Self.me)
-        _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
-            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
-                try ingest.apply(delta, from: .stream(.incremental(.unobserved)), in: &txn)
-            }
-        }
+        return delta
     }
 
     /// Places `messages` at the live ends of their rooms in one live sync commit (one segment of a catch-up).
