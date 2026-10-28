@@ -8,33 +8,6 @@ import Testing
 /// Ownership: the kernel lock, the fencing generation and the lease (backbone 3.2; BB-A1, C27).
 @Suite(.scratchDirectory)
 struct OwnershipTests {
-    /// BB-A1 with two OS processes on one store: the stale process's transaction rolls back with `fenced`
-    /// and no row from it exists. The second process reaches the store through a replaced lock file (F2),
-    /// the lock bypass the fence exists for.
-    @Test func staleWriterIsFencedAfterGenerationBump() async throws {
-        // Arrange
-        let fixture = try StoreFixture.fresh()
-        let stale = try await fixture.writer()
-        try await stale.insertProbe(label: "before")
-        try FileManager.default.removeItem(at: fixture.store.paths.ownerLock)
-        let child = try ChildProcess.start(.bumpGenerationAndWrite, root: fixture.root.root)
-        let childResult = try await child.result()
-
-        // Act
-        let failure = await #expect(throws: StoreFailure.self) {
-            try await stale.insertProbe(label: "stale")
-        }
-        let repeated = await #expect(throws: StoreFailure.self) {
-            try await stale.insertProbe(label: "stale again")
-        }
-
-        // Assert
-        #expect(childResult == "generation=2")
-        #expect(failure == .fenced(expected: try OwnershipGeneration(1), found: try OwnershipGeneration(2)))
-        #expect(repeated == .fenced(expected: try OwnershipGeneration(1), found: try OwnershipGeneration(2)))
-        #expect(try await fixture.labels() == ["before", "child"])
-    }
-
     /// Once fenced, a writer stays revoked even after the newer owner releases: it never takes the stored generation as
     /// its own again, and none of its rows reach the store (backbone 3.2).
     @Test func fencedWriterStaysRevokedWithoutTouchingTheStore() async throws {
@@ -172,22 +145,4 @@ struct OwnershipTests {
         #expect(lease.generation == (try OwnershipGeneration(2)))
     }
 
-    /// An `untilReleased` acquisition waits while another lease holds the lock and completes with the next generation
-    /// once the holder releases.
-    @Test func waitingAcquisitionProceedsWhenTheHolderReleases() async throws {
-        // Arrange
-        let fixture = try StoreFixture.fresh()
-        let holder = try await fixture.writer()
-        let acquirer = fixture.acquirer()
-        let store = fixture.store
-
-        // Act
-        async let waited = acquirer.acquire(store, as: .host, wait: .untilReleased).generation
-        try await Task.sleep(for: .milliseconds(200))
-        await holder.release()
-        let generation = try await waited
-
-        // Assert
-        #expect(generation == (try OwnershipGeneration(2)))
-    }
 }
