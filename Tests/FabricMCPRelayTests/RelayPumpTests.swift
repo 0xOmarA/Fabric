@@ -53,7 +53,7 @@ extension FabricMCPRelaySuite {
                     session.push(.lineEnd(settles: nil))
                 }
             }
-            await outputReaches(terminal, &written, count: expectedOutput.count)
+            await outputLinesReach(terminal, &written, lines: replies.count)
             terminal.endInput()
             let status = await exit
 

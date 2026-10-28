@@ -270,6 +270,13 @@ func outputReaches(_ terminal: FakeTerminal, _ iterator: inout AsyncStream<Termi
     while terminal.output.count < count, await iterator.next(isolation: #isolation) != nil {}
 }
 
+/// Waits until stdout holds `lines` newlines. For replies that hold no newline byte this is every reply's end, and a
+/// reply whose bytes come out wrong (short, long or changed) still ends the wait, so the test's byte comparison fails
+/// instead of the test waiting for a byte count that never comes.
+func outputLinesReach(_ terminal: FakeTerminal, _ iterator: inout AsyncStream<TerminalEvent>.Iterator, lines: Int) async {
+    while terminal.output.count(where: { $0 == 0x0A }) < lines, await iterator.next(isolation: #isolation) != nil {}
+}
+
 /// A clock in virtual time: a pause passes at once and moves time on, and a wait for a deadline returns once time
 /// reaches it, which happens only through pauses or the test's `advance(by:)`. So the 30-second window needs no waiting,
 /// and a lookup that never answers is timed out exactly when the test moves time past the window.
