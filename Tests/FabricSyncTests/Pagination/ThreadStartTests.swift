@@ -76,12 +76,12 @@ struct ThreadStartTests {
         #expect(order.last == (try thread.replyID(5)).rawValue)
     }
 
-    /// The seed writes the thread state a live append compares: a reply of the next batch, with the room's live end
-    /// unchanged, continues right after the seeded gap instead of placing a second gap beside it.
-    @Test func liveReplyAfterTheSeedAppendsAfterItsGap() async throws {
+    /// The seed writes the thread state a live append compares: once the seeded gap is filled and closed, a reply of the
+    /// next batch, with the room's live end unchanged, continues right after the filled replies with no gap between.
+    @Test func liveReplyAfterTheSeededThreadContinuesWithoutAGap() async throws {
         // Arrange
         let thread = try await StartedThread.make(tag: "sn")
-        await thread.fixture.server.script(.relations, .failure(.serverUnavailable(status: 503)))
+        await thread.fixture.server.script(.relations, .body(["chunk": [thread.reply(1)]]))
         _ = await thread.fixture.controller.paginate(.threadStart(thread.room, root: thread.root, targetReplies: try VisibleItemTarget(30)))
         let liveGapSequence = try await thread.liveGapSequence()
 
@@ -91,10 +91,8 @@ struct ThreadStartTests {
         let gaps = try await thread.gapCount()
 
         // Assert
-        #expect(gaps == 1)
-        #expect(order.count == 2)
-        #expect(order.first?.hasPrefix("gap:") == true)
-        #expect(order.last == (try thread.replyID(6)).rawValue)
+        #expect(gaps == 0)
+        #expect(order == [try thread.replyID(1), try thread.replyID(6)].map(\.rawValue))
     }
 
     /// A page holds reply `r1`, a reaction to it and a reaction to the root: `r1` is placed in the thread, the reaction to
