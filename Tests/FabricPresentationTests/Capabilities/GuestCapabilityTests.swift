@@ -9,7 +9,8 @@ import Testing
 @Suite
 struct GuestCapabilityTests {
     /// The "Offered to a guest" column of ES 1.4.7's table, row by row, copied here as the oracle; redaction and removing
-    /// the display name depend on the version and are checked by `versionedActionsFollowTheAdvertisedVersion`.
+    /// the display name depend on the version and are checked by `versionedActionsFollowTheAdvertisedVersion`, and the
+    /// entries a guest gets from v1.2 by `GuestVersionGateTests`.
     static let offeredToAGuest: Set<AccountAction> = [
         .sendText, .reply, .replyInThread, .react, .edit, .poll, .location, .sticker,
         .joinRoom, .acceptInvite, .joinSuccessor, .preview, .leave, .declineInvite, .invite, .removeMember, .ban, .unban,
@@ -20,8 +21,9 @@ struct GuestCapabilityTests {
         .setDisplayName, .listDevices, .renameDevice, .exportKeys, .importKeys, .showOnline, .verifyOtherDevice,
         .localNotificationSettings, .localSettings,
     ]
-    /// The actions offered to a guest only from a version.
-    static let versioned: Set<AccountAction> = [.redact, .removeDisplayName]
+    /// The actions offered to a guest only from a version that the table's rows do not name: redaction, removing the
+    /// display name, a pack edit without an image and any send in an encrypted room (v1.2, N03).
+    static let versioned: Set<AccountAction> = [.redact, .removeDisplayName, .editImagePack, .sendInEncryptedRoom]
 
     /// On a server advertising v1.19 a guest is offered exactly the table's "Offered" column and the versioned entries,
     /// and every other action needs a full account; an unknown access code is a guest's; a member is offered everything.

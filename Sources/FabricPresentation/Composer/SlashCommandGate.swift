@@ -61,6 +61,12 @@ nonisolated package struct SlashRefusal: Sendable, Equatable {
     /// Why it is refused.
     package let reason: SlashRefusalReason
 
+    /// A refusal from its parts.
+    package init(command: PoweredCommand, reason: SlashRefusalReason) {
+        self.command = command
+        self.reason = reason
+    }
+
     /// The refusal of `command` for `denial`; a target the account does not outrank is named through `names`.
     package init(command: PoweredCommand, denial: CapabilityDenial, target: SlashTarget, names: some MentionNameLookup) {
         self.command = command
