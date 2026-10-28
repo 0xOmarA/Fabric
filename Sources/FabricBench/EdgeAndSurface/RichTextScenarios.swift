@@ -14,8 +14,8 @@ package enum RichTextScenarios {
 package struct RichTextParse: BenchScenario {
     /// `richtext.parse`.
     package let name: ScenarioName
-    /// Gating, median within 20 µs.
-    package let gate: ScenarioGate
+    /// Reported against a median of 20 µs.
+    package let budget: Budget?
     /// Enough single-message runs for a stable median of a microsecond-scale operation.
     package let plan: MeasurementPlan
 
@@ -28,7 +28,7 @@ package struct RichTextParse: BenchScenario {
     /// The scenario with its budget.
     package init() throws(BenchCatalogError) {
         name = try ScenarioName.declared("richtext.parse")
-        gate = .gating(budget: try Budget.declared(.median, limit: .microseconds(20)))
+        budget = try Budget.declared(.median, limit: .microseconds(20))
         /* Fixed positive counts are always valid; the standard plan is only the type's required fallback. */
         plan = (try? MeasurementPlan(warmups: 50, measuredRuns: 2_000)) ?? .standard
     }
@@ -47,8 +47,8 @@ package struct RichTextParse: BenchScenario {
 package struct RichTextParseWorstCase: BenchScenario {
     /// `richtext.parse64KiB`.
     package let name: ScenarioName
-    /// Gating, p99 within 5 ms.
-    package let gate: ScenarioGate
+    /// Reported against a p99 of 5 ms.
+    package let budget: Budget?
     /// The 64 KiB body.
     private let html: String
 
@@ -63,7 +63,7 @@ package struct RichTextParseWorstCase: BenchScenario {
     /// The scenario with its budget and body.
     package init() throws(BenchCatalogError) {
         name = try ScenarioName.declared("richtext.parse64KiB")
-        gate = .gating(budget: try Budget.declared(.p99, limit: .milliseconds(5)))
+        budget = try Budget.declared(.p99, limit: .milliseconds(5))
         let repeats = 65_536 / Self.unit.utf8.count
         html = String(repeating: Self.unit, count: repeats)
     }

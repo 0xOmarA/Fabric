@@ -1,50 +1,51 @@
 package import FabricTestDoubles
 package import Foundation
 
-/// The result of measuring one scenario, written as JSON for `scripts/bench.sh` to gate on (ES 1.10).
+/// The result of measuring one scenario, written as JSON for `scripts/bench.sh --report` (ES 1.10).
 ///
-/// `scripts/bench.sh` runs a scenario several times, compares the median of these reports' medians with the
-/// committed baseline and holds the median of the budgeted statistic to the scenario's budget, so the keys
-/// here are a contract with that script: `scenario`, `gateClass`, `budget` and the statistic's key are what
-/// the gate reads, the rest is for people and traces. Durations are whole nanoseconds so the JSON carries no
+/// `scripts/bench.sh` runs a scenario several times, takes the median of these reports' figures and prints them
+/// beside the scenario's target and the previous release milestone; it never fails on a figure (TESTING rule 4).
+/// The keys are a contract with that script and with the `*ReportTests` suites, which write the same shape:
+/// `formatVersion`, `scenario`, `unit`, `runs`, `minimum`, `median`, `p95`, `p99`, `maximum` and, when the
+/// scenario states one, `budget` (`statistic`, `limit`). Durations are whole nanoseconds so the JSON carries no
 /// floating-point rounding.
 package struct ScenarioReport: Sendable, Equatable, Codable {
     /// The report layout version; the script refuses reports it does not know.
     package let formatVersion: Int
     /// The scenario's dotted name.
     package let scenario: String
-    /// Whether a miss fails the build or is only reported.
-    package let gateClass: GateClass
-    /// The absolute limit the scenario declares, absent when only the baseline gates it.
+    /// What the figures count: FabricBench measures time only.
+    package let unit: ReportUnit
+    /// The BB 9.1 target the scenario is reported against, absent when its row states no time.
     package let budget: Budget?
     /// How many measured runs the figures summarise.
     package let runs: Int
     /// The fastest run.
-    package let minNanoseconds: Int64
-    /// The median run, the figure the regression gate compares.
-    package let medianNanoseconds: Int64
+    package let minimum: Int64
+    /// The median run, the figure the report compares with the previous milestone.
+    package let median: Int64
     /// The 95th percentile by nearest rank.
-    package let p95Nanoseconds: Int64
+    package let p95: Int64
     /// The 99th percentile by nearest rank.
-    package let p99Nanoseconds: Int64
+    package let p99: Int64
     /// The slowest run.
-    package let maxNanoseconds: Int64
+    package let maximum: Int64
 
     /// The layout version this build writes.
-    package static let currentFormatVersion = 2
+    package static let currentFormatVersion = 3
 
-    /// A report of `samples` for `scenario`, which is held to `gate`.
-    package init(scenario: ScenarioName, gate: ScenarioGate, samples: TimingSamples) {
+    /// A report of `samples` for `scenario`, reported against `budget`.
+    package init(scenario: ScenarioName, budget: Budget?, samples: TimingSamples) {
         formatVersion = Self.currentFormatVersion
         self.scenario = scenario.rawValue
-        gateClass = gate.gateClass
-        budget = gate.budget
+        unit = .nanoseconds
+        self.budget = budget
         runs = samples.count
-        minNanoseconds = samples.minimum
-        medianNanoseconds = samples.median
-        p95Nanoseconds = samples.percentile(.p95)
-        p99Nanoseconds = samples.percentile(.p99)
-        maxNanoseconds = samples.maximum
+        minimum = samples.minimum
+        median = samples.median
+        p95 = samples.percentile(.p95)
+        p99 = samples.percentile(.p99)
+        maximum = samples.maximum
     }
 
     /// The report as sorted-key JSON, so equal reports are equal bytes.
@@ -59,7 +60,14 @@ package struct ScenarioReport: Sendable, Equatable, Codable {
     }
 }
 
-/// Measured durations, at least one, with the statistics the gate needs.
+/// What a report's figures count. The `*ReportTests` suites also write `bytes`, `partsPerMillion` and `count`; FabricBench
+/// times operations, so it writes only this.
+package enum ReportUnit: String, Sendable, Equatable, Codable {
+    /// Whole nanoseconds of the continuous clock.
+    case nanoseconds
+}
+
+/// Measured durations, at least one, with the statistics a report carries.
 ///
 /// Keeping them sorted in whole nanoseconds makes the median and the nearest-rank percentiles exact integer
 /// lookups, with no interpolation to argue about.

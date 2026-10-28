@@ -102,6 +102,16 @@ package struct RoomFacts: Sendable {
         }
     }
 
+    /// Whether the room list holds the room after the user was removed or banned (DC 10.5), with the kind, the
+    /// membership event's sender and its stated reason: the fact beside `ownMembership` that the Conversation menu,
+    /// Details and the composer bar read for a `left` or `banned` room. A room the store has never seen is not held.
+    package func hold<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure) -> RoomHold {
+        guard case .interned(let nid) = try txn.lookup(room) else {
+            return .notHeld
+        }
+        return try HeldRooms.hold(of: nid, in: txn)
+    }
+
     /// The room version named by the room's `m.room.create` (version 1 when it names none).
     package func roomVersion<T: RoomStateQuerying & ~Copyable>(of room: RoomId, in txn: borrowing T) throws(StoreFailure)
         -> Knowledge<RoomVersion>
