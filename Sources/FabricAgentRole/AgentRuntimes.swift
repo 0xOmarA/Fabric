@@ -88,7 +88,8 @@ package struct AgentRuntimes: AgentRuntimeFactory {
             authorization: AuthorizationMonitor(presenter: parts.presenter, role: .headless, presence: idle, time: time, sink: board),
             board: board, attention: AttentionSource(idle: idle, time: time), time: time, build: parts.build,
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: Self.vocabulary, temporary: .current,
-            uploadLimit: UnknownUploadLimit(), deliveredList: .shared, probe: NoHolderProbe(), activity: ProcessActivityAssertions(),
+            uploadLimit: UnknownUploadLimit(), deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity),
+            activity: ProcessActivityAssertions(),
             safetyPasses: safetyPasses, migrations: try migrations(for: parts.options.dataJob))
     }
 
