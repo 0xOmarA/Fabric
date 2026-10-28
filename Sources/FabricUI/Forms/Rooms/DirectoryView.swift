@@ -51,7 +51,7 @@ struct DirectoryView: View {
         }
         List {
             ForEach(state.rooms, id: \.id) { room in
-                row(room, joined: state.joined.contains(room.id), joining: state.activity == .joining(room.id))
+                row(room, offer: model.offer(for: room), joining: state.activity == .joining(room.id))
             }
             if state.hasMore {
                 TextButton(title: RoomCopy.moreButton) { model.loadMore() }
@@ -59,8 +59,8 @@ struct DirectoryView: View {
         }
     }
 
-    /// One room.
-    private func row(_ room: PublicRoomSummary, joined: Bool, joining: Bool) -> some View {
+    /// One room, with what its join rule offers (`DirectoryOffer`).
+    private func row(_ room: PublicRoomSummary, offer: DirectoryOffer, joining: Bool) -> some View {
         HStack {
             VStack(alignment: .leading) {
                 Text(room.name?.revealForDisplay() ?? room.alias?.rawValue ?? room.id.rawValue)
@@ -75,14 +75,30 @@ struct DirectoryView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if joined {
-                Label(RoomCopy.joined, systemImage: LegacyStyle.joinedSymbol)
-            } else if joining {
+            if joining {
                 ProgressView()
                     .controlSize(.small)
                     .accessibilityLabel(RoomCopy.working)
             } else {
-                TextButton(title: RoomCopy.joinButton) { model.join(room) }
+                switch offer {
+                case .joined:
+                    Label(RoomCopy.joined, systemImage: LegacyStyle.joinedSymbol)
+                case .requestSent:
+                    Text(RoomCopy.requestSent)
+                        .foregroundStyle(.secondary)
+                case .join:
+                    TextButton(title: RoomCopy.joinButton) { model.join(room) }
+                case .askToJoin:
+                    TextButton(title: RoomCopy.askToJoinButton) { model.knock(room, message: "") }
+                case .needsInvitation:
+                    Text(RoomCopy.needsInvitation)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                case .needsFullAccount(let action):
+                    Text(GuestCopy.needsFullAccount(action))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }

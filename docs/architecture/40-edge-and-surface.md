@@ -3139,13 +3139,19 @@ owned by menus or the text system, and no macOS reserved combination is reused
 Composition of the commands (W12.1, CR-W12-4): the main window's controller is
 the one `MenuCommandHandling` and enables a command exactly when it can act on
 what the window shows. Room commands are commands of the shown account in its
-inbox (Mark as Read `sync.markRoomRead`; Leave `sync.membership` after a
-confirmation, followed to the server's answer: the window keeps showing the
-room until the server took the leave, then stops showing it and its
-inspector, and a refused leave, such as the server notices room's
-`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, leaves the room shown and listed with a
-sheet saying why, as does a refused Decline of an invite (`server_notices.md`,
-CR-W12-68); React an `m.annotation` send with the reaction chosen from the
+inbox (Mark as Read `sync.markRoomRead`; Mark as Unread `sync.setMarkedUnread`
+with the flag set, which sends no receipt and leaves `m.fully_read` alone
+(`read_markers.md`); Pin, Unpin, Move to Low Priority and Remove from Low
+Priority `sync.editSharedDocument` tag edits of the room's `m.tag` on its tag
+lane, where Pin first removes `m.lowpriority` and Move to Low Priority first
+removes `m.favourite` (each removal a no-op where the server holds no such tag),
+and Pin's `order` comes from `PinOrder` (`RoomActions`, CR-W14-34); Leave
+`sync.membership` after a confirmation, followed to the server's answer: the
+window keeps showing the room until the server took the leave, then stops
+showing it and its inspector, and a refused leave, such as the server notices
+room's `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, leaves the room shown and listed
+with a sheet saying why, as does a refused Decline of an invite
+(`server_notices.md`, CR-W12-68); React an `m.annotation` send with the reaction chosen from the
 quick reactions; New Message `sync.openDM` for the Matrix ID typed, whose chat
 opens once created unless the user moved on; New Room `sync.createRoom`; Join
 Room the directory through the account's device and a `sync.membership` join;
@@ -3931,7 +3937,8 @@ crash points (backbone `CrashPoint`).
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
-`unit`, `integration`, `interop`, `calls`, `system`, `ui`, `locale`,
+`unit`, `integration`, `interop`, `calls`, `system`, `ui` (FabricUITests and
+FabricAppRoleTests, which `unit` skips; CR-W13-23), `locale`,
 `keychain` (opt-in, deletes what it creates; its writes run in the signed
 bundle launched through LaunchServices, EI 4.2), `platform` (opt-in,
 unattended: the wave-0 probes of PLAN W0.7 and PN's platform tests, on a scratch
@@ -3942,19 +3949,22 @@ session), `profile` (optional, needs Xcode: `xctrace` recordings of BB 1.5; 1.10
 dispatches to `scripts/profile.sh`),
 `gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5; 1.10.1;
 dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand also runs),
-`long` (4 GB transfers, soak; the ES-B15 transfer in a `swift test` process of
-its own launched with `MallocSpaceEfficient=1`), `bench`, `design` (wave 14's verification
+`lint` (`scripts/lint.sh` alone, no build), `bench` (dispatch only, never part of `all`;
+the daily health run calls it), `design` (wave 14's verification
 harness and renders, `FabricDesignTests`, against tuwunel and the nio venv:
 offscreen windows only, no screen capture, no permission and no session
 beyond the one every AppKit test uses; its Budget suites go to `bench`;
 DESIGN.md 4.4 and 5; CR-W14-14), `all` (everything except `keychain`,
-`platform`, `gui`, `profile`, `gui-automation`, `long`, `design`, whose renders
-take minutes):
+`platform`, `gui`, `profile`, `gui-automation`, `bench`, `design`, whose renders
+take minutes). There is no `long` suite (CR-W13-23). A run whose environment sets
+`FABRIC_PROXY_PROFILE` is refused before anything starts: no whole suite runs under
+one fault-proxy profile.
 
 1. Preflight: `.tools/bin/tuwunel` runs; the venv imports `nio`, `vodozemac`,
-   `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; `scripts/lint.sh`
-   passes. A missing tool fails the run with its name; suites are never skipped
-   silently.
+   `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; for `all` and
+   `lint` only, `scripts/lint.sh` passes (a suite run, a one-test `--filter` run
+   above all, does not lint; CR-W13-23). A missing tool fails the run with its
+   name; suites are never skipped silently.
 2. Exports `FABRIC_REPO_ROOT`, `FABRIC_TUWUNEL`, `FABRIC_PYTHON`,
    `FABRIC_RUN_DIR=.tools/run/<timestamp>`, `FABRIC_MAX_SERVERS`,
    `FABRIC_HOST_BIN`.
