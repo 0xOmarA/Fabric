@@ -105,7 +105,7 @@ struct SegmentCursorTests {
     /// create event alone, then the reader's parts of the state array without the events read first (499, 500 and
     /// 201 members), and a final part. A part of 2,000 members took 60 to 110 ms of work and up to 330 ms in the app's
     /// bootstrap on a busy machine (BB-A22); 500 keep a part near a fifth of the 200 ms target.
-    @Test func standardBudgetSplitsLargeRoomIntoPartsOfAtMost500Events() throws {
+    @Test func standardSegmentLimitsSplitLargeRoomIntoPartsOfAtMost500Events() throws {
         // Arrange
         let state = [SyncBodies.create()] + (0..<1_200).map { SyncBodies.member("@u\($0):example.org", id: "$u\($0)") } + [SyncBodies.member(SyncBodies.me, id: "$me")]
         let room = RoomEntry(group: "join", id: "!large:example.org", value: SyncBodies.joined(stateAfter: state, timeline: [SyncBodies.event("$t1")]))
