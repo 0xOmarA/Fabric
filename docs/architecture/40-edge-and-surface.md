@@ -3063,13 +3063,19 @@ owned by menus or the text system, and no macOS reserved combination is reused
 Composition of the commands (W12.1, CR-W12-4): the main window's controller is
 the one `MenuCommandHandling` and enables a command exactly when it can act on
 what the window shows. Room commands are commands of the shown account in its
-inbox (Mark as Read `sync.markRoomRead`; Leave `sync.membership` after a
-confirmation, followed to the server's answer: the window keeps showing the
-room until the server took the leave, then stops showing it and its
-inspector, and a refused leave, such as the server notices room's
-`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, leaves the room shown and listed with a
-sheet saying why, as does a refused Decline of an invite (`server_notices.md`,
-CR-W12-68); React an `m.annotation` send with the reaction chosen from the
+inbox (Mark as Read `sync.markRoomRead`; Mark as Unread `sync.setMarkedUnread`
+with the flag set, which sends no receipt and leaves `m.fully_read` alone
+(`read_markers.md`); Pin, Unpin, Move to Low Priority and Remove from Low
+Priority `sync.editSharedDocument` tag edits of the room's `m.tag` on its tag
+lane, where Pin first removes `m.lowpriority` and Move to Low Priority first
+removes `m.favourite` (each removal a no-op where the server holds no such tag),
+and Pin's `order` comes from `PinOrder` (`RoomActions`, CR-W14-34); Leave
+`sync.membership` after a confirmation, followed to the server's answer: the
+window keeps showing the room until the server took the leave, then stops
+showing it and its inspector, and a refused leave, such as the server notices
+room's `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, leaves the room shown and listed
+with a sheet saying why, as does a refused Decline of an invite
+(`server_notices.md`, CR-W12-68); React an `m.annotation` send with the reaction chosen from the
 quick reactions; New Message `sync.openDM` for the Matrix ID typed, whose chat
 opens once created unless the user moved on; New Room `sync.createRoom`; Join
 Room the directory through the account's device and a `sync.membership` join;
