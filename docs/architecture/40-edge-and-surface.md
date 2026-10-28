@@ -251,7 +251,7 @@ connections the protection meant for server work).
 
 Each exchange watches its first-byte and idle deadlines with one sleep on the
 coordinator's clock, cancelled when the exchange completes. On the system clock
-that sleep is `SystemSleep`, a dispatch timer the cancellation cancels:
+that sleep is `SystemSleep` (FabricCore, BB 3.7), a dispatch timer the cancellation cancels:
 `ContinuousClock.sleep` keeps its scheduled job, a task and a timer until the
 original deadline after a cancellation, about 1.5 KB per completed request for
 up to its deadline, which W13.1's accelerated idle soak (about ten requests a
