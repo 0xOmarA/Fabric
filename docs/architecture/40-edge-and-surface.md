@@ -2579,7 +2579,9 @@ package indirect enum RichInline: Sendable, Hashable {
   the parse ("it has no meaning and is ignored otherwise"). matrix.to links
   carry no action. `MentionTarget.fromLink` is its target-only view, which
   pills, `m.mentions` and the HTML round trip use. `LinkScanner`'s
-  `.mention` match and the sanitized `RichInline.mention` carry the action;
+  `.mention` match, the sanitized `RichInline.mention` and the laid-out
+  pill's `RegionTarget.mention` carry the action, so a clicked pill reaches
+  the window's link path (1.8.2) with the intent;
   `HTMLSerializer` writes a mention with an action back as its `matrix:`
   URI (`MatrixLink.matrixURI`) and every other mention as a matrix.to link,
   so Fabric's own pills serialise byte for byte as before.

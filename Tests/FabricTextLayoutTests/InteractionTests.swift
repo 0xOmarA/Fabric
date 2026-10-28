@@ -34,8 +34,7 @@ struct InteractionTests {
     /// appendices, "Matrix URI scheme"), and drops one that does not apply; a matrix.to pill asks for nothing.
     @Test func matrixURIPillRegionsCarryTheirAction() throws {
         // Arrange
-        let html = #"<a href="matrix:u/alice:x.org?action=chat">chat</a> <a href="matrix:r/plans:x.org?action=join">join</a> "#
-            + #"<a href="matrix:u/bob:x.org?action=join">Bob</a> <a href="https://matrix.to/#/@carol:x.org">Carol</a>"#
+        let html = Self.actionPills
 
         // Act
         let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
@@ -47,6 +46,10 @@ struct InteractionTests {
                 .mention(.user(try UserId("@bob:x.org")), action: nil), .mention(.user(try UserId("@carol:x.org")), action: nil),
             ])
     }
+
+    /// Pills of `matrix:` URIs with an applicable action, an action that does not apply, and a matrix.to pill.
+    private static let actionPills = #"<a href="matrix:u/alice:x.org?action=chat">chat</a> <a href="matrix:r/plans:x.org?action=join">join</a> "#
+        + #"<a href="matrix:u/bob:x.org?action=join">Bob</a> <a href="https://matrix.to/#/@carol:x.org">Carol</a>"#
 
     /// A pill whose member is unknown shows its link text, and one with neither a name nor text shows the user ID.
     @Test func unknownPillFallsBackToLinkTextThenIdentifier() throws {
