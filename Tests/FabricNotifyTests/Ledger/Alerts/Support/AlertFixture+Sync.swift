@@ -51,7 +51,8 @@ extension TestFlow {
     func stored() throws -> StoredFlow {
         StoredFlow(
             identity: FlowIdentity(id: try FlowID(id), transport: transport, role: role, peerUser: peer, peerDevice: device, pinned: nil),
-            state: VerificationFlowState(phase: phase, seen: []), expiresAt: expiresAt, secrets: try FlowSecrets.generate())
+            state: VerificationFlowState(phase: phase, seen: []), startedAt: expiresAt.advanced(by: .seconds(-120)), expiresAt: expiresAt,
+            secrets: try FlowSecrets.generate())
     }
 }
 
