@@ -2,34 +2,10 @@ import FabricCore
 import FabricE2EE
 import FabricPresentation
 import FabricRuntime
-import Synchronization
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
-
-/// A waiter whose waits end when the test releases them, recording how long each was asked to wait.
-final class ManualBannerWaiter: BannerWaiting, Sendable {
-    /// Opened by the test to end every wait.
-    private let gate = Gate()
-    /// The durations asked for, in order.
-    private let requested = Mutex<[Duration]>([])
-
-    /// The durations asked for so far.
-    var waits: [Duration] {
-        requested.withLock { $0 }
-    }
-
-    /// Records the duration and waits for the test.
-    func wait(for duration: Duration) async throws {
-        requested.withLock { $0.append(duration) }
-        await gate.wait()
-    }
-
-    /// Ends every wait.
-    func release() async {
-        await gate.open()
-    }
-}
 
 /// `HealthBannerModel`: one banner, most severe first, with the offline grace period.
 @MainActor
@@ -42,15 +18,10 @@ struct HealthBannerModelTests {
         BannerFacts(session: session, delivery: delivery, connectivity: connectivity, identity: .verified, now: now)
     }
 
-    /// Waits until the model has started `count` waits.
-    private static func waitUntil(_ waiter: ManualBannerWaiter, started count: Int) async {
-        await yieldUntil { waiter.waits.count >= count }
-    }
-
     /// When several things are wrong, the session outranks the delivery problem.
     @Test func sessionProblemOutranksDeliveryProblem() {
         // Arrange
-        let model = HealthBannerModel(waiter: ManualBannerWaiter())
+        let model = HealthBannerModel(time: ManualTimeSource().timeSource)
 
         // Act
         model.update(Self.facts(session: .softLoggedOut, delivery: .degraded(.loginItemNeedsApproval)))
@@ -62,7 +33,7 @@ struct HealthBannerModelTests {
     /// Recovery removes the banner.
     @Test func recoveryRemovesTheBanner() {
         // Arrange
-        let model = HealthBannerModel(waiter: ManualBannerWaiter())
+        let model = HealthBannerModel(time: ManualTimeSource().timeSource)
         model.update(Self.facts(delivery: .degraded(.syncStalled)))
 
         // Act
@@ -72,56 +43,61 @@ struct HealthBannerModelTests {
         #expect(model.state == .none)
     }
 
-    /// A path lost for less than the grace period shows nothing until the grace period ends.
-    @Test(.timeLimit(.minutes(1))) func offlineBannerAppearsWhenTheGracePeriodEnds() async {
+    /// A path lost for less than the grace period shows nothing until the grace period ends, and the banner exactly
+    /// when it ends.
+    @Test func offlineBannerAppearsWhenTheGracePeriodEnds() async {
         // Arrange
-        let waiter = ManualBannerWaiter()
-        let model = HealthBannerModel(waiter: waiter)
-        let now = ContinuousClock.now
+        let time = ManualTimeSource()
+        let model = HealthBannerModel(time: time.timeSource)
+        let now = time.timeSource.continuousNow
 
         // Act
         model.update(Self.facts(connectivity: .offline(since: now - .seconds(1)), now: now))
-        let before = model.state
-        await Self.waitUntil(waiter, started: 1)
-        await waiter.release()
-        let after = await awaitState(of: model) { $0 != .none }
+        await time.clock(of: .continuous).sleepers(atLeast: 1)
+        let wait = time.nextDeadline?.after
+        await time.advance(by: .seconds(2) - .milliseconds(1))
+        let justBefore = model.state
+        await time.advance(by: .milliseconds(1))
 
         // Assert
-        #expect(before == .none)
-        #expect(waiter.waits == [.seconds(2)])
-        #expect(after == .banner(.offline))
+        #expect(wait == .seconds(2))
+        #expect(justBefore == .none)
+        #expect(model.state == .banner(.offline))
+        #expect(time.sleeperCount == 0)
     }
 
     /// A path lost for longer than the grace period shows the banner at once, with no wait.
     @Test func longOfflineShowsTheBannerAtOnce() {
         // Arrange
-        let waiter = ManualBannerWaiter()
-        let model = HealthBannerModel(waiter: waiter)
-        let now = ContinuousClock.now
+        let time = ManualTimeSource()
+        let model = HealthBannerModel(time: time.timeSource)
+        let now = time.timeSource.continuousNow
 
         // Act
         model.update(Self.facts(connectivity: .offline(since: now - .seconds(10)), now: now))
 
         // Assert
         #expect(model.state == .banner(.offline))
-        #expect(waiter.waits.isEmpty)
+        #expect(model.runningTasks == 0)
     }
 
-    /// Facts that arrive during the grace period replace the wait: the old wait ending changes nothing.
-    @Test(.timeLimit(.minutes(1))) func newerFactsCancelThePendingOfflineSelection() async {
+    /// Facts that arrive during the grace period replace the wait: the end of the old grace period changes nothing.
+    @Test func newerFactsCancelThePendingOfflineSelection() async {
         // Arrange
-        let waiter = ManualBannerWaiter()
-        let model = HealthBannerModel(waiter: waiter)
-        let now = ContinuousClock.now
+        let time = ManualTimeSource()
+        let model = HealthBannerModel(time: time.timeSource)
+        let now = time.timeSource.continuousNow
         model.update(Self.facts(connectivity: .offline(since: now - .seconds(1)), now: now))
-        await Self.waitUntil(waiter, started: 1)
-        model.update(Self.facts(connectivity: .online, now: now))
+        await time.clock(of: .continuous).sleepers(atLeast: 1)
 
         // Act
-        await waiter.release()
-        await yieldUntil { model.discardedResults >= 1 }
+        model.update(Self.facts(connectivity: .online, now: now))
+        await time.settle()
+        await time.advance(by: .seconds(2))
 
         // Assert
         #expect(model.state == .none)
+        #expect(time.sleeperCount == 0)
+        #expect(model.runningTasks == 0)
     }
 }

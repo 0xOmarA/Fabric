@@ -93,7 +93,7 @@ final class AppScene {
             systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: BuildStamp(bytes: [1, 2, 1]), probe: NoHolderProbe(),
             registration: .skipped, migrations: migrations, time: time, syncJitter: syncJitter)
         parts = InterfaceParts(
-            frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
+            frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
     }
@@ -106,7 +106,7 @@ final class AppScene {
     /// A composition of the scene whose milestones go to `recording` (one launch of several).
     func composition(recording: any LaunchRecording, signIn: SuiteSignInChoice = .none) -> AppComposition {
         let parts = InterfaceParts(
-            frames: frames, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
+            frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: recording, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
         return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
@@ -117,7 +117,7 @@ final class AppScene {
     func composition(scenario: PerfScenarioName, root: URL, pacing: PerfScenarioPacing, pace: RefreshPace) -> ScenarioLaunch {
         let meter = FrameMeter(base: frames, pace: pace)
         let parts = InterfaceParts(
-            frames: meter, presentation: .offscreen, exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
+            frames: meter, presentation: .offscreen(SurfaceRecorder()), exporter: exports, chooser: ChosenFile(url: exportFile), activator: activations,
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser,
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings)
         let recording = PerfScenarioRecording(base: milestones, name: scenario.rawValue, root: root) {}

@@ -14,7 +14,9 @@ package import FabricCore
 /// the user confirms.
 ///
 /// ```swift
-/// let composer = ComposerController(configuration: ComposerConfiguration(model: model, draftKey: key, drafts: drafts, suggestions: index))
+/// let composer = ComposerController(
+///     configuration: ComposerConfiguration(
+///         model: model, draftKey: key, drafts: drafts, suggestions: index, time: time, presentation: .onScreen))
 /// composer.host = roomView
 /// composer.prompts = sheets
 /// await composer.restoreDraft()
@@ -51,8 +53,8 @@ package final class ComposerController: NSObject {
     let autocomplete: AutocompleteController
     /// The composing signals' rules.
     var signals = ComposingSignals()
-    /// The clock.
-    let now: @MainActor () -> ContinuousClock.Instant
+    /// The clocks composing signals are measured with.
+    let time: TimeSource
     /// The composer's own undo stack.
     private let undo = UndoManager()
     /// Pasteboard change counts already pasted as attachments.
@@ -62,16 +64,16 @@ package final class ComposerController: NSObject {
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
     /// Waiters for every send to settle.
-    var settleWaiters: [CheckedContinuation<Void, Never>] = []
+    var settleWaiters: [TrackedResumer<Void, Never>] = []
 
     /// A composer built from `configuration`.
     package init(configuration: ComposerConfiguration) {
         model = configuration.model
         draftKey = configuration.draftKey
         drafts = configuration.drafts
-        now = configuration.now
-        draftSaver = DraftSaveScheduler(wait: configuration.wait)
-        autocomplete = AutocompleteController(source: configuration.suggestions)
+        time = configuration.time
+        draftSaver = DraftSaveScheduler(clock: .continuous(of: configuration.time))
+        autocomplete = AutocompleteController(source: configuration.suggestions, presentation: configuration.presentation)
         textView = ComposerTextView(typography: configuration.typography)
         super.init()
         textView.actions = self
@@ -186,9 +188,9 @@ extension ComposerController: ComposerTextViewActions {
         applyPendingRestore()
         autocomplete.textChanged(in: view)
         if view.string.isEmpty {
-            deliver(signals.ended(at: now()))
+            deliver(signals.ended(at: time.continuousNow))
         } else {
-            deliver(signals.keystroke(at: now()))
+            deliver(signals.keystroke(at: time.continuousNow))
         }
         scheduleDraftSave()
     }

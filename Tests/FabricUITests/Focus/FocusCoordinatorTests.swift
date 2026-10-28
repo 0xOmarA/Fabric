@@ -111,7 +111,7 @@ struct FocusCoordinatorTests {
         let fixture = FocusWindow()
         defer { fixture.close() }
         fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
-        let switcher = QuickSwitcherController(source: FixedRooms(rooms: []))
+        let switcher = QuickSwitcherController(source: FixedRooms(rooms: []), presentation: .offscreen(SurfaceRecorder()))
         defer { switcher.close() }
         let commands = SwitcherCommands(switcher: switcher, focus: fixture.focus)
         let responder = MenuCommandResponder(handler: commands)
@@ -138,7 +138,8 @@ struct FocusCoordinatorTests {
         let fixture = FocusWindow()
         defer { fixture.close() }
         fixture.focus.roomOpened(ComposerFixture.room, by: .pointerInList)
-        let switcher = QuickSwitcherController(source: FixedRooms(rooms: []))
+        let surfaces = SurfaceRecorder()
+        let switcher = QuickSwitcherController(source: FixedRooms(rooms: []), presentation: .offscreen(surfaces))
         switcher.show(focus: fixture.focus)
         let editor = try #require(switcher.field.currentEditor() as? NSTextView)
 
@@ -148,7 +149,8 @@ struct FocusCoordinatorTests {
         // Assert
         #expect(fixture.focus.current == .mainComposer(ComposerFixture.room))
         #expect(fixture.window.firstResponder === fixture.composer.view)
-        #expect(!switcher.panel.isVisible)
+        #expect(!surfaces.isVisible(.quickSwitcher))
+        #expect(surfaces.events == [.shown(.quickSwitcher), .hidden(.quickSwitcher)])
     }
 
     /// A pointer click opens the room into its composer; Return on a row keeps focus in the list.

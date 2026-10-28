@@ -220,7 +220,7 @@ package final class MainWindowController: NSWindowController {
         SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: SystemAccessibilityPoster(), clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
-            downloadLimit: downloadLimit, visited: { [weak self] entry in self?.history.visit(entry) },
+            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.history.visit(entry) },
             inform: { [weak self] message in self?.parts.prompts.inform(message, on: self?.window) })
     }
 
@@ -269,7 +269,7 @@ package final class MainWindowController: NSWindowController {
         guard exportSheet == nil else {
             return
         }
-        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter), chooser: parts.chooser) { [weak self] sheet in
+        let sheet = ExportLogsSheet(model: LogExportModel(exporter: parts.exporter, time: .system), chooser: parts.chooser) { [weak self] sheet in
             self?.dismissExportLogs(sheet)
         }
         exportSheet = sheet

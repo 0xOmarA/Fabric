@@ -141,14 +141,15 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// A form for `room` showing `settings`, for an account of `capabilities` (a full account's unless said otherwise).
     package init(
         room: RoomId, settings: RoomSettings, editor: any RoomSettingsEditing, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        clock: any Clock<Duration> = ContinuousClock()
+        time: TimeSource
     ) {
         self.room = room
         self.editor = editor
         self.capabilities = capabilities
         current = settings
-        runner = AttemptRunner(clock: clock)
+        runner = AttemptRunner(time: time)
         super.init(.editing(settings))
+        settles(on: runner)
     }
 
     /// The number of tasks still running (tests and diagnostics).

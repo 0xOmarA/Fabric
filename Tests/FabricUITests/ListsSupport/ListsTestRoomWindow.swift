@@ -5,10 +5,11 @@ import FabricPresentation
 import FabricProtocol
 import FabricRuntime
 import FabricSync
+import FabricTestTime
 import FabricUI
 import Foundation
 
-/// A real window holding the room list over a `ListsStore`, with a hand-driven frame scheduler, a stepped clock and
+/// A real window holding the room list over a `ListsStore`, with a hand-driven frame scheduler, a manual clock and
 /// a recorder for posts and opened rooms. Never ordered on screen.
 @MainActor
 final class RoomListWindow {
@@ -21,8 +22,10 @@ final class RoomListWindow {
     let frames = HandFrameSource()
     /// The scheduler over it.
     let scheduler: FrameScheduler
-    /// The stepped clock.
-    let clock: SteppedClock
+    /// The manual time the test moves.
+    let time: ManualTimeSource
+    /// Its continuous clock as the window's instant clock.
+    let clock: TimeSourceInstantClock
     /// Recorded accessibility posts.
     let poster = RecordingPoster()
     /// The freshness board the model reads.
@@ -39,9 +42,11 @@ final class RoomListWindow {
     let avatars = RecordingRoomAvatars()
 
     /// A window showing `store`'s room list.
-    init(store: ListsStore, clock: SteppedClock = SteppedClock()) {
+    init(store: ListsStore, time: ManualTimeSource = ManualTimeSource()) {
         _ = NSApplication.shared
         self.store = store
+        self.time = time
+        let clock = TimeSourceInstantClock(time.timeSource)
         self.clock = clock
         scheduler = FrameScheduler(source: frames)
         var opened: (RoomId, OpenOrigin) -> Void = { _, _ in }

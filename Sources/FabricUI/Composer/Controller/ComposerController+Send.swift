@@ -39,8 +39,8 @@ extension ComposerController {
         guard sendsInFlight > 0 else {
             return
         }
-        await withCheckedContinuation { continuation in
-            settleWaiters.append(continuation)
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            settleWaiters.append(resumer)
         }
     }
 
@@ -95,7 +95,7 @@ extension ComposerController {
         autocomplete.dismiss()
         setNotice(nil)
         textView.clear()
-        deliver(signals.ended(at: now()))
+        deliver(signals.ended(at: time.continuousNow))
     }
 
     /// Runs `operation` on the model as one tracked send and handles its outcome; `document` is what the user wrote.
@@ -133,7 +133,7 @@ extension ComposerController {
         }
         let waiters = settleWaiters
         settleWaiters.removeAll()
-        waiters.forEach { $0.resume() }
+        waiters.forEach { $0.resume(returning: ()) }
     }
 
     /// What becomes of the saved draft after `outcome`: a recorded send and a room command the host carries out used up
