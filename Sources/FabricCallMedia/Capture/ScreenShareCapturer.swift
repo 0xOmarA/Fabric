@@ -15,14 +15,16 @@ internal import WebRTC
 /// content's pixel size, at most 30 a second, in the biplanar 4:2:0 format WebRTC encodes without conversion.
 /// ScreenCaptureKit hands each buffer to the main queue, where wrapping it for WebRTC is one allocation and
 /// one call into the source; capture and encoding stay on their own threads. A stream that stops on its own
-/// (the shared window closed, access revoked) reports `captureFailed(.deviceUnavailable(.screen))`.
+/// (the system's menu bar item, the shared window closed, access revoked) reports `screenShareStopped`, which the
+/// session takes as Stop Sharing; `share(_:)` switches the capture to content picked again, feeding the same
+/// source and so the same track (CR-W14-17 (1)).
 @MainActor
 final class ScreenShareCapturer: NSObject {
     /// The highest frame rate asked for.
     private static let maximumFrameRate: Int32 = 30
 
-    /// What to capture.
-    private let filter: SCContentFilter
+    /// What to capture: the content picked first, then the content of each restart from the picker.
+    private var filter: SCContentFilter
     /// The source the frames go to.
     private let source: RTCVideoSource
     /// The capturer WebRTC expects as the frames' origin.
@@ -48,8 +50,14 @@ final class ScreenShareCapturer: NSObject {
         }
     }
 
-    /// Starts the stream; a refusal by ScreenCaptureKit reads as screen recording being denied.
+    /// Starts the stream (nothing when it already runs). Only ScreenCaptureKit's user-declined error reads as
+    /// screen recording being denied, which the window answers with the System Settings alert; every other
+    /// failure reads as the screen being unavailable ("Couldn't share your screen", CR-W14-17 (1)). Nothing here
+    /// preflights or requests screen-recording access: ScreenCaptureKit asks, through the system picker.
     func start() async throws(CallMediaFailure) {
+        guard case .stopped = stream else {
+            return
+        }
         let configuration = SCStreamConfiguration()
         let scale = Double(filter.pointPixelScale)
         configuration.width = Self.pixels(Double(filter.contentRect.width) * scale)
@@ -62,9 +70,17 @@ final class ScreenShareCapturer: NSObject {
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: .main)
             try await stream.startCapture()
         } catch {
-            throw .permissionDenied(.screen)
+            throw ScreenCaptureRefusal.failure(for: error)
         }
         self.stream = .running(stream)
+    }
+
+    /// Captures `filter` from now on: the running stream, if any, stops, and a new one starts on the same source.
+    /// A failure leaves the capture stopped, with the failures `start()` reports.
+    func share(_ filter: SCContentFilter) async throws(CallMediaFailure) {
+        await stop()
+        self.filter = filter
+        try await start()
     }
 
     /// Stops the stream.
@@ -115,9 +131,26 @@ extension ScreenShareCapturer: SCStreamOutput {
 
 /// ScreenCaptureKit's stop callback, which arrives on a queue of its own, so it only reports.
 extension ScreenShareCapturer: nonisolated SCStreamDelegate {
-    /// The stream stopped on its own.
+    /// The stream stopped on its own; the main actor checks that it is still the running one, so a stream already
+    /// stopped or replaced by `share(_:)` reports nothing.
     nonisolated func stream(_ stream: SCStream, didStopWithError error: any Error) {
-        report(.captureFailed(.deviceUnavailable(.screen)))
+        let stopped = ObjectIdentifier(stream)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                self.stoppedOnItsOwn(stopped)
+            }
+        }
+    }
+}
+
+extension ScreenShareCapturer {
+    /// Marks the running stream `stopped` as stopped and reports it, unless another stream runs by now.
+    func stoppedOnItsOwn(_ stopped: ObjectIdentifier) {
+        guard case .running(let current) = stream, ObjectIdentifier(current) == stopped else {
+            return
+        }
+        stream = .stopped
+        report(.screenShareStopped)
     }
 }
 
@@ -127,4 +160,16 @@ private enum StreamState {
     case stopped
     /// Capturing through this stream.
     case running(SCStream)
+}
+
+/// How a screen capture that ScreenCaptureKit refused to start fails.
+enum ScreenCaptureRefusal {
+    /// `permissionDenied(.screen)` for the user-declined error (`SCStreamError.Code.userDeclined`), the one
+    /// failure the System Settings alert answers; `deviceUnavailable(.screen)` for every other error.
+    static func failure(for error: any Error) -> CallMediaFailure {
+        guard let refusal = error as? SCStreamError, refusal.code == .userDeclined else {
+            return .deviceUnavailable(.screen)
+        }
+        return .permissionDenied(.screen)
+    }
 }

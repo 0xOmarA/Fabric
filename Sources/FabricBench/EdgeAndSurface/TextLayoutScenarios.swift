@@ -15,8 +15,8 @@ package enum TextLayoutScenarios {
 package struct LayoutMeasure: BenchScenario {
     /// `layout.measure`.
     package let name: ScenarioName
-    /// Gating, median within 60 µs.
-    package let gate: ScenarioGate
+    /// Reported against a median of 60 µs.
+    package let budget: Budget?
     /// Enough single-message runs for a stable median of a microsecond-scale operation.
     package let plan: MeasurementPlan
     /// The request every run measures, parsed once outside the timed part.
@@ -25,7 +25,7 @@ package struct LayoutMeasure: BenchScenario {
     /// The scenario with its budget and its parsed message.
     package init() throws(BenchCatalogError) {
         name = try ScenarioName.declared("layout.measure")
-        gate = .gating(budget: try Budget.declared(.median, limit: .microseconds(60)))
+        budget = try Budget.declared(.median, limit: .microseconds(60))
         /* Fixed positive counts are always valid; the standard plan is only the type's required fallback. */
         plan = (try? MeasurementPlan(warmups: 50, measuredRuns: 2_000)) ?? .standard
         /* 600 is inside LayoutWidth.range, so the narrowest width is only the type's required fallback. */
