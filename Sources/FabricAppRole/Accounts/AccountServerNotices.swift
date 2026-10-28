@@ -37,6 +37,8 @@ package final class AccountServerNotices: Observable {
     private var started = WatchStart.notStarted
     /// The notices shown.
     private var stored = ActiveServerNotices.none
+    /// The store version of the last read.
+    private var storedRead = NoticesRead.notRead
 
     /// The notices of the account whose store `readers` and `feed` serve, fetching through `events`.
     package init(readers: ReaderPool, feed: ChangeFeed, events: any EventFetching) {
@@ -50,6 +52,13 @@ package final class AccountServerNotices: Observable {
     package var current: ActiveServerNotices {
         registrar.access(self, keyPath: \.current)
         return stored
+    }
+
+    /// The store version the shown notices were read at, so a test (or a diagnostic) can tell that the watcher has read
+    /// past a commit it knows of.
+    package var lastRead: NoticesRead {
+        registrar.access(self, keyPath: \.lastRead)
+        return storedRead
     }
 
     /// Starts reading and following the notices; a second call changes nothing.
@@ -77,20 +86,40 @@ package final class AccountServerNotices: Observable {
     /// Reads the notices, shows them, and fetches the pins the store lacks; a failed read keeps what is shown.
     private func refresh() async {
         let reading = reading
-        let read: ActiveServerNotices
+        let versioned: Versioned<ActiveServerNotices>
         do {
-            read = try await readers.read { snapshot throws(StoreFailure) in try reading.read(in: snapshot) }.value
+            versioned = try await readers.read { snapshot throws(StoreFailure) in try reading.read(in: snapshot) }
         } catch {
             Log.ui.error("the active server notices could not be read: \(String(describing: error), privacy: .public)")
             return
         }
+        let read = versioned.value
         if read != stored {
             registrar.withMutation(of: self, keyPath: \.current) {
                 stored = read
             }
         }
+        registrar.withMutation(of: self, keyPath: \.lastRead) {
+            storedRead = .read(at: versioned.version)
+        }
         for missing in read.missing {
             _ = await events.fetch(missing.event, in: missing.room)
+        }
+    }
+}
+
+/// Whether the notices were read yet, and at which store version.
+package enum NoticesRead: Sendable, Equatable {
+    /// Not yet.
+    case notRead
+    /// Last read at this version.
+    case read(at: StoreVersion)
+
+    /// Whether the last read saw `version` or a later one.
+    package func covers(_ version: StoreVersion) -> Bool {
+        switch self {
+        case .notRead: false
+        case .read(let at): at >= version
         }
     }
 }

@@ -39,9 +39,10 @@ struct LocalSearchStore {
             readers: try ReaderPool(store: location, connections: ReaderCount(2), profile: .host, sealing: keys))
     }
 
-    /// Stores `events` of `room` (timeline-entered, `timeline` marked at each), records the room as unencrypted
-    /// and puts a gap on top of its stored history, as a room whose older pages were never fetched has.
-    func store(_ events: [TimelineEvent], raw: [RawJSON], in room: RoomId) async throws {
+    /// Stores `events` of `room` (timeline-entered, `timeline` marked at each) and, with `.partialHistory`, records
+    /// the room as unencrypted and puts a gap on top of its stored history, as a room whose older pages were never
+    /// fetched has; `.eventsOnly` adds events to a room already set up, as a server search's islands do.
+    func store(_ events: [TimelineEvent], raw: [RawJSON], in room: RoomId, setup: LocalRoomStorage = .partialHistory) async throws {
         let now = ContinuousClock.now
         _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
             txn throws(StoreFailure) in
@@ -55,6 +56,9 @@ struct LocalSearchStore {
                         reference.nid, roomNid, sender, event.type.rawValue, event.originServerTimestamp.milliseconds, bytes.bytes,
                         Int64(bytes.bytes.count)),
                     effect: .changes([.timeline: [.room(room), .event(room, event.eventId)]]))
+            }
+            guard case .partialHistory = setup else {
+                return
             }
             try txn.execute(LocalRoomSetup.unencrypted, roomNid, effect: .changes([.roomState: [.room(room)]]))
             try txn.execute(LocalRoomSetup.mainSequence, roomNid, effect: .changes([.timeline: [.room(room)]]))
@@ -63,30 +67,18 @@ struct LocalSearchStore {
         }
     }
 
-    /// Stores `events` of `room` that a server search returned, timeline-entered as the islands of the account runtime
-    /// hold them, without touching the room's setup.
-    func storeServerResults(_ events: [TimelineEvent], raw: [RawJSON], in room: RoomId) async throws {
-        let now = ContinuousClock.now
-        _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now)) {
-            txn throws(StoreFailure) in
-            let roomNid = try txn.intern(room)
-            for (event, bytes) in zip(events, raw) {
-                let reference = try txn.intern(event.eventId, receivedIn: roomNid)
-                let sender = try txn.intern(event.sender)
-                try txn.execute(
-                    LocalEventInsert.ifAbsent,
-                    Parameters(
-                        reference.nid, roomNid, sender, event.type.rawValue, event.originServerTimestamp.milliseconds, bytes.bytes,
-                        Int64(bytes.bytes.count)),
-                    effect: .changes([.timeline: [.room(room), .event(room, event.eventId)]]))
-            }
-        }
-    }
-
     /// Releases the writer.
     func close() async {
         await writer.release()
     }
+}
+
+/// What storing events into a local search store also writes.
+enum LocalRoomStorage: Sendable {
+    /// The room's unencrypted state and a gap above the stored history.
+    case partialHistory
+    /// Nothing but the events.
+    case eventsOnly
 }
 
 /// One fixed sealing key.

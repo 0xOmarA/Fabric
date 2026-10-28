@@ -156,7 +156,7 @@ final class TuwunelServerSearch: ServerSearchSource {
         }
         for item in valid {
             do {
-                try await local.storeServerResults([item.event], raw: [item.raw], in: item.event.room)
+                try await local.store([item.event], raw: [item.raw], in: item.event.room, setup: .eventsOnly)
             } catch {
                 throw .failed(.storageTransient)
             }

@@ -124,16 +124,26 @@ struct PinsCompositionTests {
     }
 
     /// The server's `/sync` brings the server-notices room joined, tagged `m.server_notice`, with a usage-limit notice
-    /// in its timeline and pinned in its state: the window's active notices hold that notice with its members.
+    /// in its timeline and pinned in its state: once the store holds it and the window's watcher has read past that
+    /// commit, the window's active notices hold that notice with its members.
     @Test func serverNoticesRoomFromSyncShowsItsPinnedNoticeAsActive() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
             scene.transport.answer(.get, "/_matrix/client/v3/sync", status: 200, body: Self.noticesSync)
         }
         let notices = open.session.serverNotices
+        let readers = open.session.surface.readers
 
         // Act
-        await Self.untilObserved { !notices.current.notices.isEmpty }
+        let stored = await CommitWait.until(feed: open.session.surface.feed) { () async -> StoreVersion? in
+            let read = try? await readers.read { snapshot throws(StoreFailure) in
+                try ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext()).read(in: snapshot)
+            }
+            return read.flatMap { $0.value.notices.isEmpty ? nil : $0.version }
+        }
+        if let stored {
+            await Self.untilObserved { notices.lastRead.covers(stored) }
+        }
         let current = notices.current
         await open.close()
 
