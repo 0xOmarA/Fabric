@@ -15,6 +15,10 @@ import Synchronization
 /// finish: it answers `/versions` from its script and counts those requests, and refuses the other three facts reads
 /// at once as unreachable, which keeps what was known of them. It counts the backup version reads it holds
 /// (`GET /room_keys/version`, EI 1.27), so a test can see the owner ask for one.
+///
+/// A server made with `upgrade: .refusing` answers the start of a guest's upgrade (EI 1.36): the first `whoami` names a
+/// guest and every later one finds no path, `GET /login` offers the password flow, and every `POST /register` is
+/// refused `M_FORBIDDEN` at once and counted.
 final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource, NetworkControl {
     /// The waiting requests and the record.
     private let state = Mutex(SilentState())
@@ -28,10 +32,19 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
     private let backupVersionAsked = WakeSignal()
     /// What the server answers to the server facts reads.
     private let facts: SilentFacts
+    /// What the server answers to a guest's upgrade.
+    private let upgrade: SilentUpgrade
 
-    /// A server with nothing waiting, answering the server facts reads as `facts` says.
-    init(facts: SilentFacts = .silent) {
+    /// A server with nothing waiting, answering the server facts reads as `facts` says and a guest's upgrade as
+    /// `upgrade` says.
+    init(facts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent) {
         self.facts = facts
+        self.upgrade = upgrade
+    }
+
+    /// The `POST /register` requests refused so far.
+    var registrations: Int {
+        state.withLock { $0.registrations }
     }
 
     /// The `/versions` requests answered so far.
@@ -110,6 +123,9 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
             state.withLock { $0.backupVersionReads += 1 }
             backupVersionAsked.notify()
         }
+        if case .refusing = upgrade, let answer = try upgradeAnswer(to: endpoint, options: options) {
+            return answer
+        }
         guard case .answering(let first, let later) = facts, Self.isServerFact(endpoint) else {
             return try await silence(scope)
         }
@@ -134,6 +150,36 @@ final class SilentHomeserver: RequestSender, TransferSender, ResponseByteSource,
     /// The same as `send`.
     func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
         try await send(endpoint, scope: scope, options: options.base)
+    }
+
+    /// The answer of a `.refusing` server to the upgrade's requests, or nil for any other request.
+    private func upgradeAnswer<E: Endpoint>(to endpoint: E, options: SendOptions) throws(NetworkFailure) -> Received<E.Response>? {
+        let body: String
+        switch endpoint {
+        case is GetTokenOwner:
+            let first = state.withLock { state -> Bool in
+                state.tokenOwnerReads += 1
+                return state.tokenOwnerReads == 1
+            }
+            guard first else {
+                throw .connectivity(.noPath)
+            }
+            body = #"{"user_id":"@guest42:fabric.test","device_id":"GUESTDEV","is_guest":true}"#
+        case is GetLoginFlows:
+            body = #"{"flows":[{"type":"m.login.password"}]}"#
+        case is Register:
+            state.withLock { $0.registrations += 1 }
+            throw .rejected(.forbidden, status: 403)
+        default:
+            return nil
+        }
+        do throws(ResponseDecodingError) {
+            let value = try E.decode(HTTPResponse(status: 200, body: .memory(Array(body.utf8))))
+            return Received(
+                value: value, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+        } catch {
+            throw .protocolViolation(error)
+        }
     }
 
     /// Whether `endpoint` is one of the four reads of the server facts refresh.
@@ -220,6 +266,16 @@ enum SilentFacts: Sendable {
     case answering(first: [String], later: [String])
 }
 
+/// What a `SilentHomeserver` answers to a guest's upgrade.
+enum SilentUpgrade: Sendable {
+    /// Nothing: its requests wait for cancellation like every other request.
+    case silent
+    /// The first `whoami` names the guest `@guest42:fabric.test` on `GUESTDEV` and every later one finds no path (so a
+    /// recovery after the attempt leaves its journal unresolved), `GET /login` offers the password flow, and
+    /// `POST /register` is refused `M_FORBIDDEN` before any stage.
+    case refusing
+}
+
 /// One waiting request.
 private struct SilentRequest {
     /// Whose request.
@@ -242,6 +298,10 @@ private struct SilentState {
     var versionRequests = 0
     /// Backup version reads asked.
     var backupVersionReads = 0
+    /// `POST /register` requests refused.
+    var registrations = 0
+    /// `whoami` requests answered or refused.
+    var tokenOwnerReads = 0
 
     /// A fresh ticket for a starting request.
     mutating func issue() -> Int {
