@@ -111,31 +111,32 @@ struct CrashScopeTests {
         #expect(run.life == .halted(CrashBoundary(point: CrashPoint("core.step"), occurrence: 2)))
     }
 
-    /// `pause` parks the reaching task at the point until the test releases it: `arrival()` names the boundary while
-    /// the reach has not returned, and after `release()` it returns `.proceed`.
+    /// `pause` parks the reaching task at the point until the test releases it: the arrival, naming the boundary, comes
+    /// before the reach returns, and after `release()` the reach returns `.proceed`. Both events feed one stream, so a
+    /// reach that never parks (or never sees the scope) shows up as `returned` first instead of a wait that never ends.
     @Test func pauseParksTheReachUntilReleased() async throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "pause")
         let pause = CrashPause()
-        let passed = PassFlag()
         let rule = CrashScopeRule(name: "core.parked", match: .every, action: .pause(pause))
+        let (events, sink) = AsyncStream.makeStream(of: PauseEvent.self)
 
         // Act
         let run = await CrashPoints.withRules([rule], world: root) { _ in
             let reaching = Task {
                 let outcome = CrashPoint("core.parked").reach()
-                passed.mark()
+                sink.yield(.returned)
                 return outcome
             }
-            let arrived = await pause.arrival()
-            let passedWhileParked = passed.isMarked
+            Task { sink.yield(.arrived(await pause.arrival().text)) }
+            var iterator = events.makeAsyncIterator()
+            let first = await iterator.next()
             pause.release()
-            return PauseRun(arrived: arrived.text, passedWhileParked: passedWhileParked, outcome: await reaching.value)
+            return PauseRun(first: first, outcome: await reaching.value)
         }
 
         // Assert
-        #expect(run.arrived == "core.parked#1")
-        #expect(!run.passedWhileParked)
+        #expect(run.first == .arrived("core.parked#1"))
         #expect(run.outcome == .proceed)
     }
 
@@ -259,12 +260,18 @@ private struct HaltRun {
 
 /// What a paused reach saw.
 private struct PauseRun {
-    /// The boundary `arrival()` named.
-    let arrived: String
-    /// Whether the reach had returned before the release.
-    let passedWhileParked: Bool
+    /// The first event of the pause test: the arrival or the reach's return.
+    let first: PauseEvent?
     /// The reach's outcome after the release.
     let outcome: CrashPointOutcome
+}
+
+/// One event of the pause test.
+private enum PauseEvent: Sendable, Equatable {
+    /// `arrival()` resumed with this boundary.
+    case arrived(String)
+    /// The reach returned.
+    case returned
 }
 
 /// What a release-build reach saw.
@@ -273,22 +280,6 @@ private struct ReleaseRun {
     let outcome: CrashPointOutcome
     /// The world's count of the point.
     let counted: Int
-}
-
-/// Whether a reach has returned.
-private final class PassFlag: Sendable {
-    /// The flag.
-    private let state = Mutex(false)
-
-    /// Marks the reach returned.
-    func mark() {
-        state.withLock { $0 = true }
-    }
-
-    /// Whether the reach returned.
-    var isMarked: Bool {
-        state.withLock { $0 }
-    }
 }
 
 /// The boundaries a halt handler was called with.
