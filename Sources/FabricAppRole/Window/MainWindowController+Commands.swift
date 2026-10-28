@@ -176,7 +176,8 @@ extension MainWindowController: MenuCommandHandling {
         guard let model = timeline.model, timeline.displayed.indices.contains(row) else {
             return false
         }
-        return TimelineRowAction.available(for: timeline.displayed[row], capabilities: model.capabilities.current).contains(action)
+        return TimelineRowAction.available(for: timeline.displayed[row], capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current))
+            .contains(action)
     }
 
     /// Room › React (and the row's React action): asks for the reaction, then sends it as an annotation.
