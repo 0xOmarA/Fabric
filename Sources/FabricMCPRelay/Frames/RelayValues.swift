@@ -146,7 +146,8 @@ package struct TransferID: Sendable, Hashable, Codable {
 
 /// What the bridge found at a path, read from the descriptor it opened with `O_NOFOLLOW` (agent access 3.2 step 6).
 package struct FileStat: Sendable, Hashable, Codable {
-    /// The resolved path of the open descriptor (`F_GETPATH`).
+    /// The path with its folders' symbolic links resolved, accepted only when it names the open descriptor's device and
+    /// inode (CR-W12-66), so the agent judges the location the bytes really come from.
     package let resolvedPath: String
     /// The file system's device number.
     package let device: Int64
