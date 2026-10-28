@@ -8,6 +8,7 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricUI
 import FabricWork
 import Foundation
 import Testing
@@ -47,8 +48,8 @@ struct RoomCapabilitiesIntegrationTests {
             }
             let runtime = try scenario.processRuntime()
             let running = Task { await runtime.run() }
-            let bobAccount = try MemberRuntime.account(of: await scenario.signInOnTheSheet(user: bob.userID.rawValue, password: bob.password))
-            let aliceAccount = try MemberRuntime.account(of: await scenario.signInOnTheSheet(user: alice.userID.rawValue, password: alice.password))
+            let bobAccount = try CapabilityRooms.account(of: await scenario.signInOnTheSheet(user: bob.userID.rawValue, password: bob.password))
+            let aliceAccount = try CapabilityRooms.account(of: await scenario.signInOnTheSheet(user: alice.userID.rawValue, password: alice.password))
             let bobOwner = try await scenario.acquired(bobAccount, in: runtime)
             let aliceOwner = try await scenario.acquired(aliceAccount, in: runtime)
             let frames = CapabilityFrames()
@@ -178,6 +179,14 @@ enum CapabilityRooms {
         return try RoomId(text)
     }
 
+    /// The account a sign-in through the sheet created; anything but `signedIn` fails the test's step.
+    static func account(of state: SignInState) throws -> AccountKey {
+        guard case .signedIn(let created) = state else {
+            throw CapabilityWaitFailure.notSignedIn(String(describing: state))
+        }
+        return created
+    }
+
     /// `account` joins `room` from its own first device.
     static func join(_ room: RoomId, as account: TestAccount, in scenario: GuestScenario) async throws {
         _ = try await scenario.instance.request(
@@ -224,10 +233,12 @@ enum IntentEnd: Sendable, Equatable {
     case cancelled
 }
 
-/// Why a wait on an account's store ended without its answer.
+/// Why a step of the capabilities test ended without its answer.
 enum CapabilityWaitFailure: Error {
     /// The account's commit feed ended, or the test was cancelled, first.
     case feedEnded
+    /// The sign-in sheet settled somewhere other than signed in.
+    case notSignedIn(String)
 }
 
 /// Reads of an account's store the test waits on, each read once now and again at every commit of the account's feed
