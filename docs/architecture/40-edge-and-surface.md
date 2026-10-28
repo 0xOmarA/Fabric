@@ -4015,6 +4015,12 @@ every later call is dropped), `full` (one write refused with `SQLITE_FULL`),
 `fullUntilReleased` and `ioError`. Power cuts build an image of the root with all
 unsynced writes lost, a seeded subset lost or one write torn inside a sector;
 `TestVFSTests` proves pass-through by digest against the plain unix VFS.
+Crash worlds (FabricTestStore, DC 20.3, CR-W13-32) build on it: `CrashWorld`
+runs a composition in process, one incarnation at a time, and a `halt` crash
+rule kills the incarnation by cloning its root under the world lock and dropping
+everything it does afterwards; the successor opens the clone on the same path.
+`CrashMatrix` kills a scenario at every boundary it reaches, once and during
+recovery, and judges each recovered state with the scenario's oracle.
 `DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests;
 `FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL
 previews, and the answers of an application service under
