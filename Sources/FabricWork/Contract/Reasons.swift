@@ -10,7 +10,9 @@ package enum ParkReason: Sendable, Hashable, JSONCodable {
     case blockedByPolicy
     /// The session ended; resumes after sign-in on the same device.
     case signedOut
-    /// The account is locked or suspended.
+    /// The account is locked or suspended: only the refused intent parks, and `RestrictedWorkRelease` reopens it
+    /// when the restriction lifts (a request succeeding after a lock, a probe succeeding after a suspension) or
+    /// the user retries.
     case accountRestricted
     /// A dependency failed.
     case dependencyFailed(IntentID)
@@ -121,7 +123,8 @@ package enum TerminalReason: Sendable, Hashable, JSONCodable {
 /// `RetryPolicy.decide` and never chooses a delay itself.
 package enum RemoteFailure: Error, Sendable, Equatable {
     /// A classified failure. `.permanent` without a code is interpreted as `M_UNKNOWN`, and `.needsUser`
-    /// without a reason parks `interactiveAuthRequired`; kinds that know more throw the cases below.
+    /// without a reason parks `accountRestricted` (an interactive-auth challenge always arrives as
+    /// `.needsUser(.interactiveAuthRequired)`, CR-W0-17); kinds that know more throw the cases below.
     case classified(FailureClass)
     /// A definitive rejection with the server's error code; the kind's `interpret` decides its meaning.
     case rejected(ErrorCode)

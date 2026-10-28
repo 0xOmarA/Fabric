@@ -8,9 +8,11 @@ enum SpecTables {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
 
-    /// DESIGN.md's text.
+    /// The spec's text. The tokens these tests check are W14.1's, built to revision 2, so they read revision 2's
+    /// copy in `docs/archive/design-r2/` until W14.16 reworks them to revision 3 and points this back at
+    /// `docs/design/DESIGN.md` (DESIGN.md 4.3, CR-W14-38).
     static func design() throws -> String {
-        try String(contentsOf: repositoryRoot.appending(path: "docs/design/DESIGN.md"), encoding: .utf8)
+        try String(contentsOf: repositoryRoot.appending(path: "docs/archive/design-r2/DESIGN.md"), encoding: .utf8)
     }
 
     /// The rows of the first table under the heading that starts with `heading` (for example "### 2.3"), each row

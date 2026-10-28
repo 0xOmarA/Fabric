@@ -6,6 +6,11 @@ internal import os
 extension StepRunner {
     /// Applies the decision for a remote step's failure.
     ///
+    /// A bare `.needsUser` class parks `accountRestricted`: every interactive-auth challenge reaches the engine as
+    /// `.needsUser(.interactiveAuthRequired)` with its challenge recorded by the kind, so the class alone means the
+    /// server refused the account (`M_USER_LOCKED`, `M_USER_SUSPENDED`), which parks only this intent and is
+    /// reopened by `RestrictedWorkRelease` when the restriction lifts (backbone 5.1, EI 1.11).
+    ///
     /// Attempts and the failure class are written in a bookkeeping transaction, together with the step to
     /// resume at (the rebase step of a `.rebaseFrom` kind, so its frozen bytes are never resent); decisions that
     /// change visible state (park, fail, success through `interpret`) are normal transactions (DC 5.3).
@@ -22,7 +27,7 @@ extension StepRunner {
         case .classified(.permanent):
             return try await interpretWithoutCode(plan: plan)
         case .classified(.needsUser):
-            return try await settle(plan, .park(.interactiveAuthRequired))
+            return try await settle(plan, .park(.accountRestricted))
         case .classified(let other):
             failureClass = other
         }
@@ -171,11 +176,12 @@ extension StepRunner {
         }
     }
 
-    /// The park reason of a policy park.
+    /// The park reason of a policy park: `needsUser` reaches the policy only as a bare class, which is an account
+    /// restriction (see `handleFailure`).
     private static func reason(for cause: ParkCause) -> ParkReason {
         switch cause {
         case .sessionEnded: .signedOut
-        case .needsUser: .interactiveAuthRequired
+        case .needsUser: .accountRestricted
         case .storageUnavailable: .storageUnavailable
         }
     }
