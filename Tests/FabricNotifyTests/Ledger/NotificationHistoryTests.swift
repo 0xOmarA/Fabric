@@ -229,6 +229,95 @@ struct NotificationHistoryTests {
         await fixture.release()
     }
 
+    /// `@room` is a highlight from a sender the power levels allow to notify the room, by `m.mentions`
+    /// (`.m.rule.is_room_mention`) or by the legacy body rule `.m.rule.roomnotif` of a server that still sends it; the
+    /// same `m.mentions` from a member without that power only notifies.
+    @Test func roomMentionFromAPermittedSenderIsAHighlightRecord() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try txn.execute(TestRulesWrite.global, Self.legacyRoomRule.encoded(), effect: .changes([.pushRules: [.account]]))
+        }
+        try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
+        try await fixture.placeState(Self.lounge, Self.roomState(moderator: Self.alice))
+        let roomMention: JSONValue = ["msgtype": "m.text", "body": "@room lunch", "m.mentions": ["room": true]]
+
+        // Act
+        try await fixture.sync(
+            Self.lounge,
+            [
+                .event("$permitted", from: Self.alice, type: "m.room.message", content: roomMention),
+                .event("$unpermitted", from: Self.bob, type: "m.room.message", content: roomMention),
+                .event("$legacy", from: Self.alice, type: "m.room.message", content: ["msgtype": "m.text", "body": "@room are you there"]),
+            ], origin: LedgerOrigins.live())
+        let stored = try await fixture.historyRows()
+
+        // Assert
+        #expect(stored == ["$permitted highlight", "$legacy highlight", "$unpermitted notify"])
+        await fixture.release()
+    }
+
+    /// A forgotten room's records and suppressed rings go with its events; an evicted event keeps its record.
+    @Test func forgottenRoomLosesItsRecordsAndEvictionKeepsThem() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
+        try await fixture.sync(
+            Self.lounge, [.text("$m1", from: Self.alice, "look", mentions: [LedgerFixture.me]), IgnoredRingLedgerTests.invite("$i1", call: "c1", invitee: Self.bob)],
+            origin: LedgerOrigins.live())
+        let room = try #require(try await fixture.roomNid(Self.lounge))
+        let events = [try #require(try await fixture.eventNid(try EventId("$m1"))), try #require(try await fixture.eventNid(try EventId("$i1")))]
+        let ringsBefore = try await fixture.ignoredRings()
+
+        // Act
+        try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try LedgerEvictionParticipant().eventsDeleted(EventDeletion(room: Self.lounge, roomNid: room, events: events, cause: .eviction), in: &txn)
+        }
+        let evicted = try await fixture.historyRows()
+        try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try LedgerEvictionParticipant().eventsDeleted(EventDeletion(room: Self.lounge, roomNid: room, events: events, cause: .forgottenRoom), in: &txn)
+        }
+        let forgotten = try await fixture.historyRows()
+        let ringsAfter = try await fixture.ignoredRings()
+
+        // Assert
+        #expect(ringsBefore == ["$i1": .notForMe])
+        #expect(evicted == ["$m1 highlight"])
+        #expect(forgotten.isEmpty)
+        #expect(ringsAfter.isEmpty)
+        await fixture.release()
+    }
+
+    /// A server's ruleset holding the legacy `@room` body rule.
+    static let legacyRoomRule: JSONValue = [
+        "global": [
+            "override": [
+                [
+                    "rule_id": ".m.rule.roomnotif", "default": true, "enabled": true,
+                    "conditions": [
+                        ["kind": "event_match", "key": "content.body", "pattern": "@room"], ["kind": "sender_notification_permission", "key": "room"],
+                    ],
+                    "actions": ["notify", ["set_tweak": "highlight"]],
+                ]
+            ]
+        ]
+    ]
+
+    /// A room of version 11 created by alice whose power levels give `moderator` the power to notify the room.
+    static func roomState(moderator: UserId) -> [TestEvent] {
+        [
+            TestEvent(
+                id: try! EventId("$create"), sender: alice, type: "m.room.create", stateKey: "", content: ["room_version": "11"], age: 1_000, unsigned: []),
+            TestEvent(
+                id: try! EventId("$power"), sender: alice, type: "m.room.power_levels", stateKey: "",
+                content: [
+                    "users": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(moderator.rawValue), value: 50)])), "users_default": 0,
+                    "notifications": ["room": 50],
+                ],
+                age: 1_000, unsigned: []),
+        ]
+    }
+
     /// A message mentioning the user at `milliseconds`.
     static func mention(_ id: String, from sender: UserId, at milliseconds: Int64) -> TestEvent {
         var event = TestEvent.text(id, from: sender, "look", mentions: [LedgerFixture.me])

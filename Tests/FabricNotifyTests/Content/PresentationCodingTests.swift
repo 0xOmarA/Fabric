@@ -48,6 +48,13 @@ struct PresentationCodingTests {
             .verificationRequest(account: AccountLabel(user: try! UserId("@me:example.org")), requester: .ownDevice(try! DeviceId("PHONE"))),
             .verificationRequest(account: AccountLabel(user: try! UserId("@me:example.org")), requester: .user(user)),
             .responseNotSent(room: label, reason: .interactiveAuthRequired), .quarantinedActivity(room: label),
+            .messageViaOtherUsersDevice(
+                room: label, sender: sender, owner: SessionOwner(label: .name(UserText("Bridge \"bot\"")), user: try! UserId("@bridge:example.org")),
+                preview: .text(UserText("hello"))),
+            .messageViaOtherUsersDevice(
+                room: label, sender: user, owner: SessionOwner(label: .userId(try! UserId("@bridge:example.org")), user: try! UserId("@bridge:example.org")),
+                preview: .hidden),
+            .messageFromUnverifiedDevice(room: label, sender: sender),
         ]
     }()
 
