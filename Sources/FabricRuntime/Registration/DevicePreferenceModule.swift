@@ -46,11 +46,11 @@ extension SchemaModuleID {
 
 /// The registry's module set with PN's module, declared with the module.
 extension SchemaModuleSet {
-    /// The modules of `registry.sqlite` a role's composition root opens: FabricAccount's registry and PN's
-    /// `device_preference`.
+    /// The modules of `registry.sqlite` a role's composition root opens: FabricAccount's registry and stored locks,
+    /// and PN's `device_preference`.
     package static var registryWithDevicePreference: SchemaModuleSet {
         get throws(SchemaModuleSetError) {
-            try SchemaModuleSet([RegistryModule.self, DevicePreferenceModule.self])
+            try SchemaModuleSet([RegistryModule.self, AccountLockModule.self, DevicePreferenceModule.self])
         }
     }
 }

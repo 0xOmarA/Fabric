@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricNet
+import Foundation
 import Testing
 
 /// The classification table of ES 1.3.4, one recorded outcome per row: the wire shapes tuwunel, a reverse
@@ -137,10 +138,12 @@ struct ClassifierCase: Sendable, CustomTestStringConvertible {
         row("401 M_UNKNOWN_TOKEN hard by default", response(401, body: #"{"errcode":"M_UNKNOWN_TOKEN"}"#), expected: .failure(.authentication(.tokenRejected(generation: generation7, softLogout: .hard)))),
         row("401 without a Matrix body", response(401, headers: ["Content-Type": "text/html"], body: "<html>Unauthorized</html>"), expected: .failure(.authentication(.tokenRejected(generation: generation7, softLogout: .hard)))),
         row("401 bare without a token sent", response(401), authorization: .none, expected: .failure(.rejected(.noMatrixBody, status: 401))),
-        row("403 M_USER_LOCKED", response(403, body: #"{"errcode":"M_USER_LOCKED"}"#), expected: .failure(.authentication(.accountRestricted(.locked)))),
-        row("401 M_USER_SUSPENDED", response(401, body: #"{"errcode":"M_USER_SUSPENDED"}"#), expected: .failure(.authentication(.accountRestricted(.suspended)))),
-        row("401 M_USER_LOCKED soft_logout true (the spec's lock)", response(401, body: #"{"errcode":"M_USER_LOCKED","error":"This account has been locked","soft_logout":true}"#), expected: .failure(.authentication(.accountRestricted(.locked)))),
-        row("403 M_USER_SUSPENDED soft_logout true", response(403, body: #"{"errcode":"M_USER_SUSPENDED","error":"This account has been suspended","soft_logout":true}"#), expected: .failure(.authentication(.accountRestricted(.suspended)))),
+        row("403 M_USER_LOCKED", response(403, body: #"{"errcode":"M_USER_LOCKED"}"#), expected: .failure(.authentication(.accountRestricted(.locked, reason: nil)))),
+        row("401 M_USER_SUSPENDED", response(401, body: #"{"errcode":"M_USER_SUSPENDED"}"#), expected: .failure(.authentication(.accountRestricted(.suspended, reason: nil)))),
+        row("401 M_USER_LOCKED soft_logout true (the spec's lock)", response(401, body: #"{"errcode":"M_USER_LOCKED","error":"This account has been locked","soft_logout":true}"#), expected: .failure(.authentication(.accountRestricted(.locked, reason: UserText("This account has been locked"))))),
+        row("403 M_USER_SUSPENDED soft_logout true", response(403, body: #"{"errcode":"M_USER_SUSPENDED","error":"This account has been suspended","soft_logout":true}"#), expected: .failure(.authentication(.accountRestricted(.suspended, reason: UserText("This account has been suspended"))))),
+        row("403 M_USER_LIMIT_EXCEEDED keeps the limit's page and upgrade", response(403, body: #"{"errcode":"M_USER_LIMIT_EXCEEDED","error":"Quota reached","info_uri":"https://example.org/limits","can_upgrade":true}"#), expected: .failure(.rejected(.userLimitExceeded(UserLimit(info: .page(URL(string: "https://example.org/limits")!), upgrade: .raisable)), status: 403))),
+        row("403 M_RESOURCE_LIMIT_EXCEEDED keeps the contact and message", response(403, body: #"{"errcode":"M_RESOURCE_LIMIT_EXCEEDED","error":"Monthly users reached","admin_contact":"mailto:admin@example.org"}"#), expected: .failure(.rejected(.resourceLimitExceeded(ResourceLimit(adminContact: UserText("mailto:admin@example.org"), message: UserText("Monthly users reached"))), status: 403))),
         row("403 M_FORBIDDEN", response(403, body: #"{"errcode":"M_FORBIDDEN","error":"nope"}"#), expected: .failure(.rejected(.forbidden, status: 403))),
         row("400 HTML never parsed as JSON", response(400, headers: ["Content-Type": "text/html"], body: #"<html>{"errcode":"M_FORBIDDEN"}</html>"#), expected: .failure(.rejected(.noMatrixBody, status: 400))),
         row("400 text/plain starting with {", response(400, headers: ["Content-Type": "text/plain"], body: #"  {"errcode":"M_BAD_JSON"}"#), expected: .failure(.rejected(.badJson, status: 400))),

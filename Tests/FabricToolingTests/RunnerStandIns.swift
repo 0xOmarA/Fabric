@@ -28,7 +28,9 @@ import Foundation
 /// `lsregisterLog` and keeps its registrations in `launchServicesDatabase` (`register(_:at:)`), which `-dump` prints in
 /// LaunchServices' layout and `-u` removes from (none with `FAKE_LS_KEEPS_REGISTRATIONS` set), so the runner never
 /// touches the real database. `HOME` is a scratch folder, so the machine-wide state the runner keeps under Application
-/// Support never touches the real one.
+/// Support never touches the real one. The throwaway repository is a git repository of its own (the real `.gitignore`,
+/// everything else committed on `develop`), since the runner names the code under test by its tree hash and records
+/// the outcomes in the throwaway repository's `.tools/test-history/history.sqlite` (`history`).
 struct RunnerStandIns {
     /// Scratch folder removed by the caller.
     let scratch: URL
@@ -90,6 +92,32 @@ struct RunnerStandIns {
     /// `build/test-work-items.json`.
     var repositoryRoot: URL {
         runner.deletingLastPathComponent().deletingLastPathComponent()
+    }
+
+    /// The throwaway repository's outcome history, which the runner writes and `scripts/test.sh report` reads.
+    var history: URL {
+        repositoryRoot.appending(path: ".tools/test-history/history.sqlite")
+    }
+
+    /// The environment of every git call a test makes: no user or system configuration (no hooks, no signing, no
+    /// template), a fixed identity and no prompt.
+    static let gitEnvironment = [
+        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
+        "GIT_AUTHOR_NAME": "Fabric Tests", "GIT_AUTHOR_EMAIL": "tests@fabric.invalid",
+        "GIT_COMMITTER_NAME": "Fabric Tests", "GIT_COMMITTER_EMAIL": "tests@fabric.invalid",
+    ]
+
+    /// Runs git in the throwaway repository, or in `directory` (another worktree of it), and returns its output;
+    /// a git failure throws, naming the call.
+    @discardableResult
+    func git(_ arguments: [String], in directory: URL? = nil) throws -> ProcessResult {
+        let folder = (directory ?? repositoryRoot).path(percentEncoded: false)
+        let result = try Tooling.run(
+            URL(filePath: "/usr/bin/git"), arguments: ["-C", folder] + arguments, environment: Self.gitEnvironment)
+        guard result.status == 0 else {
+            throw ToolingError.scratchSetupFailed("git \(arguments.joined(separator: " ")): \(result.standardError)")
+        }
+        return result
     }
 
     /// Lists `id` in the throwaway repository's verdict file as a deleted test whose replacement is pending.
@@ -247,8 +275,10 @@ struct RunnerStandIns {
 
             """,
             to: bin.appending(path: "lsregister"))
+        try FileManager.default.copyItem(
+            at: Tooling.repositoryRoot.appending(path: ".gitignore"), to: scripts.deletingLastPathComponent().appending(path: ".gitignore"))
         let path = "\(bin.path()):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
-        return RunnerStandIns(
+        let standIns = RunnerStandIns(
             scratch: scratch, runner: scripts.appending(path: "test.sh"), swiftLog: swiftLog,
             lintLog: lintLog,
             environmentLog: environmentLog, eventFieldsLog: eventFieldsLog, benchLog: benchLog, bundleLog: bundleLog, driverLog: driverLog,
@@ -265,6 +295,10 @@ struct RunnerStandIns {
                 "HOME": home.path(percentEncoded: false).trimmingSuffix("/"), "FABRIC_TUWUNEL": bin.appending(path: "tuwunel").path(),
                 "FABRIC_PYTHON": bin.appending(path: "python").path(),
             ])
+        try standIns.git(["init", "-q", "-b", "develop"])
+        try standIns.git(["add", "-A"])
+        try standIns.git(["commit", "-q", "-m", "The throwaway repository"])
+        return standIns
     }
 
     /// The non-empty lines of a log file; none when the file was never written.

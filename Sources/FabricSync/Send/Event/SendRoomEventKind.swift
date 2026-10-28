@@ -198,4 +198,6 @@ package enum SendResponse: Sendable {
     case thumbnailSkipped
     /// The server's event ID for the `PUT`.
     case sent(EventId)
+    /// The server refused a media ID, the file's upload or the `PUT` for a limit, kept as the item's failure (CR-W6-16).
+    case refused(SendFailure)
 }

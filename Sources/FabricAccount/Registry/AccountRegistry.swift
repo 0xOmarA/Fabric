@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricStore
 internal import FabricAPI
+internal import FabricJSON
 internal import os
 
 /// `registry.sqlite`: every account's row and its lifecycle compare-and-set (EI 1.8, backbone 3.1).
@@ -308,6 +309,83 @@ package actor AccountRegistry {
         }
     }
 
+    /// Every stored account lock, by account (CR-W12-72): what the app's restriction board starts from at launch. A row
+    /// whose key does not parse is left out and logged, since a lock is never worth refusing the launch for.
+    package func locks() async throws(RegistryFailure) -> [AccountKey: AccountLock] {
+        let rows: [AccountLockRow]
+        do throws(StoreFailure) {
+            rows = try await database.read { txn throws(StoreFailure) in
+                try txn.query(AccountLockQuery.all, NoBindings())
+            }
+        } catch {
+            throw .store(error)
+        }
+        var locks: [AccountKey: AccountLock] = [:]
+        for row in rows {
+            guard let key = try? AccountKey(row.key) else {
+                Log.identity.error("a stored account lock names no valid account key")
+                continue
+            }
+            locks[key] = AccountLock(reason: row.reason.map(UserText.init))
+        }
+        return locks
+    }
+
+    /// The stored lock of `key` (CR-W12-72): what the account's restriction watch starts from when its process begins
+    /// to own it, so the first request the server answers proves the lock lifted.
+    package func lock(of key: AccountKey) async throws(RegistryFailure) -> StoredLock {
+        do throws(StoreFailure) {
+            let row = try await database.read { txn throws(StoreFailure) in
+                try txn.query(AccountLockByKeyQuery.byKey, key.rawValue).first
+            }
+            return row.map { StoredLock.locked(AccountLock(reason: $0.reason.map(UserText.init))) } ?? .unlocked
+        } catch {
+            throw .store(error)
+        }
+    }
+
+    /// Stores that the server locked `key`, with its reason (either writer; CR-W12-72), and posts `accountsChanged` so
+    /// another process's session state reads it. An account the registry no longer lists stores nothing.
+    package func storeLock(_ lock: AccountLock, for key: AccountKey) async throws(RegistryFailure) {
+        let reason = lock.reason.flatMap(Self.storedText)
+        do throws(StoreFailure) {
+            try await database.write { txn throws(StoreFailure) in
+                try txn.execute(AccountLockStatement.store, Parameters(key.rawValue, reason, key.rawValue))
+            }
+        } catch {
+            throw .store(error)
+        }
+        signals.post(.accountsChanged)
+    }
+
+    /// Removes the stored lock of `key`, if any (either writer; CR-W12-72): the lock was proven lifted, or the server
+    /// suspends the account instead. Posts `accountsChanged` only when a lock was removed.
+    package func clearLock(of key: AccountKey) async throws(RegistryFailure) {
+        let removed: Bool
+        do throws(StoreFailure) {
+            removed = try await database.write { txn throws(StoreFailure) -> Bool in
+                guard try txn.query(AccountLockByKeyQuery.byKey, key.rawValue).first != nil else {
+                    return false
+                }
+                try txn.execute(AccountLockClear.one, key.rawValue)
+                return true
+            }
+        } catch {
+            throw .store(error)
+        }
+        if removed {
+            signals.post(.accountsChanged)
+        }
+    }
+
+    /// The text a reason is stored as: its JSON string, as every other server text Fabric keeps is written.
+    private static func storedText(_ reason: UserText) -> String? {
+        guard case .string(let text) = reason.jsonValue() else {
+            return nil
+        }
+        return text
+    }
+
     /// Reports what a transition's transaction decided.
     private func settle(_ attempt: TransitionAttempt, key: AccountKey) throws(RegistryFailure) -> TransitionOutcome {
         switch attempt {
@@ -328,9 +406,9 @@ package actor AccountRegistry {
         }
     }
 
-    /// Removes `key`'s row at `expected`: either after its server logout (`loggingOut(.serverLogout)`, either
-    /// role, EI 1.11) or, by the app, after an interrupted creation (`creating`, EI 1.7). Nothing else is
-    /// removed: every other stage keeps its row.
+    /// Removes `key`'s row at `expected`, with its owed guest leaves and its stored lock: either after its server
+    /// logout (`loggingOut(.serverLogout)`, either role, EI 1.11) or, by the app, after an interrupted creation
+    /// (`creating`, EI 1.7). Nothing else is removed: every other stage keeps its row.
     package func remove(_ key: AccountKey, expected: StageSequence) async throws(RegistryFailure) -> RemovalOutcome {
         let writer = writer
         let attempt: TransitionAttempt
@@ -349,6 +427,7 @@ package actor AccountRegistry {
                 }
                 try txn.execute(RegistryRemoveStatement.remove, Parameters(key.rawValue, expected.value))
                 try txn.execute(PendingGuestLeaveClear.all, key.rawValue)
+                try txn.execute(AccountLockClear.one, key.rawValue)
                 return .applied(current)
             }
         } catch {
