@@ -2678,6 +2678,31 @@ package indirect enum RichInline: Sendable, Hashable {
   inside code. A link whose visible text is itself a URL with a different host
   than its target gets a "destination differs" marker, and opening it confirms
   the real target.
+- `MatrixLink.parse(_:)` is the one parser of matrix.to permalinks and
+  `matrix:` URIs (CR-W14-35): it returns the target (`MentionTarget`) and,
+  for a `matrix:` URI only, its `action` (`MatrixURIAction.join` or
+  `.chat`; `appendices.md` lines 783-784 and 831-844). `join` is kept only on
+  a room or event target and `chat` only on a user; a mismatched, unknown,
+  empty, differently cased or repeated `action` is ignored without failing
+  the parse ("it has no meaning and is ignored otherwise"). matrix.to links
+  carry no action. `MentionTarget.fromLink` is its target-only view, which
+  pills, `m.mentions` and the HTML round trip use. `LinkScanner`'s
+  `.mention` match, the sanitized `RichInline.mention` and the laid-out
+  pill's `RegionTarget.mention` carry the action, so a clicked pill reaches
+  the window's link path (1.8.2) with the intent;
+  `HTMLSerializer` writes a mention with an action back as its `matrix:`
+  URI (`MatrixLink.matrixURI`) and every other mention as a matrix.to link,
+  so Fabric's own pills serialise byte for byte as before.
+- `Permalink.event(_:in:via:)` and `Permalink.room(_:canonicalAlias:via:)`
+  (FabricRichText, beside the encoder) write every link Fabric hands out:
+  Copy Link, W14.4's Copy Link to Conversation and any Share action. Every
+  component is percent-encoded (`appendices.md` 902-914: version 3 event IDs
+  hold `/` and `+`), a room with a canonical alias is linked by the alias
+  without `via`, and other links carry the servers of FabricSync's
+  `PermalinkServers` ("Routing", 966-990: the server of the most powerful
+  joined member at 50 or above, a version 12 creator first, then the most
+  populous; unique, at most three, never an IP literal or an ACL-denied
+  server).
 - `MentionExtractor.mentions(in:)` returns the user and room mentions of a
   document (for legacy events without `m.mentions`, and for the composer's
   `m.mentions`), the extraction DC asks for (20-data-core 21.4).
@@ -2910,8 +2935,12 @@ names). Navigation is typed:
 package enum Destination: Sendable, Hashable {
     /// A room by ID or alias, with routing servers.
     case room(AccountKey, RoomOrAlias, via: [ServerName])
-    /// An event, in the main timeline or a thread.
+    /// An event, in the main timeline or a thread (notifications, search, pins).
     case event(AccountKey, RoomId, EventId, ThreadSelection)
+    /// A room or event a link named, with its `via` and intent (CR-W14-35).
+    case link(AccountKey, RoomLink)
+    /// The direct chat a `matrix:` URI asked for with `action=chat`.
+    case chat(AccountKey, UserId)
     /// A user's profile.
     case user(AccountKey, UserId)
     /// A call action from a notification.
@@ -2945,10 +2974,31 @@ argument, so a cold launch from a click always starts the UI role. A destination
 before the UI is ready is queued and applied after the first frame
 (DESKTOP-10). Links Fabric does not handle open through `NSWorkspace` (http,
 https, mailto only), with failures shown. Link parsing returns a
-`LinkResolution`: `destination(Destination)`, `aliasedEvent(AccountKey,
-RoomAlias, EventId, via:)` (a permalink to an event in a room named by alias:
-the alias is resolved by a server query before the event opens, because
-`Destination.event` holds a `RoomId`), `external(LinkURL)` or `unsupported`.
+`LinkResolution`: `destination(Destination)`, `external(LinkURL)` or
+`unsupported`. Every room and event link (a matrix.to permalink, a `matrix:`
+URI, a pill) is `Destination.link(AccountKey, RoomLink)`: the room by ID or
+alias, the event of a permalink, the link's `via` and its intent (`open`, or
+`join` for a room link with `action=join`; DESIGN 3.15 ignores `join` on an
+event link). The window opens every one through one membership-aware path,
+`RoomLinks.state(of:)` (CR-W14-35): an alias is resolved by a server query
+first and its servers join the `via`; then the store's own membership
+decides: joined opens at once (around the event of a permalink), invited
+shows the invite and never joins silently, anything else is
+`notJoined(RoomId, via:)`, which today asks the join question and joins
+through `via` (a refused join is said, worded for the account's access; one
+the store could not record is said as `/join` says it; each answer is counted
+in `MainWindowStatistics.linkJoinAnswers` once the join it started ended,
+whichever way), and which W14.10's preview opens in
+`AccountSurface.makeRoomPreview()`'s model instead. `Destination.event` stays
+the direct path of notifications, search and pins. A `matrix:` user URI with
+`action=chat` is `Destination.chat`: the existing direct chat
+(`DirectRooms.existing`, joined or invited) opens, and with none the user is
+asked before New Message's direct chat starts (`appendices.md`: "prompt for
+confirmation prior to creating the DM"). A `matrix:` URL handed to
+`application(_:open:)` is parsed by `ActivationQueue.open(urls:)` and queued
+like other targets until the window is ready, then opened for the account the
+window shows; one that names nothing Fabric opens, or arrives with no account
+shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 
 #### 1.8.3 View models and per-frame application
 
@@ -3005,6 +3055,34 @@ the alias is resolved by a server query before the event opens, because
   location, call event, verification request, state-change summary, collapsed
   runs of membership and hidden events, redacted, undecryptable (with EI's typed
   reason), unsupported, gap (with fill state), day separator, read marker.
+- Per-item reads (audit A55 to A58 and A123; CR-W14-39 to CR-W14-42), each read
+  in the window's one snapshot. Edits: an event is an edit when its cleartext
+  `m.relates_to` says `m.replace` (an encrypted edit's relation is in the clear,
+  `event_replacements.md` 78 and 119); it folds into its original unless the
+  relations index refused it (`RelationInvalidReason` other than
+  `targetNotStored`), and then shows as an ordinary message of its own;
+  `m.new_content` replaces the original's content entirely, while the quote and
+  the thread stay the original's. Media items carry their caption (`filename`
+  present and different from `body`, the formatted form preferred) from the
+  shown revision. Every replying kind (message, media, sticker, location,
+  poll) carries its `ReplyMark`, and the model fetches each missing target from
+  `TimelineItemContent.reply`. Membership lines follow the `m.room.member`
+  transition table as DESIGN C11 gives it (`MembershipChange` with `reason`, the
+  knock outcomes,
+  `kickedAndBanned`, `profileChanged(ProfileChange)`, `thirdPartyInviteBound`;
+  no row for the no-change and must-never-happen cells, `leave` when
+  `prev_content` is absent); removals, bans, knocks, knock outcomes and any line
+  with a reason never fold into a collapsed run. State lines add the server ACL
+  difference, third-party invitations and their revocation, and a wiped policy
+  server. `EventHeader.authenticity` carries EI's `MessageAuthenticity` of the
+  shown content (a decrypted edit's when it applies) and `disclosure` collapses
+  a `notCrossSigned` message behind Show Message (owner decision 16, answer 5);
+  the window re-reads on any `trust` change, and only rows whose value changed
+  differ in the diff. Message and media items carry `MentionsOfYou`: the pills
+  that name the account's user (received messages only) and, apart from them,
+  whether the push rules highlighted the event, from DC's one unread
+  classification (`EventHighlights`, DC 11.2); the window re-reads on a
+  `pushRules` change.
 - Heights are measured off-main before a row is inserted; `heightOfRow` is a
   cache lookup; media rows use the reservation of 1.5.5. Cells are reused by
   kind, layer-backed (`wantsUpdateLayer`), manually framed (no Auto Layout in
@@ -4030,6 +4108,21 @@ test checks what tuwunel forwarded; a `Process`
 controller in the harness for SIGKILL, SIGSTOP and SIGCONT of hosts at named
 crash points (backbone `CrashPoint`).
 
+Work counts (docs/TESTING.md rule 4, CR-W13-30): every `SQLiteConnection`
+counts its own work and `work` returns it as a `WorkReading` (statements
+executed, statements prepared, virtual-machine steps, full-scan steps, sorts,
+automatic-index steps, commits its WAL hook saw, pager page requests);
+`after - before` isolates one operation. Statements add their counts
+themselves when a run ends, so no caller can leave work uncounted; `execute`
+runs each statement of its script as such a statement (prepared, stepped to
+its end, finalised), so pragmas, transaction control, schema steps and scripts
+count like any other statement.
+`ReadTransaction.statementSteps` and `WriteTransaction.statementSteps` count a
+snapshot's and a transaction's own steps. `WorkScaling.expectIndependent` and
+`expectAtMostLinear` (FabricTestStore) run one operation at several sizes and
+return a verdict whose `violations` name each size that broke the bound; a
+test asserts `verdict.violations == []`.
+
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
@@ -4417,7 +4510,7 @@ persisted metadata (1.2.1).
 | `end_to_end_encryption.md` | Encrypted attachment I/O (1.5.6), shields, verification and recovery UI | EI everything else |
 | `event_annotations.md` | Reaction picker and rendering, byte-exact keys | DC aggregation |
 | `event_context.md` | Jump to event | DC |
-| `event_replacements.md` | Edit composer, lossless round trip | DC applies edits |
+| `event_replacements.md` | Edit composer, lossless round trip; the timeline item recognises an edit from its cleartext `m.relates_to` (an encrypted edit too) and shows one the relations index refused as an ordinary message (CR-W14-39) | DC applies edits |
 | `guest_access.md` | Guest sign-in when the server allows guest registration (`SignInFlows.signInAsGuest`, 1.4.3), stored as a guest account (EI 1.36, owner decision 13; the guest mode CR-W12-16 left open); `GuestAdmission` and the coordinator's guest rule (1.2.7, 1.3.7), so a guest token goes only with the module's 26 operations, and the entries the module added later only on servers that advertise their version; offered only on servers that advertise v1.2 or later; `AccountCapabilities`, the guest pages, the explanation sheet, the upgrade sheet, invitations, removals and bans through the listed state write (with the invite sheet's hint for a guest inviting someone on another server), the join failures and the room that stops allowing guests, and the removal's "Leave conversations", withheld while an upgrade is unresolved (1.4.7); no URL previews for a guest (1.5.8); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`), whose change away from `can_join` made by a guest asks first, because the server then removes every guest, the guest included (1.4.7) | DC (9.10), EI (1.36), PN (1.3.7) |
 | `history_visibility.md` | Room settings; "history may be shared" indicator | DC, EI |
 | `ignore_users.md` | Ignore actions and hidden rendering | DC |
@@ -4428,7 +4521,7 @@ persisted metadata (1.2.1).
 | `moderation_policies.md` | Policy events rendered as state tiles: `StateChange.policyRule(target, ModerationPolicyOutcome)` from the timeline's classifier (an empty, undecodable or redacted rule is the removal form); W14.5 draws them as system events | DC |
 | `mutual_rooms.md` | Profile "rooms in common" | |
 | `openid.md` | Endpoint only | |
-| `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer` | DC renders related state |
+| `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer`, and content that is wiped or lacks a required field as `.policyServer(nil)`, the removal (CR-W14-40) | DC renders related state |
 | `presence.md` | Presence indicators, own presence setting (interface phase; see `presence.yaml` in 3.1) | DC latest-value map |
 | `push.md` | Notification settings UI | PN evaluator and ledger, DC rules editor |
 | `read_markers.md` | Read-marker line, `AttentionFacts` publication | DC, PN `ReceiptGate` |
@@ -4436,19 +4529,19 @@ persisted metadata (1.2.1).
 | `recent_emoji.md` | Emoji picker ordering | DC account data |
 | `reference_relations.md` | Reference rendering | DC |
 | `report_content.md` | Report sheets over the `sync.roomAdmin` report actions | DC 12.1 |
-| `rich_replies.md` | Reply rendering, fallback stripping, reply composer (no fallbacks sent) | DC relation |
+| `rich_replies.md` | Reply rendering, fallback stripping, reply composer (no fallbacks sent); every replying content kind (text, media, sticker, location, poll) carries its quote, and an in-thread reply (`is_falling_back` false or absent) quotes its target (CR-W14-39) | DC relation |
 | `room_previews.md` | Room preview UI, also for a guest, whose join button follows the preview's `guest_can_join` (1.4.7) | DC peeking |
-| `room_upgrades.md` | Tombstone banner, upgrade UI | DC |
+| `room_upgrades.md` | Tombstone banner, upgrade UI; the tombstone is a timeline line naming the replacement room (`StateChange.tombstone`) | DC |
 | `search.md` | Search UI | DC FabricSearch |
 | `secrets.md` | Recovery UI | EI |
 | `send_to_device.md` | | EI, DC |
-| `server_acls.md` | Room settings display | DC |
+| `server_acls.md` | Room settings display; a timeline line describing each change against the previous content (`StateChange.serverACL`, CR-W14-40) | DC |
 | `server_notices.md` | Server notice room presentation; a refused leave or decline (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`) keeps the room and says why (CR-W12-68) | DC |
 | `spaces.md` | Spaces rail, explorer, child ordering display | DC space graph |
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
-| `stickers.md` | Sticker cells and sending from image packs | DC send |
+| `stickers.md` | Sticker cells and sending from image packs; an incoming `m.sticker` (clear or encrypted) is a sticker media row whose image the timeline requests | DC send |
 | `tags.md` | Favourites and low-priority sections in each tag's `order`; user tags (`u.*` and names without a namespace) by display name for the Tags filter, W14.4 (CR-W14-18) | DC: the namespaces (`TagName.meaning`), the sort key with the tag order and the user-tag index and per-tag query (DC 10.5, CR-W3-15) |
-| `third_party_invites.md` | Invite-by-email sheet (identity server from discovery) | DC |
+| `third_party_invites.md` | Invite-by-email sheet (identity server from discovery); timeline lines for an invitation by its `display_name`, its revocation, and the member invite that binds it (`StateChange.thirdPartyInvite`, `.thirdPartyInviteRevoked`, `MembershipChangeKind.thirdPartyInviteBound`, CR-W14-40) | DC |
 | `third_party_networks.md` | Directory protocol browser | |
 | `threading.md` | Thread panel and thread composer | DC |
 | `typing_notifications.md` | Composer typing signals, fixed typing row | DC |

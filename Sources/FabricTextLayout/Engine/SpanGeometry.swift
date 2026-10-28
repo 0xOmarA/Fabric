@@ -6,7 +6,7 @@ enum SpanGeometry {
             let target: RegionTarget? =
                 switch span.kind {
                 case .link(let link): .link(link)
-                case .mention(let mention): .mention(mention)
+                case .mention(let mention, let action): .mention(mention, action: action)
                 case .spoiler(let id): .spoiler(id)
                 case .disclosure(let id): .disclosure(id)
                 case .inlineCode, .highlight, .strikethrough, .inlineImage: nil
@@ -28,7 +28,7 @@ enum SpanGeometry {
             let boxes = { glyphs.rects(covering: range) }
             return switch span.kind {
             case .link, .disclosure: nil
-            case .mention(let target): TextDecoration(kind: .pill(target), rects: boxes())
+            case .mention(let target, _): TextDecoration(kind: .pill(target), rects: boxes())
             case .spoiler(let id): TextDecoration(kind: .spoiler(id), rects: boxes())
             case .inlineCode: TextDecoration(kind: .inlineCode, rects: boxes())
             case .highlight(let color): TextDecoration(kind: .highlight(color), rects: boxes())

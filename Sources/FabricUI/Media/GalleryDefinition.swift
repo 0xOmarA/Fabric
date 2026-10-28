@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricPresentation
 package import FabricStore
 internal import FabricSync
@@ -16,12 +17,12 @@ internal import FabricSync
 /// The read costs one snapshot however many windows it walks, and a scan budget (`GalleryDepth`) bounds it for
 /// rooms with very long histories; reaching the budget reads as "more stored" and the model raises it on demand.
 nonisolated package struct GalleryDefinition: LiveQueryDefinition {
-    /// The account's own user, for the timeline builder's authorship marks.
-    package let account: UserId
+    /// This device of the account, for the timeline builder's authorship and authenticity marks.
+    package let own: OwnDevice
 
-    /// A definition for `account`'s galleries.
-    package init(account: UserId) {
-        self.account = account
+    /// A definition for the galleries of `own`'s account.
+    package init(own: OwnDevice) {
+        self.own = own
     }
 
     /// The inputs a gallery entry is made of: the timeline, relations (edits), redactions, decryption results and
@@ -38,7 +39,7 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
     /// The windows of the room's main sequence from the live end back to the first gap, the start of history or the
     /// scan budget, read in one snapshot.
     package func read(_ parameters: GalleryParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GalleryScan {
-        let timeline = TimelineDefinition(account: account)
+        let timeline = TimelineDefinition(own: own)
         var pages: [TimelinePage] = []
         var anchor = TimelineAnchor.liveEnd
         while pages.count < parameters.depth.pages {
@@ -54,7 +55,7 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
 
     /// The entries and redactions of the scan, newest first, and what lies before the oldest window.
     package func build(_ scan: GalleryScan, parameters: GalleryParameters, prior: Prior<GalleryOutput>) -> GalleryOutput {
-        let timeline = TimelineDefinition(account: account)
+        let timeline = TimelineDefinition(own: own)
         var entries: [GalleryEntry] = []
         var redacted: Set<EventId> = []
         var older = OlderHistory.nothingStored

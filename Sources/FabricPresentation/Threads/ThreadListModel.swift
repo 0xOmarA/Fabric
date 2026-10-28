@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 package import FabricSync
 internal import Observation
@@ -18,7 +19,7 @@ internal import Observation
 ///
 /// ```swift
 /// let threads = ThreadListModel(
-///     room: room, account: me, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: surface.threads,
+///     room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: surface.threads,
 ///     events: surface.events)
 /// ```
 package final class ThreadListModel: Observable {
@@ -44,13 +45,13 @@ package final class ThreadListModel: Observable {
 
     /// The threads of `room`, fetching the server's thread list through `history` and missing roots through `events`.
     package init(
-        room: RoomId, account: UserId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
+        room: RoomId, own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
         history: any ThreadHistoryRequesting, events: any EventFetching
     ) {
         self.room = room
         self.events = events
         query = LiveQuery(
-            definition: ThreadListDefinition(account: account),
+            definition: ThreadListDefinition(own: own),
             parameters: ThreadListParameters(room: room, rows: PageRows(clamping: Self.pageRows), formatter: formatter), reader: reader,
             feed: feed, scheduler: scheduler)
         query.start { [weak self] application in
@@ -151,22 +152,29 @@ package final class ThreadListModel: Observable {
 
 /// The thread list's live query.
 nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
+    /// This device of the account: its user decides authorship, the device the authenticity of decrypted roots.
+    package let own: OwnDevice
+
+    /// A definition for `own`'s account.
+    package init(own: OwnDevice) {
+        self.own = own
+    }
+
     /// The account's own user.
-    package let account: UserId
-
-    /// A definition for `account`.
-    package init(account: UserId) {
-        self.account = account
+    package var account: UserId {
+        own.user
     }
 
-    /// Relations (thread summaries), the timeline, decryptions and redactions of roots, and member names.
+    /// Relations (thread summaries), the timeline, decryptions and redactions of roots, member names, and trust, which
+    /// decides a decrypted root's authenticity at read time.
     package var interest: Set<InputKind> {
-        [.relations, .timeline, .decryption, .redactions, .summary]
+        [.relations, .timeline, .decryption, .redactions, .summary, .trust]
     }
 
-    /// Changes inside the room concern it.
+    /// Changes inside the room concern it, and a trust change wherever it is marked.
     package func touches(_ changes: DirtySet, parameters: ThreadListParameters) -> Bool {
-        ChangeMatch.touches(changes, kinds: interest, room: parameters.room)
+        ChangeMatch.touches(changes, kinds: [.relations, .timeline, .decryption, .redactions, .summary], room: parameters.room)
+            || ChangeMatch.touches(changes, kinds: [.trust])
     }
 
     /// The roots most recently active first, each with its root event as a quote reads it, or where the root's fetch
@@ -183,7 +191,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
             guard case .summary(let summary) = try RelationsRead.threadSummary(of: root, in: snapshot) else {
                 continue
             }
-            let read = try SourceEventReader(room: parameters.room, names: names).referenced(root, in: snapshot)
+            let read = try SourceEventReader(room: parameters.room, own: own, names: names).referenced(root, in: snapshot)
             names = read.names
             roots.append(ThreadRoot(id: root, root: read.source, summary: summary))
         }

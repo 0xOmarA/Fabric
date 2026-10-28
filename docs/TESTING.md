@@ -48,6 +48,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 - `ResourceCensus` (FabricCore, instance-scoped), `HeldBytes`, `WorkReading`, `ReadTransaction.statementSteps`, `SQLiteConnection` statement counters, the TestVFS sync ledger, `LayoutWorkMeter`. FabricHost exposes the census through the `census` control line.
 - Assert exact deltas between snapshots. Allowlist only append-only tables, each with an exact expected delta.
+- For scale invariance use `WorkScaling.expectIndependent(sizes: [n, 10 * n], tolerance: k)` or `expectAtMostLinear` (FabricTestStore) and assert `verdict.violations == []`. A `WorkReading`'s `pageRequests` is the pager's hits plus misses: the same at a cold and a warm cache. Its `commits` counts only on a connection whose WAL hook is observed (writers).
 
 ### Stores
 
@@ -98,7 +99,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 | L27 | Test-only APIs (TestVFS, StoreTemplates, CrashScope test actions) referenced from production targets |
 | L28 | Real time in `Tests/Peers/**/*.py`: `asyncio.sleep`, `time.time`, `time.monotonic`, `loop.time()` deadlines, outside the proxy's `clock.py` and `scripts/allow/L28.txt` |
 
-The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set becomes L29: the lint engine's port (L-ENGINE) moves its module, fixtures and messages, and BB 1.7 renumbers its row. Until then `scripts/lint.sh` prints it as L17.
+The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set is L29: the lint engine (CR-W13-24) moved its module, fixtures and messages, and BB 1.7 renumbered its row.
 
 Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`).
 

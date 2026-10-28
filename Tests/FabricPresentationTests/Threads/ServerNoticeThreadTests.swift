@@ -31,10 +31,10 @@ struct ServerNoticeThreadTests {
 
         // Act
         let untagged = ThreadListModel(
-            room: Self.group, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames, formatter: formatter,
+            room: Self.group, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: formatter,
             history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches())
         let tagged = ThreadListModel(
-            room: Self.notices, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames, formatter: formatter,
+            room: Self.notices, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: formatter,
             history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches())
         await frames.run { untagged.statistics.applications == 1 && tagged.statistics.applications == 1 }
         let untaggedItems = ThreadListTests.items(of: untagged)

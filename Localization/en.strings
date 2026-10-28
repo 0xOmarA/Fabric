@@ -804,6 +804,46 @@
 /* @args member:user */
 "memberChanged" = "%1$@'s membership changed";
 
+/* Timeline row of a member asking again to join after an invitation (invite to knock). */
+/* @args member:user */
+"memberKnockedAgain" = "%1$@ asked to join again";
+
+/* Timeline row of a request to join being accepted with an invitation (knock to invite). */
+/* @args member:user */
+"memberKnockAccepted" = "%1$@'s request to join was accepted";
+
+/* Timeline row of a member withdrawing their own request to join (knock to leave by the member). */
+/* @args member:user */
+"memberKnockWithdrawn" = "%1$@ withdrew the request to join";
+
+/* Timeline row of a request to join being declined by someone else (knock to leave by another member). */
+/* @args member:user */
+"memberKnockDeclined" = "%1$@'s request to join was declined";
+
+/* Timeline row of a joined member being removed and banned in one step (join to ban). */
+/* @args member:user */
+"memberRemovedAndBanned" = "%1$@ was removed and banned";
+
+/* Timeline row of a third-party invitation going to the member it was bound to: the invitation's display name, then the member. */
+/* @args invitation:user, member:user */
+"memberThirdPartyInviteBound" = "The invitation to %1$@ went to %2$@";
+
+/* Timeline row of a change to the servers that may take part in the room (server access rules). */
+/* @args sender:user */
+"stateServerACLChanged" = "%1$@ changed which servers can take part";
+
+/* Timeline row of a third-party invitation: who invited, and the name the invitation gives (never an address). */
+/* @args sender:user, invitee:user */
+"stateThirdPartyInvite" = "%1$@ invited %2$@";
+
+/* Timeline row of a third-party invitation being cancelled: who cancelled it, and the name it had. */
+/* @args sender:user, invitee:user */
+"stateThirdPartyInviteRevoked" = "%1$@ cancelled the invitation for %2$@";
+
+/* Timeline row of a third-party invitation being cancelled when its name is not known. */
+/* @args sender:user */
+"stateThirdPartyInviteRevokedUnnamed" = "%1$@ cancelled an invitation";
+
 /* VoiceOver announcement of one new message in the focused room. */
 /* @args sender:user */
 "announceNewMessage" = "New message from %1$@";
