@@ -4,6 +4,7 @@ import FabricJSON
 import FabricNet
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -150,7 +151,7 @@ struct NetFixture: Sendable {
         var moved = Duration.zero
         while moved < duration {
             let next = min(step, duration - moved)
-            clocks.advanceAwake(by: next)
+            await clocks.advance(by: next)
             moved += next
             for _ in 0..<50 {
                 await Task.yield()

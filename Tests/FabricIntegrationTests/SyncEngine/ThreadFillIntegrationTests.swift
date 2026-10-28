@@ -6,6 +6,7 @@ import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 

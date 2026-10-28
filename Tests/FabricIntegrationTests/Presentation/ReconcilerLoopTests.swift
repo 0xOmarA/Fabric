@@ -3,6 +3,7 @@ import FabricNotify
 import FabricStore
 import FabricTestDoubles
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The reconciler as the owner runs it (PN 1.8.3 triggers, 1.3.2 teardown): its loop presents a committed decision
@@ -52,9 +53,9 @@ struct ReconcilerLoopTests {
 
         // Act
         let first = try await fixture.reconciler.pass()
-        fixture.time.advanceAwake(by: .seconds(299))
+        await fixture.time.advance(by: .seconds(299))
         let second = try await fixture.reconciler.pass()
-        fixture.time.advanceAwake(by: .seconds(2))
+        await fixture.time.advance(by: .seconds(2))
         try await fixture.reconciler.pass()
         let recovered = try await fixture.reconciler.pass()
         let reports = await health.reports
