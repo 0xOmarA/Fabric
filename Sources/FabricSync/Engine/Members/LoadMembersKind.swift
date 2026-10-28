@@ -18,7 +18,7 @@ package import FabricWork
 /// plan: a reset or a non-contiguous batch in between plans again. Only the last part marks the list complete and
 /// settles the room's pending sender lookups, so no reader takes a half-written list as complete; `discardSpill`
 /// deletes the file after it committed. A spill file that is gone (an ownership change empties `staging/spill/`)
-/// plans again.
+/// plans again, and a plan that finds the list complete in the meantime deletes a file an earlier read left.
 ///
 /// Lane `.independent`, profile `userVisible`, never parks, any owner; idempotency key `members:<room>`, so a request
 /// while one is live for the room reuses it, and a request after it ended (a later membership epoch made the list
@@ -105,6 +105,7 @@ package struct LoadMembersKind: IntentKind {
             guard case .interned(let nid) = try txn.lookup(payload.room), try Self.isPartial(nid, in: txn),
                 let plan = try MemberFetchPlan.planned(nid, in: txn)
             else {
+                StateSnapshotSpill(paths: paths, intent: payload.intent).delete()
                 return .succeeded
             }
             return .next(.fetchMembers, payload.at(.fetching(plan)))
@@ -183,8 +184,8 @@ package struct LoadMembersKind: IntentKind {
         .resendCommittedBytes
     }
 
-    /// Writes the part of the spilled answer that starts at `cursor`: plans again when the room moved on or the file is
-    /// gone, completes the list with the last part, and otherwise continues at the next part.
+    /// Writes the part of the spilled answer that starts at byte `offset`: plans again when the room moved on or the file
+    /// is gone, completes the list with the last part, and otherwise continues at the next part.
     private func applyPart(_ plan: MemberFetchPlan, from offset: UInt64, _ payload: LoadMembersPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<LoadMembersStep, LoadMembersPayload>
     {
