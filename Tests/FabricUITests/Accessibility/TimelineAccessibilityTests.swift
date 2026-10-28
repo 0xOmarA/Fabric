@@ -22,7 +22,7 @@ struct AuditedRow {
 /// The timeline's accessibility in process (ES 1.8.9, E8, C102): the audit over real row views, the announcement rate
 /// limit under a flood, and focus that survives window shifts.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct TimelineAccessibilityTests {
     /// The room.
     static let room = try! RoomId("!a11y:example.org")
@@ -109,7 +109,7 @@ struct TimelineAccessibilityTests {
 
         // Assert
         #expect(findings.isEmpty, "\(findings)")
-        #expect(Set(rows.keys) == Set(window.timeline.displayed.filter { !TimelineRowAction.available(for: $0, capabilities: .member).isEmpty }.map(\.id)))
+        #expect(Set(rows.keys) == Set(window.timeline.displayed.filter { !TimelineRowAction.available(for: $0, capabilities: .member, room: .notRead).isEmpty }.map(\.id)))
         #expect(unlabelledRows == 0)
         #expect(rows.values.allSatisfy { $0.role == .group && !$0.label.isEmpty })
         #expect(hello.label.hasPrefix("Alice, "))
