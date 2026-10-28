@@ -24,6 +24,11 @@
 	<true/>
 	<key>KeepAlive</key>
 	<true/>
+	<key>MachServices</key>
+	<dict>
+		<key>@AGENT_ACCESS_SERVICE@</key>
+		<true/>
+	</dict>
 	<key>ProcessType</key>
 	<string>Standard</string>
 	<key>LimitLoadToSessionType</key>

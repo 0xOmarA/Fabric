@@ -1,4 +1,5 @@
 import FabricAccount
+import FabricCore
 import FabricRuntime
 import Synchronization
 

@@ -163,10 +163,11 @@ nonisolated package struct RoomActions: Sendable {
         _ = try await sends.submit(send, origin: .ui)
     }
 
-    /// A row's Delete: redacts `event` of `room` (`sync.redact` on the room's lane, DC 12.7), so a delete made offline is sent once
-    /// the account is online again.
-    package func redact(_ event: EventId, in room: RoomId) async throws(CommandSubmitFailure) {
-        let redaction = RedactCommand(room: room, target: .event(event), reason: .none, transaction: .generate())
+    /// A row's Delete, or a moderator's removal of another member's message: redacts `event` of `room` with `reason`, which
+    /// the redaction carries as its `reason` (`sync.redact` on the room's lane, DC 12.7; `redaction.yaml`), so a delete made
+    /// offline is sent once the account is online again.
+    package func redact(_ event: EventId, in room: RoomId, reason: StatedReason) async throws(CommandSubmitFailure) {
+        let redaction = RedactCommand(room: room, target: .event(event), reason: reason, transaction: .generate())
         _ = try await commands.submit(try RoomCommands.command(redaction, lane: .serial(.room(room))))
     }
 

@@ -65,7 +65,7 @@ nonisolated package struct CallFacts: Sendable, Equatable {
             self.init(
                 room: room, call: call, stage: .incoming, media: invite.media, counterpart: .user(invite.caller.user),
                 microphone: .unmuted, camera: .unmuted, session: nil)
-        case .answering(let invite, _):
+        case .answering(let invite, _, _):
             self.init(
                 room: room, call: call, stage: .answering, media: invite.media, counterpart: .user(invite.caller.user),
                 microphone: .unmuted, camera: .unmuted, session: snapshot.phase.mediaSession)

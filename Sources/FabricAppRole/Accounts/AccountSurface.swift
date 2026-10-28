@@ -64,6 +64,9 @@ nonisolated package struct AccountSurface: Sendable {
     package let ephemeral: AccountEphemeral
     /// The account's on-demand presence reads through its lease (none for a guest).
     package let presence: AccountPresenceReads
+    /// Any room's notification state and the write of its setting: Hide Alerts, Notify for Every Message and the muted
+    /// marks (PN 1.12, DESIGN 3.4, 3.13).
+    package let notifications: RoomNotificationBackend
 
     /// The account's key.
     package var key: AccountKey {
@@ -122,7 +125,8 @@ nonisolated package struct AccountSurface: Sendable {
                 admin: admin,
                 owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
                 ephemeral: environment.ephemeral.relay(for: account.key),
-                presence: AccountPresenceReads(account: account.key, coordinator: process.runtime.coordinator)))
+                presence: AccountPresenceReads(account: account.key, coordinator: process.runtime.coordinator),
+                notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands)))
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already

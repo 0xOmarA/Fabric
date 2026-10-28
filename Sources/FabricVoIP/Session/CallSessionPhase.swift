@@ -17,7 +17,7 @@ package enum CallSessionPhase: Sendable, Equatable {
     /// An incoming invite is presented; the user decides.
     case incoming(IncomingInvite)
     /// The user accepted; local media and the answer are being prepared.
-    case answering(IncomingInvite, PreparationStep)
+    case answering(IncomingInvite, PreparationStep, AnswerSetup)
     /// Offer and answer exchanged; ICE and DTLS in progress.
     case connecting(ConnectedParty, since: CallInstant)
     /// Media flowing.
@@ -31,10 +31,22 @@ package enum CallSessionPhase: Sendable, Equatable {
     package var mediaSession: MediaSessionID? {
         switch self {
         case .preparingInvite(let setup): setup.step.mediaSession
-        case .answering(_, let step): step.mediaSession
+        case .answering(_, let step, _): step.mediaSession
         case .inviting(let invite): invite.session
         case .connecting(let party, _), .connected(let party, _), .renegotiating(let party, _): party.session
         case .incoming, .ended: nil
+        }
+    }
+
+    /// The media session whose screen a restart from the picker shares again: a call placed by sharing, from the
+    /// moment its invite is out (the share circle is enabled from the outgoing window on, CR-W14-17 (1)) until it
+    /// ends. Every other phase, and every call whose stream is `m.usermedia`, has none.
+    package var screenStream: MediaSessionID? {
+        switch self {
+        case .inviting(let invite): return invite.stream.purpose == .screenShare ? invite.session : nil
+        case .connecting(let party, _), .connected(let party, _), .renegotiating(let party, _):
+            return party.stream.purpose == .screenShare ? party.session : nil
+        case .preparingInvite, .incoming, .answering, .ended: return nil
         }
     }
 
@@ -67,8 +79,31 @@ package struct CallSetup: Sendable, Equatable {
     package let target: InviteTarget
     /// Voice or video.
     package let media: CallMedia
+    /// The stream the capture plan sends, described in the invite.
+    package let stream: LocalStream
     /// How far the offer is.
     package let step: PreparationStep
+
+    /// The setup at `step`.
+    func at(_ step: PreparationStep) -> CallSetup {
+        CallSetup(target: target, media: media, stream: stream, step: step)
+    }
+}
+
+/// What an answer being prepared sends: its stream and the mute settings it describes. A session that answers
+/// an incoming invite in glare keeps the mute settings of its own invite, so a muted track is never described as
+/// sending.
+package struct AnswerSetup: Sendable, Equatable {
+    /// The stream the capture plan sends.
+    package let stream: LocalStream
+    /// The mute settings.
+    package let mute: MuteSettings
+
+    /// A setup.
+    init(stream: LocalStream, mute: MuteSettings) {
+        self.stream = stream
+        self.mute = mute
+    }
 }
 
 /// The three steps of preparing an offer or an answer.
@@ -101,6 +136,13 @@ package struct OutgoingInvite: Sendable, Equatable {
     package let lifetime: Duration
     /// Whether the invite has reached the homeserver; its lifetime counts from then.
     package let delivery: InviteDelivery
+    /// The stream the invite sends.
+    package let stream: LocalStream
+    /// The mute settings now; the user may mute while the call rings for the peer.
+    package let mute: MuteSettings
+    /// The mute settings the invite's `sdp_stream_metadata` described; when `mute` differs once an answer is
+    /// selected, the change is sent again (CR-W14-17 (5)).
+    package let announced: MuteSettings
     /// Remote candidates received before their party answered (spec: buffered until the answer or
     /// `select_answer` names the party).
     let buffered: [PartyCandidates]
@@ -109,14 +151,21 @@ package struct OutgoingInvite: Sendable, Equatable {
     func delivered(at instant: CallInstant) -> OutgoingInvite {
         OutgoingInvite(
             target: target, media: media, session: session, lifetime: lifetime, delivery: .delivered(at: instant),
-            buffered: buffered)
+            stream: stream, mute: mute, announced: announced, buffered: buffered)
     }
 
     /// The invite with `candidates` from `party` added to the buffer.
     func buffering(_ candidates: [SignallingPayload<IceCandidate>], from party: CallParty) -> OutgoingInvite {
         OutgoingInvite(
-            target: target, media: media, session: session, lifetime: lifetime, delivery: delivery,
-            buffered: buffered + [PartyCandidates(party: party, candidates: candidates)])
+            target: target, media: media, session: session, lifetime: lifetime, delivery: delivery, stream: stream, mute: mute,
+            announced: announced, buffered: buffered + [PartyCandidates(party: party, candidates: candidates)])
+    }
+
+    /// The invite with `mute` replaced.
+    func muting(_ mute: MuteSettings) -> OutgoingInvite {
+        OutgoingInvite(
+            target: target, media: media, session: session, lifetime: lifetime, delivery: delivery, stream: stream, mute: mute,
+            announced: announced, buffered: buffered)
     }
 }
 
@@ -148,13 +197,16 @@ package struct IncomingInvite: Sendable, Equatable {
     package let level: CallProtocolLevel
     /// When the invite's lifetime ends on the call clock (its lifetime less its age at receipt).
     package let expires: CallInstant
+    /// The caller's streams; an invite without `sdp_stream_metadata` fixes the single-stream rule for the call.
+    package let streams: RemoteStreamDescription
     /// The caller's candidates received before the offer was applied, in order.
     let buffered: [SignallingPayload<IceCandidate>]
 
     /// The invite with `candidates` added to the buffer.
     func buffering(_ candidates: [SignallingPayload<IceCandidate>]) -> IncomingInvite {
         IncomingInvite(
-            caller: caller, media: media, offer: offer, level: level, expires: expires, buffered: buffered + candidates)
+            caller: caller, media: media, offer: offer, level: level, expires: expires, streams: streams,
+            buffered: buffered + candidates)
     }
 }
 
@@ -168,19 +220,40 @@ package struct ConnectedParty: Sendable, Equatable {
     package let media: CallMedia
     /// The media session.
     package let session: MediaSessionID
+    /// The stream this device sends.
+    package let stream: LocalStream
     /// Local mute settings.
     package let mute: MuteSettings
     /// Whether the one ICE restart is still available.
     package let restart: RestartBudget
+    /// The peer's streams: fixed to `notDescribed` when its initial invite or selected answer had no
+    /// `sdp_stream_metadata`, otherwise replaced by each later negotiation or metadata change of the peer.
+    package let remoteStreams: RemoteStreamDescription
 
     /// The party with `mute` replaced.
     func muting(_ mute: MuteSettings) -> ConnectedParty {
-        ConnectedParty(remote: remote, role: role, media: media, session: session, mute: mute, restart: restart)
+        ConnectedParty(
+            remote: remote, role: role, media: media, session: session, stream: stream, mute: mute, restart: restart,
+            remoteStreams: remoteStreams)
     }
 
     /// The party with its restart spent.
     var restartSpent: ConnectedParty {
-        ConnectedParty(remote: remote, role: role, media: media, session: session, mute: mute, restart: .spent)
+        ConnectedParty(
+            remote: remote, role: role, media: media, session: session, stream: stream, mute: mute, restart: .spent,
+            remoteStreams: remoteStreams)
+    }
+
+    /// The party with the peer's streams replaced.
+    func describing(_ remoteStreams: RemoteStreamDescription) -> ConnectedParty {
+        ConnectedParty(
+            remote: remote, role: role, media: media, session: session, stream: stream, mute: mute, restart: restart,
+            remoteStreams: remoteStreams)
+    }
+
+    /// The `sdp_stream_metadata` this device sends now.
+    var described: [DescribedStream] {
+        [stream.described(mute)]
     }
 }
 
@@ -198,15 +271,18 @@ package struct MuteSettings: Sendable, Equatable {
     package let microphone: MuteState
     /// The camera.
     package let camera: MuteState
+    /// The shared screen of a call placed by sharing.
+    package let screen: MuteState
 
-    /// Both tracks sending.
-    package static let unmuted = MuteSettings(microphone: .unmuted, camera: .unmuted)
+    /// Every track sending.
+    package static let unmuted = MuteSettings(microphone: .unmuted, camera: .unmuted, screen: .unmuted)
 
     /// The settings with `track` set to `state`.
     func setting(_ track: LocalTrackKind, to state: MuteState) -> MuteSettings {
         switch track {
-        case .microphone: MuteSettings(microphone: state, camera: camera)
-        case .camera: MuteSettings(microphone: microphone, camera: state)
+        case .microphone: MuteSettings(microphone: state, camera: camera, screen: screen)
+        case .camera: MuteSettings(microphone: microphone, camera: state, screen: screen)
+        case .screen: MuteSettings(microphone: microphone, camera: camera, screen: state)
         }
     }
 }
@@ -225,25 +301,33 @@ package struct MediaState: Sendable, Equatable {
     package let link: IceLink
     /// The remote tracks, once the engine reported them.
     package let remote: RemoteStreams?
+    /// What of the remote streams is drawn and played, once the engine reported it: the call window's remote camera,
+    /// camera-off and remote share states read it.
+    package let drawn: RemoteMedia?
     /// The latest quality sample.
     package let quality: CallQuality?
 
     /// A freshly connected call.
-    static let connected = MediaState(link: .stable, remote: nil, quality: nil)
+    static let connected = MediaState(link: .stable, remote: nil, drawn: nil, quality: nil)
 
     /// The state with `link` replaced.
     func linking(_ link: IceLink) -> MediaState {
-        MediaState(link: link, remote: remote, quality: quality)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality)
     }
 
     /// The state with the remote streams replaced.
     func streaming(_ remote: RemoteStreams) -> MediaState {
-        MediaState(link: link, remote: remote, quality: quality)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality)
+    }
+
+    /// The state with the drawn remote media replaced.
+    func drawing(_ drawn: RemoteMedia) -> MediaState {
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality)
     }
 
     /// The state with the quality replaced.
     func sampling(_ quality: CallQuality) -> MediaState {
-        MediaState(link: link, remote: remote, quality: quality)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality)
     }
 }
 

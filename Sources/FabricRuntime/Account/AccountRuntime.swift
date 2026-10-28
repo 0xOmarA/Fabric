@@ -133,6 +133,12 @@ package actor AccountRuntime {
         owner.submitter
     }
 
+    /// Whether the server restricts the account, as its requests show it, with the restricted and lifted signals
+    /// (CR-W0-17); it outlives the lease.
+    package nonisolated var restrictions: AccountRestrictionWatch {
+        context.restrictions
+    }
+
     /// The registered intent kinds.
     package nonisolated var kinds: IntentKindRegistry {
         owner.assembly.kinds

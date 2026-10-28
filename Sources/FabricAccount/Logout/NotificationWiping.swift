@@ -9,10 +9,19 @@ package import FabricCore
 /// owner exists that could present a notification of the account afterwards (attack R3-NOTIFICATIONS-10).
 ///
 /// ```swift
-/// await notifications.removeDelivered(account: account)
+/// if case .interrupted = await notifications.removeDelivered(account: account) { return }
 /// ```
 package protocol NotificationWiping: Sendable {
     /// Removes every delivered notification of `account`; removing none is success, so a repeat after a kill
-    /// does nothing more.
-    func removeDelivered(account: AccountKey) async
+    /// does nothing more. Answers `interrupted` when a debug crash rule stopped the wipe after the removal, so the
+    /// journal stops where a kill would have.
+    func removeDelivered(account: AccountKey) async -> NotificationWipeEnd
+}
+
+/// How the removal of an account's delivered notifications ended, for the logout journal.
+package enum NotificationWipeEnd: Sendable, Hashable {
+    /// The removal finished; the journal goes on.
+    case completed
+    /// A debug crash rule stopped the wipe after the removal; the journal stops as `afterNotificationsRemoved`.
+    case interrupted
 }

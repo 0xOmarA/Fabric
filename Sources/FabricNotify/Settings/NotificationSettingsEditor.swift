@@ -20,7 +20,8 @@ internal import FabricWork
 /// | Room: default | the room rule and the mute override removed |
 /// | Group rooms: mentions and keywords only | `.m.rule.message` and `.m.rule.encrypted` disabled (enabled to undo) |
 /// | Direct chats | `.m.rule.room_one_to_one` and `.m.rule.encrypted_room_one_to_one` enabled or disabled |
-/// | Keywords | content rules with the pattern, notify, default sound, highlight |
+/// | Keyword added | a content rule with the keyword as its pattern, notify, default sound, highlight; its ID is the keyword when the spec allows it, else derived; an existing rule of that pattern is re-enabled or made to notify instead |
+/// | Keyword removed | every content rule of that pattern deleted, whatever its ID |
 /// | Calls, invites | `.m.rule.call`, `.m.rule.invite_for_me` enabled or disabled |
 /// | Everything off on every device | `.m.rule.master` disabled; Fabric never enables it |
 ///
@@ -44,16 +45,10 @@ package enum NotificationSettingsEditor {
         case .invites(let switched):
             return [enable(".m.rule.invite_for_me", kind: .override, switched == .on ? .enabled : .disabled, rules: rules)].compactMap { $0 }
         case .addKeyword(let keyword):
-            guard !keyword.isEmpty, !rules.content.contains(where: { $0.ruleId.rawValue == keyword }) else {
-                return []
-            }
-            let body = PushRuleBody(actions: notifyWithSound + [["set_tweak": "highlight"]], conditions: nil, pattern: keyword)
-            return [.pushRule(PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID(keyword)), .add(body, .unspecified))]
+            return addKeywordEdits(keyword, rules: rules)
         case .removeKeyword(let keyword):
-            guard rules.content.contains(where: { $0.ruleId.rawValue == keyword }) else {
-                return []
-            }
-            return [.pushRule(PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID(keyword)), .delete)]
+            return rules.content.filter { rule in keywordPattern(of: rule).map { sameKeyword($0, keyword) } ?? false }
+                .map { .pushRule(PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID($0.ruleId.rawValue)), .delete) }
         case .disableEverythingOff:
             return [enable(".m.rule.master", kind: .override, .disabled, rules: rules)].compactMap { $0 }
         }
@@ -73,6 +68,78 @@ package enum NotificationSettingsEditor {
     /// Whether every notification is off on every device (`.m.rule.master` enabled).
     package static func everythingOff(_ rules: PushRuleset) -> Bool {
         rules.override.contains { $0.ruleId.rawValue == ".m.rule.master" && $0.enablement == .enabled }
+    }
+
+    /// The keywords the account notifies for: the patterns of its own (non-dot) content rules that are enabled and
+    /// notify, once each case-insensitively (the spec matches patterns case-insensitively), in rule order. Patterns, not
+    /// rule IDs, so a rule another client stored under a derived ID shows its text.
+    package static func keywords(of rules: PushRuleset) -> [String] {
+        var seen = Set<String>()
+        return rules.content.filter { $0.enablement == .enabled && $0.actions.notify == .notify }.compactMap(keywordPattern(of:))
+            .filter { seen.insert($0.lowercased()).inserted }
+    }
+
+    /// The rule ID a new keyword rule takes: the keyword itself when the spec allows it as a user rule ID and no content
+    /// rule has it (as other clients do, so their lists agree), else the unpadded URL-safe base64 of its UTF-8 bytes
+    /// (the spec's own examples of content rule IDs), with `-2`, `-3` and so on appended while that ID is taken.
+    static func keywordRuleId(for keyword: String, taken: Set<String>) -> SharedDocumentKey.RuleID {
+        if SharedDocumentKey.RuleID.isUserDefinable(keyword), !taken.contains(keyword) {
+            return SharedDocumentKey.RuleID(keyword)
+        }
+        let base = unpaddedBase64URL(Array(keyword.utf8))
+        let free = (1...(taken.count &+ 1)).lazy.map { $0 == 1 ? base : "\(base)-\($0)" }.first { !taken.contains($0) }
+        return SharedDocumentKey.RuleID(free ?? base)
+    }
+
+    /// The edits that make `keyword` notify. A content rule with the same pattern (case-insensitively, under any ID) is
+    /// reused: nothing when it already notifies, otherwise its actions set and it is enabled, so the list never holds a
+    /// keyword twice. Otherwise one content rule is added whose pattern is the keyword unchanged: Matrix globs have no
+    /// escape, so `*` and `?` in it stay wildcards (PN 1.12).
+    private static func addKeywordEdits(_ keyword: String, rules: PushRuleset) -> [SharedDocumentEdit] {
+        guard !keyword.isEmpty else {
+            return []
+        }
+        let same = rules.content.filter { rule in keywordPattern(of: rule).map { sameKeyword($0, keyword) } ?? false }
+        guard let existing = same.first else {
+            let id = keywordRuleId(for: keyword, taken: Set(rules.content.map(\.ruleId.rawValue)))
+            let body = PushRuleBody(actions: keywordActions, conditions: nil, pattern: keyword)
+            return [.pushRule(PushRuleTarget(kind: .content, rule: id), .add(body, .unspecified))]
+        }
+        guard !same.contains(where: { $0.enablement == .enabled && $0.actions.notify == .notify }) else {
+            return []
+        }
+        let target = PushRuleTarget(kind: .content, rule: SharedDocumentKey.RuleID(existing.ruleId.rawValue))
+        let actions: [SharedDocumentEdit] = existing.actions.notify == .notify ? [] : [.pushRule(target, .setActions(keywordActions))]
+        let enabling: [SharedDocumentEdit] = existing.enablement == .enabled ? [] : [.pushRule(target, .setEnabled(.enabled))]
+        return actions + enabling
+    }
+
+    /// The pattern of a user-defined content rule (one whose ID does not start with a dot); `nil` for a server-default
+    /// rule or one without a pattern.
+    private static func keywordPattern(of rule: PushRule) -> String? {
+        guard !rule.ruleId.rawValue.hasPrefix("."), rule.conditions.count == 1, case .eventMatch(let key, let pattern)? = rule.conditions.first,
+            key.isContentBody
+        else {
+            return nil
+        }
+        return pattern.source
+    }
+
+    /// Whether two keywords are the same to the spec's case-insensitive matching.
+    private static func sameKeyword(_ pattern: String, _ keyword: String) -> Bool {
+        pattern.lowercased() == keyword.lowercased()
+    }
+
+    /// Unpadded URL-safe base64 (spec appendices): only `A`-`Z`, `a`-`z`, `0`-`9`, `-` and `_`, so never a dot, slash or
+    /// backslash.
+    private static func unpaddedBase64URL(_ bytes: [UInt8]) -> String {
+        let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".utf8)
+        let characters = stride(from: 0, to: bytes.count, by: 3).flatMap { start -> [UInt8] in
+            let chunk = bytes[start..<min(start &+ 3, bytes.count)]
+            let value = chunk.enumerated().reduce(UInt32(0)) { $0 | UInt32($1.element) << (16 &- 8 &* UInt32($1.offset)) }
+            return (0..<(chunk.count &+ 1)).map { alphabet[Int((value >> (18 &- 6 &* UInt32($0))) & 0x3F)] }
+        }
+        return String(decoding: characters, as: UTF8.self)
     }
 
     /// The edits of one room's setting.
@@ -119,6 +186,9 @@ package enum NotificationSettingsEditor {
         }
         return .pushRule(PushRuleTarget(kind: kind, rule: SharedDocumentKey.RuleID(id)), .setEnabled(state))
     }
+
+    /// A keyword's actions: notify with the default sound, highlighted.
+    private static let keywordActions: [JSONValue] = notifyWithSound + [["set_tweak": "highlight"]]
 
     /// `["notify", {"set_tweak": "sound", "value": "default"}]`.
     private static let notifyWithSound: [JSONValue] = ["notify", ["set_tweak": "sound", "value": "default"]]

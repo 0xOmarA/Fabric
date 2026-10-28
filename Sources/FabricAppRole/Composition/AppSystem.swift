@@ -5,6 +5,7 @@ package import FabricNotify
 package import FabricPlatform
 package import FabricRuntime
 package import FabricStore
+package import FabricSync
 package import Foundation
 
 /// The operating-system side of the app role's composition (backbone 10.3): every part whose production value talks to
@@ -56,13 +57,16 @@ nonisolated package struct AppSystem: Sendable {
     package let migrations: DataMigrationSet
     /// The clocks.
     package let time: TimeSource
+    /// The backoff jitter of the owners' sync engines: `random` in production; a test that drives sync's backoff on
+    /// its clock fixes it (backbone 4.6).
+    package let syncJitter: SyncJitter
 
     /// Parts from their values.
     package init(
         paths: FabricPaths, namespace: KeychainNamespace, keychain: any KeychainBackend, transport: any HTTPTransport,
         presenter: any NotificationPresenter, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, inputIdle: any InputIdleSource,
         host: any HostIdentitySource, build: BuildStamp, probe: any HolderProbe, registration: RegistrationSetup, migrations: DataMigrationSet,
-        time: TimeSource
+        time: TimeSource, syncJitter: SyncJitter
     ) {
         self.paths = paths
         self.namespace = namespace
@@ -78,6 +82,7 @@ nonisolated package struct AppSystem: Sendable {
         self.registration = registration
         self.migrations = migrations
         self.time = time
+        self.syncJitter = syncJitter
     }
 
     /// The parts of the running bundle under `options`; `presenter` is the bundle's one notification presenter, created
@@ -106,7 +111,7 @@ nonisolated package struct AppSystem: Sendable {
         return AppSystem(
             paths: paths, namespace: options.namespace, keychain: SystemKeychain(), transport: systemTransport(appVersion: version), presenter: presenter,
             platformSignals: DistributedProcessSignals(), systemEvents: WorkspaceSystemEvents(), inputIdle: SystemInputIdle(), host: HostIdentity(),
-            build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: .system)
+            build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: .system, syncJitter: .random)
     }
 }
 

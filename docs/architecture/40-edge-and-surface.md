@@ -251,7 +251,7 @@ connections the protection meant for server work).
 
 Each exchange watches its first-byte and idle deadlines with one sleep on the
 coordinator's clock, cancelled when the exchange completes. On the system clock
-that sleep is `SystemSleep`, a dispatch timer the cancellation cancels:
+that sleep is `SystemSleep` (FabricCore, BB 3.7), a dispatch timer the cancellation cancels:
 `ContinuousClock.sleep` keeps its scheduled job, a task and a timer until the
 original deadline after a cancellation, about 1.5 KB per completed request for
 up to its deadline, which W13.1's accelerated idle soak (about ten requests a
@@ -1286,7 +1286,8 @@ package enum SessionPresentation: Sendable, Equatable {
     /// `soft_logout: true`, or a definitive refresh failure: re-authenticate as the same user and device,
     /// every sign-in method offered, store and keys kept (A5).
     case softLoggedOut
-    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`; work parks, nothing is deleted.
+    /// `M_USER_LOCKED` or `M_USER_SUSPENDED`; only the refused work parks (`accountRestricted`) and resumes when
+    /// the restriction lifts, nothing is deleted.
     case restricted(AccountRestriction)
     /// The server destroyed the device (`soft_logout: false`, `invalid_grant` confirmed by `whoami`, refresh
     /// reuse revocation): EI's `retired(.deviceRevoked)`. The store is kept read-only and byte-identical;
@@ -1449,7 +1450,27 @@ hold; the session and the device ID are unchanged (C58 test).
   check (own `/keys/query` lists this device with identical keys) runs before
   parked work resumes (EI 1.11).
 - `restricted`: a banner names the restriction; `M_USER_LOCKED` cannot be
-  cleared by re-authentication (spec v1.12), so no sign-in is offered.
+  cleared by re-authentication (spec v1.12), so no sign-in is offered. Each
+  refused intent parks on its own (`accountRestricted`, backbone 5.1); the
+  rest of the account's work goes on, and the user may retry a parked item.
+  The account's `AccountRestrictionWatch` (the runtime's
+  `AccountRuntime.restrictions`, fed by every authenticated request of the
+  account through `AccountSender`, and by its uploads and downloads through
+  `AccountTransfers`) publishes `restricted(account, kind)` when
+  the server refuses a request with a restriction and `lifted(account)` when
+  it is proven lifted (CR-W0-17, CR-W0-18): a lock by the first
+  authenticated request begun after it that is answered (the sync engine
+  keeps polling at the maintenance profile); a suspension only by a later
+  answer to a request of a kind it refused (`AccountRequestKind`: the
+  operation and its path parameters bar the transaction ID, so a send into
+  another room or of another event type proves nothing), begun after that
+  refusal: the owner's probe, which reopens the oldest restricted park at the
+  owner's start and once per maintenance cap, the user's retry of a parked
+  item, or the user doing the action again, parked item deleted or nothing
+  parked at all. Either lift wakes the owner's `RestrictionReleaseLoop`,
+  which reopens every restricted park. A `/sync` that succeeds never clears a
+  suspension, which lets reading go on; the session state reads the watch's
+  signals (W12.1's `RestrictionBoard` repair).
 - UIA in operations (device deletion, password change, deactivation, 3PID
   changes, cross-signing upload): the parked intent's `UIAProgress` drives a
   sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the
@@ -2046,7 +2067,9 @@ child of the composition's running group (nothing before the first frame). The
 window's one timeline asks the shown account's repository through
 `WindowMediaInterest` over FabricUI's `RepositoryMediaInterest` (a token is
 released with the source that issued it, even after the window switched
-accounts); a double-clicked media row opens its original through `MediaViewing`
+accounts), and the inline pictures and custom emotes of its text through
+`WindowInlineImages` over the account's `RepositoryInlineImages` (1.7.4) in the
+same way; a double-clicked media row opens its original through `MediaViewing`
 (Quick Look or the player window), Room Info's Media and Files opens the room's
 gallery window, and a file that does not open says why. The composer's
 attachment chips (FabricUI's `ComposerHost` gains
@@ -2290,6 +2313,32 @@ Interop (V11): `version` accepted as `"1"`, `1` or `0` (v0 invites without
 kept raw. `sdp_stream_metadata` absent means a single stream (spec
 compatibility rule).
 
+Streams (spec "Streams", CR-W14-17, CR-W14-36): a call sends exactly one
+stream, `CapturePlan.stream`: `fabric-usermedia` with purpose `m.usermedia`
+(the microphone and the camera or synthetic picture), or, for a call placed
+by sharing, `fabric-screenshare` with purpose `m.screenshare` holding the
+microphone's audio and the screen's video (a recorded deviation from
+`sdp_stream_metadata.yaml`). The invite, the answer and every
+`m.call.negotiate` carry its `sdp_stream_metadata` entry, with `audio_muted`
+and `video_muted` true for a muted or absent track. A mute change of an
+established call that changes the entry is sent untracked as
+`m.call.sdp_stream_metadata_changed`, so a refused one leaves the mute and
+the call as they are; a mute changed while the invite rings is applied at
+once and sent again in one metadata change right after the answer is
+selected. On receipt, `InviteSignal`, `AnswerSignal` and `NegotiateSignal`
+carry a `RemoteStreamDescription` (`.notDescribed`, or the decoded entries
+with unknown purposes kept), and `.streamMetadataChanged` carries the new
+entries. The call's description is fixed to `.notDescribed` when the
+peer's invite (callee) or selected answer (caller) has none; otherwise each
+negotiation or metadata change of the selected party replaces it, and other
+parties' and own echoes are ignored. The session hands it to the engine
+(`describeRemoteStreams`, effect `describeRemote`) before the description it
+came with is applied. An invite that lists an `m.screenshare` stream and no
+`m.usermedia` stream (`RemoteStreamDescription.placement == .bySharing`) is
+answered by `RegistryCallActions` with the microphone and no camera. A
+capture that fails while the invite is still being prepared ends the call
+with nothing sent, not even a hangup.
+
 App-role composition (W12.1, CR-W12-5): each account the window opens gets
 its `AccountCalls`: one registry over the process's one `WebRTCCallEngine`
 (constructed with the first account, its factory created at the first
@@ -2337,8 +2386,14 @@ package protocol CallMediaEngine: Sendable {
     func accept(_ session: MediaSessionID, _ answer: SessionDescription) async throws(CallMediaFailure)
     /// Adds remote candidates; the empty candidate ends remote gathering.
     func addRemote(_ session: MediaSessionID, _ candidates: [IceCandidate]) async
-    /// Mutes or unmutes a local track.
+    /// Mutes or unmutes a local track (`microphone`, `camera`, or `screen` for Stop Sharing in a call placed by
+    /// sharing; unmuting the screen does nothing, sharing starts again only through `shareScreen`).
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async
+    /// Shares a picked screen again in a call placed by sharing: the capture switches to it, the same track sends
+    /// it, no renegotiation (CR-W14-36).
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure)
+    /// Applies the peer's `sdp_stream_metadata` (CR-W14-36).
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async
     /// Local candidates, gathering and connection states, remote stream changes, stats.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent>
     /// Closes the peer connection and releases capture.
@@ -2408,36 +2463,80 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
 - Track wrappers: the engine stores every `RTCVideoTrack` it renders and
   releases it only when the session ends (E6).
 - Capture authorisation (`CaptureAuthorizer`): status from
-  `AVCaptureDevice.authorizationStatus` (camera, microphone) and
-  `CGPreflightScreenCaptureAccess`; the app requests access before capture
-  (`AVCaptureDevice.requestAccess`, `CGRequestScreenCaptureAccess`); the
-  test host's policy is `neverRequest`, which yields `receiveOnly` audio and
-  `none` or `synthetic` video, so no automated test can trigger a TCC prompt
-  (E5).
+  `AVCaptureDevice.authorizationStatus` for the camera and the microphone
+  (`CaptureAccessProvider` takes a `CaptureDevice`, which has no screen); the
+  app requests their access before capture (`AVCaptureDevice.requestAccess`).
+  A screen is neither preflighted nor requested (CR-W14-17, CR-W14-36):
+  `SCContentSharingPicker` is the consent, and only ScreenCaptureKit's
+  user-declined error, when capture starts, fails as
+  `permissionDenied(.screen)` (`ScreenCaptureRefusal`); every other start
+  failure is `deviceUnavailable(.screen)`. The test host's policy is
+  `neverRequest`, which yields `receiveOnly` audio and `none` or `synthetic`
+  video, so no automated test can trigger a TCC prompt (E5).
 - Cameras: `RTCCameraVideoCapturer` with the system default unless pinned; a
   pinned camera that disappears falls back to the default; device
   connect/disconnect notifications re-evaluate. Audio input and output follow
   the macOS defaults (WebRTC's audio device module).
 - Screen share: `SCStream` sample buffers → `CMSampleBufferGetImageBuffer` →
-  `RTCCVPixelBuffer` → the screen source; a second video track with
-  `sdp_stream_metadata` purpose `m.screenshare`, added through
-  `m.call.negotiate` (not yet built: `CallUserAction` has no screen-share
-  action, so W8.4 supports screen share only as the session's video source at
-  prepare). CR-W14-17 supersedes this note once the audit repairs A105 and
-  A121 land: a call placed by sharing sends one `m.screenshare` stream holding
-  the microphone and the screen, and a connected call adds and removes a
-  second `m.screenshare` stream through `m.call.negotiate` (DESIGN 3.25).
-  The screen path then neither preflights nor requests screen-recording
-  access: `SCContentSharingPicker` is the consent, and a refusal arrives as
-  ScreenCaptureKit's user-declined error. The camera and microphone paths
-  above are unchanged.
+  `RTCCVPixelBuffer` → the screen source. A call placed by sharing (A105,
+  CR-W14-36) is `AccountCalls.startScreenShare(_:in:)` over the picked
+  content `AccountCalls.registerScreenContent(_:)` handed over as
+  `PickedScreenContent` (only FabricCallMedia may import ScreenCaptureKit,
+  lint L1): the plan is `CapturePlan(audio: .microphone, video:
+  .screen(selection))`, every track joins the one `fabric-screenshare` stream,
+  a selection the engine does not hold is refused as
+  `captureFailed(.noDevice(.screen))` before anything is prepared, and a
+  capture refused when it starts is `captureFailed` with that failure.
+  `setMute(_, .screen, .muted)` (Stop Sharing) disables the track and stops
+  the capture without renegotiating, and an `SCStream` that stops on its own
+  (the system's menu bar item, a closed shared window) reports
+  `CallMediaEvent.screenShareStopped`, which the session takes as the same
+  Stop Sharing, so the call goes on. Unmuting the screen through `setMute`
+  is ignored: the restart from the picker, or other content picked while
+  sharing, is `AccountCalls.shareScreen(_:in:)` →
+  `CallSessionRegistry.shareScreen(_:in:)`, which queues the session effect
+  `shareScreen` (in order with the session's other engine operations) and
+  returns a `ScreenShareOutcome`: the engine's `shareScreen` stops the
+  running `SCStream` and starts one on the new content feeding the same
+  source and track, and only once it runs does the session send `video_muted`
+  false (while the invite rings, after the answer is selected). A refusal
+  (`noDevice(.screen)` for content no longer picked, `permissionDenied(.screen)`
+  for the user-declined error, `deviceUnavailable(.screen)` otherwise) leaves
+  the screen muted and sends nothing; `noScreenStream` answers a call not
+  placed by sharing. Neither path touches the SDP (CR-W14-17 (1)). The camera
+  of a call placed by sharing, an `m.usermedia` stream added through
+  `m.call.negotiate`, needs the negotiate rules (A100) and the upgrade (A103)
+  and is W14.12's. Sharing during a connected call, a second `m.screenshare`
+  stream added and removed through `m.call.negotiate`, is A121's (CR-W14-17,
+  DESIGN 3.25).
+- Remote streams (A104, CR-W14-36): `RemoteRouting` decides from the
+  applied remote description's sections (`RemoteSections`: each section's
+  `a=mid`, kind, direction and first `a=msid` stream) and the peer's
+  `RemoteStreamDescription` which remote media is used. Streamless tracks are
+  ignored; a peer that does not describe its streams gives only its first
+  incoming stream, as the camera; a peer that does gives the streams it lists
+  as `m.usermedia` or `m.screenshare`, and unlisted or unknown-purpose
+  streams are ignored. The audio of every stream given plays, whatever its
+  `audio_muted` or `video_muted`; an ignored audio track is disabled. The
+  video of the first stream given of each purpose feeds that purpose's
+  renderers (`remoteVideoView(for:view:)`, `remoteVideoFrames(of:view:)` with
+  `RemoteVideoPurpose`), so a shared screen never draws as the camera; a
+  stream whose `video_muted` is true feeds none. The routing is recomputed
+  when a description is applied, the receivers change or the peer redescribes
+  its streams, and the engine reports it as `CallMediaEvent.remoteMedia`
+  (`RemoteMedia`: per purpose absent, or present with its audio and its
+  video drawn, muted or none), which `MediaState.drawn` keeps for the call
+  window. The display stays awake while any remote video is drawn, and the
+  setup interval ends at connection when no camera video is drawn.
 - Power: `ProcessInfo.beginActivity` with `.userInitiated`,
   `.idleSystemSleepDisabled` (and `.idleDisplaySleepDisabled` for video) from
   ICE connected until `ended` (V10, 1.6.4); safe API, no IOKit.
 - Surface (CR-W8-1): `CallMediaConfiguration`, `CaptureAccessPolicy`,
-  `CaptureAccessProvider`, and the engine's `prewarm`, `registerScreenContent`,
-  `remoteVideoView`, `localPreview`, `setStatisticsSampling`, `statistics`,
-  `remoteVideoFrames` and `resources`.
+  `CaptureAccessProvider` with `CaptureDevice`, `PickedScreenContent`,
+  `RemoteVideoPurpose`, and the engine's `prewarm`, `registerScreenContent`,
+  `forgetScreenContent`, `holdsScreenContent`, `remoteVideoView` (also per
+  view), `localPreview`, `setStatisticsSampling`, `statistics`,
+  `remoteVideoFrames` (also per view) and `resources` (CR-W14-36).
 - Stats: `statistics()` every 2 s only while the call window is visible
   (quality indicator).
 
@@ -2499,7 +2598,9 @@ package indirect enum RichBlock: Sendable, Hashable {
     case details(summary: [RichInline], body: [RichBlock])
     /// `hr`.
     case rule
-    /// `div data-mx-maths`: LaTeX source shown in monospace with the HTML fallback available.
+    /// `div data-mx-maths`: the LaTeX source and the sender's HTML fallback. Fabric renders no LaTeX, so the
+    /// timeline shows the fallback, and the source in monospace only when the fallback shows nothing
+    /// (`MathsDisplay`, CR-W3-16).
     case maths(source: UserText, fallback: [RichBlock])
 }
 
@@ -2521,7 +2622,8 @@ package indirect enum RichInline: Sendable, Hashable {
     /// with its declared size or a custom emote (`data-mx-emoticon` present, whatever its value, `title` kept,
     /// no declared size, since it is always sent at height 32) (`image_packs.md`).
     case inlineImage(MxcUri, alt: UserText, kind: InlineImageKind)
-    /// `span data-mx-maths`.
+    /// `span data-mx-maths`: shown like the block form, the fallback in the surrounding style, or the source in
+    /// monospace when the fallback shows nothing.
     case maths(source: UserText, fallback: [RichInline])
     /// `br`.
     case lineBreak
@@ -2577,6 +2679,49 @@ package indirect enum RichInline: Sendable, Hashable {
   store, synchronous lookup, no network); unknown members fall back to the
   link text and update in place when known, without changing the row height
   (pill width is reserved from the fallback text and remeasured off-main).
+- Maths (`data-mx-maths`, `instant_messaging.md`: a client SHOULD present the
+  fallback for syntax it cannot render): Fabric renders no LaTeX, so a maths
+  span or block draws the sender's HTML fallback like any other content (body
+  font, its own styles, links, pills and spoilers). Only a fallback that shows
+  nothing (no text but whitespace, no image, pill, list or `details`) is
+  replaced by the source in monospace, a code paragraph for a block, inline
+  code inside a table cell, so a message is never blank. `MathsDisplay`
+  (FabricRichText) is the one rule: the layout, table cells, the spoiler and
+  `details` counters and `VisibleText.shown(of:)` (the timeline's one-line
+  text, `TimelineText.summary`) follow it. The composer and the send-time
+  check (`VisibleText.of`) and every plain projection (1.7.5) read the source;
+  the row's VoiceOver label reads it too, as DESIGN [C41] and owner decision
+  16, answer 19 ask (CR-W3-16).
+- Mentions are drawn as a pill decoration behind their text in a translucent
+  accent tint; links get no decoration, only the link colour (`mentions.md`).
+- Inline pictures and received custom emotes (`img` with an `mxc` source,
+  `image_packs.md`): the layout reserves the slot (1.7.2) and its
+  `.inlineImage` decoration carries an `InlineImage` with the source, the alt
+  text and the `InlineImageKind` (an emote's `title`). `MessageTextView`
+  asks the timeline's `TimelineInlineImages` once per distinct source of the
+  text it shows, at the slot's longer side times the window's backing scale;
+  `RepositoryInlineImages` turns that into a `MediaRequest` for the plain
+  server thumbnail of `ThumbnailBucket.fitting(_:role: .content)`, role
+  `.content`, priority `.visible`, demand `.automatic` (an inline image is
+  never encrypted, so the 1.5.6 limit does not apply), over the account's
+  `MediaRepository` and its cache pools and authenticated-media path. An
+  `img` with any other scheme never becomes an image (the sanitizer keeps
+  its alt text), so it is never fetched. The decoded image is drawn
+  aspect-fit into the slot, clipped to the slot's 3 pt rounded rectangle;
+  the `tertiaryLabel` placeholder fills the slot while it loads and stays
+  after a failure. An animated image shows its first frame only: Fabric takes
+  the permission to pause animations (`image_packs.md`: clients MAY pause
+  animations) for inline images as for image rows. Hovering a slot shows a
+  standard tooltip: an emote's `title` (its shortcode), else the alt text,
+  none when both are empty. The interest is released with the text: when the
+  view shows another text or none (a reused row), when the row view leaves the
+  table (`tableView(_:didRemove:forRow:)`; AppKit may keep the view in its
+  reuse queue, so the view keeps its text, releases its images and asks again
+  when it is shown in the table again), and all at once when the timeline
+  stops or shows another room (`releaseAll`), so no inline image interest
+  outlives its row's place in the table (C78). W14.5's transcript keeps this fetch and
+  adds DESIGN [C41]'s aspect-ratio re-measure and alt-text fallback
+  (CR-W11-25).
 - Display names are always plain text; a display name that looks like a pill
   or HTML renders literally (RENDER-11); confusable disambiguation is DC's
   (`DisplayName` carries the decision).
@@ -3861,7 +4006,8 @@ crash points (backbone `CrashPoint`).
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
-`unit`, `integration`, `interop`, `calls`, `system`, `ui`, `locale`,
+`unit`, `integration`, `interop`, `calls`, `system`, `ui` (FabricUITests and
+FabricAppRoleTests, which `unit` skips; CR-W13-23), `locale`,
 `keychain` (opt-in, deletes what it creates; its writes run in the signed
 bundle launched through LaunchServices, EI 4.2), `platform` (opt-in,
 unattended: the wave-0 probes of PLAN W0.7 and PN's platform tests, on a scratch
@@ -3872,19 +4018,22 @@ session), `profile` (optional, needs Xcode: `xctrace` recordings of BB 1.5; 1.10
 dispatches to `scripts/profile.sh`),
 `gui-automation` (optional, needs Xcode: the XCUITest bundle of BB 1.5; 1.10.1;
 dispatches to `scripts/gui-automation.sh`, which PN's `gui-notify` subcommand also runs),
-`long` (4 GB transfers, soak; the ES-B15 transfer in a `swift test` process of
-its own launched with `MallocSpaceEfficient=1`), `bench`, `design` (wave 14's verification
+`lint` (`scripts/lint.sh` alone, no build), `bench` (dispatch only, never part of `all`;
+the daily health run calls it), `design` (wave 14's verification
 harness and renders, `FabricDesignTests`, against tuwunel and the nio venv:
 offscreen windows only, no screen capture, no permission and no session
 beyond the one every AppKit test uses; its Budget suites go to `bench`;
 DESIGN.md 4.4 and 5; CR-W14-14), `all` (everything except `keychain`,
-`platform`, `gui`, `profile`, `gui-automation`, `long`, `design`, whose renders
-take minutes):
+`platform`, `gui`, `profile`, `gui-automation`, `bench`, `design`, whose renders
+take minutes). There is no `long` suite (CR-W13-23). A run whose environment sets
+`FABRIC_PROXY_PROFILE` is refused before anything starts: no whole suite runs under
+one fault-proxy profile.
 
 1. Preflight: `.tools/bin/tuwunel` runs; the venv imports `nio`, `vodozemac`,
-   `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; `scripts/lint.sh`
-   passes. A missing tool fails the run with its name; suites are never skipped
-   silently.
+   `aiortc`, `av`, `aiohttp`, `jsonschema`; WebRTC fetched; for `all` and
+   `lint` only, `scripts/lint.sh` passes (a suite run, a one-test `--filter` run
+   above all, does not lint; CR-W13-23). A missing tool fails the run with its
+   name; suites are never skipped silently.
 2. Exports `FABRIC_REPO_ROOT`, `FABRIC_TUWUNEL`, `FABRIC_PYTHON`,
    `FABRIC_RUN_DIR=.tools/run/<timestamp>`, `FABRIC_MAX_SERVERS`,
    `FABRIC_HOST_BIN`.
@@ -4214,7 +4363,7 @@ persisted metadata (1.2.1).
 | `guest_access.md` | Guest sign-in when the server allows guest registration (`SignInFlows.signInAsGuest`, 1.4.3), stored as a guest account (EI 1.36, owner decision 13; the guest mode CR-W12-16 left open); `GuestAdmission` and the coordinator's guest rule (1.2.7, 1.3.7), so a guest token goes only with the module's 26 operations, and the entries the module added later only on servers that advertise their version; offered only on servers that advertise v1.2 or later; `AccountCapabilities`, the guest pages, the explanation sheet, the upgrade sheet, invitations, removals and bans through the listed state write (with the invite sheet's hint for a guest inviting someone on another server), the join failures and the room that stops allowing guests, and the removal's "Leave conversations", withheld while an upgrade is unresolved (1.4.7); no URL previews for a guest (1.5.8); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`), whose change away from `can_join` made by a guest asks first, because the server then removes every guest, the guest included (1.4.7) | DC (9.10), EI (1.36), PN (1.3.7) |
 | `history_visibility.md` | Room settings; "history may be shared" indicator | DC, EI |
 | `ignore_users.md` | Ignore actions and hidden rendering | DC |
-| `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2) | DC account and room data |
+| `image_packs.md` | Composer autocomplete and sticker picker from packs (W14.7 wires both to `ImagePacks`, `ImagePackSuggestions`, `RichInline.customEmote(_:)` and `StickerContent(packImage:)`); inline `img` rendering, with `InlineImageKind.customEmote` exactly when `data-mx-emoticon` is present (1.7.2), each received emote and inline picture fetched as the plain thumbnail of its slot through the account's `MediaRepository`, drawn in its slot over a placeholder and named by its title or alt text in a tooltip (1.7.4; `InlineImageLayoutTests`, `InlineImageTests`, `InlineImageCompositionTests`) | DC account and room data |
 | `instant_messaging.md` | `FabricRichText` (HTML subset, spoilers, maths fallback, captions), msgtype cells, Markdown shortcuts | DC content model |
 | `invite_permission.md` | Settings UI for `m.invite_permission_config`; Invite People and `/invite` report `M_INVITE_BLOCKED` once the server answered (CR-W12-68) | DC enforcement in invites |
 | `mentions.md` | Composer pills and `m.mentions` | DC/PN highlight evaluation |

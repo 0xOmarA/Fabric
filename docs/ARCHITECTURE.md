@@ -104,9 +104,9 @@ while an MCP client runs it.
 |---|---------|
 | 0 | `FabricJSON`, `FabricSQLite` (unsafe island), `WebRTC` (binary), `FabricTestScratch` (test) |
 | 1 | `FabricCore` (identifiers, `Knowledge`, failures, retry policy, wrappers, clocks, `AttentionFacts`, `SyncBatchKind`, `ReadEvidence`, `DestructiveConsent`, `LaunchRole`), `FabricTestScratchTesting` (test) |
-| 2 | `FabricProtocol`, `FabricCrypto`, `FabricStore`, `FabricMCP` (the MCP protocol, AA), `FabricMCPRelay` (AA), `FabricTestHarness` (test) |
-| 3 | `FabricAPI`, `FabricWork`, `FabricPush`, `FabricRichText`, `FabricStrings`, `FabricMCPBridge` (the bundled `fabric-mcp` helper, AA) |
-| 4 | `FabricNet`, `FabricE2EE`, `FabricAccount`, `FabricVoIP`, `FabricMedia`, `FabricTextLayout` |
+| 2 | `FabricProtocol`, `FabricCrypto`, `FabricStore`, `FabricMCP` (the MCP protocol, AA), `FabricMCPRelay` (AA), `FabricTestHarness` (test), `FabricTestTime` (test) |
+| 3 | `FabricAPI`, `FabricWork`, `FabricPush`, `FabricRichText`, `FabricStrings`, `FabricMCPBridge` (the bundled `fabric-mcp` helper, AA), `FabricTestStore` (test) |
+| 4 | `FabricNet`, `FabricE2EE`, `FabricAccount`, `FabricVoIP`, `FabricMedia`, `FabricTextLayout`, `FabricTestServer` (test) |
 | 5 | `FabricSync`, `FabricSearch`, `FabricCallMedia` |
 | 6 | `FabricNotify` |
 | 7 | `FabricRuntime` |
@@ -182,7 +182,7 @@ or acceptance tests named in that document, written with the document's prefix (
 | C4 Server push decisions in encrypted rooms | Local evaluator on decrypted events, three-valued context, provisional decision after grace (PN 1.6, 1.7.6) | PN-S25, PN-S26 |
 | C5 Receipts without seeing | `ReadEvidence` allowlist; attention facts judged against the clock with dwell and idle timers (PN 1.11.3; ES 1.8.12) | PN-S29, PN-S44, PN-T7 |
 | C6 Store key lost, locked, overwritten | `CustodyRead` cases, deadline thread, store-embedded key check, no overwrite, agent without creation capability (EI 1.6) | EI `keychainUnavailableNeverWritesOrDeletes`, `foreignOverwriteIsMismatchNotNewKey`, PN-S38 |
-| C7 Migrations corrupt the store | Versioned module steps under a lease, read-only for newer schemas, additive multi-writer databases (BB 3.8; DC 2.6) | DC `everyFixtureMigratesUnderBudget`, PN-S35, EI `e2eeModuleFixturesMigrateAndDecrypt` |
+| C7 Migrations corrupt the store | Versioned module steps under a lease, read-only for newer schemas, additive multi-writer databases (BB 3.8; DC 2.6) | DC `everyFixtureMigratesAndReadsBack`, PN-S35, EI `e2eeModuleFixturesMigrateAndDecrypt` |
 | C8 Several processes mutate crypto | `inout WriteTransaction` only in the owner (BB 3.4; EI 1.2 E1) | EI `twoProcessesSendingNeverReuseMegolmIndexOrOlmChain`, BB-A12 |
 | C9 Credentials survive a lost store | Credentials sealed in the store; fresh device IDs; agent cannot create stores (EI 1.6, 1.9; PN 1.2.4) | EI `deletedStoreNeverReusesDeviceIdentity`, PN-S39 |
 | C10 Ratchet and position not atomic | Successors with outputs, position in the final segment, power-safe store, journals (BB 2.2, 2.4; EI 1.2 E2) | BB-A4, EI `cryptoEffectsAndPositionAtomicAtEveryKillPoint` |

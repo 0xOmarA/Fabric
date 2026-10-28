@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricJSON
 package import FabricStore
 
 /// The typing state the user last announced per room (`typing_outbox`, DC 5.6, 12.1 `sync.typing`).
@@ -222,8 +223,9 @@ struct PresenceOutboxRow: Sendable, SQLRowDecodable {
     /// Decodes `desired, revision, sent_revision, status`; a stored status that is not a valid message is a corrupt row.
     init(row cursor: borrowing RowCursor) throws(StoreFailure) {
         row = try EphemeralOutboxRow(row: cursor)
+        let stored = try cursor.optionalText(3)
         do throws(JSONDecodingError) {
-            status = try PresenceStatusChoice(sent: try cursor.optionalText(3))
+            status = try PresenceStatusChoice(sent: stored)
         } catch {
             throw cursor.failure(3, .outOfRange)
         }

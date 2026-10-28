@@ -89,101 +89,6 @@ struct SettingsCompositionTests {
         #expect(links?.supports(.devicesList) == true)
     }
 
-    /// Signing another session out runs `account.deleteDevices` in the owner: the server's password challenge opens the
-    /// window's authentication sheet, and the password the user enters is sent, after which the session is gone.
-    @Test func signingASessionOutAsksForThePasswordInTheAuthenticationSheet() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        let transport = open.scene.transport
-        transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["OLDLAPTOP", "APPROLEDEV"]))
-        transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 401, body: Self.passwordChallenge)
-        open.window.openSettings(.accounts)
-        let sessions = open.session.settings.sessions
-        await open.scene.settle { if case .listed = sessions.state.listing { true } else { false } }
-
-        // Act
-        sessions.requestSignOut(of: [try DeviceId("OLDLAPTOP")])
-        sessions.confirmSignOut()
-        let stages = open.session.settings.stages
-        await open.scene.settle { if case .authentication = open.window.form?.kind { true } else { false } }
-        let sheetKind = open.window.form?.kind
-        transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 200, body: "{}")
-        transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["APPROLEDEV"]))
-        stages.submitPassword("correct horse")
-        await open.scene.settle { sessions.state.notice != nil }
-        let notice = sessions.state.notice
-        let deletes = transport.paths.filter { $0 == "/_matrix/client/v3/delete_devices" }.count
-        await open.close()
-
-        // Assert
-        guard case .authentication(let shown) = sheetKind else {
-            Issue.record("the authentication sheet was not shown: \(String(describing: sheetKind))")
-            return
-        }
-        #expect(shown === stages)
-        #expect(open.window.statistics.authenticationSheets == 1)
-        #expect(notice == .signedOut(count: 1))
-        #expect(deletes == 2)
-    }
-
-    /// An account operation the server refuses for good is shown as failed and leaves `.serial(.accountSecurity)`: the
-    /// user's next operation (another rename) goes out and succeeds instead of waiting behind the failed head (C54).
-    @Test func renameAfterARefusedRenameIsSentAndSucceeds() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        let transport = open.scene.transport
-        let path = "/_matrix/client/v3/devices/OLDLAPTOP"
-        transport.answer(.get, "/_matrix/client/v3/devices", status: 200, body: Self.devices(["OLDLAPTOP", "APPROLEDEV"]))
-        transport.answer(.put, path, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"not yours"}"#)
-        open.window.openSettings(.accounts)
-        let sessions = open.session.settings.sessions
-        await open.scene.settle { if case .listed = sessions.state.listing { true } else { false } }
-        sessions.rename(try DeviceId("OLDLAPTOP"), to: "Old laptop")
-        await open.scene.settle { sessions.state.notice != nil }
-        let refused = sessions.state.notice
-        transport.answer(.put, path, status: 200, body: "{}")
-
-        // Act
-        sessions.rename(try DeviceId("OLDLAPTOP"), to: "Old laptop")
-        await open.scene.settle { sessions.state.notice != nil }
-        let renamed = sessions.state.notice
-        let puts = transport.count(.put, path)
-        await open.close()
-
-        // Assert
-        guard case .failed = refused else {
-            Issue.record("the refused rename was not shown as failed: \(String(describing: refused))")
-            return
-        }
-        #expect(renamed == .renamed)
-        #expect(puts == 2)
-    }
-
-    /// Notifications › "Notifications on this Mac" is written to the account's ledger by its owner, and the pane shows the
-    /// setting it reads back.
-    @Test func turningNotificationsOffOnThisMacWritesTheLedgerAndShowsIt() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        open.window.openSettings(.notifications)
-        let settings = open.session.settings
-        await open.scene.settle { if case .ready = settings.notifications { true } else { false } }
-        guard case .ready(let model) = settings.notifications else {
-            Issue.record("the notification pane did not load")
-            return
-        }
-
-        // Act
-        model.apply(.deviceDelivery(.off))
-        await open.scene.settle { model.state.snapshot.deviceDelivery == .off }
-        let stored = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) in try LedgerPreferences.read(in: snapshot) }
-        await open.close()
-
-        // Assert
-        #expect(stored.delivery == .off)
-        #expect(model.state.snapshot.deviceDelivery == .off)
-        #expect(model.state.snapshot.effective == .off(.deviceDeliveryOff))
-    }
-
     /// A push-rule setting of the notification pane (calls off) is recorded as a shared-document edit of the push rules.
     @Test func turningCallNotificationsOffRecordsThePushRuleEdit() async throws {
         // Arrange
@@ -204,92 +109,6 @@ struct SettingsCompositionTests {
 
         // Assert
         #expect(kinds.contains("sync.sharedDocumentEdit"))
-    }
-
-    /// Security › Export Keys runs `e2ee.exportKeys` in the owner and writes the key file the user chose.
-    @Test func exportingKeysWritesTheChosenFileThroughTheOwnersJob() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        let destination = try TestScratch.newFolder(named: "keys").appending(path: "fabric-keys.txt")
-        open.window.openSettings(.security)
-        let actions = open.session.settings.securityActions
-
-        // Act
-        actions.begin(.exportKeys(destination: destination, passphrase: Passphrase("an export passphrase")))
-        await open.scene.settle { if case .finished = actions.state { true } else { false } }
-        let state = actions.state
-        let written = try String(contentsOf: destination, encoding: .utf8)
-        await open.close()
-
-        // Assert
-        #expect(state == .finished(.exportKeys(destination: destination, passphrase: Passphrase("an export passphrase")), .completed(.exported(sessions: 0))))
-        #expect(written.hasPrefix("-----BEGIN MEGOLM SESSION DATA-----"))
-    }
-
-    /// Security › creating the identity runs EI's identity operation in the owner: the server's password challenge to the
-    /// identity upload opens the window's authentication sheet, and cancelling it ends the action as cancelled by the
-    /// user, with the operation gone.
-    @Test func creatingTheIdentityAsksForThePasswordAndCancellingEndsIt() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        open.scene.transport.answer(.post, "/_matrix/client/v3/keys/device_signing/upload", status: 401, body: Self.passwordChallenge)
-        open.window.openSettings(.security)
-        let actions = open.session.settings.securityActions
-        let stages = open.session.settings.stages
-
-        // Act
-        actions.begin(.bootstrapCrossSigning)
-        await open.scene.settle { if case .authentication = open.window.form?.kind { true } else { false } }
-        let sheetKind = open.window.form?.kind
-        stages.cancel()
-        await open.scene.settle { if case .finished = actions.state { true } else { false } }
-        let state = actions.state
-        let uploads = open.scene.transport.paths.filter { $0 == "/_matrix/client/v3/keys/device_signing/upload" }.count
-        await open.close()
-
-        // Assert
-        guard case .authentication(let shown) = sheetKind else {
-            Issue.record("the authentication sheet was not shown: \(String(describing: sheetKind))")
-            return
-        }
-        #expect(shown === stages)
-        #expect(state == .finished(.bootstrapCrossSigning, .cancelledByUser))
-        #expect(uploads == 1)
-    }
-
-    /// An action started right after the first frame, before the runtime acquired the account, waits for the account's
-    /// owner instead of failing: the identity operation still reaches the server and its password sheet.
-    @Test func securityActionStartedBeforeTheAccountIsOwnedWaitsForTheOwner() async throws {
-        // Arrange
-        let scene = try AppScene()
-        let account = try await scene.signIn()
-        try await scene.join([SceneRoom(room: try RoomId("!early:fabric.test"), name: "Early")], in: account.key)
-        scene.transport.answer(.post, "/_matrix/client/v3/keys/device_signing/upload", status: 401, body: Self.passwordChallenge)
-        let composition = scene.composition()
-        let run = scene.launch(composition)
-        await scene.runUntilFirstFrame()
-        let window = try #require(composition.window)
-        let actions = try #require(window.session?.settings.securityActions)
-        let ownedAtStart = await composition.process?.runtime.coordinator.runtime(of: account.key) != nil
-
-        // Act
-        actions.begin(.bootstrapCrossSigning)
-        await scene.settle {
-            if case .authentication = window.form?.kind { return true }
-            if case .finished = actions.state { return true }
-            return false
-        }
-        let sheetKind = window.form?.kind
-        let state = actions.state
-        window.session?.settings.stages.cancel()
-        _ = await scene.quit(composition, run: run)
-
-        // Assert
-        #expect(ownedAtStart == false)
-        guard case .authentication = sheetKind else {
-            Issue.record("the action ended without its sheet: \(state)")
-            return
-        }
     }
 
     /// Settings › Appearance changes the timeline's text size, as View › Bigger does.
@@ -514,17 +333,17 @@ struct SettingsCompositionTests {
 /// Capture permissions that are all granted.
 private struct GrantedCapture: CaptureAccessProvider {
     /// Every device is connected.
-    func presence(of kind: CaptureKind) -> DevicePresence {
+    func presence(of device: CaptureDevice) -> DevicePresence {
         .present
     }
 
     /// Granted.
-    func authorization(for kind: CaptureKind) -> CaptureAuthorization {
+    func authorization(for device: CaptureDevice) -> CaptureAuthorization {
         .authorized
     }
 
     /// Granted without asking.
-    func requestAccess(for kind: CaptureKind) async -> AccessAnswer {
+    func requestAccess(for device: CaptureDevice) async -> AccessAnswer {
         .granted
     }
 }

@@ -43,6 +43,9 @@ package struct RuntimeEnvironment: Sendable {
     package let attention: AttentionSource
     /// The clocks.
     package let time: TimeSource
+    /// The backoff jitter of every owner's sync engine (backbone 4.6): `random` in every composition root; a test that
+    /// drives sync's backoff on its clock fixes it, so each delay is the exact one it advances by.
+    package let syncJitter: SyncJitter
     /// The running build's identity (the registration stamp and `added_build`).
     package let build: BuildStamp
     /// Renders notification texts.
@@ -73,6 +76,11 @@ package struct RuntimeEnvironment: Sendable {
     /// Watches each lease's owner components through weak references (PN 1.15, MP14): one census per environment, so
     /// every copy of the environment shares it.
     package let census = LeaseCensus()
+    /// The process's resource census (backbone 6.4, CR-W13-27): live tasks, live counters and held-byte meters, read by
+    /// leak and growth checks as exact differences. The composition root builds it over `time.activity` and gives the
+    /// same instance to everything it builds, so every copy of the environment shares it and two compositions in one
+    /// process never count each other's objects.
+    package let resources: ResourceCensus
     /// The account creations running in this process (EI 1.9): every `AccountCreation` the process's sign-in builds
     /// registers in it, and no `CreationRecovery` run of the process touches one of them. One set per environment, so
     /// every copy of the environment shares it.
@@ -89,18 +97,19 @@ package struct RuntimeEnvironment: Sendable {
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
-    /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields, and the account set is read from
-    /// `registry` unless a test names another source.
+    /// `boundaryYield` stays `atBoundaries` unless the test host ignores yields, the account set is read from
+    /// `registry` unless a test names another source, and sync's jitter stays `random` unless a test fixes it. `resources`
+    /// has no default: the root builds it over `time.activity` and hands the same census to the parts it builds first.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
         systemEvents: any SystemEvents, presenter: any NotificationPresenter, authorization: AuthorizationMonitor, board: HealthBoard,
         attention: AttentionSource, time: TimeSource, build: BuildStamp, renderer: NotificationTextRenderer, vocabulary: ProjectionVocabulary,
         temporary: TemporaryPlaintextRoot, uploadLimit: any UploadLimitSource, deliveredList: DeliveredListMode, probe: any HolderProbe,
-        registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
+        resources: ResourceCensus, registrations: RegistrationRelease = .current, activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         boundaryYield: BoundaryYield = .atBoundaries, accountSet: AccountSetReading = .fromRegistry,
-        creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver()
+        creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random
     ) {
         self.role = role
         self.paths = paths
@@ -124,6 +133,7 @@ package struct RuntimeEnvironment: Sendable {
         self.uploadLimit = uploadLimit
         self.deliveredList = deliveredList
         self.probe = probe
+        self.resources = resources
         self.registrations = registrations
         self.activity = activity
         self.safetyPasses = safetyPasses
@@ -131,6 +141,7 @@ package struct RuntimeEnvironment: Sendable {
         self.boundaryYield = boundaryYield
         self.accountSet = accountSet
         self.creationRecoveries = creationRecoveries
+        self.syncJitter = syncJitter
     }
 
     /// The creation recovery of this process (EI 1.9): the app's registry and Keychain custody, skipping the creations

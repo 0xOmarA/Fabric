@@ -242,7 +242,7 @@ struct OwnerParts: Sendable {
     }
 
     /// The sync engine's parts of one run: the watched sender and observer, the role's filter and presence, the
-    /// attention-carrying commit contexts and the machine's clock.
+    /// attention-carrying commit contexts, the environment's backoff jitter and the machine's clock.
     func syncParts(_ liveness: LivenessReporter) -> SyncEngineParts {
         let paths = environment.paths
         let teardownCheck: @Sendable () -> Void =
@@ -259,7 +259,8 @@ struct OwnerParts: Sendable {
             sender: WatchedSender(base: context.sender, watchdog: watchdog, beforeRequest: teardownCheck), bytes: context.bytes,
             crypto: assembly.services.ingest, verification: assembly.services.verification, kinds: assembly.kinds, user: context.user, role: context.role.syncRole, time: environment.time,
             observer: SyncWatch(watchdog: watchdog, liveness: liveness), contexts: environment.attention.syncContexts,
-            ephemeral: ephemeral, activity: environment.activity, machine: machineClock, absentRooms: context.access.dataCore.absentRooms,
+            ephemeral: ephemeral, jitter: environment.syncJitter, activity: environment.activity, machine: machineClock,
+            absentRooms: context.access.dataCore.absentRooms,
             directAcceptance: context.access.dataCore.directAcceptance)
     }
 
@@ -273,12 +274,12 @@ struct OwnerParts: Sendable {
         return .system(bootSession: boot.bytes)
     }
 
-    /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12; not
-    /// in a guest owner, which has no cross-signing identity, PN 1.3.7), the server facts refresh (ES 1.2.5) and, in the
-    /// app, the bootstrap, each returning when stopped or fenced. A
-    /// yielding owner stops them with the reconciler's loop, before the last pass (backbone 3.3, 9.1): a stopped loop
-    /// finishes the step or chunk in hand and starts nothing, so the last pass does not share the one reader and the
-    /// writer with a backlog the next owner resumes from the store anyway.
+    /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness (EI 1.12;
+    /// not in a guest owner, which has no cross-signing identity, PN 1.3.7), the server facts refresh (ES 1.2.5), the
+    /// release of work an account restriction parked (CR-W0-17) and, in the app, the bootstrap, each returning when
+    /// stopped or fenced. A yielding owner stops them with the reconciler's loop, before the last pass (backbone 3.3,
+    /// 9.1): a stopped loop finishes the step or chunk in hand and starts nothing, so the last pass does not share the
+    /// one reader and the writer with a backlog the next owner resumes from the store anyway.
     func workLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
         let writer = writer
         let readers = readers
@@ -292,6 +293,7 @@ struct OwnerParts: Sendable {
         let drainWakeups = drainWakeups
         let own = context.own
         let facts = factsParts
+        let restrictions = context.restrictions
         var loops: [@Sendable () async -> LoopEnd] = [
             Self.supervised(supervisor) {
                 IntentLoop { IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: conditions, time: time, context: contexts) }
@@ -300,6 +302,11 @@ struct OwnerParts: Sendable {
                 DrainLoop(drain: { JobDrain(writer: writer, readers: readers, jobs: jobs, role: role, time: time, context: contexts) }, wakeups: drainWakeups)
             },
             Self.supervised(supervisor) { ServerFactsLoop(parts: facts) },
+            Self.supervised(supervisor) {
+                RestrictionReleaseLoop(
+                    probe: RestrictionProbe(writer: writer, readers: readers, feed: feed, kinds: kinds, context: contexts), watch: restrictions,
+                    time: time)
+            },
         ]
         switch context.access {
         case .member:

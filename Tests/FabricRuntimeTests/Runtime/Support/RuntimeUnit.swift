@@ -42,12 +42,14 @@ final class RuntimeUnit: Sendable {
     /// A unit for a process of `role`, whose environment presents through `presenting`, whose runtime measures awake
     /// time on `suspending` and backoff on `continuous`, holds `activity` around its batches and passes, tells
     /// `safetyPasses` of each safety pass, registers `migrations`, reads its account set as `accountSet` says, and whose
-    /// homeserver answers the server facts reads as `serverFacts` says; requests go to `sender` instead when one is given.
+    /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
+    /// go to `sender` instead when one is given.
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, suspending: any Clock<Duration> = SuspendingClock(),
         continuous: any Clock<Duration> = ContinuousClock(), activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
-        accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, sender: (any RequestSender)? = nil
+        accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
+        sender: (any RequestSender)? = nil
     ) async throws -> RuntimeUnit {
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "runtime"))
         let keychain = GatedKeychain()
@@ -56,7 +58,7 @@ final class RuntimeUnit: Sendable {
         let platform = RecordedPlatform()
         let signals = LoopbackSignals(platform: platform)
         let registry = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
-        let server = SilentHomeserver(facts: serverFacts)
+        let server = SilentHomeserver(facts: serverFacts, upgrade: upgrade)
         let presenter = CountingPresenter()
         let environmentPresenter: any NotificationPresenter =
             switch presenting {
@@ -80,7 +82,8 @@ final class RuntimeUnit: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
-            deliveredList: .shared, probe: NoHolderProbe(), activity: activity, safetyPasses: safetyPasses, migrations: migrations,
+            deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
+            safetyPasses: safetyPasses, migrations: migrations,
             accountSet: reading)
         return RuntimeUnit(
             paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
@@ -118,7 +121,8 @@ final class RuntimeUnit: Sendable {
             signals: base.signals, systemEvents: base.systemEvents, presenter: base.presenter,
             authorization: AuthorizationMonitor(presenter: base.presenter, role: .interface, presence: RecentInput(), time: .system, sink: board),
             board: board, attention: base.attention, time: base.time, build: base.build, renderer: base.renderer, vocabulary: base.vocabulary,
-            temporary: base.temporary, uploadLimit: base.uploadLimit, deliveredList: base.deliveredList, probe: base.probe)
+            temporary: base.temporary, uploadLimit: base.uploadLimit, deliveredList: base.deliveredList, probe: base.probe,
+            resources: base.resources)
     }
 
     /// A process runtime over the unit's environment.

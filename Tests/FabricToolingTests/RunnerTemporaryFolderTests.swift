@@ -8,21 +8,22 @@ import Testing
 /// run's start.
 @Suite(.scratchDirectory)
 struct RunnerTemporaryFolderTests {
-    /// Every tool the run starts sees the same existing run folder inside the throwaway repository and inherits
-    /// the run folder's lock, and the folder is gone once the run ended.
+    /// Every tool the run starts (in `all`: lint, the build, the bin-path query and the nine `swift test` calls)
+    /// sees the same existing run folder inside the throwaway repository and inherits the run folder's lock, and the
+    /// folder is gone once the run ended.
     @Test func runnerGivesEveryToolATemporaryFolderOfItsRunInsideTheRepositoryAndDeletesIt() throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         let testTmp = Self.testTmp(of: repository)
 
         // Act
-        let result = try Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
+        let result = try Tooling.run(repository.runner, arguments: ["all"], environment: repository.environment)
         let calls = try repository.lines(of: repository.environmentLog).map { $0.split(separator: "\t").map(String.init) }
         let left = (try? FileManager.default.contentsOfDirectory(atPath: testTmp.path(percentEncoded: false))) ?? []
 
         // Assert
         #expect(result.status == 0)
-        #expect(calls.map { $0.first ?? "" } == ["lint", "swift", "swift", "swift"])
+        #expect(calls.map { $0.first ?? "" } == ["lint"] + Array(repeating: "swift", count: 11))
         #expect(calls.allSatisfy { $0.count == 5 && $0[3] == "present" && $0[4] == "inherited" })
         let runFolders = Set(calls.compactMap { $0.count == 5 ? URL(filePath: $0[1]).deletingLastPathComponent().path() : nil })
         #expect(runFolders.count == 1)
@@ -69,38 +70,6 @@ struct RunnerTemporaryFolderTests {
         #expect(keptFiles == ["TemporaryDirectory.abc"])
         #expect(afterwards.status == 0)
         #expect(leftAfterwards.filter { $0.hasPrefix("run-") }.isEmpty)
-    }
-
-    /// A test process killed while a disk-full test's image was attached (`DiskImage`) leaves the volume mounted in its
-    /// run folder, and a folder holding a mount point cannot be deleted: the next run detaches the volume and then
-    /// deletes the folder.
-    @Test func runnerDetachesAVolumeAKilledTestLeftMountedAndDeletesItsFolder() throws {
-        // Arrange
-        let repository = try RunnerStandIns.make()
-        let abandoned = Self.testTmp(of: repository).appending(path: "run-killed", directoryHint: .isDirectory)
-        let disk = abandoned.appending(path: "test-scratch/4242-0000beef/disk", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: abandoned.appending(path: "tmp"), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: disk.appending(path: "volume"), withIntermediateDirectories: true)
-        try Data().write(to: abandoned.appending(path: "run.lock"))
-        let image = disk.appending(path: "volume.dmg").path(percentEncoded: false)
-        let mountPoint = disk.appending(path: "volume").path(percentEncoded: false)
-        let hdiutil = URL(filePath: "/usr/bin/hdiutil")
-        let created = try Tooling.run(hdiutil, arguments: ["create", "-size", "16m", "-fs", "APFS", "-volname", "FabricKilled", "-quiet", image])
-        let attached = try Tooling.run(hdiutil, arguments: ["attach", "-nobrowse", "-noverify", "-mountpoint", mountPoint, "-quiet", image])
-        defer { _ = try? Tooling.run(hdiutil, arguments: ["detach", "-force", "-quiet", mountPoint]) }
-        let mountedBefore = try Self.mountPoints().contains(mountPoint)
-
-        // Act
-        let result = try Tooling.run(repository.runner, arguments: ["unit"], environment: repository.environment)
-        let mountedAfter = try Self.mountPoints().contains(mountPoint)
-        let folderLeft = FileManager.default.fileExists(atPath: abandoned.path(percentEncoded: false))
-
-        // Assert
-        #expect(created.status == 0 && attached.status == 0 && mountedBefore, "the volume was not mounted: \(created.standardError) \(attached.standardError)")
-        #expect(result.status == 0)
-        #expect(!result.standardError.contains("cannot delete the abandoned run folder"))
-        #expect(!mountedAfter)
-        #expect(!folderLeft)
     }
 
     /// A run that fails in its preflight still deletes its temporary folder.

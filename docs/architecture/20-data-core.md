@@ -1590,7 +1590,7 @@ writeKey(type, key, e, source):
 | Invalid content is "absent" | A state event that fails its type's validation updates the key with `validity = invalidTreatedAbsent`; readers treat the key as absent (backbone 8.2), so the map never diverges from the server's keys. | C47 |
 | Deltas never delete | Absence from a delta says nothing; deletion only by a complete snapshot (initial sync, `full_state`, `GET /state`). | C49 |
 | Security state is monotonic | `room_encryption` never leaves `encrypted` (9.4). | C62, C86, C90 |
-| Power levels by room version | `RoomVersionRules.powerLevels` accepts string integers in v1-v9, integers only from v10, and treats creators as above every integer from v12 (MSC4289); capabilities are a pure function of (room version, create event, power levels) (9.7). | rooms report M9 |
+| Power levels by room version | `RoomVersionRules.powerLevels` accepts string integers in v1-v9, integers only from v10, and treats creators as above every integer from v12 (MSC4289); capabilities are a pure function of (room version, create event, power levels, own membership, encryption) (9.7). | rooms report M9 |
 
 ### 6.7 Coverage
 
@@ -2520,14 +2520,56 @@ is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 
 ```swift
 /// What a user may do in a room: a pure function of current state, memoised by the state rows' versions (rooms M9).
-package func capabilities(of user: UserId, rules: RoomVersionRules, create: CreateContent,
-                          powerLevels: Knowledge<PowerLevelsContent>) -> RoomCapabilities
+package init(user: UserId, powerReading: RoomPowerReading,          // .known(RoomPowerFacts(rules:creators:levels:)) or .unknown
+             membership: CapabilityMembership, encryption: CapabilityEncryption)   // RoomCapabilities
+package func capabilities(of room: RoomId, in txn: borrowing T, memo: RoomPowerMemo) throws(StoreFailure) -> RoomCapabilities   // RoomFacts
 ```
 
 Room-version rules decide string-integer tolerance (v1-v9), integer-only
 (v10+), and creator privilege above all integers (v12, `additional_creators`).
 Edits to power levels go through the shared-document editor (13), so a
 concurrent change by another admin is preserved (M9).
+
+`RoomCapabilities` (`Sources/FabricSync/Rooms/State/RoomCapabilities.swift`,
+with `PowerLevelChangeRules.swift`; CR-W2-14) mirrors `rooms/v12.md` auth
+rules 4 to 10, `redaction.yaml` and `m.room.power_levels`. Its questions are
+`send(_:)`, `sendState(_:stateKey:)`, `invite(_:)`, `kick(_:)`, `ban(_:)`,
+`unban(_:)`, `redact(.own | .others)`, `powerLevelChange(to:)`,
+`assignableLevels(for:)`, `power(of:)` and `role(of:)` (Creator, Admin at
+100, Moderator at 50, Member). Each answers a tri-state verdict:
+
+| Verdict | When |
+|---------|------|
+| `allowed` | every rule the action passes holds |
+| `denied(reason)` | the first rule that refuses, in rule order: the account's own membership is not `join` (rules 4.2, 5.2, 6.1 and 6), a level it does not reach (`belowLevel` with the field and level), a target not strictly below it, an invite of a joined or banned user, another user's state key (rule 9), or the part of rule 10 a power-level change breaks |
+| `unknown(missing)` | no rule refuses but an input has not arrived: the create event or the power levels (a room whose state is partial, stale or still arriving in parts; an invalid power-levels event, such as string levels in v10 or later, or a create event of an unknown version), the own membership, a target's membership, or the room's encryption when the two readings of a send differ |
+
+An unknown answer never denies, and a surface never hides an action only
+because an answer is unknown; the server stays authoritative. The one
+exception is Delete on an own event (R078): the timeline row offers it only
+when `redact(.own)` is known `allowed` (`RowRoomCapabilities.allows` in
+`Sources/FabricUI/Accessibility/TimelineRowDescription.swift`), so it is
+left out while the shown room's rules are not read
+(`RowRoomCapabilities.notRead`) and while `redact(.own)` is unknown. A
+removal cannot be taken back, so it waits the moment it takes the room's
+state to arrive rather than being offered to an account the server may
+refuse. Sends read the type on the wire: in an
+encrypted room every message event except `m.room.redaction` goes out as
+`m.room.encrypted` (EI 1.17), so `send(_:)` reads that type's level; while
+the encryption is unknown an answer on which both readings agree follows
+them and one where they differ is unknown. Redactions keep their own type.
+Rule 10.6 compares a top-level level's presence as well as its value
+(`RoomPowerLevels.stated`), rule 10.9 the listed `users` entry. A complete
+state with no power levels reads the version's defaults.
+`RoomFacts.capabilities(of:in:)` reads the version, `m.room.create` (its
+sender and `additional_creators`), `m.room.power_levels`, the own
+membership and the encryption state; `RoomPowerMemo` reuses the parsed
+power inputs while the create and power-levels rows are byte for byte the
+ones it parsed (a redaction or revalidation changes them).
+`RoomCapabilitiesModel` (`Sources/FabricPresentation/RoomCapabilities/`) is
+the live per-room read over `roomState` and `membership`, publishing only a
+changed value; `TimelineModel.roomCapabilities` holds it for the shown room,
+and every wave-14 surface reads its gates there.
 
 ### 9.8 Room upgrades
 
@@ -3550,7 +3592,7 @@ mechanism is backbone-wide and DC's part is named.
 | C21 | Gap detection trusts `limited` | `ContinuityEvidence` (7.3): append only with stream continuity, `limited` false and fewer events than the limit, or overlap; own events are not in `main` before the server delivers them (12.6). | rust-sdk's "all duplicates" heuristic broke once own events were cached (#6190). Fabric never treats its own sends as timeline evidence, and a full batch is a suspected skip. | `limitedRewrittenFalseStillRecordsGapAndRecovers30` [T N P], `ownEventAfterGapDoesNotCloseGap` |
 | C22 | Account data clobbered | Shared-document editor (13): GET latest immediately before PUT, typed patch, verbatim unknown entries, park when the touched entry is undecodable, read-back with bounded re-merge, and no resend of frozen bytes after any failure, restart or handover (`resumption = .rebaseFrom(.fetchLatest)`, backbone 4.3). | A guard per call site (rust-sdk#3634) left other documents exposed. Every whole-value write in Fabric goes through one intent kind; there is no other code path that PUTs account data, and that path cannot replay a stale merge. | `directPutPreservesMalformedEntryOrWaits` [T N P], `concurrentDirectEditsAllSurvive` [T N], BB-A27 |
 | C23 | No self-healing | Anomaly detectors and the per-room repair intent (6.9); every projection rebuilds from primary data with the same per-key formulas (4.1); the production audit compares digests off the writer in the app (4.1). | Element repaired per symptom and kept no general recomputation; "clear cache" was the tool. Fabric's repair is a scoped snapshot replace plus projection rebuild that needs no new code per symptom. | BB-A14, `corruptedNameEncryptionCountRepairedWithinOneCycle` [T], `backPaginating500LeavesLiveStateHashUnchanged` [T N] |
-| C24 | Migrations slow, blocking, half-applied | Versioned module steps under 100 ms in fenced transactions, data transforms as resumable jobs after the first frame, newer schema read-only (2.6). | Heuristic migrations at launch on the main path. Fabric's steps cannot run before the lease and cannot be long by test budget. | `everyFixtureMigratesUnderBudget`, `killMidMigrationResumes`, `newerSchemaOpensReadOnlyWithUnchangedHash` |
+| C24 | Migrations slow, blocking, half-applied | Versioned module steps under 100 ms in fenced transactions, data transforms as resumable jobs after the first frame, newer schema read-only (2.6). | Heuristic migrations at launch on the main path. Fabric's steps cannot run before the lease and cannot be long by test budget. | `everyFixtureMigratesAndReadsBack` (`unit`), `everyFixtureMigratesUnderBudget` (the step timing, `bench`; CR-W13-16), `killMidMigrationResumes`, `newerSchemaOpensReadOnlyWithUnchangedHash` |
 | C25 | Token advances without data | Backbone 2.2; DC commit order (6.4); idempotent upserts by event ID. | Ordering patches per platform. One transaction holds all effects. | BB-A4 with `stateHashEqualsServerState` [T N V] |
 | C26 | Write failures silent or misread | Backbone 5.2; DC: absence only from rows (encryption unknown is a missing row, never "unencrypted"); no read after a failed write is interpreted. | Reads after failed writes returned "absent", read as legitimate. Fabric's encryption decision has no default case. | BB-A10, `diskFullNeverShowsUnencryptedForEncryptedRoom` [T D] |
 | C27 | Processes share a store | Backbone 3. | Backbone 9.2. | BB-A1, BB-A2, BB-A3, BB-A7 |
@@ -3895,7 +3937,7 @@ names state scenario and outcome; assertions check returned data.
 | Tool | Faults |
 |------|--------|
 | Fault proxy (`FabricTestHarness.FaultProxy`) | delay (including delaying the first byte of a response by N seconds), black-hole without RST, drop response after forwarding, replace status and body (HTML 5xx, 52x, 429 with and without `Retry-After`, 200 HTML), throttle to N KB/s, duplicate responses, rewrite JSON (flip `limited`, strip fields and `state_after`, inject malformed items, move rooms between sections, rewrite timestamps and counts), hold a response until a condition (a nio event stored), count concurrent requests per path and token (separating requests that carry `since`), record bytes; profiles `spec-minimum`, `lazy-everywhere`, `hostile` (6.10) and `skewed-age` (shifts `unsigned.age`, `origin_server_ts` and optionally the `Date` header per event, the way federation skew appears on tuwunel, backbone F21) |
-| Crash points (`CrashPoint`, debug builds) | `sync.afterParse`, `sync.afterNormalize`, `sync.inRoom(k)`, `sync.afterSegment(k)`, `sync.afterStatePart(k)`, `sync.beforeProjections`, `sync.beforeCommit`, `sync.afterCommitBeforePublish`, `intent.afterLocalCommit`, `intent.afterRequestBeforeRecord`, `import.afterImportBeforeInboxDelete`, `job.inChunk`, `migration.inStep(k)`, `bootstrap.inChunk(k)`, `repair.inStateChunk(k)`, `search.inIndexChunk` |
+| Crash points (`CrashPoint`, debug builds) | Named: `sync.afterParse`, `sync.afterNormalize`, `sync.inRoom(k)`, `sync.afterSegment(k)`, `sync.afterStatePart(k)`, `sync.beforeProjections`, `sync.beforeCommit`, `sync.afterCommitBeforePublish`, `intent.afterLocalCommit`, `intent.afterRequestBeforeRecord`, `import.afterImportBeforeInboxDelete`, `job.inChunk`, `migration.inStep(k)`, `bootstrap.inChunk(k)`, `repair.inStateChunk(k)`, `search.inIndexChunk`. Generic commit boundaries (`CommitBoundary`, FabricStore), each carrying the database file it writes: `store.beforeCommit` and `store.afterCommit` around the `COMMIT` of `FencedWriter.write` (after it, before the change feed publishes, so a `fail` there leaves the commit in the file unpublished); `shared.<kind>.beforeCommit` and `shared.<kind>.afterCommit` around every `SharedDatabase` transaction, the schema steps of opening included (`<kind>` is `inbox`, `registry`, `agentStatus`, `uiState` or `accountStore`); `lease.afterBump` after `FileLeaseAcquirer`'s generation bump commits, before the lease is handed back. Arming: a test arms its own tasks only, through `CrashPoints.withRules` (a task-local `CrashScope`, inherited by child and unstructured tasks; `CrashPoints.bound` carries it onto a thread of its own, as the acquirer's lock thread does). The scope owns a world, the root folder of the stores it simulates; it counts every reach by name, so a boundary without an index has a world ordinal (`CrashScopeMatch.occurrence(k)`, listed as `name#k`), and its actions are `fail`, `halt` (the world dies: its handler runs once and every later point of the world fails) and `pause` (the reaching thread parks until released). A reach of a generic boundary outside every scope whose file lies under a live world's root is recorded as a fault of that world (`CrashScope.faults`, one per file), never a trap; a file under no live root is ignored, so parallel tests never touch each other. Named points carry no file and get no such check. Process-wide arming (`CrashPoints.arm`, `FABRIC_CRASH_POINTS` with `fail` and `terminate`) stays for spawned hosts; `halt` and `pause` never parse from the environment. Release builds return a constant `.proceed` without reading any arming (CR-W13-20) |
 | Disk | 64 MB APFS image (`hdiutil`) holding the account directory |
 | Store damage | Byte flips in the closed database file (FTS shadow pages, a `room_state` page), deleted rows through a test-only writer (`FabricTestDoubles`), schema version set above the build |
 | Clock | `TestTimeSource` for deadlines and backoff; no DC behaviour reads the wall clock. Every DC transaction's `CommitContext.now` and every retry instant of the fetch paths is the process's `TimeSource.continuousNow` (the sync engine's parts, `PageExchange`, `EventLoader`, `ContextLoader`, `ThreadLoader`, `SpaceHierarchyCache`), and receipts come from the coordinator's process clock, so a test or host clock drives windows and recency (backbone 3.7, CR-W6-4) |
