@@ -6,8 +6,9 @@ import Testing
 /// `.build`, and the test selection each suite hands to `swift test`.
 @Suite(.scratchDirectory)
 struct RunnerScratchPathTests {
-    /// The option reaches the build, the bin-path query and the test run alike, and the lint script it runs first.
-    @Test func runnerPassesTheScratchPathOptionToEverySwiftCallAndToLint() throws {
+    /// The option reaches the build, the bin-path query and the test run alike (the lint runs that take it too are
+    /// checked in ``RunnerPreflightTests``).
+    @Test func runnerPassesTheScratchPathOptionToEverySwiftCall() throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
@@ -25,7 +26,6 @@ struct RunnerScratchPathTests {
         ])
         #expect(calls.allSatisfy { $0.contains("--scratch-path \(folder)") })
         #expect(calls[1].hasSuffix("--show-bin-path"))
-        #expect(try repository.lines(of: repository.lintLog) == [folder])
     }
 
     /// The environment value is the default for the option, so scripts that wrap the runner need no flag.
@@ -60,7 +60,6 @@ struct RunnerScratchPathTests {
         #expect(result.status == 0)
         #expect(calls.count == 3)
         #expect(calls.allSatisfy { !$0.contains("--scratch-path") })
-        #expect(try repository.lines(of: repository.lintLog) == ["unset"])
     }
 
     /// A copy after `--` would reach `swift test` only and split one run across two build folders.
@@ -103,16 +102,16 @@ struct RunnerScratchPathTests {
         #expect(gate == ["--record"])
     }
 
-    /// Opt-in, long and wall-clock budget suites are selected by test name, so `unit` (and therefore `all`) must skip
+    /// Opt-in and wall-clock budget suites are selected by test name, so `unit` (and therefore `all`) must skip
     /// those names or a test of a library test target would run without the owner present, twice, or on a loaded
-    /// machine that fails its budget.
+    /// machine that fails its budget; the app role's tests run in `ui`, so `unit` skips their target too.
     @Test func unitSuiteSkipsEveryTestNamedForAnotherSuite() throws {
         // Arrange
         let repository = try RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
         let owned = [
             "FabricIntegrationTests", "FabricInteropTests", "FabricSystemTests", "FabricUITests", "FabricDesignTests",
-            "Keychain", "FabricPlatformChecks", "Gui", "LongTests(/|$)", "CallsTests(/|$)", "WireBytes", "Budget",
+            "FabricAppRoleTests", "Keychain", "FabricPlatformChecks", "Gui", "CallsTests(/|$)", "WireBytes", "Budget",
         ]
 
         // Act
