@@ -37,12 +37,12 @@ FabricAccountTests.CredentialStoreTests/rejectedTokenIsRetriedRefreshedOrHandedT
 FabricAccountTests.CustodyMirrorTests/mirrorWriteFailureHoldsOutboundRemoteStepVisibly | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.KeyCustodianTests/cancelledCallersLearnCancellationRatherThanInteractionRequired | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.KeyCustodianTests/foreignOverwriteIsMismatchNotNewKey | wall-clock-wait | e15803ce | pending U-ACCOUNT
-FabricAccountTests.KeyCustodianTests/keychainDialogDeadlineReportsInteractionRequired | stopwatch-budget | e15803ce | pending U-ACCOUNT
+FabricAccountTests.KeyCustodianTests/keychainDialogDeadlineReportsInteractionRequired | stopwatch-budget | e15803ce | replaced-by FabricAccountTests.KeyCustodianDeadlineTests/readsBlockedOnADialogAnswerInteractionRequiredExactlyAtTheLaunchDeadline
 FabricAccountTests.KeyCustodianTests/mirrorRefusesItemNamingThisStoreWithAnotherKey | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.PendingLogoutItemTests/itemOfUnknownLayoutReadsMalformedAndForeignConsentIsRefused | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.PendingLogoutItemTests/pendingLogoutItemRoundTripsLegacyAndOAuthSessions | wall-clock-wait | e15803ce | pending U-ACCOUNT
-FabricAccountTests.ProactiveRefreshTimerTests/dueTokenWaitsForTheFirstSegmentAndAQuietPath | wall-clock-wait | e15803ce | pending U-ACCOUNT
-FabricAccountTests.ProactiveRefreshTimerTests/sleepHoldsTheRefreshUntilAWakeAndItsFirstSegment | wall-clock-wait | e15803ce | pending U-ACCOUNT
+FabricAccountTests.ProactiveRefreshTimerTests/dueTokenWaitsForTheFirstSegmentAndAQuietPath | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.ProactiveRefreshLoopTests/aDueTokenIsRefreshedOnceTheFirstSegmentCommittedAndFiveSecondsPassedSinceAPathChange
+FabricAccountTests.ProactiveRefreshTimerTests/sleepHoldsTheRefreshUntilAWakeAndItsFirstSegment | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.ProactiveRefreshLoopTests/aDueTokenIsNotRefreshedFromWillSleepUntilTheFirstSegmentAfterTheWake
 FabricAccountTests.ReauthenticationTests/changedKeysRetireTheStoreAndLogTheNewTokenOut | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.ReauthenticationTests/matchingKeysResumeTheSessionAsTheNextGeneration | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.RegistryJournalTests/agentCannotEnterTheJournal | wall-clock-wait | e15803ce | pending U-ACCOUNT
@@ -50,7 +50,7 @@ FabricAccountTests.RegistryJournalTests/credentialsChangedAfterSavingAreRewritte
 FabricAccountTests.RegistryJournalTests/missingSealingKeyWipesLocallyWithoutServerLogout | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.RegistryJournalTests/reinstallWithoutAppSupportResumesNothing | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.RegistryJournalTests/runLoopResumesAJournalAnotherProcessAnnounces | wall-clock-wait | e15803ce | pending U-ACCOUNT
-FabricAccountTests.RegistryJournalTests/serverLogoutRetriesAfterBackoffAndThenCompletes | wall-clock-wait | e15803ce | pending U-ACCOUNT
+FabricAccountTests.RegistryJournalTests/serverLogoutRetriesAfterBackoffAndThenCompletes | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.JournalBackoffTests/aServerLogoutThatFailedTransientlyIsSentAgainExactlyWhenItsBackoffEnds
 FabricAccountTests.RegistryJournalTests/unavailableSecretStoreInWipeLeavesTheStepAndTheNextPassFinishes | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.RegistryJournalTests/wipeStepUsesProvidedLeaseAndNeverOpensTheLockFile | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.StoreCustodyTests/keychainUnavailableNeverWritesOrDeletes | wall-clock-wait | e15803ce | pending U-ACCOUNT
@@ -68,7 +68,7 @@ FabricAccountTests.TokenRefresherTests/rejectionOfAReplacedGenerationSendsNothin
 FabricAccountTests.TokenRefresherTests/softLoggedOutAccountsNextOwnerSendsNothing | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.TokenRefresherTests/softUnknownTokenOnTheRefreshSoftLogsOutAndKeepsTheTokens | wall-clock-wait | e15803ce | pending U-ACCOUNT
 FabricAccountTests.TokenRefresherTests/transientFailuresKeepTheSessionAndTheInFlightMark | wall-clock-wait | e15803ce | pending U-ACCOUNT
-FabricAccountTests.TokenRefresherTests/yieldAbandonsARefreshThatOutlastsTheLimit | wall-clock-wait | e15803ce | pending U-ACCOUNT
+FabricAccountTests.TokenRefresherTests/yieldAbandonsARefreshThatOutlastsTheLimit | wall-clock-wait | e15803ce | replaced-by FabricAccountTests.RefresherYieldTests/aYieldAbandonsARefreshStillOnTheWireExactlyAtItsLimitAndLeavesItInFlight
 FabricAppRoleTests.DeferredMigrationTests/uiStaysInteractiveDuringDeferredMigrationJob | wall-clock-wait | e15803ce | pending U-APP-SCENE
 FabricAppRoleTests.LeasePaginationCompositionTests/pagedEventWithoutItsKeyIsClassifiedFromTheOwnersSources | wall-clock-wait | e15803ce | pending U-RT-UNIT
 FabricAppRoleTests.PerfScenarioTests/idleReportsTheCPUTimeOfEachPhase | stopwatch-budget | e15803ce | pending U-APP-SCENE

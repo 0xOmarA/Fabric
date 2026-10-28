@@ -54,6 +54,7 @@ struct KeyCustodianDeadlineTests {
         }
         #expect(item.storeID == fixture.storeID)
         #expect(item.watermark == CustodyWatermark(0))
+        #expect(fixture.keychain.counts.writes == 0)
     }
 }
 
