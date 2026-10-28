@@ -43,6 +43,14 @@ struct ServerSide: Sendable {
         _ = try await request(.post, "/rooms/\(Self.segment(room.rawValue))/read_markers", ["m.fully_read": .string(event.rawValue)], "read_markers")
     }
 
+    /// The event the user's `m.fully_read` marker of `room` names on the server (`GET .../account_data/m.fully_read`).
+    func fullyRead(in room: RoomId) async throws -> EventId {
+        let path = "/user/\(Self.segment(account.userID.rawValue))/rooms/\(Self.segment(room.rawValue))/account_data/m.fully_read"
+        let answer = try await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/v3" + path), bearer: account.accessToken)
+            .requiring(status: 200..<300, path: "account_data")
+        return try EventId(try answer.document().root.decode(String.self, at: "event_id"))
+    }
+
     /// Posts an unthreaded public `m.read` receipt at `event` of `room`.
     func postReadReceipt(_ event: EventId, in room: RoomId) async throws {
         _ = try await request(.post, "/rooms/\(Self.segment(room.rawValue))/receipt/m.read/\(Self.segment(event.rawValue))", [:], "receipt")

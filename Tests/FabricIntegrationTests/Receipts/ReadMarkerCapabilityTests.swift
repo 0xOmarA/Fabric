@@ -7,6 +7,7 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricWork
 import Foundation
 import Testing
 
@@ -50,6 +51,47 @@ struct ReadMarkerCapabilityTests {
             // Assert
             #expect(before != second)
             #expect(after == second)
+        }
+    }
+
+    /// Another device of the account moved `m.fully_read` to Bob's third message, and the app synced it. A fully-read
+    /// command for the first message, as a relaunched window's gate submits it for the rows it shows (its in-memory
+    /// marker positions start empty), is imported without desiring anything: no marker reaches the outbox, the stored
+    /// marker stays at the third message and so does the server's, read back by the other device (U10, PN 1.11.3).
+    @Test func fullyReadBehindAnotherDevicesMarkerIsNeverPublished() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a69-marker"), user: "alice") { scenario in
+            // Arrange
+            let surface = scenario.surface
+            let bob = ServerSide(try await scenario.instance.registerUser(prefix: "bob"), at: scenario.instance.baseURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let room = try await bob.createRoom(inviting: [scenario.user.userID])
+            try await otherDevice.join(room)
+            let first = try await bob.send("one", in: room)
+            _ = try await bob.send("two", in: room)
+            let third = try await bob.send("three", in: room)
+            try await otherDevice.setFullyRead(third, in: room)
+            try await Self.untilStored(surface, "the other device's marker") { snapshot throws(StoreFailure) in
+                try snapshot.query(ResolvedFullyReadProbe.ofRoom, room.rawValue).first == third.rawValue ? true : nil
+            }
+            let command = try Command(SetFullyReadCommand(room: room, event: first), lane: .independent, origin: .ui)
+
+            // Act
+            _ = try await surface.commands.submit(command)
+            try await Self.untilStored(surface, "the command's import") { snapshot throws(StoreFailure) in
+                (try snapshot.query(ImportedCommandProbe.byID, command.id.bytes).first ?? 0) > 0 ? true : nil
+            }
+            let desired = try await surface.readers.read { snapshot throws(StoreFailure) in
+                try snapshot.query(OutboxRowsProbe.ofRoom, room.rawValue).first ?? 0
+            }.value
+            let stored = try await surface.readers.read { snapshot throws(StoreFailure) in
+                try snapshot.query(ResolvedFullyReadProbe.ofRoom, room.rawValue).first
+            }.value
+            let served = try await otherDevice.fullyRead(in: room)
+
+            // Assert
+            #expect(desired == 0)
+            #expect(stored == third.rawValue)
+            #expect(served == third)
         }
     }
 
@@ -230,6 +272,40 @@ private enum PlacedReadReceiptProbe: StoreQuery {
         SELECT e.event_id FROM receipt AS c JOIN user_ref AS u ON u.user_nid = c.user_nid JOIN event_ref AS e ON e.event_nid = c.event_nid
         WHERE u.user_id = ?1 AND c.receipt_type = 1 AND c.resolved_key IS NOT NULL
         """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Whether the importer recorded a command's tombstone: its count.
+private enum ImportedCommandProbe: StoreQuery {
+    /// By command ID.
+    case byID
+
+    /// The command ID's bytes.
+    typealias Bindings = [UInt8]
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM imported_command WHERE command_id = ?1" }
+    /// The work module.
+    var module: SchemaModuleID { WorkModule.id }
+}
+
+/// How many own markers or receipts of a room were ever desired (`receipt_outbox` rows).
+private enum OutboxRowsProbe: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1"
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }
