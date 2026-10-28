@@ -1551,7 +1551,7 @@ reason in each row is EI S12's list):
 | Room settings | name, topic, join rules, history visibility, guest access (turning it off asks first, below), encryption, pins, power levels and roles, the server ACL and the policy server, removing the room photo (a state write without an upload), a room pack's removals and renames (an edit that adds no image) and a name in one conversation (`/myroomnick`), as power levels allow, on servers that advertise v1.2 or later (each is `PUT /rooms/{roomId}/state`, listed for guests from v1.2; CR-W12-74) | every room setting, and a name in one conversation (`/myroomnick`, the own `m.room.member` event), on servers before v1.2; setting a room photo (an upload), addresses and directory visibility (the directory routes are not listed), room upgrade |
 | Organising | mark as read and as unread (kept on the Mac, DC 9.10) | favourites and low priority (tags), per-room notification levels, blocking people |
 | Finding | local search, the public directory list and people's profiles where the server answers them without a token, jump to an event | server search, directory search terms, the user directory, space browsing, mutual rooms, third-party networks, jump to a date |
-| Calls | calls in two-member rooms, without a relay: a guest never asks for TURN credentials, so only direct paths connect; on servers that advertise v1.2 or later, since the `m.call.*` events are not `m.room.message` (CR-W12-74) | calls on servers before v1.2 |
+| Calls | calls in two-member rooms, without a relay: a guest never asks for TURN credentials, so only direct paths connect; placing, answering and declining on servers that advertise v1.2 or later, since the `m.call.*` events (invite, answer, reject, hangup) are not `m.room.message` (CR-W12-74). Before v1.2, or while the server's versions are not known, an incoming call is not presented: no ring, ring mirror, call window, Join, Answer or Decline; the notification is a silent "Call from" (PN 1.9) and the timeline shows the call | calls on servers before v1.2, placed or answered |
 | Account | setting the display name, and removing it on servers that advertise v1.16 or later (1.2.7); the device list and renaming this Mac, key export and import, "Show when I'm online" (`set_presence` on `/sync`), verifying another person's device by comparing emoji, answered when asked or started from the person's card in any room the guest shares with them, in their direct chat when the guest has joined one and otherwise by message to their devices, never as a request posted in a group room (the trust stays on this Mac until an upgrade signs it with the account's new user-signing key, EI 1.24, 1.36) | removing the display name on older servers; profile photo, other profile fields, removing other devices, password, contact addresses, signing out everywhere, deactivation, cross-signing (a verified identity other devices can trust), recovery and key backup, pushers, integrations and widgets (OpenID) |
 | Settings | "Notifications on this Mac", notification privacy, background delivery, appearance, media, storage | read receipts and typing notifications (never sent by a guest), link previews (`preview_url` is not on the list, so a guest's rooms show none, 1.5.8), keywords and every push-rule choice, invitation permissions, blocked people |
 
@@ -1566,7 +1566,13 @@ while the power levels are unknown. The composer, the message menu and hover bar
 the composer's room commands (`SlashCommandGate`, 1.8.6 rule 10), Details' Invite, Room Settings
 (`RoomSettingsModel.changeAvailability`: read-only and saving nothing while `changeRoomSettings` is not offered) and
 the calls (`AccountCalls`, which places no call and sends nothing while `placeCall` is not offered, and the Room
-menu's call commands) read this one fact.
+menu's call commands) read this one fact. Incoming calls read it too: `CallIntake` hands the registry an invite only
+when the account calls' admission (`AccountCalls.inviteAdmission`) answers `answerable`, so an account not offered
+`placeCall` has no session to ring, show or answer and the refusal is the launch milestone `callNotOffered`; a
+notification's Answer or Decline (`AccountCalls.handle`) reads no invite and sends nothing then, the room being shown
+as for any notification. The owner's ledger, which has no `LiveCapabilities`, reads the same rule from the account
+store's server facts (`AccessProfile.incomingCalls`, PN 1.9 "Calls not offered"), so the agent never rings such an
+account with Answer and Decline.
 
 How the surfaces show it. Context menus and the message menu leave out a
 guest's `needsFullAccount` items, as Apple's apps leave out what does not

@@ -16480,7 +16480,9 @@ The Conversation menu's Share My Screen… and its place in the header's call me
 
 What gates the additions (owner decision 15). Call events travel as ordinary room events, so the server's advertised
 versions and `/capabilities` gate none of these controls. A call through a server that advertises only v1.1 offers
-the same controls as one through a v1.19 server. The gating facts belong to the call and the room:
+the same controls as one through a v1.19 server. The one account fact is a guest's `placeCall` (ES 1.4.7, CR-W12-74):
+a guest whose server is not known to advertise v1.2 has no call at all, placed or incoming (3.29.6), so none of these
+controls is ever drawn for it. The gating facts belong to the call and the room:
 
 | Fact | Source | Gates |
 |------|--------|-------|
@@ -17663,6 +17665,13 @@ while none of the account's calls rings, connects, is live or is held, and they 
   a call under way) are this section's too. 3.25's fact table (W14.12, CR-W14-17) applies the same placing fact to
   the other ways to place a call (the ended window's Call Back, [C46]'s Call Back and the missed-call notification's).
   Where its row speaks of the Conversation menu or the split button, this section decides.
+- `placeCall` gates incoming calls as well as placed ones (ES 1.4.7, CR-W12-74). Answering sends `m.call.answer` and
+  declining `m.call.reject` or `m.call.hangup`, none of them `m.room.message`, which a guest may send only from v1.2.
+  An account not offered `placeCall` (a guest whose server is not known to advertise v1.2) is therefore never shown
+  an incoming call: no ring mirror, call window, Join, Accept or Decline, and the split button stays as it is without
+  a call (absent, since its placing fact fails). Its notification is a silent "Call from" without Answer or Decline
+  (PN 1.9), and the app carries out no notification Answer or Decline for it. The conversation's timeline shows
+  the call as usual. 3.25.5's answering fact applies only where `placeCall` holds.
 - Share My Screen… sits with the call items and is worded like them because it places a call whose video is the
   screen, and the peer answers it as it answers Start Video Call. Matrix has no counterpart to asking for someone
   else's screen. Sharing during a call is the call window's control (owner decision 16, answer 4; 3.25). The

@@ -1,0 +1,158 @@
+import FabricAPI
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricNotify
+import FabricPresentation
+import FabricRuntime
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import FabricVoIP
+import FabricWork
+import Testing
+
+/// ES 1.4.7's Calls row for incoming calls (CR-W12-74, N03): answering sends `m.call.answer` and declining
+/// `m.call.reject` or `m.call.hangup`, which are not `m.room.message`, and `guest_access.md` lets a guest send them only
+/// from v1.2. An account not offered calls (`placeCall`) is therefore never presented an invite: the intake hands the
+/// registry none, so no ring mirror, call window, Answer or Decline exists, and a notification's Answer or Decline sends
+/// nothing. A guest on v1.2 and a member are presented and answer as before.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct GuestIncomingCallTests {
+    /// The account calls' admission, over a real store, the production intake and a real registry: an invite stored
+    /// after the intake started reaches the registry for an account offered calls; for a guest on v1.1 it is reported as
+    /// `callNotOffered` and never reaches the registry.
+    @Test(arguments: [StateWriteGateCase.guestOnOne, .guestOnTwo, .memberOnOne])
+    func intakePresentsAnInviteOnlyToAnAccountOfferedCalls(_ entry: StateWriteGateCase) async throws {
+        // Arrange
+        let scene = try AppScene()
+        let account = try await scene.signIn()
+        let room = try RoomId("!call:fabric.test")
+        try await scene.join([SceneRoom(room: room, name: "Call")], in: account.key)
+        let readers = try scene.readers(of: account.key)
+        let registry = CallSessionRegistry(ownUser: AppScene.me, engine: ScriptedCallEngine(), sender: AcceptingSignals(), iceServers: NoTurn(), time: .system)
+        let start = await CallIntake.start(of: readers)
+        try await scene.sync([.callInvite("$invite:fabric.test", call: "rung", in: room, at: 1_700_000_200_000)], in: account.key)
+        let capabilities = LiveCapabilities(
+            AccountCapabilities(access: entry.access == .guest ? .guest : .member, versions: .known(SupportedVersions(versions: entry.versions))))
+        let recording = RecordedMilestones()
+        let updates = await registry.updates()
+        let intake = CallIntake(
+            readers: readers, feed: ChangeFeed(), registry: registry, turn: nil, time: .system, start: start,
+            admission: AccountCalls.inviteAdmission(capabilities: capabilities, recording: recording))
+
+        // Act
+        let running = Task { await intake.run() }
+        let arrival = await Self.firstArrival(updates: updates, recording: recording)
+        running.cancel()
+        let sessions = await registry.sessions()
+
+        // Assert
+        #expect(arrival == (entry.offered ? .presented : .notOffered))
+        #expect(sessions.map(\.call.call) == (entry.offered ? [try CallID("rung")] : []))
+        #expect(recording.milestones == (entry.offered ? [] : [.callNotOffered(room: room)]))
+    }
+
+    /// The account calls the production composition builds give their intake the account's admission: it refuses an
+    /// invite for a guest on v1.1, reporting `callNotOffered`, and admits one for a guest on v1.2 and a member.
+    @Test(arguments: [StateWriteGateCase.guestOnOne, .guestOnTwo, .memberOnOne])
+    func composedIntakeAdmitsInvitesOnlyForAnAccountOfferedCalls(_ entry: StateWriteGateCase) async throws {
+        // Arrange
+        let open = try await Self.launch(entry, extra: [])
+        let room = open.rooms[0]
+
+        // Act
+        let availability = await open.session.calls.intake.admits(inviteIn: room)
+        let refusals = open.scene.milestones.milestones.filter { $0.kind == "callNotOffered" }
+        await open.close()
+
+        // Assert
+        #expect(availability == (entry.offered ? .answerable : .notOffered))
+        #expect(refusals == (entry.offered ? [] : [.callNotOffered(room: room)]))
+    }
+
+    /// A notification's Answer or Decline for an invite the store holds reads the invite into the registry and answers
+    /// or declines it for an account offered calls; for a guest on v1.1 the registry never learns of the call, so
+    /// nothing is prepared, answered or declined and no call window opens.
+    @Test(arguments: [
+        CallActionCase(account: .guestOnOne, action: .answer), CallActionCase(account: .guestOnOne, action: .decline),
+        CallActionCase(account: .guestOnTwo, action: .answer), CallActionCase(account: .guestOnTwo, action: .decline),
+    ])
+    func notificationCallActionReachesTheCallOnlyWhenTheAccountIsOfferedCalls(_ entry: CallActionCase) async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let call = try CallID("stored-call")
+        let open = try await Self.launch(entry.account, extra: [.callInvite("$invite:fabric.test", call: "stored-call", in: room, at: 1_700_000_100_000)])
+        let calls = open.session.calls
+
+        // Act
+        await calls.handle(entry.action, call: call, in: room)
+        let sessions = await calls.registry.sessions()
+        let outcome = await calls.registry.outcome(of: CallKey(room: room, call: call))
+        let prepared = open.scene.callMedia.engine.prepared
+        let windows = calls.coordinator.windowRooms
+        let kinds = try await open.scene.intentKinds(of: open.account.key)
+        await open.close()
+
+        // Assert
+        #expect((!sessions.isEmpty || outcome != nil) == entry.account.offered)
+        #expect(entry.account.offered || prepared.isEmpty)
+        #expect(entry.account.offered || windows.isEmpty)
+        #expect(entry.account.offered || !kinds.contains(SendRoomEventKind.id.rawValue))
+    }
+
+    /// What reached the intake's far side first: the registry's first session or the admission's refusal.
+    static func firstArrival(updates: AsyncStream<CallSessionSnapshot>, recording: RecordedMilestones) async -> InviteArrival {
+        await withTaskGroup(of: InviteArrival.self) { group in
+            group.addTask {
+                await recording.waitFor("callNotOffered")
+                return .notOffered
+            }
+            group.addTask {
+                var changes = updates.makeAsyncIterator()
+                return await changes.next() == nil ? .nothing : .presented
+            }
+            let first = await group.next() ?? .nothing
+            group.cancelAll()
+            return first
+        }
+    }
+
+    /// Launches the window over one room of the account's user and Alice holding `extra`, for the account and server
+    /// facts of `entry`, and runs until the session's capabilities read those facts.
+    static func launch(_ entry: StateWriteGateCase, extra: [SceneMessage]) async throws -> OpenWindow {
+        let facts = try MediaEndpointCompositionTests.facts(versions: entry.versions)
+        let open = try await OpenWindow.launch(rooms: 1, extra: extra, access: entry.access) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ServerFactsRecord.record(facts, in: &txn)
+            }
+        }
+        await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
+        return open
+    }
+}
+
+/// What the intake did with an invite, as the test first saw it.
+enum InviteArrival: Sendable, Equatable {
+    /// The registry presented it.
+    case presented
+    /// The admission refused it (`callNotOffered`).
+    case notOffered
+    /// The waits ended without either.
+    case nothing
+}
+
+/// One account and one notification call action.
+struct CallActionCase: Sendable, CustomTestStringConvertible {
+    /// The account and its server.
+    let account: StateWriteGateCase
+    /// The action.
+    let action: CallAction
+
+    /// The case, for the test's name.
+    var testDescription: String {
+        "\(account.testDescription), \(action == .answer ? "Answer" : "Decline")"
+    }
+}

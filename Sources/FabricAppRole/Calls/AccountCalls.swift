@@ -2,6 +2,7 @@ internal import FabricAccount
 package import FabricAPI
 package import FabricCallMedia
 package import FabricCore
+internal import FabricNotify
 package import FabricPresentation
 internal import FabricRuntime
 internal import FabricStore
@@ -20,7 +21,9 @@ internal import os
 /// rooms with exactly two joined members, the account's user and one other (ES 1.6.1), and placed to that user, only
 /// while the account's capabilities offer `placeCall`: the `m.call.*` events are not `m.room.message`, which a guest
 /// may send only from v1.2 (ES 1.4.7, `guest_access.md`), so a guest on an older server, or one whose server's
-/// versions are not known, places none and sends nothing. A call
+/// versions are not known, places none and sends nothing. For the same reason it is not presented incoming calls:
+/// the intake hands the registry no invite while `placeCall` is not offered, so no ring mirror, call window, Answer
+/// or Decline appears, and a notification's call action does nothing. A call
 /// can also be placed by sharing a screen the user picked in `SCContentSharingPicker` (`startScreenShare(_:in:)`,
 /// CR-W14-17 (1), CR-W14-24): its one stream is labelled `m.screenshare` in the invite's `sdp_stream_metadata` and holds
 /// the microphone's audio and the screen's video.
@@ -83,7 +86,9 @@ package final class AccountCalls {
         let turn = TurnCredentialCache(sender: sender, account: surface.key, time: time, requests: turnRequests)
         signals = RoomCallSignals(commands: surface.commands, readers: surface.readers, feed: surface.feed)
         registry = CallSessionRegistry(ownUser: surface.account.userId, engine: media.engine, sender: signals, iceServers: turn, time: time)
-        intake = CallIntake(readers: surface.readers, feed: surface.feed, registry: registry, turn: turn, time: time, start: start)
+        intake = CallIntake(
+            readers: surface.readers, feed: surface.feed, registry: registry, turn: turn, time: time, start: start,
+            admission: Self.inviteAdmission(capabilities: capabilities, recording: recording))
         actions = RegistryCallActions(registry: registry, devices: devices)
         coordinator = CallSurfaceCoordinator(
             CallSurfaceDependencies(
@@ -189,10 +194,32 @@ package final class AccountCalls {
         screens.forget(selection)
     }
 
+    /// The intake's question for each incoming invite (ES 1.4.7): an account not offered calls is not presented the
+    /// invite, since its Answer and Decline would send `m.call.*` events the account may not send; the refusal is
+    /// reported as `callNotOffered`.
+    package static func inviteAdmission(capabilities: LiveCapabilities, recording: any LaunchRecording) -> CallInviteAdmission {
+        { room in
+            guard capabilities.offers(.placeCall) else {
+                recording.record(.callNotOffered(room: room))
+                return .notOffered
+            }
+            return .answerable
+        }
+    }
+
     /// A notification's call action (`Destination.call`): opens the call window, answers or declines. An invite this
     /// process has not presented yet (it arrived before the app started) is read from the store first, while its call is
-    /// still only invited.
+    /// still only invited. While the account is not offered calls (ES 1.4.7) no invite is read and Answer and Decline
+    /// send nothing: the room is shown (the window navigated to it), with no call window; Open still brings forward a
+    /// window that is already open.
     package func handle(_ action: CallAction, call: CallID, in room: RoomId) async {
+        guard offersCalls else {
+            switch action {
+            case .open: coordinator.reopen(room)
+            case .answer, .decline: Log.voip.notice("a notification's call action sent nothing: the account is not offered calls")
+            }
+            return
+        }
         if live[room] == nil, case .signal(let invite, let age) = await intake.invite(of: CallKey(room: room, call: call)) {
             await registry.receive(invite, in: room, age: age)
         }
