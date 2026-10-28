@@ -666,7 +666,8 @@ exception (CR-W12-52), not a reversal.
      it may already have started.
   3. Pumps, in chunks, so the bridge never holds a whole large line: stdin bytes go up as `.lineChunk(seq, bytes)`
      frames of at most 256 KiB and `.lineEnd(seq)` at each newline, with an increasing sequence number, and are never
-     parsed. When a line passes the inbound bound (12.2) the bridge sends `.lineAbandoned(seq)` and discards the rest
+     parsed. One read of stdin asks for at most one chunk: a regular file given as stdin is read a chunk at a time,
+     and a pipe or socket answers what has arrived, which its kernel buffer bounds. When a line passes the inbound bound (12.2) the bridge sends `.lineAbandoned(seq)` and discards the rest
      of that line up to its newline; it writes nothing to stdout itself, because only the agent knows the session's
      era and therefore what a conformant answer is (3.7). Agent lines come down as `AgentFrame.line(bytes)` (at most
      256 KiB) or as `lineChunk(bytes)` frames ended by `lineEnd`, which the bridge writes to stdout as they arrive,
