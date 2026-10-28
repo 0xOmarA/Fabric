@@ -3870,6 +3870,22 @@ every answer through unfollowed, redirects and `Set-Cookie` included. The produc
 
 #### 1.13.5 Other helpers
 
+The test VFS (`SQLiteTestVFS` in FabricSQLite, reached through FabricTestStore's
+`TestStorage`; CR-W13-31): debug builds of every test process register it as
+SQLite's default VFS before their first connection, and FabricStore refuses a
+test-process connection on any other VFS. It forwards every call to the unix VFS
+(real files, WAL index and POSIX locks) except `xSync`, which it never flushes, so
+no test waits on the disk's flushes and the pragmas stay production. A test
+registers a world (the files opened under a root) before opening its store; the
+world's sync ledger records every write, truncate, sync (file role, `FULL` or
+`NORMAL`) and delete with its I/O ordinal, so durability is asserted by exact
+counts: a power-safe commit makes one full sync of the WAL, a crash-safe commit
+none, a checkpoint one full sync of the main file. Faults by ordinal: `kill` (the
+world dies at that call; its handler clones the root under the world's lock and
+every later call is dropped), `full` (one write refused with `SQLITE_FULL`),
+`fullUntilReleased` and `ioError`. Power cuts build an image of the root with all
+unsynced writes lost, a seeded subset lost or one write torn inside a sector;
+`TestVFSTests` proves pass-through by digest against the plain unix VFS.
 `DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests;
 `FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL
 previews, and the answers of an application service under
