@@ -138,7 +138,10 @@ struct SendRequests {
         }
     }
 
-    /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}` with the frozen bytes, after the custody wait.
+    /// `PUT /rooms/{roomId}/send/{eventType}/{txnId}` with the frozen bytes, after the custody wait. A server that refuses an
+    /// annotation with `400 M_DUPLICATE_ANNOTATION` says the user's annotation with that key already exists
+    /// (`event_annotations.md`, "Avoiding duplicate annotations"), which is what the reaction wanted, so it settles as done
+    /// rather than failing at the head of the room's lane; the same code on any other event is a rejection like any other.
     private func transmit(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         guard case .frozen(let frozen) = payload.stage else {
             throw .classified(.localFault)
@@ -157,6 +160,8 @@ struct SendRequests {
                 SendMessage(roomId: payload.room, eventType: frozen.wireType, txnId: payload.transaction, content: frozen.content),
                 scope: context.device.scope, options: SendOptions(priority: .userInitiated, trace: trace))
             event = received.value.eventId
+        } catch .rejected(.duplicateAnnotation, status: 400) where Self.isAnnotation(payload) {
+            return .duplicateAnnotation
         } catch {
             throw RemoteFailure(error)
         }
@@ -164,6 +169,11 @@ struct SendRequests {
             throw .classified(.ownershipLost)
         }
         return .sent(event)
+    }
+
+    /// Whether the item is an annotation (`m.reaction`, whose relation is always `m.annotation`, DC 8.4).
+    private static func isAnnotation(_ payload: SendRoomEventPayload) -> Bool {
+        payload.eventType.rawValue == "m.reaction"
     }
 
     /// The options of the step's reads: the caller (the engine) owns retries.

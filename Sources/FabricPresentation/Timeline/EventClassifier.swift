@@ -251,7 +251,7 @@ nonisolated struct EventClassifier {
         return EventHeader(
             event: event.id, sender: event.sender, senderLabel: label, authorship: event.sender == account ? .own : .others,
             timestamp: event.timestamp, time: formatter.time(of: event.timestamp), edit: edit,
-            reactions: event.reactions.map(Self.reaction), thread: thread)
+            reactions: event.reactions.map(Self.reaction), thread: thread, pendingRedaction: event.pendingRedaction)
     }
 
     /// One reaction group as shown.
@@ -259,8 +259,8 @@ nonisolated struct EventClassifier {
         let own: OwnReactionMark =
             switch group.own {
             case .none: .none
-            case .confirmed: .reacted
-            case .outgoing: .sending
+            case .confirmed(let annotation): .reacted(annotation)
+            case .outgoing(let transaction): .sending(transaction)
             }
         return ReactionItem(key: group.key, count: group.count, own: own)
     }

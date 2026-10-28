@@ -25,8 +25,9 @@ internal import os
 /// | Bigger, Smaller, Actual Size | the size can move that way | the timeline restyled at the new size, kept in the window's preferences |
 /// | Help | always | the Help window |
 extension MainWindowController: MenuCommandHandling {
-    /// The reactions Room › React offers, most used first.
-    package static let quickReactions = ["👍", "❤️", "😂", "😮", "😢", "🎉"]
+    /// The reactions Room › React offers, most used first, each as an annotation key carries it: a single code point with
+    /// an emoji presentation sequence ends with U+FE0F (`ReactionKey.outgoing`, `m.reaction`'s schema).
+    package static let quickReactions = ["👍", "❤", "😂", "😮", "😢", "🎉"].map(ReactionKey.outgoing)
 
     /// Whether `command` applies now.
     package func canPerform(_ command: MenuCommand) -> Bool {
@@ -179,7 +180,8 @@ extension MainWindowController: MenuCommandHandling {
             .contains(action)
     }
 
-    /// Room › React (and the row's React action): asks for the reaction, then sends it as an annotation.
+    /// Room › React (and the row's React action): asks for the reaction, then toggles it (`RoomActions.toggleReaction`): a
+    /// key the user already gave is taken back, any other is sent as an annotation, never twice.
     func react(to event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
@@ -191,7 +193,7 @@ extension MainWindowController: MenuCommandHandling {
             }
             self?.tasks.spawn {
                 do {
-                    try await actions.react(to: event, in: timeline.room, with: key)
+                    try await actions.toggleReaction(on: event, in: timeline.room, key: key)
                 } catch {
                     Log.ui.error("a reaction could not be recorded: \(String(describing: error), privacy: .public)")
                 }

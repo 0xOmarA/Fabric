@@ -3,6 +3,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPresentation
 import FabricProtocol
 import FabricRuntime
 import FabricStore
@@ -41,7 +42,9 @@ struct RoomActionsEndpointTests {
             let owner = try await Self.owner(of: device, in: runtime, changes: changes)
             let submitted = RecordingSubmitter(base: owner.submitter)
             let actions = RoomActions(
-                user: device.user.userID, readers: owner.readers, feed: owner.feed, commands: submitted,
+                user: device.user.userID, readers: owner.readers,
+                echoes: OutgoingRepository(readers: owner.readers, submissions: OutgoingSubmissions(), inbox: .none), feed: owner.feed,
+                commands: submitted,
                 sends: SendSubmitter(submitter: submitted, submissions: OutgoingSubmissions()),
                 owner: OwnerAccess(
                     account: device.account.key, coordinator: runtime.coordinator, attention: scenario.environment.attention,

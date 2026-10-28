@@ -22,16 +22,25 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
     /// The inputs a timeline row is made of, at its room or account-wide.
     private static let rowInputs: Set<InputKind> = [.timeline, .relations, .redactions, .decryption, .receipts, .membership, .summary, .health]
 
-    /// The inputs a timeline row is made of, and account data, which concerns it only when marked at its room.
+    /// The inputs a timeline row is made of, account data, which concerns it only when marked at its room, and outgoing
+    /// items, which concern it only when they relate to one of its room's events.
     package var interest: Set<InputKind> {
-        Self.rowInputs.union([.accountData])
+        Self.rowInputs.union([.accountData, .outgoing])
     }
 
-    /// Changes of a row input inside the window's room (or account-wide), and account data marked at the window's
-    /// room (an ignored-user change, DC 9.9), concern it.
+    /// Changes of a row input inside the window's room (or account-wide), account data marked at the window's room (an
+    /// ignored-user change, DC 9.9), and outgoing items marked at one of the room's events (a redaction queued, sending,
+    /// cancelled, refused or placed: the row's pending redaction, CR-W14-20) concern it. An outgoing change marked only
+    /// at the room (a message's own phase) does not: the echoes are read apart from the window.
     package func touches(_ changes: DirtySet, parameters: TimelineParameters) -> Bool {
         ChangeMatch.touches(changes, kinds: Self.rowInputs, room: parameters.room)
             || !changes.restricted(to: [.accountData], .room(parameters.room)).isEmpty
+            || changes.scopes(of: .outgoing).contains { scope in
+                guard case .event(let room, _) = scope else {
+                    return false
+                }
+                return room == parameters.room
+            }
     }
 
     /// The window and its rows' relations, decryptions and sender names, in one snapshot.

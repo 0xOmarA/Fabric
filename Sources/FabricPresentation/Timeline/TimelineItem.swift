@@ -100,6 +100,18 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     package let reactions: [ReactionItem]
     /// The thread the event roots.
     package let thread: ThreadMark
+    /// A redaction of the event still queued or sending (CR-W14-20), read in the snapshot of the row's other facts, so it
+    /// clears in the frame the redaction lands (the row turns `redacted`), is cancelled or is refused.
+    package let pendingRedaction: PendingRedactionMark
+}
+
+/// Whether a redaction of an event is on its way (CR-W14-20): an Undo Send… or Remove… that is queued or sending. It is
+/// not an `OutgoingPhase` of the event, which was sent long ago, so a row reads it here rather than from a phase.
+nonisolated package enum PendingRedactionMark: Sendable, Hashable {
+    /// None is queued or sending.
+    case none
+    /// This one: queued or sending, an unsend of the account's own event or a removal of another's, with its reason.
+    case pending(PendingRedaction)
 }
 
 /// A sender as shown.
@@ -138,14 +150,14 @@ nonisolated package struct ReactionItem: Sendable, Hashable {
     package let own: OwnReactionMark
 }
 
-/// Whether the account reacted.
+/// Whether the account reacted, with what taking the reaction back acts on (DC 8.4).
 nonisolated package enum OwnReactionMark: Sendable, Hashable {
     /// It did not.
     case none
-    /// It did; removing the reaction redacts it.
-    case reacted
-    /// Its reaction is on its way.
-    case sending
+    /// It did with this annotation event; taking the reaction back redacts it.
+    case reacted(EventId)
+    /// Its reaction is on its way as this outgoing item; taking it back cancels the item, which never reaches the server.
+    case sending(TransactionId)
 }
 
 /// The thread an event roots.
