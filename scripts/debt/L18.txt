@@ -45,6 +45,7 @@ Sources/FabricPlatform/Launch/ApplicationLauncher.swift:async-after#1  # C-APP: 
 Sources/FabricPlatform/Launch/ApplicationLauncher.swift:dispatch-now#1  # C-APP: DispatchTime.now
 Sources/FabricPlatformProbe/Probes/ActivationProbe.swift:async-after#1  # C-APP: asyncAfter
 Sources/FabricPlatformProbe/Probes/ActivationProbe.swift:dispatch-now#1  # C-APP: DispatchTime.now
+Sources/FabricPlatformProbe/Recording/ProbeRecorder.swift:dispatch-now#1  # C-APP: DispatchTime.now
 Sources/FabricPresentation/Directory/RoomPreviewModel.swift:default-clock#1  # C-UI: real clock as a default
 Sources/FabricRuntime/Account/AccountRuntime+Teardown.swift:task-sleep#1  # C-RT-A: Task.sleep
 Sources/FabricRuntime/Account/Guests/GuestUpgrade.swift:clock-now#1  # C-RT-A: real clock read

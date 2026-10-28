@@ -20,8 +20,10 @@ my $DEFAULT_CONSTRUCTION = qr/:\s*[^=:,()]+=\s*(?:ContinuousClock|SuspendingCloc
 my $DEFAULT_LITERAL = qr/:\s*[^=:,()]*Clock[^=:,()]*=\s*\.(?:continuous|suspending)\b/a;
 
 # The checks shared by L17 and L18, in the order their findings print for a line. Each is
-# [class, regex, regex of lines it leaves to another check (or undef), what the class is]. They match the nostr view
-# (comments removed, string contents blanked), so a word in a comment or a string never counts.
+# [class, regex, regex of lines it leaves to another check (or undef), what the class is]. They match the code view of
+# Lint::Views::split_lines (comments removed, nested block comments included; the contents of every string literal
+# blanked, multi-line, raw and interpolated ones included, while an interpolation's own code stays), so a word in a
+# comment or a string never counts.
 our @SWIFT_CHECKS = (
     # Default clocks of a parameter or property: a component that falls back to the real clock when its caller passes
     # nothing (docs/TESTING.md 2: "No defaults").
@@ -73,7 +75,7 @@ our @TEST_ONLY_CHECKS = (
 sub swift_findings {
     my ($rule, $file, $checks, $message_of) = @_;
     my $rel = $file->rel;
-    my $lines = $file->nostr;
+    my $lines = $file->l16->{code};
     my (@findings, %ordinal);
     for my $index (0 .. $#$lines) {
         my $line = $lines->[$index];

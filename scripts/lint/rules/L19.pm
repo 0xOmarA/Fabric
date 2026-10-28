@@ -5,7 +5,8 @@
 # another name); and no `Task.yield()` inside a loop (yielding until something happens is polling without a clock).
 # Each finding carries its file and the symbol `<class>#<n>`, the n-th line of that class in the file (the scheme of
 # L23 and Lint::RealTime), so scripts/allow/L19.txt and the migration debt scripts/debt/L19.txt lift one site, and
-# `lint.sh --gate` refuses a debt entry develop does not have.
+# `lint.sh --gate` refuses a debt entry develop does not have. Patterns match the code view of Lint::Views::split_lines
+# (comments removed, the contents of every string literal blanked, interpolations kept as code).
 package Lint::Rule::L19;
 
 use strict;
@@ -77,7 +78,7 @@ return {
     scan => sub {
         my ($file) = @_;
         my $rel = $file->rel;
-        my $lines = $file->nostr;
+        my $lines = $file->l16->{code};
         my (@findings, %ordinal);
         my $add = sub {
             my ($number, $class, $message) = @_;
