@@ -1,0 +1,11 @@
+#!/bin/sh
+# A stand-in Python for the runner's agent-access preflight tests (AgentAccessPreflightTests): every module import
+# passes, and the MCP SDK's version is FAKE_MCP_SDK_VERSION, or no SDK at all when that is unset. It is checked in
+# rather than written by each test because macOS checks a new script on its first run, which alone would cost a
+# test several tenths of a second.
+case "$*" in
+    *importlib.metadata*)
+        [ -n "${FAKE_MCP_SDK_VERSION-}" ] || exit 1
+        echo "$FAKE_MCP_SDK_VERSION" ;;
+esac
+exit 0
