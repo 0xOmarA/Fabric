@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricE2EE
 internal import FabricJSON
+package import FabricNotify
 internal import FabricProtocol
 package import FabricStore
 package import FabricSync
@@ -87,6 +88,9 @@ nonisolated package struct SourceEvent: Sendable {
     package let assignment: ThreadAssignmentRead
     /// The event it replies to, with what the snapshot holds of it.
     package let reply: ReplySource
+    /// Why the ring of a call invite was suppressed here, as the ledger recorded it (PN 1.9, CR-W7-21); `nil` for any
+    /// other event and for an invite that rang or that the ledger never decided.
+    package let ignoredRing: IgnoredRingReason?
 }
 
 /// The event a message replies to (DC 8.6), read in the row's snapshot.
@@ -374,14 +378,30 @@ nonisolated struct SourceEventReader {
             reply = .to(target, referenced.source)
         }
         let rowRelations = relational && depth == .row
+        var ignoredRing: IgnoredRingReason?
+        if Self.isCallInvite(columns, decryption: decryption) {
+            ignoredRing = try IgnoredRings.reason(of: nid, in: snapshot)
+        }
         let event = SourceEvent(
             id: columns.id, sender: columns.sender, senderName: senderName, type: columns.type, timestamp: columns.timestamp,
             decode: columns.decode, redaction: columns.redaction, raw: columns.raw, decryption: decryption,
             edit: relational ? try Self.edit(of: columns.id, in: snapshot) : .unedited,
             reactions: rowRelations ? try RelationsRead.reactions(on: columns.id, in: snapshot) : [],
             thread: rowRelations ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies,
-            assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply)
+            assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply, ignoredRing: ignoredRing)
         return SourceEventRead(event: event, names: names)
+    }
+
+    /// Whether the event is an `m.call.invite`, clear or decrypted, that is not redacted.
+    private static func isCallInvite(_ columns: EventColumns, decryption: DecryptionSource) -> Bool {
+        guard columns.redaction == .none else {
+            return false
+        }
+        switch decryption {
+        case .notEncrypted: return columns.type.rawValue == "m.call.invite"
+        case .decrypted(let contents): return contents.type.rawValue == "m.call.invite"
+        case .undecryptable, .pending, .defective: return false
+        }
     }
 
     /// The event a message replies to (`m.relates_to.m.in_reply_to`), read from the event's clear content only: an

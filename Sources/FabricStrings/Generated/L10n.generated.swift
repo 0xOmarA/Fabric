@@ -9,7 +9,7 @@ package import FabricCore
 /// `baseDigest`, so a change to the strings without running `scripts/gen-strings.rb` fails.
 package enum L10nStamp {
     /// The lower-case hexadecimal SHA-256 of `Localization/en.strings`.
-    package static let baseDigest = "52918d910e76285ba7358844d93c398612a42e5f20242d9be32aa56063dce8bb"
+    package static let baseDigest = "1add6c55e4529b4f983a5d51edce44f2053a9a63019286034fe6222f6c40df59"
 }
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
@@ -25,6 +25,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Body of a notification for a message whose text is withheld or that cannot be shown yet.
     case notificationNewMessage
+
+    /// First line of a notification body for a message encrypted by another user's device (a bridge): the sender is not confirmed, and whose session carried the message.
+    case notificationUnconfirmedSenderVia
+
+    /// Body of a notification for a message from a device its owner has not verified; the message itself is never shown.
+    case notificationFromUnverifiedDevice
 
     /// Body of a notification for an emote: the sender's name followed by what they did.
     case previewEmote
@@ -653,6 +659,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of a video call started by the sender.
     case timelineVideoCallStarted
 
+    /// Timeline row of a voice call that did not ring here: the conversation is public, or notification settings silenced it.
+    case timelineCallSilenced
+
+    /// Timeline row of a video call that did not ring here: the conversation is public, or notification settings silenced it.
+    case timelineVideoCallSilenced
+
+    /// Timeline row of a voice call another member was invited to, so it never rang for the user.
+    case timelineCallForOther
+
+    /// Timeline row of a video call another member was invited to, so it never rang for the user.
+    case timelineVideoCallForOther
+
     /// Timeline row of a call answered by the sender.
     case timelineCallAnswered
 
@@ -922,6 +940,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .notificationNewMessage:
             L10nTemplate(segments: [
                 .literal("New message"),
+            ])
+        case .notificationUnconfirmedSenderVia:
+            L10nTemplate(segments: [
+                .literal("Unconfirmed sender, via "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .notificationFromUnverifiedDevice:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" sent a message from an unverified device"),
             ])
         case .previewEmote:
             L10nTemplate(segments: [
@@ -1791,6 +1819,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" started a video call"),
             ])
+        case .timelineCallSilenced:
+            L10nTemplate(segments: [
+                .literal("Call from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · Silenced"),
+            ])
+        case .timelineVideoCallSilenced:
+            L10nTemplate(segments: [
+                .literal("Video call from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · Silenced"),
+            ])
+        case .timelineCallForOther:
+            L10nTemplate(segments: [
+                .literal("Call from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .timelineVideoCallForOther:
+            L10nTemplate(segments: [
+                .literal("Video call from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
         case .timelineCallAnswered:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -2218,6 +2272,24 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func notificationNewMessage(resolver: L10nResolver = .main) -> String {
         resolver.render(.notificationNewMessage, arguments: [])
+    }
+
+    /// First line of a notification body for a message encrypted by another user's device (a bridge): the sender is not confirmed, and whose session carried the message.
+    ///
+    /// - Parameters:
+    ///   - owner: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func notificationUnconfirmedSenderVia(owner: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.notificationUnconfirmedSenderVia, arguments: [.user(owner)])
+    }
+
+    /// Body of a notification for a message from a device its owner has not verified; the message itself is never shown.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func notificationFromUnverifiedDevice(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.notificationFromUnverifiedDevice, arguments: [.user(sender)])
     }
 
     /// Body of a notification for an emote: the sender's name followed by what they did.
@@ -3915,6 +3987,44 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineVideoCallStarted(sender: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineVideoCallStarted, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a voice call that did not ring here: the conversation is public, or notification settings silenced it.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCallSilenced(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCallSilenced, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a video call that did not ring here: the conversation is public, or notification settings silenced it.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineVideoCallSilenced(sender: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineVideoCallSilenced, arguments: [.user(sender)])
+    }
+
+    /// Timeline row of a voice call another member was invited to, so it never rang for the user.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - invitee: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCallForOther(sender: UserText, invitee: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCallForOther, arguments: [.user(sender), .user(invitee)])
+    }
+
+    /// Timeline row of a video call another member was invited to, so it never rang for the user.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - invitee: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineVideoCallForOther(sender: UserText, invitee: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineVideoCallForOther, arguments: [.user(sender), .user(invitee)])
     }
 
     /// Timeline row of a call answered by the sender.

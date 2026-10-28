@@ -78,7 +78,9 @@ extension LedgerPass {
                 try settle(row.with(state: .withdrawn(.silentAfterDecryption)), roomId: roomId, in: &txn)
                 return
             }
-            if let request = try messageRequest(row, event: stored, sender: sender, evaluation: evaluation, highlight: presentation.highlight, facts: facts, in: txn) {
+            if let request = try messageRequest(
+                row, event: stored, sender: sender, evaluation: evaluation, highlight: presentation.highlight, facts: facts, authenticity: .fresh, in: txn)
+            {
                 try decisions.update(request, in: &txn)
             }
             try settle(row.with(state: .shown(.individual)), roomId: roomId, in: &txn)
@@ -102,6 +104,7 @@ extension LedgerPass {
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> CandidateState {
         if row.arrival == .catchUp, evaluation.role == .message || evaluation.role == .unsupportedCall, let presentation = evaluation.provisionalPresentation {
+            try recordDecision(row, evaluation: evaluation, presentation: presentation, in: &txn)
             if let episodeId = row.episode, episodeId == episode?.id, !origin.isFinalSegment, episode?.response == .applying {
                 return .pendingCatchUp
             }
@@ -242,7 +245,7 @@ extension LedgerPass {
                 ownUser: configuration.account, in: txn),
             let rebuilt = try messageRequest(
                 row, event: stored, sender: sender, evaluation: evaluation, highlight: evaluation.provisionalPresentation?.highlight ?? .plain,
-                facts: facts, in: txn), rebuilt.text != current.text
+                facts: facts, authenticity: current.text.postedAuthenticity, in: txn), rebuilt.text != current.text
         else {
             return
         }

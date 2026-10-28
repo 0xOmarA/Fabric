@@ -1,0 +1,274 @@
+package import FabricCore
+internal import FabricJSON
+package import FabricStore
+package import FabricSync
+
+/// The reads of the stored, bounded history of highlight and notify decisions (PN 1.7.1 `notify_history`, CR-W7-19;
+/// owner decision 16, answer 17): the Mentions list (W14.4) and the Dock's Mentions section (W14.14) list the highlight
+/// records only, newest first, each able to open its message.
+///
+/// The ledger writes a record for every event it decided to notify for, in the transaction that decided it, whatever
+/// became of the notification (shown, summarised, suppressed because the conversation was in front, read on another
+/// device first, too old, or delivery off), in every room including encrypted ones once the event decrypted. Each
+/// account's store holds its own history; a surface listing every account merges the accounts' reads by time. A record
+/// whose event was redacted since is never returned. The newest 5,000 records of each kind are kept
+/// (`retainedPerKind`), so the list does not lose a mention when its notification is pruned.
+///
+/// ```swift
+/// let page = try NotificationHistory.highlights(.every, page: HistoryPage(limit: limit, after: nil), in: snapshot)
+/// let dock = try NotificationHistory.conversationsWithHighlights(limit: five, in: snapshot)
+/// ```
+package enum NotificationHistory {
+    /// The records of each kind `notify.prune` keeps.
+    package static let retainedPerKind: Int64 = 5_000
+
+    /// The highlight records of `rooms`, newest first (the event's `origin_server_ts`, then the order of recording),
+    /// one page at a time.
+    package static func highlights(_ rooms: HistoryRooms, page: HistoryPage, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> [HistoryRecord]
+    {
+        let start = page.after ?? HistoryCursor(time: Int64.max, record: Int64.max)
+        let stored: [StoredHistoryRecord]
+        switch rooms {
+        case .every:
+            stored = try snapshot.query(HistoryHighlightsQuery.every, Parameters(start.time, start.record, Int64(page.limit.value)))
+        case .only(let chosen):
+            var nids: [Int64] = []
+            for room in chosen.sorted(by: { $0.rawValue < $1.rawValue }) {
+                if case .interned(let nid) = try snapshot.lookup(room) {
+                    nids.append(nid.value)
+                }
+            }
+            guard !nids.isEmpty else {
+                return []
+            }
+            stored = try snapshot.query(
+                HistoryRoomHighlightsQuery.rooms, Parameters(start.time, start.record, Int64(page.limit.value), RoomNidSet(nids)))
+        }
+        var records: [HistoryRecord] = []
+        records.reserveCapacity(stored.count)
+        for row in stored {
+            guard case .interned(let room) = try snapshot.identifier(of: row.room), case .interned(let event) = try snapshot.identifier(of: row.event)
+            else {
+                continue
+            }
+            let thread: ThreadSelection
+            switch row.threadRoot {
+            case .none:
+                thread = .main
+            case .some(let root):
+                guard case .interned(let rootId) = try snapshot.identifier(of: root) else {
+                    continue
+                }
+                thread = .thread(root: rootId)
+            }
+            records.append(
+                HistoryRecord(
+                    room: room, event: event, thread: thread, time: ServerInstant(milliseconds: row.time), kind: row.kind,
+                    cursor: HistoryCursor(time: row.time, record: row.record)))
+        }
+        return records
+    }
+
+    /// The conversations with highlight records, the one with the newest highlight first, at most `limit` (the Dock's
+    /// Mentions section shows five, DESIGN 3.28).
+    package static func conversationsWithHighlights(limit: PageLimit, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> [HistoryConversation]
+    {
+        var conversations: [HistoryConversation] = []
+        for row in try snapshot.query(HistoryConversationsQuery.newest, Int64(limit.value)) {
+            guard case .interned(let room) = try snapshot.identifier(of: row.room) else {
+                continue
+            }
+            conversations.append(HistoryConversation(room: room, latest: ServerInstant(milliseconds: row.latest)))
+        }
+        return conversations
+    }
+}
+
+/// Which conversations a history read covers.
+package enum HistoryRooms: Sendable, Equatable {
+    /// Every conversation of the account.
+    case every
+    /// These conversations only (a space's, for the Mentions list narrowed to the current scope).
+    case only(Set<RoomId>)
+}
+
+/// One page of a newest-first history read.
+package struct HistoryPage: Sendable, Hashable {
+    /// The most records.
+    package let limit: PageLimit
+    /// The cursor of the last record of the previous page, `nil` for the newest page.
+    package let after: HistoryCursor?
+
+    /// A page from its parts.
+    package init(limit: PageLimit, after: HistoryCursor?) {
+        self.limit = limit
+        self.after = after
+    }
+}
+
+/// Where a record sits in the newest-first order: its event's time, then the order of recording.
+package struct HistoryCursor: Sendable, Hashable {
+    /// The event's `origin_server_ts` in milliseconds.
+    let time: Int64
+    /// The record's number.
+    let record: Int64
+}
+
+/// One record of the history, enough to open its message (a permalink focus, `Destination.event`).
+package struct HistoryRecord: Sendable, Hashable {
+    /// The conversation.
+    package let room: RoomId
+    /// The message.
+    package let event: EventId
+    /// The timeline that holds it: the main timeline, or the thread of a thread reply.
+    package let thread: ThreadSelection
+    /// The event's `origin_server_ts`.
+    package let time: ServerInstant
+    /// Whether it highlighted or only notified.
+    package let kind: HistoryKind
+    /// Its place, for the next page.
+    package let cursor: HistoryCursor
+}
+
+/// A conversation with highlight records, with the time of its newest one.
+package struct HistoryConversation: Sendable, Hashable {
+    /// The conversation.
+    package let room: RoomId
+    /// The `origin_server_ts` of its newest highlight.
+    package let latest: ServerInstant
+}
+
+/// A stored history row.
+struct StoredHistoryRecord: Sendable, SQLRowDecodable {
+    /// The record's number.
+    let record: Int64
+    /// The room.
+    let room: RoomNid
+    /// The event.
+    let event: EventNid
+    /// The thread root, for a thread reply.
+    let threadRoot: EventNid?
+    /// The kind.
+    let kind: HistoryKind
+    /// The event's time.
+    let time: Int64
+
+    /// Decodes `record_id, room_nid, event_nid, thread_kind, thread_root_nid, kind, origin_ts`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        record = try row.int64(0)
+        room = try row.roomNid(1)
+        guard let event = try row.optionalEventNid(2) else {
+            throw row.failure(2, .outOfRange)
+        }
+        self.event = event
+        switch (try row.code(ThreadKind.self, 3), try row.optionalEventNid(4)) {
+        case (.main, nil): threadRoot = nil
+        case (.thread, let root?): threadRoot = root
+        default: throw row.failure(4, .outOfRange)
+        }
+        kind = try row.code(HistoryKind.self, 5)
+        time = try row.int64(6)
+    }
+}
+
+/// A conversation's newest highlight.
+struct StoredHistoryConversation: Sendable, SQLRowDecodable {
+    /// The room.
+    let room: RoomNid
+    /// The newest highlight's time.
+    let latest: Int64
+
+    /// Decodes `room_nid, latest`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        room = try row.roomNid(0)
+        latest = try row.int64(1)
+    }
+}
+
+/// A set of room integers bound as one JSON array, which `json_each` reads back.
+struct RoomNidSet: SQLBindable {
+    /// The integers.
+    private let nids: [Int64]
+
+    /// The bindings of `nids`.
+    init(_ nids: [Int64]) {
+        self.nids = nids
+    }
+
+    /// Binds the JSON text.
+    func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
+        let array = JSONValue.array(nids.map { .number(JSONNumber($0)) })
+        try String(decoding: array.encoded(), as: UTF8.self).bind(to: &cursor)
+    }
+}
+
+/// Reads highlight records of every room newest first, after a cursor, leaving out records whose event was redacted.
+enum HistoryHighlightsQuery: StoreQuery {
+    /// In every room.
+    case every
+
+    /// The cursor's time and record, and the limit.
+    typealias Bindings = Parameters<Int64, Int64, Int64>
+    /// One record.
+    typealias Row = StoredHistoryRecord
+
+    /// The SQL; walks `notify_history_newest` from the cursor, and DC's `event` by primary key for the redaction.
+    var sql: StaticString {
+        """
+        SELECT h.record_id, h.room_nid, h.event_nid, h.thread_kind, h.thread_root_nid, h.kind, h.origin_ts
+        FROM notify_history AS h LEFT JOIN event AS e ON e.event_nid = h.event_nid
+        WHERE h.kind = 1 AND (h.origin_ts < ?1 OR (h.origin_ts = ?1 AND h.record_id < ?2)) AND coalesce(e.redaction, 1) <> 2
+        ORDER BY h.origin_ts DESC, h.record_id DESC LIMIT ?3
+        """
+    }
+    /// `notify`, reading DC's `event`.
+    var module: SchemaModuleID { .notify }
+}
+
+/// Reads highlight records of chosen rooms newest first, after a cursor, leaving out records whose event was redacted.
+enum HistoryRoomHighlightsQuery: StoreQuery {
+    /// In the rooms of a JSON array.
+    case rooms
+
+    /// The cursor's time and record, the limit, and the rooms.
+    typealias Bindings = Parameters<Int64, Int64, Int64, RoomNidSet>
+    /// One record.
+    typealias Row = StoredHistoryRecord
+
+    /// The SQL; walks `notify_history_room` per room from the cursor, and DC's `event` by primary key.
+    var sql: StaticString {
+        """
+        SELECT h.record_id, h.room_nid, h.event_nid, h.thread_kind, h.thread_root_nid, h.kind, h.origin_ts
+        FROM notify_history AS h LEFT JOIN event AS e ON e.event_nid = h.event_nid
+        WHERE h.kind = 1 AND h.room_nid IN (SELECT value FROM json_each(?4))
+          AND (h.origin_ts < ?1 OR (h.origin_ts = ?1 AND h.record_id < ?2)) AND coalesce(e.redaction, 1) <> 2
+        ORDER BY h.origin_ts DESC, h.record_id DESC LIMIT ?3
+        """
+    }
+    /// `notify`, reading DC's `event`.
+    var module: SchemaModuleID { .notify }
+}
+
+/// Reads the conversations with highlight records by their newest highlight.
+enum HistoryConversationsQuery: StoreQuery {
+    /// The newest first, at most a count.
+    case newest
+
+    /// The limit.
+    typealias Bindings = Int64
+    /// One conversation.
+    typealias Row = StoredHistoryConversation
+
+    /// The SQL; at most `retainedPerKind` highlight records are grouped.
+    var sql: StaticString {
+        """
+        SELECT h.room_nid, max(h.origin_ts) AS latest FROM notify_history AS h LEFT JOIN event AS e ON e.event_nid = h.event_nid
+        WHERE h.kind = 1 AND coalesce(e.redaction, 1) <> 2
+        GROUP BY h.room_nid ORDER BY latest DESC, max(h.record_id) DESC LIMIT ?1
+        """
+    }
+    /// `notify`, reading DC's `event`.
+    var module: SchemaModuleID { .notify }
+}

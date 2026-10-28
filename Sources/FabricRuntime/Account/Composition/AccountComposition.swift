@@ -41,7 +41,7 @@ package struct AccountComposition: Sendable {
         let plaintext = DecryptedRelationPlaintext()
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: context.user, accountKey: context.key, plaintext: plaintext,
+                account: context.user, accountKey: context.key, plaintext: plaintext, authenticity: StoredMessageAuthenticity(device: context.own),
                 homeserverClock: LedgerHomeserverClock(clock: context.homeserverClock), vocabulary: context.vocabulary,
                 profile: context.access.dataCore))
         self.ledger = ledger

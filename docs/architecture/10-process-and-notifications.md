@@ -1207,7 +1207,57 @@ CREATE TABLE notify_presented (          -- what the operating system should sho
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX notify_presented_pending ON notify_presented (lane, decision_seq) WHERE state = 1;
+
+-- Version 2 (CR-W7-19, CR-W7-21): created empty by the module's step from version 1, schema only.
+CREATE TABLE notify_history (            -- the stored, bounded history of highlight and notify decisions
+  record_id        INTEGER PRIMARY KEY,  -- order of recording (ties of origin_ts)
+  room_nid         INTEGER NOT NULL,
+  event_nid        INTEGER NOT NULL UNIQUE,
+  thread_kind      INTEGER NOT NULL,     -- ThreadKind: 1 main, 2 thread
+  thread_root_nid  INTEGER,
+  kind             INTEGER NOT NULL,     -- HistoryKind: 1 highlight, 2 notify
+  origin_ts        INTEGER NOT NULL,     -- the event's origin_server_ts, copied so it outlives the event row
+  CHECK ((thread_kind = 2) = (thread_root_nid IS NOT NULL))
+) STRICT;
+
+CREATE INDEX notify_history_newest ON notify_history (kind, origin_ts);
+CREATE INDEX notify_history_room ON notify_history (kind, room_nid, origin_ts);
+CREATE INDEX notify_history_thread ON notify_history (thread_root_nid) WHERE thread_kind = 2;
+
+CREATE TABLE notify_ring_ignored (       -- why an incoming invite's ring was suppressed (1.9)
+  invite_nid  INTEGER PRIMARY KEY,
+  room_nid    INTEGER NOT NULL,
+  reason      INTEGER NOT NULL           -- IgnoredRingReason: 1 publicRoom, 2 silentByRules, 3 notForMe
+) STRICT;
 ```
+
+`notify_history` (CR-W7-19; owner decision 16, answer 17) is the history the
+Mentions list (DESIGN [S5], W14.4) and the Dock's Mentions section (DESIGN
+3.28, W14.14) read. The ledger records every decision that notifies for a
+message it could read (a clear event, or an encrypted one once decrypted; an
+undecryptable envelope's decision is not the event's), with its kind
+(`highlight` when the decision carries the `highlight` tweak: a mention of
+the user, `@room` from a sender allowed to notify the room by `m.mentions`,
+`.m.rule.is_room_mention` or the legacy `.m.rule.roomnotif`, a keyword, any
+other highlight rule; `notify` otherwise), in the transaction that decides it
+and before delivery, focus, age or the catch-up budget decide what the
+notification becomes: a mention read on another device before it could be
+shown, viewed in the timeline, too old to notify, or arriving with "Notifications
+on this Mac" off is recorded all the same. A later decision of the same event
+(a provisional decision replaced, 1.7.6) replaces the kind. Calls, MatrixRTC
+notifications and invites are not recorded. The table is kept apart from
+`notify_presented`, whose terminal rows the prune removes, so a mention
+outlives its notification. FabricNotify's `NotificationHistory` reads the
+highlight records only: newest first by `origin_ts` then `record_id`, one page
+after a cursor, of every room or of a set of rooms
+(`highlights(_:page:in:)`), and the conversations with highlights by their
+newest one, at most N (`conversationsWithHighlights(limit:in:)`); a record
+whose event was redacted since is left out, and each record carries the room,
+the event and its thread, so a row opens the message (`Destination.event`).
+FabricPresentation's `MentionsDefinition` is the list's live query. Each
+account's store holds its own history; a surface that lists every account
+merges the accounts' reads by time. Eviction keeps the integers a record names
+(its event and thread root, `LedgerEvictionParticipant`).
 
 Retention (deferred job `notify.prune`, owner only, 50 ms chunks) runs on one
 clock, `decision_seq`, so no row an identifier depends on can be pruned before
@@ -1220,6 +1270,8 @@ the presented rows that carry the identifier (round 3: R3-NOTIFICATIONS-03):
 | `notify_summary`, `notify_alert` of kind `quarantinedActivity` | never: one small row per room keeps the room's generation counter, so a generation is never reused; deleted only with the room's rows when the room is forgotten |
 | terminal candidates, ended rings | older than the newest 10,000 commits (nothing derives an identifier from them: candidate and ring identifiers use event nids, which are never reused) |
 | `notify_episode` | in the transaction that leaves it applied with no gap work (1.7.5) |
+| `notify_history` | beyond the newest 5,000 records of its kind by `origin_ts` (each kind counted on its own, so notify records never push a highlight out; CR-W7-19) |
+| `notify_ring_ignored` | beyond the newest 2,000 invites (CR-W7-21) |
 
 Every input of the prune is in the same power-safe store, so no prune can
 outrun a cursor kept elsewhere (round 2: R2-INTEGRITY-04). No row is needed to

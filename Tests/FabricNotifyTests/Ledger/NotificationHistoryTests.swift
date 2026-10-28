@@ -1,0 +1,299 @@
+import FabricCore
+import FabricJSON
+import FabricNotify
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import Testing
+
+/// The stored, bounded history of highlight and notify decisions (PN 1.7.1 `notify_history`, CR-W7-19; owner decision
+/// 16, answer 17): every decision that notifies for a readable message is recorded with its kind whatever became of
+/// its notification, it outlives the pruned notification, and the Mentions list's reads return the highlight records
+/// only, newest first, narrowed to a set of rooms, leaving out redacted messages.
+@Suite(.scratchDirectory)
+struct NotificationHistoryTests {
+    /// A member.
+    static let alice = try! UserId("@alice:example.org")
+    /// Another member.
+    static let bob = try! UserId("@bob:example.org")
+    /// The first room.
+    static let lounge = try! RoomId("!lounge:example.org")
+    /// The second room.
+    static let garden = try! RoomId("!garden:example.org")
+    /// The third room.
+    static let attic = try! RoomId("!attic:example.org")
+
+    /// A highlight and a plain notifying message are recorded with their kinds, the user's own message is not; the
+    /// highlight read lists the mention alone.
+    @Test func everyNotifyingDecisionIsRecordedWithItsKind() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
+
+        // Act
+        try await fixture.sync(
+            Self.lounge,
+            [.text("$plain", from: Self.alice, "hello"), .text("$mention", from: Self.bob, "hi", mentions: [LedgerFixture.me])],
+            origin: LedgerOrigins.live())
+        try await fixture.sync(Self.lounge, [.text("$own", from: LedgerFixture.me, "mine", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
+        let stored = try await fixture.historyRows()
+        let highlights = try await fixture.highlights(.every)
+
+        // Assert
+        #expect(stored == ["$mention highlight", "$plain notify"])
+        #expect(highlights.map(\.event.rawValue) == ["$mention"])
+        #expect(highlights.first?.room == Self.lounge)
+        #expect(highlights.first?.thread == .main)
+        await fixture.release()
+    }
+
+    /// A mention whose notification was withdrawn by a receipt and pruned, with its candidate, is still listed.
+    @Test func mentionOutlivesItsPrunedNotification() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.lounge, members: [Self.alice])
+        try await fixture.sync(Self.lounge, [.text("$m1", from: Self.alice, "look", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
+        try await fixture.receipt(Self.lounge, at: try EventId("$m1"))
+
+        // Act
+        try await fixture.prune(retainedDecisions: 0, retainedCommits: 0)
+        let presented = try await fixture.presented()
+        let candidates = try await fixture.candidates(Self.lounge)
+        let highlights = try await fixture.highlights(.every)
+
+        // Assert
+        #expect(presented.isEmpty)
+        #expect(candidates.isEmpty)
+        #expect(highlights.map(\.event.rawValue) == ["$m1"])
+        await fixture.release()
+    }
+
+    /// A mention read on another device before it could be shown (the user's later message in the same batch) never
+    /// notifies, yet it is recorded.
+    @Test func mentionReadBeforeItWasShownIsRecorded() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.lounge, members: [Self.alice])
+
+        // Act
+        try await fixture.sync(
+            Self.lounge, [.text("$m1", from: Self.alice, "look", mentions: [LedgerFixture.me]), .text("$own", from: LedgerFixture.me, "seen")],
+            origin: LedgerOrigins.live())
+        let candidate = try await fixture.candidate(Self.lounge, try EventId("$m1"))
+        let highlights = try await fixture.highlights(.every)
+
+        // Assert
+        #expect(candidate?.state == .suppressed(.readBeforeShown))
+        #expect(highlights.map(\.event.rawValue) == ["$m1"])
+        await fixture.release()
+    }
+
+    /// An encrypted mention has no record while it waits for its key, and is recorded as a highlight once it decrypts.
+    @Test func encryptedMentionIsRecordedOnceDecrypted() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
+        try await fixture.sync(Self.lounge, [.encrypted("$e1", from: Self.alice)], origin: LedgerOrigins.live())
+        let waiting = try await fixture.historyRows()
+
+        // Act
+        try await fixture.decrypt(
+            Self.lounge, try EventId("$e1"), type: "m.room.message",
+            content: ["msgtype": "m.text", "body": "psst", "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]]])
+        let decrypted = try await fixture.historyRows()
+
+        // Assert
+        #expect(waiting.isEmpty)
+        #expect(decrypted == ["$e1 highlight"])
+        await fixture.release()
+    }
+
+    /// The highlight read is newest first by the event's time, pages from a cursor, and narrows to a set of rooms.
+    @Test func highlightsAreNewestFirstPagedAndNarrowedToRooms() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.lounge, members: [Self.alice])
+        try await fixture.createRoom(Self.garden, members: [Self.bob])
+        try await fixture.sync(Self.lounge, [Self.mention("$a1", from: Self.alice, at: 1_000)], origin: LedgerOrigins.live())
+        try await fixture.sync(Self.garden, [Self.mention("$b2", from: Self.bob, at: 2_000)], origin: LedgerOrigins.live())
+        try await fixture.sync(Self.lounge, [Self.mention("$a3", from: Self.alice, at: 3_000)], origin: LedgerOrigins.live())
+
+        // Act
+        let first = try await fixture.highlights(.every, limit: 2)
+        let second = try await fixture.highlights(.every, limit: 2, after: first.last?.cursor)
+        let garden = try await fixture.highlights(.only([Self.garden]))
+        let unknown = try await fixture.highlights(.only([Self.attic]))
+
+        // Assert
+        #expect(first.map(\.event.rawValue) == ["$a3", "$b2"])
+        #expect(first.map(\.time.milliseconds) == [3_000, 2_000])
+        #expect(second.map(\.event.rawValue) == ["$a1"])
+        #expect(garden.map(\.event.rawValue) == ["$b2"])
+        #expect(unknown.isEmpty)
+        await fixture.release()
+    }
+
+    /// The conversations with highlights come newest highlight first, at most the limit, and a room with notify
+    /// records only is not one of them.
+    @Test func conversationsWithHighlightsAreNewestFirstAndLimited() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
+        try await fixture.createRoom(Self.garden, members: [Self.alice, Self.bob])
+        try await fixture.createRoom(Self.attic, members: [Self.alice, Self.bob])
+        try await fixture.sync(Self.lounge, [Self.mention("$l1", from: Self.alice, at: 1_000), Self.mention("$l4", from: Self.bob, at: 4_000)], origin: LedgerOrigins.live())
+        try await fixture.sync(Self.garden, [Self.mention("$g2", from: Self.alice, at: 2_000)], origin: LedgerOrigins.live())
+        try await fixture.sync(Self.attic, [Self.plain("$p5", from: Self.alice, at: 5_000)], origin: LedgerOrigins.live())
+
+        // Act
+        let all = try await fixture.conversations(limit: 5)
+        let one = try await fixture.conversations(limit: 1)
+
+        // Assert
+        #expect(all.map(\.room) == [Self.lounge, Self.garden])
+        #expect(all.map(\.latest.milliseconds) == [4_000, 2_000])
+        #expect(one.map(\.room) == [Self.lounge])
+        await fixture.release()
+    }
+
+    /// A mention redacted since it was recorded leaves the highlight read and the conversations.
+    @Test func redactedMentionLeavesTheReads() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.lounge, members: [Self.alice])
+        try await fixture.sync(Self.lounge, [.text("$m1", from: Self.alice, "look", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
+        let before = try await fixture.highlights(.every)
+
+        // Act
+        try await fixture.redact(Self.lounge, try EventId("$m1"))
+        let highlights = try await fixture.highlights(.every)
+        let conversations = try await fixture.conversations(limit: 5)
+
+        // Assert
+        #expect(before.count == 1)
+        #expect(highlights.isEmpty)
+        #expect(conversations.isEmpty)
+        await fixture.release()
+    }
+
+    /// The prune keeps the newest records of each kind by the event's time, counting each kind on its own, so a busy
+    /// room's notify records never push a mention out.
+    @Test func pruneKeepsTheNewestRecordsOfEachKind() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
+        try await fixture.sync(
+            Self.lounge,
+            [
+                Self.mention("$h1", from: Self.alice, at: 1_000), Self.plain("$n1", from: Self.alice, at: 1_100), Self.plain("$n2", from: Self.alice, at: 1_200),
+                Self.plain("$n3", from: Self.alice, at: 1_300), Self.mention("$h2", from: Self.alice, at: 2_000), Self.mention("$h3", from: Self.alice, at: 3_000),
+                Self.plain("$n4", from: Self.alice, at: 4_000),
+            ], origin: LedgerOrigins.live())
+
+        // Act
+        try await fixture.prune(NotifyPruneJob(retainedRecords: 2))
+        let stored = try await fixture.historyRows()
+
+        // Assert
+        #expect(stored == ["$h2 highlight", "$h3 highlight", "$n3 notify", "$n4 notify"])
+        await fixture.release()
+    }
+
+    /// Eviction keeps the integers of a recorded message and of its thread root (the user's own message, never a
+    /// candidate) after the reply's candidate was pruned, so the Mentions list can still name and open the message.
+    @Test func evictionKeepsTheIntegersAHistoryRecordNames() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.lounge, members: [Self.alice])
+        try await fixture.sync(Self.lounge, [.text("$root", from: LedgerFixture.me, "topic")], origin: LedgerOrigins.live())
+        try await fixture.sync(
+            Self.lounge, [.text("$reply", from: Self.alice, "in thread", mentions: [LedgerFixture.me], thread: try EventId("$root"))],
+            origin: LedgerOrigins.live())
+        try await fixture.receipt(Self.lounge, at: try EventId("$reply"))
+        try await fixture.prune(retainedDecisions: 0, retainedCommits: 0)
+        let root = try #require(try await fixture.eventNid(try EventId("$root")))
+        let reply = try #require(try await fixture.eventNid(try EventId("$reply")))
+        let room = try #require(try await fixture.roomNid(Self.lounge))
+        let unrelated = try EventNid(reply.value + 1_000)
+
+        // Act
+        let named = try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
+            try LedgerEvictionParticipant().referencedIntegers(among: [root, reply, unrelated], room: room, in: txn)
+        }
+        let highlights = try await fixture.highlights(.every)
+
+        // Assert
+        #expect(try await fixture.candidates(Self.lounge).isEmpty)
+        #expect(named == [root, reply])
+        #expect(highlights.first?.thread == .thread(root: try EventId("$root")))
+        await fixture.release()
+    }
+
+    /// A message mentioning the user at `milliseconds`.
+    static func mention(_ id: String, from sender: UserId, at milliseconds: Int64) -> TestEvent {
+        var event = TestEvent.text(id, from: sender, "look", mentions: [LedgerFixture.me])
+        event.originTimestamp = milliseconds
+        return event
+    }
+
+    /// A plain message at `milliseconds`.
+    static func plain(_ id: String, from sender: UserId, at milliseconds: Int64) -> TestEvent {
+        var event = TestEvent.text(id, from: sender, "chatter")
+        event.originTimestamp = milliseconds
+        return event
+    }
+}
+
+/// The history reads a test makes.
+extension LedgerFixture {
+    /// Every stored record as `event kind`: the highlight records, then the notify records, each oldest first.
+    func historyRows() async throws -> [String] {
+        try await read { snapshot throws(StoreFailure) in
+            try snapshot.query(TestHistoryQuery.all, NoBindings()).map { "\($0.event) \($0.kind == .highlight ? "highlight" : "notify")" }
+        }
+    }
+
+    /// The highlight records of `rooms`, one page.
+    func highlights(_ rooms: HistoryRooms, limit: Int = 50, after cursor: HistoryCursor? = nil) async throws -> [HistoryRecord] {
+        let page = HistoryPage(limit: try PageLimit(limit), after: cursor)
+        return try await read { snapshot throws(StoreFailure) in try NotificationHistory.highlights(rooms, page: page, in: snapshot) }
+    }
+
+    /// The conversations with highlights.
+    func conversations(limit: Int) async throws -> [HistoryConversation] {
+        let limit = try PageLimit(limit)
+        return try await read { snapshot throws(StoreFailure) in try NotificationHistory.conversationsWithHighlights(limit: limit, in: snapshot) }
+    }
+}
+
+/// One stored record as a test reads it.
+struct TestHistoryRow: Sendable, SQLRowDecodable {
+    /// The event ID.
+    let event: String
+    /// The kind.
+    let kind: HistoryKind
+
+    /// Decodes `event_id, kind`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        event = try row.text(0)
+        kind = try row.code(HistoryKind.self, 1)
+    }
+}
+
+/// Reads every stored record.
+enum TestHistoryQuery: StoreQuery {
+    /// In the order of recording.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// One record.
+    typealias Row = TestHistoryRow
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT r.event_id, h.kind FROM notify_history AS h JOIN event_ref AS r ON r.event_nid = h.event_nid ORDER BY h.kind, h.origin_ts, h.record_id"
+    }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
+}

@@ -1,6 +1,7 @@
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricJSON
+internal import FabricNotify
 internal import FabricProtocol
 internal import FabricRichText
 internal import FabricStore
@@ -110,7 +111,7 @@ nonisolated struct EventClassifier {
             return .visible(.media(MediaItem(header: header, kind: .sticker, media: media, body: UserText(sticker.body))))
         case .callInvite(let invite):
             let media: CallMedia = invite.offer.sdp.contains("m=video") ? .video : .voice
-            return .visible(.call(CallItem(header: header, event: .invited(media))))
+            return .visible(.call(CallItem(header: header, event: Self.inviteKind(media, invitee: invite.invitee, ignored: event.ignoredRing))))
         case .callAnswer:
             return .visible(.call(CallItem(header: header, event: .answered)))
         case .callHangup:
@@ -193,6 +194,22 @@ nonisolated struct EventClassifier {
     private static func messageItem(_ shown: RoomMessageContent, header: EventHeader, style: MessageStyle, reply: ReplyMark) -> MessageItem {
         let document = RichContent.document(for: shown)
         return MessageItem(header: header, style: style, document: document, mentions: mentions(of: shown, document: document), reply: reply)
+    }
+
+    /// What a call invite says: an invite whose ring the ledger suppressed is shown as ignored with its reason (spec
+    /// `voip_events.md` "Invitees"); one for another member names them, and one recorded so without an `invitee`
+    /// (which the ledger never records) shows as an invite.
+    private static func inviteKind(_ media: CallMedia, invitee: UserId?, ignored: IgnoredRingReason?) -> CallEventKind {
+        switch ignored {
+        case .none: return .invited(media)
+        case .publicRoom?: return .ignored(media, .publicConversation)
+        case .silentByRules?: return .ignored(media, .notificationSettings)
+        case .notForMe?:
+            guard let invitee else {
+                return .invited(media)
+            }
+            return .ignored(media, .forAnotherMember(invitee))
+        }
     }
 
     /// The mentions `shown` makes: its own `m.mentions` (users without duplicates, `room` only when `true`), or the

@@ -8,7 +8,9 @@ package import FabricSync
 ///   token and page through history the user has seen, while its mention waits);
 /// - the room's horizon moves up to the first kept item in the evicting transaction, so every event a later page brings
 ///   back sorts below it and is never a notification candidate again (PN-S47, PN-T14);
-/// - a candidate not yet pruned keeps its event's integer (`event_ref`), since its notification identifier names it.
+/// - a candidate not yet pruned keeps its event's integer (`event_ref`), since its notification identifier names it;
+/// - a history record keeps its event's and its thread root's integers, since the Mentions list opens the message by
+///   them (CR-W7-19).
 ///
 /// ```swift
 /// let participants: [any EvictionParticipant] = [LedgerEvictionParticipant(), ...]
@@ -25,7 +27,7 @@ package struct LedgerEvictionParticipant: EvictionParticipant {
         return try !txn.query(GapWorkQuery.ofRoom, candidate.roomNid).contains { $0.gap == gap }
     }
 
-    /// The events a candidate names, as its subject or its thread root.
+    /// The events a candidate or a history record names, as its subject or its thread root.
     package func referencedIntegers(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> Set<EventNid>
     {
@@ -55,23 +57,30 @@ package struct LedgerEvictionParticipant: EvictionParticipant {
     }
 }
 
-/// Whether a candidate names an event.
+/// Whether a candidate or a history record names an event.
 enum CandidateReferenceProbe: StoreQuery, CaseIterable {
     /// As its subject.
     case subject
     /// As its thread root.
     case threadRoot
+    /// As a history record's event.
+    case historyEvent
+    /// As a history record's thread root.
+    case historyThreadRoot
 
     /// The room and the event.
     typealias Bindings = Parameters<RoomNid, EventNid>
     /// A hit.
     typealias Row = Int64
 
-    /// The SQL; the subject through the primary key, the thread root through `notify_candidate_open`'s prefix.
+    /// The SQL; the subject through the primary key, the thread root through `notify_candidate_open`'s prefix, a
+    /// history record's event through its unique key and its thread root through `notify_history_thread`.
     var sql: StaticString {
         switch self {
         case .subject: "SELECT 1 FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2 LIMIT 1"
         case .threadRoot: "SELECT 1 FROM notify_candidate WHERE room_nid = ?1 AND thread_kind = 2 AND thread_root_nid = ?2 LIMIT 1"
+        case .historyEvent: "SELECT 1 FROM notify_history WHERE event_nid = ?2 AND room_nid = ?1 LIMIT 1"
+        case .historyThreadRoot: "SELECT 1 FROM notify_history WHERE thread_kind = 2 AND thread_root_nid = ?2 AND room_nid = ?1 LIMIT 1"
         }
     }
     /// `notify`.

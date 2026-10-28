@@ -71,6 +71,10 @@ nonisolated package enum TimelineText {
         return switch call.event {
         case .invited(.voice): L10n.timelineCallStarted(sender: name)
         case .invited(.video): L10n.timelineVideoCallStarted(sender: name)
+        case .ignored(.voice, .publicConversation), .ignored(.voice, .notificationSettings): L10n.timelineCallSilenced(sender: name)
+        case .ignored(.video, .publicConversation), .ignored(.video, .notificationSettings): L10n.timelineVideoCallSilenced(sender: name)
+        case .ignored(.voice, .forAnotherMember(let invitee)): L10n.timelineCallForOther(sender: name, invitee: UserText(invitee.rawValue))
+        case .ignored(.video, .forAnotherMember(let invitee)): L10n.timelineVideoCallForOther(sender: name, invitee: UserText(invitee.rawValue))
         case .answered: L10n.timelineCallAnswered(sender: name)
         case .ended: L10n.timelineCallEnded(sender: name)
         case .rejected: L10n.timelineCallDeclined(sender: name)
