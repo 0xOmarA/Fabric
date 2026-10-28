@@ -43,7 +43,7 @@ struct AttentionClockTests {
         clock.advance(by: .seconds(3_600))
 
         // Act
-        let context = contexts.context()
+        let context = contexts.context(on: time)
 
         // Assert
         #expect(start.duration(to: context.now) == .seconds(3_600))

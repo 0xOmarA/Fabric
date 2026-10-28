@@ -129,7 +129,7 @@ struct AlertFixture: Sendable {
 
     /// Runs the intent engine until `id` settles, then stops it.
     func settle(_ id: IntentID) async throws {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         _ = await engine.handle(for: id).outcome()
         task.cancel()
@@ -260,7 +260,7 @@ struct AlwaysOnline: WorkConditions {
     }
 
     /// No changes.
-    func events() -> AsyncStream<WorkConditionEvent> {
-        AsyncStream { $0.finish() }
+    func events() -> TrackedStream<WorkConditionEvent> {
+        .ended()
     }
 }

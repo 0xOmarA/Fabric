@@ -27,7 +27,7 @@ internal import os
 ///
 /// ```swift
 /// let relay = AccountFeedRelay(account: key, ownership: runtime.coordinator, readers: pool, feed: uiFeed, signals: signals,
-///                              sealing: sealing, clock: clock, position: .seen(openedAt))
+///                              sealing: sealing, time: time, position: .seen(openedAt))
 /// group.addTask { await relay.run() }
 /// ```
 package actor AccountFeedRelay {
@@ -43,8 +43,8 @@ package actor AccountFeedRelay {
     private let signals: any ProcessSignals
     /// The store's sealing key, whose late arrival refreshes the window.
     private let sealing: AccountSealingKey
-    /// The watcher's safety-net clock.
-    private let clock: any Clock<Duration>
+    /// The clocks of the watcher's safety net and the activity its loops are counted in.
+    private let time: TimeSource
     /// The store version the UI feed carried last.
     package private(set) var position: FeedPosition
     /// Records republished from owners (tests and diagnostics).
@@ -57,7 +57,7 @@ package actor AccountFeedRelay {
     /// A relay of `account` into `feed`, whose models have read the store at `position`.
     package init(
         account: AccountKey, ownership: any OwnerFeedSource, readers: ReaderPool, feed: ChangeFeed, signals: any ProcessSignals,
-        sealing: AccountSealingKey, clock: any Clock<Duration>, position: FeedPosition
+        sealing: AccountSealingKey, time: TimeSource, position: FeedPosition
     ) {
         self.account = account
         self.ownership = ownership
@@ -65,7 +65,7 @@ package actor AccountFeedRelay {
         self.feed = feed
         self.signals = signals
         self.sealing = sealing
-        self.clock = clock
+        self.time = time
         self.position = position
     }
 
@@ -137,7 +137,7 @@ package actor AccountFeedRelay {
         }
         let watched = ChangeFeed()
         let subscription = watched.subscribeToEveryCommit()
-        let watcher = CrossProcessCommitWatcher(readers: readers, feed: watched, signals: wakeups, account: account, clock: clock, baseline: baseline)
+        let watcher = CrossProcessCommitWatcher(readers: readers, feed: watched, signals: wakeups, account: account, time: time, baseline: baseline)
         watchersStarted += 1
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await watcher.run() }
@@ -284,7 +284,7 @@ nonisolated private final class PresubscribedSignals: ProcessSignals {
     /// The underlying signals.
     private let base: any ProcessSignals
     /// The subscription taken at construction, until it is handed out.
-    private let first: Mutex<AsyncStream<ProcessSignal>?>
+    private let first: Mutex<TrackedStream<ProcessSignal>?>
 
     /// Subscribes to `base` now.
     init(_ base: any ProcessSignals) {
@@ -298,7 +298,7 @@ nonisolated private final class PresubscribedSignals: ProcessSignals {
     }
 
     /// The subscription taken at construction the first time, a fresh one afterwards.
-    func incoming() -> AsyncStream<ProcessSignal> {
+    func incoming() -> TrackedStream<ProcessSignal> {
         first.withLock { taken in
             defer { taken = nil }
             return taken

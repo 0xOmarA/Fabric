@@ -23,18 +23,18 @@ extension VerificationMachine {
             return simultaneousStart(start, message: message, in: phase, context: context)
         case (.acceptSent(let agreement), .key(let key)):
             guard let theirKey = try? Curve25519PublicKey(base64: key.key) else {
-                return cancelling(.invalidMessage, in: phase, context: context)
+                return cancelling(.invalidMessage, cause: .protocolViolation, in: phase, context: context)
             }
             let ours = VerificationBody.key(SasKey(key: context.secrets.ephemeral.publicKey.base64))
             return comparing(agreement: agreement, theirKey: theirKey, sending: [.send(ours, to: .peer)], in: phase, context: context)
         case (.keySent(let agreement), .key(let key)):
             guard let theirKey = try? Curve25519PublicKey(base64: key.key) else {
-                return cancelling(.invalidMessage, in: phase, context: context)
+                return cancelling(.invalidMessage, cause: .protocolViolation, in: phase, context: context)
             }
             guard case .starter(let commitment) = agreement.side,
                 commitmentMatches(commitment, key: theirKey, canonicalStart: agreement.canonicalStart, mac: agreement.mac)
             else {
-                return cancelling(.mismatchedCommitment, in: phase, context: context)
+                return cancelling(.mismatchedCommitment, cause: .commitmentMismatch, in: phase, context: context)
             }
             return comparing(agreement: agreement, theirKey: theirKey, sending: [], in: phase, context: context)
         case (.startSent, _), (.acceptSent, _), (.keySent, _):
@@ -83,11 +83,11 @@ extension VerificationMachine {
         guard let keyAgreement = chooseAgreement(offer.keyAgreementProtocols), offer.hashes.contains(.sha256),
             let mac = chooseMac(offer.messageAuthenticationCodes)
         else {
-            return cancelling(.unknownMethod, in: phase, context: context)
+            return cancelling(.unknownMethod, cause: .protocolViolation, in: phase, context: context)
         }
         let codes = [SasShortAuthenticationString.decimal, .emoji].filter { offer.shortAuthenticationStrings.contains($0) }
         guard !codes.isEmpty else {
-            return cancelling(.unknownMethod, in: phase, context: context)
+            return cancelling(.unknownMethod, cause: .protocolViolation, in: phase, context: context)
         }
         let commitment = commitmentText(key: context.secrets.ephemeral.publicKey, canonicalStart: canonicalContent, mac: mac)
         let accept = SasAccept(
@@ -108,15 +108,15 @@ extension VerificationMachine {
         switch start.method {
         case .sasV1(let offer):
             guard case .ready(let ready) = phase, ready.common(.sasV1) else {
-                return cancelling(.unknownMethod, in: phase, context: context)
+                return cancelling(.unknownMethod, cause: .protocolViolation, in: phase, context: context)
             }
             return acceptStart(offer: offer, canonicalContent: message.canonicalContent, device: device, in: phase, context: context)
         case .reciprocateV1(let secret):
             return reciprocated(secret: secret, in: phase, context: context)
         case .incomplete:
-            return cancelling(.invalidMessage, in: phase, context: context)
+            return cancelling(.invalidMessage, cause: .protocolViolation, in: phase, context: context)
         case .unknown:
-            return cancelling(.unknownMethod, in: phase, context: context)
+            return cancelling(.unknownMethod, cause: .protocolViolation, in: phase, context: context)
         }
     }
 
@@ -130,7 +130,7 @@ extension VerificationMachine {
             !accept.shortAuthenticationStrings.isEmpty,
             accept.shortAuthenticationStrings.allSatisfy({ sent.offer.shortAuthenticationStrings.contains($0) })
         else {
-            return cancelling(.unknownMethod, in: phase, context: context)
+            return cancelling(.unknownMethod, cause: .protocolViolation, in: phase, context: context)
         }
         let agreement = SasAgreement(
             side: .starter(commitment: accept.commitment), keyAgreement: keyAgreement, mac: mac, shortCodes: accept.shortAuthenticationStrings,
@@ -205,7 +205,7 @@ extension VerificationMachine {
                 agreement: agreement, theirKey: theirKey, identity: context.flow, ownUser: context.own.user, ownDevice: context.own.device,
                 secrets: context.secrets)
         else {
-            return cancelling(.keyMismatch, in: phase, context: context)
+            return cancelling(.keyMismatch, cause: .protocolViolation, in: phase, context: context)
         }
         return .moving(to: .sasComparing(SasDisplay(agreement: agreement, theirKey: theirKey, codes: codes, earlyMac: nil)), sending)
     }

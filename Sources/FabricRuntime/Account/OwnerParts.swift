@@ -133,7 +133,9 @@ struct OwnerParts: Sendable {
                 service: assembly.services.verification, writer: writer, readers: readers, feed: feed, continuous: environment.time.continuous),
             refresher: refresher,
             submitter: InboxCommandSubmitter(inbox: inbox, account: context.key, role: role.processRole, signals: environment.signals, localImports: trigger),
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: assembly.handlers, context: environment.attention.workContexts),
+            importer: CommandImporter(
+                inbox: inbox, writer: writer, handlers: assembly.handlers, time: environment.time,
+                context: environment.attention.workContexts),
             importTrigger: trigger, importWakeups: RuntimeBroadcast(buffer: 1), drainWakeups: RuntimeBroadcast(buffer: 1),
             refreshMoments: RuntimeBroadcast(), conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
             processConditions: conditions, crashLoop: crashLoop)
@@ -295,7 +297,7 @@ struct OwnerParts: Sendable {
             Self.supervised(supervisor) { ServerFactsLoop(parts: facts) },
             Self.supervised(supervisor) {
                 RestrictionReleaseLoop(
-                    probe: RestrictionProbe(writer: writer, readers: readers, feed: feed, kinds: kinds, context: contexts), watch: restrictions,
+                    probe: RestrictionProbe(writer: writer, readers: readers, feed: feed, kinds: kinds, context: contexts, time: time), watch: restrictions,
                     time: time)
             },
             Self.supervised(supervisor) { ResourceLimitReporting(watch: limits, board: board) },
@@ -335,13 +337,12 @@ struct OwnerParts: Sendable {
     /// The owner's other supervised loops (command import and the ledger's and verification's deadlines), each
     /// returning when stopped or fenced; they run until the last pass is done.
     func otherLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
-        let time = environment.time
         let importer = importer
         let importWakeups = importWakeups
         let ledgerDeadlines = ledgerDeadlines
         let verificationDeadlines = verificationDeadlines
         return [
-            Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups, clock: time.continuous) },
+            Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups) },
             Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
             Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
         ]

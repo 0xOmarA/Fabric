@@ -48,7 +48,7 @@ struct BlockedSendReleaseTests {
         try handlers.register(PinCommandHandler(release: BlockedSendRelease(context: context, kinds: kinds)))
         let inbox = try await InboxWriter.open(store.location.paths, profile: ConnectionProfile(.app), sealing: TestSealingKey(), modules: .inbox)
         let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: SendQuietSignals(), localImports: ImportTrigger())
-        let importer = CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers)
+        let importer = CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: .system)
         let first = [try TestIdentity(user: Self.bob), try TestIdentity(user: Self.carol)]
         let second = [try TestIdentity(user: Self.bob), try TestIdentity(user: Self.carol)]
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: first, own: Self.alice), to: [Self.bob, Self.carol], in: store)

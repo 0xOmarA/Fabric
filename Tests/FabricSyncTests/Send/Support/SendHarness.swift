@@ -93,7 +93,7 @@ struct SendHarness {
         let submitter = InboxCommandSubmitter(inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
         let harness = SendHarness(
             schema: schema, writer: writer, readers: readers, feed: feed, kinds: kinds, server: server, submitter: submitter,
-            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers), inbox: inbox, submissions: OutgoingSubmissions(), staging: staging)
+            importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: .system), inbox: inbox, submissions: OutgoingSubmissions(), staging: staging)
         try await harness.join(room)
         return harness
     }
@@ -165,7 +165,7 @@ struct SendHarness {
 
     /// Runs the intent engine until `condition` holds, then stops it.
     func runEngine(until description: String, _ condition: @Sendable () async throws -> Bool) async throws {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         let deadline = ContinuousClock.now + .seconds(20)

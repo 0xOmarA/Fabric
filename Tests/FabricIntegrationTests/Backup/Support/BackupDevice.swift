@@ -110,7 +110,7 @@ final class BackupDevice: Sendable {
     /// Runs the intent engine until no E2EE intent is live, then stops it.
     func settle(timeout: Duration = .seconds(90)) async throws {
         let engine = IntentEngine(
-            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+            writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         while let next = try await store.read({ txn throws(StoreFailure) in try txn.query(LiveIntentProbe.live, NoBindings()) }).first {
@@ -125,7 +125,7 @@ final class BackupDevice: Sendable {
 
     /// A drain of this device's jobs in the app role, as one process would run it.
     func drain() -> JobDrain {
-        JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .app, jitter: .none)
+        JobDrain(writer: store.writer, readers: store.readers, jobs: jobs, role: .app, time: .system, jitter: .none)
     }
 
     /// Runs one drain until every job is drained or waiting.

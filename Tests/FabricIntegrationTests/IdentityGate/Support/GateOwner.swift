@@ -178,7 +178,7 @@ final class GateOwner: Sendable {
     /// Runs `body` while an intent engine over this store runs, then stops the engine the way a killed process
     /// stops: whatever step was in flight never records.
     func withEngine<Result: Sendable>(_ body: (IntentEngine) async throws -> Result) async throws -> Result {
-        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), jitter: .none)
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
         let task = Task { try await engine.run() }
         defer { task.cancel() }
         let result = try await body(engine)

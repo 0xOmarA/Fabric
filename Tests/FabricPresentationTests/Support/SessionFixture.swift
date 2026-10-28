@@ -187,23 +187,19 @@ struct FixedHost: HostIdentitySource {
 /// Process signals that stay inside the test: `post` delivers to every `incoming()` stream.
 final class TestSignals: ProcessSignals {
     /// The open streams.
-    private let streams = Mutex<[AsyncStream<ProcessSignal>.Continuation]>([])
+    private let streams = TrackedFanOut<ProcessSignal>(buffering: .unbounded)
 
     /// Signals with no listeners.
     init() {}
 
     /// Delivers `signal` to every listener.
     func post(_ signal: ProcessSignal) {
-        for stream in streams.withLock({ $0 }) {
-            stream.yield(signal)
-        }
+        streams.publish(signal)
     }
 
     /// A new listener.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        let (stream, continuation) = AsyncStream<ProcessSignal>.makeStream()
-        streams.withLock { $0.append(continuation) }
-        return stream
+    func incoming() -> TrackedStream<ProcessSignal> {
+        streams.subscribe()
     }
 }
 

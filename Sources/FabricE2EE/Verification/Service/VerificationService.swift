@@ -24,8 +24,14 @@ internal import os
 /// try service.perform(.confirmSas, on: flow, in: &txn)
 /// ```
 package struct VerificationService: Sendable {
-    /// A flow without progress for this long times out (S9).
+    /// A flow without progress for this long times out, and no flow before its signatures runs longer than this from
+    /// its start however often it progresses (S9: "Clients should time out a verification that does not complete
+    /// within 10 minutes").
     package static let flowLifetime = Duration.seconds(600)
+    /// An unanswered request's prompt lasts at most this long after its receipt (spec "Key verification framework":
+    /// dismissed "10 minutes after the `timestamp` ... or 2 minutes after Bob's client receives the message, whichever
+    /// comes first").
+    package static let promptLifetime = Duration.seconds(120)
     /// A request older than this is ignored (S9).
     static let maximumRequestAge = Duration.seconds(600)
     /// A request this far in the future or more is ignored (S9).
@@ -105,7 +111,12 @@ package struct VerificationService: Sendable {
             guard case .found(let flow) = try VerificationFlowStore.flow(id, own: device, in: txn) else {
                 continue
             }
-            try apply(.deadlinePassed, to: flow, in: &txn, now: .known(now))
+            if case .requested(let request) = flow.state.phase, case .awaitingOwnRequest = request.origin {
+                try VerificationFlowStore.delete(id, own: device.user, in: &txn)
+                Log.verification.info("flow \(Self.tag(id), privacy: .public) placeholder expired before its request was recorded; deleted")
+            } else {
+                try apply(.deadlinePassed, to: flow, in: &txn, now: .known(now))
+            }
             applied += 1
         }
         return applied
@@ -126,7 +137,8 @@ package struct VerificationService: Sendable {
         guard case .applied = transition.disposition else {
             Log.verification.debug("verification input not applied: \(String(describing: transition.disposition), privacy: .public)")
             if step.state != flow.state {
-                let remembered = StoredFlow(identity: flow.identity, state: step.state, expiresAt: flow.expiresAt, secrets: flow.secrets)
+                let remembered = StoredFlow(
+                    identity: flow.identity, state: step.state, startedAt: flow.startedAt, expiresAt: flow.expiresAt, secrets: flow.secrets)
                 try VerificationFlowStore.save(remembered, own: device.user, in: &txn)
             }
             return transition.disposition
@@ -137,16 +149,29 @@ package struct VerificationService: Sendable {
             pinned: transition.fixedPeer?.keys ?? flow.identity.pinned)
         let expiresAt: ServerInstant
         switch (transition.progress, override ?? clock.now()) {
-        case (.progressed, .known(let now)): expiresAt = now.advanced(by: Self.flowLifetime)
+        case (.progressed, .known(let now)): expiresAt = Self.deadline(of: step.state.phase, progressedAt: now, startedAt: flow.startedAt)
         case (.progressed, _), (.unchanged, _): expiresAt = flow.expiresAt
         }
-        let next = StoredFlow(identity: identity, state: step.state, expiresAt: expiresAt, secrets: flow.secrets)
+        let next = StoredFlow(identity: identity, state: step.state, startedAt: flow.startedAt, expiresAt: expiresAt, secrets: flow.secrets)
         try VerificationFlowStore.save(next, own: device.user, in: &txn)
         Log.verification.info(
             "flow \(Self.tag(flow.identity.id), privacy: .public) \(Self.name(of: flow.state.phase), privacy: .public) -> \(Self.name(of: step.state.phase), privacy: .public)"
         )
         try execute(transition.effects, flow: next, in: &txn)
         return .applied
+    }
+
+    /// The deadline of a flow that progressed into `phase` at `now` (S9): 10 minutes without progress, and for a
+    /// flow whose keys are not verified yet never later than 10 minutes after it began; signature read-back and the
+    /// secrets keep the idle rule alone, since their checks already passed.
+    static func deadline(of phase: VerificationPhase, progressedAt now: ServerInstant, startedAt: ServerInstant) -> ServerInstant {
+        let idle = now.advanced(by: flowLifetime)
+        switch phase {
+        case .requested, .ready, .sasNegotiating, .sasComparing, .sasConfirmed, .qrExchanging:
+            return min(idle, startedAt.advanced(by: flowLifetime))
+        case .confirmingSignatures, .awaitingSecrets, .done:
+            return idle
+        }
     }
 
     /// Stores a new flow and executes the effects of its creation.

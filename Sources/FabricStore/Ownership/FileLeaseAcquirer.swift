@@ -195,14 +195,21 @@ private enum AcquisitionOutcome: Sendable {
 
 /// Blocking work on a thread of its own, so `flock` waits and SQLite I/O never occupy the cooperative pool
 /// (backbone 3.2, 6.1).
+///
+/// The caller waits at an external wait (backbone 3.7): a `flock` can wait for another process to let go of the
+/// lock, which no tracked task of this process ends, so a tracked caller counts as idle meanwhile and a manual clock
+/// never waits on the other process.
 enum DedicatedThread {
+    /// The source an acquisition's wait is listed under in an activity snapshot.
+    static let waitSource = "store.lock"
+
     /// Runs `work` on a new thread and resumes with its result.
     /// The thread runs in the caller's crash scope (`CrashPoints.bound`), which a task-local value does not
     /// follow onto a new thread by itself.
     static func run<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
         let scoped = CrashPoints.bound(work)
-        return await withCheckedContinuation { continuation in
-            let thread = Thread { continuation.resume(returning: scoped()) }
+        return await ExternalWait.wait(on: waitSource) { (resumer: TrackedResumer<Result, Never>) in
+            let thread = Thread { resumer.resume(returning: scoped()) }
             thread.name = "app.fabric.store.lock"
             thread.start()
         }
