@@ -159,8 +159,10 @@ enum PhaseCoding {
             return ["result": "verified", "subjects": encode(subjects)]
         case .verifiedWithoutSecrets(let missing):
             return ["result": "verifiedWithoutSecrets", "missing": secretNames(missing.sorted { $0.wireValue < $1.wireValue })]
-        case .cancelled(let party, let code):
-            return ["result": "cancelled", "by": .string(party == .local ? "local" : "peer"), "code": code.jsonValue()]
+        case .cancelled(.local(let cause), let code):
+            return ["result": "cancelled", "by": "local", "cause": .string(cause.name), "code": code.jsonValue()]
+        case .cancelled(.peer, let code):
+            return ["result": "cancelled", "by": "peer", "code": code.jsonValue()]
         case .timedOut:
             return ["result": "timedOut"]
         case .failed(let failure):
@@ -176,12 +178,22 @@ enum PhaseCoding {
         case "verifiedWithoutSecrets":
             return .verifiedWithoutSecrets(missing: Set(try json.decode([SecretName].self, at: "missing")))
         case "cancelled":
-            let party: CancelParty =
-                switch try json.decode(String.self, at: "by") {
-                case "local": .local
-                case "peer": .peer
-                default: throw violation("by")
+            let party: CancelParty
+            switch try json.decode(String.self, at: "by") {
+            case "local":
+                guard let name = try json.decodeIfPresent(String.self, at: "cause") else {
+                    party = .local(.user)
+                    break
                 }
+                guard let cause = LocalCancelCause(name: name) else {
+                    throw violation("cause")
+                }
+                party = .local(cause)
+            case "peer":
+                party = .peer
+            default:
+                throw violation("by")
+            }
             return .cancelled(by: party, code: try json.decode(VerificationCancelCode.self, at: "code"))
         case "timedOut":
             return .timedOut
@@ -445,5 +457,31 @@ enum PhaseCoding {
     /// A decoding failure naming the member.
     private static func violation(_ member: String) -> JSONDecodingError {
         JSONDecodingError(.constraint(JSONConstraintViolation(rule: "e2ee.verification.\(member)")))
+    }
+}
+
+/// The persisted names of the local cancel causes.
+extension LocalCancelCause {
+    /// The name stored in `outcome_detail` and the sealed phase; a cancellation written before causes existed has
+    /// none and reads as `.user`, the only cause a local cancel had a sentence for then.
+    var name: String {
+        switch self {
+        case .user: "user"
+        case .codesDiffer: "codesDiffer"
+        case .scannedCodeIncorrect: "scannedCodeIncorrect"
+        case .reciprocateSecretMismatch: "reciprocateSecretMismatch"
+        case .sasMacMismatch: "sasMacMismatch"
+        case .commitmentMismatch: "commitmentMismatch"
+        case .repeatedAttempt: "repeatedAttempt"
+        case .protocolViolation: "protocolViolation"
+        }
+    }
+
+    /// The cause stored under `name`.
+    init?(name: String) {
+        guard let match = Self.allCases.first(where: { $0.name == name }) else {
+            return nil
+        }
+        self = match
     }
 }
