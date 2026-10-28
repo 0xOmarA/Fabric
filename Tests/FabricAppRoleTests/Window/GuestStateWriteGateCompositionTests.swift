@@ -45,13 +45,13 @@ struct GuestStateWriteGateCompositionTests {
         let availability = model.changeAvailability
         model.save(renamed)
         let afterSave = model.state
-        let states = entry.offered ? try await open.payloads(of: SetStateKind.self, count: 1).count : 0
+        let states = afterSave == .saving(done: [], remaining: 1) ? try await open.payloads(of: SetStateKind.self, count: 1).count : 0
         let kinds = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
 
         // Assert
         #expect(availability == (entry.offered ? .offered : .needsFullAccount))
-        #expect((afterSave == .editing(current)) == !entry.offered)
+        #expect(afterSave == (entry.offered ? .saving(done: [], remaining: 1) : .editing(current)))
         #expect(kinds.contains(SetStateKind.id.rawValue) == entry.offered)
         #expect(states == (entry.offered ? 1 : 0))
     }

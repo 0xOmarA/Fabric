@@ -16,6 +16,8 @@ struct RoomSettingsVersionGateTests {
     nonisolated static let room = try! RoomId("!lobby:example.org")
     /// The settings the room has.
     nonisolated static let current = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .allowed)
+    /// The same settings with only the name changed.
+    nonisolated static let renamed = RoomSettings(name: "Ideas", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .allowed)
     /// The same settings with every field a guest could reach for changed.
     nonisolated static let everything = RoomSettings(name: "Ideas", topic: "Daily", joinRule: .knock, history: .joined, encrypted: true, guests: .allowed)
 
@@ -25,30 +27,45 @@ struct RoomSettingsVersionGateTests {
     }
 
     /// A guest on v1.1 is not offered changes: saving a draft that changes the name, topic, join rule, history and
-    /// encryption leaves the form as it was and asks the editor nothing. Once its server is known to reach v1.2 the same
-    /// form offers changes and saves the name.
-    @Test func aGuestOnVersionOnePointOneSavesNoSettingUntilItsServerReachesVersionOnePointTwo() async {
+    /// encryption, or only the name, leaves the form as it was (no encryption question either) and asks the editor
+    /// nothing.
+    @Test func aGuestOnVersionOnePointOneSavesNoSetting() {
+        // Arrange
+        let gateways = ScriptedRoomGateways()
+        let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: LiveCapabilities(Self.guest(["v1.1"])))
+
+        // Act
+        let availability = model.changeAvailability
+        model.save(Self.everything)
+        let afterEverything = model.state
+        model.save(Self.renamed)
+        let afterRename = model.state
+
+        // Assert
+        #expect(availability == .needsFullAccount)
+        #expect(afterEverything == .editing(Self.current))
+        #expect(afterRename == .editing(Self.current))
+        #expect(gateways.asked.isEmpty)
+    }
+
+    /// The same form offers changes once the guest's server is known to reach v1.2, without being built again: saving the
+    /// new name starts at once and ends with the name applied.
+    @Test func aGuestsFormOffersChangesOnceItsServerReachesVersionOnePointTwo() async {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let capabilities = LiveCapabilities(Self.guest(["v1.1"]))
         let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: capabilities)
-        let renamed = RoomSettings(name: "Ideas", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .allowed)
 
         // Act
-        let before = model.changeAvailability
-        model.save(Self.everything)
-        let refused = model.state
-        let askedWhileRefused = gateways.asked
         capabilities.update(Self.guest(["v1.1", "v1.2"]))
-        let after = model.changeAvailability
-        model.save(renamed)
-        let saved = await awaitState(of: model) { if case .saved = $0 { true } else { false } }
+        let availability = model.changeAvailability
+        model.save(Self.renamed)
+        let started = model.state
+        let saved = started == .saving(done: [], remaining: 1) ? await awaitState(of: model) { if case .saved = $0 { true } else { false } } : started
 
         // Assert
-        #expect(before == .needsFullAccount)
-        #expect(refused == .editing(Self.current))
-        #expect(askedWhileRefused.isEmpty)
-        #expect(after == .offered)
+        #expect(availability == .offered)
+        #expect(started == .saving(done: [], remaining: 1))
         #expect(saved == .saved([RoomSettingResult(change: .name("Ideas"), outcome: .applied)]))
     }
 
