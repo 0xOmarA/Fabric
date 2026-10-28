@@ -8,9 +8,18 @@ package import FabricWork
 /// `sync.redact` (DC 12.1, 12.7): redacts an event on the room's lane, in queue order with the room's sends.
 ///
 /// `prepare` resolves a target that was still an outgoing item when the user redacted it (the intent waited for
-/// that item's `record`, `mustSucceedFirst`); `redact` issues `PUT /rooms/{roomId}/redact/{eventId}/{txnId}`,
-/// deduplicated by its transaction ID (backbone 4.5). The redaction's own row shows it as outgoing until sync
-/// places the redaction event (DC 12.6).
+/// that item's `record`, `mustSucceedFirst`) and freezes the request: it is a `.freezesRequest` step, so it runs only
+/// when the `PUT` can go out at once (the lane's head, a satisfied path), and it writes the row's phase `sending`, which
+/// is how the target's pending redaction tells "queued" (offline, or behind the room's other items) from "sending"
+/// (DC 12.7, CR-W14-20). `redact` issues `PUT /rooms/{roomId}/redact/{eventId}/{txnId}`, deduplicated by its transaction
+/// ID (backbone 4.5). The redaction's own row shows it as outgoing until sync places the redaction event (DC 12.6), which
+/// deletes the row in the transaction that redacts the target.
+///
+/// A redaction that fails for good (the server refused it, for example `403 M_FORBIDDEN` after the power levels
+/// changed; the room-send profile gave up; a local fault) never holds the room's lane: `failing` keeps its row with the
+/// failed phase as the refusal the window reads (`RedactionRefusals`) and hands the intent back as handled, so it is
+/// removed like a cancelled one and the room's later sends go on. Nobody retries a refused redaction; the user asks
+/// again, and dismissing the refusal (`CancelOutgoingCommand`) deletes its row.
 ///
 /// A guest may not call `/redact` (DC 9.10): its variant (`RedactionRoute.sendEvent`) sends the redaction as an
 /// `m.room.redaction` event through `PUT /rooms/{roomId}/send/m.room.redaction/{txnId}` with `redacts` in the content,
@@ -23,8 +32,10 @@ package import FabricWork
 package struct RedactKind: IntentKind {
     /// `sync.redact`.
     package static let id = IntentKindID("sync.redact")
-    /// The user sees it.
-    package static let profile = RetryProfile.userVisible
+    /// The user sees it, on the room's lane with the room's sends: a server that keeps failing is given up on within the
+    /// spec's five minutes, as a send is, so a redaction never holds the room's later messages longer than they would
+    /// wait for themselves.
+    package static let profile = RetryProfile.roomSend
     /// The first step.
     package static let initialStep = RedactStep.prepare
     /// Nothing waits for the user.
@@ -53,10 +64,11 @@ package struct RedactKind: IntentKind {
         self.route = route
     }
 
-    /// `prepare` is local; `redact` is the idempotent `PUT`.
+    /// `prepare` is local and freezes the request (it runs only when the `PUT` can go out at once); `redact` is the
+    /// idempotent `PUT`.
     package func placement(of step: RedactStep) -> StepPlacement {
         switch step {
-        case .prepare: .local(.ordinary)
+        case .prepare: .local(.freezesRequest)
         case .redact: .remote(.idempotent, .response)
         }
     }
@@ -66,7 +78,7 @@ package struct RedactKind: IntentKind {
         .serial(.room(payload.room))
     }
 
-    /// Resolves a pending target; a target cancelled meanwhile needs no redaction.
+    /// Resolves a pending target and shows the redaction `sending`; a target cancelled meanwhile needs no redaction.
     package func runLocal(_ step: RedactStep, _ payload: RedactPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<RedactStep, RedactPayload>
     {
@@ -75,6 +87,7 @@ package struct RedactKind: IntentKind {
         }
         switch payload.target {
         case .event:
+            try showSending(payload, in: &txn)
             return .next(.redact, payload)
         case .none:
             return .failed(.localFault)
@@ -82,6 +95,7 @@ package struct RedactKind: IntentKind {
             switch try TargetResolution.resolve(pending, in: txn) {
             case .event(let event):
                 try OutgoingRows.resolvePendingTargets(of: pending, to: event, room: payload.room, in: &txn)
+                try showSending(payload, in: &txn)
                 return .next(.redact, payload.targeting(event))
             case .notSentYet:
                 return .failed(.localFault)
@@ -155,6 +169,18 @@ package struct RedactKind: IntentKind {
         .failure
     }
 
+    /// A refused, given-up or faulted redaction leaves the room's lane at once (CR-W14-20): its row keeps the failure as
+    /// the refusal the window reports ("This message couldn't be removed."), the target's pending redaction ends in this
+    /// transaction, and the intent is removed as handled, so the room's later sends proceed.
+    package func failing(_ payload: RedactPayload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> FailureHandling
+    {
+        if case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) {
+            try OutgoingRows.setPhase(.failed(.of(reason)), of: record, in: &txn)
+        }
+        return .handledByOwner(discarding: [])
+    }
+
     /// Never asked: the response proves the effect.
     package func verify(_ step: RedactStep, _ payload: RedactPayload, trace: TraceID) async -> VerificationOutcome<EventId> {
         .absent
@@ -170,6 +196,14 @@ package struct RedactKind: IntentKind {
     /// The same bytes and transaction ID again.
     package func resumption(of step: RedactStep) -> Resumption<RedactStep> {
         .resendCommittedBytes
+    }
+
+    /// Writes the row's phase `sending`: the request is about to go out.
+    private func showSending(_ payload: RedactPayload, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
+            return
+        }
+        try OutgoingRows.setPhase(.sending, of: record, in: &txn)
     }
 }
 

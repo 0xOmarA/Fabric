@@ -180,8 +180,8 @@ package struct SyncJitter: Sendable {
     /// Always 1: the full backoff delay.
     package static let none = SyncJitter { Jitter.none }
 
-    /// The next factor.
-    func next() -> Jitter {
+    /// The next factor; the account runtime draws the intent engine's factors from the same source.
+    package func next() -> Jitter {
         draw()
     }
 }
