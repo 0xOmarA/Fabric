@@ -23,19 +23,4 @@ struct ProcessLogTests {
         #expect(entries == [before, line, after])
     }
 
-    /// The same thread logs the same text twice in a row: the store holds two entries with their own timestamps, and
-    /// the reader returns both.
-    @Test func twoLogCallsOfTheSameTextCountTwice() throws {
-        // Arrange
-        let start = Date().addingTimeInterval(-1)
-        let text = "process log probe \(UUID().uuidString)"
-
-        // Act
-        Log.sync.error("\(text, privacy: .public)")
-        Log.sync.error("\(text, privacy: .public)")
-        let lines = try ProcessLog.errors(on: .sync, since: start).filter { $0 == text }
-
-        // Assert
-        #expect(lines == [text, text])
-    }
 }

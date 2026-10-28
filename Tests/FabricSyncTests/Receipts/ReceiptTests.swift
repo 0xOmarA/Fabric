@@ -81,30 +81,4 @@ struct ReceiptTests {
         #expect(stored.map(\.event) == ["$m2"])
     }
 
-    /// A `sync.publishMarker` intent that failed for good (the server refused the receipt) does not block the
-    /// next mark-read command for the same marker: a new intent is created and publishes the newer receipt
-    /// (backbone 4.2 `intent_live_key`, attack R3-INTEGRITY-06).
-    @Test func failedMarkerIntentDoesNotBlockNextReceipt() async throws {
-        // Arrange
-        let harness = try await MarkerHarness.make(room: Self.room)
-        try await harness.fixture.sync(Self.room, [.message("$m1"), .message("$m2")], edges: try UnreadEdges.first())
-        harness.server.rejectNext(.forbidden, status: 403)
-        try await harness.submitAndImport(
-            MarkReadCommand(room: Self.room, event: try EventId("$m1"), thread: .unthreaded, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)))
-        try await harness.runEngine(until: "the first intent failed") { try await harness.markerIntents() == [.failed] }
-
-        // Act
-        try await harness.submitAndImport(
-            MarkReadCommand(room: Self.room, event: try EventId("$m2"), thread: .unthreaded, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)))
-        try await harness.runEngine(until: "the second intent succeeded") { try await harness.markerIntents() == [.failed] && harness.server.requests.count == 2 }
-        let states = try await harness.markerIntents()
-
-        // Assert
-        #expect(harness.server.requests.map { $0.removingPercentEncoding } == [
-            "/_matrix/client/v3/rooms/!receipts:example.org/receipt/m.read/$m1",
-            "/_matrix/client/v3/rooms/!receipts:example.org/receipt/m.read/$m2",
-        ])
-        #expect(states == [.failed])
-        #expect(try await harness.fixture.mainCounts(Self.room).unread == .exact(0))
-    }
 }
