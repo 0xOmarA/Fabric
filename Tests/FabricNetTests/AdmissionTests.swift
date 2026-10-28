@@ -80,10 +80,12 @@ struct AdmissionTests {
         #expect(result.waited == nil)
     }
 
-    /// Identical reads in flight share one exchange; a caller that leaves does not cancel it for the others.
+    /// Identical reads in flight share one exchange; a caller that leaves does not cancel it for the others. Only the
+    /// first request is left to the test, so a read that failed to join gets an answer of its own instead of waiting.
     @Test func identicalReadsShareOneExchange() async throws {
         // Arrange
-        let fixture = try CoordinatorFixture()
+        let held = HeldRequest(held: 1, otherwise: .respond(status: 200, headers: [:], body: Array(#"{"capabilities":{}}"#.utf8)))
+        let fixture = try CoordinatorFixture(responder: held.responder)
         let read = { @Sendable () -> Task<Result<Received<ServerCapabilities>, NetworkFailure>, Never> in
             fixture.call { () throws(NetworkFailure) in
                 try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))

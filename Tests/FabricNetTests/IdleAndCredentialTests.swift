@@ -187,11 +187,14 @@ struct IdleAndCredentialTests {
         await fixture.advance(by: .milliseconds(500) - .nanoseconds(1))
         let requestsBeforeScaledBackoffEnds = fixture.transport.requests.count
         await fixture.advance(by: .nanoseconds(1))
+        let requestsWhenScaledBackoffEnds = fixture.transport.requests.count
+        await fixture.advance(by: .seconds(2))
         await fixture.transport.next().respond(status: 200, body: #"{"capabilities":{}}"#)
         let received = await read.value
 
         // Assert
         #expect(requestsBeforeScaledBackoffEnds == 1)
+        #expect(requestsWhenScaledBackoffEnds == 2)
         #expect((try? received.get())?.trace.attempt == 2)
         #expect(fixture.transport.requests.count == 2)
     }

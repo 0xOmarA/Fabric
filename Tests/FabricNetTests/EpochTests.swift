@@ -38,8 +38,9 @@ struct EpochTests {
 
             // Act
             await network.observe(.wake)
-            let pollFailure = await bytelessPoll.value.failure
             let endings = [download.ending, send.ending]
+            poll.respond(status: 200, body: #"{"next_batch":"s1"}"#)
+            let pollFailure = await bytelessPoll.value.failure
             download.respond(status: 200, body: #"{"capabilities":{}}"#)
             send.respond(status: 200, body: #"{"event_id":"$e"}"#)
             return EpochObservation(
@@ -73,6 +74,7 @@ struct EpochTests {
 
             // Act
             await network.observe(.wake)
+            exchange.respond(status: 200, body: #"{"next_batch":"s1"}"#)
             return await read.value.failure
         }
 
