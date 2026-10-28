@@ -9,7 +9,10 @@ package import FabricProtocol
 /// state a server can lose, and its loss would silently change delivery. No filter restricts timeline or state
 /// event types of the acknowledging stream, so a filter change can never hide events from the shared position;
 /// incremental requests never lazy-load members (backbone 2.6), so state deltas carry every membership change also
-/// across limited timelines (attack R1-P10); only the skeleton and bootstrap chunks lazy-load.
+/// across limited timelines (attack R1-P10); only the skeleton and bootstrap chunks lazy-load. The skeleton alone
+/// includes left rooms (`room.include_leave`), so a new store, or one after a continuity loss, learns the rooms the
+/// user was removed or banned from, which the room list holds (DC 6.5, 10.5); the stream needs no such flag, since an
+/// incremental response carries every leave of its window.
 ///
 /// ```swift
 /// let request = Sync(filter: SyncFilter.live(.agent).text, since: token, ...)
@@ -81,7 +84,7 @@ package enum SyncFilter: Sendable, Equatable {
                 }
             return [
                 "room": [
-                    "timeline": ["limit": .number(JSONNumber(limitCount))],
+                    "include_leave": true, "timeline": ["limit": .number(JSONNumber(limitCount))],
                     "state": ["types": .array(SummaryStateTypes.types.map(JSONValue.string)), "lazy_load_members": true],
                     "ephemeral": ["types": receipts], "account_data": [:],
                 ],

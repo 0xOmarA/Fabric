@@ -3523,13 +3523,11 @@ or memory-only UI (C81).
 ### 1.10 Performance budgets and the benchmark harness
 
 Release builds on this machine (backbone 0.3 environment). Budgets may only be
-tightened (backbone 9.1); each gating row has a scenario that fails the build
-when missed or regressed by more than 10% against its committed baseline (Law
-22). ES-B18 and ES-B19 are reporting rows (backbone 9.1): they run in the same
-suites and their results are recorded, but a missed time budget is reported to
-the owner as the sliding-sync trigger and gates no package; only ES-B18's clause
-"no main-thread interval over 50 ms" fails the build (attack
-R3-PERFORMANCE-05).
+tightened (backbone 9.1). Each row is protected by a counted test in the ui,
+integration or unit suite (backbone Law 22, owner decision 18); the scenario
+column names the release-report measurement, which never fails a run or holds a
+package's Done (CR-W13-26). ES-B18 and ES-B19 are the owner's sliding-sync
+trigger (attack R3-PERFORMANCE-05).
 
 | ID | Metric | Budget | Scenario |
 |----|--------|--------|----------|
@@ -3549,9 +3547,9 @@ R3-PERFORMANCE-05).
 | ES-B14 | Scrolling 2,000 voice messages and 2,000 12 MP photos top to bottom and back | peak footprint under 400 MB; downloads only within visible ± 2 screens; footprint back within 10% of the start | `app.mediaScroll` |
 | ES-B15 | Upload and download of a 4 GB encrypted file | footprint delta under 64 MB, a bound on what the transfer pipeline holds (MEM-05): read in a process that runs only the transfer, launched in the system allocator's space-efficient mode (`MallocSpaceEfficient=1`, PN F-PN33; CR-W13-13), so buffers the pipeline already freed do not count; decrypted file equals the source | `media.transfer4G` (long suite) |
 | ES-B16 | Catch-up of 300 updated rooms | one UI application per frame; no main-thread interval over 50 ms | BB-A8 |
-| ES-B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | Budget suite in `FabricCallMediaTests` (CR-W8-1) |
+| ES-B17 | Call setup, Fabric to aiortc on loopback, no TURN | invite sent to first remote frame p95 under 1.5 s | `call.setup` in `CallSetupReportTests` (FabricCallMediaTests, report); gated by `CallSetupSignallingTests` (FabricVoIPTests): no timer and no TURN request on the setup path (CR-W13-26) |
 | ES-B18 (reporting) | First sign-in to a large account: seeded tuwunel (`seeded(.largeAccount)`, 1.13.1: 3,000 rooms, 200 encrypted rooms of 300 members), loopback | first 60 rooms rendered p95 under 10 s after the token arrives; store `initialized` under 120 s; no main-thread interval over 50 ms | `app.firstSyncLargeAccount` (gui) |
-| ES-B19 (reporting) | Wake to live on the same account after 48 h asleep (20,000 events in 1,500 rooms arrived meanwhile), agent role owning | a message nio sends 30 s after wake is notified p95 within 30 s of being sent; a call invite sent then rings with at least 20 s of its 60 s lifetime left | `system.wakeToLiveLargeAccount` (system) |
+| ES-B19 (reporting) | Wake to live on the same account after 48 h asleep (20,000 events in 1,500 rooms arrived meanwhile), agent role owning | a message nio sends 30 s after wake is notified p95 within 30 s of being sent; a call invite sent then rings with at least 20 s of its 60 s lifetime left | `system.wakeToLiveLargeAccount.*` in `WakeToLiveReportTests` (FabricSystemTests, report) |
 
 Harness:
 
@@ -3571,10 +3569,17 @@ Harness:
   `phys_footprint` and its lifetime maximum (`proc_pid_rusage` on its own pid,
   read in the app role's BB 1.6 island `OwnFootprintIsland.swift`, CR-W12-10),
   so no tool inspects the app from outside; CPU comes from `ps -o time=` deltas.
-- `scripts/bench.sh --compare` runs each scenario five times, compares medians
-  with `.build/benchmarks/baselines/<host>.json` and fails on a miss; `--record`
-  updates baselines in a reviewed diff. `app.*` scenarios need the logged-in GUI
-  session and run in `scripts/test.sh gui`.
+- `scripts/bench.sh --report` runs each scenario five times and prints the
+  median of the runs' median, p95 and p99 beside the row's target and the
+  previous milestone's figure (`.build/benchmarks/reports/<host>/<milestone>.json`, the
+  one with the latest `recordedAt`), marking a figure over its target or more
+  than 10% worse as a work item. It exits 0 whatever the figures, 70 only when a
+  scenario's functional check fails (its run exits non-zero), and 64 on bad
+  arguments; `--commit-milestone NAME` writes the report as
+  `.build/benchmarks/reports/<host>/NAME.json` in ignored local storage, and `--include
+  DIR` joins the figures the `*ReportTests` suites wrote (`ReportRun`, figure
+  format 3) (CR-W13-26). `app.*` scenarios need the logged-in GUI session and
+  run in `AppGuiReportTests` (`gui --opt-in`).
 - Always-on guards in every test: the backbone's main run-loop observer (an
   interval over 100 ms fails the test; over 16 ms emits a `ui.mainThreadStall`
   signpost event) and, in system tests, the fault proxy's request counters.
@@ -4175,7 +4180,7 @@ in section 4.
 | 19 Cancel stale work | Media interest cancellation; search sequence numbers; view-model jobs discarded when a newer `StoreVersion` arrived | U `staleQueryResultIsDiscarded` |
 | 20 Every resource has an owner | View models own subscriptions (isolated `deinit`); media interest reference counts; call sessions own capture, power activity and track wrappers | U `endedCallReleasesCaptureAndPowerActivity` (fake engine and capture) |
 | 21 Coalesce | `FrameScheduler`; fixed-size receipt and typing elements; progress at 10 Hz; badge at 1 Hz | BB-A8; U `receiptStreamDoesNotRelayoutRows` |
-| 22 Budgets enforced | 1.10 | `scripts/bench.sh --compare` |
+| 22 Budgets protected by counts | 1.10 | the counted test of each ES-B row; release report `scripts/bench.sh --report` |
 | 23 Observability without secrets | 1.11 | BB-A17 with ES additions |
 | 24 Safe strings and locales | `FabricStrings`, positional formatting, bidi isolation, L4 | C104, C105 tests |
 
@@ -4207,7 +4212,7 @@ in section 4.
 | PERF-10 blocking platform calls | No file, database, network, Keychain or UserNotifications call on the main actor | stall detector |
 | PERF-11 logging cost | Lazy `Logger` interpolation; one line per request; transitions only | U `retryLoopLogsTransitionsNotAttempts` |
 | PERF-12 slow servers as frozen UI | Long operations are intents or jobs with progress; UI never awaits a request | I `slowJoinShowsProgressAndUiStaysResponsive` |
-| PERF-13 unmeasured regressions | 1.10 | `scripts/bench.sh --compare` |
+| PERF-13 unmeasured regressions | 1.10 | the counted test of each ES-B row; release report `scripts/bench.sh --report` |
 | PERF-14 slow room switching | Same-frame acknowledgement, warm LRU, cold budget, stored anchors | ES-B2, ES-B3 |
 | PERF-15 ephemeral data | Fixed-size receipt and typing elements; DC's latest-value maps | U `receiptStreamDoesNotRelayoutRows` |
 | MEM-03 leaks over uptime | Owned subscriptions, interest reference counts, sessions released on `ended` | U `closedRoomReleasesViewModelAndSubscriptions` (weak references) |
@@ -4342,8 +4347,8 @@ tests and typed-error tests (weaker oracle, 4.2).
 | `space_hierarchy.yaml` | 1 | read (fetch) | Space graph and explorer (DC, ES UI) |
 | `sso_login_redirect.yaml` | 2 | browser navigation, never sent by the coordinator | `SSORedirectLocator` (FabricAPI) builds the URL for `ASWebAuthenticationSession` (ES) |
 | `support.yaml` | 1 | read (fetch) | Help → Contact Server Support (ES); read anonymously from `https://<hostname of the user's server name>`, never the client API base URL, and a 404 means no support information |
-| `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC) |
-| `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC); favourites and low priority (ES) |
+| `sync.yaml` | 1 | read (sync, long poll) | Sync engine (DC); the skeleton sets `include_leave` to learn held rooms (DC 6.5, 10.5) |
+| `tags.yaml` | 3 | read (fetch), idempotentWrite (send) | Tag intents (DC; a name over 255 bytes is refused before writing, DC 13.3); favourites, low priority and user tags (ES) |
 | `third_party_lookup.yaml` | 6 | read (fetch) | Directory protocol browser (ES); tested with an appservice registration served by `FixtureHTTP` (1.13.1): protocol list, single protocol, and locations and users by protocol with their fields against the bridge's answers; tuwunel answers the reverse lookups by third-party alias and user ID with empty lists (no namespace routing), so their non-empty answers are judged by the specification's examples (weaker oracle) |
 | `third_party_membership.yaml` | 1 | idempotentWrite (send) | Invite by email (DC intent, ES sheet); tuwunel rejects third-party invites (typed-error test) |
 | `threads_list.yaml` | 1 | read (pagination) | Threads panel (DC, ES UI) |
@@ -4401,7 +4406,7 @@ persisted metadata (1.2.1).
 | `spaces.md` | Spaces rail, explorer, child ordering display | DC space graph |
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
 | `stickers.md` | Sticker cells and sending from image packs | DC send |
-| `tags.md` | Favourites and low-priority sections | DC |
+| `tags.md` | Favourites and low-priority sections in each tag's `order`; user tags (`u.*` and names without a namespace) by display name for the Tags filter, W14.4 (CR-W14-18) | DC: the namespaces (`TagName.meaning`), the sort key with the tag order and the user-tag index and per-tag query (DC 10.5, CR-W3-15) |
 | `third_party_invites.md` | Invite-by-email sheet (identity server from discovery) | DC |
 | `third_party_networks.md` | Directory protocol browser | |
 | `threading.md` | Thread panel and thread composer | DC |
