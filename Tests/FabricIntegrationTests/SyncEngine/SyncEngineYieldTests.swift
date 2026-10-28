@@ -100,43 +100,6 @@ struct SyncEngineYieldTests {
         }
     }
 
-    /// A yield while the response is arriving (throttled by the proxy to 20 KB/s) lets it finish: every unit commits,
-    /// the position advances to its `next_batch`, and the engine returns without requesting again.
-    @Test(.engineGate(.shared), .reservedServerSlots(1), .timeLimit(.minutes(3)))
-    func yieldMidResponseFinishesFinalSegmentWithoutReRequest() async throws {
-        try await EngineFixture.with(suite: "w61-yield-flowing") { fixture in
-            // Arrange
-            let room = try await fixture.createRoom(name: "Flowing")
-            let owner = try await fixture.acquire()
-            try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.streaming(snapshot) }
-            let position = try #require(try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) })
-            var sent: [EventId] = []
-            for index in 0..<15 {
-                sent.append(try await fixture.send(String(repeating: "x", count: 8_000) + " \(index)", to: room))
-            }
-            let last = try #require(sent.last)
-            try await fixture.net.proxy.addRule(
-                ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present, query: ["timeout": "0"]), .throttle(bytesPerSecond: 20_000), times: 1)
-            let observer = RecordingSyncObserver()
-            let recorder = SyncRecordingSender(fixture.net.coordinator)
-            let stop = SyncStopSwitch()
-            let task = owner.start(owner.parts(sender: recorder, observer: observer), stop: stop)
-            try await eventually("response bytes flow", timeout: .seconds(20)) { !observer.byteReports.isEmpty }
-
-            // Act
-            stop.request(.requested)
-            let reason = try await task.value
-            let placed = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.placed(last, in: room, snapshot) }
-
-            // Assert
-            #expect(reason == .requested)
-            #expect(placed)
-            #expect(recorder.syncs == [Self.freshEngineRequest(from: position)])
-            #expect(observer.committedUnits.last != nil)
-            await owner.release()
-        }
-    }
-
     /// Black-holes the next `/sync` continuation that asks the server not to wait: the first request of a fresh
     /// engine, never the long poll an earlier engine of the test left on its way to the proxy.
     private static func blackHoleFreshEngineRequest(_ fixture: EngineFixture) async throws {

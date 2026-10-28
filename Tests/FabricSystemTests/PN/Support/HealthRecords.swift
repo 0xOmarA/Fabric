@@ -130,28 +130,5 @@ extension SystemHost {
     }
 }
 
-/// A fault rule on `/sync` continuations and the proxy log position from which its applications are counted.
-struct SyncFault: Sendable {
-    /// The rule.
-    let rule: ProxyRuleID
-    /// The proxy log's length when the rule was added.
-    let mark: Int
-}
-
 extension SystemScenario {
-    /// Adds `fault` for the next `times` `/sync` continuations. The proxy applies every matching rule to a request at
-    /// once, so a scenario that needs faults one after another adds the next only after `waitForSyncFault` saw this one
-    /// applied.
-    func addSyncFault(_ fault: ProxyFault, times: Int) async throws -> SyncFault {
-        let mark = try await logMark()
-        let rule = try await proxy.addRule(SystemSync.continuation, fault, times: times)
-        return SyncFault(rule: rule, mark: mark)
-    }
-
-    /// Waits until the proxy finished `times` `/sync` requests since `fault` was added whose log entry `applied` matches.
-    func waitForSyncFault(_ fault: SyncFault, times: Int, where applied: (ProxyLogEntry) -> Bool) async throws {
-        try await eventually("the proxy applied a /sync fault \(times) times", timeout: .seconds(90), interval: .milliseconds(100)) {
-            try await syncLog(since: fault.mark).filter { $0.progress == .finished && applied($0) }.count >= times
-        }
-    }
 }

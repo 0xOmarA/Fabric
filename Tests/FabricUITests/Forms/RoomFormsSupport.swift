@@ -1,6 +1,8 @@
 import FabricCore
+import FabricPresentation
 import FabricSearch
 import FabricStore
+import FabricSync
 import Synchronization
 
 @testable import FabricUI
@@ -20,8 +22,10 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         var setting: @Sendable (RoomSettingChange) async -> RoomSettingOutcome = { _ in .applied }
         /// Searching the directory.
         var search: @Sendable (DirectoryQuery, String?) async -> DirectoryAnswer = { _, _ in .page(DirectoryPage(rooms: [], nextBatch: nil)) }
-        /// Joining a directory room or a space child.
+        /// Joining a space child.
         var join: @Sendable (RoomId) async -> JoinAnswer = { _ in .joined }
+        /// Joining or knocking on a directory room.
+        var enter: @Sendable (RoomId, DirectoryJoinAction) async -> DirectoryJoinAnswer = { _, _ in .joined }
         /// Loading children of a space.
         var children: @Sendable (String?) async -> SpaceChildrenAnswer = { _ in .page(SpaceChildrenPage(children: [], nextBatch: nil)) }
         /// Sending a report.
@@ -90,10 +94,27 @@ final class ScriptedRoomGateways: RoomCreating, RoomInviting, PeopleFinding, Roo
         return await script.search(query, since)
     }
 
-    /// Joins a directory room.
-    func join(_ room: PublicRoomSummary, via server: ServerName?) async -> JoinAnswer {
-        record("join \(room.id.rawValue)")
-        return await script.join(room.id)
+    /// Joins or knocks on a directory room as `action` says.
+    func join(_ room: PublicRoomSummary, as action: DirectoryJoinAction, via server: ServerName?, reason: StatedReason) async -> DirectoryJoinAnswer {
+        record("\(Self.word(action)) \(room.id.rawValue)\(Self.suffix(reason))")
+        return await script.enter(room.id, action)
+    }
+
+    /// The word the log uses for a directory action.
+    private static func word(_ action: DirectoryJoinAction) -> String {
+        switch action {
+        case .join, .joinRestricted, .joinRestrictedOrKnock: "join"
+        case .knock: "knock"
+        case .needsInvitation: "invitation"
+        }
+    }
+
+    /// The log's text for a stated reason.
+    private static func suffix(_ reason: StatedReason) -> String {
+        switch reason {
+        case .none: ""
+        case .stated(let text): " (\(text))"
+        }
     }
 
     /// Loads children.

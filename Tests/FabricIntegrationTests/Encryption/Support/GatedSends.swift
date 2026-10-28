@@ -187,15 +187,6 @@ enum GatedSends {
         return outcome
     }
 
-    /// Runs the intent engine until `id` settles when its row is pending (reopened, not yet run); a row that is
-    /// parked or already gone is left as it is.
-    static func runIfPending(_ id: IntentID, kinds: IntentKindRegistry, store: E2EEStore) async throws {
-        guard try await state(of: id, in: store) == .pending else {
-            return
-        }
-        _ = try await settle(id, kinds: kinds, store: store)
-    }
-
     /// The state of `id`'s row: its `IntentState`, or `nil` once the row is gone (a succeeded intent is deleted).
     static func state(of id: IntentID, in store: E2EEStore) async throws -> IntentState? {
         try await store.read { snapshot throws(StoreFailure) -> IntentState? in
