@@ -3406,7 +3406,15 @@ use and Clear Media Cache, auto-download limit, link previews), calls
 (devices, permissions), advanced (Export Logs…, developer: view source
 toggle). Verification sheets (SAS emoji with the generated localised table, QR
 display and scan via camera) and recovery setup are SwiftUI forms over EI's
-models. Search UI: one field, local results first with coverage labels (DC's
+models. A received request offering no method Fabric runs has its own step
+(`incomingRequestWithoutSupportedMethod`), which says so and offers Decline
+alone; each step's request answers come from `VerificationStep.requestAnswers`.
+A sheet the window opened for an incoming request and the user never touched
+closes by itself when the request ends elsewhere (the requester's cancel, an
+answer on another own device, its prompt deadline), and with two open requests
+the newest is offered; a sheet the user acted on keeps its result, whose
+sentence names this device's cancel cause, so a found mismatch never reads as
+the user's cancel (CR-W7-23, CR-W7-24). Search UI: one field, local results first with coverage labels (DC's
 coverage per room), server results for unencrypted history merged by event ID
 and labelled, every result of a page listed with its text, its kind (a message,
 a room name or topic change) and the server's highlights, including the ones
