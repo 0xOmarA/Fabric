@@ -142,10 +142,13 @@ package struct RoomSummary: Projection {
     }
 
     /// Where the latest-event pointer starts from: the stored pointer, or none when this transaction wrote the room's
-    /// `m.tag`, which decides whether its server notices are candidates (DC 9.9, 10.3): a notice newer than the
-    /// stored pointer may have become one, so the pointer is found again by the bounded scan from the newest item.
+    /// `m.tag`, which decides whether its server notices are candidates (DC 9.9, 10.3), or the account's
+    /// `m.ignored_user_list`, which decides whether a sender's messages are: a notice or an unignored user's message
+    /// newer than the stored pointer may have become a candidate, and the pointed message may have stopped being one, so
+    /// the pointer is found again by the bounded scan from the newest item. The ignore list's write marks every room
+    /// whose preview a changed user can decide (`IgnoredUserList.replace`), and only marked rooms are summarised.
     private func pointerStart(_ room: RoomNid, old: SummaryRowValue?, in txn: borrowing WriteTransaction) throws(StoreFailure) -> LatestItem {
-        guard let old, try !ServerNoticeRoom.tagWritten(room: room, in: txn) else {
+        guard let old, try !ServerNoticeRoom.tagWritten(room: room, in: txn), try !IgnoredUserList.written(in: txn) else {
             return .none
         }
         return old.latest
