@@ -61,8 +61,8 @@ struct BatchLimitTests {
     }
 
     /// The re-decryption job built without limits decrypts 100 waiting events per chunk and reads 100 marked sessions,
-    /// and a decryption service built without a budget decrypts 200 waiting events inline per transaction.
-    @Test func redecryptionDefaultsToOneHundredPerChunkAndTheInlineBudgetToTwoHundred() {
+    /// and a decryption service built without an inline limit decrypts 200 waiting events inline per transaction.
+    @Test func redecryptionDefaultsToOneHundredPerChunkAndInlineDecryptionToTwoHundredEvents() {
         // Arrange
         let parts = Self.parts()
 
