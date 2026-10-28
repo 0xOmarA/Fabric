@@ -31,6 +31,9 @@ package final class ComposerModel: Observable {
     package let room: RoomId
     /// What the account may do (ES 1.4.7): a guest's composer takes no attachment.
     package let capabilities: LiveCapabilities
+    /// The room's power rules and encryption (DC 9.7), which keep a refused room command and a guest's send the server
+    /// would not take in the field (ES 1.8.6 rule 10, ES 1.4.7).
+    private let rules: ComposerRoomRules
     /// Where sends go.
     private let sender: any MessageSending
     /// Names pills show in the plain body.
@@ -43,13 +46,14 @@ package final class ComposerModel: Observable {
     private var storedPhase = ComposerPhase.editing
 
     /// A composer of `room` in `mode`, sending through `sender`, for an account of `capabilities` (a full account's
-    /// unless said otherwise).
+    /// unless said otherwise) in a room whose rules `rules` reads (none unless said otherwise).
     package init(
         room: RoomId, mode: ComposerMode = .new, sender: any MessageSending, names: any MentionNameLookup = NoMentionNames(),
-        capabilities: LiveCapabilities = LiveCapabilities(.member)
+        capabilities: LiveCapabilities = LiveCapabilities(.member), rules: ComposerRoomRules = .notRead
     ) {
         self.room = room
         self.capabilities = capabilities
+        self.rules = rules
         self.sender = sender
         self.names = names
         storedMode = mode
@@ -83,11 +87,12 @@ package final class ComposerModel: Observable {
         }
     }
 
-    /// Sends `draft`, reading its slash command first.
+    /// Sends `draft`, reading its slash command first: a room command the account's capabilities or the room's rules
+    /// already refuse is kept (ES 1.8.6 rule 10), every other one goes to the window.
     package func send(_ draft: RichDocument) async -> ComposerOutcome {
         switch SlashCommandParser.intent(of: draft) {
         case .message(let msgtype, let document): await submit(document, as: msgtype, restoring: draft)
-        case .action(let action): .action(action)
+        case .action(let action): gated(action)
         case .unknownCommand(let name): .confirmSendAsText(name)
         }
     }
@@ -97,10 +102,36 @@ package final class ComposerModel: Observable {
         await submit(draft, as: .text, restoring: draft)
     }
 
-    /// The command of `document` in the current mode, submitted; the composer restores `draft` on failure.
+    /// The outcome of the room command `action`: kept with its refusal, or handed to the window.
+    private func gated(_ action: SlashAction) -> ComposerOutcome {
+        switch SlashCommandGate.verdict(for: action, account: capabilities.current, room: rules.current, names: names) {
+        case .carryOut: .action(action)
+        case .refused(let refusal): .refused(refusal)
+        case .needsFullAccount(let taken): .needsFullAccount(taken)
+        }
+    }
+
+    /// The account action a send in `mode` takes (ES 1.4.7).
+    private static func action(for mode: ComposerMode) -> AccountAction {
+        switch mode {
+        case .new: .sendText
+        case .reply(_, .main): .reply
+        case .reply(_, .thread), .thread: .replyInThread
+        case .edit: .edit
+        }
+    }
+
+    /// The command of `document` in the current mode, submitted; the composer restores `draft` on failure. A send the
+    /// account is not offered in this room (a guest's on a server before v1.2 in an encrypted room, N03) is kept; while
+    /// the room's encryption is unknown the send goes ahead and the server decides (DESIGN 3.8.5).
     private func submit(_ document: RichDocument, as msgtype: TextMsgtype, restoring draft: RichDocument) async -> ComposerOutcome {
         guard case .editing = storedPhase else {
             return .busy
+        }
+        let action = Self.action(for: storedMode)
+        let account = capabilities.current
+        guard account.availability(of: action, in: rules.current.encryption) != .needsFullAccount else {
+            return .needsFullAccount(account.refusedAction(for: action))
         }
         let mode = storedMode
         let send: SendRoomEventCommand
@@ -141,10 +172,41 @@ package enum ComposerOutcome: Equatable {
     case restored(RichDocument, CommandSubmitFailure)
     /// A slash command for the menus.
     case action(SlashAction)
+    /// A room command the room's rules refuse: the view keeps the text and shows the refusal (ES 1.8.6 rule 10).
+    case refused(SlashRefusal)
+    /// A send or room command the account is not offered (ES 1.4.7): the view keeps the text and the host explains it.
+    case needsFullAccount(AccountAction)
     /// An unknown slash command: ask before sending it as text.
     case confirmSendAsText(String)
     /// A send is still being recorded; the view keeps the text.
     case busy
+}
+
+/// Where a composer reads its room's rules (DC 9.7).
+package enum ComposerRoomRules {
+    /// Nowhere: no command is refused for the room's rules, and the room's encryption is unknown.
+    case notRead
+    /// The room's live capabilities, which the timeline shows the same room with.
+    case live(RoomCapabilitiesModel)
+
+    /// The rules now.
+    var current: RoomRules {
+        switch self {
+        case .notRead: .notRead
+        case .live(let model): .read(model.current)
+        }
+    }
+}
+
+/// The room's encryption as a guest's sends read it (ES 1.4.7).
+extension RoomRules {
+    /// The room's encryption; unknown while the rules are not read.
+    var encryption: CapabilityEncryption {
+        switch self {
+        case .notRead: .unknown
+        case .read(let capabilities): capabilities.encryption
+        }
+    }
 }
 
 /// The composer's submission state.

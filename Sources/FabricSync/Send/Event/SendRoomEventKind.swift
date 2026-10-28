@@ -17,7 +17,7 @@ package import FabricWork
 /// | `createMedia`, `uploadThumbnail`, `uploadFile` | remote | the staged ciphertext as-is for an encrypted room, decrypted into a 0600 temporary file for one confirmed unencrypted (C94); a server answering `create` with `M_UNRECOGNIZED` gets `POST /upload` for each part (ES 1.3.8) |
 /// | `prepareShares` | local, readiness-gated | EI's `prepareShares`; waits as EI's recheck says |
 /// | `encrypt` / `freeze` | local, `.freezesRequest` | runs only when the `PUT` can go out at once (custody mirror writable, key shares settled); commits the exact bytes and, for ciphertext, the custody watermark (C34) |
-/// | `transmit` | remote | waits for `CustodyMirror.ensure(atLeast:)`, then `PUT /send/{type}/{txnId}` with the committed bytes; its recording is DC's `record` step |
+/// | `transmit` | remote | waits for `CustodyMirror.ensure(atLeast:)`, then `PUT /send/{type}/{txnId}` with the committed bytes; its recording is DC's `record` step. `400 M_DUPLICATE_ANNOTATION` on an annotation means the user already reacted with that key: the item settles as done and leaves the lane |
 ///
 /// The two readiness-gated local steps are declared `.freezesRequest` so the engine runs the kind's readiness
 /// wait before them (backbone 4.4: a readiness wait writes nothing and parks nothing); they freeze nothing, and
@@ -30,8 +30,10 @@ package import FabricWork
 package struct SendRoomEventKind: IntentKind {
     /// `sync.sendRoomEvent`.
     package static let id = IntentKindID("sync.sendRoomEvent")
-    /// The user sees it; never given up on transient failures.
-    package static let profile = RetryProfile.userVisible
+    /// The user sees it; a server that keeps failing is given up on within the spec's five minutes, and the item turns
+    /// `failed(.noAnswer)` ("Not delivered" with Try Again, `instant_messaging.md` 143 to 147). The profile is not
+    /// persisted, so no payload version changes with it.
+    package static let profile = RetryProfile.roomSend
     /// The first step.
     package static let initialStep = SendRoomEventStep.prepare
     /// A trust-policy block parks in order (C69).
@@ -105,15 +107,25 @@ package struct SendRoomEventKind: IntentKind {
         .failure
     }
 
-    /// A room or call item waits for the user's retry or cancel (C54); a verification item has neither an echo
-    /// nor a preview to offer them, so its failure goes to the flow's owner, EI, and leaves the lane
-    /// (`VerificationLaneFailures`, CR-W7-9).
+    /// A room or call item waits for the user's retry or cancel (C54) with its failed phase written in this transaction
+    /// from `reason` (a rejection's code, a give-up's `noAnswer`, a local fault), so the row, the room summary's
+    /// `send_queue` and the "not sent" list say it failed; a phase a local step already wrote (`blocked`, or `failed`
+    /// with its own reason such as `notJoined`) is kept. A verification item has neither an echo nor a preview to offer
+    /// the user, so its failure goes to the flow's owner, EI, and leaves the lane (`VerificationLaneFailures`, CR-W7-9).
     package func failing(_ payload: SendRoomEventPayload, because reason: TerminalReason, in txn: inout WriteTransaction)
         throws(StoreFailure) -> FailureHandling
     {
         switch payload.lane {
-        case .room, .call: .awaitsUser
-        case .verification(let send): try VerificationLaneFailures(verification: context.verification).handle(send, payload, because: reason, in: &txn)
+        case .room, .call:
+            if case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) {
+                switch record.phase {
+                case .blocked, .failed: break
+                case .queued, .waiting, .uploading, .sending, .sent: try OutgoingRows.setPhase(.failed(.of(reason)), of: record, in: &txn)
+                }
+            }
+            return .awaitsUser
+        case .verification(let send):
+            return try VerificationLaneFailures(verification: context.verification).handle(send, payload, because: reason, in: &txn)
         }
     }
 
@@ -198,6 +210,9 @@ package enum SendResponse: Sendable {
     case thumbnailSkipped
     /// The server's event ID for the `PUT`.
     case sent(EventId)
+    /// The server refused an annotation with `400 M_DUPLICATE_ANNOTATION` (`event_annotations.md`, "Avoiding duplicate
+    /// annotations"): the user's annotation with this key already exists, so the reaction is done.
+    case duplicateAnnotation
     /// The server refused a media ID, the file's upload or the `PUT` for a limit, kept as the item's failure (CR-W6-16).
     case refused(SendFailure)
 }
