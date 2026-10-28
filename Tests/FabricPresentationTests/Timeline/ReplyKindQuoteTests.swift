@@ -132,7 +132,7 @@ struct ReplyKindQuoteTests {
         // Act
         let timeline = await TimelineProbe.open(store, room: Self.room, events: store.loader(server: server))
         let placeholder = timeline.content(of: "$reply")?.reply
-        await timeline.frames.run { Self.quotedText(timeline.content(of: "$reply")?.reply) != nil }
+        await timeline.frames.run { Self.quoted(timeline.content(of: "$reply")?.reply)?.target != .missing(.fetching) }
         let resolved = timeline.content(of: "$reply")?.reply
         await store.release()
 

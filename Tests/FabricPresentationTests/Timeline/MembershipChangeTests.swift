@@ -9,12 +9,15 @@ import Testing
 
 /// The `m.room.member` transition table (`m.room.member.yaml`; DESIGN C11): every (previous, new) cell, sent by the
 /// member and by someone else, with `unsigned.prev_content` present and absent (absent means `leave`). Each event sits
-/// between two messages, so it is a row of its own or no row at all; the window is grown once so every cell is in it.
+/// between two messages, so it is a row of its own or no row at all; the cells are split over two rooms, so each room's
+/// first window holds all of its cells.
 @MainActor
 @Suite(.scratchDirectory)
 struct MembershipChangeTests {
     /// The room.
     nonisolated static let room = try! RoomId("!members:example.org")
+    /// The room holding the second half of the table's cells, so each room's window holds all of its cells.
+    nonisolated static let secondRoom = try! RoomId("!members2:example.org")
     /// The memberships of the table.
     static let states = ["invite", "join", "leave", "ban", "knock"]
 
@@ -23,27 +26,33 @@ struct MembershipChangeTests {
     @Test func membershipTransitionsFollowTheSpecTable() async throws {
         // Arrange
         let cases = try Self.cases()
+        let halves = [Array(cases.prefix(cases.count / 2)), Array(cases.dropFirst(cases.count / 2))]
+        let rooms = [Self.room, Self.secondRoom]
         let store = try await PresentationStore.make()
-        try await store.join(Self.room, name: "Members", members: [PresentationStore.alice])
-        var messages: [TestMessage] = []
-        for (index, cell) in cases.enumerated() {
-            let base = 1_700_000_000_000 + Int64(index) * 10
-            messages.append(TestMessage("$spacer\(index)", in: Self.room, body: "spacer \(index)", at: base))
-            messages.append(cell.event(at: base + 1))
+        for (room, half) in zip(rooms, halves) {
+            try await store.join(room, name: "Members", members: [PresentationStore.alice])
+            var messages: [TestMessage] = []
+            for cell in half {
+                let base = 1_700_000_000_000 + Int64(cell.index) * 10
+                messages.append(TestMessage("$spacer\(cell.index)", in: room, body: "spacer \(cell.index)", at: base))
+                messages.append(cell.event(in: room, at: base + 1))
+            }
+            try await store.sync(messages)
         }
-        try await store.sync(messages)
 
         // Act
-        let timeline = await TimelineProbe.open(store, room: Self.room)
-        timeline.model.loadOlder()
-        await timeline.nextWindow()
-        let shown = cases.map { cell -> MembershipChangeKind? in
-            guard case .membership(let change)? = timeline.content(of: cell.id)?.stateChange else {
-                return nil
+        var shown: [MembershipChangeKind?] = []
+        var spacers = 0
+        for (room, half) in zip(rooms, halves) {
+            let timeline = await TimelineProbe.open(store, room: room)
+            spacers += timeline.events.filter { $0.hasPrefix("$spacer") }.count
+            shown += half.map { cell -> MembershipChangeKind? in
+                guard case .membership(let change)? = timeline.content(of: cell.id)?.stateChange else {
+                    return nil
+                }
+                return change.kind
             }
-            return change.kind
         }
-        let spacers = timeline.events.filter { $0.hasPrefix("$spacer") }.count
         await store.release()
 
         // Assert
@@ -148,7 +157,9 @@ struct MembershipChangeTests {
 
     /// An `m.room.member` event about `subject` sent by `sender`, with `unsigned` (JSON text starting with a comma, or
     /// empty) after the common members.
-    nonisolated static func member(_ id: String, subject: String, sender: String, content: String, unsigned: String, at timestamp: Int64) -> TestMessage {
+    nonisolated static func member(
+        _ id: String, subject: String, sender: String, content: String, unsigned: String, in room: RoomId = room, at timestamp: Int64
+    ) -> TestMessage {
         TestMessage(id, in: room, from: try! UserId(sender), type: "m.room.member", extra: #","state_key":"\#(subject)""# + unsigned, content: content, at: timestamp)
     }
 
@@ -189,12 +200,12 @@ struct MembershipCell: Sendable {
         "@m\(index):example.org"
     }
 
-    /// The event: a join over a join renames the member from "Old" to "New".
-    func event(at timestamp: Int64) -> TestMessage {
+    /// The event in `room`: a join over a join renames the member from "Old" to "New".
+    func event(in room: RoomId, at timestamp: Int64) -> TestMessage {
         let unsigned = from.map { #","unsigned":{"prev_content":{"membership":"\#($0)","displayname":"Old"}}"# } ?? ""
         return MembershipChangeTests.member(
             id, subject: subject, sender: bySubject ? subject : "@alice:example.org", content: #"{"membership":"\#(to)","displayname":"New"}"#,
-            unsigned: unsigned, at: timestamp)
+            unsigned: unsigned, in: room, at: timestamp)
     }
 
     /// The line DESIGN C11's table gives the cell, `nil` for none.
