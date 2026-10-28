@@ -38,6 +38,14 @@ struct LinkScannerTests {
         Case(rule: "@room mentions the room", text: "@room please read", golden: #"@<@room>("@room") " please read""#),
         Case(rule: "@roomy is a word", text: "@roomy", golden: #""@roomy""#),
         Case(rule: "a matrix: URI is a mention", text: "matrix:u/alice:example.org", golden: #"@<@alice:example.org>("matrix:u/alice:example.org")"#),
+        Case(
+            rule: "a matrix: URI keeps the action that applies to its target",
+            text: "matrix:u/alice:example.org?action=chat",
+            golden: #"@<@alice:example.org!chat>("matrix:u/alice:example.org?action=chat")"#),
+        Case(
+            rule: "a matrix: URI drops an action that does not apply",
+            text: "matrix:u/alice:example.org?action=join",
+            golden: #"@<@alice:example.org>("matrix:u/alice:example.org?action=join")"#),
         Case(rule: "a matrix.to permalink is a mention", text: "https://matrix.to/#/@alice:example.org", golden: #"@<@alice:example.org>("https://matrix.to/#/@alice:example.org")"#),
         Case(rule: "an unbalanced quote is trimmed", text: "'https://a.org'", golden: #""'" a<https://a.org>("https://a.org") "'""#),
         Case(rule: "angle brackets end a URL", text: "<https://a.org>", golden: #""<" a<https://a.org>("https://a.org") ">""#),

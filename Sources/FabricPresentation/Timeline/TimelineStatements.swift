@@ -201,27 +201,6 @@ nonisolated enum ThreadRowsQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The stored envelope of one event by its integer: the bytes of an edit or a thread root.
-nonisolated enum EventEnvelopeQuery: StoreQuery {
-    /// One event.
-    case byNid
-
-    /// The event integer.
-    typealias Bindings = Int64
-    /// The envelope.
-    typealias Row = StoredEnvelope
-
-    /// The SQL.
-    var sql: StaticString {
-        "SELECT e.type, e.decode, e.redaction, e.raw FROM event AS e WHERE e.event_nid = ?1"
-    }
-
-    /// `sync`.
-    var module: SchemaModuleID { .sync }
-    /// Runs per edited row of a timeline update.
-    var heat: StatementHeat { .hot }
-}
-
 /// A sequence, its newest key and the room's live state.
 nonisolated struct SequencePosition: SQLRowDecodable, Sendable {
     /// The sequence.
@@ -311,7 +290,7 @@ nonisolated private struct ThreadRowTexts {
 }
 
 /// One stored envelope.
-nonisolated struct StoredEnvelope: SQLRowDecodable, Sendable {
+nonisolated struct StoredEnvelope: Sendable {
     /// The outer type.
     let type: EventType
     /// How far it decoded.
@@ -328,22 +307,10 @@ nonisolated struct StoredEnvelope: SQLRowDecodable, Sendable {
         self.redaction = redaction
         self.raw = raw
     }
-
-    /// Decodes `type, decode, redaction, raw`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        let text = try row.text(0)
-        guard let type = try? EventType(text) else {
-            throw row.failure(0, .outOfRange)
-        }
-        self.type = type
-        decode = try row.code(DecodeOutcome.self, 1)
-        redaction = try row.code(RedactionState.self, 2)
-        raw = try row.blob(3)
-    }
 }
 
-/// A referenced event's envelope with its sender and timestamp (DC 8.5, 8.6): a reply's stored target or a thread's
-/// stored root, read by integer in the view's own snapshot.
+/// A referenced event's envelope with its sender and timestamp (DC 8.5, 8.6): a reply's stored target, a thread's
+/// stored root or an edit's envelope, read by integer in the view's own snapshot.
 nonisolated enum ReferencedEventQuery: StoreQuery {
     /// One event.
     case byNid
@@ -365,7 +332,7 @@ nonisolated enum ReferencedEventQuery: StoreQuery {
 
     /// `sync`.
     var module: SchemaModuleID { .sync }
-    /// Runs per reply row of a timeline update and per root of a thread-list update.
+    /// Runs per reply row and per edited row of a timeline update, and per root of a thread-list update.
     var heat: StatementHeat { .hot }
 }
 

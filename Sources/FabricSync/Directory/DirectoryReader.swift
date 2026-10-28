@@ -21,11 +21,19 @@ package struct DirectoryReader: Sendable {
     let device: OwnDevice
     /// The request coordinator.
     let sender: any RequestSender
+    /// Where the server's versions come from, for the reads only some servers serve (the room summary).
+    let versions: DirectoryVersions
 
-    /// A reader sending for `device` through `sender`.
+    /// A reader sending for `device` through `sender`, asking the server's `/versions` when a gated read needs it.
     package init(device: OwnDevice, sender: any RequestSender) {
+        self.init(device: device, sender: sender, versions: .askServer)
+    }
+
+    /// A reader sending for `device` through `sender` that learns the server's versions from `versions`.
+    package init(device: OwnDevice, sender: any RequestSender, versions: DirectoryVersions) {
         self.device = device
         self.sender = sender
+        self.versions = versions
     }
 
     /// One page of a server's public room directory. A search text uses the filtered `POST`, a plain listing the
@@ -73,6 +81,11 @@ package struct DirectoryReader: Sendable {
 
     /// What `target` looks like to someone who has not joined it. `via` names servers to ask when the user's
     /// homeserver knows nothing of the room; a failed lookup is remembered under the target's negative cache key.
+    ///
+    /// The request follows the server (DESIGN 3.15's summary gate): `GET /v1/room_summary` on a server advertising
+    /// v1.15 or later, MSC3266's unstable path on one that lists only `im.nheko.summary`, and nothing on any other,
+    /// which reads as the `M_UNRECOGNIZED` 404 a server gives for an endpoint it does not serve, so the preview takes its
+    /// no-summary path without a request the server would refuse.
     package func summary(of target: RoomOrAlias, via: [ServerName], trace: TraceID = .random()) async throws(NetworkFailure) -> RoomPreviewSummary {
         let remote: ServerName? =
             switch target {
@@ -80,8 +93,24 @@ package struct DirectoryReader: Sendable {
             case .room: via.first
             }
         let options = Self.options(trace: trace, remote: remote, caching: .key(.roomSummary(target)))
-        return RoomPreviewSummary(
-            try await sender.read(GetRoomSummary(roomIdOrAlias: target, via: via.isEmpty ? nil : via), scope: device.scope, options: options).value)
+        let servers = via.isEmpty ? nil : via
+        switch RoomSummaryRoute(try await supportedVersions(trace: trace)) {
+        case .stable:
+            return RoomPreviewSummary(try await sender.read(GetRoomSummary(roomIdOrAlias: target, via: servers), scope: device.scope, options: options).value)
+        case .unstable:
+            return RoomPreviewSummary(
+                unstable: try await sender.read(GetRoomSummaryUnstable(roomIdOrAlias: target, via: servers), scope: device.scope, options: options).value)
+        case .notServed:
+            throw .rejected(.unrecognized, status: 404)
+        }
+    }
+
+    /// The server's versions: the recorded ones when the source knows them, else the server's `/versions`.
+    func supportedVersions(trace: TraceID) async throws(NetworkFailure) -> SupportedVersions {
+        if case .recorded(let source) = versions, case .known(let known) = await source.supportedVersions() {
+            return known
+        }
+        return try await sender.read(GetVersions(), scope: device.scope, options: Self.options(trace: trace, remote: nil, caching: .off)).value
     }
 
     /// The options of a read the user waits for.
@@ -94,4 +123,19 @@ package struct DirectoryReader: Sendable {
     static func missing(_ rule: String) -> NetworkFailure {
         .protocolViolation(.malformed(JSONDecodingError(.constraint(JSONConstraintViolation(rule: rule)))))
     }
+}
+
+/// Where a directory reader learns which versions the server advertises.
+package enum DirectoryVersions: Sendable {
+    /// From the server's `/versions`, asked when a gated read needs it.
+    case askServer
+    /// From the facts a store recorded (`/versions` of the account's last refresh); the server is asked only while the
+    /// source knows nothing.
+    case recorded(any SupportedVersionsReading)
+}
+
+/// The versions a server advertises as an account's stored facts know them.
+package protocol SupportedVersionsReading: Sendable {
+    /// The versions last recorded, or why they are not known.
+    func supportedVersions() async -> Knowledge<SupportedVersions>
 }

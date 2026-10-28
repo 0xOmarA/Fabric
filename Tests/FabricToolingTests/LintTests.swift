@@ -14,8 +14,10 @@ struct LintFixture: Sendable, CustomTestStringConvertible {
     /// The name shown in the test report.
     var testDescription: String { "\(rule)/\(name)" }
 
-    /// Every rule id of BB 1.7.
-    static let rules: [String] = (1...17).map { "L\($0)" }
+    /// The rule folders of the fixtures (`L1`, `L2`, ...), in the order of their numbers.
+    static let rules: [String] = ((try? FileManager.default.contentsOfDirectory(atPath: Tooling.lintFixtures.path())) ?? [])
+        .filter { $0.hasPrefix("L") && Int($0.dropFirst()) != nil }
+        .sorted { (Int($0.dropFirst()) ?? 0) < (Int($1.dropFirst()) ?? 0) }
 
     /// Fixtures whose folder name starts with `prefix`, in a stable order.
     static func discover(prefix: String) -> [LintFixture] {
@@ -74,16 +76,20 @@ struct LintFixtureTests {
         #expect(result.standardError.contains("lint: clean"))
     }
 
-    /// Keeps the fixture set complete, so a rule cannot exist without both a failing and a passing example.
-    @Test func everyLintRuleHasAViolatingAndAConformingFixture() {
+    /// Keeps the fixture set complete, so no rule module of the engine exists without both a failing and a passing
+    /// example, and no fixture folder names a rule the engine does not have.
+    @Test func everyLintRuleHasAViolatingAndAConformingFixture() throws {
         // Arrange
-        let expected = Set(LintFixture.rules)
+        let listing = try Tooling.run(Tooling.script("lint.sh"), arguments: ["--list-rules"])
 
         // Act
+        let expected = Set(listing.standardOutput.split(separator: "\n").map(String.init))
         let violating = Set(LintFixture.violating.map(\.rule))
         let conforming = Set(LintFixture.conforming.map(\.rule))
 
         // Assert
+        #expect(listing.status == 0)
+        #expect(expected.contains("L1"))
         #expect(violating == expected)
         #expect(conforming == expected)
     }
@@ -105,6 +111,23 @@ struct LintFixtureTests {
             result.standardOutput
                 == "L5 Sources/FabricSync/Sync.swift:2: reveal or withSecretBytes call outside scripts/reveal-allowlist.txt (BB 7.3)\n"
         )
+    }
+
+    /// A misspelt rule id must fail with the usage status instead of running nothing and reading as clean.
+    @Test func lintRejectsAnUnknownRule() throws {
+        // Arrange
+        let fixture = Tooling.lintFixtures.appending(path: "L4/bad-print", directoryHint: .isDirectory)
+        let root = try Tooling.copyToScratch(fixture)
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+
+        // Act
+        let result = try Tooling.run(
+            Tooling.script("lint.sh"), arguments: ["--root", root.path(), "--rules", "L4,L404"])
+
+        // Assert
+        #expect(result.status == 64)
+        #expect(result.standardOutput.isEmpty)
+        #expect(result.standardError.contains("lint: unknown rule L404"))
     }
 
     /// A misspelt option must fail with the usage status instead of silently linting the whole repository.

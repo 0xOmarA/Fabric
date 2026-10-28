@@ -45,13 +45,13 @@ package enum MentionExtractor {
         mutating func visit(_ inlines: [RichInline]) {
             for inline in inlines {
                 switch inline {
-                case .mention(.user(let user), _):
+                case .mention(.user(let user), _, _):
                     if !users.contains(user) {
                         users.append(user)
                     }
-                case .mention(.roomNotification, _):
+                case .mention(.roomNotification, _, _):
                     room = .present
-                case .mention(.room, _), .mention(.event, _), .text, .inlineImage, .lineBreak:
+                case .mention(.room, _, _), .mention(.event, _, _), .text, .inlineImage, .lineBreak:
                     break
                 case .styled(_, let children), .link(_, let children), .colored(_, let children),
                     .spoiler(_, let children), .maths(_, let children):
