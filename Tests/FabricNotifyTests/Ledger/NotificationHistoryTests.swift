@@ -108,6 +108,33 @@ struct NotificationHistoryTests {
         await fixture.release()
     }
 
+    /// A live encrypted mention whose key does not come within its grace is shown as a placeholder, which records
+    /// nothing; it is recorded as a highlight once it decrypts.
+    @Test func mentionShownAsAPlaceholderIsRecordedOnceDecrypted() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
+        try await fixture.sync(Self.lounge, [.encrypted("$e1", from: Self.alice)], origin: LedgerOrigins.live())
+        let graces = try await fixture.read { snapshot throws(StoreFailure) in try LedgerInspection.pendingDeadlines(in: snapshot) }
+        try await fixture.write(.job(NotificationLedger.deadlinesJob, .random())) { txn throws(StoreFailure) in
+            try fixture.ledger.deadlinesDue(graces, in: &txn)
+        }
+        let shown = try await fixture.candidate(Self.lounge, try EventId("$e1"))
+        let before = try await fixture.historyRows()
+
+        // Act
+        try await fixture.decrypt(
+            Self.lounge, try EventId("$e1"), type: "m.room.message",
+            content: ["msgtype": "m.text", "body": "psst", "m.mentions": ["user_ids": [.string(LedgerFixture.me.rawValue)]]])
+        let stored = try await fixture.historyRows()
+
+        // Assert
+        #expect(shown?.state == .placeholderShown)
+        #expect(before.isEmpty)
+        #expect(stored == ["$e1 highlight"])
+        await fixture.release()
+    }
+
     /// The highlight read is newest first by the event's time, pages from a cursor, and narrows to a set of rooms.
     @Test func highlightsAreNewestFirstPagedAndNarrowedToRooms() async throws {
         // Arrange
@@ -199,9 +226,10 @@ struct NotificationHistoryTests {
         await fixture.release()
     }
 
-    /// Eviction keeps the integers of a recorded message and of its thread root (the user's own message, never a
-    /// candidate) after the reply's candidate was pruned, so the Mentions list can still name and open the message.
-    @Test func evictionKeepsTheIntegersAHistoryRecordNames() async throws {
+    /// A history record pins no integer (DC 16 "Interning"): once the reply's candidate is pruned, eviction may release
+    /// the integers of the mention and of its thread root, and the Mentions list still names and opens the message in
+    /// its thread.
+    @Test func evictedMentionStillOpensAfterItsIntegersAreReleased() async throws {
         // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice])
@@ -209,22 +237,31 @@ struct NotificationHistoryTests {
         try await fixture.sync(
             Self.lounge, [.text("$reply", from: Self.alice, "in thread", mentions: [LedgerFixture.me], thread: try EventId("$root"))],
             origin: LedgerOrigins.live())
+        try await fixture.sync(Self.lounge, [.text("$later", from: LedgerFixture.me, "newest")], origin: LedgerOrigins.live())
         try await fixture.receipt(Self.lounge, at: try EventId("$reply"))
         try await fixture.prune(retainedDecisions: 0, retainedCommits: 0)
         let root = try #require(try await fixture.eventNid(try EventId("$root")))
         let reply = try #require(try await fixture.eventNid(try EventId("$reply")))
         let room = try #require(try await fixture.roomNid(Self.lounge))
-        let unrelated = try EventNid(reply.value + 1_000)
 
         // Act
         let named = try await fixture.write(.commandImport(.random())) { txn throws(StoreFailure) in
-            try LedgerEvictionParticipant().referencedIntegers(among: [root, reply, unrelated], room: room, in: txn)
+            let named = try LedgerEvictionParticipant().referencedIntegers(among: [root, reply], room: room, in: txn)
+            for event in [root, reply] where !named.contains(event) {
+                try txn.execute(TestEventRowDelete.event, event, effect: .bookkeeping)
+                try txn.releaseEventReference(event)
+            }
+            return named
         }
+        let released = [try await fixture.eventNid(try EventId("$root")), try await fixture.eventNid(try EventId("$reply"))]
         let highlights = try await fixture.highlights(.every)
 
         // Assert
         #expect(try await fixture.candidates(Self.lounge).isEmpty)
-        #expect(named == [root, reply])
+        #expect(named.isEmpty)
+        #expect(released == [nil, nil])
+        #expect(highlights.map(\.event.rawValue) == ["$reply"])
+        #expect(highlights.first?.room == Self.lounge)
         #expect(highlights.first?.thread == .thread(root: try EventId("$root")))
         await fixture.release()
     }
@@ -257,11 +294,15 @@ struct NotificationHistoryTests {
         await fixture.release()
     }
 
-    /// A forgotten room's records and suppressed rings go with its events; an evicted event keeps its record.
+    /// A forgotten room's records and suppressed rings go with its events, the records of messages evicted before (no
+    /// event of the deletion) too, while another room's stay; an evicted event keeps its record.
     @Test func forgottenRoomLosesItsRecordsAndEvictionKeepsThem() async throws {
         // Arrange
         let fixture = try await LedgerFixture.make()
         try await fixture.createRoom(Self.lounge, members: [Self.alice, Self.bob])
+        try await fixture.createRoom(Self.garden, members: [Self.alice])
+        try await fixture.sync(Self.lounge, [.text("$m0", from: Self.bob, "earlier", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
+        try await fixture.sync(Self.garden, [.text("$g1", from: Self.alice, "elsewhere", mentions: [LedgerFixture.me])], origin: LedgerOrigins.live())
         try await fixture.sync(
             Self.lounge, [.text("$m1", from: Self.alice, "look", mentions: [LedgerFixture.me]), IgnoredRingLedgerTests.invite("$i1", call: "c1", invitee: Self.bob)],
             origin: LedgerOrigins.live())
@@ -282,8 +323,8 @@ struct NotificationHistoryTests {
 
         // Assert
         #expect(ringsBefore == ["$i1": .notForMe])
-        #expect(evicted == ["$m1 highlight"])
-        #expect(forgotten.isEmpty)
+        #expect(evicted == ["$m0 highlight", "$g1 highlight", "$m1 highlight"])
+        #expect(forgotten == ["$g1 highlight"])
         #expect(ringsAfter.isEmpty)
         await fixture.release()
     }
@@ -381,8 +422,22 @@ enum TestHistoryQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT r.event_id, h.kind FROM notify_history AS h JOIN event_ref AS r ON r.event_nid = h.event_nid ORDER BY h.kind, h.origin_ts, h.record_id"
+        "SELECT event_id, kind FROM notify_history ORDER BY kind, origin_ts, record_id"
     }
     /// `notify`.
+    var module: SchemaModuleID { .notify }
+}
+
+/// Deletes an event's row, as compaction's purge does before it releases the integer.
+enum TestEventRowDelete: StoreStatement {
+    /// By integer.
+    case event
+
+    /// The event.
+    typealias Bindings = EventNid
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM event WHERE event_nid = ?1" }
+    /// `notify`, deleting DC's `event` like the ledger's statements that read it.
     var module: SchemaModuleID { .notify }
 }

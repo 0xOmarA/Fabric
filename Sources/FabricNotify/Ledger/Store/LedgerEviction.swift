@@ -9,10 +9,11 @@ package import FabricSync
 /// - the room's horizon moves up to the first kept item in the evicting transaction, so every event a later page brings
 ///   back sorts below it and is never a notification candidate again (PN-S47, PN-T14);
 /// - a candidate not yet pruned keeps its event's integer (`event_ref`), since its notification identifier names it;
-/// - a history record keeps its event's and its thread root's integers, since the Mentions list opens the message by
-///   them (CR-W7-19);
-/// - a forgotten room's history records and suppressed-ring rows go with its events, so the Mentions list and the
-///   timeline never name a conversation the user forgot, and their integers are released (CR-W7-19, CR-W7-21).
+/// - a history record keeps no integer: it names its message and thread root by event ID, so an evicted message's
+///   integer is released like any other (DC 16 "Interning") and its record still opens it from the server (CR-W7-19);
+/// - a forgotten room's history records (all of them, those of messages evicted before as well) and its deleted
+///   events' suppressed-ring rows go when its events go, so the Mentions list and the timeline never name a
+///   conversation the user forgot (CR-W7-19, CR-W7-21).
 ///
 /// ```swift
 /// let participants: [any EvictionParticipant] = [LedgerEvictionParticipant(), ...]
@@ -29,7 +30,7 @@ package struct LedgerEvictionParticipant: EvictionParticipant {
         return try !txn.query(GapWorkQuery.ofRoom, candidate.roomNid).contains { $0.gap == gap }
     }
 
-    /// The events a candidate or a history record names, as its subject or its thread root.
+    /// The events a candidate names, as its subject or its thread root.
     package func referencedIntegers(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> Set<EventNid>
     {
@@ -43,17 +44,19 @@ package struct LedgerEvictionParticipant: EvictionParticipant {
         return named
     }
 
-    /// Deletes the history records and suppressed-ring rows of a forgotten room's deleted events; an evicted event's
+    /// Deletes a forgotten room's history records and its deleted events' suppressed-ring rows; an evicted event's
     /// record stays, since the server still holds the message and the Mentions list opens it from there.
+    ///
+    /// The room's records go at its first chunk, through `notify_history_room`, since the records of messages evicted
+    /// earlier name no event the chunk deletes; later chunks find none.
     package func eventsDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {
         switch deletion.cause {
         case .eviction:
             return
         case .forgottenRoom:
+            try txn.execute(ForgottenRoomHistoryDelete.ofRoom, deletion.roomNid, effect: CandidateStore.effect(deletion.room))
             for event in deletion.events {
-                for statement in ForgottenRowsDelete.allCases {
-                    try txn.execute(statement, Parameters(deletion.roomNid, event), effect: CandidateStore.effect(deletion.room))
-                }
+                try txn.execute(ForgottenRingDelete.ofEvent, Parameters(deletion.roomNid, event), effect: CandidateStore.effect(deletion.room))
             }
         }
     }
@@ -74,53 +77,53 @@ package struct LedgerEvictionParticipant: EvictionParticipant {
     }
 }
 
-/// Whether a candidate or a history record names an event.
+/// Whether a candidate names an event.
 enum CandidateReferenceProbe: StoreQuery, CaseIterable {
     /// As its subject.
     case subject
     /// As its thread root.
     case threadRoot
-    /// As a history record's event.
-    case historyEvent
-    /// As a history record's thread root.
-    case historyThreadRoot
 
     /// The room and the event.
     typealias Bindings = Parameters<RoomNid, EventNid>
     /// A hit.
     typealias Row = Int64
 
-    /// The SQL; the subject through the primary key, the thread root through `notify_candidate_open`'s prefix, a
-    /// history record's event through its unique key and its thread root through `notify_history_thread`.
+    /// The SQL; the subject through the primary key, the thread root through `notify_candidate_open`'s prefix.
     var sql: StaticString {
         switch self {
         case .subject: "SELECT 1 FROM notify_candidate WHERE room_nid = ?1 AND subject_nid = ?2 LIMIT 1"
         case .threadRoot: "SELECT 1 FROM notify_candidate WHERE room_nid = ?1 AND thread_kind = 2 AND thread_root_nid = ?2 LIMIT 1"
-        case .historyEvent: "SELECT 1 FROM notify_history WHERE event_nid = ?2 AND room_nid = ?1 LIMIT 1"
-        case .historyThreadRoot: "SELECT 1 FROM notify_history WHERE thread_kind = 2 AND thread_root_nid = ?2 AND room_nid = ?1 LIMIT 1"
         }
     }
     /// `notify`.
     var module: SchemaModuleID { .notify }
 }
 
-/// Deletes the rows of a forgotten room's deleted event.
-enum ForgottenRowsDelete: StoreStatement, CaseIterable {
-    /// Its history record.
-    case history
-    /// Its suppressed-ring row.
-    case ignoredRing
+/// Deletes a forgotten room's history records.
+enum ForgottenRoomHistoryDelete: StoreStatement {
+    /// Every record of the room, of either kind.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL; through `notify_history_room`, one seek per kind.
+    var sql: StaticString { "DELETE FROM notify_history WHERE kind IN (1, 2) AND room_nid = ?1" }
+    /// `notify`.
+    var module: SchemaModuleID { .notify }
+}
+
+/// Deletes the suppressed-ring row of a forgotten room's deleted event.
+enum ForgottenRingDelete: StoreStatement {
+    /// By invite.
+    case ofEvent
 
     /// The room and the event.
     typealias Bindings = Parameters<RoomNid, EventNid>
 
-    /// The SQL; through `notify_history`'s unique event key and `notify_ring_ignored`'s primary key.
-    var sql: StaticString {
-        switch self {
-        case .history: "DELETE FROM notify_history WHERE event_nid = ?2 AND room_nid = ?1"
-        case .ignoredRing: "DELETE FROM notify_ring_ignored WHERE invite_nid = ?2 AND room_nid = ?1"
-        }
-    }
+    /// The SQL; through `notify_ring_ignored`'s primary key.
+    var sql: StaticString { "DELETE FROM notify_ring_ignored WHERE invite_nid = ?2 AND room_nid = ?1" }
     /// `notify`.
     var module: SchemaModuleID { .notify }
 }

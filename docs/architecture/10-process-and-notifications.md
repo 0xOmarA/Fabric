@@ -1210,19 +1210,18 @@ CREATE INDEX notify_presented_pending ON notify_presented (lane, decision_seq) W
 
 -- Version 2 (CR-W7-19, CR-W7-21): created empty by the module's step from version 1, schema only.
 CREATE TABLE notify_history (            -- the stored, bounded history of highlight and notify decisions
-  record_id        INTEGER PRIMARY KEY,  -- order of recording (ties of origin_ts)
-  room_nid         INTEGER NOT NULL,
-  event_nid        INTEGER NOT NULL UNIQUE,
-  thread_kind      INTEGER NOT NULL,     -- ThreadKind: 1 main, 2 thread
-  thread_root_nid  INTEGER,
-  kind             INTEGER NOT NULL,     -- HistoryKind: 1 highlight, 2 notify
-  origin_ts        INTEGER NOT NULL,     -- the event's origin_server_ts, copied so it outlives the event row
-  CHECK ((thread_kind = 2) = (thread_root_nid IS NOT NULL))
+  record_id       INTEGER PRIMARY KEY,   -- order of recording (ties of origin_ts)
+  room_nid        INTEGER NOT NULL,      -- room integers are never released
+  event_id        TEXT    NOT NULL UNIQUE, -- by ID, not event_ref integer: a record pins no integer (DC 16)
+  thread_kind     INTEGER NOT NULL,      -- ThreadKind: 1 main, 2 thread
+  thread_root_id  TEXT,
+  kind            INTEGER NOT NULL,      -- HistoryKind: 1 highlight, 2 notify
+  origin_ts       INTEGER NOT NULL,      -- the event's origin_server_ts, copied so it outlives the event row
+  CHECK ((thread_kind = 2) = (thread_root_id IS NOT NULL))
 ) STRICT;
 
 CREATE INDEX notify_history_newest ON notify_history (kind, origin_ts);
 CREATE INDEX notify_history_room ON notify_history (kind, room_nid, origin_ts);
-CREATE INDEX notify_history_thread ON notify_history (thread_root_nid) WHERE thread_kind = 2;
 
 CREATE TABLE notify_ring_ignored (       -- why an incoming invite's ring was suppressed (1.9)
   invite_nid  INTEGER PRIMARY KEY,
@@ -1243,8 +1242,16 @@ other highlight rule; `notify` otherwise), in the transaction that decides it
 and before delivery, focus, age or the catch-up budget decide what the
 notification becomes: a mention read on another device before it could be
 shown, viewed in the timeline, too old to notify, or arriving with "Notifications
-on this Mac" off is recorded all the same. A later decision of the same event
-(a provisional decision replaced, 1.7.6) replaces the kind. Calls, MatrixRTC
+on this Mac" off is recorded all the same. A catch-up mention is recorded where
+its decision is made: at intake, in the response's ranking (a pending one left
+undetermined by a partial segment, and one the ranking finds too old, which it
+evaluates for the record only), or in the re-evaluation after it decrypts. An
+encrypted message is recorded once it decrypts whatever its candidate became
+meanwhile: waiting, shown as a placeholder, summarised, or closed (too old,
+read, viewed, delivery off, expired) while undecryptable; only a candidate
+closed because the user left the room or ignored the sender, or because the
+message was redacted, is not. A later decision of the same event (a
+provisional decision replaced, 1.7.6) replaces the kind. Calls, MatrixRTC
 notifications and invites are not recorded. The table is kept apart from
 `notify_presented`, whose terminal rows the prune removes, so a mention
 outlives its notification. FabricNotify's `NotificationHistory` reads the
@@ -1257,9 +1264,12 @@ the event and its thread, so a row opens the message (`Destination.event`).
 FabricPresentation's `MentionsDefinition` is the list's live query. Each
 account's store holds its own history; a surface that lists every account
 merges the accounts' reads by time (DESIGN 3.28 lists one Mentions list per
-account). Eviction keeps a record and the integers it names (its event and
-thread root, `LedgerEvictionParticipant`), since the server still holds the
-message; a forgotten room's records go with its events (DC 16), so no list
+account). A record names its message and thread root by event ID, so eviction
+keeps the record and still releases the event's integer (DC 16 "Interning";
+every message from another member of a notifying room is a record, so records
+naming integers would keep up to 10,000 of them per account), and the record
+opens the message from the server; a forgotten room's records go at its first
+deletion chunk, those of messages evicted before included (DC 16), so no list
 names a conversation the user forgot.
 
 Retention (deferred job `notify.prune`, owner only, 50 ms chunks) runs on one

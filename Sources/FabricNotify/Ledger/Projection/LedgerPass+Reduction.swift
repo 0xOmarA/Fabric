@@ -7,7 +7,8 @@ internal import FabricSync
 /// Re-evaluation of open candidates (PN 1.7.6), the reductions and the withdrawal and update rules (PN 1.7.8).
 extension LedgerPass {
     /// Re-evaluates the room's open candidates whose events decrypted, and those waiting for context when the
-    /// room's state changed; a room marked for anything else (a receipt, a read marker) reads no candidate here.
+    /// room's state changed, and records the decisions of closed candidates whose events decrypted (PN 1.7.1); a room
+    /// marked for anything else (a receipt, a read marker) reads no candidate here.
     mutating func reevaluate(room: RoomNid, roomId: RoomId, decrypted: Set<EventId>, context: Bool, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
@@ -21,7 +22,12 @@ extension LedgerPass {
             }
         }
         let open = try txn.query(OpenCandidatesQuery.ofRoom, room)
-        for row in open where row.source == .timeline && row.arrivalCommit != commit {
+        var closed = subjects
+        for row in open {
+            closed.remove(row.subject)
+            guard row.source == .timeline, row.arrivalCommit != commit else {
+                continue
+            }
             let afterDecryption = subjects.contains(row.subject)
             let waitsForContext = context && row.state == .awaitingContext
             guard afterDecryption || waitsForContext else {
@@ -29,6 +35,7 @@ extension LedgerPass {
             }
             try reevaluate(row, roomId: roomId, in: &txn)
         }
+        try recordClosedAfterDecryption(subjects: closed, room: room, roomId: roomId, in: &txn)
     }
 
     /// Re-evaluates one candidate after its event decrypted or its context arrived.
@@ -78,6 +85,7 @@ extension LedgerPass {
                 try settle(row.with(state: .withdrawn(.silentAfterDecryption)), roomId: roomId, in: &txn)
                 return
             }
+            try recordDecision(row, evaluation: evaluation, presentation: presentation, in: &txn)
             if let request = try messageRequest(
                 row, event: stored, sender: sender, evaluation: evaluation, highlight: presentation.highlight, facts: facts, authenticity: .fresh, in: txn)
             {
@@ -85,7 +93,14 @@ extension LedgerPass {
             }
             try settle(row.with(state: .shown(.individual)), roomId: roomId, in: &txn)
         case .summarised:
-            guard evaluation.form != .undecryptable, evaluation.provisionalPresentation == nil, let summary = row.summary else {
+            guard evaluation.form != .undecryptable else {
+                return
+            }
+            if let presentation = evaluation.provisionalPresentation {
+                try recordDecision(row, evaluation: evaluation, presentation: presentation, in: &txn)
+                return
+            }
+            guard let summary = row.summary else {
                 return
             }
             try settle(row.with(state: .withdrawn(.silentAfterDecryption)), roomId: roomId, in: &txn)

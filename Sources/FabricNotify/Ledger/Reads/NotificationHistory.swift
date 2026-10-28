@@ -48,23 +48,17 @@ package enum NotificationHistory {
         var records: [HistoryRecord] = []
         records.reserveCapacity(stored.count)
         for row in stored {
-            guard case .interned(let room) = try snapshot.identifier(of: row.room), case .interned(let event) = try snapshot.identifier(of: row.event)
-            else {
+            guard case .interned(let room) = try snapshot.identifier(of: row.room) else {
                 continue
             }
-            let thread: ThreadSelection
-            switch row.threadRoot {
-            case .none:
-                thread = .main
-            case .some(let root):
-                guard case .interned(let rootId) = try snapshot.identifier(of: root) else {
-                    continue
+            let thread: ThreadSelection =
+                switch row.threadRoot {
+                case .none: .main
+                case .some(let root): .thread(root: root)
                 }
-                thread = .thread(root: rootId)
-            }
             records.append(
                 HistoryRecord(
-                    room: room, event: event, thread: thread, time: ServerInstant(milliseconds: row.time), kind: row.kind,
+                    room: room, event: row.event, thread: thread, time: ServerInstant(milliseconds: row.time), kind: row.kind,
                     cursor: HistoryCursor(time: row.time, record: row.record)))
         }
         return records
@@ -146,30 +140,36 @@ struct StoredHistoryRecord: Sendable, SQLRowDecodable {
     let record: Int64
     /// The room.
     let room: RoomNid
-    /// The event.
-    let event: EventNid
+    /// The event, by ID: its integer may be released since (DC 16).
+    let event: EventId
     /// The thread root, for a thread reply.
-    let threadRoot: EventNid?
+    let threadRoot: EventId?
     /// The kind.
     let kind: HistoryKind
     /// The event's time.
     let time: Int64
 
-    /// Decodes `record_id, room_nid, event_nid, thread_kind, thread_root_nid, kind, origin_ts`.
+    /// Decodes `record_id, room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         record = try row.int64(0)
         room = try row.roomNid(1)
-        guard let event = try row.optionalEventNid(2) else {
-            throw row.failure(2, .outOfRange)
-        }
-        self.event = event
-        switch (try row.code(ThreadKind.self, 3), try row.optionalEventNid(4)) {
+        event = try Self.eventId(row.text(2), column: 2, of: row)
+        switch (try row.code(ThreadKind.self, 3), try row.optionalText(4)) {
         case (.main, nil): threadRoot = nil
-        case (.thread, let root?): threadRoot = root
+        case (.thread, let root?): threadRoot = try Self.eventId(root, column: 4, of: row)
         default: throw row.failure(4, .outOfRange)
         }
         kind = try row.code(HistoryKind.self, 5)
         time = try row.int64(6)
+    }
+
+    /// The event ID stored in `column`; a malformed one is a corrupt row (the ledger stored an interned ID).
+    private static func eventId(_ text: String, column: Int32, of row: borrowing RowCursor) throws(StoreFailure) -> EventId {
+        do {
+            return try EventId(text)
+        } catch {
+            throw row.failure(column, .outOfRange)
+        }
     }
 }
 
@@ -214,16 +214,16 @@ enum HistoryHighlightsQuery: StoreQuery {
     /// One record.
     typealias Row = StoredHistoryRecord
 
-    /// The SQL; walks `notify_history_newest` from the cursor, and DC's `event` by primary key for the redaction.
+    /// The SQL; walks `notify_history_newest` from the cursor, and DC's `event_ref` by its unique ID and `event` by primary key for the redaction.
     var sql: StaticString {
         """
-        SELECT h.record_id, h.room_nid, h.event_nid, h.thread_kind, h.thread_root_nid, h.kind, h.origin_ts
-        FROM notify_history AS h LEFT JOIN event AS e ON e.event_nid = h.event_nid
+        SELECT h.record_id, h.room_nid, h.event_id, h.thread_kind, h.thread_root_id, h.kind, h.origin_ts
+        FROM notify_history AS h LEFT JOIN event_ref AS r ON r.event_id = h.event_id LEFT JOIN event AS e ON e.event_nid = r.event_nid
         WHERE h.kind = 1 AND (h.origin_ts < ?1 OR (h.origin_ts = ?1 AND h.record_id < ?2)) AND coalesce(e.redaction, 1) <> 2
         ORDER BY h.origin_ts DESC, h.record_id DESC LIMIT ?3
         """
     }
-    /// `notify`, reading DC's `event`.
+    /// `notify`, reading DC's `event_ref` and `event`.
     var module: SchemaModuleID { .notify }
 }
 
@@ -237,17 +237,17 @@ enum HistoryRoomHighlightsQuery: StoreQuery {
     /// One record.
     typealias Row = StoredHistoryRecord
 
-    /// The SQL; walks `notify_history_room` per room from the cursor, and DC's `event` by primary key.
+    /// The SQL; walks `notify_history_room` per room from the cursor, and DC's `event_ref` and `event` by key.
     var sql: StaticString {
         """
-        SELECT h.record_id, h.room_nid, h.event_nid, h.thread_kind, h.thread_root_nid, h.kind, h.origin_ts
-        FROM notify_history AS h LEFT JOIN event AS e ON e.event_nid = h.event_nid
+        SELECT h.record_id, h.room_nid, h.event_id, h.thread_kind, h.thread_root_id, h.kind, h.origin_ts
+        FROM notify_history AS h LEFT JOIN event_ref AS r ON r.event_id = h.event_id LEFT JOIN event AS e ON e.event_nid = r.event_nid
         WHERE h.kind = 1 AND h.room_nid IN (SELECT value FROM json_each(?4))
           AND (h.origin_ts < ?1 OR (h.origin_ts = ?1 AND h.record_id < ?2)) AND coalesce(e.redaction, 1) <> 2
         ORDER BY h.origin_ts DESC, h.record_id DESC LIMIT ?3
         """
     }
-    /// `notify`, reading DC's `event`.
+    /// `notify`, reading DC's `event_ref` and `event`.
     var module: SchemaModuleID { .notify }
 }
 
@@ -264,11 +264,12 @@ enum HistoryConversationsQuery: StoreQuery {
     /// The SQL; at most `retainedPerKind` highlight records are grouped.
     var sql: StaticString {
         """
-        SELECT h.room_nid, max(h.origin_ts) AS latest FROM notify_history AS h LEFT JOIN event AS e ON e.event_nid = h.event_nid
+        SELECT h.room_nid, max(h.origin_ts) AS latest FROM notify_history AS h
+        LEFT JOIN event_ref AS r ON r.event_id = h.event_id LEFT JOIN event AS e ON e.event_nid = r.event_nid
         WHERE h.kind = 1 AND coalesce(e.redaction, 1) <> 2
         GROUP BY h.room_nid ORDER BY latest DESC, max(h.record_id) DESC LIMIT ?1
         """
     }
-    /// `notify`, reading DC's `event`.
+    /// `notify`, reading DC's `event_ref` and `event`.
     var module: SchemaModuleID { .notify }
 }

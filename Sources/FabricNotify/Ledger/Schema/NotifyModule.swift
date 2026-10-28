@@ -208,24 +208,25 @@ package enum NotifyModule: SchemaModule {
         "CREATE INDEX notify_presented_pending ON notify_presented (lane, decision_seq) WHERE state = 1",
         "CREATE INDEX notify_presented_terminal ON notify_presented (decision_seq) WHERE state IN (3, 4, 5)",
     ]
-    /// The tables version 2 adds: the decision history with the indexes of its newest-first reads, its eviction probe
-    /// and its prune, and the suppressed rings.
+    /// The tables version 2 adds: the decision history with the indexes of its newest-first reads and its prune, and
+    /// the suppressed rings. A history record names its message and thread root by event ID, never by `event_ref`
+    /// integer, so it pins no integer when compaction evicts the message (DC 16 "Interning") and opens the message
+    /// after any number of evictions; rooms keep their integers for good, so the record names its room by integer.
     package static let versionTwo: [StaticString] = [
         """
         CREATE TABLE notify_history (
-          record_id        INTEGER PRIMARY KEY,
-          room_nid         INTEGER NOT NULL,
-          event_nid        INTEGER NOT NULL UNIQUE,
-          thread_kind      INTEGER NOT NULL,
-          thread_root_nid  INTEGER,
-          kind             INTEGER NOT NULL,
-          origin_ts        INTEGER NOT NULL,
-          CHECK ((thread_kind = 2) = (thread_root_nid IS NOT NULL))
+          record_id       INTEGER PRIMARY KEY,
+          room_nid        INTEGER NOT NULL,
+          event_id        TEXT    NOT NULL UNIQUE,
+          thread_kind     INTEGER NOT NULL,
+          thread_root_id  TEXT,
+          kind            INTEGER NOT NULL,
+          origin_ts       INTEGER NOT NULL,
+          CHECK ((thread_kind = 2) = (thread_root_id IS NOT NULL))
         ) STRICT
         """,
         "CREATE INDEX notify_history_newest ON notify_history (kind, origin_ts)",
         "CREATE INDEX notify_history_room ON notify_history (kind, room_nid, origin_ts)",
-        "CREATE INDEX notify_history_thread ON notify_history (thread_root_nid) WHERE thread_kind = 2",
         """
         CREATE TABLE notify_ring_ignored (
           invite_nid  INTEGER PRIMARY KEY,

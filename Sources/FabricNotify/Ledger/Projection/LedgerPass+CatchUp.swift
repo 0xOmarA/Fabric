@@ -131,6 +131,7 @@ extension LedgerPass {
             return nil
         }
         if configuration.policy.isTooOld(current.age) {
+            try recordEvaluated(current, event: stored, sender: sender, roomId: roomId, in: &txn)
             try settle(current.with(state: .suppressed(.tooOld)), roomId: roomId, in: &txn)
             return nil
         }

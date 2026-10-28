@@ -15,9 +15,10 @@ package enum HistoryKind: Int64, PersistedCode, CaseIterable, Sendable {
 /// The ledger's writes of `notify_history`: one record per event the ledger decided to notify for, written in the
 /// transaction that decided it, its kind the latest decision's.
 enum HistoryStore {
-    /// Records that `event` of `room` (in `thread`) was decided with `kind`. The event's `origin_server_ts` is copied
-    /// from DC's row, so the record keeps its time after the event is evicted. A later decision of the same event (a
-    /// provisional one replaced, PN 1.7.6) replaces the kind and keeps the record's place.
+    /// Records that `event` of `room` (in `thread`) was decided with `kind`. The event's ID, its thread root's ID and
+    /// its `origin_server_ts` are copied from DC's rows, so the record keeps them after the event is evicted and its
+    /// integer released (DC 16). A later decision of the same event (a provisional one replaced, PN 1.7.6) replaces the
+    /// kind and keeps the record's place.
     static func record(
         _ event: EventNid, room: RoomNid, roomId: RoomId, thread: EventNid?, kind: HistoryKind, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
@@ -35,15 +36,17 @@ enum HistoryWrite: StoreStatement {
     /// Room, event, thread kind and root, kind.
     typealias Bindings = Parameters<RoomNid, EventNid, ThreadKind, Int64?, HistoryKind>
 
-    /// The SQL; the time is the stored event's own (`event` by primary key).
+    /// The SQL; the IDs are the interned ones (`event_ref` by primary key), the time the stored event's own (`event` by
+    /// primary key).
     var sql: StaticString {
         """
-        INSERT INTO notify_history (room_nid, event_nid, thread_kind, thread_root_nid, kind, origin_ts)
-        SELECT ?1, ?2, ?3, ?4, ?5, origin_ts FROM event WHERE event_nid = ?2
-        ON CONFLICT (event_nid) DO UPDATE SET kind = excluded.kind
+        INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
+        SELECT ?1, r.event_id, ?3, (SELECT t.event_id FROM event_ref AS t WHERE t.event_nid = ?4), ?5, e.origin_ts
+        FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE e.event_nid = ?2
+        ON CONFLICT (event_id) DO UPDATE SET kind = excluded.kind
         """
     }
-    /// `notify`, reading DC's `event`.
+    /// `notify`, reading DC's `event` and `event_ref`.
     var module: SchemaModuleID { .notify }
     /// Per decided event.
     var heat: StatementHeat { .hot }
