@@ -216,6 +216,26 @@ package struct PinnedEventsContent: JSONCodable, Sendable, Hashable {
         extensions = try fields.extensions()
     }
 
+    /// The pins of a stored `m.room.pinned_events` content as a reader lists them (`m.room.pinned_events.yaml`: "the order
+    /// of the pinned events is guaranteed and based upon the order supplied in the event"): every entry that is an event
+    /// ID, in the event's order, a later copy of one already listed dropped. Unlike `init(json:)`, which refuses a list
+    /// holding anything but event IDs, one malformed entry never hides the other pins; an absent or malformed `pinned`
+    /// lists none.
+    package static func displayOrder(of content: JSONView?) -> [EventId] {
+        guard let entries = try? content?["pinned"]?.elements() else {
+            return []
+        }
+        var seen = Set<EventId>()
+        var pins: [EventId] = []
+        for entry in entries {
+            guard let event = try? EventId(json: entry), seen.insert(event).inserted else {
+                continue
+            }
+            pins.append(event)
+        }
+        return pins
+    }
+
     /// Encodes the pinned list.
     package func jsonValue() -> JSONValue {
         var writer = ContentWriter()
