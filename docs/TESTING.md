@@ -104,7 +104,8 @@ Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a r
 
 ## 4. The flake rule, mechanically
 
-- Every `swift test` writes a Swift Testing event stream. `scripts/test-report.py` records each test's outcome (passed or failed) in `.tools/test-history/history.sqlite`, keyed by tree hash. Durations are stored for reports only.
+- Every `swift test` writes a Swift Testing event stream, and the run is judged from it, never from the console (ES 1.13.6 step 4a): a failed test, an issue recorded outside any test, a missing stream, a stream with fewer ended than started events, a discovered ID listed in `scripts/test-verdicts.txt`, and a `swift test` call that exited non-zero each fail the run. Classes for `cost` live in `scripts/test-classes.txt`, suite budgets (reported, never gating) in `scripts/test-budgets.txt`; `build/test-report.md` and `build/test-work-items.json` hold the results.
+- `scripts/test-report.py` also records each test's outcome (passed or failed) in `.tools/test-history/history.sqlite`, keyed by tree hash. Durations are stored for reports only.
 - A test ID with both passed and failed rows on one tree makes the run print `FLAKY` and fail, and writes a verdict row into the history database. Unfinished (watchdog) and slow outcomes never count toward FLAKY.
 - Attribution: if the tree is develop's, or the merge base also shows the flip in the history, the verdict goes to the flake intake, which deletes the test and copies the line into the tracked `scripts/test-verdicts.txt` in the same change. If the flip appears only on a branch tree, the branch is blocked and must make the code or its test deterministic.
 - Nothing appends to tracked files during a run.
