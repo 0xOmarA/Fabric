@@ -2,40 +2,62 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// A scratch checkout for `scripts/lint/parity.sh`: the parity script itself, an old lint script committed at HEAD,
-/// a new one in the working tree and the design-token fixtures `L29/bad-colour` and `L29/good`.
+/// The two sides of a parity comparison, each with its own output folder under `--out`.
+enum ParitySide: String {
+    /// The former lint script, captured by `capture-old`.
+    case old
+    /// The engine, captured by `run-new`.
+    case new
+}
+
+/// What one lint run on one corpus wrote: the triplet `<rule>.{out,err,status}` that `compare` reads.
+struct LintRunRecord {
+    /// The run's standard output.
+    let standardOutput: String
+    /// The run's standard error.
+    let standardError: String
+    /// The run's exit status.
+    let status: Int32
+}
+
+/// A scratch checkout for `scripts/lint/parity.sh` that holds the parity script and one fixture root,
+/// `Fixtures/lint/L29/bad-colour`, with an output folder for its runs.
 ///
-/// The stand-in scripts know the design-token rule by one id each, as the former script (L17) and the engine (L29)
-/// do, and report `Sources/FabricUI/Bad.swift` of a root under that id only; any other id prints clean, as the
-/// former script did for an id it did not know.
+/// The checkout has no git repository: `capture-old` takes the old script from a file (`--old-script`), and the
+/// tests write the engine's side of a comparison themselves, so each test starts the parity script once or twice
+/// and never the engine. The parity script is started through `/bin/bash` rather than by its path, because macOS
+/// assesses a newly written executable on its first exec, which costs up to seconds per copy.
 struct ParityCheckout {
     /// The checkout root.
     let root: LintRoot
     /// The output folder handed to every parity run.
     let output: URL
 
-    /// Makes the checkout with an old script that knows the design-token rule as `oldID` and a new one that knows
-    /// it as `newID`.
-    static func make(oldID: String, newID: String) throws -> ParityCheckout {
+    /// The corpus and rule of the one fixture run, as `compare` names it.
+    static let badColourRun = "fx-L29-bad-colour/L29"
+
+    /// The finding the design-token rule reports on the bad fixture, without its leading rule id.
+    static let badColourFinding = "Sources/FabricUI/Bad.swift:1: literal colour outside Sources/FabricUI/Design/"
+
+    /// Makes the checkout and an empty output folder.
+    static func make() throws -> ParityCheckout {
         let root = try LintRoot.make()
         let parity = root.url.appending(path: "scripts/lint/parity.sh")
         try FileManager.default.createDirectory(
             at: parity.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: Tooling.script("lint/parity.sh"), to: parity)
         try root.write("Tests/FabricToolingTests/Fixtures/lint/L29/bad-colour/Sources/FabricUI/Bad.swift", "let tint = Color.red\n")
-        try root.write("Tests/FabricToolingTests/Fixtures/lint/L29/good/Sources/FabricUI/Good.swift", "let tint = Tint.accent\n")
-        try writeLint(at: root, knowing: oldID)
-        try root.git(["init", "-q", "-b", "develop"])
-        try root.git(["add", "-A"])
-        try root.git(["commit", "-q", "-m", "old"])
-        try writeLint(at: root, knowing: newID)
         let output = try Tooling.makeScratchDirectory().appending(path: "parity", directoryHint: .isDirectory)
         return ParityCheckout(root: root, output: output)
     }
 
-    /// Writes the stand-in `scripts/lint.sh` that knows the design-token rule as `id`.
-    private static func writeLint(at root: LintRoot, knowing id: String) throws {
-        let script = #"""
+    /// Writes a stand-in for the former `scripts/lint.sh` outside the checkout and returns its location.
+    ///
+    /// Like the former script, it knows the design-token rule as L17 only and reports `Sources/FabricUI/Bad.swift`
+    /// of a root under that id; any other id prints clean, as the former script did for an id it did not know.
+    func writeOldScriptStandIn() throws -> URL {
+        let script = try Tooling.makeScratchDirectory().appending(path: "old-lint.sh")
+        let text = #"""
             #!/bin/bash
             root=""
             rules=""
@@ -46,26 +68,44 @@ struct ParityCheckout {
                     *) shift ;;
                 esac
             done
-            if [ "$rules" = "DESIGN_ID" ] && [ -f "$root/Sources/FabricUI/Bad.swift" ]; then
-                echo "DESIGN_ID Sources/FabricUI/Bad.swift:1: literal colour outside Sources/FabricUI/Design/"
+            if [ "$rules" = "L17" ] && [ -f "$root/Sources/FabricUI/Bad.swift" ]; then
+                echo "L17 FINDING"
                 echo "lint: 1 finding(s)" >&2
                 exit 1
             fi
             echo "lint: clean" >&2
             exit 0
 
-            """#.replacingOccurrences(of: "DESIGN_ID", with: id)
-        try root.write("scripts/lint.sh", script)
-        try FileManager.default.setAttributes(
-            [.posixPermissions: 0o755], ofItemAtPath: root.url.appending(path: "scripts/lint.sh").path())
+            """#.replacingOccurrences(of: "FINDING", with: Self.badColourFinding)
+        try text.write(to: script, atomically: true, encoding: .utf8)
+        return script
     }
 
-    /// Runs one parity mode on the fixture corpora (`--corpora fx`), with `--ref HEAD` for capture-old.
-    func parity(_ mode: String) throws -> ProcessResult {
-        let reference = mode == "capture-old" ? ["--ref", "HEAD"] : []
-        return try Tooling.run(
-            root.url.appending(path: "scripts/lint/parity.sh"),
-            arguments: [mode] + reference + ["--out", output.path(percentEncoded: false), "--corpora", "fx"])
+    /// Writes `record` as `side`'s run of the bad fixture, as `capture-old` or `run-new` would have.
+    func write(_ record: LintRunRecord, as side: ParitySide) throws {
+        let stem = output.appending(path: "\(side.rawValue)/\(Self.badColourRun)")
+        try FileManager.default.createDirectory(at: stem.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try record.standardOutput.write(to: stem.appendingPathExtension("out"), atomically: true, encoding: .utf8)
+        try record.standardError.write(to: stem.appendingPathExtension("err"), atomically: true, encoding: .utf8)
+        try "\(record.status)\n".write(to: stem.appendingPathExtension("status"), atomically: true, encoding: .utf8)
+    }
+
+    /// Runs `capture-old` on the fixture corpora with the old script taken from `oldScript`.
+    func captureOld(oldScript: URL) throws -> ProcessResult {
+        try parity(["capture-old", "--old-script", oldScript.path(percentEncoded: false)])
+    }
+
+    /// Runs `compare` on the fixture corpora.
+    func compare() throws -> ProcessResult {
+        try parity(["compare"])
+    }
+
+    /// Runs the checkout's parity script with `arguments`, the output folder and `--corpora fx`.
+    private func parity(_ arguments: [String]) throws -> ProcessResult {
+        try Tooling.run(
+            URL(filePath: "/bin/bash"),
+            arguments: [root.url.appending(path: "scripts/lint/parity.sh").path(percentEncoded: false)] + arguments
+                + ["--out", output.path(percentEncoded: false), "--corpora", "fx"])
     }
 }
 
@@ -74,21 +114,27 @@ struct ParityCheckout {
 @Suite(.scratchDirectory)
 struct LintParityTests {
     /// The fixtures of the design-token rule live under L29 since the renumbering, so the old script must run them
-    /// with its own id L17; run with L29 it printed clean and every bad fixture showed as a difference although
-    /// the engine matched it byte for byte.
+    /// with its own id L17 and its finding must be compared under L29; run with L29 it printed clean, and compared
+    /// as printed its L17 finding differed, so the bad fixture showed as a difference although the engine matched
+    /// it byte for byte. The engine's `lint: read N files once, started K tools` line is no difference either.
     @Test func parityRunsTheL29FixturesWithL17OnTheOldScriptAndFindsAMatchingEngineIdentical() throws {
         // Arrange
-        let checkout = try ParityCheckout.make(oldID: "L17", newID: "L29")
+        let checkout = try ParityCheckout.make()
+        let oldScript = try checkout.writeOldScriptStandIn()
+        try checkout.write(
+            LintRunRecord(
+                standardOutput: "L29 \(ParityCheckout.badColourFinding)\n",
+                standardError: "lint: read 1 files once, started 0 tools\nlint: 1 finding(s)\n",
+                status: 1),
+            as: .new)
 
         // Act
-        let capture = try checkout.parity("capture-old")
-        let run = try checkout.parity("run-new")
-        let compare = try checkout.parity("compare")
+        let capture = try checkout.captureOld(oldScript: oldScript)
+        let compare = try checkout.compare()
 
         // Assert
         #expect(capture.status == 0)
-        #expect(run.status == 0)
-        #expect(compare.standardOutput == "parity: 2 runs compared, 0 differ, 1 finding lines in the references\n")
+        #expect(compare.standardOutput == "parity: 1 runs compared, 0 differ, 1 finding lines in the references\n")
         #expect(compare.status == 0)
     }
 
@@ -96,18 +142,19 @@ struct LintParityTests {
     /// pair is identical, yet it proves nothing, so compare reports the reference as void and fails.
     @Test func parityFailsWhenTheOldScriptFoundNothingInABadFixture() throws {
         // Arrange
-        let checkout = try ParityCheckout.make(oldID: "none", newID: "none")
+        let checkout = try ParityCheckout.make()
+        let clean = LintRunRecord(standardOutput: "", standardError: "lint: clean\n", status: 0)
+        try checkout.write(clean, as: .old)
+        try checkout.write(clean, as: .new)
 
         // Act
-        _ = try checkout.parity("capture-old")
-        _ = try checkout.parity("run-new")
-        let compare = try checkout.parity("compare")
+        let compare = try checkout.compare()
 
         // Assert
         #expect(
             compare.standardOutput
                 == "VOID reference fx-L29-bad-colour/L29: the old script found nothing in a bad fixture, so it did not run the rule\n"
-                + "parity: 2 runs compared, 1 differ, 0 finding lines in the references\n")
+                + "parity: 1 runs compared, 1 differ, 0 finding lines in the references\n")
         #expect(compare.status == 1)
     }
 }

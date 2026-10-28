@@ -2,12 +2,15 @@
 # Parity oracle of the lint engine (BB 1.7; run-17 package L-ENGINE). The lint rules moved from a bash script that
 # started about 134,000 grep, awk and sed processes per run to scripts/lint/engine.pl, which reads every file once.
 # The move is only sound if the engine prints exactly what the old script printed, so this script runs the old
-# script (taken from a git revision) and the engine on the same inputs and compares their standard output, standard
+# script (taken from a git revision, or from a file) and the engine on the same inputs and compares their standard output, standard
 # error and exit status byte for byte. It runs by hand when the engine's text rules change, never inside a test run.
 #
-# Usage: scripts/lint/parity.sh capture-old --ref REV --out DIR [--corpora KINDS]   corpora and the old outputs
-#        scripts/lint/parity.sh run-new --out DIR [--corpora KINDS]                  this checkout's engine on them
-#        scripts/lint/parity.sh compare --out DIR [--corpora KINDS]                  exit 0 when every pair is identical
+# Usage: scripts/lint/parity.sh capture-old (--ref REV | --old-script FILE) --out DIR [--corpora KINDS]
+#                                                       corpora and the old outputs
+#        scripts/lint/parity.sh run-new --out DIR [--corpora KINDS]      this checkout's engine on them
+#        scripts/lint/parity.sh compare --out DIR [--corpora KINDS]      exit 0 when every pair is identical
+# capture-old takes the old script either as scripts/lint.sh at the git revision REV (the real use) or as FILE (the
+# parity tests' stand-in, which needs no repository); exactly one of the two is required.
 # KINDS is a comma-separated choice of real, mutated, synthetic and fx (default all four); `--corpora fx` checks
 # the fixtures alone in seconds, where the tree corpora take the old script most of an hour.
 #
@@ -35,12 +38,14 @@ REPO="$(cd "$SCRIPT_DIR/../.." && pwd -P)" || exit 70
 MODE="${1:-}"
 shift || true
 REF=""
+OLD_SCRIPT=""
 OUT=""
 CORPORA="real,mutated,synthetic,fx"
 while [[ $# -gt 0 ]]; do
     [[ $# -ge 2 ]] || { echo "parity: $1 needs a value" >&2; exit 64; }
     case "$1" in
         --ref) REF="$2"; shift 2 ;;
+        --old-script) OLD_SCRIPT="$2"; shift 2 ;;
         --out) OUT="$2"; shift 2 ;;
         --corpora) CORPORA="$2"; shift 2 ;;
         *) echo "parity: unknown argument $1" >&2; exit 64 ;;
@@ -296,7 +301,9 @@ run_side() {
             run_rule="$(rule_on_side "$side" "$rule")"
             # A run that finished is kept, so an interrupted capture resumes where it stopped.
             [[ -f "$OUT/$side/$name/$rule.status" ]] && continue
-            "$script" --root "$corpus" --rules "$run_rule" > "$OUT/$side/$name/$rule.out" 2> "$OUT/$side/$name/$rule.err"
+            # Both scripts are bash scripts. They run through bash, not by their own path: macOS assesses a newly
+            # written executable on its first exec, which costs up to seconds per copied script.
+            bash "$script" --root "$corpus" --rules "$run_rule" > "$OUT/$side/$name/$rule.out" 2> "$OUT/$side/$name/$rule.err"
             status=$?
             echo "$status" > "$OUT/$side/$name/$rule.status"
             echo "parity: $side $name $rule -> $status" >&2
@@ -306,11 +313,18 @@ run_side() {
 
 case "$MODE" in
     capture-old)
-        [[ -n "$REF" ]] || { echo "parity: capture-old needs --ref" >&2; exit 64; }
+        if [[ -n "$REF" && -n "$OLD_SCRIPT" ]] || [[ -z "$REF" && -z "$OLD_SCRIPT" ]]; then
+            echo "parity: capture-old needs exactly one of --ref and --old-script" >&2; exit 64
+        fi
+        [[ -z "$OLD_SCRIPT" || -f "$OLD_SCRIPT" ]] || { echo "parity: no old script at $OLD_SCRIPT" >&2; exit 64; }
         make_corpora
         rm -rf "$OUT/old-script" "$OUT/old-mutated-script"
         mkdir -p "$OUT/old-script/scripts" "$OUT/old-mutated-script/scripts" || die "cannot create the old script folders"
-        git -C "$REPO" show "$REF:scripts/lint.sh" > "$OUT/old-script/scripts/lint.sh" || die "no scripts/lint.sh at $REF"
+        if [[ -n "$REF" ]]; then
+            git -C "$REPO" show "$REF:scripts/lint.sh" > "$OUT/old-script/scripts/lint.sh" || die "no scripts/lint.sh at $REF"
+        else
+            cp "$OLD_SCRIPT" "$OUT/old-script/scripts/lint.sh" || die "cannot copy $OLD_SCRIPT"
+        fi
         cp "$OUT/old-script/scripts/lint.sh" "$OUT/old-mutated-script/scripts/lint.sh" || die "cannot copy the old script"
         chmod +x "$OUT/old-script/scripts/lint.sh" "$OUT/old-mutated-script/scripts/lint.sh"
         mutated="$OUT/old-mutated-script/scripts/lint.sh"
