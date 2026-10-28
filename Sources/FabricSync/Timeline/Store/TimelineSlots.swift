@@ -128,7 +128,8 @@ struct TimelineSlots {
         try txn.execute(GapDelete.byID, gap, effect: roomMark)
     }
 
-    /// Stores an event row unless the event is already stored.
+    /// Stores an event row unless the event is already stored; a member event's accepted third-party invitation tokens
+    /// are recorded either way (DC 9.9), so every timeline path (sync, scrollback, `/context`, fetches) records them.
     func store(_ event: BatchEvent, as nid: EventNid, arrival: Arrival, _ txn: inout WriteTransaction) throws(StoreFailure) {
         let sender = try txn.intern(event.sender)
         let stateKey: String? =
@@ -142,6 +143,9 @@ struct TimelineSlots {
                 nid, roomNid, sender, event.type.rawValue, stateKey, event.originTimestamp.milliseconds, event.decode,
                 event.raw, Int64(event.raw.count), arrival),
             effect: .changes([.timeline: [.event(room, event.id)]]))
+        if event.type.rawValue == StateTypes.member, case .state = event.category {
+            try AcceptedInviteTokens.record(memberEvent: event.raw, room: roomNid, roomId: room, in: &txn)
+        }
     }
 
     /// Writes the room's live end and moves `live_gap_seq` by `gapSeqStep`.

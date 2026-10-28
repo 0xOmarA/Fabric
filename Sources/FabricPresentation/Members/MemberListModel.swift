@@ -4,7 +4,8 @@ internal import FabricSync
 internal import Observation
 
 /// A room's member list (ES 1.8.2 inspector; DC 9.3): joined then invited members with their disambiguated names,
-/// and whether the list is complete.
+/// whether the list is complete, and the room's pending third-party invitations (`PendingThirdPartyInvites`), which
+/// the full list shows in its Invited group.
 ///
 /// A lazily loaded room's list is partial, and it says so: the model carries DC's `Completeness`, so the view labels
 /// the list "loading all members" instead of presenting a partial list as the room's members (STARTUP-09,
@@ -115,15 +116,15 @@ nonisolated enum MemberLoadRequest: Sendable, Equatable {
     case asked
 }
 
-/// The member list's live query: the page and the coverage in one snapshot, rebuilt when the room's membership or
-/// its names change.
+/// The member list's live query: the page, the coverage and the pending third-party invitations in one snapshot, rebuilt
+/// when the room's membership, its names or its state (third-party invitations and the tokens that bind them) change.
 nonisolated package struct MemberListDefinition: LiveQueryDefinition {
     /// The definition.
     package init() {}
 
-    /// Membership and the summary projection's member names.
+    /// Membership, the summary projection's member names, and room state for the third-party invitations.
     package var interest: Set<InputKind> {
-        [.membership, .summary]
+        [.membership, .summary, .roomState]
     }
 
     /// Changes inside the list's room concern it.
@@ -136,14 +137,17 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
         guard case .interned(let nid) = try snapshot.lookup(parameters.room),
             let coverage = try snapshot.query(MemberCoverageQuery.ofRoom, nid.value).first
         else {
-            return MemberListPage(members: [], completeness: .partial(.notYetLoaded), present: .notCounted, more: .complete)
+            return MemberListPage(
+                members: [], completeness: .partial(.notYetLoaded), present: .notCounted, more: .complete,
+                pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot))
         }
         let limit = try parameters.rows.limit()
         let rows = try snapshot.query(MemberPageQuery.present, FabricStore.Parameters(nid.value, limit.probe))
         let page = Array(rows.prefix(limit.value))
         return MemberListPage(
             members: page.map { MemberListItem(row: $0) }, completeness: coverage.completeness,
-            present: coverage.present.map(MemberCount.counted) ?? .notCounted, more: rows.count > limit.value ? .available : .complete)
+            present: coverage.present.map(MemberCount.counted) ?? .notCounted, more: rows.count > limit.value ? .available : .complete,
+            pendingInvites: try PendingThirdPartyInvites.read(of: parameters.room, in: snapshot))
     }
 
     /// The items and their diff.
@@ -158,7 +162,8 @@ nonisolated package struct MemberListDefinition: LiveQueryDefinition {
             case .complete: .complete
             case .partial(let reason): .partial(reason)
             }
-        return MemberListOutput(items: page.members, diff: diff, coverage: coverage, present: page.present, more: page.more)
+        return MemberListOutput(
+            items: page.members, diff: diff, coverage: coverage, present: page.present, more: page.more, pendingInvites: page.pendingInvites)
     }
 }
 
@@ -180,6 +185,8 @@ nonisolated package struct MemberListPage: Sendable {
     package let present: MemberCount
     /// Whether more members follow the page.
     package let more: PageMore
+    /// The room's pending third-party invitations.
+    package let pendingInvites: PendingThirdPartyInvites
 }
 
 /// One member as the list shows it.
@@ -222,6 +229,8 @@ nonisolated package struct MemberListOutput: Sendable {
     package let present: MemberCount
     /// Whether more members follow.
     package let more: PageMore
+    /// The room's pending third-party invitations, for the Invited group.
+    package let pendingInvites: PendingThirdPartyInvites
 }
 
 /// Whether a shown member list is the room's complete list (backbone 5.5; STARTUP-09).

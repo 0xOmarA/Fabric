@@ -25,6 +25,8 @@ struct CompactionStore: Sendable {
     static let me = try! UserId("@me:example.org")
     /// Another member.
     static let alice = try! UserId("@alice:example.org")
+    /// Carol, who joins by a third-party invitation.
+    static let carol = try! UserId("@carol:example.org")
     /// The account's key.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
@@ -475,6 +477,14 @@ struct TestEvent: Sendable {
     /// A topic change by Alice: a state event placed in the timeline.
     static func topic(_ id: String, _ topic: String, at timestamp: Int64) -> TestEvent {
         TestEvent(id: id, sender: CompactionStore.alice, type: "m.room.topic", content: #"{"topic":"\#(topic)"}"#, timestamp: timestamp, stateKey: "")
+    }
+
+    /// Carol's join, which accepts the third-party invitation of `token`: a member event placed in the timeline.
+    static func acceptedInvite(_ id: String, token: String, at timestamp: Int64) -> TestEvent {
+        TestEvent(
+            id: id, sender: CompactionStore.carol, type: "m.room.member",
+            content: #"{"membership":"join","third_party_invite":{"display_name":"c…","signed":{"mxid":"\#(CompactionStore.carol.rawValue)","token":"\#(token)","signatures":{}}}}"#,
+            timestamp: timestamp, stateKey: CompactionStore.carol.rawValue)
     }
 
     /// A reaction from Alice to `target`.

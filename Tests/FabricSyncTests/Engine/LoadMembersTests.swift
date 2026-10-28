@@ -145,6 +145,26 @@ struct LoadMembersTests {
         #expect(synced.server.ats.count == 1)
     }
 
+    /// The `/members` answer holds Carol's leave, whose `unsigned.prev_content` is the join that accepted the
+    /// third-party invitation `tok-members`: loading the list records the token (DC 9.9).
+    @Test func aMembersAnswerRecordsTheTokensOfItsMemberEvents() async throws {
+        // Arrange
+        let carol = #"{"event_id":"$carol-left","room_id":"\#(Self.room)","type":"m.room.member","state_key":"@carol:example.org","sender":"@carol:example.org","origin_server_ts":1000,"content":{"membership":"leave"},"unsigned":{"prev_content":{"membership":"join","third_party_invite":{"display_name":"c…","signed":{"mxid":"@carol:example.org","token":"tok-members","signatures":{}}}}}}"#
+        let synced = try await Self.synced(members: 3, extra: [carol])
+        let roomId = try RoomId(Self.room)
+        let creator = IntentCreator(kinds: synced.kinds)
+        let id = try await SchemaFixture.write(synced.local.writer) { txn throws(StoreFailure) in
+            try LoadMembersKind.enqueue(roomId, source: .internalWork, trace: TraceID.random(), creator: creator, in: &txn)
+        }
+
+        // Act
+        _ = try await synced.runEngine(until: id)
+        let tokens = try await synced.local.read { snapshot throws(StoreFailure) in try RoomThirdPartyInvites.read(of: roomId, in: snapshot).acceptedTokens }
+
+        // Assert
+        #expect(tokens == ["tok-members"])
+    }
+
     /// Whether a step result ends the intent.
     static func succeeded(_ result: StepResult<LoadMembersStep, LoadMembersPayload>) -> Bool {
         if case .succeeded = result {
@@ -155,7 +175,7 @@ struct LoadMembersTests {
 
     /// A store that applied the skeleton of the room (the user's and Bob's members, a summary of `members` joined) and a
     /// server answering `GET /members` with `members` member events: the user, Bob and synthetic members.
-    static func synced(members: Int) async throws -> SyncedRoom {
+    static func synced(members: Int, extra: [String] = []) async throws -> SyncedRoom {
         let local = try await LocalEngine.make()
         let me = LocalEngine.me.rawValue
         let state = SyntheticSync.baseState(room: room, creator: bob, encrypted: false) + [
@@ -171,7 +191,7 @@ struct LoadMembersTests {
             }
             return stored.rawValue == token
         }
-        let server = MembersServer(room: room, users: [me, bob] + (2..<max(members, 2)).map { "@m\($0):example.org" })
+        let server = MembersServer(room: room, users: [me, bob] + (2..<max(members, 2)).map { "@m\($0):example.org" }, extra: extra)
         var kinds = local.kinds
         try kinds.register(LoadMembersKind(sender: server, account: local.fixture.store.account, paths: local.fixture.store.paths))
         return SyncedRoom(local: local, server: server, kinds: kinds)
@@ -281,12 +301,12 @@ final class MembersServer: RequestSender {
     /// The instant answers carry.
     private let clock = ManualClock()
 
-    /// A server for `room`'s members `users`.
-    init(room: String, users: [String]) {
+    /// A server for `room`'s members `users`, followed by the member events `extra` (JSON texts).
+    init(room: String, users: [String], extra: [String] = []) {
         let events = users.enumerated().map { index, user in
             #"{"event_id":"$member\#(index)","room_id":"\#(room)","type":"m.room.member","state_key":"\#(user)","sender":"\#(user)","origin_server_ts":1000,"content":{"membership":"join","displayname":"Member \#(index)"}}"#
         }
-        body = Array(#"{"chunk":[\#(events.joined(separator: ","))]}"#.utf8)
+        body = Array(#"{"chunk":[\#((events + extra).joined(separator: ","))]}"#.utf8)
     }
 
     /// The `at` of each `/members` request so far.

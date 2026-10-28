@@ -11,9 +11,10 @@ import Testing
 /// stays untouched (C24, backbone 3.8).
 @Suite(.scratchDirectory)
 struct StoreOpeningTests {
-    /// A store whose `sync` module a newer build moved to version 4 (this build writes 3) opens read-only: its
-    /// rows are readable, ownership is refused with `schemaTooNew(4)` before anything is written, and the file's
-    /// SHA-256 is the same afterwards (C24).
+    /// A store whose `sync` module a newer build moved one version past `SyncModule.currentVersion` opens
+    /// read-only: its rows are readable, ownership is refused with `schemaTooNew` of that version before anything
+    /// is written, and the file's SHA-256 is the same afterwards (C24). The version is derived from the current one
+    /// so a later schema bump keeps the store newer than this build.
     @Test func newerSchemaOpensReadOnlyWithUnchangedHash() async throws {
         // Arrange
         let fixture = try SchemaFixture.fresh()
@@ -21,7 +22,8 @@ struct StoreOpeningTests {
         let writer = try await fixture.writer()
         let nid = try await SchemaFixture.write(writer) { txn throws(StoreFailure) in try txn.intern(room) }
         await writer.release()
-        try RawStore.execute("UPDATE schema_module SET version = 4 WHERE module = 'sync'", on: fixture.store)
+        let newer = try SyncModule.currentVersion.next()
+        try RawStore.execute("UPDATE schema_module SET version = \(newer.value) WHERE module = 'sync'", on: fixture.store)
         let before = try FileBytes.digest(fixture.store.paths.store)
 
         // Act
@@ -34,9 +36,9 @@ struct StoreOpeningTests {
         let after = try FileBytes.digest(fixture.store.paths.store)
 
         // Assert
-        #expect(OpenedStore.summary(outcome) == .readOnly(4))
+        #expect(OpenedStore.summary(outcome) == .readOnly(newer.value))
         #expect(lookup == .interned(nid))
-        #expect(refusal == .schemaTooNew(try SchemaVersion(4)))
+        #expect(refusal == .schemaTooNew(newer))
         #expect(after == before)
     }
 

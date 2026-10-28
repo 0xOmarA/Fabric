@@ -13,15 +13,17 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 3: version 2 with the rooms held after a removal or a ban (`held_room`), the index of user tags
-    /// (`room_user_tag`), and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose
-    /// rewrite `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.third
-    /// Every build reads version 3: an older build reads `room_list_entry` only in `sort_key` order, which the new
+    /// Version 4: version 3 with the accepted third-party invitation tokens of each room (`accepted_invite_token`, DC 9.9).
+    /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
+    /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
+    /// `room_list_rekey` drives.
+    package static let currentVersion = SchemaVersion.fourth
+    /// Every build reads version 4: an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, and never queries the new tables.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 3: an older build writing a 25-byte key beside 34-byte ones is overwritten by the
-    /// next commit of the room under this build, and keys of two layouts never compare equal.
+    /// Every build writes version 4: an older build writing a 25-byte key beside 34-byte ones is overwritten by the
+    /// next commit of the room under this build, and keys of two layouts never compare equal; a token an older build
+    /// does not record is recorded again by the next member event that carries it (every join's state block does).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
@@ -30,7 +32,10 @@ package enum SyncModule: SchemaModule {
     /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
     /// `room_list_rekey`, so `RoomListRekeyJob` writes its entry and user tags again with the tag's `order` in bounded
-    /// chunks after the first frame (DC 2.6, 10.5).
+    /// chunks after the first frame (DC 2.6, 10.5). Version 3 to 4: `accepted_invite_token`, filled from the stored
+    /// member events that name a third-party invitation (their content and `unsigned.prev_content`), so an invitation
+    /// accepted before the upgrade is not listed as pending (DC 9.9); the byte search keeps the step to one pass over
+    /// `event` that parses only those events.
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -78,6 +83,29 @@ package enum SyncModule: SchemaModule {
                 WHERE length(sort_key) = 25
                 """,
                 "INSERT INTO room_list_rekey (room_nid) SELECT room_nid FROM room_list_entry",
+            ],
+            followUp: .schemaOnly),
+        MigrationStep(
+            from: .third,
+            statements: [
+                """
+                CREATE TABLE accepted_invite_token (
+                  room_nid   INTEGER NOT NULL,
+                  token      TEXT    NOT NULL,            -- third_party_invite.signed.token of a member event or its prev_content
+                  PRIMARY KEY (room_nid, token)
+                ) STRICT, WITHOUT ROWID
+                """,
+                """
+                INSERT INTO accepted_invite_token (room_nid, token)
+                SELECT room_nid, token FROM (
+                  SELECT room_nid, json_extract(CAST(raw AS TEXT), '$.content.third_party_invite.signed.token') AS token
+                  FROM event WHERE type = 'm.room.member' AND instr(raw, CAST('third_party_invite' AS BLOB)) > 0 AND json_valid(CAST(raw AS TEXT))
+                  UNION
+                  SELECT room_nid, json_extract(CAST(raw AS TEXT), '$.unsigned.prev_content.third_party_invite.signed.token') AS token
+                  FROM event WHERE type = 'm.room.member' AND instr(raw, CAST('third_party_invite' AS BLOB)) > 0 AND json_valid(CAST(raw AS TEXT))
+                ) WHERE typeof(token) = 'text'
+                ON CONFLICT (room_nid, token) DO NOTHING
+                """,
             ],
             followUp: .schemaOnly),
     ]
