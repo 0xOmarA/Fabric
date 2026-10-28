@@ -381,18 +381,23 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// Asks DC to place the focused event when the window does not show it (DC 7.5): served from the store when the
-    /// event is placed in any sequence, otherwise one `/context` request whose island arrives as a commit, which the
-    /// window then reads like any other change. Asked once per focus: a failed request is asked again by the next
-    /// `focus(on:)`, `retryFocus()` or `refresh()`, once automatically when connectivity returns after an unavailable
-    /// answer, and once as soon as this process owns the account after an answer that another process owns it; never
-    /// by every commit.
-    private func placeFocusedEvent(missingFrom items: [TimelineItem]) {
+    /// Settles the focus from what the window read (DC 7.5): an event the store placed is placed, an edit whose original
+    /// is placed re-anchors the window on the original, and an event the store has not placed is asked of DC, served
+    /// from the store when it is placed in any sequence by then, otherwise one `/context` request whose island arrives
+    /// as a commit, which the window then reads like any other change. Asked once per focus: a failed request is asked
+    /// again by the next `focus(on:)`, `retryFocus()` or `refresh()`, once automatically when connectivity returns after
+    /// an unavailable answer, and once as soon as this process owns the account after an answer that another process
+    /// owns it; never by every commit.
+    private func placeFocusedEvent(in output: TimelineOutput) {
         guard case .around(let event) = query.parameters.anchor, case .main = thread else {
             return
         }
-        guard !items.contains(where: { $0.id == .item(.event(event)) }) else {
-            if case .placing(event) = storedFocus {
+        if let centred = output.focused {
+            if centred != event {
+                focusRequest = .asked(centred)
+                setFocus(.placed(centred))
+                query.update(query.parameters.moved(to: .around(centred), rows: .maximum))
+            } else {
                 setFocus(.placed(event))
             }
             return
@@ -567,7 +572,7 @@ package final class TimelineModel: Observable {
         }
         if case .loaded(let loaded) = next {
             fetchMissingTargets(of: loaded.output.items)
-            placeFocusedEvent(missingFrom: loaded.output.items)
+            placeFocusedEvent(in: loaded.output)
             startThread(of: loaded.output)
         }
         refreshFreshness()
