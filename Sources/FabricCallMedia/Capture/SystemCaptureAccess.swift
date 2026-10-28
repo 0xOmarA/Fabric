@@ -1,44 +1,35 @@
 internal import AVFoundation
-package import FabricVoIP
-internal import ScreenCaptureKit
 
-/// The system's capture facts: `AVCaptureDevice` for the camera and microphone, the screen-recording preflight
-/// of Core Graphics for screens (ES 1.6.6).
+/// The system's capture facts for the camera and the microphone, from `AVCaptureDevice` (ES 1.6.6).
 ///
 /// Reading a status never prompts; only `requestAccess(for:)` does, and the authoriser calls it only under
-/// `CaptureAccessPolicy.requestWhenNeeded`, so the automated policy never reaches this type's prompt.
+/// `CaptureAccessPolicy.requestWhenNeeded`, so the automated policy never reaches this type's prompt. Screens have
+/// no entry: screen-recording access is neither preflighted nor requested (CR-W14-17 (1)).
 package struct SystemCaptureAccess: CaptureAccessProvider {
     /// The system's facts.
     package init() {}
 
-    /// A default microphone or camera exists; screens always do.
-    package func presence(of kind: CaptureKind) -> DevicePresence {
-        switch kind {
-        case .microphone: AVCaptureDevice.default(for: .audio) == nil ? .absent : .present
-        case .camera: AVCaptureDevice.default(for: .video) == nil ? .absent : .present
-        case .screen: .present
-        }
+    /// Whether a default microphone or camera exists.
+    package func presence(of device: CaptureDevice) -> DevicePresence {
+        AVCaptureDevice.default(for: Self.mediaType(device)) == nil ? .absent : .present
     }
 
-    /// The AVFoundation status of the camera or microphone, or the screen-recording preflight.
-    package func authorization(for kind: CaptureKind) -> CaptureAuthorization {
-        switch kind {
-        case .microphone: Self.authorization(AVCaptureDevice.authorizationStatus(for: .audio))
-        case .camera: Self.authorization(AVCaptureDevice.authorizationStatus(for: .video))
-        case .screen: CGPreflightScreenCaptureAccess() ? .authorized : .notDetermined
-        }
+    /// The AVFoundation status of the camera or microphone.
+    package func authorization(for device: CaptureDevice) -> CaptureAuthorization {
+        Self.authorization(AVCaptureDevice.authorizationStatus(for: Self.mediaType(device)))
     }
 
-    /// Shows the system prompt (screen recording opens the system's own request, which may need a relaunch to
-    /// take effect; until then the answer reads as denied).
-    package func requestAccess(for kind: CaptureKind) async -> AccessAnswer {
-        let granted: Bool =
-            switch kind {
-            case .microphone: await AVCaptureDevice.requestAccess(for: .audio)
-            case .camera: await AVCaptureDevice.requestAccess(for: .video)
-            case .screen: CGRequestScreenCaptureAccess()
-            }
-        return granted ? .granted : .denied
+    /// Shows the system prompt.
+    package func requestAccess(for device: CaptureDevice) async -> AccessAnswer {
+        await AVCaptureDevice.requestAccess(for: Self.mediaType(device)) ? .granted : .denied
+    }
+
+    /// The AVFoundation media type of a device.
+    private static func mediaType(_ device: CaptureDevice) -> AVMediaType {
+        switch device {
+        case .microphone: .audio
+        case .camera: .video
+        }
     }
 
     /// Folds AVFoundation's four statuses into three: a restriction by policy reads as a denial.

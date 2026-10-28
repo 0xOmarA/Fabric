@@ -49,6 +49,8 @@ package enum Signposts {
     package static let platform = make(.platform)
     /// Views and view models.
     package static let ui = make(.ui)
+    /// Agent access.
+    package static let agentAccess = make(.agentAccess)
     /// The points-of-interest category for user-visible intervals.
     package static let pointsOfInterest = OSSignposter(subsystem: BuildIdentity.bundleIdentifier, category: .pointsOfInterest)
 
@@ -75,6 +77,7 @@ package enum Signposts {
         case .push: push
         case .platform: platform
         case .ui: ui
+        case .agentAccess: agentAccess
         }
     }
 

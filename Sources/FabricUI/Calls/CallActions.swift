@@ -21,7 +21,9 @@ package protocol CallActions: Sendable {
 ///
 /// Answering needs a capture plan, which depends on the call and on the camera the user pinned: a voice call
 /// answers with the microphone only, a video call adds the camera, because the answer's video section is
-/// `recvOnly` when no camera is captured (V7). The plan is read from `devices` at the time of the press.
+/// `recvOnly` when no camera is captured (V7). A call placed by sharing (its invite describes an `m.screenshare`
+/// stream and no `m.usermedia` stream) is answered with the microphone and no camera, one `m.usermedia` stream
+/// (CR-W14-17 (5)). The plan is read from `devices` at the time of the press.
 package struct RegistryCallActions: CallActions {
     /// The registry.
     private let registry: CallSessionRegistry
@@ -34,26 +36,29 @@ package struct RegistryCallActions: CallActions {
         self.devices = devices
     }
 
-    /// Answers with the plan of the invite's media.
+    /// Answers with the plan of the invite's media and placement.
     package func answer(in room: RoomId) async {
-        let media = await ringingMedia(in: room)
         let camera = devices.camera
         let plan: CapturePlan =
-            switch media {
-            case .voice: CapturePlan(audio: .microphone, video: .none)
+            switch await ringing(in: room) {
+            case .voice, .sharedScreen: CapturePlan(audio: .microphone, video: .none)
             case .video: CapturePlan(audio: .microphone, video: .camera(camera))
             }
         await registry.answer(in: room, capture: plan)
     }
 
-    /// The media of the invite ringing in `room`; a voice call when none rings there, since the registry
-    /// ignores an answer to nothing anyway.
-    private func ringingMedia(in room: RoomId) async -> FabricVoIP.CallMedia {
+    /// What the invite ringing in `room` asks of the answer; a voice call when none rings there, since the
+    /// registry ignores an answer to nothing anyway.
+    private func ringing(in room: RoomId) async -> RingingInvite {
         let ringing = await registry.sessions().first { $0.call.room == room }
         guard let ringing, case .incoming(let invite) = ringing.phase else {
             return .voice
         }
-        return invite.media
+        switch (invite.streams.placement, invite.media) {
+        case (.bySharing, _): return .sharedScreen
+        case (.userMedia, .voice): return .voice
+        case (.userMedia, .video): return .video
+        }
     }
 
     /// Declines through the registry.
@@ -70,4 +75,14 @@ package struct RegistryCallActions: CallActions {
     package func setMute(_ track: LocalTrackKind, _ state: MuteState, in room: RoomId) async {
         await registry.setMute(track, state, in: room)
     }
+}
+
+/// What a ringing invite asks of the answer's capture.
+private enum RingingInvite {
+    /// A voice call: the microphone.
+    case voice
+    /// A video call: the microphone and the camera.
+    case video
+    /// A call placed by sharing: the microphone and no camera.
+    case sharedScreen
 }

@@ -31,6 +31,10 @@ my %FRAMEWORKS = (
     FabricAppRole => "$COMMON AppKit",
     FabricPlatformProbe => "$COMMON AppKit UserNotifications ServiceManagement Security",
     FabricTestDriver => "$COMMON AppKit ApplicationServices CoreGraphics",
+    FabricMCP => "$COMMON CryptoKit",
+    FabricMCPTesting => "$COMMON CryptoKit",
+    FabricMCPBridge => "$COMMON Security Dispatch",
+    FabricHost => "$COMMON Network",
 );
 
 # An import declaration, with attributes and an access level, as the former grep matched it.
