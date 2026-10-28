@@ -2,6 +2,7 @@
 # The one entry point for Fabric's test suites (ES 1.13.6, BB 1.5).
 #
 # Usage: scripts/test.sh <suite> [--coverage] [--opt-in] [--scratch-path DIR] [-- extra swift test arguments]
+#        scripts/test.sh cost [unit|integration|interop|calls|system|ui|locale] [options as above]
 #
 #   --scratch-path DIR  SwiftPM build folder for every `swift build` and `swift test` call of the run (and for
 #                       lint.sh), so parallel verifiers and worktrees do not collide on `.build`; the
@@ -31,6 +32,20 @@
 #                logged-in GUI session is needed beyond the one every AppKit test uses; not part of `all`, since
 #                its renders take minutes (DESIGN.md 4.4, 5.1; CR-W14-14)
 #   all          every suite above except design, after `scripts/lint.sh`; bench is not part of it
+#   cost         each test's own duration (docs/TESTING.md rule 6): the named suite, or every suite of `all` but
+#                lint, each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
+#                time). Every test's (every parameterized case's) own duration is checked against its class in
+#                scripts/test-classes.txt: over the target it is a slow work item, over the ceiling it also fails the
+#                run. Never part of `all`, and it never calls a test flaky
+#
+# Outcomes come from Swift Testing's event stream, never from the console (run-17 package E-REPORT): every `swift
+# test` call writes <run>/events-<label>.jsonl and an xUnit report, and scripts/test-report.py pairs each test's and
+# each case's started and ended events. The run fails on a failed test; on a missing stream, a stream without a run or
+# with fewer ended than started events (a crash or a kill); on a discovered test that scripts/test-verdicts.txt lists
+# as deleted; and, for `cost` only, on a test over its class ceiling. Durations of the ordinary, parallel runs include
+# the time a test waited for the others: the report shows them as queue-inclusive and never fails on them, and shows
+# each suite's total beside scripts/test-budgets.txt. Reports: build/test-report.md, build/test-work-items.json (slow,
+# unfinished and still-present deleted tests) and <run>/test-report.json.
 # Opt-in suites (refused without --opt-in):
 #   keychain     writes the login keychain from the signed bundle (EI 4.2); needs the owner at the machine
 #   platform     the wave-0 probes and PN's platform tests on the scratch identifier, unattended: interface steps
@@ -89,8 +104,13 @@ COVERAGE=0
 OPT_IN=0
 SCRATCH_PATH="${FABRIC_SCRATCH_PATH:-}"
 EXTRA=()
+# The suites a `cost` run measures, in order: the one named after `cost`, or every suite of `all` but lint.
+COST_SUITES=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        unit | integration | interop | calls | system | ui | locale)
+            [[ "$SUITE" == cost && ${#COST_SUITES[@]} -eq 0 ]] || fail "unknown argument $1"
+            COST_SUITES=("$1"); shift ;;
         --coverage) COVERAGE=1; shift ;;
         --opt-in) OPT_IN=1; shift ;;
         --scratch-path)
@@ -129,7 +149,7 @@ if [[ -n "$SCRATCH_PATH" ]]; then
 fi
 
 case "$SUITE" in
-    unit | integration | interop | calls | system | ui | locale | design | all | keychain | platform | gui) ;;
+    unit | integration | interop | calls | system | ui | locale | design | all | cost | keychain | platform | gui) ;;
     lint | bench | profile | gui-automation | gui-notify) ;;
     *) fail "unknown suite $SUITE" ;;
 esac
@@ -245,8 +265,12 @@ for module in nio vodozemac aiortc av aiohttp jsonschema yaml; do
     "$FABRIC_PYTHON" -c "import $module" >/dev/null 2>&1 || fail "python module $module is missing in $FABRIC_PYTHON"
 done
 "$SCRIPT_DIR/fetch-webrtc.sh" || fail "WebRTC is not available"
+LINT_SECONDS=""
 case "$SUITE" in
-    all) "$SCRIPT_DIR/lint.sh" || fail "lint failed" ;;
+    all)
+        lint_started=$SECONDS
+        "$SCRIPT_DIR/lint.sh" || fail "lint failed"
+        LINT_SECONDS=$((SECONDS - lint_started)) ;;
     lint)
         "$SCRIPT_DIR/lint.sh" ${EXTRA[@]+"${EXTRA[@]}"} || fail "lint failed"
         exit 0 ;;
@@ -567,7 +591,7 @@ PYTHON
 # once per machine, so its machine-wide record stands in for it when this run skipped it.
 platform_summary() {
     local facts="$FABRIC_RUN_DIR/platform-facts" outcome=passed file checks
-    local xunit="$FABRIC_RUN_DIR/platform-xunit-swift-testing.xml" once="$PLATFORM_RECORD"
+    local xunit="$FABRIC_RUN_DIR/xunit-platform-swift-testing.xml" once="$PLATFORM_RECORD"
     [[ "$1" -eq 0 ]] || outcome=failed
     mkdir -p "$facts" || return 1
     if [[ -f "$xunit" ]]; then
@@ -678,18 +702,48 @@ narrow() {
     fi
 }
 
-# swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`); a filter that
-# matches nothing is announced, not hidden.
+# The run's `swift test` calls, one line each (label, exit status, event stream, seconds, xUnit report), which
+# scripts/test-report.py judges when the suites are done (`report_run`).
+STREAMS="$FABRIC_RUN_DIR/streams.tsv"
+# Set while a `cost` run measures a suite: its calls run serially and are labelled cost-<label>.
+COST=0
+# The serial flag of `cost` runs alone: in a parallel run a test's duration includes the others' (docs/TESTING.md 6).
+COST_SERIAL=(--no-parallel)
+
+# swift_test LABEL ARGS...: one `swift test` run, narrowed by the caller's --filter patterns (`narrow`), writing its
+# event stream and xUnit report into the run folder and listing them in STREAMS; a filter that matches nothing is
+# announced, not hidden. SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED makes each parameterized case's events carry the
+# case's ID, so the report pairs cases that run in parallel (the stream's format is pinned by the recorded fixtures in
+# Tests/FabricToolingTests/Fixtures/events).
 swift_test() {
     local label="$1"; shift
-    local log="$FABRIC_RUN_DIR/swift-test-$label.log" status
+    [[ $COST -eq 1 ]] && label="cost-$label"
+    local log="$FABRIC_RUN_DIR/swift-test-$label.log" stream="$FABRIC_RUN_DIR/events-$label.jsonl"
+    local xunit="$FABRIC_RUN_DIR/xunit-$label.xml" status started=$SECONDS serial=()
+    [[ $COST -eq 1 ]] && serial=("${COST_SERIAL[@]}")
     narrow "$@"
-    (cd "$REPO_ROOT" && swift test --skip-build "${SWIFT_FLAGS[@]}" ${NARROWED[@]+"${NARROWED[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
+    rm -f "$stream"
+    (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 swift test --skip-build "${SWIFT_FLAGS[@]}" \
+        ${serial[@]+"${serial[@]}"} --event-stream-output-path "$stream" --xunit-output "$xunit" \
+        ${NARROWED[@]+"${NARROWED[@]}"} ${EXTRA[@]+"${EXTRA[@]}"}) 2>&1 | tee "$log"
     status="${PIPESTATUS[0]}"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$status" "$stream" "$((SECONDS - started))" "$xunit" >> "$STREAMS"
     if grep -q "No matching test cases were run" "$log"; then
         echo "test.sh: NOTICE suite $label matched no tests" >&2
     fi
     return "$status"
+}
+
+# report_run MODE: judges every call in STREAMS with scripts/test-report.py (`run` for the ordinary suites, `cost`
+# for a cost run) and writes build/test-report.md, build/test-work-items.json and <run>/test-report.json; fails when
+# the report finds a reason to fail the run (see the header) or cannot judge it.
+report_run() {
+    local timing=(--run-seconds "$SECONDS")
+    [[ -n "$LINT_SECONDS" ]] && timing+=(--lint-seconds "$LINT_SECONDS")
+    "$FABRIC_PYTHON" -I "$SCRIPT_DIR/test-report.py" --mode "$1" --manifest "$STREAMS" \
+        --verdicts "$SCRIPT_DIR/test-verdicts.txt" --classes "$SCRIPT_DIR/test-classes.txt" \
+        --budgets "$SCRIPT_DIR/test-budgets.txt" --json "$FABRIC_RUN_DIR/test-report.json" \
+        --markdown "$REPO_ROOT/build/test-report.md" --work-items "$REPO_ROOT/build/test-work-items.json" "${timing[@]}"
 }
 
 # The calls suite's selector, anchored the same way: suites whose type name ends in `CallsTests`
@@ -722,7 +776,7 @@ run_suite() {
         keychain) swift_test keychain --filter Keychain ;;
         platform)
             local status=0 restore=complete
-            swift_test platform --filter FabricPlatformChecks --xunit-output "$FABRIC_RUN_DIR/platform-xunit.xml" || status=1
+            swift_test platform --filter FabricPlatformChecks || status=1
             driver_stop || { status=1; restore=incomplete; }
             scratch_sweep_run || status=1
             platform_summary "$status" "$restore" || status=1
@@ -751,13 +805,25 @@ run_suite() {
     esac
 }
 
-# 4. Suites.
+# 4. Suites, then the report over their event streams (bench runs no `swift_test` and is judged by bench.sh).
 OVERALL=0
 case "$SUITE" in
     all)
         for suite in unit integration interop calls system ui locale; do
             run_suite "$suite" || { echo "test.sh: suite $suite failed" >&2; OVERALL=1; }
         done ;;
+    cost)
+        [[ ${#COST_SUITES[@]} -gt 0 ]] || COST_SUITES=(unit integration interop calls system ui locale)
+        COST=1
+        for suite in "${COST_SUITES[@]}"; do
+            run_suite "$suite" || { echo "test.sh: suite $suite failed in the cost run" >&2; OVERALL=1; }
+        done
+        COST=0 ;;
     *) run_suite "$SUITE" || OVERALL=1 ;;
+esac
+case "$SUITE" in
+    bench) ;;
+    cost) report_run cost || OVERALL=1 ;;
+    *) report_run run || OVERALL=1 ;;
 esac
 exit $OVERALL

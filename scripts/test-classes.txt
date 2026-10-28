@@ -1,0 +1,59 @@
+# Each test's time class (docs/TESTING.md rule 6; run-17 package E-REPORT). `scripts/test.sh cost` runs every suite
+# serially and checks each test's own duration (each case's, for a parameterized test) against its class: over the
+# target it becomes a slow work item in build/test-work-items.json, over the ceiling it also fails the cost run.
+# Durations of ordinary (parallel) runs include queue time and are never checked against these.
+#
+#   class <name> <target seconds> <ceiling seconds>
+#   <test ID prefix> <class>     a module (`FabricStoreTests`) or a module and suite (`Module.Suite`); the longest
+#                                prefix covering a test decides its class
+#
+# Every test target of Package.swift has a module row (RunnerReportTests checks it), so no test goes unclassified.
+
+class unit 1 10
+class process 10 60
+class integration 10 60
+class interop 10 60
+class calls 10 60
+class system 10 60
+class ui 10 60
+class design 10 60
+class platform 10 60
+
+FabricAPITests                           unit
+FabricAccountTests                       unit
+FabricAgentRoleTests                     unit
+FabricAppRoleTests                       ui
+FabricBenchTests                         unit
+FabricCallMediaTests                     unit
+FabricCoreTests                          unit
+FabricCryptoTests                        unit
+FabricDesignTests                        design
+FabricE2EETests                          unit
+FabricHostTests                          process
+FabricIntegrationTests                   integration
+FabricInteropTests                       interop
+FabricJSONTests                          unit
+FabricMediaTests                         unit
+FabricNetTests                           unit
+FabricNotifyTests                        unit
+FabricPlatformTests                      unit
+FabricPresentationTests                  unit
+FabricProtocolTests                      unit
+FabricPushTests                          unit
+FabricRichTextTests                      unit
+FabricRuntimeTests                       unit
+FabricSQLiteTests                        unit
+FabricSearchTests                        unit
+FabricStoreTests                         unit
+FabricStringsTests                       unit
+FabricSyncTests                          unit
+FabricSystemTests                        system
+FabricTestDriverTests                    process
+FabricTestScratchTests                   unit
+FabricTextLayoutTests                    unit
+FabricToolingTests                       process
+FabricUITests                            ui
+FabricVoIPTests                          unit
+FabricWorkTests                          unit
+FabricPlatformChecks                     platform
+FabricCallMediaTests.AiortcMediaCallsTests calls
