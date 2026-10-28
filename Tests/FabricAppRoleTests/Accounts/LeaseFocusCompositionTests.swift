@@ -36,11 +36,13 @@ struct LeaseFocusCompositionTests {
 
         // Act
         open.window.navigate(to: .event(open.account.key, room, Self.missing, .main))
-        await open.scene.settle { Self.focus(of: open) == .notFound(Self.missing) }
+        await open.scene.settle { Self.settled(Self.focus(of: open), on: Self.missing) }
+        let focus = Self.focus(of: open)
         let requests = open.scene.transport.requests(.get, Self.contextPath(room, Self.missing))
         await open.close()
 
         // Assert
+        #expect(focus == .notFound(Self.missing))
         #expect(requests.count == 1)
         #expect(requests.first?.query.first { $0.name == "limit" }?.value == "20")
         #expect(requests.first?.query.first { $0.name == "filter" }?.value == #"{"lazy_load_members":true}"#)
@@ -92,18 +94,30 @@ struct LeaseFocusCompositionTests {
         let room = open.rooms[0]
         open.scene.transport.answer(.get, Self.contextPath(room, Self.far), status: 200, body: Self.farContext)
         open.window.navigate(to: .event(open.account.key, room, Self.far, .main))
-        await open.scene.settle { Self.focus(of: open) == .waitingForOwner(Self.far) }
+        await open.scene.settle { Self.settled(Self.focus(of: open), on: Self.far) }
+        let waiting = Self.focus(of: open)
         let contextsWhileWaiting = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
 
         // Act
         elsewhere.release()
-        await open.scene.settle { Self.focus(of: open) == .placed(Self.far) }
+        await open.scene.settle { Self.focus(of: open) != waiting && Self.settled(Self.focus(of: open), on: Self.far) }
+        let focus = Self.focus(of: open)
         let contexts = open.scene.transport.count(.get, Self.contextPath(room, Self.far))
         await open.close()
 
         // Assert
+        #expect(waiting == .waitingForOwner(Self.far))
         #expect(contextsWhileWaiting == 0)
+        #expect(focus == .placed(Self.far))
         #expect(contexts == 1)
+    }
+
+    /// Whether `focus` has an outcome for `event`: anything but placing it (or no timeline yet).
+    static func settled(_ focus: EventFocus?, on event: EventId) -> Bool {
+        guard let focus else {
+            return false
+        }
+        return focus != .placing(event) && focus != .none
     }
 
     /// The focus state of the window's timeline.

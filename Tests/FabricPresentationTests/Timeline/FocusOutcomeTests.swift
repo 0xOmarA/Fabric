@@ -287,13 +287,19 @@ struct FocusOutcomeTests {
         let root = try EventId("$new")
         let scene = try await FocusScene.make()
 
-        // Act
         let thread = TimelineModel(context: scene.context, room: Self.room, thread: .thread(root: root))
+        let listening = thread.runningTasks
+
+        // Act
         await scene.frames.run { thread.statistics.applications == 1 }
-        await scene.pagination.untilAsked(1)
+        let asking = thread.runningTasks
+        if asking > listening {
+            await scene.pagination.untilAsked(1)
+        }
 
         // Assert
         #expect(thread.rows.isEmpty)
+        #expect(asking == listening + 1)
         #expect(scene.pagination.demands == [.threadStart(Self.room, root: root, targetReplies: try VisibleItemTarget(TimelineModel.pageTarget))])
         await scene.store.release()
     }
