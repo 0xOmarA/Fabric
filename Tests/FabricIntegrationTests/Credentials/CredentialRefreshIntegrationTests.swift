@@ -8,6 +8,7 @@ import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -106,8 +107,8 @@ struct CredentialRefreshIntegrationTests {
                 }
                 _ = try? await eventually("the proxy delays the refresh answer") { try await fixture.proxy.pending().inFlight == 1 }
                 group.addTask { await refresher.finishInFlight(within: .seconds(5)) }
-                _ = await fixture.ownerClocks.waitForSleepers(1, on: .continuous)
-                fixture.ownerClocks.advanceAwake(by: .seconds(5))
+                await fixture.ownerClocks.continuous.sleepers(atLeast: 1)
+                await fixture.ownerClocks.advance(by: .seconds(5))
                 return await group.reduce(into: [InFlightFinish]()) { found, next in next.map { found.append($0) } }.first
             }
             let afterYield = try await fixture.row()
@@ -172,7 +173,7 @@ struct CredentialRefreshIntegrationTests {
             // Arrange
             let owner = try fixture.owner
             owner.estimate.observe(fixture.session.tokens.issuedAt)
-            fixture.ownerClocks.sleepMachine(for: .seconds(200))
+            await fixture.ownerClocks.sleepMachine(for: .seconds(200))
             try await fixture.observe(.wake)
             try await fixture.observe(.pathUnsatisfied)
             try await fixture.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
@@ -219,8 +220,8 @@ struct CredentialRefreshIntegrationTests {
             let schedule = await withTaskGroup(of: Void.self) { group -> TokenSchedule? in
                 group.addTask { await timer.run(moments) }
                 feed.yield(.firstSegmentCommitted)
-                _ = await fixture.ownerClocks.waitForSleepers(1, on: .continuous)
-                fixture.ownerClocks.advanceAwake(by: .seconds(61))
+                await fixture.ownerClocks.continuous.sleepers(atLeast: 1)
+                await fixture.ownerClocks.advance(by: .seconds(61))
                 let next = await schedules.next()
                 feed.finish()
                 await group.waitForAll()

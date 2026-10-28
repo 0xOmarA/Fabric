@@ -7,6 +7,7 @@ import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -157,7 +158,7 @@ struct MediaIntegrationTests {
             let placeholder = await media.firstState(of: subscription, where: mediaFailed)
             let storeAfter = try Data(contentsOf: store)
             try disk.releaseSpace()
-            media.clocks.advanceAwake(by: .seconds(3))
+            await media.clocks.advance(by: .seconds(3))
             let ready = await media.firstState(of: subscription, where: mediaIsReady)
 
             // Assert

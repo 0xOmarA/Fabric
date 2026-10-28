@@ -2414,7 +2414,10 @@ time from stored inputs (device rows, cross-signing keys, pins, private keys,
 session provenance, sender evidence), so a change to any input (a
 verification, an identity change, a deleted device, a better key copy) shows
 in the next read; readers re-query on `trust` or `decryption` change records
-(Law 4; backup report modes 5 and 10; verification report mode 5).
+(Law 4; backup report modes 5 and 10; verification report mode 5). The timeline
+is such a reader: each decrypted row's `EventHeader.authenticity` comes from
+`TrustReader.authenticity` in the window's snapshot, and the window re-reads on
+any `trust` mark (ES 1.8.5, CR-W14-41).
 
 ```swift
 /// This account's own cross-signing state (backbone 5.5).

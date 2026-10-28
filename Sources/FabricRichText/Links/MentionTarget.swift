@@ -24,25 +24,101 @@ package enum MentionTarget: Sendable, Hashable {
     package var matrixToURL: String? {
         switch self {
         case .user(let user): MatrixPermalink.prefix + MatrixPermalink.encode(user.rawValue)
-        case .room(let room, let via): MatrixPermalink.prefix + MatrixPermalink.encode(room.rawValue) + MatrixPermalink.query(via)
-        case .event(let room, let event, let via):
-            MatrixPermalink.prefix + MatrixPermalink.encode(room.rawValue) + "/" + MatrixPermalink.encode(event.rawValue)
-                + MatrixPermalink.query(via)
+        case .room(let room, let via): MatrixPermalink.roomLink(room, via: via)
+        case .event(let room, let event, let via): MatrixPermalink.eventLink(room: room, event: event, via: via)
         case .roomNotification: nil
         }
     }
 
-    /// The target a link destination names, when it is a matrix.to permalink or a `matrix:` URI.
-    static func fromLink(_ text: String) -> MentionTarget? {
+    /// The target a link destination names, when it is a matrix.to permalink or a `matrix:` URI: the target-only view of
+    /// `MatrixLink.parse`, which pills, `m.mentions` and the HTML round trip use.
+    package static func fromLink(_ text: String) -> MentionTarget? {
+        MatrixLink.parse(text)?.target
+    }
+}
+
+/// What a `matrix:` URI asks the client to do with what it names (spec appendices, "Matrix URI scheme": `action`).
+///
+/// A URI without an action only identifies a resource. `join` is valid only on a URI that names a room (or an event of
+/// a room, whose room is the subject) and `chat` only on one that names a user; on anything else the spec says the
+/// action "has no meaning and is ignored", which `MatrixLink` does by dropping it.
+package enum MatrixURIAction: String, Sendable, Hashable, CaseIterable {
+    /// `action=join`: join the room, asking first when the user is not already in it.
+    case join
+    /// `action=chat`: open the existing direct chat with the user, or offer to start one.
+    case chat
+
+    /// Whether the action has a meaning for `target`.
+    func applies(to target: MentionTarget) -> Bool {
+        switch (self, target) {
+        case (.join, .room), (.join, .event), (.chat, .user): true
+        case (.join, .user), (.join, .roomNotification), (.chat, .room), (.chat, .event), (.chat, .roomNotification): false
+        }
+    }
+}
+
+/// A matrix.to permalink or `matrix:` URI as read: its target and, for a `matrix:` URI, the action it asks for where
+/// that action applies (ES 1.7.4: the one parser of these forms).
+///
+/// matrix.to links have no `action` in the specification, so only `matrix:` URIs carry one. The initializer drops an
+/// action that does not apply to the target, so a link never holds an intent the spec says to ignore.
+///
+/// ```swift
+/// MatrixLink.parse("matrix:u/alice:example.org?action=chat")   // .user(@alice:example.org), action .chat
+/// ```
+package struct MatrixLink: Sendable, Hashable {
+    /// What the link names.
+    package let target: MentionTarget
+    /// What it asks the client to do, when it asks for anything that applies.
+    package let action: MatrixURIAction?
+
+    /// A link to `target` asking for `action`, which is dropped when it does not apply to the target.
+    package init(target: MentionTarget, action: MatrixURIAction?) {
+        self.target = target
+        self.action = action.flatMap { $0.applies(to: target) ? $0 : nil }
+    }
+
+    /// The link `text` is, when it is a matrix.to permalink or a `matrix:` URI that names a valid target.
+    package static func parse(_ text: String) -> MatrixLink? {
         let trimmed = text.trimmingASCIIWhitespace()
         let bytes = Array(trimmed.utf8)
         if HTMLBytes.hasCaseInsensitivePrefix(bytes, MatrixPermalink.prefixBytes) {
-            return MatrixPermalink.parseMatrixTo(bytes[MatrixPermalink.prefixBytes.count...])
+            return MatrixPermalink.parseMatrixTo(bytes[MatrixPermalink.prefixBytes.count...]).map { MatrixLink(target: $0, action: nil) }
         }
         if HTMLBytes.hasCaseInsensitivePrefix(bytes, MatrixPermalink.schemePrefixBytes) {
             return MatrixPermalink.parseMatrixURI(bytes[MatrixPermalink.schemePrefixBytes.count...])
         }
         return nil
+    }
+
+    /// The `matrix:` URI of the link (`u`, `r`, `roomid` and `e` path pairs, then `via` and `action`), or `nil` for
+    /// `@room`, which has no URI. A link with an action is written this way, since matrix.to cannot carry the action.
+    package var matrixURI: String? {
+        let path: String
+        let via: [ServerName]
+        switch target {
+        case .user(let user):
+            path = "u/" + MatrixPermalink.encode(String(user.rawValue.dropFirst()))
+            via = []
+        case .room(let room, let servers):
+            path = Self.roomPath(room)
+            via = servers
+        case .event(let room, let event, let servers):
+            path = Self.roomPath(room) + "/e/" + MatrixPermalink.encode(String(event.rawValue.dropFirst()))
+            via = servers
+        case .roomNotification:
+            return nil
+        }
+        let items = via.map { "via=" + MatrixPermalink.encode($0.rawValue) } + (action.map { ["action=" + $0.rawValue] } ?? [])
+        return "matrix:" + path + (items.isEmpty ? "" : "?" + items.joined(separator: "&"))
+    }
+
+    /// The `r/` or `roomid/` pair of a room.
+    private static func roomPath(_ room: RoomOrAlias) -> String {
+        switch room {
+        case .alias(let alias): "r/" + MatrixPermalink.encode(String(alias.rawValue.dropFirst()))
+        case .id(let id): "roomid/" + MatrixPermalink.encode(String(id.rawValue.dropFirst()))
+        }
     }
 }
 
@@ -86,10 +162,11 @@ enum MatrixPermalink {
 
     /// The target of the part of a `matrix:` URI after the scheme: an optional `//authority/`, then `type/id`
     /// pairs (`u`, `r`, `roomid`, `e`, and the legacy `user`, `room`, `event`), then a query.
-    static func parseMatrixURI(_ rest: ArraySlice<UInt8>) -> MentionTarget? {
+    static func parseMatrixURI(_ rest: ArraySlice<UInt8>) -> MatrixLink? {
         let withoutFragment = rest.prefix { $0 != UInt8(ascii: "#") }
         let path = withoutFragment.prefix { $0 != UInt8(ascii: "?") }
-        let via = servers(inQuery: withoutFragment.dropFirst(path.count + 1))
+        let query = withoutFragment.dropFirst(path.count + 1)
+        let via = servers(inQuery: query)
         let hierarchy =
             path.starts(with: Array("//".utf8))
             ? path.dropFirst(2).drop(while: { $0 != UInt8(ascii: "/") }).dropFirst() : path
@@ -108,10 +185,23 @@ enum MatrixPermalink {
             case "roomid": "!"
             default: nil
             }
-        guard let sigil else {
+        guard let sigil, let target = target(identifier: sigil + first.id, event: event, via: via) else {
             return nil
         }
-        return target(identifier: sigil + first.id, event: event, via: via)
+        return MatrixLink(target: target, action: action(inQuery: query))
+    }
+
+    /// The `action` of a `matrix:` URI's query: one `action=` item with a value the spec defines, written exactly as it
+    /// spells it. An unknown, empty or differently cased value, or a repeated key, is a custom query item the client
+    /// ignores (spec appendices: `action = "action=" ( "join" / "chat" )`), never a reason to refuse the URI.
+    private static func action(inQuery query: ArraySlice<UInt8>) -> MatrixURIAction? {
+        let values = query.split(separator: UInt8(ascii: "&")).compactMap { item -> String? in
+            item.starts(with: Array("action=".utf8)) ? String(decoding: item.dropFirst(7), as: UTF8.self) : nil
+        }
+        guard values.count == 1, let value = values.first else {
+            return nil
+        }
+        return MatrixURIAction(rawValue: value)
     }
 
     /// One `type/id` pair of a `matrix:` URI path.
@@ -175,6 +265,16 @@ enum MatrixPermalink {
                 ? [byte] : [UInt8(ascii: "%"), HTMLBytes.upperHexDigit(byte >> 4), HTMLBytes.upperHexDigit(byte & 0x0F)]
         }
         return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// The matrix.to link of `room`, routed through `via`.
+    static func roomLink(_ room: RoomOrAlias, via: [ServerName]) -> String {
+        prefix + encode(room.rawValue) + query(via)
+    }
+
+    /// The matrix.to permalink of `event` in `room`, routed through `via`.
+    static func eventLink(room: RoomOrAlias, event: EventId, via: [ServerName]) -> String {
+        prefix + encode(room.rawValue) + "/" + encode(event.rawValue) + query(via)
     }
 
     /// The `?via=a&via=b` query of `servers`, empty when there are none.

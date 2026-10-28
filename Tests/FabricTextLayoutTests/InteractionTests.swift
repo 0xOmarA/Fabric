@@ -20,7 +20,7 @@ struct InteractionTests {
         // Assert
         let regions = prepared.interactiveRegions
         #expect(regions.count == 2)
-        guard case .mention(.user(let user)) = regions.first?.target, case .link(let link) = regions.last?.target else {
+        guard case .mention(.user(let user), nil) = regions.first?.target, case .link(let link) = regions.last?.target else {
             Issue.record("unexpected targets \(regions.map(\.target))")
             return
         }
@@ -29,6 +29,27 @@ struct InteractionTests {
         #expect(regions.map { prepared.text(in: $0.range) } == ["Alice Liddell", "run 1234"])
         #expect(regions.allSatisfy { !$0.rects.isEmpty && $0.rects.allSatisfy { $0.width > 0 } })
     }
+
+    /// A `matrix:` URI pill keeps the action it asks for where it applies, so activating it carries the intent (spec
+    /// appendices, "Matrix URI scheme"), and drops one that does not apply; a matrix.to pill asks for nothing.
+    @Test func matrixURIPillRegionsCarryTheirAction() throws {
+        // Arrange
+        let html = Self.actionPills
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html))
+
+        // Assert
+        #expect(
+            prepared.interactiveRegions.map(\.target) == [
+                .mention(.user(try UserId("@alice:x.org")), action: .chat), .mention(.room(.alias(try RoomAlias("#plans:x.org")), via: []), action: .join),
+                .mention(.user(try UserId("@bob:x.org")), action: nil), .mention(.user(try UserId("@carol:x.org")), action: nil),
+            ])
+    }
+
+    /// Pills of `matrix:` URIs with an applicable action, an action that does not apply, and a matrix.to pill.
+    private static let actionPills = #"<a href="matrix:u/alice:x.org?action=chat">chat</a> <a href="matrix:r/plans:x.org?action=join">join</a> "#
+        + #"<a href="matrix:u/bob:x.org?action=join">Bob</a> <a href="https://matrix.to/#/@carol:x.org">Carol</a>"#
 
     /// A pill whose member is unknown shows its link text, and one with neither a name nor text shows the user ID.
     @Test func unknownPillFallsBackToLinkTextThenIdentifier() throws {

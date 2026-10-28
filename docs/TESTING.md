@@ -40,7 +40,7 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 ### Waiting
 
-- Wait on events: `CommitWait.until(feed:)` (fails at once when work is idle), continuation waiters on doubles (`awaitRequest`, `untilCalls(n)`, `awaitHeld`), model `settled()` hooks, `JSONLinePeer` answers by id, proxy `await_pending` / `await_finished` / `await_parked`.
+- Wait on events: `CommitWait.until(feed:idle:_:)` (FabricTestStore: reads at every commit and fails at once when `idle` reports the work idle, for an `Activity` no busy task and no pending external wait), continuation waiters on doubles (`awaitRequest`, `untilCalls(n)`, `awaitHeld`), model `settled()` hooks, `JSONLinePeer` answers by id, proxy `await_pending` / `await_finished` / `await_parked`.
 - Absence is asserted only after `settle()`, or after advancing past the deadline and settling.
 - No per-test `.timeLimit` (its clock starts before the test gets the main actor, so it counts queue time). The runner's no-progress watchdog is the only hang guard: no test finishes for 5 minutes. Its report names every unfinished test and its pending waits. A hang is a work item, never a flake verdict.
 
@@ -48,10 +48,11 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 
 - `ResourceCensus` (FabricCore, instance-scoped), `HeldBytes`, `WorkReading`, `ReadTransaction.statementSteps`, `SQLiteConnection` statement counters, the TestVFS sync ledger, `LayoutWorkMeter`. FabricHost exposes the census through the `census` control line.
 - Assert exact deltas between snapshots. Allowlist only append-only tables, each with an exact expected delta.
+- For scale invariance use `WorkScaling.expectIndependent(sizes: [n, 10 * n], tolerance: k)` or `expectAtMostLinear` (FabricTestStore) and assert `verdict.violations == []`. A `WorkReading`'s `pageRequests` is the pager's hits plus misses: the same at a cold and a warm cache. Its `commits` counts only on a connection whose WAL hook is observed (writers).
 
 ### Stores
 
-- Unit fixtures get account stores from `StoreTemplates`: a per-process template cloned with clonefile and given a fresh StoreID.
+- Unit fixtures get account stores from `StoreTemplates.createAccountStore` (FabricTestStore): one template per module set and build per process, made by the real `AccountStoreFile.create`, cloned per test (`AccountStoreFile.adopt`) and given a fresh StoreID (or the one login chose). Store creation tests keep `AccountStoreFile.create`.
 - Test processes register TestVFS as the default SQLite VFS. It forwards every call except `xSync`, which it records in the sync ledger. Pragmas stay production. Durability is asserted through the ledger: a power-safe commit makes exactly one FULL sync of the WAL.
 - Get a ledger with `TestStorage.world(at: root)` (FabricTestStore) before opening the store under `root`; only files opened afterwards join the world. Compare `world.ledger.since(before)`, never the whole ledger. Debug builds refuse a test-process store connection on any other VFS.
 - Never run blocking store creation on the cooperative pool or the main actor.
@@ -98,13 +99,14 @@ Owner decision 18 (2026-10-27) sets these rules. Lint L17-L28 and the runner enf
 | L27 | Test-only APIs (TestVFS, StoreTemplates, CrashScope test actions) referenced from production targets |
 | L28 | Real time in `Tests/Peers/**/*.py`: `asyncio.sleep`, `time.time`, `time.monotonic`, `loop.time()` deadlines, outside the proxy's `clock.py` and `scripts/allow/L28.txt` |
 
-The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set becomes L29: the lint engine's port (L-ENGINE) moves its module, fixtures and messages, and BB 1.7 renumbers its row. Until then `scripts/lint.sh` prints it as L17.
+The design-token rule that W14.1 added to BB 1.7 as L17 (CR-W14-31) before these numbers were set is L29: the lint engine (CR-W13-24) moved its module, fixtures and messages, and BB 1.7 renumbered its row.
 
 Allowlists live in `scripts/allow/<rule>.txt`, one entry per line, each with a reason. Stale entries are findings. Migration debt lives in `scripts/debt/<rule>.txt` and can only shrink compared with develop (`lint.sh --gate`).
 
 ## 4. The flake rule, mechanically
 
-- Every `swift test` writes a Swift Testing event stream. `scripts/test-report.py` records each test's outcome (passed or failed) in `.tools/test-history/history.sqlite`, keyed by tree hash. Durations are stored for reports only.
+- Every `swift test` writes a Swift Testing event stream, and the run is judged from it, never from the console (ES 1.13.6 step 4a): a failed test, an issue recorded outside any test, a missing stream, a stream with fewer ended than started events, a discovered ID listed in `scripts/test-verdicts.txt`, and a `swift test` call that exited non-zero each fail the run. Classes for `cost` live in `scripts/test-classes.txt`, suite budgets (reported, never gating) in `scripts/test-budgets.txt`; `build/test-report.md` and `build/test-work-items.json` hold the results.
+- `scripts/test-report.py` also records each test's outcome (passed or failed) in `.tools/test-history/history.sqlite`, keyed by tree hash. Durations are stored for reports only.
 - A test ID with both passed and failed rows on one tree makes the run print `FLAKY` and fail, and writes a verdict row into the history database. Unfinished (watchdog) and slow outcomes never count toward FLAKY.
 - Attribution: if the tree is develop's, or the merge base also shows the flip in the history, the verdict goes to the flake intake, which deletes the test and copies the line into the tracked `scripts/test-verdicts.txt` in the same change. If the flip appears only on a branch tree, the branch is blocked and must make the code or its test deterministic.
 - Nothing appends to tracked files during a run.
