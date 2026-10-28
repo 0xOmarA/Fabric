@@ -124,8 +124,8 @@ package enum DecorationKind: Sendable, Hashable {
     case highlight(RGBColor)
     /// A line through struck-through text; each rectangle is the line itself.
     case strikethrough
-    /// The slot of a custom emoji image, sitting on the baseline; the view draws the image once it is fetched and
-    /// the alt text until then.
+    /// The slot of an inline image (a picture or a custom emote), sitting on the baseline; the view draws the image
+    /// once it is fetched and a placeholder while it loads or after it failed.
     case inlineImage(InlineImage)
     /// The background of a code or maths block.
     case codeBlock
@@ -135,12 +135,31 @@ package enum DecorationKind: Sendable, Hashable {
     case rule
 }
 
-/// A custom emoji image's source and alt text.
+/// An inline image's source, alt text and kind, everything the view needs to fetch it and name it in a tooltip
+/// (`image_packs.md`: a client MAY show an emote's `title`, its shortcode, as a tooltip).
 package struct InlineImage: Sendable, Hashable {
-    /// The `mxc` URI the media repository fetches.
+    /// The `mxc` URI the media repository fetches (an `img` with any other source never becomes an image).
     package let source: MxcUri
-    /// The alt text, shown until the image arrives and announced by accessibility.
+    /// The alt text: what copying puts in the image's place and what accessibility announces.
     package let alt: UserText
+    /// A picture with its declared size, or a custom emote with its title.
+    package let kind: InlineImageKind
+
+    /// An image of `source` with `alt` text, of `kind`.
+    package init(source: MxcUri, alt: UserText, kind: InlineImageKind) {
+        self.source = source
+        self.alt = alt
+        self.kind = kind
+    }
+
+    /// What hovering the image shows: an emote's title (its shortcode), else the alt text; nil when both are empty,
+    /// so no empty tooltip appears.
+    package var tooltip: UserText? {
+        if case .customEmote(.some(let title)) = kind {
+            return title
+        }
+        return alt.revealForDisplay().isEmpty ? nil : alt
+    }
 }
 
 /// The object character of an inline image and its alt text.

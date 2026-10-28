@@ -84,5 +84,11 @@ package enum SharedDocumentKey: Sendable, Hashable, JSONCodable {
         package init(_ rawValue: String) {
             self.rawValue = rawValue
         }
+
+        /// Whether `text` may name a rule the user creates (`pushrules.yaml` setPushRule `ruleId`): not empty, not
+        /// starting with a dot (reserved for server-default rules, which a server MUST refuse) and without `/` or `\`.
+        package static func isUserDefinable(_ text: String) -> Bool {
+            !text.isEmpty && !text.hasPrefix(".") && !text.contains("/") && !text.contains("\\")
+        }
     }
 }
