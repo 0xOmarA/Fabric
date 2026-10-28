@@ -18,7 +18,7 @@ extension CallSession {
             }
         case .incoming(let invite) where invite.expires <= now:
             end(.inviteExpired, hangingUp: nil, &out)
-        case .answering(let invite, _) where invite.expires <= now:
+        case .answering(let invite, _, _) where invite.expires <= now:
             end(.signallingFailed, hangingUp: nil, &out)
         case .connecting(_, let since) where since.advanced(by: Self.connectTimeout) <= now:
             end(.iceTimeout, hangingUp: .iceTimeout, &out)

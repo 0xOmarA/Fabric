@@ -4,7 +4,8 @@ Status: subsystem design, builds on `00-backbone.md` (binding). Owner: **AA** (a
 `FabricMCP`, `FabricMCPRelay`, `FabricMCPBridge` (the bundled helper executable `fabric-mcp`), `FabricAgentAccess`
 and `FabricAgentAccessFixtures`, and the folders `Sources/FabricRuntime/AgentAccess/` and
 `Sources/FabricPlatform/AgentAccess/`. Where this document needs another document to change, it says so in section 20;
-every change is a change record in BB 10.6 (CR-W12-48 to CR-W12-57, CR-W12-59, CR-W12-60, CR-W14-28 to CR-W14-30).
+every change is a change record in BB 10.6 (CR-W12-48 to CR-W12-57, CR-W12-59, CR-W12-60, CR-W12-65 to CR-W12-67,
+CR-W14-28 to CR-W14-30).
 The hardened runtime for the main `Fabric` executable, which an earlier draft tied to agent access, is its own record
 (CR-W12-58) and package (PLAN W12.9); agent access does not depend on it (0.5).
 
@@ -182,6 +183,8 @@ until a later `platform` run on a machine with the client records an answer. AA-
 session, which the probe drives unattended through a pseudo-terminal (Python's `pty`, as the peer kit already spawns
 processes), with a fixture server whose one tool answers with a URL elicitation; it records what Claude Code shows,
 opens or refuses, from the pseudo-terminal's output and Launch Services' open log.
+
+Run the platform checks with an isolated account. Report unavailable clients and checks requiring sign-in separately.
 
 | # | Probe | Pass | If it fails |
 |---|-------|------|-------------|
@@ -652,7 +655,9 @@ exception (CR-W12-52), not a reversal.
   1. Opens `XPCSession(machService: "<bundle id>.mcp", requirement: .isFromSameTeam(andMatchesSigningIdentifier:
      "<bundle id>"))` (AA-P2 decides the exact requirement). A missing service or a failed requirement writes one fixed
      line to stderr and exits 69 (`EX_UNAVAILABLE`): `fabric-mcp: Fabric's agent access is off or Fabric is not
-     installed for this user.` or `fabric-mcp: could not verify Fabric.`
+     installed for this user.` or `fabric-mcp: could not verify Fabric.` A lookup that is never answered (a
+     registered service whose agent never checks in) is raced against the 30-second window of 3.3 and, when the window
+     ends, counts as a missing service (CR-W12-67).
   2. Sends `BridgeFrame.hello(BridgeHello(version: 1, mode:, parent: getppid(), relay:, resumed:))`, where `relay`
      is 16 random bytes the bridge draws once at start and keeps across reconnects. `BridgeHello` has exactly these
      fields; the test identity of 3.10 is not a field of any type the shipped relay compiles. The agent uses `parent`
@@ -661,7 +666,8 @@ exception (CR-W12-52), not a reversal.
      it may already have started.
   3. Pumps, in chunks, so the bridge never holds a whole large line: stdin bytes go up as `.lineChunk(seq, bytes)`
      frames of at most 256 KiB and `.lineEnd(seq)` at each newline, with an increasing sequence number, and are never
-     parsed. When a line passes the inbound bound (12.2) the bridge sends `.lineAbandoned(seq)` and discards the rest
+     parsed. One read of stdin asks for at most one chunk: a regular file given as stdin is read a chunk at a time,
+     and a pipe or socket answers what has arrived, which its kernel buffer bounds. When a line passes the inbound bound (12.2) the bridge sends `.lineAbandoned(seq)` and discards the rest
      of that line up to its newline; it writes nothing to stdout itself, because only the agent knows the session's
      era and therefore what a conformant answer is (3.7). Agent lines come down as `AgentFrame.line(bytes)` (at most
      256 KiB) or as `lineChunk(bytes)` frames ended by `lineEnd`, which the bridge writes to stdout as they arrive,
@@ -671,22 +677,31 @@ exception (CR-W12-52), not a reversal.
      (BB 6.4). When the parent exits, or `getppid()` changes, it closes the session and exits. The agent watches the
      measured parent too (3.5), so this is courtesy, not a guarantee the agent relies on.
   5. Exits within 100 ms of stdin EOF, `SIGINT` or `SIGTERM`.
-  6. On `AgentFrame.statFile(transfer, path)`, which the agent sends only for a `FileInput` path of an approved
-     client's call (7.7), opens the path read-only with `O_NOFOLLOW` (a symbolic link as the last component is
-     refused), reads nothing, and answers `BridgeFrame.fileStat(transfer, FileStat)`: the resolved path (`F_GETPATH`
-     on the open descriptor), device, inode, size and modification time of a regular file, or `fileRefused(transfer,
-     reason)` with a closed reason (`notFound`, `notPermitted`, `notRegular`). On `AgentFrame.readFile(transfer, path,
-     expected, maxBytes)`, which the agent sends only after the location check and the user's Allow of 7.7, it opens
-     the path the same way, refuses with `changed` unless device, inode, size and modification time equal `expected`,
-     requires a size no larger than `maxBytes`, and streams `BridgeFrame.fileChunk(transfer, bytes)` frames of
-     256 KiB, then `fileEnd(transfer, size)`, or `fileRefused(transfer, reason)` (`tooLarge`, `changed`, or a reason
-     above). It reads with its own rights, which are the client's: the bridge is the client's child, so sandboxing and
-     privacy permissions (TCC) apply as they would to the client reading the file itself. That bounds the reach at the
-     operating system's level only; the client's own file policy (a prompt before reading outside a project, deny
+  6. On `AgentFrame.statFile(transfer, path)`, which the agent sends only for a `FileInput` path of an approved client's
+     call (7.7), opens the path read-only with `O_NOFOLLOW` (a symbolic link as the last component is refused) and
+     `O_NONBLOCK` (a FIFO or a device never makes the open wait; the flag is cleared once the descriptor is known to be
+     a regular file), reads nothing, and answers `BridgeFrame.fileStat(transfer, FileStat)`: the resolved path
+     (the path with its folders' symbolic links resolved, accepted only when it names the open descriptor's device and
+     inode, CR-W12-66), device, inode, size and modification time of a regular file, or
+     `fileRefused(transfer, reason)` with a closed reason (`notFound`, `notPermitted`, `notRegular`). On
+     `AgentFrame.readFile(transfer, path, expected, maxBytes)`, which the agent sends only after the location check and
+     the user's Allow of 7.7, it opens the path the same way, refuses with `changed` unless device, inode, size and
+     modification time equal `expected`, requires a size no larger than `maxBytes`, and streams
+     `BridgeFrame.fileChunk(transfer, bytes)` frames of 256 KiB, then `fileEnd(transfer, size)`, or
+     `fileRefused(transfer, reason)` (`tooLarge`, `changed`, or a reason above). It reads one chunk at a time and reads
+     the next only after the previous one has left the process (an XPC send barrier), so it never holds more than one;
+     every file call runs on a dispatch queue of its own, so a call that blocks never stops the pump relaying lines
+     (CR-W12-67). It reads with its own rights, which are the client's: the bridge is the client's child, so sandboxing
+     and privacy permissions (TCC) apply as they would to the client reading the file itself. That bounds the reach at
+     the operating system's level only; the client's own file policy (a prompt before reading outside a project, deny
      rules) is not consulted, which is why 7.7 asks the user in Fabric. At most one transfer runs at a time; the bytes
      are never parsed or logged.
 - **Structure.** `@main struct BridgeMain { static func main() async }` runs `RelayPump` (FabricMCPRelay) with an
-  `XPCRelayUpstream`: three child tasks in one task group (stdin to upstream, upstream to stdout, parent watch).
+  `XPCRelayUpstream`: three child tasks in one task group (stdin to upstream, upstream to stdout, parent watch). As
+  built, the parent watch and the signals run beside the pump in `BridgeMain`, the pump's own group holds stdin to
+  upstream, upstream to stdout and the file worker, and the pump waits after each stdin read for the
+  frames it sent to leave the process (`RelaySession.drained()`), so a slow agent holds the bridge back rather than
+  growing its queue (CR-W12-67).
 - **What it never does.** It never parses or logs a line, never writes JSON of its own (the drop answers of 3.3 are
   the agent's bytes), never writes anything but MCP lines to stdout, writes only the fixed lines of this section and
   3.3 to stderr (clients persist stderr), never writes anything to stdout after a partial line (3.3), and holds at
@@ -747,23 +762,23 @@ which parses every line anyway, tells the bridge what to keep.
   reaches an agent that never issued that id and is ignored and logged by case, as any response with an unknown id is
   (3.6). The model retries the call, which asks again.
 - On a dropped session the bridge holds new stdin lines (at most 64 lines, 30 s), looks the name up again (launchd
-  starts the agent on lookup) and sends `hello(resumed: true)`, then `replay(seq, bytes)` frames for the retained lines
-  in order, then the kept unacknowledged lines as ordinary lines under their original sequence numbers, then the held
-  lines. The agent handles replays of retained lines silently: a replayed `initialize` restores the legacy
-  session without answering; a replayed listen request reopens its stream under the same id and `subscriptionId`
-  without a second `acknowledged`, which is sound because a stream's honoured set is a pure function of that request
-  (its own first 32 URIs, 12.2), never of other requests on the connection or of a grant, so it equals what the first
+  starts the agent on lookup; each lookup is raced against the window's end, so one that is never answered cannot hold
+  the bridge past it, CR-W12-67) and sends `hello(resumed: true)`, then `replay(seq, bytes)` frames for the retained
+  lines in order, then the kept unacknowledged lines as ordinary lines under their original sequence numbers, then the
+  held lines. The agent handles replays of retained lines silently: a replayed `initialize` restores the legacy session
+  without answering; a replayed listen request reopens its stream under the same id and `subscriptionId` without a
+  second `acknowledged`, which is sound because a stream's honoured set is a pure function of that request (its own
+  first 32 URIs, 12.2), never of other requests on the connection or of a grant, so it equals what the first
   acknowledgement said whatever was cancelled or released meanwhile; were it ever to differ (an update changed the
   bound), the agent sees it, because `retain` for a listen request carries an opaque note of the agent's (the number of
   URIs it acknowledged), which the bridge keeps and sends back with the replay, and on a difference it ends that stream
-  gracefully instead (its successful result with the `subscriptionId`, and the stdio
-  `notifications/cancelled`), so the client listens again and receives a fresh acknowledgement; a replayed
-  subscription is restored. A connection that used both eras (3.6) replays as it was used: the retained `initialize`
-  restores the legacy session and the retained modern listen requests reopen as modern streams, each under its own
-  rules. Then it sends `notifications/resources/updated` once per
-  restored URI, so the client re-reads what it may have missed; event cursors make that re-read exact. It also sends
-  one `notifications/tools/list_changed` and one `notifications/resources/list_changed` on each restored listen stream
-  that asked for them and on each restored legacy session (which gets them unsolicited), because grants, facts or
+  gracefully instead (its successful result with the `subscriptionId`, and the stdio `notifications/cancelled`), so the
+  client listens again and receives a fresh acknowledgement; a replayed subscription is restored. A connection that used
+  both eras (3.6) replays as it was used: the retained `initialize` restores the legacy session and the retained modern
+  listen requests reopen as modern streams, each under its own rules. Then it sends `notifications/resources/updated`
+  once per restored URI, so the client re-reads what it may have missed; event cursors make that re-read exact. It also
+  sends one `notifications/tools/list_changed` and one `notifications/resources/list_changed` on each restored listen
+  stream that asked for them and on each restored legacy session (which gets them unsolicited), because grants, facts or
   accounts may have changed while the agent was down and the client would otherwise keep a stale listing.
 - A replayed `initialize` restores the session with the capabilities its original answer declared, which the agent
   rebuilds from the replayed request alone; nothing in a legacy session's declared capabilities depends on a grant
@@ -806,6 +821,22 @@ connection carries its audit token for the measurement of 3.5 and nothing is gra
 there is no thread and no wakeup: launchd holds the port (AA-P4). While agent access is off, the listener accepts and
 sends `close(.accessOff)`, so the bridge can say why. Frames are three small `Codable` enums, because the Swift XPC API
 encodes `Codable`; the lines inside are opaque `Data`, parsed only by FabricMCP with FabricJSON.
+
+As built (CR-W12-65): the public XPC session API names no peer process, so the listener is
+`NSXPCListener(machServiceName:)` and the bridge an `NSXPCConnection(machServiceName:)`, each with
+`setCodeSigningRequirement`; the listener reads the peer's `processIdentifier` when it accepts and refuses connecting code
+without the hardened runtime after reading its signature. The interface `AgentAccessAgentEnd` has `deliver(frame)`,
+`ping(reply:)` and `receive(reply:)`: the bridge's first call is the ping (a missing service is `unavailable`, a failed
+requirement `unverified`), then it keeps one `receive` outstanding, which the agent answers with the frames queued for it.
+`AgentFrame.line` and `.lineEnd` name the request they answer (`settles`), so the answer and the discarding of its drop
+answer are one step, and the bridge takes its service name from the bundle it is installed in. A process is named by
+its pid and kernel start time, re-read after every code read in the walk of 3.5 (CR-W12-66). A connection is measured
+once, at its hello: a second hello closes it as `unidentifiable`, so nothing the peer sends later can change its
+measurement, mode or relay identity. The measured parent's exit sends `close(clientExited)` to the bridge and ends the
+connection, so a peer that stays is told why. `XPCAccessListener.helperRequirement(service:)` names the helper's
+identifier, Apple's anchor and the listening process's own team, read from its own signature, and
+`admitMeasuredOnly(_:)` closes a peer that could not be measured; the server adds its own checks (agent access on, the
+bounds of 12.2) (CR-W12-67).
 
 `Packaging/agent.plist.template` gains `MachServices = { "@AGENT_ACCESS_SERVICE@" = true; }`. `bundle.sh` renders the
 name from `Identity.plist` and fails unless the rendered dictionary equals the template's, as it does for
@@ -3152,11 +3183,12 @@ definition (19.5).
   tool. Without more, a send-file tool would be a confused deputy at the policy level. So the framework decides it
   now, for every tool that takes files, before any such tool exists:
 - **Refused locations.** The bridge stats the path first (`statFile`, 3.2: it opens without following a final symbolic
-  link and reads nothing) and returns the resolved path (`F_GETPATH` on the open descriptor) and its device. The
-  framework refuses with `file_not_allowed`, naming the rule but never the path, when the resolved path:
+  link and reads nothing) and returns the resolved path (its folders' symbolic links resolved, accepted only when it
+  names the open descriptor's device and inode, CR-W12-66) and its device. The framework refuses with
+  `file_not_allowed`, naming the rule but never the path, when the resolved path:
   - is outside the user's home folder and outside `/Volumes/`, or is on the boot volume's devices (the system and
-    data volumes, compared by `st_dev`) and outside the home folder, so `/Volumes/Macintosh HD/...`, if `F_GETPATH`
-    ever keeps that form, is judged like the path it names;
+    data volumes, compared by `st_dev`) and outside the home folder, so `/Volumes/Macintosh HD/...`, if the resolved
+    path ever keeps that form, is judged like the path it names;
   - has any component that starts with `.` (`~/.ssh`, `~/.claude`, `.git`, `.env`, `/Volumes/.timemachine`);
   - is under `~/Library`, or anywhere has a `Library` component directly below a `Users/<name>` pair (another Mac's
     home folder on an external disk, a Time Machine "Backups of …" volume, whose snapshots hold
@@ -3164,7 +3196,7 @@ definition (19.5).
   - is under Fabric's data root.
 
   Components are compared after Unicode case folding and NFD normalisation, because APFS is case- and
-  normalisation-insensitive by default and `F_GETPATH` may return the case the caller used: `~/library/Messages/chat.db`,
+  normalisation-insensitive by default and the resolved path keeps the case the caller used: `~/library/Messages/chat.db`,
   `~/LIBRARY/…` and a precomposed or decomposed `Library` all count as under `~/Library`. The rules are one table,
   `FileReadPolicy.swift`; no grant option and no step lifts them in this version. The residual: a hard link to a secret
   placed in an allowed folder resolves to the allowed path and passes; only code running as the user can create one,
@@ -4006,7 +4038,7 @@ agent in `gui`. Baselines are recorded, and `scripts/bench.sh --compare`'s 10% g
 | AA-B6 | Event latency, nio's send to the `wait_for_events` answer, p95: 300 ms when the agent owns the account, 450 ms when the app owns it (the 150 ms gather window and the cross-process coalescing included) | nio timestamps, signposts |
 | AA-B7 | End to end against local tuwunel, `send_message` with `wait_seconds` to `succeeded`, p95: 400 ms when the agent owns, 500 ms when the app owns | SDK, nio |
 | AA-B8 | Throughput: 8 clients looping `read_messages`, with per-client rate limits lifted (`--rate-limits lifted`, 12.1): at least 300 calls per second together, read counts written per call, p95 under 3 times AA-B5's value; the owner's sync batch commit p95 within 10% of its baseline | SDK peers, `sync.commit` signposts |
-| AA-B9 | Bridge: footprint < 6 MB, also while relaying a 4 MiB media read and a 3 MiB base64 upload; added round trip p95 < 2 ms; exits within 100 ms of stdin EOF | process measurement in `gui` and `platform` |
+| AA-B9 | Bridge: footprint < 6 MB, also while relaying a 4 MiB media read and a 3 MiB base64 upload; added round trip p95 < 2 ms; exits within 100 ms of stdin EOF | process measurement in `gui` and `platform`: W12.10's `platform` leg (`AgentAccessBridgeBudget`) runs the bundled bridge against the probe listener, measures the round trip whole (client to handler and back, which bounds what the bridge adds), reads the peak with `proc_pid_rusage`, and adds `SIGINT`, `SIGTERM` and the parent's exit; its unattended part runs the built `FabricMCPBridge` (exit 64 for any other argument, 69 with the unavailable line and nothing on stdout without an agent); the `gui` leg runs with AA-GUI1 in W12.7 (CR-W12-67) |
 | AA-B10 | Arrival journal: with a grant on the account, sync batch commit p95 within 2% of its baseline with the journal written (DC bench "40 rooms × 1,000 unread"); with agent access on and no grant, identical to agent access off | DC bench row, A/B |
 | AA-B11 | Connection cost: connect, discover and `tools/list` under 30 ms server side; 16 connections cost at most 2 MB | signposts, footprint |
 | AA-B12 | No time-driven growth: two hours of 4 clients looping `wait_for_events` and reads under accelerated timing: least-squares footprint growth under 1 MB per hour (the PN-S28b method) | `AgentAccessLongTests` |
@@ -4721,7 +4753,7 @@ Unit (`FabricMCPTests`, `FabricMCPRelayTests`, `FabricAgentAccessTests`; no netw
 | AA-T3 | `derivedSchemasPassTheMetaschemaAndTheInputRules` | Every production and fixture schema passes Python's `Draft202012Validator.check_schema`; inputs have object roots, no combinators, snake_case keys of at most 64 characters, `additionalProperties: false`. |
 | AA-T4 | `shapesAcceptExactlyTheirTypesValues` | Generated samples round-trip member by member (swapped same-typed fields fail); generated negatives are refused by both the decoder and `jsonschema`; JSON `null` for an optional member decodes as absent; `SchemaFault` names the path, never the value. |
 | AA-T5 | `tokensAreSealedBoundAndSurviveRestart` | Cursors, handles and tokens decode only for their client, account, kind and store identity; a flipped bit fails; a token sealed before a simulated restart opens after it; a new journal epoch expires event cursors. |
-| AA-T6 | `interactionIsBoundSingleUseAndEraNeutral` | `requestState` and confirmation tokens bind client, tool, argument digest, expiry and the agent start epoch; a replay is refused, also across a simulated agent restart; with 1,024 unexpired used entries a new confirmation answers `busy` and nothing is evicted; a step's `requestState` re-reads the stored answer; legacy `elicitation/create` and MRTR drive the same handler call; no form request asks for a secret; every emitted legacy message has exactly the members its revision's `schema.ts` type lists (a 2025-06-18 `elicitation/create` has no `mode`), and each legacy URL elicitation gets a fresh `elicitationId` that maps back to its step. |
+| AA-T6 | `interactionIsBoundSingleUseAndEraNeutral` | `requestState` and confirmation tokens bind client, tool, argument digest, expiry and the agent start epoch; a replay is refused, also across a simulated agent restart; with 1,024 unexpired used entries a new confirmation answers `busy` and nothing is evicted; a step's `requestState` re-reads the stored answer; legacy `elicitation/create` and MRTR drive the same handler call; no form request asks for a secret; every emitted legacy message has exactly the members its revision's `schema.ts` type lists (a 2025-06-18 `elicitation/create` has no `mode`), and each legacy URL elicitation gets a fresh `elicitationId` that maps back to its step. Owners (CR-W12-67): W12.10 tests the protocol legs (MRTR and legacy `elicitation/create` drive the same handler call; every emitted legacy message has exactly its revision's members); W12.7, which builds the tokens and steps, tests the rest. |
 | AA-T7 | `listenStreamsAcknowledgeFirstAndSendOnlyWhatWasAsked` | `acknowledged` precedes every notification with the honoured subset, the request's own first 32 URIs, which is the same for an unapproved and an approved client, does not depend on other streams of the connection, and never grows (stream A with 20 URIs and stream B with 40 are each honoured to their own bound; A is cancelled and B replayed alone after a restart and keeps exactly its acknowledged set); a stream never carries a kind it did not ask for; the acknowledgement, every `resources/updated`, `resources/list_changed` and `tools/list_changed`, the teardown result and the teardown `notifications/cancelled` each carry the right `io.modelcontextprotocol/subscriptionId` in `_meta`, with four streams open on one connection. |
 | AA-T8 | `catalogRefusesBrokenDefinitions` | Duplicate or malformed names, a description over 1,200 characters, an undocumented field, a combinator anywhere, nesting past three levels, a partial choice gate, two account fields, a command tool with read scope, a tool of a class the admission table refuses at its scope (a `QueryTool` of class `moderation`), a `FileInput` in a class that does not take files (a `membership` tool; `converse`, `profile` and `roomSettings` tools with one build), a domain failure code equal to a `ToolError` code or declared by two failure types, two event kinds with overlapping arrival filters and no refinement: each throws `CatalogFailure`; `.production()` builds. |
 | AA-T9 | `errorMappingIsTotalAndEveryCaseHasAWireForm` | Every case of every mapped engine type maps (compile-time); every `ToolError` case, every registered domain failure of every catalog tool and fixture, and every registered `KindFailureReason` of every registered kind renders a text starting with its code and a `_meta` object, with no placeholder filled from user text or another person's identifier. |
@@ -4755,7 +4787,7 @@ every message of both runs is validated against its revision's schema:
 | # | Test | Asserts |
 |---|------|---------|
 | AA-I1 | `jsonRpcEdgesFollowTheSpec` | Parse error, invalid request, batch, unknown method, invalid params, an unknown prompt in `prompts/get`, an unknown resource (`-32602` modern, `-32002` legacy), paged `resources/templates/list`, over-long and non-UTF-8 lines: the codes of 10.1 per era with no `"id": null` anywhere, the session continues (a 2025-06-18 session is closed with its fixed stderr line for an over-long line); raw notifications (`notifications/roots/list_changed`, a vendor notification, `notifications/initialized` on a modern connection) get no answer at all and the session continues. |
-| AA-I2 | `eraNegotiation` | `auto` lands on 2026-07-28; the legacy handshake works at 2025-11-25 and 2025-06-18; a 2025-06-18 session never gets `icons` or a URL-mode elicitation; an unsupported version gets `-32022` with the list; on one normal connection, a `server/discover` whose answer is delayed past the SDK's 10 s probe timeout (the host paused, as an agent restart behind launchd's throttle would) followed by the SDK's fallback `initialize` gives a working legacy session, and the late discover answer is harmless; a modern `_meta` request after `initialize` on that connection is served modern; a modern request whose `_meta` names `2025-11-25` gets `-32022` with `supported: ["2026-07-28"]`; a legacy request before any `initialize` gets `-32600`; a channel connection refuses `server/discover`, refuses a modern `tools/list` and `tools/call` with per-request `_meta` sent before `initialize` with `-32600`, and lands on legacy. |
+| AA-I2 | `eraNegotiation` | `auto` lands on 2026-07-28; the legacy handshake works at 2025-11-25 and 2025-06-18; a 2025-06-18 session never gets `icons` or a URL-mode elicitation; an unsupported version gets `-32022` with the list; on one normal connection, a `server/discover` whose answer is delayed past the SDK's probe timeout (the host paused, as an agent restart behind launchd's throttle would; the peer gives that probe a zero budget, as the paused host cannot answer before the fallback continues it, so no test waits the SDK's 10 s) followed by the SDK's fallback `initialize` gives a working legacy session, and the late discover answer is harmless; a modern `_meta` request after `initialize` on that connection is served modern; a modern request whose `_meta` names `2025-11-25` gets `-32022` with `supported: ["2026-07-28"]`; a legacy request before any `initialize` gets `-32600`; a channel connection refuses `server/discover`, refuses a modern `tools/list` and `tools/call` with per-request `_meta` sent before `initialize` with `-32600`, and lands on legacy. |
 | AA-I3 | `everyMessageValidatesAgainstTheOfficialSchema` | Every message of the interop run validates against its own revision's `schema.json`, 2025-06-18 included. |
 | AA-I4 | `pagingCoversEveryItemOnce` | `fixture_numbers` and a multi-page `tools/list`: every item once, cursors stable across a host restart. |
 | AA-I5 | `interactionRoutesWorkInBothEras` | `fixture_confirm`, `fixture_step` and `fixture_post_step` under every elicitation capability and the Desktop profile: accept, decline, cancel, token fallback; a step answers `input_required` with a URL request only when that request declared URL mode, never both forms in one result; the retry with `requestState` returns the stored step's operation and creates no second step; a dropped call followed by the same call joins the pending step; `decline` and `cancel` both leave the step pending, and the report says it was dismissed in the client; `fixture_post_step` and `fixture_flow` always answer a complete report with their handle, never `input_required`; legacy URL mode carries a fresh `elicitationId` per `elicitation/create`, and `notifications/elicitation/complete` reaches only the session that received that id, not a second session of the same client; a production identity never gets the URL route; no modern message ever carries `elicitationId` or `notifications/elicitation/complete`. |
@@ -4817,7 +4849,7 @@ shipped agent's own listener and server are covered by AA-GUI1 and AA-P14 (W12.7
 | AA-P10 | `machServiceStartsTheAgentOnDemand` | A bridge lookup starts the registered agent after an exit and the throttle. |
 | AA-P11 | `peerRequirementsRefuseAnImpostorOnEitherSide` | An unsigned helper copy, a copy without the hardened runtime and a probe listener under another identifier are all refused; a probe the test signs itself with Fabric's identity as `<bundle id>.mcp` (AA-P18) passes the requirement, claims another live process's pid (the parent of a second, honest connection) as its `parent`, and is closed for the mismatch, and with an honest `parent` is measured as its own launcher, never as the process it claimed; a hello with extra trailing members (what a forged test identity would look like) through the real XPC listener is measured from the kernel only; when the socket fallback is in use, a listener of another identity on the socket path is refused by the bridge's `LOCAL_PEERTOKEN` check before any line is forwarded. |
 | AA-P12 | `sandboxedProcessCannotReachTheService` | A sandboxed probe's lookup fails. |
-| AA-P13 | `parentMeasurementNamesTheRealClient` | The Python client, a signed probe client, a client behind `/bin/sh`, `claude -p` started by a script; a parent that exits during measurement is refused; the listener closes the connection when the measured parent exits even if the peer stays; a process that spawns the bridge and then `exec`s a signed command-line binary is measured as that binary, which is recorded as the documented limit of 3.5, not a failure; the same trick with a signed application binary started from a shell is `client_unidentifiable` because its parent is not launchd. |
+| AA-P13 | `parentMeasurementNamesTheRealClient` | The Python client, a signed probe client, a client behind `/bin/sh`, `claude -p` started by a script; a parent that exits during measurement is refused; the listener closes the connection when the measured parent exits even if the peer stays; a process that spawns the bridge and then `exec`s a signed command-line binary is measured as that binary, which is recorded as the documented limit of 3.5, not a failure; the same trick with a signed application binary started from a shell is `client_unidentifiable` because its parent is not launchd. `claude -p` is recorded `skipped(clientAbsent)` with AA-P7's Claude legs, since an unattended run starts no signed-in session on the owner's account (CR-W12-67). |
 | AA-P14 | `noticesOpenTheirSheetsInEitherRole` (W14.9, which builds the sheets) | Through `FabricTestDriver`, a click on `fab1.a.request`, `fab1.a.step` and `fab1.a.attention` opens the approval sheet, the step sheet (with the prepared message and the labelled rows shown) and the sheet the operation's destination names, whichever role receives it, also with the app closed; the same `x-fabric-open:settings/agents?request=` URL opened by another process (`open` from a shell) selects the request in Settings > Agents and opens no sheet, and an `x-fabric-open:agents/step/<id>` URL with no token or another step's token selects the step under "Needs you" and opens no sheet. The "Requested by" block inside each park sheet is rendered and tested by the package that owns that sheet (W14.5, W14.7, W14.11). |
 | AA-P15 | Withdrawn with AA-P6: step notices have no actions. | |
 | AA-P16 | `idleListenerCostsNothing` | No thread, no wakeup, footprint within AA-B1. |
@@ -5185,6 +5217,7 @@ BB 1.7 gains these rows (CR-W12-55); `scripts/lint.sh` runs them with the others
 | REQUIREMENTS item 10 and "Agent access"; the MCP Python SDK and the MCP schemas as test counterparts; PLAN 0's counterpart rule and identifier scheme; `scripts/test.sh` preflight | REQUIREMENTS, PLAN 0, ES 1.13.6 | CR-W12-56 |
 | PLAN W12.10 (transport), W12.11 (engine additions and standing), W12.7 (framework) and W12.8 (tools), run strictly in that order (no longer after W13.1, whose gate owner decision 18 lifted, CR-W13-15), with PLAN 0's dependency and ownership exceptions for the chain; W12.8 depends on W14.3, W14.4, W14.5, W14.7 and W14.10; W14.9 and W14.14 depend on W12.7; W14.5, W14.7 and W14.11 on W12.11; W14.15 and W15.1 on W12.8; W14.11 tiered opus; the chain's named parts of FabricHost's control and probe files; W12.8's call-site files named, each keeping its old entry points as forwarders; BB 9.1 rows AA-B1 to AA-B13, with AA-B13's figure stated beside AA-B1 as the cost of default-on for users with delivery off; PLAN W12.9 (CR-W12-58) | PLAN, BB 9.1 | CR-W12-57 |
 | The hardened runtime for the main `Fabric` executable, split out of agent access and gated on AA-P5 | BB 1.4; `scripts/bundle.sh`; PLAN W12.9 | CR-W12-58 |
+| W12.10's first fix round: every lookup raced against the 30-second window, the first included; file transfers off the pump with `O_NONBLOCK`, one chunk per read and `RelaySession.drained()`; a second hello closes the connection; the measured parent's exit sends `close(clientExited)`; the listener's requirement names its own team and unmeasured peers are closed; `bundle.sh` checks the helper's requirement as the app's; AA-T6's token and step legs and AA-B9's `gui` leg move to W12.7 | 3.2 to 3.4, 14, 18; PLAN W12.10, W12.7; `scripts/bundle.sh` | CR-W12-67 |
 | `ServingStanding` in FabricRuntime, run by `AgentLifecycle` and by `FabricHost --host-role agent` in place of `HostStanding`; `ProcessRuntime`'s `OwnershipScope` | PN 1.2.4; BB 2.x (process runtime); ES 1.13 (host) | CR-W12-59 |
 | `AttachmentPreparer` below G3 for still and animated images and plain files with FabricSync-level types, GPS removal from ciphertext to ciphertext and ES 1.5.7's thumbnail rule under a budget; the shared value types moved to FabricProtocol; `StagingWriter` with `StagedCiphertext` moved to FabricAPI, which gains the dependency FabricCrypto, so FabricMedia's video branch and the core stage through one writer; `AttachmentContent`; the interface's `MediaSends` switched, FabricMedia keeping video and audio; `FileInput` staging | DC 12.5; ES 1.5.7; BB 1.1; G1, G3 | CR-W12-60 |
 | Settings > Agents, the approval sheet, the step sheet and the activity sheet; `SettingsPane.agents`; `Destination.settings(.agents(request:))`, `Destination.agentStep` (opening the sheet only with the step's activation token) and `Destination.agentOperation`; the step sheet's Allow through `StepConsentSubmitter` for destructive kinds | DESIGN.md 3.24, 4.3; ES 1.8.11; W14.9 | CR-W14-28 |

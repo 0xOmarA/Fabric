@@ -23,6 +23,38 @@ import Testing
         #expect(try Repository.programArguments(of: Repository.agentTemplate) == ["Contents/MacOS/Fabric", "--fabric-role=agent"])
     }
 
+    /// BB-A32 extended to `MachServices` (AA 3.4, CR-W12-48): the template declares exactly the placeholder service and
+    /// every plist `bundle.sh` renders declares exactly `<bundle id>.mcp` for its own identifier, so the bridge's
+    /// lookup name and launchd's reservation can never disagree.
+    @Test func renderedPlistsDeclareExactlyTheirAgentAccessService() throws {
+        // Arrange
+        let options = [["--channel", "development"], ["--channel", "release"], ["--suite", "platform"]]
+        let identifiers = ["app.fabric.mac.dev", "app.fabric.mac", "app.fabric.mac.platformtest"]
+        let rendered = try options.map(Self.render)
+
+        // Act
+        let template = try Self.agentKeys(Repository.agentTemplate)
+        let keys = try rendered.map(Self.agentKeys)
+
+        // Assert
+        #expect(template.MachServices == ["@AGENT_ACCESS_SERVICE@": true])
+        #expect(keys.map(\.MachServices) == identifiers.map { [$0 + ".mcp": true] })
+        #expect(keys.map(\.Label) == identifiers.map { $0 + ".agent" })
+    }
+
+    /// The members of an agent plist this suite reads.
+    private struct AgentKeys: Decodable {
+        /// The launchd label.
+        let Label: String
+        /// The Mach services the job reserves.
+        let MachServices: [String: Bool]
+    }
+
+    /// Reads the label and Mach services of a plist.
+    private static func agentKeys(_ url: URL) throws -> AgentKeys {
+        try PropertyListDecoder().decode(AgentKeys.self, from: Data(contentsOf: url))
+    }
+
     /// Every near miss of the plist's agent argument is refused by the parser with the position it was found at,
     /// and none falls back to the app role, which would start a UI from launchd.
     @Test func malformedVariantsOfThePlistArgumentAreRefusedAndNoneSelectsTheApp() throws {

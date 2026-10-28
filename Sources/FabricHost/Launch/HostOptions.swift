@@ -1,6 +1,7 @@
 internal import FabricCore
 internal import FabricAPI
 internal import FabricNet
+internal import FabricMCPRelay
 internal import FabricNotify
 internal import FabricRuntime
 internal import Foundation
@@ -353,4 +354,99 @@ enum HostOptionError: Error, Sendable, Equatable {
     case repeated(String)
     /// An option whose value is not one of its forms.
     case malformed(String, String)
+}
+
+/// What one `FabricHost` process runs. W12.10's part (agent access 3.10, 17.3): `--mcp-relay`, the shipped relay pump
+/// over stdio with a loopback upstream, and `--mcp-protocol-only`, the protocol layer over the loopback listener with
+/// the protocol-only handler; every other command line is the runtime host of PN 4.4.
+///
+/// ```
+/// FabricHost --mcp-relay --port <port> --client-identity <name> [--claude-channel]
+/// FabricHost --mcp-protocol-only --access-port <port>
+/// ```
+enum HostLaunch: Sendable {
+    /// The runtime host.
+    case runtime(HostOptions)
+    /// The test relay.
+    case relay(RelayHostOptions)
+    /// The protocol-only host on this port.
+    case protocolOnly(port: UInt16)
+
+    /// The launch of `arguments` (without the executable's own path).
+    static func parse(_ arguments: [String]) throws(HostOptionError) -> HostLaunch {
+        if arguments.first == "--mcp-relay" {
+            return .relay(try relay(Array(arguments.dropFirst())))
+        }
+        if arguments.first == "--mcp-protocol-only" {
+            let values = try pairs(Array(arguments.dropFirst()), flags: [])
+            guard let port = values.values["access-port"] else {
+                throw .missing("--access-port")
+            }
+            return .protocolOnly(port: try Self.port(port, option: "--access-port"))
+        }
+        return .runtime(try HostOptions.parse(arguments))
+    }
+
+    /// The relay's options.
+    private static func relay(_ arguments: [String]) throws(HostOptionError) -> RelayHostOptions {
+        let values = try pairs(arguments, flags: ["claude-channel"])
+        guard let port = values.values["port"] else {
+            throw .missing("--port")
+        }
+        guard let name = values.values["client-identity"], !name.isEmpty else {
+            throw .missing("--client-identity")
+        }
+        return RelayHostOptions(
+            port: try Self.port(port, option: "--port"), clientName: name,
+            mode: values.flags.contains("claude-channel") ? .claudeChannel : .standard)
+    }
+
+    /// A TCP port.
+    private static func port(_ text: String, option: String) throws(HostOptionError) -> UInt16 {
+        guard let port = UInt16(text), port > 0 else {
+            throw .malformed(option, text)
+        }
+        return port
+    }
+
+    /// `--name value` pairs and bare flags; an unknown, repeated or valueless option is refused.
+    private static func pairs(_ arguments: [String], flags known: Set<String>) throws(HostOptionError) -> OptionPairs {
+        var pairs = OptionPairs(values: [:], flags: [])
+        var index = 0
+        while index < arguments.count {
+            let argument = arguments[index]
+            guard argument.hasPrefix("--") else {
+                throw .unknown(argument)
+            }
+            let name = String(argument.dropFirst(2))
+            if known.contains(name) {
+                guard pairs.flags.insert(name).inserted else {
+                    throw .repeated(argument)
+                }
+                index += 1
+                continue
+            }
+            guard index + 1 < arguments.count else {
+                throw .missing(argument)
+            }
+            guard pairs.values[name] == nil else {
+                throw .repeated(argument)
+            }
+            pairs.values[name] = arguments[index + 1]
+            index += 2
+        }
+        let allowed: Set<String> = ["port", "client-identity", "access-port"]
+        if let unknown = pairs.values.keys.first(where: { !allowed.contains($0) }) {
+            throw .unknown("--" + unknown)
+        }
+        return pairs
+    }
+}
+
+/// Parsed `--name value` pairs and flags.
+private struct OptionPairs {
+    /// Values by option name.
+    var values: [String: String]
+    /// Flags given.
+    var flags: Set<String>
 }
