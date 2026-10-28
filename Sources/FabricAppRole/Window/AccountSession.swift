@@ -285,7 +285,7 @@ package final class AccountSession {
         let model = TimelineModel(context: services.context(for: surface, capabilities: capabilities), room: room, thread: thread, anchor: anchor)
         let composer = ComposerController(
             configuration: ComposerConfiguration(
-                model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities),
+                model: ComposerModel(room: room, sender: surface.sends, capabilities: capabilities, rules: .live(model.roomCapabilities)),
                 draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts, suggestions: SlashCommandSuggestions()))
         composer.signalSink = composing
         if case .room(let previous, _, _) = shown {

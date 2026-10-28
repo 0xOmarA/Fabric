@@ -99,10 +99,21 @@ nonisolated package enum GuestCopy {
         case .receiptsAndTyping: "Guest accounts never send read receipts or typing notifications."
         case .linkPreviews: "Guest accounts don't show link previews."
         case .invitationPermissions: "Guest accounts can't block invitations."
-        case .sendText, .reply, .replyInThread, .react, .edit, .poll, .location, .sticker, .joinRoom, .acceptInvite, .joinSuccessor, .preview,
-            .leave, .declineInvite, .invite, .removeMember, .ban, .unban, .changeRoomSettings, .removeRoomPhoto, .markRead, .markUnread,
-            .localSearch, .browseDirectory, .viewProfile, .jumpToEvent, .placeCall, .setDisplayName, .listDevices, .renameDevice, .exportKeys,
-            .importKeys, .showOnline, .verifyOtherDevice, .localNotificationSettings, .localSettings:
+        case .react: "Guest accounts can't react to messages on this server."
+        case .poll: "Guest accounts can't create polls on this server."
+        case .sticker: "Guest accounts can't send stickers on this server."
+        case .placeCall: "Guest accounts can't make calls on this server."
+        case .sendInEncryptedRoom: "Guest accounts can't send messages in encrypted conversations on this server."
+        case .invite: "Guest accounts can't invite people on this server."
+        case .removeMember: "Guest accounts can't remove people or answer requests to join on this server."
+        case .ban: "Guest accounts can't ban people on this server."
+        case .unban: "Guest accounts can't unban people on this server."
+        case .changeRoomSettings: "Guest accounts can't change a room's settings on this server."
+        case .removeRoomPhoto: "Guest accounts can't remove a room photo on this server."
+        case .editImagePack: "Guest accounts can't change a room's emoji and stickers on this server."
+        case .sendText, .reply, .replyInThread, .edit, .location, .joinRoom, .acceptInvite, .joinSuccessor, .preview, .leave, .declineInvite,
+            .markRead, .markUnread, .localSearch, .browseDirectory, .viewProfile, .jumpToEvent, .setDisplayName, .listDevices, .renameDevice,
+            .exportKeys, .importKeys, .showOnline, .verifyOtherDevice, .localNotificationSettings, .localSettings:
             "This needs a full account."
         }
     }
