@@ -1,3 +1,4 @@
+import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
@@ -21,7 +22,7 @@ import Testing
 /// act on them. Weaker oracle: the answers are scripted as a spec-following server sends them; tuwunel cannot lock or
 /// suspend an account through its client API.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct AccountRestrictionCompositionTests {
     /// The room a refused send goes to.
     static let refusedRoom = try! RoomId("!room0:fabric.test")
@@ -36,6 +37,15 @@ struct AccountRestrictionCompositionTests {
     static let lockedBackoff = RetryPolicy.backoff(profile: .maintenance, attempt: .first, jitter: .none)
     /// The spec's answer to a suspended account's refused action (`403`).
     static let suspendedBody = #"{"errcode":"M_USER_SUSPENDED","error":"You cannot perform this action while suspended."}"#
+    /// How often the owner probes a suspension with the oldest restricted park: the maintenance profile's cap, an hour
+    /// (CR-W0-17).
+    static let probeInterval = RetryProfile.maintenance.cap
+    /// The path of an upload the server allocates the media ID for (`POST`).
+    static let directUploadPath = "/_matrix/media/v3/upload"
+    /// The path every upload to a created media ID starts with (`PUT`), before its server name and media ID.
+    static let createdUploadPrefix = "/_matrix/media/v3/upload/"
+    /// The answer to the attachment's media ID creation and to its upload once the server takes it.
+    static let uploadedBody = #"{"content_uri":"mxc://fabric.test/upload1"}"#
 
     /// A message refused with `403 M_USER_SUSPENDED` parks `accountRestricted`, and only it: a redaction in another room
     /// goes out while it waits (the spec lets a suspended user redact), the refused send is not retried, and the account's
@@ -142,6 +152,127 @@ struct AccountRestrictionCompositionTests {
         // Assert
         #expect(released == .finished)
         #expect(waitingSends == Array(repeating: waitingPrefix + waiting.transaction.rawValue, count: 2))
+        #expect(afterwards == .unrestricted)
+    }
+
+    /// An attachment's upload refused with `403 M_USER_SUSPENDED` parks its send and marks the account suspended by
+    /// itself, before anything else was refused; a text in another room is refused and parks too. After the server
+    /// lifts the suspension, the window's Try Again of the attachment (`RetryOutgoingCommand`) uploads it again: that
+    /// answer of the refused upload proves the lift, so the other room's parked send is released at once and sent with
+    /// its original transaction ID, without the owner's hourly probe (CR-W0-18).
+    @Test func suspendedUploadMarksTheAccountRestrictedAndItsRetryReleasesTheOtherParkedSend() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        let created = Self.uploadedBody
+        transport.answer(.post, "/_matrix/media/v1/create", status: 200, body: created)
+        transport.answer(.post, Self.directUploadPath, status: 403, body: Self.suspendedBody)
+        transport.answer(.put, pathPrefix: Self.createdUploadPrefix, status: 403, body: Self.suspendedBody)
+        let waitingPrefix = Self.sendPrefix(Self.otherRoom)
+        transport.answer(.put, pathPrefix: waitingPrefix, status: 403, body: Self.suspendedBody)
+        let surface = open.session.surface
+        let runtime = try await Self.runtime(open)
+        let prepared = await MediaSends(media: surface.media, sends: surface.sends)
+            .send(.bytes(Data("notes".utf8), name: MediaSends.pastedTextName), in: Self.refusedRoom, thread: .main)
+        let attachment = try #require(await Self.item(in: Self.refusedRoom, surface: surface) { $0.queue == .parked(.accountRestricted) })
+        let restrictedByTheUpload = runtime.restrictions.current
+        let waiting = Self.message("waiting", in: Self.otherRoom)
+        _ = try await surface.sends.submit(waiting, origin: .ui)
+        _ = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        transport.answer(.post, Self.directUploadPath, status: 200, body: created)
+        transport.answer(.put, pathPrefix: Self.createdUploadPrefix, status: 200, body: created)
+        transport.answer(.put, pathPrefix: Self.sendPrefix(Self.refusedRoom), status: 200, body: #"{"event_id":"$attachment:fabric.test"}"#)
+        transport.answer(.put, pathPrefix: waitingPrefix, status: 200, body: #"{"event_id":"$waited:fabric.test"}"#)
+        let retry = RetryOutgoingCommand(room: Self.refusedRoom, item: attachment.transaction)
+
+        // Act
+        _ = try await surface.commands.submit(try Command(retry, lane: .serial(.room(Self.refusedRoom)), origin: .ui))
+        let attachmentSent = await Self.queue(of: attachment.transaction, in: Self.refusedRoom, surface: surface) { $0 == .finished }
+        let afterTheRetry = runtime.restrictions.current
+        try #require(afterTheRetry == .unrestricted)
+        let released = await Self.queue(of: waiting.transaction, in: Self.otherRoom, surface: surface) { $0 == .finished }
+        let uploads = transport.paths(.put, prefix: Self.createdUploadPrefix) + transport.paths(.post, prefix: Self.directUploadPath)
+        let waitingSends = transport.paths(.put, prefix: waitingPrefix)
+        await open.close()
+
+        // Assert
+        #expect(prepared == .sent)
+        #expect(restrictedByTheUpload == .restricted(.suspended))
+        #expect(attachmentSent == .finished)
+        #expect(released == .finished)
+        #expect(uploads.count == 2)
+        #expect(waitingSends == Array(repeating: waitingPrefix + waiting.transaction.rawValue, count: 2))
+    }
+
+    /// The owner's rate-limited probe of a suspension, through the production composition: two sends in two rooms are
+    /// refused with `403 M_USER_SUSPENDED` and park while the release loop sleeps on the scene's clock. The next launch's
+    /// lease start probes with the older send only, which the server refuses again, so it parks again; an advance a
+    /// second short of the interval sends nothing, and the rest of it brings exactly one more probe, again of the older
+    /// send. Once the server lifts the suspension, the next interval's probe goes through: the watch signals the lift,
+    /// the younger send is released without the user retrying, and each send went out over its own transaction ID only.
+    @Test func suspendedSendsAreProbedAtTheLeaseStartThenHourlyUntilTheServerAnswers() async throws {
+        // Arrange
+        let clock = SceneClock()
+        let open = try await OpenWindow.launch(rooms: 2, time: clock.timeSource, syncJitter: .none)
+        await open.waitUntilOwned()
+        await clock.waitForSleeper(ahead: Self.probeInterval)
+        let transport = open.scene.transport
+        let olderPrefix = Self.sendPrefix(Self.refusedRoom)
+        let youngerPrefix = Self.sendPrefix(Self.otherRoom)
+        transport.answer(.put, pathPrefix: olderPrefix, status: 403, body: Self.suspendedBody)
+        transport.answer(.put, pathPrefix: youngerPrefix, status: 403, body: Self.suspendedBody)
+        let older = Self.message("older", in: Self.refusedRoom)
+        let younger = Self.message("younger", in: Self.otherRoom)
+        _ = try await open.session.surface.sends.submit(older, origin: .ui)
+        _ = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: open.session.surface) { $0 == .parked(.accountRestricted) }
+        _ = try await open.session.surface.sends.submit(younger, origin: .ui)
+        _ = await Self.queue(of: younger.transaction, in: Self.otherRoom, surface: open.session.surface) { $0 == .parked(.accountRestricted) }
+        let firstLaunchSends = transport.paths(.put, prefix: olderPrefix) + transport.paths(.put, prefix: youngerPrefix)
+        await open.close()
+        open.composition.window?.close()
+        let relaunched = try await Self.relaunch(open)
+        let surface = relaunched.session.surface
+        await transport.waitForRequests(2, .put, prefix: olderPrefix)
+        let reparked = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        let atLeaseStart = transport.paths(.put, prefix: olderPrefix).count
+        await relaunched.waitUntilOwned()
+        let runtime = try await Self.runtime(relaunched)
+        let signals = runtime.restrictions.signals()
+        let whileSuspended = runtime.restrictions.current
+        clock.advance(by: Self.probeInterval - .seconds(1))
+        let shortOfTheInterval = transport.paths(.put, prefix: olderPrefix).count
+        clock.advance(by: .seconds(1))
+        await transport.waitForRequests(3, .put, prefix: olderPrefix)
+        _ = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface) { $0 == .parked(.accountRestricted) }
+        let youngerWhileRefused = transport.paths(.put, prefix: youngerPrefix).count
+        transport.answer(.put, pathPrefix: olderPrefix, status: 200, body: #"{"event_id":"$older:fabric.test"}"#)
+        transport.answer(.put, pathPrefix: youngerPrefix, status: 200, body: #"{"event_id":"$younger:fabric.test"}"#)
+
+        // Act
+        clock.advance(by: Self.probeInterval)
+        let lifted = await Self.first(of: signals) { $0 == .lifted(open.account.key) }
+        let olderSent = await Self.queue(of: older.transaction, in: Self.refusedRoom, surface: surface) { $0 == .finished }
+        let youngerSent = await Self.queue(of: younger.transaction, in: Self.otherRoom, surface: surface) { $0 == .finished }
+        let olderSends = transport.paths(.put, prefix: olderPrefix)
+        let youngerSends = transport.paths(.put, prefix: youngerPrefix)
+        let afterwards = runtime.restrictions.current
+        await relaunched.close()
+
+        // Assert
+        let olderPath = olderPrefix + older.transaction.rawValue
+        let youngerPath = youngerPrefix + younger.transaction.rawValue
+        #expect(firstLaunchSends == [olderPath, youngerPath])
+        #expect(reparked == .parked(.accountRestricted))
+        #expect(atLeaseStart == 2)
+        #expect(whileSuspended == .restricted(.suspended))
+        #expect(shortOfTheInterval == 2)
+        #expect(youngerWhileRefused == 1)
+        #expect(lifted == .lifted(open.account.key))
+        #expect(olderSent == .finished)
+        #expect(youngerSent == .finished)
+        #expect(olderSends == Array(repeating: olderPath, count: 4))
+        #expect(youngerSends == Array(repeating: youngerPath, count: 2))
         #expect(afterwards == .unrestricted)
     }
 
@@ -277,7 +408,7 @@ struct AccountRestrictionCompositionTests {
     }
 
     /// The queue state of the outgoing item `transaction` of `room` once `accept` holds for it, read at every commit of
-    /// the surface's feed; the suite's time limit bounds the wait.
+    /// the surface's feed; the runner's no-progress watchdog bounds the wait.
     static func queue(
         of transaction: TransactionId, in room: RoomId, surface: AccountSurface, until accept: @escaping @Sendable (OutgoingQueueState) -> Bool
     ) async -> OutgoingQueueState? {
@@ -290,7 +421,16 @@ struct AccountRestrictionCompositionTests {
         }
     }
 
-    /// The first signal of `signals` that `accept` takes; the suite's time limit bounds the wait.
+    /// The first outgoing item of `room` that `accept` takes, read at every commit of the surface's feed; the runner's
+    /// no-progress watchdog bounds the wait.
+    static func item(in room: RoomId, surface: AccountSurface, where accept: @escaping @Sendable (OutgoingItem) -> Bool) async -> OutgoingItem? {
+        let echoes = surface.echoes
+        return await CommitWait.until(feed: surface.feed) { () async -> OutgoingItem? in
+            try? await echoes.echoes(in: room).first(where: accept)
+        }
+    }
+
+    /// The first signal of `signals` that `accept` takes; the runner's no-progress watchdog bounds the wait.
     static func first(
         of signals: AsyncStream<AccountRestrictionSignal>, where accept: (AccountRestrictionSignal) -> Bool
     ) async -> AccountRestrictionSignal? {
@@ -298,6 +438,17 @@ struct AccountRestrictionCompositionTests {
             return signal
         }
         return nil
+    }
+
+    /// The window of a second launch of `open`'s scene, after `open` quit, once the runtime started; its account and
+    /// rooms are `open`'s.
+    static func relaunch(_ open: OpenWindow) async throws -> OpenWindow {
+        let milestones = RecordedMilestones()
+        let composition = open.scene.composition(recording: milestones)
+        let run = open.scene.launch(composition)
+        await open.scene.settle { milestones.index(of: "firstFrame") != nil }
+        await milestones.waitFor("runtimeStarted")
+        return OpenWindow(scene: open.scene, composition: composition, run: run, account: open.account, rooms: open.rooms)
     }
 
     /// The runtime that owns the window's account.

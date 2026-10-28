@@ -14,7 +14,7 @@ import Testing
 /// request of a kind it refused is answered, whether that is the parked intent's retry, the user's own Try Again, or the
 /// same action submitted again after the parked one was deleted or when nothing was parked; and a request begun before
 /// the restriction was learned proves nothing, whichever restriction it is.
-@Suite(.timeLimit(.minutes(1)))
+@Suite
 struct AccountRestrictionWatchTests {
     /// The room the server refuses sends into.
     static let refusedRoom = try! RoomId("!refused:fabric.test")

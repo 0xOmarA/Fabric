@@ -12,8 +12,8 @@ package import FabricE2EE
 /// Each authenticated request's outcome also goes to the account's `AccountRestrictionWatch` (CR-W0-17, CR-W0-18),
 /// with the order it began in and its `AccountRequestKind`: a refusal with `M_USER_LOCKED` or `M_USER_SUSPENDED` marks
 /// the account restricted, and an answer can prove the restriction lifted, so the owner reopens the work it parked.
-/// Every request of the account passes here, the sync engine's, the intent steps' and the user's retries alike, so no
-/// component reports on its own.
+/// Every request of the account passes here (uploads and downloads through `AccountTransfers`, which reports the same
+/// way), the sync engine's, the intent steps' and the user's retries alike, so no component reports on its own.
 ///
 /// ```swift
 /// let sender = AccountSender(base: coordinator, clock: homeserverClock, estimate: estimate, restrictions: watch)

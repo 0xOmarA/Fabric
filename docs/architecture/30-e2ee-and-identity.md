@@ -1471,7 +1471,9 @@ Refresh sequence (single flight per account inside the owner):
    owner's rate-limited probe (the oldest restricted park reopened at the
    owner's start and once per maintenance cap), the user's retry of a parked
    item, or the same action done again with nothing parked; the rest are
-   reopened then. Nothing else, `/sync` included, proves it lifted. Transport errors, 5xx, HTML bodies and
+   reopened then. Nothing else, `/sync` included, proves it lifted. An
+   attachment's upload counts as a request like any other: its refusal marks
+   the account restricted and its later answer proves the lift (CR-W0-19). Transport errors, 5xx, HTML bodies and
    metadata failures are never definitive (C58); they return
    `CredentialRecovery.retryLater(failure)` to the coordinator.
 

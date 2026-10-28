@@ -32,7 +32,7 @@ package struct AccountContext: Sendable {
     /// Whether the server restricts the account, learned from its requests (CR-W0-17); one per context, so it
     /// outlives each lease.
     package let restrictions: AccountRestrictionWatch
-    /// Uploads and downloads.
+    /// Uploads and downloads, reporting to the restriction watch as `sender` does.
     package let transfers: any TransferSender
     /// The coordinator's received byte counts, for the watchdog and the sync engine.
     package let bytes: any ResponseByteSource
@@ -69,7 +69,7 @@ package struct AccountContext: Sendable {
         let restrictions = AccountRestrictionWatch(account: account.key)
         self.restrictions = restrictions
         sender = AccountSender(base: environment.network.sender, clock: clock, estimate: estimate, restrictions: restrictions)
-        transfers = environment.network.transfers
+        transfers = AccountTransfers(base: environment.network.transfers, restrictions: restrictions)
         bytes = environment.network.bytes
         vocabulary = environment.vocabulary
         temporary = environment.temporary

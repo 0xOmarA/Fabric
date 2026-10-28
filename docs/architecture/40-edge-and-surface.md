@@ -1455,7 +1455,8 @@ hold; the session and the device ID are unchanged (C58 test).
   rest of the account's work goes on, and the user may retry a parked item.
   The account's `AccountRestrictionWatch` (the runtime's
   `AccountRuntime.restrictions`, fed by every authenticated request of the
-  account through `AccountSender`) publishes `restricted(account, kind)` when
+  account through `AccountSender`, and by its uploads and downloads through
+  `AccountTransfers`) publishes `restricted(account, kind)` when
   the server refuses a request with a restriction and `lifted(account)` when
   it is proven lifted (CR-W0-17, CR-W0-18): a lock by the first
   authenticated request begun after it that is answered (the sync engine

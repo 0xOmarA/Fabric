@@ -17,8 +17,9 @@ import Testing
 /// younger park, and releases every other park once a probe goes through; a lift the account's watch saw releases
 /// every park at once and leaves the probe deadline where it was.
 ///
-/// Every wait is an event: the loop's liveness reports, the clock's parked sleepers and the engine's handles. The
-/// clock moves only when the test advances it.
+/// Every wait is an event: the loop's liveness reports, the clock's parked sleepers, the engine's handles of the first
+/// parks and, once a release reopened the parks, the rows disappearing at the writer's commits. The clock moves only
+/// when the test advances it.
 @Suite(.serialized, .scratchDirectory)
 struct RestrictionReleaseLoopTests {
     /// The probe interval: the maintenance profile's cap, an hour.
@@ -49,8 +50,7 @@ struct RestrictionReleaseLoopTests {
             await rig.server.lift()
             rig.clock.advance(by: Self.interval)
             await rig.liveness.waitForProgress(beyond: 2)
-            let olderOutcome = await rig.outcome(of: parked.older)
-            let youngerOutcome = await rig.outcome(of: parked.younger)
+            try await rig.waitUntilGone([parked.older, parked.younger])
             let afterLift = await rig.server.attempts
             let delivered = await rig.server.delivered
 
@@ -63,8 +63,6 @@ struct RestrictionReleaseLoopTests {
             #expect(afterOneInterval == [older, younger, older, older])
             #expect(afterLift == [older, younger, older, older, older, younger])
             #expect(delivered == [older, younger])
-            #expect(olderOutcome == .removed || olderOutcome == .succeeded)
-            #expect(youngerOutcome == .removed || youngerOutcome == .succeeded)
             #expect(try await rig.header(of: parked.older) == .noRow)
             #expect(try await rig.header(of: parked.younger) == .noRow)
             #expect(rig.watch.lifts.generation == 1)
@@ -90,21 +88,21 @@ struct RestrictionReleaseLoopTests {
             // Act
             rig.watch.answered(kind, began: retry)
             await rig.liveness.waitForProgress(beyond: 1)
-            let olderOutcome = await rig.outcome(of: parked.older)
-            let youngerOutcome = await rig.outcome(of: parked.younger)
+            try await rig.waitUntilGone([parked.older, parked.younger])
             await rig.clock.waitForSleepers(1)
             let attempts = await rig.server.attempts
+            let delivered = await rig.server.delivered
             let leads = rig.clock.sleepLeads
 
             // Assert
             let older = parked.older.payload.txnId.rawValue
             let younger = parked.younger.payload.txnId.rawValue
-            #expect(olderOutcome == .removed || olderOutcome == .succeeded)
-            #expect(youngerOutcome == .removed || youngerOutcome == .succeeded)
+            #expect(try await rig.header(of: parked.older) == .noRow)
+            #expect(try await rig.header(of: parked.younger) == .noRow)
             #expect(Array(attempts.prefix(3)) == [older, younger, older])
             #expect(attempts.filter { $0 == older }.count == 3)
             #expect(attempts.filter { $0 == younger }.count == 2)
-            #expect(await rig.server.delivered.sorted() == [older, younger].sorted())
+            #expect(delivered.sorted() == [older, younger].sorted())
             #expect(leads == [Self.interval, Self.interval / 2])
             #expect(rig.watch.current == .unrestricted)
         }
@@ -203,9 +201,29 @@ private final class ReleaseRig: Sendable {
         tasks.withLock { $0.append(Task { try? await loop.run(liveness: liveness) }) }
     }
 
-    /// How the engine settles `send`: at once when it already did.
-    func outcome(of send: NewIntent<ProbedSendKind>) async -> IntentOutcome {
-        await engine.handle(for: send.id).outcome()
+    /// Returns once none of `sends` has a row any longer, reading their rows again at every commit of the writer's
+    /// feed: a reopened send the server answers ends succeeded, and its row is deleted in the recording transaction.
+    /// It waits on what the release causes in the store, never on an engine handle, which a park the engine has not
+    /// absorbed yet could resolve with the earlier outcome; the runner's no-progress watchdog bounds the wait.
+    func waitUntilGone(_ sends: [NewIntent<ProbedSendKind>]) async throws {
+        let subscription = feed.subscribeToEveryCommit()
+        var wakeups = subscription.wakeups.makeAsyncIterator()
+        while try await !allGone(sends) {
+            guard await wakeups.next() != nil else {
+                return
+            }
+            _ = subscription.drain()
+        }
+    }
+
+    /// Whether none of `sends` has a row.
+    private func allGone(_ sends: [NewIntent<ProbedSendKind>]) async throws -> Bool {
+        for send in sends {
+            guard try await header(of: send) == .noRow else {
+                return false
+            }
+        }
+        return true
     }
 
     /// The row of `send`'s intent.

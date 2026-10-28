@@ -30,6 +30,13 @@ package struct AccountRequestKind: Sendable, Hashable {
         }
     }
 
+    /// The kind of a media download: its operation and every parameter of its path. A download never carries a
+    /// transaction ID, and `MediaDownload` keeps the path without its template.
+    package init(of download: MediaDownload) {
+        operation = download.operation
+        parameters = Self.parameters(of: download.path, template: [])
+    }
+
     /// The template's segments of a spec endpoint, which name each path parameter.
     private static func template<S: SpecEndpoint>(of endpoint: S) -> [Substring] {
         S.pathTemplate.split(separator: "/", omittingEmptySubsequences: false).dropFirst().map { $0 }

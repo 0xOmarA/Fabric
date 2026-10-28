@@ -198,6 +198,18 @@ final class CountingTransport: HTTPTransport {
     /// Nothing is open.
     func flushConnections() async {}
 
+    /// Returns once at least `requests` `method` requests whose path starts with `prefix` started, or when the calling
+    /// task is cancelled: a test waits for the request a component makes rather than for time to pass.
+    func waitForRequests(_ requests: Int, _ method: HTTPMethod, prefix: String) async {
+        while !Task.isCancelled {
+            let generation = arrived.generation
+            if paths(method, prefix: prefix).count >= requests {
+                return
+            }
+            await arrived.wait(since: generation)
+        }
+    }
+
     /// Returns once at least `requests` requests started, or when the calling task is cancelled.
     func waitForRequests(_ requests: Int) async {
         while count < requests, !Task.isCancelled {
