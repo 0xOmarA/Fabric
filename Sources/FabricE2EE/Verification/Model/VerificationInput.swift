@@ -20,6 +20,9 @@ package enum VerificationInput: Sendable, Equatable {
     case deadlinePassed
     /// One of this device's in-room events of the flow failed for good in DC's send pipeline (CR-W7-9).
     case sendFailed(TerminalReason)
+    /// The peer device started another verification attempt while this flow is open (spec: every attempt with that
+    /// device is cancelled).
+    case repeatedAttempt
 }
 
 /// A verification event as the flow sees it.

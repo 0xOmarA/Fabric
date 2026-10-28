@@ -14,7 +14,7 @@ import Testing
 /// store, no counterpart reads it.
 @Suite(.scratchDirectory)
 struct VerificationFlowStoreTests {
-    /// One flow per phase is written and read back unchanged, with its identity, fixed keys and deadline; the
+    /// One flow per phase is written and read back unchanged, with its identity, fixed keys, start and deadline; the
     /// due-deadline query names exactly the open flows past the instant.
     @Test func everyPhaseRoundTripsThroughTheStore() async throws {
         // Arrange
@@ -64,8 +64,8 @@ struct VerificationFlowStoreTests {
             StoredFlow(
                 identity: FlowIdentity(
                     id: try FlowID("flow-\(index)"), transport: .toDevice, role: .initiator, peerUser: bob, peerDevice: bobDevice, pinned: pinned),
-                state: VerificationFlowState(phase: phase, seen: [MessageDigest(message)]), expiresAt: ServerInstant(milliseconds: Int64(1_000 + index)),
-                secrets: secrets)
+                state: VerificationFlowState(phase: phase, seen: [MessageDigest(message)]), startedAt: ServerInstant(milliseconds: Int64(500 + index)),
+                expiresAt: ServerInstant(milliseconds: Int64(1_000 + index)), secrets: secrets)
         }
         try await store.write { txn throws(StoreFailure) in
             for flow in flows {
@@ -91,6 +91,7 @@ struct VerificationFlowStoreTests {
         #expect(read.map { $0?.state.seen } == flows.map(\.state.seen))
         #expect(read.map { $0?.identity } == flows.map(\.identity))
         #expect(read.map { $0?.expiresAt } == flows.map(\.expiresAt))
+        #expect(read.map { $0?.startedAt } == flows.map(\.startedAt))
         #expect(read.map { $0?.secrets.ephemeral.publicKey } == flows.map(\.secrets.ephemeral.publicKey))
         #expect(due.map(\.rawValue) == ["flow-0", "flow-1", "flow-2", "flow-3"])
     }

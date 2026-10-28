@@ -14,9 +14,10 @@ nonisolated package struct VerificationSymbol: Sendable, Equatable {
 
 /// What the two users compare.
 nonisolated package struct VerificationComparison: Sendable, Equatable {
-    /// The seven emoji, when both sides offered them.
+    /// The seven emoji, when both sides agreed on emoji.
     package let symbols: [VerificationSymbol]
-    /// The three numbers, when no emoji were offered.
+    /// The three numbers, when both sides agreed on decimals; both are present when both ways were agreed, and the
+    /// sheet lets the user choose (W14.11).
     package let numbers: [Int]
 }
 
@@ -35,6 +36,10 @@ nonisolated package struct VerificationChoices: Sendable, Equatable {
 nonisolated package enum VerificationStep: Sendable, Equatable {
     /// The other side asked; the user accepts or declines.
     case incomingRequest
+    /// The other side asked, but offers no method Fabric supports: the user is told so and can only decline (spec "Key
+    /// verification framework": tell the user "no supported method was found, and allow him to manually reject the
+    /// request"). Nothing is sent until the user declines.
+    case incomingRequestWithoutSupportedMethod
     /// This side asked; the other side has not answered.
     case waitingForPeer
     /// Both sides are ready; the user picks how to verify.
@@ -58,7 +63,8 @@ nonisolated package enum VerificationStep: Sendable, Equatable {
         case .requested(let info):
             switch info.origin {
             case .sentByUs, .awaitingOwnRequest: self = .waitingForPeer
-            case .received, .legacyStart: self = .incomingRequest
+            case .received: self = info.sharesAMethod ? .incomingRequest : .incomingRequestWithoutSupportedMethod
+            case .legacyStart: self = .incomingRequest
             }
         case .ready(let info):
             self = .choosingMethod(

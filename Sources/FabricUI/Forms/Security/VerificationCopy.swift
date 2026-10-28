@@ -40,6 +40,8 @@ nonisolated package enum VerificationCopy {
     package static func text(of step: VerificationStep) -> String {
         switch step {
         case .incomingRequest: "The other device wants to verify with you."
+        case .incomingRequestWithoutSupportedMethod:
+            "The other device asked to verify, but offers no method Fabric supports. You can decline, or verify from another device."
         case .waitingForPeer: "Waiting for the other device to accept…"
         case .choosingMethod(let choices):
             choices.canCompare || choices.canScan || choices.shownCode != nil
@@ -59,7 +61,8 @@ nonisolated package enum VerificationCopy {
         switch result {
         case .verified: "Verified."
         case .verifiedWithoutSecrets(let missing): "Verified, but \(missing.count) secrets did not arrive. Try transferring them again."
-        case .cancelled(.local, _): "You cancelled the verification."
+        case .cancelled(.local(let cause), _): localCancel(cause)
+        case .cancelled(.peer, .accepted): "This request was answered on another of your devices."
         case .cancelled(.peer, let code): "The other device cancelled: \(reason(code))"
         case .timedOut: "The verification took too long and was stopped."
         case .failed(let failure): failureText(failure)
@@ -75,6 +78,21 @@ nonisolated package enum VerificationCopy {
         }
     }
 
+    /// Why this device stopped a flow: what the user did, or what it found (DESIGN 3.14.10); a found mismatch never
+    /// reads as the user's own cancel.
+    private static func localCancel(_ cause: LocalCancelCause) -> String {
+        switch cause {
+        case .user: "You cancelled the verification."
+        case .codesDiffer: "You said the symbols didn't match, so nothing was verified. Don't trust the other device until you verify it again."
+        case .scannedCodeIncorrect: "This code isn't the other device's. Nothing was verified."
+        case .reciprocateSecretMismatch:
+            "Verification Stopped. Someone may have tried to interfere with this verification. Don't trust the other device until you verify it again."
+        case .sasMacMismatch, .commitmentMismatch: "The security keys didn't match. Don't trust the other device."
+        case .repeatedAttempt: "The other device started more than one verification, so they were all stopped. Try again from one device."
+        case .protocolViolation: "The other device sent something Fabric couldn't use, so the verification was stopped."
+        }
+    }
+
     /// Why the other side cancelled.
     private static func reason(_ code: VerificationCancelCode) -> String {
         switch code {
@@ -82,7 +100,8 @@ nonisolated package enum VerificationCopy {
         case .timeout: "it timed out."
         case .mismatchedSas: "the symbols did not match. Do not trust this device."
         case .keyMismatch, .mismatchedCommitment, .userMismatch: "the keys did not match. Do not trust this device."
-        case .unknownTransaction, .unknownMethod, .unexpectedMessage, .invalidMessage, .accepted, .unknown: "something went wrong on the other side."
+        case .accepted: "it was answered on another device."
+        case .unknownTransaction, .unknownMethod, .unexpectedMessage, .invalidMessage, .unknown: "something went wrong on the other side."
         }
     }
 

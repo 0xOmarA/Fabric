@@ -59,7 +59,8 @@ struct VerificationSheetView: View {
             }
         case .comparing(let comparison):
             comparisonView(comparison)
-        case .incomingRequest, .waitingForPeer, .negotiating, .waitingForPeerToConfirm, .peerScanned, .finishing, .finished:
+        case .incomingRequest, .incomingRequestWithoutSupportedMethod, .waitingForPeer, .negotiating, .waitingForPeerToConfirm, .peerScanned,
+            .finishing, .finished:
             EmptyView()
         }
     }
@@ -93,6 +94,9 @@ struct VerificationSheetView: View {
                 button(VerificationCopy.decline) { model.perform(.cancel) }
                 Spacer()
                 button(VerificationCopy.accept) { model.perform(.accept) }
+            case .incomingRequestWithoutSupportedMethod:
+                button(VerificationCopy.decline) { model.perform(.cancel) }
+                Spacer()
             case .choosingMethod(let choices):
                 button(VerificationCopy.cancel) { model.perform(.cancel) }
                 Spacer()
