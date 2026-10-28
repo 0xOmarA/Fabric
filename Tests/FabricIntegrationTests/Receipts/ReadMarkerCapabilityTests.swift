@@ -95,6 +95,52 @@ struct ReadMarkerCapabilityTests {
         }
     }
 
+    /// The app's fully-read marker, its main-timeline receipt and its thread receipt reach the server as sent: once each
+    /// is acknowledged, another device of the user reads `m.fully_read` at the target, the main receipt with `thread_id`
+    /// `main` and the thread receipt with the root's ID (read_markers.yaml, receipts.yaml; PN 1.11.3 Threads row).
+    @Test func ownMarkersReachTheServerWithTheirFieldsAndThreads() async throws {
+        try await AppSurfaceScenario.with(InstanceVariant(suite: "a69-wire"), user: "alice") { scenario in
+            // Arrange
+            let surface = scenario.surface
+            let bob = ServerSide(try await scenario.instance.registerUser(prefix: "bob"), at: scenario.instance.baseURL)
+            let otherDevice = ServerSide(scenario.user, at: scenario.instance.baseURL)
+            let room = try await bob.createRoom(inviting: [scenario.user.userID])
+            try await otherDevice.join(room)
+            let root = try await bob.send("root", in: room)
+            let reply = try await bob.sendThreadReply("in the thread", root: root, in: room)
+            let main = try await bob.send("after the thread", in: room)
+            try await Self.untilStored(surface, "Bob's messages") { snapshot throws(StoreFailure) in
+                let placedMain = try snapshot.query(PlacedEventProbe.byID, main.rawValue).first ?? 0
+                let placedReply = try snapshot.query(PlacedEventProbe.byID, reply.rawValue).first ?? 0
+                return placedMain > 0 && placedReply > 0 ? true : nil
+            }
+            let commands = [
+                try Command(SetFullyReadCommand(room: room, event: main), lane: .independent, origin: .ui),
+                try Command(
+                    MarkReadCommand(room: room, event: main, thread: .main, receipt: .read, evidence: ReadEvidence(userAction: .notificationAction)),
+                    lane: .independent, origin: .ui),
+                try Command(
+                    MarkReadCommand(
+                        room: room, event: reply, thread: .thread(root: root), receipt: .read, evidence: ReadEvidence(userAction: .notificationAction)),
+                    lane: .independent, origin: .ui),
+            ]
+
+            // Act
+            for command in commands {
+                _ = try await surface.commands.submit(command)
+            }
+            try await Self.untilStored(surface, "the three acknowledgements") { snapshot throws(StoreFailure) in
+                (try snapshot.query(AcknowledgedOutboxProbe.ofRoom, room.rawValue).first ?? 0) == 3 ? true : nil
+            }
+            let fullyRead = try await otherDevice.fullyRead(in: room)
+            let receipts = try await otherDevice.ownReadReceipts(in: room)
+
+            // Assert
+            #expect(fullyRead == main)
+            #expect(receipts == [main: .named("main"), reply: .named(root.rawValue)])
+        }
+    }
+
     /// The account sends a message (from another of its devices) and Bob posts an `m.read` receipt on it: the readers
     /// summary of the room's newest own message, built over the production surface, lists Bob, and listed nobody
     /// before the receipt.
@@ -306,6 +352,27 @@ private enum OutboxRowsProbe: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         "SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE r.room_id = ?1"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// How many own markers and receipts of a room the server acknowledged at their desired position.
+private enum AcknowledgedOutboxProbe: StoreQuery {
+    /// By room ID.
+    case ofRoom
+
+    /// The room ID.
+    typealias Bindings = String
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT count(*) FROM receipt_outbox AS o JOIN room_ref AS r ON r.room_nid = o.room_nid
+        WHERE r.room_id = ?1 AND o.sent_key IS NOT NULL AND o.sent_key = o.desired_key
+        """
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }

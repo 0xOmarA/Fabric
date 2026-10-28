@@ -38,6 +38,42 @@ struct ServerSide: Sendable {
         return try EventId(try sent.document().root.decode(String.self, at: "event_id"))
     }
 
+    /// Sends a text reply in the thread of `root` in `room`; returns its event ID.
+    func sendThreadReply(_ body: String, root: EventId, in room: RoomId) async throws -> EventId {
+        let sent = try await request(
+            .put, "/rooms/\(Self.segment(room.rawValue))/send/m.room.message/\(UUID().uuidString)",
+            [
+                "msgtype": "m.text", "body": .string(body),
+                "m.relates_to": ["rel_type": "m.thread", "event_id": .string(root.rawValue), "is_falling_back": true],
+            ], "send")
+        return try EventId(try sent.document().root.decode(String.self, at: "event_id"))
+    }
+
+    /// The user's own public `m.read` receipts in `room` as a full `/sync` of this client shows them: for each event a
+    /// receipt names, its `thread_id` (`unthreaded` when the receipt carries none).
+    func ownReadReceipts(in room: RoomId) async throws -> [EventId: ServedThread] {
+        let answer = try await http.send(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: ["timeout": "0"]), bearer: account.accessToken
+        ).requiring(status: 200..<300, path: "sync")
+        let joined = try answer.document().root.member("rooms").member("join")
+        guard let entry = try joined.members().first(where: { $0.key == JSONKey(room.rawValue) }) else {
+            return [:]
+        }
+        var found: [EventId: ServedThread] = [:]
+        for event in try entry.value.member("ephemeral").member("events").elements() where try event.decode(String.self, at: "type") == "m.receipt" {
+            for receipted in try event.member("content").members() {
+                guard let read = try receipted.value.members().first(where: { $0.key == "m.read" }),
+                    let own = try read.value.members().first(where: { $0.key == JSONKey(account.userID.rawValue) })
+                else {
+                    continue
+                }
+                let thread = try own.value.decodeIfPresent(String.self, at: "thread_id")
+                found[try EventId(receipted.key.rawValue)] = thread.map(ServedThread.named) ?? .unthreaded
+            }
+        }
+        return found
+    }
+
     /// Sets only the fully-read marker of `room` at `event` (`POST /read_markers` with `m.fully_read` alone).
     func setFullyRead(_ event: EventId, in room: RoomId) async throws {
         _ = try await request(.post, "/rooms/\(Self.segment(room.rawValue))/read_markers", ["m.fully_read": .string(event.rawValue)], "read_markers")
@@ -97,4 +133,12 @@ struct ServedPresence: Sendable, Equatable {
     let state: String
     /// `status_msg`, when the server sent one.
     let status: String?
+}
+
+/// The `thread_id` of a receipt as the server serves it.
+enum ServedThread: Sendable, Equatable {
+    /// No `thread_id`.
+    case unthreaded
+    /// This `thread_id` (`main` or a root's ID).
+    case named(String)
 }
