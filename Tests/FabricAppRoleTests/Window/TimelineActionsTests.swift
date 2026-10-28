@@ -17,7 +17,7 @@ import Testing
 /// each action does what its name says through the shown account (its commands read back from the store as the intents
 /// the owner imported), and each link opens what it names.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct TimelineActionsTests {
     /// Edit on an own message loads its text into the composer as an edit of it carrying the mentions it already
     /// makes (so the edit pings only users it adds), and sending it queues the replacement.

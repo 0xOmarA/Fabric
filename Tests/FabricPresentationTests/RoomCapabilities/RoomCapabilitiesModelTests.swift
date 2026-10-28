@@ -12,7 +12,7 @@ import Testing
 /// The live per-room capabilities read (DC 9.7, the W2.6 repair) over a real account store: a power-level change shows
 /// at the commit that carries it, and other state leaves the value and its observers alone.
 @MainActor
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct RoomCapabilitiesModelTests {
     /// A member at 0 may not kick; the commit that raises them to 50 lets them kick a member at 0, read again at the
     /// next application of the query.

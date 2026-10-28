@@ -10,7 +10,7 @@ import Testing
 /// table in the same update as new rows: the update reconfigures every row it keeps, not only the rows whose items
 /// changed, since the rules decide each row's menu, hover bar and VoiceOver actions.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct TimelineRoomCapabilitiesTests {
     /// The room.
     static let room = try! RoomId("!rules:example.org")

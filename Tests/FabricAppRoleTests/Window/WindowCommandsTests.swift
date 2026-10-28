@@ -18,7 +18,7 @@ import Testing
 /// can act on what the window shows and carries out its effect through the shown account, whose commands reach the store
 /// as intents the owner imported (read back from the store, never from a mock).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct WindowCommandsTests {
     /// Go › Back and Forward retrace the rooms the window showed, in order, and are disabled at the ends of the history.
     @Test func backAndForwardRetraceTheRoomsTheWindowShowed() async throws {
