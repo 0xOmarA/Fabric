@@ -23,7 +23,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory, .reservedServerSlots(1))
 struct ModerationIntegrationTests {
-    /// Alice, admin of a room Bob joined, bans Bob with a reason; her store's banned list then shows him banned by her
+    /// Alice, admin of a public room Bob joined, bans Bob with a reason; her store's banned list then shows him banned by her
     /// for that reason. She unbans him through the unbanner, her store reads his membership back as `leave`, the banned
     /// list is empty, and Bob's own join is accepted, so the server reads him as joined again.
     @Test func banThenUnbanThroughTheBackendLetsTheUserRejoin() async throws {
@@ -31,8 +31,7 @@ struct ModerationIntegrationTests {
             // Arrange
             let alice = try await scenario.instance.registerUser(prefix: "alice")
             let bob = try await scenario.instance.registerUser(prefix: "bob")
-            let unused = try UserId("@moderator:\(alice.userID.server.rawValue)")
-            let room = try await CapabilityRooms.create(version: "11", by: alice, inviting: [bob], moderator: unused, in: scenario)
+            let room = try await Self.publicRoom(by: alice, in: scenario)
             try await CapabilityRooms.join(room, as: bob, in: scenario)
             let runtime = try scenario.processRuntime()
             let running = Task { await runtime.run() }
@@ -66,6 +65,14 @@ struct ModerationIntegrationTests {
             #expect(afterUnban.members.isEmpty)
             #expect(onServer == "join")
         }
+    }
+
+    /// A public room of version 11 created by `creator` (at 100), which anyone not banned may join.
+    static func publicRoom(by creator: TestAccount, in scenario: GuestScenario) async throws -> RoomId {
+        let body: JSONValue = ["room_version": "11", "preset": "public_chat"]
+        let text = try await scenario.instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body), as: creator)
+            .requiring(status: 200..<300, path: "createRoom").document().root.decode(String.self, at: "room_id")
+        return try RoomId(text)
     }
 
     /// Waits until `reader`'s store holds `membership` for `user` in `room`, reading at every commit of `owner`'s feed.
