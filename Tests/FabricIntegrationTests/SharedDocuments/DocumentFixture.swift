@@ -111,20 +111,9 @@ struct DocumentFixture {
         return outcome
     }
 
-    /// The step and last failure of `intent` as stored.
-    func storedIntent(_ intent: IntentID) async throws -> StoredIntentRow? {
-        try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(StoredIntentProbe.byID, intent.bytes).first }.value
-    }
-
     /// The account-data path of `type` for Alice, encoded exactly as Fabric's requests carry it.
     func accountDataPath(_ type: String) -> String {
         GetAccountData(userId: alice, type: type).target
-    }
-
-    /// The state path of `type` with an empty state key in `room`, encoded exactly as Fabric's requests carry
-    /// it.
-    func statePath(_ room: RoomId, _ type: String) throws -> String {
-        GetRoomStateWithKey(roomId: room, eventType: try EventType(type), stateKey: StateKey("")).target
     }
 
     /// The document at `path` as tuwunel holds it, read by Alice's first device straight from the server.
@@ -137,14 +126,6 @@ struct DocumentFixture {
     func seed(_ document: JSONValue, at path: String) async throws {
         _ = try await net.instance.request(RawAdminRequest(method: .put, path: path, body: document), as: net.alice)
             .requiring(status: 200..<300, path: path)
-    }
-
-    /// The document at `path` as nio reads it; a document the server does not have fails.
-    func nioRead(_ path: String) async throws -> JSONObject {
-        guard let document = try await nioReadIfPresent(path) else {
-            throw DocumentFixtureError.nioReadFound(404)
-        }
-        return document
     }
 
     /// The document at `path` as nio reads it, `nil` when the server answers 404.
@@ -174,11 +155,6 @@ struct DocumentFixture {
     func fabricRequests(_ method: String, to path: String) async throws -> Int {
         let wanted = "\(method) \(path)".removingPercentEncoding
         return try await net.proxy.counters().requests.filter { $0.key.removingPercentEncoding == wanted }.values.reduce(0, +)
-    }
-
-    /// A proxy match for Fabric's `PUT` of `path` (nio talks to tuwunel directly, so only Fabric passes).
-    func fabricPut(_ path: String) -> ProxyMatch {
-        ProxyMatch(method: .put, path: "^" + NSRegularExpression.escapedPattern(for: path) + "$", token: net.alice.accessToken)
     }
 
     /// Creates a room as Alice and returns it.
@@ -243,38 +219,5 @@ private struct IgnoredDocumentSignals: ProcessSignals {
     /// No signals arrive.
     func incoming() -> AsyncStream<FabricStore.ProcessSignal> {
         AsyncStream { $0.finish() }
-    }
-}
-
-/// Reads one intent row's state, step and last failure.
-enum StoredIntentProbe: StoreQuery {
-    /// By intent ID.
-    case byID
-
-    /// The intent ID bytes.
-    typealias Bindings = [UInt8]
-    /// The row.
-    typealias Row = StoredIntentRow
-
-    /// The SQL.
-    var sql: StaticString { "SELECT state, step, last_failure FROM intent WHERE intent_id = ?1" }
-    /// `work`.
-    var module: SchemaModuleID { WorkModule.id }
-}
-
-/// One intent row as the tests read it.
-struct StoredIntentRow: Sendable, Equatable, SQLRowDecodable {
-    /// The state.
-    let state: IntentState
-    /// The step.
-    let step: String
-    /// The last failure's class, when an attempt failed.
-    let lastFailure: String?
-
-    /// Decodes `state, step, last_failure`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        state = try row.code(IntentState.self, 0)
-        step = try row.text(1)
-        lastFailure = try row.optionalText(2)
     }
 }

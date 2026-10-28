@@ -91,6 +91,57 @@ struct WindowCommandsTests {
         #expect(furtherDown == false)
     }
 
+    /// Go › Next Unread stops at a room the user marked unread (`m.marked_unread` synced true) though it holds no
+    /// message, whose row reads the marked badge, and from there no unread room lies further down.
+    @Test func nextUnreadStopsAtAMarkedUnreadRoom() async throws {
+        // Arrange
+        let open = try await Self.launchMarkingSecondRoomUnread()
+        let badge = { open.session.list.displayed.first { $0.id == open.rooms[1] }?.badge }
+        await open.scene.settle { badge() == .markedUnread }
+        let marked = badge()
+
+        // Act
+        open.window.perform(.nextUnread)
+        let landed = open.session.shownRoom
+        let furtherDown = open.window.canPerform(.nextUnread)
+        await open.close()
+
+        // Assert
+        #expect(marked == .markedUnread)
+        #expect(landed == open.rooms[1])
+        #expect(furtherDown == false)
+    }
+
+    /// Opening a room the user marked unread resets the flag (`read_markers.md`, DC 11.3; InboxReceipts queues the
+    /// reset), so its badge then reads nothing. The scene's window stays off screen, so the test reports it key and
+    /// visible as AppKit would for the window in front of the user (the receipt gate resets the flag only for a room
+    /// opened in front of the user, PN 1.11.3).
+    @Test func openingAMarkedUnreadRoomResetsItsBadge() async throws {
+        // Arrange
+        let open = try await Self.launchMarkingSecondRoomUnread()
+        let badge = { open.session.list.displayed.first { $0.id == open.rooms[1] }?.badge }
+        await open.scene.settle { badge() == .markedUnread }
+        open.window.publisher.windowChanged(.keyAndVisible)
+
+        // Act
+        open.session.open(open.rooms[1], origin: .keyboard)
+        await open.scene.settle { badge() == RoomBadge.none }
+        let afterOpening = badge()
+        let markers = try await RoomActionsCompositionTests.markerTargets(open)
+        await open.close()
+
+        // Assert
+        #expect(afterOpening == RoomBadge.none)
+        #expect(markers == ["\(open.rooms[1].rawValue)|markedUnread"])
+    }
+
+    /// Launches over three rooms with no message, the second one's `m.marked_unread` synced true.
+    static func launchMarkingSecondRoomUnread() async throws -> OpenWindow {
+        try await OpenWindow.launch(rooms: 3, messages: 0) { scene, account in
+            try await scene.syncRoomAccountData(try RoomId("!room1:fabric.test"), type: "m.marked_unread", content: #"{"unread":true}"#, in: account.key)
+        }
+    }
+
     /// Go › Space 1 filters the list to the rooms of the rail's first space; Space 2 is disabled while the rail has one.
     @Test func spaceOneFiltersTheListToTheFirstSpace() async throws {
         // Arrange
@@ -313,7 +364,7 @@ struct WindowCommandsTests {
             Issue.record("the directory is not shown")
             return
         }
-        let room = PublicRoomSummary(id: try RoomId("!public:fabric.test"), name: nil, topic: nil, alias: nil, memberCount: 3, worldReadable: true)
+        let room = PublicRoomSummary(id: try RoomId("!public:fabric.test"), name: nil, topic: nil, alias: nil, memberCount: 3, worldReadable: true, joinRule: nil)
 
         // Act
         model.join(room)

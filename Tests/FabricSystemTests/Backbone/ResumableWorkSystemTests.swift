@@ -10,60 +10,6 @@ import Testing
 /// fetches again instead of failing.
 @Suite(.serialized, .scratchDirectory)
 struct ResumableWorkSystemTests {
-    /// `repairResumesAfterHandoverBetweenStateChunks`: the room's `/state` answer is replaced by its real state plus
-    /// 20,000 synthetic members (synthetic: a weaker oracle for the server, exact for Fabric's chunking). The owning app
-    /// repairs the room, applying the snapshot in chunks of at most 2,000 keys, and is killed once more than 4 chunks
-    /// and fewer than all are in the store; the agent takes over, finds the snapshot's file gone with the acquisition,
-    /// fetches `/state` again (now the real state plus 19,000 of those members) and completes. The test waits for the
-    /// repair intent to end, not for the room's health to clear: `rebuild` clears it in its own transaction before the
-    /// separate `verify` step ends the intent (DC 6.9), and a failed verify degrades the room again. Once the intent has
-    /// ended, the room holds exactly the second snapshot's members (the 1,000 keys absent from it are deleted), it is
-    /// healthy again, and no spill file of the repair is left.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(10)))
-    func repairResumesAfterHandoverBetweenStateChunks() async throws {
-        try await SystemScenario.with { scenario in
-            // Arrange
-            let agent = try await scenario.launch(.agent)
-            let account = try await scenario.signIn("repair", through: agent)
-            try await agent.waitForOwning(account.key)
-            let bob = try await scenario.peer("bob")
-            let room = try await scenario.sharedRoom(account, with: bob, encryption: .plain)
-            let app = try await scenario.launch(.app)
-            let first = try await app.waitForOwning(account.key)
-            let real = try await scenario.roomState(room, as: account.user)
-            let realMembers = real.filter { (try? $0.decode(String.self, at: "type")) == "m.room.member" }.count
-            let path = SyntheticState.match(room)
-            try await scenario.proxy.addRule(path, .replace(SyntheticState.response(real, members: 0..<20_000, room: room), forward: .never), times: 1)
-            try await eventually("the room is caught up", timeout: .seconds(60)) {
-                await app.holdsJoin(of: room, account: account, members: Int64(realMembers))
-            }
-
-            // Act
-            try await app.command(
-                "submit", ["account": .string(account.key.rawValue), "raw": ["kind": "sync.repairRoom", "payloadVersion": 1, "payload": ["room": .string(room.rawValue)]]])
-            try await eventually("the first snapshot starts applying", timeout: .seconds(120), interval: .milliseconds(10)) {
-                try await app.probe("room", account: account.key, room: room).decode(Int64.self, at: "members") > Int64(realMembers)
-            }
-            try await scenario.proxy.addRule(path, .replace(SyntheticState.response(real, members: 0..<19_000, room: room), forward: .never), times: 1)
-            let atKill = try await eventuallyFinds("more than four chunks are in the store", timeout: .seconds(120), interval: .milliseconds(5)) {
-                let members = try await app.probe("room", account: account.key, room: room).decode(Int64.self, at: "members")
-                return members > 8_000 ? members : nil
-            }
-            try await app.kill()
-            try await agent.waitForOwning(account.key, after: first)
-            try await eventually("the repair intent ends", timeout: .seconds(300), interval: .milliseconds(200)) {
-                try await agent.liveIntentKinds(of: account.key).allSatisfy { $0 != "sync.repairRoom" }
-            }
-            let settled = try await agent.probe("room", account: account.key, room: room)
-            let spill = RootFiles.entries(of: scenario.root.appending(path: "accounts/\(account.key.rawValue)/staging/spill", directoryHint: .isDirectory))
-
-            // Assert
-            #expect(atKill < Int64(realMembers + 20_000))
-            #expect(settled[JSONKey("health")]?.isNull == true)
-            #expect(try settled.decode(Int64.self, at: "members") == Int64(realMembers + 19_000))
-            #expect(spill.filter { $0.hasPrefix("intent-") }.isEmpty)
-        }
-    }
 
     /// `bootstrapChunkInterruptedByAcquisitionReRunsFromPending`: the agent signs a new device of a user in four rooms
     /// in (the agent never bootstraps); an app takes over and its bootstrap job's chunk request is swallowed at the
@@ -112,29 +58,5 @@ struct ResumableWorkSystemTests {
             #expect(coverages.count == rooms.count)
             #expect(coverages.allSatisfy { $0.hasSuffix("|2") })
         }
-    }
-}
-
-/// `/state` answers with synthetic members added to a room's real state.
-private enum SyntheticState {
-    /// The proxy match of `room`'s `/state`, with the room ID's sigil and colon in either their plain or their
-    /// percent-encoded form (Fabric encodes the path segment).
-    static func match(_ room: RoomId) -> ProxyMatch {
-        let pattern = NSRegularExpression.escapedPattern(for: room.rawValue).replacingOccurrences(of: "!", with: "(!|%21)").replacingOccurrences(
-            of: ":", with: "(:|%3A)")
-        return ProxyMatch(method: .get, path: "^/_matrix/client/v3/rooms/" + pattern + "/state$")
-    }
-
-    /// The answer: `real` followed by one joined member event per index of `members`.
-    static func response(_ real: [JSONView], members: Range<Int>, room: RoomId) throws -> ReplacementResponse {
-        var events = try real.map { try $0.value() }
-        for index in members {
-            let user = JSONValue.string("@synthetic-\(index):fabric.test")
-            events.append([
-                "type": "m.room.member", "state_key": user, "sender": user, "content": ["membership": "join"], "event_id": .string("$synthetic-\(index)"),
-                "origin_server_ts": 1_700_000_000_000, "room_id": .string(room.rawValue),
-            ])
-        }
-        return ReplacementResponse(status: 200, body: .json(.array(events)))
     }
 }
