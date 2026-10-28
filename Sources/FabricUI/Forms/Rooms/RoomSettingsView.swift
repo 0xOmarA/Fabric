@@ -2,7 +2,8 @@ internal import FabricPresentation
 internal import SwiftUI
 
 /// The room settings form (ES 1.8.1): name, topic, who can join, who can read earlier messages and encryption, saved as
-/// the changes the user made, one result line per change.
+/// the changes the user made, one result line per change. An account not offered room settings (a guest on a server
+/// before v1.2, ES 1.4.7) sees them read-only, without Save (DESIGN 3.18.11).
 ///
 /// ```swift
 /// RoomSettingsView(model: model)
@@ -30,9 +31,14 @@ struct RoomSettingsView: View {
                 .font(.title2)
             switch model.state {
             case .editing(let settings):
-                fields(current: settings)
-                    .onAppear { copy(settings) }
-                    .onChange(of: settings) { _, newer in copy(newer) }
+                switch model.changeAvailability {
+                case .offered:
+                    fields(current: settings)
+                        .onAppear { copy(settings) }
+                        .onChange(of: settings) { _, newer in copy(newer) }
+                case .needsFullAccount:
+                    readOnly(settings)
+                }
             case .confirmingEncryption:
                 confirmation
             case .confirmingGuestsOff:
@@ -102,6 +108,18 @@ struct RoomSettingsView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(draft == current)
             }
+        }
+    }
+
+    /// The settings as values, for an account not offered changes.
+    private func readOnly(_ settings: RoomSettings) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LabeledContent(RoomCopy.nameField, value: settings.name)
+            LabeledContent(RoomCopy.topicField, value: settings.topic)
+            LabeledContent(RoomCopy.joinRuleField, value: RoomCopy.joinRule(settings.joinRule))
+            LabeledContent(RoomCopy.historyField, value: RoomCopy.history(settings.history))
+            LabeledContent(RoomCopy.guestsField, value: settings.guests == .allowed ? RoomCopy.settingOn : RoomCopy.settingOff)
+            LabeledContent(RoomCopy.encryptionField, value: settings.encrypted ? RoomCopy.settingOn : RoomCopy.settingOff)
         }
     }
 

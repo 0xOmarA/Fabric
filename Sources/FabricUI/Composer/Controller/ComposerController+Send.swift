@@ -144,7 +144,7 @@ extension ComposerController {
         case .sent: .usedUp
         case .action(.invalidArgument): .kept
         case .action: .usedUp
-        case .restored, .confirmSendAsText, .busy: .kept
+        case .restored, .refused, .needsFullAccount, .confirmSendAsText, .busy: .kept
         }
     }
 
@@ -161,6 +161,12 @@ extension ComposerController {
             setNotice(.invalidCommand(name))
         case .action(let action):
             host?.composer(self, perform: action)
+        case .refused(let refusal):
+            restore(written)
+            setNotice(.commandRefused(refusal))
+        case .needsFullAccount(let action):
+            restore(written)
+            host?.composer(self, needsFullAccountFor: action)
         case .confirmSendAsText(let name):
             restore(written)
             prompts?.composerAsksToSendUnknownCommand(name) { [weak self] answer in

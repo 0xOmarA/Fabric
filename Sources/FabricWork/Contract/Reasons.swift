@@ -73,7 +73,7 @@ package enum ParkReason: Sendable, Hashable, JSONCodable {
 package enum TerminalReason: Sendable, Hashable, JSONCodable {
     /// The server rejected it with this code.
     case rejected(ErrorCode)
-    /// A best-effort kind ran out of attempts.
+    /// A kind whose retry profile gives up (`bestEffort`, `roomSend`) ran out of attempts on transient failures.
     case gaveUp
     /// The user cancelled it.
     case cancelled

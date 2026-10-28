@@ -116,6 +116,11 @@ nonisolated package enum RoomSettingsState: Sendable, Equatable {
 /// The model of the room settings form (ES 1.8.1): changes only what the user changed, one change at a time, and ends
 /// with one typed result per change. Encryption can be switched on, never off, and asks for confirmation first.
 ///
+/// Every change is a state write (`PUT /rooms/{roomId}/state`), which `guest_access.md` lists for guests only from
+/// v1.2, so the form offers changes only while the account's capabilities offer `changeRoomSettings` (ES 1.4.7,
+/// DESIGN 3.18.11): otherwise the settings are read-only and a save changes nothing. The capabilities are read at every
+/// save, so a guest whose server facts or upgrade arrive while the form is open gets the change offered at once.
+///
 /// ```swift
 /// model.save(RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: true, guests: .notAllowed))
 /// ```
@@ -127,7 +132,8 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     package let room: RoomId
     /// Makes the changes.
     private let editor: any RoomSettingsEditing
-    /// What the account may do: a guest is asked before it keeps guests out (ES 1.4.7).
+    /// What the account may do: a guest changes settings only on a server that lists the state write for it, and is
+    /// asked before it keeps guests out (ES 1.4.7).
     private let capabilities: LiveCapabilities
     /// Bounds each change.
     private let runner: AttemptRunner<RoomSettingOutcome>
@@ -150,6 +156,12 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         runner = AttemptRunner(time: time)
         super.init(.editing(settings))
         settles(on: runner)
+    }
+
+    /// Whether the account may change the room's settings now (ES 1.4.7's `changeRoomSettings`): the view shows the
+    /// fields and Save when they are offered, the settings read-only otherwise.
+    package var changeAvailability: ActionAvailability {
+        capabilities.availability(of: .changeRoomSettings)
     }
 
     /// The number of tasks still running (tests and diagnostics).
@@ -190,9 +202,9 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     }
 
     /// Saves `draft`: the changes it differs by, after a confirmation when a guest keeps guests out and when it
-    /// switches encryption on.
+    /// switches encryption on. Nothing is changed while the account is not offered room settings.
     package func save(_ draft: RoomSettings) {
-        guard case .editing = state else {
+        guard case .editing = state, changeAvailability == .offered else {
             return
         }
         let changes = Self.changes(from: current, to: draft)
@@ -253,8 +265,13 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         move(to: .editing(current))
     }
 
-    /// Starts making `changes`.
+    /// Starts making `changes`, unless the account stopped being offered room settings while a confirmation was open:
+    /// then the form shows the settings as they are and nothing is changed.
     private func begin(_ changes: [RoomSettingChange]) {
+        guard changeAvailability == .offered else {
+            move(to: .editing(current))
+            return
+        }
         queue = changes
         results = []
         next()

@@ -79,6 +79,12 @@ nonisolated package struct RoomAdminBackends: Sendable {
         searches.profiles
     }
 
+    /// Room Settings › Moderation's Unban (DESIGN 3.18.8): `sync.membership` unban on the room's lane, refused before
+    /// queueing when the room's rules deny it.
+    package var unbanner: any RoomUnbanning {
+        RoomUnbanner(moderation: RoomModeration(user: user, commands: commands, readers: readers))
+    }
+
     /// Report.
     package var reporter: any Reporting {
         CommandReporter(commands: commands, follower: IntentFollower(readers: readers, feed: feed))
