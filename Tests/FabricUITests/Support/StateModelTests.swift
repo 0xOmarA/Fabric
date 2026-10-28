@@ -89,6 +89,9 @@ struct StateModelTests {
 
     /// `settled()` returns once the registered runner's operation has answered and its state is applied, and not while
     /// the operation still runs; a model with nothing running is settled at once.
+    ///
+    /// The settler is a tracked task, so after `settle()` it has either parked in `settled()` or run to its end; the
+    /// operation is not tracked, so the test awaits the settler itself once it lets the operation answer.
     @Test func settledWaitsForTheRegisteredRunner() async {
         // Arrange
         let time = ManualTimeSource()
@@ -97,23 +100,23 @@ struct StateModelTests {
         let settled = EventLatch()
         let idleBefore = model.isSettled
         model.attempt(answering: 5, after: release)
-        let settler: @MainActor () async -> Void = {
+        let settler: @MainActor () async -> Int = {
             await model.settled()
             settled.open()
+            return model.state
         }
-        time.timeSource.activity.root("settler", operation: settler)
+        let settling = time.timeSource.activity.root("settler", operation: settler)
         await time.settle()
 
         // Act
         let whileRunning = settled.isOpen
         release.open()
-        await time.settle()
+        let stateWhenSettled = await settling.value
 
         // Assert
         #expect(idleBefore)
         #expect(whileRunning == false)
-        #expect(settled.isOpen)
-        #expect(model.state == 5)
+        #expect(stateWhenSettled == 5)
         #expect(model.isSettled)
     }
 

@@ -43,6 +43,9 @@ struct AttemptRunnerTests {
 
     /// `operationSettled()` returns once the operation has answered, with its value delivered and the deadline gone,
     /// and not while the operation still runs.
+    ///
+    /// The settler is a tracked task, so after `settle()` it has either parked in `operationSettled()` or run to its
+    /// end; the operation is not tracked, so the test awaits the settler itself once it lets the operation answer.
     @Test func operationSettledWaitsForTheOperationAlone() async {
         // Arrange
         let time = ManualTimeSource()
@@ -61,18 +64,19 @@ struct AttemptRunnerTests {
             await runner.operationSettled()
             settled.open()
         }
-        activity.root("settler", operation: settler)
+        let settling = activity.root("settler", operation: settler)
         await time.settle()
 
         // Act
         let whileRunning = settled.isOpen
         release.open()
+        await settling.value
+        let endsWhenSettled = ends
         await time.settle()
 
         // Assert
         #expect(whileRunning == false)
-        #expect(settled.isOpen)
-        #expect(ends == [.finished(7)])
+        #expect(endsWhenSettled == [.finished(7)])
         #expect(time.sleeperCount == 0)
     }
 
