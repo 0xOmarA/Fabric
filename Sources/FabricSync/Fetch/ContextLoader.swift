@@ -108,7 +108,10 @@ package actor ContextLoader {
         }
         let merged: StoredFocus
         do {
-            merged = try await merge(received, focus: event, in: room, edits: edits, trace: trace)
+            guard case .placed = try await merge(received, focus: event, in: room, trace: trace) else {
+                return .notFound
+            }
+            merged = try await readers.read({ snapshot throws(StoreFailure) in try Self.stored(event, in: room, edits: edits, snapshot) }).value
         } catch {
             return .storeFailed(error)
         }
@@ -120,10 +123,10 @@ package actor ContextLoader {
     }
 
     /// Merges a context response as an island in one `.pagination(trace, .focus)` commit and reads where the focused
-    /// event landed, or the original it edits, in that transaction.
-    private func merge(
-        _ received: Received<GetEventContextResponse>, focus: EventId, in room: RoomId, edits: EditResolution, trace: TraceID
-    ) async throws(StoreFailure) -> StoredFocus {
+    /// event landed in that transaction. Whether it is an edit is read after the commit, once the relations index ran.
+    private func merge(_ received: Received<GetEventContextResponse>, focus: EventId, in room: RoomId, trace: TraceID) async throws(StoreFailure)
+        -> StoredFocus
+    {
         let response = received.value
         let ordered = (response.eventsBefore ?? []).reversed() + (response.event.map { [$0] } ?? []) + (response.eventsAfter ?? [])
         let sorted = ReceivedRoomEvents(ordered, room: room, wireOrder: .oldestFirst, arrival: .context)
@@ -143,7 +146,7 @@ package actor ContextLoader {
             guard case .applied = outcome else {
                 return .notPlaced
             }
-            return try Self.stored(focus, in: room, edits: edits, txn)
+            return try Self.stored(focus, in: room, edits: .keep, txn)
         }.value
     }
 
