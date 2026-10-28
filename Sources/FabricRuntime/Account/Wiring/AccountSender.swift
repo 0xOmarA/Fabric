@@ -98,7 +98,7 @@ package struct AccountSender: RequestSender {
             return
         }
         let kind = AccountRequestKind(of: endpoint)
-        limits.answered(kind, effect: RequestEffect(E.method), began: order.limit)
+        limits.answered(kind, effect: RequestEffect(E.effect), began: order.limit)
         guard case .accessToken = E.auth else {
             return
         }

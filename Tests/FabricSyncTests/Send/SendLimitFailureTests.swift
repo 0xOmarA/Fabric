@@ -12,8 +12,8 @@ import Testing
 
 /// A send the server refuses for a limit keeps what the error said on its row (DC 12.3 `failed`; client-server API
 /// "Standard error response"; CR-W6-16): the administrator's contact and the server's message of
-/// `M_RESOURCE_LIMIT_EXCEEDED`, or the page and upgrade of `M_USER_LIMIT_EXCEEDED`, stored with the failure, so a store
-/// opened again still has them; a row written before those members existed still reads.
+/// `M_RESOURCE_LIMIT_EXCEEDED`, or the page and upgrade of `M_USER_LIMIT_EXCEEDED`, stored with the failure, whether the
+/// `PUT`, the media ID's creation or the file's upload was refused, so a store opened again still has them; a row written before those members existed still reads.
 @Suite(.scratchDirectory)
 struct SendLimitFailureTests {
     /// The resource limit the server refuses with.
@@ -57,6 +57,28 @@ struct SendLimitFailureTests {
         // Assert
         #expect(failed == .userLimited(limit))
         #expect(reopened == .userLimited(limit))
+        #expect(harness.server.puts.isEmpty)
+    }
+
+    /// A media ID's creation (`POST /media/v1/create`) refused `403 M_RESOURCE_LIMIT_EXCEEDED` leaves the row `failed`
+    /// with the contact and the message, read back by a reader pool opened afterwards; no file is uploaded and the
+    /// message itself is never sent.
+    @Test func mediaCreationRefusedForAResourceLimitKeepsTheAdminContact() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        harness.server.refuseMediaCreation(with: .resourceLimitExceeded(Self.resourceLimit), status: 403)
+        let send = try Self.media(try Self.stage(Data("a picture".utf8), into: harness.staging))
+        try await harness.submit(send)
+
+        // Act
+        let failed = try await harness.withEngine { try await Self.failure(of: send.transaction, in: harness) }
+        let reopened = try await Self.storedFailure(of: send.transaction, in: harness)
+
+        // Assert
+        #expect(failed == .resourceLimited(Self.resourceLimit))
+        #expect(reopened == .resourceLimited(Self.resourceLimit))
+        #expect(harness.server.mediaCreations == 1)
+        #expect(harness.server.uploads.isEmpty)
         #expect(harness.server.puts.isEmpty)
     }
 

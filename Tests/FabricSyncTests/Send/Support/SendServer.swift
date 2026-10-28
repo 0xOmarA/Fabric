@@ -62,7 +62,12 @@ final class ScriptedSendServer: RequestSender, TransferSender {
 
     /// Answers every `POST /media/v1/create` with `M_UNRECOGNIZED`, as a server without `create` does.
     func refuseMediaCreation() {
-        state.withLock { $0.createsMedia = false }
+        state.withLock { $0.mediaCreationAnswer = .unrecognized }
+    }
+
+    /// Refuses every `POST /media/v1/create` with `kind` and `status`, as a server over a quota does (CR-W6-16).
+    func refuseMediaCreation(with kind: MatrixErrorKind, status: Int) {
+        state.withLock { $0.mediaCreationAnswer = .refused(SendRefusal(kind: kind, status: status)) }
     }
 
     /// Keeps the room's member list for invites, as a server applies them: an invite (`POST /invite`, or a guest's
@@ -112,12 +117,17 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     /// Answers a request from the script.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         if endpoint is CreateContent {
-            let creates = state.withLock { state -> Bool in
+            let answer = state.withLock { state -> MediaCreationAnswer in
                 state.mediaCreations += 1
-                return state.createsMedia
+                return state.mediaCreationAnswer
             }
-            guard creates else {
+            switch answer {
+            case .created:
+                break
+            case .unrecognized:
                 throw .rejected(.unrecognized, status: 404)
+            case .refused(let refusal):
+                throw .rejected(refusal.kind, status: refusal.status)
             }
             return try Self.answer(E.self, json: #"{"content_uri":"mxc://example.org/m\#(UUID().uuidString.prefix(8))"}"#, trace: options.trace)
         }
@@ -273,8 +283,8 @@ private struct SendServerState: Sendable {
     var lostRedactions = 0
     /// The redactions received.
     var redactions: [ServedRedaction] = []
-    /// Whether `create` is recognised.
-    var createsMedia = true
+    /// How `create` is answered.
+    var mediaCreationAnswer = MediaCreationAnswer.created
     /// The `create` requests received.
     var mediaCreations = 0
     /// The uploads received.
@@ -312,6 +322,16 @@ private struct MemberList: Sendable {
 private enum RoomCreationAnswer: Sendable {
     /// As every other request without a script of its own.
     case scripted
+    /// With this refusal.
+    case refused(SendRefusal)
+}
+
+/// How the server answers `POST /media/v1/create`.
+private enum MediaCreationAnswer: Sendable {
+    /// With a fresh media ID.
+    case created
+    /// With `M_UNRECOGNIZED`, as a server without `create`.
+    case unrecognized
     /// With this refusal.
     case refused(SendRefusal)
 }

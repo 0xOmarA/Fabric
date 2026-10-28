@@ -65,6 +65,22 @@ struct ResourceLimitWatchTests {
         #expect(cleared == .healthy)
     }
 
+    /// A `/keys/query` is a `POST` the spec defines as a query, so its answer after a send refused for a resource limit
+    /// proves nothing about the limit, which still refuses every send: the account stays limited.
+    @Test func answeredKeyQueryPostLeavesTheLimitOfARefusedSend() async throws {
+        // Arrange
+        let rig = try LimitRig()
+        rig.base.script([.limit(Self.limit), .answer(#"{"device_keys":{}}"#)])
+        _ = try? await rig.send(Self.message(in: "!refused:fabric.test"))
+        let query = QueryKeys(request: QueryKeysRequest(deviceKeys: JSONMap(["@other:fabric.test": [String]()])))
+
+        // Act
+        _ = try await rig.read(query)
+
+        // Assert
+        #expect(rig.watch.current == .problem(.resourceLimited(Self.limit, retry: .awaitingUser)))
+    }
+
     /// The fact is an account problem ranked next to unreadable responses, with a code of its own for each retry, which
     /// `agent_account.problem` and health notices carry.
     @Test func resourceLimitedIsAnAccountProblemRankedAfterUnreadableResponses() {
@@ -116,14 +132,14 @@ private struct LimitRig {
     /// A rig with an empty script.
     init() throws {
         account = try AccountKey("0123456789abcdef0123456789abcdef")
-        base = LimitCoordinator()
+        let clock = ManualClock()
+        let time = TimeSource(continuous: clock, suspending: clock)
+        base = LimitCoordinator(time: time)
         watch = ResourceLimitWatch(account: account)
         board = HealthBoard()
-        let clock = ManualClock()
         sender = AccountSender(
-            base: base, clock: ObservedHomeserverClock(continuous: clock),
-            estimate: ServerClockEstimate(time: TimeSource(continuous: clock, suspending: clock)), restrictions: AccountRestrictionWatch(account: account),
-            limits: watch)
+            base: base, clock: ObservedHomeserverClock(continuous: clock), estimate: ServerClockEstimate(time: time),
+            restrictions: AccountRestrictionWatch(account: account), limits: watch)
     }
 
     /// Runs the owner's reporting loop until the returned task is cancelled.
@@ -155,6 +171,13 @@ private enum LimitAnswer: Sendable {
 private final class LimitCoordinator: RequestSender, Sendable {
     /// The answers not yet given.
     private let answers = Mutex<[LimitAnswer]>([])
+    /// The rig's clocks, which stamp each answer's arrival.
+    private let time: TimeSource
+
+    /// A coordinator with an empty script, stamping answers from `time`.
+    init(time: TimeSource) {
+        self.time = time
+    }
 
     /// Replaces the script.
     func script(_ script: [LimitAnswer]) {
@@ -172,7 +195,7 @@ private final class LimitCoordinator: RequestSender, Sendable {
         case .answer(let text):
             do throws(ResponseDecodingError) {
                 let value = try E.decode(HTTPResponse(status: 200, body: .memory(Array(text.utf8))))
-                return Received(value: value, receivedAt: ContinuousClock.now, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
+                return Received(value: value, receivedAt: time.continuousNow, serverDate: .unknown(.notReportedByServer), trace: RequestTrace(id: options.trace, attempt: 1))
             } catch {
                 throw .protocolViolation(error)
             }

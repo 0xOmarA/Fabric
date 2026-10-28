@@ -59,16 +59,16 @@ struct RestrictionBoardTests {
         await process.attach()
         _ = await process.checkCustody()
         let model = SessionModel(account: fixture.account, facts: process.facts, removal: RegistryRemoval(registry: fixture.registry))
-        await Self.settle { model.state == .account(.active) }
+        await untilObserved { model.state == .account(.active) }
 
         // Act
         board.apply(.restricted(fixture.account, .locked, reason: Self.reason))
-        await Self.settle { model.state == .account(.restricted(.locked)) }
+        await untilObserved { model.state == .account(.restricted(.locked)) }
         let locked = model.state
         let reason = model.restriction
         let actions = model.actions
         board.apply(.lifted(fixture.account))
-        await Self.settle { model.state == .account(.active) }
+        await untilObserved { model.state == .account(.active) }
 
         // Assert
         #expect(locked == .account(.restricted(.locked)))
@@ -104,12 +104,5 @@ struct RestrictionBoardTests {
             return nil
         }
         return facts.restriction
-    }
-
-    /// Lets the model's listeners run until `done` holds; the runner's no-progress watchdog bounds the wait.
-    static func settle(until done: () -> Bool) async {
-        while !done(), !Task.isCancelled {
-            await Task.yield()
-        }
     }
 }

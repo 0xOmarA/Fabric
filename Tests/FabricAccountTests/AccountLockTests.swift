@@ -9,7 +9,8 @@ import Testing
 
 /// The account locks `registry.sqlite` stores (`account_lock`, CR-W12-72; DESIGN 3.20.6 "Relaunch"): either writer
 /// stores the lock of a listed account with the server's reason, every later open reads it back, clearing it removes it,
-/// and removing the account's row removes its lock in the same transaction.
+/// and both removals of the account's row (the registry's, and the logout journal's completion) remove its lock in the
+/// same transaction.
 @Suite(.scratchDirectory)
 struct AccountLockTests {
     /// A lock the agent stores for a listed account is read back with its reason by a registry opened afterwards (the
@@ -41,6 +42,34 @@ struct AccountLockTests {
         #expect(storedOne == .locked(lock))
         #expect(storedAbsent == .unlocked)
         #expect(afterRemoval == [:])
+    }
+
+    /// The logout journal's completion (`PendingServerLogouts.complete`) removes the account's stored lock with its row,
+    /// so a later launch reads no lock for it; another account's lock stays.
+    @Test func completingTheServerLogoutRemovesOnlyThatAccountsLock() async throws {
+        // Arrange
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "locks"))
+        let signals = RecordingSignals()
+        let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
+        let agent = try await AccountRegistry.open(paths, writer: .agent, profile: .host, signals: signals)
+        let key = try AccountKey("00112233445566778899aabbccddeeff")
+        let other = try AccountKey("ffeeddccbbaa99887766554433221100")
+        try await Self.register(key, in: app)
+        try await Self.register(other, in: app)
+        let lock = AccountLock(reason: UserText("Locked by an administrator"))
+        try await agent.storeLock(lock, for: key)
+        try await agent.storeLock(lock, for: other)
+        let sequence = try await Self.walkToServerLogout(key, app: app, agent: agent)
+        let logouts = try await PendingServerLogouts.open(paths, profile: .host)
+
+        // Act
+        let completion = try await logouts.complete(key, expected: sequence)
+        let relaunched = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
+        let stored = try await relaunched.locks()
+
+        // Assert
+        #expect(completion == .removed)
+        #expect(stored == [other: lock])
     }
 
     /// Clearing a stored lock removes it and posts `accountsChanged` once, so another process's session state reads
@@ -86,6 +115,12 @@ struct AccountLockTests {
 
     /// Walks `key` through the logout journal and removes its row, as the journal does.
     static func walkToRemoval(_ key: AccountKey, app: AccountRegistry, agent: AccountRegistry) async throws {
+        let sequence = try await walkToServerLogout(key, app: app, agent: agent)
+        _ = try await agent.remove(key, expected: sequence)
+    }
+
+    /// Walks `key` through the logout journal to `loggingOut(.serverLogout)` and returns the row's sequence there.
+    static func walkToServerLogout(_ key: AccountKey, app: AccountRegistry, agent: AccountRegistry) async throws -> StageSequence {
         var stages: [(AccountRegistry, AccountStage)] = [
             (app, .loggingOut(.stoppingOwners)), (agent, .loggingOut(.savingServerLogout)), (agent, .loggingOut(.wipingLocal)),
             (agent, .loggingOut(.serverLogout)),
@@ -93,14 +128,20 @@ struct AccountLockTests {
         while !stages.isEmpty {
             let (writer, stage) = stages.removeFirst()
             guard case .found(let row) = try await app.account(key), case .applied = try await writer.transition(key, from: row.sequence, to: stage) else {
-                Issue.record("the journal step to \(stage) did not apply")
-                return
+                throw AccountLockTestFailure.journalStepRefused(stage)
             }
         }
         guard case .found(let row) = try await app.account(key) else {
-            Issue.record("the account's row is gone before its removal")
-            return
+            throw AccountLockTestFailure.rowGoneBeforeRemoval
         }
-        _ = try await agent.remove(key, expected: row.sequence)
+        return row.sequence
     }
+}
+
+/// Why the arrangement of a lock test could not be made.
+private enum AccountLockTestFailure: Error {
+    /// The journal step to this stage did not apply.
+    case journalStepRefused(AccountStage)
+    /// The account's row was gone before the journal removed it.
+    case rowGoneBeforeRemoval
 }

@@ -10,9 +10,10 @@ internal import os
 /// `AccountSender` and `AccountTransfers` report every request of the account here, as they do to the restriction
 /// watch: the order it began in, then the refusal or the answer. A refusal records the error's contact and message and
 /// the kind of request refused (`AccountRequestKind`). The spec says the error "will appear on routes which attempt to
-/// modify state", so a later state-changing request (any method but `GET`) that the server answers, begun after the
-/// last refusal, proves the limit lifted; so does a later answer of a kind the limit refused, which is how the sync
-/// engine's own retry of a refused `/sync` clears it. A read the limit never refused proves nothing.
+/// modify state", so a later state-changing request (an endpoint whose `EffectClass` is a write; never a `GET` or a
+/// query `POST` such as `/keys/query`) that the server answers, begun after the last refusal, proves the limit lifted;
+/// so does a later answer of a kind the limit refused, which is how the sync engine's own retry of a refused `/sync`
+/// clears it. A read the limit never refused proves nothing.
 ///
 /// While a refused `/sync` has not been answered again, the sync engine's maintenance retry waits on the limit
 /// (`LimitRetry.syncRetrying`), which is what keeps the card from being dismissed. The fact reaches the process's
@@ -102,18 +103,20 @@ package enum LimitedRequest: Sendable, Hashable {
 }
 
 /// Whether a request changes the server's state, which is what a resource limit refuses (client-server API "Standard
-/// error response": the error "will appear on routes which attempt to modify state").
+/// error response": the error "will appear on routes which attempt to modify state"). It follows the endpoint's
+/// `EffectClass`, not its HTTP method: the POSTs the spec defines as queries (`/keys/query`, `/search`, the public room
+/// and user directory searches) read, so their answers prove nothing about a limit that refuses writes.
 package enum RequestEffect: Sendable, Hashable {
-    /// `PUT`, `POST` or `DELETE`.
+    /// An idempotent or non-idempotent write.
     case changesState
-    /// `GET`.
+    /// A read: every `GET` and the query `POST`s.
     case reads
 
-    /// The effect of a request with `method`.
-    package init(_ method: HTTPMethod) {
-        switch method {
-        case .get: self = .reads
-        case .put, .post, .delete: self = .changesState
+    /// The effect of a request whose endpoint has `effect`.
+    package init(_ effect: EffectClass) {
+        switch effect {
+        case .read: self = .reads
+        case .idempotentWrite, .nonIdempotentWrite: self = .changesState
         }
     }
 }
