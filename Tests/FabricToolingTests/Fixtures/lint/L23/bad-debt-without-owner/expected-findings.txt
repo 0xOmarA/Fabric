@@ -1,0 +1,1 @@
+L23 scripts/debt/L23.txt:1: debt entry Sources/FabricNet/Waiter.swift:continuation#1 names no owning package; start its reason with one of C-NET C-SYNC C-RT-A C-RT-B C-WORK-STORE C-ACCOUNT-E2EE C-MEDIA-VOIP-NOTIFY C-UI C-APP C-AGENT H-CLOCK and a colon
