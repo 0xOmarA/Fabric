@@ -82,15 +82,20 @@ struct RoomLinksCompositionTests {
         await open.waitUntilOwned()
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
         open.scene.prompts.confirmation = .cancelled
+        let first = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example?via=b.example", in: open.account.key))
-        await open.scene.settle { open.scene.prompts.confirmations.count == 1 }
+        await Self.settle(open, since: first, expecting: nil) { open.scene.transport.count(.post, joinPath) >= 1 }
         let intentsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
 
         // Act
         open.scene.prompts.confirmation = .confirmed
+        let second = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/elsewhere:a.example?via=b.example", in: open.account.key))
-        try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
-        await open.scene.settle { open.scene.transport.count(.post, joinPath) >= 1 }
+        await Self.settle(open, since: second, expecting: nil) { open.scene.transport.count(.post, joinPath) >= 1 }
+        if open.scene.prompts.confirmations.count == 2 {
+            try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
+            await open.scene.settle { open.scene.transport.count(.post, joinPath) >= 1 }
+        }
         let joins = open.scene.transport.requests(.post, joinPath)
         await open.close()
 
@@ -109,10 +114,15 @@ struct RoomLinksCompositionTests {
         let joinPath = "/_matrix/client/v3/join/!elsewhere:a.example"
         open.scene.prompts.confirmation = .confirmed
 
+        let mark = LinkMark(open)
+
         // Act
         open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example/$ev:a.example?via=c.example&via=b.example", in: open.account.key))
-        try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
-        await open.scene.settle { open.scene.transport.count(.post, joinPath) >= 1 }
+        await Self.settle(open, since: mark, expecting: nil) { open.scene.transport.count(.post, joinPath) >= 1 }
+        if open.scene.prompts.confirmations.count == 1 {
+            try await open.scene.waitForIntent("sync.membership", of: open.account.key, feed: open.session.surface.feed)
+            await open.scene.settle { open.scene.transport.count(.post, joinPath) >= 1 }
+        }
         let joins = open.scene.transport.requests(.post, joinPath)
         await open.close()
 
@@ -127,12 +137,17 @@ struct RoomLinksCompositionTests {
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
         let event = try EventId("$m1-0:fabric.test")
 
+        let first = LinkMark(open)
+
         // Act
         open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/room1:fabric.test?via=fabric.test", in: open.account.key))
-        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        await Self.settle(open, since: first, expecting: .room(open.account.key, open.rooms[1])) { open.session.shownRoom == open.rooms[1] }
         let shownByRoomLink = open.session.shownRoom
+        let second = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!room1:fabric.test/$m1-0:fabric.test?via=fabric.test", in: open.account.key))
-        await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: open.rooms[1], event: event)) }
+        await Self.settle(open, since: second, expecting: .event(open.account.key, open.rooms[1], event)) {
+            open.scene.milestones.milestones.contains(.eventShown(room: open.rooms[1], event: event))
+        }
         await open.close()
 
         // Assert
@@ -149,9 +164,11 @@ struct RoomLinksCompositionTests {
             try await scene.invite(to: invited, name: "Invited", in: account.key)
         }
 
+        let mark = LinkMark(open)
+
         // Act
         open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/invited:fabric.test?via=fabric.test&action=join", in: open.account.key))
-        await open.scene.settle { open.session.shownRoom == invited || !open.scene.prompts.confirmations.isEmpty }
+        await Self.settle(open, since: mark, expecting: .room(open.account.key, invited)) { open.session.shownRoom == invited }
         let shown = open.session.shownRoom
         let intents = try await open.scene.intentKinds(of: open.account.key)
         await open.close()
@@ -176,15 +193,23 @@ struct RoomLinksCompositionTests {
         open.scene.prompts.confirmation = .cancelled
 
         // Act
+        let profileMark = LinkMark(open)
         open.window.pane.open(.mention(.user(AppScene.alice)), in: key)
-        await open.scene.settle { open.window.inspector.content == .profile(AppScene.alice) }
+        await Self.settle(open, since: profileMark, expecting: .profile(open.account.key, AppScene.alice)) {
+            open.window.inspector.content == .profile(AppScene.alice)
+        }
+        let aliasMark = LinkMark(open)
         open.window.pane.open(.mention(.room(.alias(try RoomAlias("#plans:fabric.test")), via: [])), in: key)
-        await open.scene.settle { open.session.shownRoom == open.rooms[1] }
+        await Self.settle(open, since: aliasMark, expecting: .room(open.account.key, open.rooms[1])) { open.session.shownRoom == open.rooms[1] }
         let shownByAlias = open.session.shownRoom
+        let eventMark = LinkMark(open)
         open.window.pane.open(.mention(.event(.id(open.rooms[0]), event, via: [try ServerName("fabric.test")])), in: key)
-        await open.scene.settle { open.scene.milestones.milestones.contains(.eventShown(room: open.rooms[0], event: event)) }
+        await Self.settle(open, since: eventMark, expecting: .event(open.account.key, open.rooms[0], event)) {
+            open.scene.milestones.milestones.contains(.eventShown(room: open.rooms[0], event: event))
+        }
+        let joinMark = LinkMark(open)
         open.window.pane.open(.mention(.room(.id(try RoomId("!elsewhere:a.example")), via: [try ServerName("b.example")])), in: key)
-        await open.scene.settle { open.scene.prompts.confirmations.count == 1 }
+        await Self.settle(open, since: joinMark, expecting: nil) { false }
         await open.close()
 
         // Assert
@@ -203,8 +228,9 @@ struct RoomLinksCompositionTests {
         let carol = try UserId("@carol:fabric.test")
         let link = DestinationParser.resolve("matrix:u/carol:fabric.test?action=chat", in: open.account.key)
         open.scene.prompts.confirmation = .cancelled
+        let mark = LinkMark(open)
         open.window.pane.navigate(link)
-        await open.scene.settle { open.scene.prompts.confirmations.count == 1 || open.window.inspector.content == .profile(carol) }
+        await Self.settle(open, since: mark, expecting: nil) { open.window.inspector.content == .profile(carol) }
         let profileShown = open.window.inspector.content == .profile(carol)
         let intentsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
 
@@ -232,8 +258,9 @@ struct RoomLinksCompositionTests {
         open.scene.prompts.confirmation = .cancelled
 
         // Act
+        let mark = LinkMark(open)
         open.window.pane.open(.mention(.user(carol), action: .chat), in: open.timelineKey)
-        await open.scene.settle { !open.scene.prompts.confirmations.isEmpty || open.window.inspector.content == .profile(carol) }
+        await Self.settle(open, since: mark, expecting: nil) { open.window.inspector.content == .profile(carol) }
         let profileShown = open.window.inspector.content == .profile(carol)
         await open.close()
 
@@ -297,6 +324,22 @@ struct RoomLinksCompositionTests {
         #expect(stableCount == 0)
     }
 
+    /// Runs the window's frames until `done` holds, or until the window answered the link some other way since `mark`:
+    /// a question, a notice, or a navigation other than `expected`. A link the window mishandles then fails the test's
+    /// assertions instead of leaving it waiting for an outcome that never comes; a question ends the wait even when it is
+    /// the expected answer, which the test then checks.
+    static func settle(_ open: OpenWindow, since mark: LinkMark, expecting expected: NavigationRecord?, until done: () -> Bool) async {
+        await open.scene.settle {
+            done() || open.scene.prompts.confirmations.count > mark.questions || open.scene.prompts.informations.count > mark.notices
+                || open.scene.milestones.milestones.dropFirst(mark.milestones).contains { milestone in
+                    guard case .navigated(let record) = milestone else {
+                        return false
+                    }
+                    return record != expected
+                }
+        }
+    }
+
     /// Whether a preview has finished loading, either way.
     static func hasSettled(_ state: RoomPreviewState) -> Bool {
         switch state {
@@ -311,5 +354,23 @@ struct RoomLinksCompositionTests {
             return false
         }
         return message.header.event == event
+    }
+}
+
+/// How far the window had got when a link was activated: its milestones, questions and notices so far.
+@MainActor
+struct LinkMark {
+    /// The milestones recorded.
+    let milestones: Int
+    /// The questions asked.
+    let questions: Int
+    /// The notices given.
+    let notices: Int
+
+    /// The window's progress now.
+    init(_ open: OpenWindow) {
+        milestones = open.scene.milestones.milestones.count
+        questions = open.scene.prompts.confirmations.count
+        notices = open.scene.prompts.informations.count
     }
 }
