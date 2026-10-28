@@ -102,7 +102,8 @@ nonisolated package struct AccountSurface: Sendable {
         let threads = LeaseThreads(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)
         let directory = DirectoryReader(device: device, sender: environment.network.sender, versions: .recorded(StoredServerVersions(readers: readers)))
-        let forms = RoomFormBackends(user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory)
+        let forms = RoomFormBackends(
+            user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory, outcomeClock: environment.time.continuous)
         let links = RoomLinks(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands)
         let owner = OwnerAccess(
             account: account.key, coordinator: process.runtime.coordinator, attention: process.environment.attention, time: environment.time,
