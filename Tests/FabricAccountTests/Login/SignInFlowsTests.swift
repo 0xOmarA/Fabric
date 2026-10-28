@@ -256,7 +256,7 @@ struct SignInFlowsTests {
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
 
         // Act
-        let signedIn = try await flows.register(username: "bob", password: Passphrase("secret"), on: Self.homeserver, responder: responder)
+        let signedIn = try await flows.register(username: "bob", password: try StrongPassword("Bob-secret-1"), on: Self.homeserver, responder: responder)
 
         // Assert
         let stages = try sender.requests(.register).map { request -> String? in
@@ -293,6 +293,24 @@ struct SignInFlowsTests {
         #expect(failing.requests(.getVersions).isEmpty)
         #expect(fellBack == .failed(.versionsUnreachable(.connectivity(.refused))))
         #expect(missing.requests(.getVersions).map(\.scope) == [.anonymous(try HomeserverURL(validating: "https://example.org:8448"))])
+    }
+
+    /// A registration the server refuses with `M_WEAK_PASSWORD`, before or after its UIA stages, ends as its own
+    /// typed failure rather than a generic network refusal, so the form can ask for another password.
+    @Test func serverWeakPasswordRefusalOfARegistrationIsWeakPassword() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.register, .failure(.rejected(.weakPassword, status: 400)))
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+        let password = try StrongPassword("Bob-secret-1")
+
+        // Act
+        let failure = await Self.failure { () async throws(SignInFailure) in
+            _ = try await flows.register(username: "bob", password: password, on: Self.homeserver, responder: ScriptedResponder(answers: []))
+        }
+
+        // Assert
+        #expect(failure == .weakPassword)
     }
 
     /// The executor under test.

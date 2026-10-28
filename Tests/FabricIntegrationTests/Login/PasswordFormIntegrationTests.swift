@@ -1,0 +1,105 @@
+import FabricAPI
+import FabricAccount
+import FabricCore
+import FabricJSON
+import FabricTestHarness
+import Foundation
+import Testing
+
+@testable import FabricUI
+
+/// The sign-in and registration forms over the production executor (`SignInFlows` on the request coordinator, tuwunel
+/// behind the fault proxy): the password-strength rule and the server's `M_WEAK_PASSWORD` in the registration form,
+/// and a third-party identifier typed into the password sign-in (`_index.md` "Password management", "Password-based";
+/// EI 1.9, ES 1.4.3). tuwunel keeps no third-party identifiers and has no password policy, so its 403 for an unknown
+/// 3PID is its own answer while the weak-password refusal is the proxy's (weaker oracle, ES 4.2).
+@Suite(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+@MainActor
+struct PasswordFormIntegrationTests {
+    /// A weak password never leaves the form (no availability check, no registration request on the wire); a strong
+    /// one that the server's own policy refuses with `M_WEAK_PASSWORD` brings the form back with the weak-password
+    /// notice instead of a generic refusal.
+    @Test func registrationFormRefusesWeakPasswordsLocallyAndShowsTheServersWeakPasswordRefusal() async throws {
+        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w114-weak-password")) { @MainActor env in
+            // Arrange
+            _ = try await env.proxy.addRule(
+                .exactPath("/_matrix/client/v3/register", method: .post),
+                .replace(
+                    ReplacementResponse(status: 400, body: .json(["errcode": "M_WEAK_PASSWORD", "error": "Password too weak"])), forward: .never),
+                times: 1)
+            let form = RegistrationModel(
+                backend: env.flows, accounts: NoAccountCompletion(), homeserver: env.homeserver, stages: UIAStageModel(), deviceName: nil)
+            let name = "dave\(UUID().uuidString.prefix(8).lowercased())"
+            let missing = try #require(PasswordShortfall([.uppercaseLetter, .digit]))
+
+            // Act
+            form.register(username: name, password: "dave-secret", confirmation: "dave-secret")
+            let local = form.state
+            let sentLocally = env.sent.bodies(.get, path: "/_matrix/client/v3/register/available").count
+                + env.sent.bodies(.post, path: "/_matrix/client/v3/register").count
+            form.register(username: name, password: "Dave-secret-1", confirmation: "Dave-secret-1")
+            let refused = try await eventuallyFinds("the form shows the server's answer", timeout: .seconds(60)) { () -> RegistrationFormState? in
+                if case .filling(.some) = form.state { form.state } else { nil }
+            }
+            let registrations = try await env.proxy.finishedLog { $0.method == "POST" && $0.path == "/_matrix/client/v3/register" }
+
+            // Assert
+            #expect(local == .filling(.passwordWeak(missing)))
+            #expect(sentLocally == 0)
+            #expect(refused == .filling(.failed(.weakPassword)))
+            #expect(registrations.map(\.status) == [400])
+            #expect(env.sent.bodies(.get, path: "/_matrix/client/v3/register/available").count == 1)
+        }
+    }
+
+    /// An email address typed into the password sign-in goes out as the spec's `m.id.thirdparty` identifier with the
+    /// canonical address. tuwunel answers an address bound to no account with 400 `M_UNKNOWN` (ES E18), which the
+    /// sheet shows as the server's refusal; the spec's 403 for an unknown 3PID, emulated by the proxy, shows as wrong
+    /// credentials like a mistyped name.
+    @Test func emailSignInSendsAThirdPartyIdentifierAndAnUnknownOneIsWrongCredentials() async throws {
+        try await LoginEnvironment.with(variant: InstanceVariant(suite: "w114-3pid-login")) { @MainActor env in
+            // Arrange
+            let model = SignInModel(backend: env.flows, accounts: NoAccountCompletion(), deviceName: nil)
+            model.submitServer(env.proxy.url.absoluteString)
+            _ = try await eventuallyFinds("the methods are shown", timeout: .seconds(60)) { () -> SignInOptions? in
+                if case .choosing(let options, _) = model.state { options } else { nil }
+            }
+            _ = try await env.proxy.addRule(.exactPath("/_matrix/client/v3/login", method: .post), .record, times: 1)
+
+            // Act
+            model.signIn(user: " Alice@Example.org ", password: env.alice.password)
+            let tuwunelEnd = try await eventuallyFinds("the sign-in ends on tuwunel's answer", timeout: .seconds(60)) { () -> SignInNotice? in
+                if case .choosing(_, .some(let notice)) = model.state { notice } else { nil }
+            }
+            _ = try await env.proxy.addRule(
+                .exactPath("/_matrix/client/v3/login", method: .post),
+                .replace(ReplacementResponse(status: 403, body: .json(["errcode": "M_FORBIDDEN", "error": "Unknown 3PID"])), forward: .never),
+                times: 1)
+            model.signIn(user: "alice@example.org", password: env.alice.password)
+            let specEnd = try await eventuallyFinds("the sign-in ends on the spec's answer", timeout: .seconds(60)) { () -> SignInNotice? in
+                if case .choosing(_, .some(let notice)) = model.state { notice } else { nil }
+            }
+            let recorded = try await env.proxy.recordedResponses()
+
+            // Assert
+            let bodies = try env.sent.bodies(.post, path: "/_matrix/client/v3/login").map { try JSONDocument.parse($0).root }
+            let email = UserIdentifier.thirdParty(medium: "email", address: "alice@example.org", extensions: JSONObject())
+            #expect(try bodies.map { try $0.decode(String.self, at: "type") } == ["m.login.password", "m.login.password"])
+            #expect(try bodies.map { try $0.decode(UserIdentifier.self, at: "identifier") } == [email, email])
+            let answer = try #require(recorded.first)
+            #expect(answer.status == 400)
+            #expect(try JSONDocument.parse(Array(answer.body.utf8)).root.decode(String.self, at: "errcode") == "M_UNKNOWN")
+            #expect(tuwunelEnd == .connection(.refused(.unknown)))
+            #expect(specEnd == .wrongCredentials)
+        }
+    }
+}
+
+/// An account completion the scenarios never reach: no session is issued, so a call is a failure of the test.
+private struct NoAccountCompletion: AccountCompleting {
+    /// Records the unexpected session and refuses it.
+    func complete(_ session: SignedInSession) async throws(AccountCreationFailure) -> AccountKey {
+        Issue.record("a session was issued for \(session.userId)")
+        throw .identifiers
+    }
+}

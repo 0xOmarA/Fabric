@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricJSON
 import Testing
 
 @testable import FabricAccount
@@ -143,7 +144,68 @@ struct SignInModelTests {
         // Assert
         #expect(state == .signedIn(Self.account))
         #expect(accounts.sessions == [session])
-        #expect(backend.calls.last == .password("ada"))
+        #expect(backend.calls.last == .password(.user("ada")))
+    }
+
+    /// An email address in the name field signs in with the third-party identifier of the spec's canonical form
+    /// (trimmed, case-folded), not as a user name the server can never match.
+    @Test(.timeLimit(.minutes(1))) func emailEntrySignsInWithAThirdPartyIdentifier() async {
+        // Arrange
+        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: Self.passwordAndSSO)
+
+        // Act
+        let identifiers = await Self.identifiers(sentFor: [" Ada@Example.org ", "Strauß@Example.com"], by: harness)
+
+        // Assert
+        #expect(
+            identifiers == [
+                .thirdParty(medium: "email", address: "ada@example.org", extensions: JSONObject()),
+                .thirdParty(medium: "email", address: "strauss@example.com", extensions: JSONObject()),
+            ])
+    }
+
+    /// A phone number in international form signs in as an `msisdn` third-party identifier of its digits alone,
+    /// whatever separators it was typed with; a `+` followed by too few digits or by letters stays a user name.
+    @Test(.timeLimit(.minutes(1))) func phoneEntrySignsInWithAnMsisdnIdentifier() async {
+        // Arrange
+        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: Self.passwordAndSSO)
+
+        // Act
+        let identifiers = await Self.identifiers(sentFor: ["+44 7700 900000", "+1 (555) 010-9999", "+1234567", "+44abc12345678"], by: harness)
+
+        // Assert
+        #expect(
+            identifiers == [
+                .thirdParty(medium: "msisdn", address: "447700900000", extensions: JSONObject()),
+                .thirdParty(medium: "msisdn", address: "15550109999", extensions: JSONObject()),
+                .user("+1234567"), .user("+44abc12345678"),
+            ])
+    }
+
+    /// A Matrix ID and a bare local part stay `m.id.user` identifiers, sent as typed.
+    @Test(.timeLimit(.minutes(1))) func matrixIdAndLocalpartStayUserIdentifiers() async {
+        // Arrange
+        let harness = await Self.harness(ScriptedSignInBackend.Script(), profile: Self.passwordAndSSO)
+
+        // Act
+        let identifiers = await Self.identifiers(sentFor: ["@ada:example.org", "ada", "@ada@weird:example.org"], by: harness)
+
+        // Assert
+        #expect(identifiers == [.user("@ada:example.org"), .user("ada"), .user("@ada@weird:example.org")])
+    }
+
+    /// The identifier each of `entries` was sent with, one password sign-in after another, each refused as wrong
+    /// credentials by the default script.
+    private static func identifiers(sentFor entries: [String], by harness: SignInHarness) async -> [UserIdentifier] {
+        var sent: [UserIdentifier] = []
+        for entry in entries {
+            harness.model.signIn(user: entry, password: "secret")
+            _ = await awaitState(of: harness.model) { if case .choosing(_, .some) = $0 { true } else { false } }
+            if case .password(let identifier) = harness.backend.calls.last {
+                sent.append(identifier)
+            }
+        }
+        return sent
     }
 
     /// A rejected password returns to the methods with the credentials notice, ready for another try.

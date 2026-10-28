@@ -78,8 +78,10 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Signs in with a user name or ID and a password. Does nothing where the options offer no password method, so a
-    /// server that prefers OAuth never gets a legacy `POST /login` (spec v1.18 "OAuth 2.0 aware clients").
+    /// Signs in with a password and what the user typed in the name field: a user name or Matrix ID, or an email
+    /// address or phone number bound to the account, which `SignInIdentifier` tells apart. Does nothing where the
+    /// options offer no password method, so a server that prefers OAuth never gets a legacy `POST /login` (spec v1.18
+    /// "OAuth 2.0 aware clients").
     package func signIn(user: String, password: String) {
         guard let options = currentOptions, options.password else {
             return
@@ -87,9 +89,10 @@ package final class SignInModel: StateModel<SignInState> {
         let backend = backend
         let deviceName = deviceName
         let credentials = Passphrase(password)
+        let identifier = SignInIdentifier.identifier(for: user)
         run(.password, options: options) {
             do throws(SignInFailure) {
-                return .granted(.member(try await backend.signIn(user: .user(user), password: credentials, on: options.homeserver, deviceName: deviceName)))
+                return .granted(.member(try await backend.signIn(user: identifier, password: credentials, on: options.homeserver, deviceName: deviceName)))
             } catch {
                 return .failed(SignInNotice(error))
             }

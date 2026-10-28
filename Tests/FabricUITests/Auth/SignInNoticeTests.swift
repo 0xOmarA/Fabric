@@ -30,6 +30,22 @@ struct SignInNoticeTests {
             ])
     }
 
+    /// The server's `M_WEAK_PASSWORD` has its own notice, which says what to do, instead of the generic refusal every
+    /// other rejected request shows.
+    @Test func weakPasswordHasItsOwnNotice() {
+        // Arrange
+        let failure = SignInFailure.weakPassword
+        let refusal = AuthCopy.connection(ConnectionNotice(NetworkFailure.rejected(.weakPassword, status: 400)))
+
+        // Act
+        let notice = SignInNotice(failure)
+
+        // Assert
+        #expect(notice == .weakPassword)
+        #expect(notice.map(AuthCopy.notice) == "The server wants a stronger password. Choose a longer one, or one with more kinds of characters.")
+        #expect(notice.map(AuthCopy.notice) != refusal)
+    }
+
     /// Every OAuth failure maps to one notice, and the user's own cancellation to none.
     @Test func everyOAuthFailureMapsToItsNoticeAndCancellationToNone() throws {
         // Arrange
