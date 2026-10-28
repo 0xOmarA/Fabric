@@ -216,19 +216,24 @@ struct VerificationFlowRulesTests {
         #expect(toDeviceSends.map(\.code) == ["m.unexpected_message"])
     }
 
-    /// Requests from two devices of Bob are two attempts, each from its own device: both stay open and nothing is sent.
+    /// Requests from two devices of Bob are two attempts, each from its own device: both stay open, nothing is sent, and
+    /// the reader lists the one received last first (the one a single prompt offers), though its old timestamp gives it
+    /// the earlier prompt deadline.
     @Test func requestsFromTwoDevicesOfOneUserStayOpen() async throws {
         // Arrange
         let bench = try await VerificationBench.make()
-        try await bench.receive(.request, VerificationBench.request("t1", device: VerificationBench.bobDevice))
+        let start = VerificationBench.start
+        try await bench.receive(.request, VerificationBench.request("t1", device: VerificationBench.bobDevice, timestamp: start))
+        bench.clock.set(start.advanced(by: .seconds(30)))
 
         // Act
-        try await bench.receive(.request, VerificationBench.request("t2", device: VerificationBench.bobPhone))
+        try await bench.receive(.request, VerificationBench.request("t2", device: VerificationBench.bobPhone, timestamp: start.advanced(by: .seconds(-570))))
         let requested = try await bench.requestedFlows()
         let sends = try await bench.toDeviceSends()
 
         // Assert
-        #expect(Set(requested.map(\.id.rawValue)) == ["t1", "t2"])
+        #expect(requested.map(\.id.rawValue) == ["t2", "t1"])
+        #expect(requested.map(\.expiresAt) == [start.advanced(by: .seconds(30)), start.advanced(by: .seconds(120))])
         #expect(sends.isEmpty)
     }
 
