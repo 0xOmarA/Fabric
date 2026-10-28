@@ -75,7 +75,9 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
         }
     }
 
-    /// Steps 3 and 4: the read-only schema and lifecycle checks, then the generation bump.
+    /// Steps 3 and 4: the read-only schema and lifecycle checks, then the generation bump, followed by the generic
+    /// crash point `lease.afterBump` (DC 20.3): a `fail` or `halt` there leaves the bumped generation in the file and
+    /// releases the lock, as a kill before the lease was handed back would.
     private func checkAndBump(_ store: StoreLocation, as role: ProcessRole) throws(OwnershipFailure) -> OwnershipGeneration {
         let opener = ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(role))
         let inspection: Inspection
@@ -95,7 +97,9 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
         do {
             let writer = try opener.open(store.paths.store, as: .writer, mode: .existingOnly)
             defer { writer.close() }
-            return try bump(on: writer, as: role)
+            let generation = try bump(on: writer, as: role)
+            try CrashSite.reach(CommitBoundary.leaseAfterBump(file: store.paths.store))
+            return generation
         } catch {
             throw .store(error)
         }
@@ -193,9 +197,12 @@ private enum AcquisitionOutcome: Sendable {
 /// (backbone 3.2, 6.1).
 enum DedicatedThread {
     /// Runs `work` on a new thread and resumes with its result.
+    /// The thread runs in the caller's crash scope (`CrashPoints.bound`), which a task-local value does not
+    /// follow onto a new thread by itself.
     static func run<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
-        await withCheckedContinuation { continuation in
-            let thread = Thread { continuation.resume(returning: work()) }
+        let scoped = CrashPoints.bound(work)
+        return await withCheckedContinuation { continuation in
+            let thread = Thread { continuation.resume(returning: scoped()) }
             thread.name = "app.fabric.store.lock"
             thread.start()
         }

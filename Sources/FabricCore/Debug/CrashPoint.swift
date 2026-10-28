@@ -1,4 +1,4 @@
-internal import Foundation
+package import Foundation
 internal import os
 internal import Synchronization
 
@@ -7,7 +7,11 @@ internal import Synchronization
 /// Crash tests kill a process at every point of a pipeline (`sync.afterSegment(k)`, `intent.afterLocalCommit`)
 /// and check that the next owner converges without loss or duplicates (BB-A4, PN-S4). Code calls
 /// `reach()` at the point; nothing happens unless a rule armed it, through `CrashPoints.arm` in process or
-/// the `FABRIC_CRASH_POINTS` environment value of a spawned host. Release builds never act on rules.
+/// the `FABRIC_CRASH_POINTS` environment value of a spawned host, or for the calling task only through
+/// `CrashPoints.withRules` (a `CrashScope`). Release builds never act on rules.
+///
+/// A store boundary (`store.beforeCommit`, `shared.<kind>.afterCommit`, `lease.afterBump`) carries the file it
+/// writes, so an out-of-scope reach can be charged to the crash world whose root holds that file.
 ///
 /// ```swift
 /// if CrashPoint("sync.afterSegment", index: k).reach() == .fail { throw .injected }
@@ -17,17 +21,28 @@ package struct CrashPoint: Sendable, Hashable {
     package let name: String
     /// The occurrence index for points that repeat within one operation.
     package let index: CrashPointIndex
+    /// The file the point writes, for store boundaries.
+    package let file: CrashPointFile
 
     /// A point without an index.
     package init(_ name: String) {
         self.name = name
         index = .none
+        file = .unbound
     }
 
     /// A repeating point at occurrence `index`.
     package init(_ name: String, index: Int) {
         self.name = name
         self.index = .at(index)
+        file = .unbound
+    }
+
+    /// A store boundary that writes `file`; its occurrence is the world's ordinal (`CrashBoundary.occurrence`).
+    package init(_ name: String, writing file: URL) {
+        self.name = name
+        index = .none
+        self.file = .writes(file)
     }
 
     /// The point as written in rules: `name` or `name(k)`.
@@ -38,32 +53,73 @@ package struct CrashPoint: Sendable, Hashable {
         }
     }
 
-    /// Reaches the point: an armed `terminate` rule kills the process with `SIGKILL` (no cleanup runs,
-    /// B6); an armed `fail` rule returns `.fail` for the caller to throw its own injected failure.
+    /// Reaches the point. In a task inside `CrashPoints.withRules`, the task's `CrashScope` alone decides
+    /// (`fail`, `halt` or `pause`), so a test's rules never reach another test's tasks. Elsewhere the process-wide
+    /// arming decides: an armed `terminate` rule kills the process with `SIGKILL` (no cleanup runs, B6); an armed
+    /// `fail` rule returns `.fail` for the caller to throw its own injected failure.
     ///
     /// A process whose `FABRIC_CRASH_POINTS` value did not parse exits with `EX_CONFIG` at the first point
     /// it reaches, whatever the point: a crash test with a typo in its rule then fails visibly (the driver
     /// sees an exit status where it expected `SIGKILL`) instead of passing without the crash happening.
     package func reach() -> CrashPointOutcome {
         #if DEBUG
-            switch CrashPoints.decision(for: self) {
-            case .proceed:
-                return .proceed
-            case .fail:
-                return .fail
-            case .terminate:
-                kill(getpid(), SIGKILL)
-                _exit(EXIT_FAILURE)
-            case .refuseMalformedEnvironment(let error):
-                Log.launch.fault(
-                    "exiting at crash point \(text, privacy: .public): \(CrashPoints.environmentVariable, privacy: .public) is malformed (\(error.entry, privacy: .public))"
-                )
-                _exit(EX_CONFIG)
-            }
+            reach(in: .debug)
         #else
-            return .proceed
+            reach(in: .release)
         #endif
     }
+
+    /// Reaches the point as a build of `configuration` does: a release build always proceeds, without reading
+    /// any arming, counting the point or recording a fault. Separate from `reach()` so a debug-built test can
+    /// prove that the release path ignores every rule.
+    package func reach(in configuration: CrashPointBuild) -> CrashPointOutcome {
+        switch configuration {
+        case .release:
+            return .proceed
+        case .debug:
+            return debugReach()
+        }
+    }
+
+    /// The debug build's reach: the task's scope, or else the process-wide arming.
+    private func debugReach() -> CrashPointOutcome {
+        if let scope = CrashPoints.scope {
+            return scope.reach(self)
+        }
+        if case .writes(let written) = file {
+            CrashLiveWorlds.recordUnscoped(self, file: written)
+        }
+        switch CrashPoints.decision(for: self) {
+        case .proceed:
+            return .proceed
+        case .fail:
+            return .fail
+        case .terminate:
+            kill(getpid(), SIGKILL)
+            _exit(EXIT_FAILURE)
+        case .refuseMalformedEnvironment(let error):
+            Log.launch.fault(
+                "exiting at crash point \(text, privacy: .public): \(CrashPoints.environmentVariable, privacy: .public) is malformed (\(error.entry, privacy: .public))"
+            )
+            _exit(EX_CONFIG)
+        }
+    }
+}
+
+/// Which build's crash-point behaviour applies.
+package enum CrashPointBuild: Sendable, Hashable {
+    /// Debug builds act on rules.
+    case debug
+    /// Release builds never act on rules.
+    case release
+}
+
+/// The file a crash point writes.
+package enum CrashPointFile: Sendable, Hashable {
+    /// A named point inside a component's work, not tied to one file.
+    case unbound
+    /// A store boundary writing this database file.
+    case writes(URL)
 }
 
 /// Whether a crash point carries an occurrence index.
@@ -92,6 +148,52 @@ package enum CrashPoints {
     /// The arming state, read from the environment on first use.
     private static let arming = Mutex<CrashPointArming>(environmentArming())
 
+    /// The calling task's crash world, inherited by child and unstructured tasks; `nil` outside every scope.
+    @TaskLocal package static var scope: CrashScope?
+
+    /// Runs `operation` with `rules` armed for its tasks only, in a new scope over the stores under `world`;
+    /// `onHalt` runs at the instant a `halt` rule matches. `operation` receives the scope to read its boundaries
+    /// and faults.
+    package static func withRules<Value, Failure: Error>(
+        _ rules: [CrashScopeRule], world: URL, onHalt: @escaping @Sendable (CrashBoundary) -> Void = { _ in },
+        isolation: isolated (any Actor)? = #isolation,
+        _ operation: (CrashScope) async throws(Failure) -> Value
+    ) async throws(Failure) -> Value {
+        let scope = CrashScope(world: world, rules: rules, onHalt: onHalt)
+        return try await withScope(scope, isolation: isolation) { () async throws(Failure) -> Value in
+            try await operation(scope)
+        }
+    }
+
+    /// Runs `operation` inside `scope`: its tasks reach points through the scope, and the scope's world is live
+    /// for the out-of-scope check until `operation` returns.
+    package static func withScope<Value, Failure: Error>(
+        _ scope: CrashScope, isolation: isolated (any Actor)? = #isolation,
+        _ operation: () async throws(Failure) -> Value
+    ) async throws(Failure) -> Value {
+        CrashLiveWorlds.enter(scope)
+        defer { CrashLiveWorlds.leave(scope) }
+        let result: Result<Value, Failure> = await $scope.withValue(scope) { () async -> Result<Value, Failure> in
+            do throws(Failure) {
+                return .success(try await operation())
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try result.get()
+    }
+
+    /// `work` bound to the calling task's scope, for a hop the task-local value does not follow (a thread of
+    /// its own, a dispatch queue): the work reaches its points in the same world as the caller.
+    package static func bound<Value>(_ work: @escaping @Sendable () -> Value) -> @Sendable () -> Value {
+        #if DEBUG
+            let captured = scope
+            return { $scope.withValue(captured) { work() } }
+        #else
+            return work
+        #endif
+    }
+
     /// Arms a rule in this process; a process whose environment rules were malformed stays refused.
     package static func arm(_ rule: CrashPointRule) {
         arming.withLock { $0 = $0.arming(rule) }
@@ -102,7 +204,7 @@ package enum CrashPoints {
         arming.withLock { $0 = $0.disarming(name: name) }
     }
 
-    /// What reaching `point` does under the current arming.
+    /// What reaching `point` does under the process-wide arming.
     static func decision(for point: CrashPoint) -> CrashPointDecision {
         arming.withLock { $0.decision(for: point) }
     }

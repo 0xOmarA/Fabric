@@ -19,8 +19,12 @@ package struct NotificationWipeAdapter: NotificationWiping {
         self.wipe = wipe
     }
 
-    /// Removes every delivered notification of `account`; removing none is success.
-    package func removeDelivered(account: AccountKey) async {
-        _ = await wipe.removeDelivered(account: account)
+    /// Removes every delivered notification of `account`; removing none is success. A wipe stopped at its crash
+    /// point is passed on as `interrupted`.
+    package func removeDelivered(account: AccountKey) async -> NotificationWipeEnd {
+        switch await wipe.removeDelivered(account: account) {
+        case .removed: .completed
+        case .interrupted: .interrupted
+        }
     }
 }
