@@ -1,5 +1,6 @@
 import FabricCore
 import FabricStore
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -71,9 +72,9 @@ struct EngineHarness {
 
 /// A manual clock as the engine's time source.
 extension TimeSource {
-    /// Both clocks are `clock`.
+    /// Both clocks are `clock`, counting `clock`'s activity.
     static func manual(_ clock: ManualClock) -> TimeSource {
-        TimeSource(continuous: clock, suspending: clock)
+        TimeSource(continuous: clock, suspending: clock, activity: clock.activity)
     }
 }
 

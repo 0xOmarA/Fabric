@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -28,7 +29,7 @@ import Testing
         }
 
         // Act
-        clock.advance(by: .seconds(60))
+        await clock.advance(by: .seconds(60))
         try await eventually("the second failure") {
             await server.requests(of: .send).count == 2 && clock.sleeperCount == 1
         }
@@ -62,7 +63,7 @@ import Testing
         }
 
         // Act
-        clock.advance(by: .seconds(60))
+        await clock.advance(by: .seconds(60))
         try await eventually("the intent fails") { try await harness.owner.header(send.id).state == .failed }
         let row = try await harness.owner.header(send.id)
         await running.stop()

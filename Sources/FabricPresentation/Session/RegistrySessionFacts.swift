@@ -74,7 +74,7 @@ nonisolated package struct RegistrySessionFacts: SessionFactsSource {
     }
 
     /// The process signals.
-    package func processSignals() -> AsyncStream<ProcessSignal> {
+    package func processSignals() -> TrackedStream<ProcessSignal> {
         signals.incoming()
     }
 

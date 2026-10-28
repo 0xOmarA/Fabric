@@ -48,7 +48,7 @@ struct BackupSendIntegrationTests {
             _ = try await scenario.proxy.addRule(ProxyMatch(method: .put, path: "^/_matrix/client/v3/room_keys/keys"), .blackHole)
             var jobs = DeferredJobRegistry()
             try jobs.register(BackupUploadJob(device: own, sender: device.sender, creator: IntentCreator(kinds: registry)))
-            let drain = JobDrain(writer: device.store.writer, readers: device.store.readers, jobs: jobs, role: .app, jitter: .none)
+            let drain = JobDrain(writer: device.store.writer, readers: device.store.readers, jobs: jobs, role: .app, time: .system, jitter: .none)
             let uploading = Task { try await drain.drainAvailable() }
             try await eventually("the upload is outstanding") { try await scenario.proxy.pending().blackHoles == 1 }
 

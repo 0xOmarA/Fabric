@@ -32,7 +32,7 @@ struct BackupRestoreChunkTests {
         let job = BackupRestoreJob(device: core.own, sender: server, decryption: core.ingest.decryption, creator: IntentCreator(kinds: kinds))
         var jobs = DeferredJobRegistry()
         try jobs.register(job)
-        let drain = JobDrain(writer: core.writer, readers: core.readers, jobs: jobs, role: .app, jitter: .none)
+        let drain = JobDrain(writer: core.writer, readers: core.readers, jobs: jobs, role: .app, time: .system, jitter: .none)
         let chunks = ManualRestoreChunks(job: job, core: core)
 
         // Act

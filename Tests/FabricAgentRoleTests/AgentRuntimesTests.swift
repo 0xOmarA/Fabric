@@ -125,22 +125,18 @@ enum SuiteBundle {
 
 /// Signals that reach no other process and never arrive.
 final class SilentSignals: ProcessSignals {
-    /// The stream `incoming` returns, open until the signals are released.
-    private let stream: AsyncStream<ProcessSignal>
-    /// Keeps `stream` open.
-    private let continuation: AsyncStream<ProcessSignal>.Continuation
+    /// The subscriptions `incoming` hands out, open until the signals are released.
+    private let streams = TrackedFanOut<ProcessSignal>(buffering: .unbounded)
 
     /// Signals with nothing incoming.
-    init() {
-        (stream, continuation) = AsyncStream.makeStream(of: ProcessSignal.self)
-    }
+    init() {}
 
     /// Posts nowhere.
     func post(_ signal: ProcessSignal) {}
 
     /// Nothing ever arrives.
-    func incoming() -> AsyncStream<ProcessSignal> {
-        stream
+    func incoming() -> TrackedStream<ProcessSignal> {
+        streams.subscribe()
     }
 }
 
