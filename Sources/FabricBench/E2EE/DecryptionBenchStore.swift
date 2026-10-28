@@ -93,7 +93,7 @@ struct DecryptionBenchStore: Sendable {
             }
             var kinds = IntentKindRegistry()
             try BenchInvariant.lifted("request key kind") { () throws(IntentRegistrationError) in
-                try kinds.register(RequestKeyKind(device: device, sender: FakeRequestSender(), custody: BenchCustody()))
+                try kinds.register(RequestKeyKind(device: device, sender: FakeRequestSender(time: .system), custody: BenchCustody()))
             }
             return DecryptionBenchStore(
                 writer: writer, readers: readers, device: device, creator: IntentCreator(kinds: kinds), events: BenchStoredEvents(),

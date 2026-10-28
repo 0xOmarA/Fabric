@@ -1,4 +1,5 @@
 import FabricCore
+import FabricTestTime
 import Synchronization
 import Testing
 
@@ -39,11 +40,11 @@ struct TimeSourceTests {
 
     /// A clock that states its readings gives every source made over it the same instants, even sources made after the
     /// clock moved, so components that each wrap the process's clock compare their instants directly.
-    @Test func statingClockGivesSourcesMadeAtDifferentTimesTheSameInstants() {
+    @Test func statingClockGivesSourcesMadeAtDifferentTimesTheSameInstants() async {
         // Arrange
-        let clock = StatingClock()
+        let clock = ManualClock()
         let early = TimeSource(continuous: clock, suspending: clock)
-        clock.advance(by: .seconds(130))
+        await clock.advance(by: .seconds(130))
 
         // Act
         let late = TimeSource(continuous: clock, suspending: clock)
@@ -76,36 +77,7 @@ private final class SteppedClock: Clock, Sendable {
     }
 }
 
-/// A clock moved by hand that states its readings: a fixed anchor plus its offset.
-private final class StatingClock: ContinuousInstantClock, Sendable {
-    /// The time since the clock started.
-    private let offset = Mutex(Duration.zero)
-    /// The system instant the clock's start stands for.
-    private let anchor = ContinuousClock.now
-
-    /// The current reading.
-    var now: SteppedInstant {
-        SteppedInstant(offset: offset.withLock { $0 })
-    }
-
-    /// The reading as a `ContinuousClock` instant.
-    var continuousInstant: ContinuousClock.Instant {
-        anchor.advanced(by: now.offset)
-    }
-
-    /// One nanosecond.
-    var minimumResolution: Duration { .nanoseconds(1) }
-
-    /// Nothing in these tests sleeps; returns at once.
-    func sleep(until deadline: SteppedInstant, tolerance: Duration?) async throws {}
-
-    /// Moves the clock forward.
-    func advance(by duration: Duration) {
-        offset.withLock { $0 += duration }
-    }
-}
-
-/// An instant of the hand-moved clocks.
+/// An instant of the hand-moved clock.
 private struct SteppedInstant: InstantProtocol {
     /// The time since the clock started.
     let offset: Duration

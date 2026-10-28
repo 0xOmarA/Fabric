@@ -10,6 +10,7 @@ import FabricStore
 import FabricSync
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestTime
 import FabricWork
 import Foundation
 

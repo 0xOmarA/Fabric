@@ -4,6 +4,7 @@ import FabricJSON
 import FabricNet
 import FabricTestDoubles
 import FabricTestHarness
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -75,7 +76,7 @@ struct BreakerIntegrationTests {
                 if try await Self.thumbnailRequests(fixture) > before {
                     requestMinutes.append(tick * 10 / 60)
                 }
-                fixture.clocks.advanceAwake(by: .seconds(10))
+                await fixture.clocks.advance(by: .seconds(10))
             }
             try await fixture.proxy.removeRule(failing)
             let beforeWake = try await Self.thumbnailRequests(fixture)
@@ -138,7 +139,7 @@ struct KeyTracker: Sendable {
             batches.append(
                 KeyBatch(
                     minute: minute, includedDead: pass != nil, deadFailed: deadFailed, liveUserQueried: users.contains(fixture.alice.userID.rawValue)))
-            fixture.clocks.advanceAwake(by: .seconds(30))
+            await fixture.clocks.advance(by: .seconds(30))
         }
         return batches
     }
