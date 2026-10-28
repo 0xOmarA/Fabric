@@ -23,6 +23,9 @@ nonisolated package enum ConnectionNotice: Sendable, Equatable {
     case refused(MatrixErrorKind)
     /// The session ended or needs the user before this request can be made.
     case sessionNeedsAttention
+    /// The server refused it because it locked or suspended the account (`M_USER_LOCKED`, `M_USER_SUSPENDED`): which
+    /// one, when the refusal or the account's owner names it (ES 1.4.5; CR-W12-72).
+    case accountRestricted(AccountRestriction?)
     /// The request was cancelled.
     case cancelled
     /// A fault inside Fabric.
@@ -35,6 +38,7 @@ nonisolated package enum ConnectionNotice: Sendable, Equatable {
         case .outcomeUnknown: self = .noAnswer
         case .rateLimited(let retryAfter): self = .rateLimited(retryAfter: retryAfter)
         case .serverUnavailable: self = .serverUnavailable
+        case .authentication(.accountRestricted(let restriction, _)): self = .accountRestricted(restriction)
         case .authentication, .interactiveAuthRequired: self = .sessionNeedsAttention
         case .rejected(let kind, _): self = .refused(kind)
         case .protocolViolation: self = .unreadableAnswer

@@ -139,8 +139,18 @@ nonisolated package enum AuthCopy {
         case .unreadableAnswer: "The server answered with something Fabric cannot read."
         case .refused: "The server refused the request."
         case .sessionNeedsAttention: "Your session needs attention before this can be done."
+        case .accountRestricted(let restriction): restricted(restriction)
         case .cancelled: "The request was cancelled."
         case .internalFault: "Something went wrong inside Fabric."
+        }
+    }
+
+    /// What to tell the user about a request refused because the server locked or suspended the account (CR-W12-72).
+    package static func restricted(_ restriction: AccountRestriction?) -> String {
+        switch restriction {
+        case .some(.locked): "Your account is locked, so the server refused this. Ask your server's administrator."
+        case .some(.suspended): "Your account is suspended, so the server refused this. Ask your server's administrator."
+        case .none: "Your account is locked or suspended, so the server refused this. Ask your server's administrator."
         }
     }
 

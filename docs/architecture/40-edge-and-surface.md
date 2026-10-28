@@ -368,8 +368,13 @@ package enum MatrixErrorKind: Sendable, Hashable {
     case unknownToken(SoftLogout)
     /// `M_LIMIT_EXCEEDED`; the delay comes from `Retry-After` first, then `retry_after_ms`.
     case limitExceeded(retryAfter: RetryDelay)
-    /// `M_RESOURCE_LIMIT_EXCEEDED` with its required contact.
-    case resourceLimitExceeded(adminContact: UserText)
+    /// `M_RESOURCE_LIMIT_EXCEEDED` with its required `admin_contact` (absent when missing or malformed) and the
+    /// error's `error` text, which the account's `resourceLimited` health fact quotes (CR-W6-16).
+    case resourceLimitExceeded(ResourceLimit)
+    /// `M_USER_LIMIT_EXCEEDED` (v1.18) with its `info_uri`, kept only as an absolute `http` or `https` URL
+    /// (`LimitInfo.page`, else `.absent`), and `can_upgrade` (`LimitUpgrade.raisable`, else `.hard`, the spec's
+    /// default); a malformed member never fails the error (CR-W6-16).
+    case userLimitExceeded(UserLimit)
     /// `M_INCOMPATIBLE_ROOM_VERSION`.
     case incompatibleRoomVersion(RoomVersionId)
     /// `M_WRONG_ROOM_KEYS_VERSION` with the current backup version.
@@ -1004,7 +1009,7 @@ is a pure function; every rule is a unit test with a recorded `TransportOutcome`
 | HTTP 401 with `flows` | | `.interactiveAuthRequired(UIAChallenge)` |
 | HTTP 401 `M_UNKNOWN_TOKEN` | `soft_logout` absent is `.hard` | `.authentication(.tokenRejected(generation: g, softLogout:))` |
 | HTTP 401 without a Matrix body | backbone 5.1 | `.authentication(.tokenRejected(generation: g, softLogout: .hard))` |
-| `M_USER_LOCKED`, `M_USER_SUSPENDED` (any 4xx) | | `.authentication(.accountRestricted(.locked` or `.suspended))` |
+| `M_USER_LOCKED`, `M_USER_SUSPENDED` (any 4xx) | the error's `error` text is the reason (CR-W12-72) | `.authentication(.accountRestricted(.locked` or `.suspended, reason:))` |
 | OAuth token endpoint `invalid_grant` on a refresh grant | | `.authentication(.refreshRejected)` |
 | Other 4xx with an errcode | | `.rejected(kind, status:)` |
 | Other 4xx without a Matrix body | | `.rejected(.noMatrixBody, status:)` |
@@ -1475,8 +1480,24 @@ hold; the session and the device ID are unchanged (C58 test).
   item, or the user doing the action again, parked item deleted or nothing
   parked at all. Either lift wakes the owner's `RestrictionReleaseLoop`,
   which reopens every restricted park. A `/sync` that succeeds never clears a
-  suspension, which lets reading go on; the session state reads the watch's
-  signals (W12.1's `RestrictionBoard` repair).
+  suspension, which lets reading go on. Every watch also signals into the
+  process's `RestrictionReports` (`RuntimeEnvironment.restrictions`), with the
+  server's reason (the error's `error` text). In both roles the process
+  runtime's `StoredLocks` keeps each lock with its reason in the registry
+  (`account_lock`, EI 1.5; a suspension is never stored, its parked intents
+  are its record), and an owner's watch starts locked from a stored lock, so
+  its first answered request clears it. The app composition holds one
+  `RestrictionBoard` (`AppProcess.restrictions`), started before the first
+  frame from the stored locks and following the reports while the runtime
+  runs; every `SessionModel` and `AccountHealthBanner` reads it through
+  `RegistrySessionFacts`, which falls back to the registry's stored lock for an
+  account the board has no report of (CR-W12-72). A Settings operation the
+  server refuses for a restriction ends parked `accountRestricted`;
+  `OwnerOperations` removes it (`IntentControl.dismiss`) so it no longer heads
+  `.serial(.accountSecurity)`, and the security and sessions panes end it as
+  `.failed(.accountRestricted(kind))`, the kind read from the owner's watch
+  (`RestrictionReading`); an identity operation stays parked so its journal
+  resumes when the restriction lifts.
 - UIA in operations (device deletion, password change, deactivation, 3PID
   changes, cross-signing upload): the parked intent's `UIAProgress` drives a
   sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the

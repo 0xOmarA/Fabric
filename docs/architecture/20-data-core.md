@@ -1411,7 +1411,7 @@ Sync-specific interpretation of `NetworkFailure` (on top of backbone 5.1):
 | `outcomeUnknown`, `serverUnavailable`, `rateLimited`, 404 or 405 without a Matrix body (a proxy misconfiguration) | Retry under `RetryProfile.userVisible`; health `serverUnreachable` after 3 attempts; never terminal (C52, server report mode 5). |
 | `protocolViolation` (2xx, document not parseable) | Retry with backoff; after 5 identical failures `SyncHealth.unreadableResponses`, keep retrying at the cap (backbone 2.7). |
 | `rejected` with `M_UNKNOWN_POS`, or `M_INVALID_PARAM`/`M_UNKNOWN` on a request that carried `since`, three times in a row with backoff | Continuity loss (6.8). |
-| `rejected(M_RESOURCE_LIMIT_EXCEEDED)` | `blocked` with the server's message as an account health state; retry under `maintenance` profile. |
+| `rejected(M_RESOURCE_LIMIT_EXCEEDED)` | `blocked(.resourceLimit)`, `SyncHealth.resourceLimited(ResourceLimit)` with the server's message and `admin_contact`; retry under `maintenance` profile. The account's `ResourceLimitWatch` (fed by `AccountSender` from every request of the account, `/sync` included) makes it the `resourceLimited(limit, retry: .syncRetrying)` health fact (PN 1.10.1) until a later state-changing request (its endpoint's `EffectClass` is a write, never a `GET` or a query `POST` such as `/keys/query`) or a request of a refused kind (the next `/sync` the server answers) succeeds; a refused send or upload makes it `retry: .awaitingUser` (CR-W6-16). |
 | `authentication`, `interactiveAuthRequired` | `blocked(.credentials)`; EI's credential recovery decides (backbone 5.1). |
 
 ### 6.4 Pipeline
@@ -3089,6 +3089,18 @@ package enum Prerequisite: Sendable, Equatable {
     case custodyMirrorWritable
 }
 ```
+
+`SendFailure` keeps the server's code (`rejected(ErrorCode)`), except for the
+two limits whose members the user must see, which keep them: `userLimited(UserLimit)`
+(`M_USER_LIMIT_EXCEEDED`: `info_uri` when it is an `http` or `https` URL,
+`can_upgrade`) and `resourceLimited(ResourceLimit)`
+(`M_RESOURCE_LIMIT_EXCEEDED`: `admin_contact`, the error's `error` text). A
+media ID, a file upload or a `transmit` the server refuses with one of them
+answers the remote step with the refusal, and its recording sets
+`failed(...)` and fails the intent with the code (C54). The detail JSON stays
+`{"failure": "rejected", "code": ...}` with the error's own members beside the
+code (`info_uri`, `can_upgrade`, or `admin_contact`, `error`), so a row written
+before the members existed still decodes (CR-W6-16).
 
 `RoomSummary.send_queue` is `failed` when any outgoing item of the room is
 `blocked` or `failed`, `pending` when any is in another phase (in-room

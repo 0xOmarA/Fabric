@@ -1,11 +1,13 @@
 package import FabricAPI
 package import FabricAccount
 package import FabricCore
+package import FabricRuntime
 package import FabricStore
 internal import Synchronization
 
-/// The production `SessionFactsSource`: the account registry for the stage, EI's `CredentialSource` for the
-/// credential read, and a `RestrictionBoard` for restrictions the network layer reported (ES 1.4.2, 5.2).
+/// The production `SessionFactsSource`: the account registry for the stage and the stored lock, EI's `CredentialSource`
+/// for the credential read, and the composition's `RestrictionBoard` for the restrictions the process's requests showed
+/// (ES 1.4.2, 5.2; CR-W12-72).
 ///
 /// It never reads a token into presentation: the credential read is reduced to `CredentialFact` at once. A
 /// registry that cannot be read is reported as such, never as "signed out" (C56).
@@ -45,9 +47,25 @@ nonisolated package struct RegistrySessionFacts: SessionFactsSource {
             return .notRegistered
         case .found(let row):
             let read = await credentials.current(for: account)
-            return .registered(
-                SessionFacts(stage: row.stage, credentials: CredentialFact(read), restriction: restrictions.restriction(of: account)))
+            return .registered(SessionFacts(stage: row.stage, credentials: CredentialFact(read), restriction: await restriction(of: account)))
         }
+    }
+
+    /// The board's report of `account`, else the lock the registry stores for it (another process learned it); a lock
+    /// that cannot be read is unknown, which reads as unrestricted until the next change.
+    private func restriction(of account: AccountKey) async -> RestrictionFact {
+        if let reported = restrictions.report(of: account) {
+            return reported
+        }
+        switch try? await registry.lock(of: account) {
+        case .some(.locked(let lock)): return .restricted(.locked, reason: lock.reason)
+        case .some(.unlocked), .none: return .unrestricted
+        }
+    }
+
+    /// The board's changes, by account.
+    package func restrictionChanges() -> AsyncStream<AccountKey> {
+        restrictions.changes()
     }
 
     /// EI's credential changes of `account`.
@@ -78,34 +96,75 @@ nonisolated package struct RegistrySessionFacts: SessionFactsSource {
     }
 }
 
-/// The restrictions the network layer reported per account (`M_USER_LOCKED`, `M_USER_SUSPENDED`), which the
-/// session state renders as `restricted` until the restriction is proven lifted.
+/// The restrictions the process's requests showed per account (`M_USER_LOCKED`, `M_USER_SUSPENDED`), with the server's
+/// reason, which the session state renders as `restricted` until the restriction is proven lifted (ES 1.4.5; DESIGN
+/// 3.20.5, 3.20.6; CR-W12-72).
 ///
-/// The app's composition root reports from the coordinator's classified failures; nothing is persisted, because a
-/// restriction is re-learned at the next request after a relaunch. The runtime's `AccountRestrictionWatch` signals
-/// both ends (CR-W0-17, CR-W0-18): `restricted` when a request is refused, `lifted` when a locked account answers a
-/// request begun after the lock, or when a suspended account's request of a kind the suspension refused is answered
-/// (the owner's probe, the user's retry or the same action done again). A suspension must be cleared only by that
-/// `lifted`, never by a request that merely succeeds: a suspended account's `/sync` and reads keep succeeding.
+/// The app's composition root holds one board, which every `SessionModel` and `AccountHealthBanner` reads through
+/// `RegistrySessionFacts`. It starts from the locks the registry stores (`AccountRegistry.locks()`), read before the
+/// first frame, so a locked account shows locked from the first frame after a relaunch; then it follows the process's
+/// `RestrictionReports`, where every account's `AccountRestrictionWatch` signals both ends (CR-W0-17, CR-W0-18):
+/// `restricted` when a request is refused, `lifted` when a locked account answers a request begun after the lock, or
+/// when a suspended account's request of a kind the suspension refused is answered (the owner's probe, the user's
+/// retry or the same action done again). A suspension is cleared only by that `lifted`, never by a request that merely
+/// succeeds: a suspended account's `/sync` and reads keep succeeding. An account the board has no report of reads the
+/// registry's stored lock, which is how a lock another process stored reaches this one.
+///
+/// ```swift
+/// let board = RestrictionBoard(stored: try await registry.locks())
+/// let signals = environment.restrictions.signals()        // before the runtime runs
+/// group.addTask { await board.follow(signals) }
+/// ```
 nonisolated package final class RestrictionBoard: Sendable {
-    /// The reported restrictions.
-    private let reported = Mutex<[AccountKey: AccountRestriction]>([:])
+    /// What this process knows of each account.
+    private let reported: Mutex<[AccountKey: RestrictionFact]>
+    /// Each account whose fact changed.
+    private let changed = RuntimeBroadcast<AccountKey>()
 
-    /// An empty board.
-    package init() {}
+    /// A board that starts from the registry's `stored` locks.
+    package init(stored: [AccountKey: AccountLock] = [:]) {
+        reported = Mutex(stored.mapValues { RestrictionFact.restricted(.locked, reason: $0.reason) })
+    }
 
-    /// What is known about `account`.
+    /// What is known about `account`: unrestricted when nothing was reported.
     package func restriction(of account: AccountKey) -> RestrictionFact {
-        reported.withLock { $0[account] }.map(RestrictionFact.restricted) ?? .unrestricted
+        report(of: account) ?? .unrestricted
     }
 
-    /// Records that the server answered `account`'s request with `restriction`.
-    package func report(_ restriction: AccountRestriction, for account: AccountKey) {
-        reported.withLock { $0[account] = restriction }
+    /// What this process reported for `account`, none when it reported nothing.
+    package func report(of account: AccountKey) -> RestrictionFact? {
+        reported.withLock { $0[account] }
     }
 
-    /// Records that `account`'s restriction was proven lifted (`AccountRestrictionSignal.lifted`).
-    package func clear(_ account: AccountKey) {
-        _ = reported.withLock { $0.removeValue(forKey: account) }
+    /// Every account whose fact changes after the call.
+    package func changes() -> AsyncStream<AccountKey> {
+        changed.subscribe()
+    }
+
+    /// Applies one signal of the process's restriction reports.
+    package func apply(_ signal: AccountRestrictionSignal) {
+        switch signal {
+        case .restricted(let account, let restriction, let reason): set(.restricted(restriction, reason: reason), for: account)
+        case .lifted(let account): set(.unrestricted, for: account)
+        }
+    }
+
+    /// Applies every signal of `signals` until the stream ends.
+    package func follow(_ signals: AsyncStream<AccountRestrictionSignal>) async {
+        for await signal in signals {
+            apply(signal)
+        }
+    }
+
+    /// Records `fact` for `account`, announcing a change.
+    private func set(_ fact: RestrictionFact, for account: AccountKey) {
+        let before = reported.withLock { reported -> RestrictionFact? in
+            defer { reported[account] = fact }
+            return reported[account]
+        }
+        guard before != fact else {
+            return
+        }
+        changed.publish(account)
     }
 }

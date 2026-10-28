@@ -1,3 +1,4 @@
+package import FabricAPI
 package import FabricCore
 
 /// What the sync engine is doing; published to presentation and the watchdog (DC 6.3; Law 15).
@@ -79,8 +80,9 @@ package enum SyncHealth: Sendable, Equatable {
     case serverUnreachable
     /// Five consecutive responses could not be read (backbone 2.7).
     case unreadableResponses
-    /// The server refuses for a resource limit.
-    case resourceLimited
+    /// The server refuses `/sync` for a resource limit (`M_RESOURCE_LIMIT_EXCEEDED`), with the contact and the message
+    /// the error carried (DC 6.3; CR-W6-16); the engine keeps retrying under the maintenance profile.
+    case resourceLimited(ResourceLimit)
 }
 
 /// One unit of progress the watchdog counts (backbone 6.4): a committed segment, a completed request, or response
