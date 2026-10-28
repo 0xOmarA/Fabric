@@ -2527,8 +2527,16 @@ rules 4 to 10, `redaction.yaml` and `m.room.power_levels`. Its questions are
 | `denied(reason)` | the first rule that refuses, in rule order: the account's own membership is not `join` (rules 4.2, 5.2, 6.1 and 6), a level it does not reach (`belowLevel` with the field and level), a target not strictly below it, an invite of a joined or banned user, another user's state key (rule 9), or the part of rule 10 a power-level change breaks |
 | `unknown(missing)` | no rule refuses but an input has not arrived: the create event or the power levels (a room whose state is partial, stale or still arriving in parts; an invalid power-levels event, such as string levels in v10 or later, or a create event of an unknown version), the own membership, a target's membership, or the room's encryption when the two readings of a send differ |
 
-A surface never hides an action only because an answer is unknown; the
-server stays authoritative. Sends read the type on the wire: in an
+An unknown answer never denies, and a surface never hides an action only
+because an answer is unknown; the server stays authoritative. The one
+exception is Delete on an own event (R078): the timeline row offers it only
+when `redact(.own)` is known `allowed` (`RowRoomCapabilities.allows` in
+`Sources/FabricUI/Accessibility/TimelineRowDescription.swift`), so it is
+left out while the shown room's rules are not read
+(`RowRoomCapabilities.notRead`) and while `redact(.own)` is unknown. A
+removal cannot be taken back, so it waits the moment it takes the room's
+state to arrive rather than being offered to an account the server may
+refuse. Sends read the type on the wire: in an
 encrypted room every message event except `m.room.redaction` goes out as
 `m.room.encrypted` (EI 1.17), so `send(_:)` reads that type's level; while
 the encryption is unknown an answer on which both readings agree follows

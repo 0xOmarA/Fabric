@@ -249,7 +249,8 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
     case read(RoomCapabilities)
 
     /// Whether the room's rules allow `action`: Delete (an own event's redaction) only when the account may redact
-    /// its own events, a known answer; every other action today is decided elsewhere.
+    /// its own events, a known answer, so it stays out while the rules are not read or the answer is unknown (DC 9.7's
+    /// one exception to "an unknown answer hides nothing", R078); every other action today is decided elsewhere.
     func allows(_ action: TimelineRowAction) -> Bool {
         switch (action, self) {
         case (.delete, .notRead): false

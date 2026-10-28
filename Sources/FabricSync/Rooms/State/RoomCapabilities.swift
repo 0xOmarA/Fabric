@@ -9,7 +9,8 @@ package import FabricStore
 ///
 /// Every question answers `allowed`, `denied` with the first rule that refuses, or `unknown` while an input has not
 /// arrived (lazy or partial state, a room just joined), so a surface never hides an action only because state is
-/// missing; the server stays authoritative. Every question except joining and leaving, which this value does not
+/// missing; the server stays authoritative. The one exception is Delete on an own event, offered only once
+/// `redact(.own)` is known `allowed` (DC 9.7, R078). Every question except joining and leaving, which this value does not
 /// answer, is denied while the account's own membership is not `join` (auth rules 4.2, 5.2, 6.1 and 6). Power reads
 /// through `RoomPowerLevels.effectivePower(of:creators:)`, so a version 12 creator outranks every integer and can
 /// never be kicked, banned or given a level, and versions 1 to 9 accept string integers while 10 and later refuse

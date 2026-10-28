@@ -10,7 +10,8 @@ internal import Observation
 /// the commit that changes them, so a promotion or a demotion shows at the next frame. A commit that changes neither
 /// leaves the value as it was and notifies no observer, and the power inputs are parsed again only when their rows
 /// change (`RoomPowerMemo`). Before the first read, and while the room's state has not arrived, every answer is
-/// unknown: surfaces keep what they would offer and the server decides.
+/// unknown: surfaces keep what they would offer and the server decides, except Delete on an own event, which the
+/// timeline offers only once `redact(.own)` is known `allowed` (DC 9.7, R078: a removal cannot be taken back).
 ///
 /// ```swift
 /// let capabilities = RoomCapabilitiesModel(room: room, own: me, reader: pool, feed: feed, scheduler: scheduler)
