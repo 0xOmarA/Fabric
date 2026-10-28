@@ -82,6 +82,7 @@ nonisolated package enum BannerCopy {
         case .syncStalled: "Fabric has not heard from the server for a while."
         case .catchUpKeepsFailing: "Fabric stopped while catching up on a large backlog and will not try again until it is updated."
         case .serverResponsesUnreadable: "The server keeps answering with something Fabric cannot read."
+        case .resourceLimited: "Your server has reached a usage limit and may refuse messages and other changes until an administrator raises it."
         case .ownershipUnavailable: "Fabric's background item cannot open this account right now."
         case .posterStalled: "Fabric cannot show the notifications it has ready."
         }

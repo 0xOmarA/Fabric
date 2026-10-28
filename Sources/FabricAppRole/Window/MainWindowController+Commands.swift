@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricAccount
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricSearch
@@ -328,7 +329,9 @@ extension MainWindowController: MenuCommandHandling {
         }
         threads.show(
             ThreadListModel(
-                room: room, account: session.surface.account.userId, reader: session.surface.readers, feed: session.surface.feed,
+                room: room,
+                own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.key),
+                reader: session.surface.readers, feed: session.surface.feed,
                 scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads,
                 events: session.surface.events))
         inspect(.threads(room), controller: threads)

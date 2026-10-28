@@ -11,12 +11,22 @@ package struct ReadTransaction: ~Copyable {
     let connection: SQLiteConnection
     /// The source of the sealing key.
     let sealing: any SealingKeyProvider
+    /// The connection's step count when the snapshot began, from which `statementSteps` counts.
+    private let stepsAtBegin: Int64
+    /// The SQLite virtual-machine steps every statement of this snapshot ran so far: the work of a read, which
+    /// Law 11 bounds by what the read returns rather than by the room or the store. Tests compare it across store
+    /// sizes (docs/TESTING.md rule 4), as `WriteTransaction.statementSteps` does for writes; it decides nothing.
+    /// Steps of earlier snapshots on the same pooled connection are not included.
+    package var statementSteps: Int64 {
+        connection.virtualMachineSteps &- stepsAtBegin
+    }
 
     /// A snapshot on `connection`, which the reader has just begun at `version`.
     init(version: StoreVersion, connection: SQLiteConnection, sealing: any SealingKeyProvider) {
         self.version = version
         self.connection = connection
         self.sealing = sealing
+        stepsAtBegin = connection.virtualMachineSteps
     }
 
     /// Runs a query against the snapshot.

@@ -108,8 +108,8 @@ struct FailurePolicy {
             positionRejections = 0
             return .continuityLoss
         }
-        if case .resourceLimitExceeded = kind {
-            return backoff(.permanent, profile: .maintenance, counter: .other, jitter: jitter, blocker: .resourceLimit, health: .resourceLimited)
+        if case .resourceLimitExceeded(let limit) = kind {
+            return backoff(.permanent, profile: .maintenance, counter: .other, jitter: jitter, blocker: .resourceLimit, health: .resourceLimited(limit))
         }
         return backoff(.serverTransient, profile: .userVisible, counter: .unreachable, jitter: jitter, blocker: nil)
     }

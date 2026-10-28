@@ -29,7 +29,7 @@ struct GalleryTests {
         _ store: GalleryStore, frames: GalleryFrames, pagination: any PaginationRequesting, eviction: any MediaEvicting
     ) -> GalleryContext {
         GalleryContext(
-            ownUser: GalleryStore.me, reader: store.readers, feed: store.feed, scheduler: frames, pagination: pagination,
+            own: GalleryStore.own, reader: store.readers, feed: store.feed, scheduler: frames, pagination: pagination,
             eviction: eviction, formatter: Self.formatter)
     }
 
@@ -85,7 +85,7 @@ struct GalleryTests {
             }
             let parameters = GalleryParameters(room: Self.room, filter: .all, depth: .initial, formatter: Self.formatter)
             let scan = try await store.readers.read { snapshot throws(StoreFailure) in
-                try GalleryDefinition(account: GalleryStore.me).read(parameters, in: snapshot)
+                try GalleryDefinition(own: GalleryStore.own).read(parameters, in: snapshot)
             }
             let gaps = scan.value.pages.flatMap(\.rows).filter { row in if case .gap = row.content { true } else { false } }.count
 

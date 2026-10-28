@@ -11,8 +11,8 @@ struct RestrictedRemoteFailureTests {
     /// `M_USER_SUSPENDED` and `M_USER_LOCKED` become `needsUser(.accountRestricted)`.
     @Test func suspendedOrLockedRequestParksAccountRestricted() {
         // Arrange
-        let suspended = NetworkFailure.authentication(.accountRestricted(.suspended))
-        let locked = NetworkFailure.authentication(.accountRestricted(.locked))
+        let suspended = NetworkFailure.authentication(.accountRestricted(.suspended, reason: nil))
+        let locked = NetworkFailure.authentication(.accountRestricted(.locked, reason: nil))
 
         // Act
         let mapped = [RemoteFailure(e2ee: suspended), RemoteFailure(e2ee: locked)]

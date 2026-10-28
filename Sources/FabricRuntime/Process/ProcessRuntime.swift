@@ -139,7 +139,8 @@ package actor ProcessRuntime {
     }
 
     /// The process's helper loops. The agent's status rows follow the coordinator and the board from here, before
-    /// `run()` starts any account (`AccountReports`), so nothing the runtime reports first is missed.
+    /// `run()` starts any account (`AccountReports`), so nothing the runtime reports first is missed; so do the stored
+    /// account locks (`StoredLocks`, CR-W12-72).
     private func helpers() async -> [@Sendable () async -> Void] {
         let environment = environment
         let lateAnswers = environment.custodian.lateAnswers()
@@ -154,6 +155,9 @@ package actor ProcessRuntime {
         if let loopback = environment.signals as? LoopbackSignals {
             helpers.append { await loopback.forwardPlatform() }
         }
+        let restrictions = environment.restrictions.signals()
+        let locks = StoredLocks(registry: environment.registry)
+        helpers.append { await locks.follow(restrictions) }
         if case .writing(let store) = agentStatus {
             let reports = await AccountReports.open(coordinator: coordinator, board: environment.board)
             let writer = AgentAccountWriter(store: store, coordinator: coordinator, board: environment.board)

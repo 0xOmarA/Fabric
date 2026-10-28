@@ -20,7 +20,8 @@ internal import Foundation
 ///
 /// ```swift
 /// let sessions = SessionsModel(
-///     manager: DeviceSessions(device: own, sender: sender, operations: operations, offer: offer, commands: surface.commands),
+///     manager: DeviceSessions(
+///         device: own, sender: sender, operations: operations, offer: offer, commands: surface.commands, restrictions: surface.owner),
 ///     stages: UIAStageModel())
 /// ```
 nonisolated package struct DeviceSessions: DeviceManaging {
@@ -34,17 +35,21 @@ nonisolated package struct DeviceSessions: DeviceManaging {
     private let offer: OldSessionsOffer
     /// The account's inbox.
     private let commands: any CommandSubmitter
+    /// Which restriction refused an operation, from the account's owner.
+    private let restrictions: any RestrictionReading
 
     /// The sessions of `device`'s account, listed through `sender` with `offer`'s old sessions, changed through
-    /// `operations`, answered through `commands`.
+    /// `operations`, answered through `commands`, a restriction that refuses an operation named by `restrictions`.
     package init(
-        device: OwnDevice, sender: any RequestSender, operations: any AccountOperationRunner, offer: OldSessionsOffer, commands: any CommandSubmitter
+        device: OwnDevice, sender: any RequestSender, operations: any AccountOperationRunner, offer: OldSessionsOffer, commands: any CommandSubmitter,
+        restrictions: any RestrictionReading
     ) {
         self.device = device
         self.sender = sender
         self.operations = operations
         self.offer = offer
         self.commands = commands
+        self.restrictions = restrictions
     }
 
     /// The account's sessions, this device first, then the most recently seen, with the old sessions of this Mac marked.
@@ -84,13 +89,13 @@ nonisolated package struct DeviceSessions: DeviceManaging {
 
     /// Renames `device` (`account.renameDevice`, which needs no authentication).
     package func rename(_ device: DeviceId, to name: String) async -> DeviceManagementOutcome {
-        Self.outcome(of: await operations.run(RenameDeviceOperation(device: device, name: name), responder: NoAuthentication()))
+        await outcome(of: await operations.run(RenameDeviceOperation(device: device, name: name), responder: NoAuthentication()))
     }
 
     /// Signs `devices` out (`account.deleteDevices`), answering its authentication through `responder`; a device the
     /// server already removed counts as removed (EI 1.12, T9).
     package func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome {
-        Self.outcome(of: await operations.run(DeleteDevicesOperation(devices: devices), responder: responder))
+        await outcome(of: await operations.run(DeleteDevicesOperation(devices: devices), responder: responder))
     }
 
     /// Writes `edge.deviceManagement`'s `answerOldSessions` to the account's inbox; its import records the item.
@@ -103,12 +108,15 @@ nonisolated package struct DeviceSessions: DeviceManaging {
         }
     }
 
-    /// The pane's outcome of an operation's end.
-    static func outcome(of end: OwnerOperationEnd) -> DeviceManagementOutcome {
+    /// The pane's outcome of an operation's end: one a lock or suspension refused (parked `accountRestricted`, which
+    /// `OwnerOperations` removed so the account-security lane is free) names the restriction the account's owner
+    /// learned (CR-W12-72).
+    func outcome(of end: OwnerOperationEnd) async -> DeviceManagementOutcome {
         switch end {
         case .ended(.succeeded): .done
         case .ended(.cancelled), .interrupted: .cancelledByUser
         case .ended(.failed(let reason)): .failed(ConnectionNotice(reason))
+        case .ended(.parked(.accountRestricted)): .failed(.accountRestricted(await restrictions.currentRestriction()))
         case .ended(.parked): .failed(.sessionNeedsAttention)
         case .notOwned, .storeUnreadable: .failed(.internalFault)
         }

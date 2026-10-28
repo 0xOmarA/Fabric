@@ -1411,7 +1411,7 @@ Sync-specific interpretation of `NetworkFailure` (on top of backbone 5.1):
 | `outcomeUnknown`, `serverUnavailable`, `rateLimited`, 404 or 405 without a Matrix body (a proxy misconfiguration) | Retry under `RetryProfile.userVisible`; health `serverUnreachable` after 3 attempts; never terminal (C52, server report mode 5). |
 | `protocolViolation` (2xx, document not parseable) | Retry with backoff; after 5 identical failures `SyncHealth.unreadableResponses`, keep retrying at the cap (backbone 2.7). |
 | `rejected` with `M_UNKNOWN_POS`, or `M_INVALID_PARAM`/`M_UNKNOWN` on a request that carried `since`, three times in a row with backoff | Continuity loss (6.8). |
-| `rejected(M_RESOURCE_LIMIT_EXCEEDED)` | `blocked` with the server's message as an account health state; retry under `maintenance` profile. |
+| `rejected(M_RESOURCE_LIMIT_EXCEEDED)` | `blocked(.resourceLimit)`, `SyncHealth.resourceLimited(ResourceLimit)` with the server's message and `admin_contact`; retry under `maintenance` profile. The account's `ResourceLimitWatch` (fed by `AccountSender` from every request of the account, `/sync` included) makes it the `resourceLimited(limit, retry: .syncRetrying)` health fact (PN 1.10.1) until a later state-changing request (its endpoint's `EffectClass` is a write, never a `GET` or a query `POST` such as `/keys/query`) or a request of a refused kind (the next `/sync` the server answers) succeeds; a refused send or upload makes it `retry: .awaitingUser` (CR-W6-16). |
 | `authentication`, `interactiveAuthRequired` | `blocked(.credentials)`; EI's credential recovery decides (backbone 5.1). |
 
 ### 6.4 Pipeline
@@ -2151,7 +2151,7 @@ package enum LiveEdgeState: Sendable, Equatable {
 |------|-----------|
 | Bounded memory | Windows hold at most 400 rows, read in pages of 100; moving the anchor re-queries; far rows are dropped from memory, not from the store (timeline mode 13). |
 | One query per window | `SELECT ... FROM timeline_item JOIN event ... LEFT JOIN event_effective ... WHERE sequence_id = ? AND order_key BETWEEN ? AND ? ORDER BY order_key`, plus one query for decrypted payloads (EI reader) and one for reaction aggregates of the window's events (PERF-07). |
-| Displayable items | `DisplayRules.classify(event, effective, thread)` decides shown, hidden (collapsed into a run summary row), or thread-only; hidden runs never count toward pagination targets. |
+| Displayable items | `DisplayRules.classify(event, effective, thread)` decides shown, hidden (collapsed into a run summary row), or thread-only; hidden runs never count toward pagination targets. An edit is hidden by its cleartext `m.relates_to` (encrypted or not) unless its `event_relation` row is invalid for a reason other than `targetNotStored`, and then it is shown as an ordinary message (spec: invalid relations are shown independently); a membership event follows the `m.room.member` transition table as DESIGN C11 gives it (previous membership from `unsigned.prev_content`, `leave` when absent), with no row for its no-change and must-never-happen cells (CR-W14-39, CR-W14-40). |
 | Gaps rendered | A gap is a row; no window ever presents events on both sides of a gap as contiguous (C44). |
 | Anchors | Presentation keeps scroll position as (item identity, offset); windows are diffed by identity (timeline mode 5, mode 10). |
 
@@ -2597,7 +2597,7 @@ predecessor is read (rooms M8, unread U11).
 | Report content | `POST /rooms/{roomId}/report[/{eventId}]`, `POST /users/{userId}/report`: `userVisible` intents. |
 | Jump to date | `GET /rooms/{roomId}/timestamp_to_event` then the focused-view path (7.5). |
 | Mutual rooms | `GET /mutual_rooms` paged read, merged with local `room_member` knowledge. |
-| Third-party invites | `POST /rooms/{roomId}/invite` with `id_server`/`medium`: membership intent; `m.room.third_party_invite` state parsed (third_party_invites.md). |
+| Third-party invites | `POST /rooms/{roomId}/invite` with `id_server`/`medium`: membership intent; `m.room.third_party_invite` state parsed (third_party_invites.md) and shown as a timeline line by its `display_name`, an emptied one as the revocation named from the previous content, and an `m.room.member` invite carrying `third_party_invite` as the binding of that invitation (CR-W14-40). |
 | Third-party networks | `/thirdparty/*` reads for the directory. |
 
 ### 9.10 Guest accounts (DC side)
@@ -2832,8 +2832,11 @@ space filter (R12).
 ### 11.2 What counts as unread
 
 `UnreadRules.counts(event, effective, thread, ownUser, ignored)` is the one
-classification, used by counts (which the room list shows), the ledger (PN) and
-receipt targeting:
+classification, used by counts (which the room list shows), the ledger (PN),
+receipt targeting and the timeline's mention mark: `EventHighlights` asks it, for
+each row of a timeline window, whether the push rules highlight the event, so
+the mark, "mentions you" and PN's highlight records hold the same messages
+(DESIGN C6, CR-W14-42):
 
 | Event | Counts |
 |-------|--------|
@@ -3068,6 +3071,18 @@ package enum Prerequisite: Sendable, Equatable {
     case custodyMirrorWritable
 }
 ```
+
+`SendFailure` keeps the server's code (`rejected(ErrorCode)`), except for the
+two limits whose members the user must see, which keep them: `userLimited(UserLimit)`
+(`M_USER_LIMIT_EXCEEDED`: `info_uri` when it is an `http` or `https` URL,
+`can_upgrade`) and `resourceLimited(ResourceLimit)`
+(`M_RESOURCE_LIMIT_EXCEEDED`: `admin_contact`, the error's `error` text). A
+media ID, a file upload or a `transmit` the server refuses with one of them
+answers the remote step with the refusal, and its recording sets
+`failed(...)` and fails the intent with the code (C54). The detail JSON stays
+`{"failure": "rejected", "code": ...}` with the error's own members beside the
+code (`info_uri`, `can_upgrade`, or `admin_contact`, `error`), so a row written
+before the members existed still decodes (CR-W6-16).
 
 `RoomSummary.send_queue` is `failed` when any outgoing item of the room is
 `blocked` or `failed`, `pending` when any is in another phase (in-room

@@ -192,3 +192,22 @@ struct AccountRow: SQLRowDecodable, Sendable {
             ordinal: ordinal, access: access, replaces: replaces)
     }
 }
+
+/// A lock the server put on an account (`M_USER_LOCKED`), as the registry stores it (CR-W12-72).
+package struct AccountLock: Sendable, Hashable {
+    /// The error's `error` text, when the server gave one.
+    package let reason: UserText?
+
+    /// A lock with the server's `reason`.
+    package init(reason: UserText?) {
+        self.reason = reason
+    }
+}
+
+/// Whether the registry holds a lock for an account.
+package enum StoredLock: Sendable, Hashable {
+    /// The server locked it and nothing has proven the lock lifted since.
+    case locked(AccountLock)
+    /// No lock is stored.
+    case unlocked
+}

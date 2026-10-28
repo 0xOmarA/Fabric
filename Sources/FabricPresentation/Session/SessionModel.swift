@@ -6,8 +6,8 @@ internal import Observation
 /// 1.8.11).
 ///
 /// The model reads `SessionFacts` off the main actor and derives `SessionPresentation`; it reads again on every
-/// credential change (a new generation, or credentials readable again after a locked Keychain) and on every
-/// registry change (`accountsChanged`). Reads finish out of order, so a read applies only when no later read has
+/// credential change (a new generation, or credentials readable again after a locked Keychain), on every registry
+/// change (`accountsChanged`) and on every change of the account's restriction (CR-W12-72). Reads finish out of order, so a read applies only when no later read has
 /// applied (Law 19). The actions it offers follow the state: re-authentication only for a soft logout, the
 /// retired-session review only for a retired store, and nothing that signs in while credentials are merely
 /// unavailable (C56). The model deletes nothing; the sheet's confirmed removal is the only path to deletion (C59).
@@ -35,6 +35,8 @@ package final class SessionModel: Observable {
     private var storedState = SessionModelState.loading
     /// The retired-session sheet, when shown.
     private var storedSheet = SessionSheet.hidden
+    /// The restriction as last read.
+    private var storedRestriction = RestrictionFact.unrestricted
 
     /// A model for `account`: it subscribes to both change streams first, then reads.
     package init(account: AccountKey, facts: any SessionFactsSource, removal: any SessionRemoval) {
@@ -43,6 +45,7 @@ package final class SessionModel: Observable {
         self.removal = removal
         let credentialChanges = facts.credentialChanges(of: account)
         let signals = facts.processSignals()
+        let restrictionChanges = facts.restrictionChanges()
         tasks.spawn { [weak self] in
             for await _ in credentialChanges {
                 await self?.reload()
@@ -50,6 +53,11 @@ package final class SessionModel: Observable {
         }
         tasks.spawn { [weak self] in
             for await signal in signals where signal == .accountsChanged {
+                await self?.reload()
+            }
+        }
+        tasks.spawn { [weak self] in
+            for await changed in restrictionChanges where changed == account {
                 await self?.reload()
             }
         }
@@ -62,6 +70,13 @@ package final class SessionModel: Observable {
     package var state: SessionModelState {
         registrar.access(self, keyPath: \.state)
         return storedState
+    }
+
+    /// The account's restriction as last read, with the server's reason, which the locked views and the suspended card
+    /// quote (DESIGN 3.20.5, 3.20.6); `state` says only which restriction applies.
+    package var restriction: RestrictionFact {
+        registrar.access(self, keyPath: \.restriction)
+        return storedRestriction
     }
 
     /// The retired-session sheet, when shown.
@@ -90,6 +105,16 @@ package final class SessionModel: Observable {
             return
         }
         shownRead = number
+        let restriction: RestrictionFact =
+            switch lookup {
+            case .registered(let facts): facts.restriction
+            case .notRegistered, .registryUnreadable: .unrestricted
+            }
+        if restriction != storedRestriction {
+            registrar.withMutation(of: self, keyPath: \.restriction) {
+                storedRestriction = restriction
+            }
+        }
         let next = SessionModelState(lookup)
         guard next != storedState else {
             return

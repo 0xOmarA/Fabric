@@ -368,8 +368,13 @@ package enum MatrixErrorKind: Sendable, Hashable {
     case unknownToken(SoftLogout)
     /// `M_LIMIT_EXCEEDED`; the delay comes from `Retry-After` first, then `retry_after_ms`.
     case limitExceeded(retryAfter: RetryDelay)
-    /// `M_RESOURCE_LIMIT_EXCEEDED` with its required contact.
-    case resourceLimitExceeded(adminContact: UserText)
+    /// `M_RESOURCE_LIMIT_EXCEEDED` with its required `admin_contact` (absent when missing or malformed) and the
+    /// error's `error` text, which the account's `resourceLimited` health fact quotes (CR-W6-16).
+    case resourceLimitExceeded(ResourceLimit)
+    /// `M_USER_LIMIT_EXCEEDED` (v1.18) with its `info_uri`, kept only as an absolute `http` or `https` URL
+    /// (`LimitInfo.page`, else `.absent`), and `can_upgrade` (`LimitUpgrade.raisable`, else `.hard`, the spec's
+    /// default); a malformed member never fails the error (CR-W6-16).
+    case userLimitExceeded(UserLimit)
     /// `M_INCOMPATIBLE_ROOM_VERSION`.
     case incompatibleRoomVersion(RoomVersionId)
     /// `M_WRONG_ROOM_KEYS_VERSION` with the current backup version.
@@ -1004,7 +1009,7 @@ is a pure function; every rule is a unit test with a recorded `TransportOutcome`
 | HTTP 401 with `flows` | | `.interactiveAuthRequired(UIAChallenge)` |
 | HTTP 401 `M_UNKNOWN_TOKEN` | `soft_logout` absent is `.hard` | `.authentication(.tokenRejected(generation: g, softLogout:))` |
 | HTTP 401 without a Matrix body | backbone 5.1 | `.authentication(.tokenRejected(generation: g, softLogout: .hard))` |
-| `M_USER_LOCKED`, `M_USER_SUSPENDED` (any 4xx) | | `.authentication(.accountRestricted(.locked` or `.suspended))` |
+| `M_USER_LOCKED`, `M_USER_SUSPENDED` (any 4xx) | the error's `error` text is the reason (CR-W12-72) | `.authentication(.accountRestricted(.locked` or `.suspended, reason:))` |
 | OAuth token endpoint `invalid_grant` on a refresh grant | | `.authentication(.refreshRejected)` |
 | Other 4xx with an errcode | | `.rejected(kind, status:)` |
 | Other 4xx without a Matrix body | | `.rejected(.noMatrixBody, status:)` |
@@ -1469,8 +1474,24 @@ hold; the session and the device ID are unchanged (C58 test).
   item, or the user doing the action again, parked item deleted or nothing
   parked at all. Either lift wakes the owner's `RestrictionReleaseLoop`,
   which reopens every restricted park. A `/sync` that succeeds never clears a
-  suspension, which lets reading go on; the session state reads the watch's
-  signals (W12.1's `RestrictionBoard` repair).
+  suspension, which lets reading go on. Every watch also signals into the
+  process's `RestrictionReports` (`RuntimeEnvironment.restrictions`), with the
+  server's reason (the error's `error` text). In both roles the process
+  runtime's `StoredLocks` keeps each lock with its reason in the registry
+  (`account_lock`, EI 1.5; a suspension is never stored, its parked intents
+  are its record), and an owner's watch starts locked from a stored lock, so
+  its first answered request clears it. The app composition holds one
+  `RestrictionBoard` (`AppProcess.restrictions`), started before the first
+  frame from the stored locks and following the reports while the runtime
+  runs; every `SessionModel` and `AccountHealthBanner` reads it through
+  `RegistrySessionFacts`, which falls back to the registry's stored lock for an
+  account the board has no report of (CR-W12-72). A Settings operation the
+  server refuses for a restriction ends parked `accountRestricted`;
+  `OwnerOperations` removes it (`IntentControl.dismiss`) so it no longer heads
+  `.serial(.accountSecurity)`, and the security and sessions panes end it as
+  `.failed(.accountRestricted(kind))`, the kind read from the owner's watch
+  (`RestrictionReading`); an identity operation stays parked so its journal
+  resumes when the restriction lifts.
 - UIA in operations (device deletion, password change, deactivation, 3PID
   changes, cross-signing upload): the parked intent's `UIAProgress` drives a
   sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the
@@ -3049,6 +3070,34 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   location, call event, verification request, state-change summary, collapsed
   runs of membership and hidden events, redacted, undecryptable (with EI's typed
   reason), unsupported, gap (with fill state), day separator, read marker.
+- Per-item reads (audit A55 to A58 and A123; CR-W14-39 to CR-W14-42), each read
+  in the window's one snapshot. Edits: an event is an edit when its cleartext
+  `m.relates_to` says `m.replace` (an encrypted edit's relation is in the clear,
+  `event_replacements.md` 78 and 119); it folds into its original unless the
+  relations index refused it (`RelationInvalidReason` other than
+  `targetNotStored`), and then shows as an ordinary message of its own;
+  `m.new_content` replaces the original's content entirely, while the quote and
+  the thread stay the original's. Media items carry their caption (`filename`
+  present and different from `body`, the formatted form preferred) from the
+  shown revision. Every replying kind (message, media, sticker, location,
+  poll) carries its `ReplyMark`, and the model fetches each missing target from
+  `TimelineItemContent.reply`. Membership lines follow the `m.room.member`
+  transition table as DESIGN C11 gives it (`MembershipChange` with `reason`, the
+  knock outcomes,
+  `kickedAndBanned`, `profileChanged(ProfileChange)`, `thirdPartyInviteBound`;
+  no row for the no-change and must-never-happen cells, `leave` when
+  `prev_content` is absent); removals, bans, knocks, knock outcomes and any line
+  with a reason never fold into a collapsed run. State lines add the server ACL
+  difference, third-party invitations and their revocation, and a wiped policy
+  server. `EventHeader.authenticity` carries EI's `MessageAuthenticity` of the
+  shown content (a decrypted edit's when it applies) and `disclosure` collapses
+  a `notCrossSigned` message behind Show Message (owner decision 16, answer 5);
+  the window re-reads on any `trust` change, and only rows whose value changed
+  differ in the diff. Message and media items carry `MentionsOfYou`: the pills
+  that name the account's user (received messages only) and, apart from them,
+  whether the push rules highlighted the event, from DC's one unread
+  classification (`EventHighlights`, DC 11.2); the window re-reads on a
+  `pushRules` change.
 - Heights are measured off-main before a row is inserted; `heightOfRow` is a
   cache lookup; media rows use the reservation of 1.5.5. Cells are reused by
   kind, layer-backed (`wantsUpdateLayer`), manually framed (no Auto Layout in
@@ -4074,6 +4123,21 @@ test checks what tuwunel forwarded; a `Process`
 controller in the harness for SIGKILL, SIGSTOP and SIGCONT of hosts at named
 crash points (backbone `CrashPoint`).
 
+Work counts (docs/TESTING.md rule 4, CR-W13-30): every `SQLiteConnection`
+counts its own work and `work` returns it as a `WorkReading` (statements
+executed, statements prepared, virtual-machine steps, full-scan steps, sorts,
+automatic-index steps, commits its WAL hook saw, pager page requests);
+`after - before` isolates one operation. Statements add their counts
+themselves when a run ends, so no caller can leave work uncounted; `execute`
+runs each statement of its script as such a statement (prepared, stepped to
+its end, finalised), so pragmas, transaction control, schema steps and scripts
+count like any other statement.
+`ReadTransaction.statementSteps` and `WriteTransaction.statementSteps` count a
+snapshot's and a transaction's own steps. `WorkScaling.expectIndependent` and
+`expectAtMostLinear` (FabricTestStore) run one operation at several sizes and
+return a verdict whose `violations` name each size that broke the bound; a
+test asserts `verdict.violations == []`.
+
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites
@@ -4461,7 +4525,7 @@ persisted metadata (1.2.1).
 | `end_to_end_encryption.md` | Encrypted attachment I/O (1.5.6), shields, verification and recovery UI | EI everything else |
 | `event_annotations.md` | Reaction picker and rendering, byte-exact keys | DC aggregation |
 | `event_context.md` | Jump to event | DC |
-| `event_replacements.md` | Edit composer, lossless round trip | DC applies edits |
+| `event_replacements.md` | Edit composer, lossless round trip; the timeline item recognises an edit from its cleartext `m.relates_to` (an encrypted edit too) and shows one the relations index refused as an ordinary message (CR-W14-39) | DC applies edits |
 | `guest_access.md` | Guest sign-in when the server allows guest registration (`SignInFlows.signInAsGuest`, 1.4.3), stored as a guest account (EI 1.36, owner decision 13; the guest mode CR-W12-16 left open); `GuestAdmission` and the coordinator's guest rule (1.2.7, 1.3.7), so a guest token goes only with the module's 26 operations, and the entries the module added later only on servers that advertise their version; offered only on servers that advertise v1.2 or later; `AccountCapabilities`, the guest pages, the explanation sheet, the upgrade sheet, invitations, removals and bans through the listed state write (with the invite sheet's hint for a guest inviting someone on another server), the join failures and the room that stops allowing guests, and the removal's "Leave conversations", withheld while an upgrade is unresolved (1.4.7); no URL previews for a guest (1.5.8); room settings: the form's guest-access switch (`RoomSettings.guests`, `RoomSettingChange.guests`, written with `RoomGuestAccess.command(in:)`), whose change away from `can_join` made by a guest asks first, because the server then removes every guest, the guest included (1.4.7) | DC (9.10), EI (1.36), PN (1.3.7) |
 | `history_visibility.md` | Room settings; "history may be shared" indicator | DC, EI |
 | `ignore_users.md` | Ignore actions and hidden rendering | DC |
@@ -4472,7 +4536,7 @@ persisted metadata (1.2.1).
 | `moderation_policies.md` | Policy events rendered as state tiles: `StateChange.policyRule(target, ModerationPolicyOutcome)` from the timeline's classifier (an empty, undecodable or redacted rule is the removal form); W14.5 draws them as system events | DC |
 | `mutual_rooms.md` | Profile "rooms in common" | |
 | `openid.md` | Endpoint only | |
-| `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer` | DC renders related state |
+| `policy_servers.md` | Endpoint only; `m.room.policy` shows as the state tile `StateChange.policyServer`, and content that is wiped or lacks a required field as `.policyServer(nil)`, the removal (CR-W14-40) | DC renders related state |
 | `presence.md` | Presence indicators, own presence setting (interface phase; see `presence.yaml` in 3.1) | DC latest-value map |
 | `push.md` | Notification settings UI | PN evaluator and ledger, DC rules editor |
 | `read_markers.md` | Read-marker line, `AttentionFacts` publication | DC, PN `ReceiptGate` |
@@ -4480,19 +4544,19 @@ persisted metadata (1.2.1).
 | `recent_emoji.md` | Emoji picker ordering | DC account data |
 | `reference_relations.md` | Reference rendering | DC |
 | `report_content.md` | Report sheets over the `sync.roomAdmin` report actions | DC 12.1 |
-| `rich_replies.md` | Reply rendering, fallback stripping, reply composer (no fallbacks sent) | DC relation |
+| `rich_replies.md` | Reply rendering, fallback stripping, reply composer (no fallbacks sent); every replying content kind (text, media, sticker, location, poll) carries its quote, and an in-thread reply (`is_falling_back` false or absent) quotes its target (CR-W14-39) | DC relation |
 | `room_previews.md` | Room preview UI, also for a guest, whose join button follows the preview's `guest_can_join` (1.4.7) | DC peeking |
-| `room_upgrades.md` | Tombstone banner, upgrade UI | DC |
+| `room_upgrades.md` | Tombstone banner, upgrade UI; the tombstone is a timeline line naming the replacement room (`StateChange.tombstone`) | DC |
 | `search.md` | Search UI | DC FabricSearch |
 | `secrets.md` | Recovery UI | EI |
 | `send_to_device.md` | | EI, DC |
-| `server_acls.md` | Room settings display | DC |
+| `server_acls.md` | Room settings display; a timeline line describing each change against the previous content (`StateChange.serverACL`, CR-W14-40) | DC |
 | `server_notices.md` | Server notice room presentation; a refused leave or decline (`M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`) keeps the room and says why (CR-W12-68) | DC |
 | `spaces.md` | Spaces rail, explorer, child ordering display | DC space graph |
 | `sso_login.md` | SSO flows (1.4.3), `SystemWebAuthenticator` | EI executor |
-| `stickers.md` | Sticker cells and sending from image packs | DC send |
+| `stickers.md` | Sticker cells and sending from image packs; an incoming `m.sticker` (clear or encrypted) is a sticker media row whose image the timeline requests | DC send |
 | `tags.md` | Favourites and low-priority sections in each tag's `order`; user tags (`u.*` and names without a namespace) by display name for the Tags filter, W14.4 (CR-W14-18) | DC: the namespaces (`TagName.meaning`), the sort key with the tag order and the user-tag index and per-tag query (DC 10.5, CR-W3-15) |
-| `third_party_invites.md` | Invite-by-email sheet (identity server from discovery) | DC |
+| `third_party_invites.md` | Invite-by-email sheet (identity server from discovery); timeline lines for an invitation by its `display_name`, its revocation, and the member invite that binds it (`StateChange.thirdPartyInvite`, `.thirdPartyInviteRevoked`, `MembershipChangeKind.thirdPartyInviteBound`, CR-W14-40) | DC |
 | `third_party_networks.md` | Directory protocol browser | |
 | `threading.md` | Thread panel and thread composer | DC |
 | `typing_notifications.md` | Composer typing signals, fixed typing row | DC |

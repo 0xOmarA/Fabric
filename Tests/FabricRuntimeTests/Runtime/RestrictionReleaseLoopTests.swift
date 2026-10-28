@@ -82,7 +82,7 @@ struct RestrictionReleaseLoopTests {
             rig.clock.advance(by: Self.interval / 2)
             await rig.server.lift()
             let kind = AccountRequestKind(of: SendMessage(roomId: ReleaseRig.olderRoom, eventType: ReleaseRig.message, txnId: .generate(), content: JSONObject()))
-            rig.watch.refused(.suspended, kind: kind)
+            rig.watch.refused(.suspended, reason: nil, kind: kind)
             let retry = rig.watch.begin()
 
             // Act

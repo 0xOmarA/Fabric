@@ -57,7 +57,7 @@ nonisolated package enum SessionPresentation: Sendable, Equatable {
     /// offering sign-in, because only a definitive stage may do that.
     private static func signedIn(credentials: CredentialFact, restriction: RestrictionFact) -> SessionPresentation {
         switch (credentials, restriction) {
-        case (.readable, .restricted(let restriction)): .restricted(restriction)
+        case (.readable, .restricted(let restriction, _)): .restricted(restriction)
         case (.readable, .unrestricted): .active
         case (.unavailable(let reason), _): .credentialsUnavailable(reason)
         case (.notSignedIn, _): .credentialsUnavailable(.interactionRequired)
