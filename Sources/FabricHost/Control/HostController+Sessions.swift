@@ -99,7 +99,8 @@ extension HostController {
             owner: owner, readers: owned.readers, feed: owned.feed,
             context: UIAContext(homeserver: registered.homeserver, user: .user(registered.userId.rawValue)))
         let offer = OldSessionsOffer(own: own, registry: environment.registry, paths: environment.paths, homeserver: registered.homeserver, readers: owned.readers)
-        return DeviceSessions(device: own, sender: environment.network.sender, operations: operations, offer: offer, commands: owned.submitter)
+        return DeviceSessions(
+            device: own, sender: environment.network.sender, operations: operations, offer: offer, commands: owned.submitter, restrictions: owner)
     }
 }
 

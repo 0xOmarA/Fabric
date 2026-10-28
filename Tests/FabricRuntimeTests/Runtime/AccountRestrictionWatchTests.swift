@@ -42,7 +42,7 @@ struct AccountRestrictionWatchTests {
         let published = await Self.signals(signals, of: rig.watch)
         #expect(whileSuspended == .restricted(.suspended))
         #expect(afterwards == .unrestricted)
-        #expect(published == [.restricted(rig.account, .suspended), .lifted(rig.account)])
+        #expect(published == [.restricted(rig.account, .suspended, reason: nil), .lifted(rig.account)])
         #expect(rig.watch.lifts.generation == 1)
     }
 
@@ -139,10 +139,10 @@ struct AccountRestrictionWatchTests {
     /// whatever it knew, and every signal before that one is returned, so the read never waits for a signal that may
     /// not come.
     static func signals(_ signals: AsyncStream<AccountRestrictionSignal>, of watch: AccountRestrictionWatch) async -> [AccountRestrictionSignal] {
-        watch.refused(.locked, kind: AccountRequestKind(of: GetTokenOwner()))
+        watch.refused(.locked, reason: nil, kind: AccountRequestKind(of: GetTokenOwner()))
         var published: [AccountRestrictionSignal] = []
         for await signal in signals {
-            guard signal != .restricted(watch.account, .locked) else {
+            guard signal != .restricted(watch.account, .locked, reason: nil) else {
                 break
             }
             published.append(signal)
@@ -178,7 +178,8 @@ private struct SenderRig {
         let clock = ManualClock()
         sender = AccountSender(
             base: base, clock: ObservedHomeserverClock(continuous: clock),
-            estimate: ServerClockEstimate(time: TimeSource(continuous: clock, suspending: clock)), restrictions: watch)
+            estimate: ServerClockEstimate(time: TimeSource(continuous: clock, suspending: clock)), restrictions: watch,
+            limits: ResourceLimitWatch(account: account))
     }
 
     /// Sends `endpoint` as the account.
@@ -236,7 +237,7 @@ private final class ScriptedCoordinator: RequestSender, Sendable {
         let body: String
         switch answer {
         case .refuse(let restriction):
-            throw .authentication(.accountRestricted(restriction))
+            throw .authentication(.accountRestricted(restriction, reason: nil))
         case .answer(let text):
             body = text
         case .hold:
