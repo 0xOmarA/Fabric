@@ -1,5 +1,5 @@
 package import FabricAPI
-package import FabricCore
+internal import FabricCore
 
 /// "Forgot Password?" of the sign-in sheet (EI 1.34, ES 1.4.3): the signed-out password reset over the executor's
 /// coordinator, so the sheet reaches it through the same `SignInBackend` it signs in with.
@@ -23,8 +23,8 @@ extension SignInFlows {
         try await PasswordReset(sender: sender).submit(code: code, for: session)
     }
 
-    /// Sets the new password of the account `session` validated; nothing is signed in.
-    package func resetPassword(_ session: PasswordResetSession, to newPassword: Passphrase, otherSessions: OtherSessions)
+    /// Sets the new password, which passed the strength rule, of the account `session` validated; nothing is signed in.
+    package func resetPassword(_ session: PasswordResetSession, to newPassword: StrongPassword, otherSessions: OtherSessions)
         async throws(NetworkFailure) -> PasswordResetOutcome
     {
         try await PasswordReset(sender: sender).reset(session, to: newPassword, otherSessions: otherSessions)

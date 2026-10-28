@@ -55,8 +55,9 @@ nonisolated package protocol SignInBackend: Sendable {
     /// Submits the reset code the user typed to the `submit_url` of `session`'s token request.
     func submitPasswordResetCode(_ code: ValidationCode, for session: PasswordResetSession) async throws(NetworkFailure) -> TokenSubmission
 
-    /// Sets the new password through the unauthenticated `POST /account/password`; signs nothing in.
-    func resetPassword(_ session: PasswordResetSession, to newPassword: Passphrase, otherSessions: OtherSessions) async throws(NetworkFailure)
+    /// Sets the new password, which passed the strength rule, through the unauthenticated `POST /account/password`;
+    /// signs nothing in.
+    func resetPassword(_ session: PasswordResetSession, to newPassword: StrongPassword, otherSessions: OtherSessions) async throws(NetworkFailure)
         -> PasswordResetOutcome
 
     /// Signs in with a login token (`m.login.token`) generated on another signed-in device (`POST /login/get_token`).

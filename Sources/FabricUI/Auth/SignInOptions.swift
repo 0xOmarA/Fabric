@@ -276,6 +276,15 @@ nonisolated package enum PasswordResetAvailability: Sendable, Equatable {
     /// The link is drawn and enabled.
     case offered(PasswordResetOffer)
 
+    /// Whether the link waits, disabled, for the probe's answer, with "Checking with example.org…" under it: the
+    /// waiting state the registration probe (N06) shares, so the page can draw one line when both wait (DESIGN 3.22).
+    package var isChecking: Bool {
+        if case .checking = self {
+            return true
+        }
+        return false
+    }
+
     /// The offer, when the link is enabled.
     package var offer: PasswordResetOffer? {
         if case .offered(let offer) = self {

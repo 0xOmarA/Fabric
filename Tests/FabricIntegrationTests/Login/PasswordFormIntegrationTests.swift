@@ -3,6 +3,7 @@ import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricTestHarness
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -13,7 +14,11 @@ import Testing
 /// and a third-party identifier typed into the password sign-in (`_index.md` "Password management", "Password-based";
 /// EI 1.9, ES 1.4.3). tuwunel keeps no third-party identifiers and has no password policy, so its 403 for an unknown
 /// 3PID is its own answer while the weak-password refusal is the proxy's (weaker oracle, ES 4.2).
-@Suite(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+///
+/// Every wait is on the forms' own state changes, which the server's answers bring, and the sign-in sheet measures its
+/// reset probe's 5 s on a manual clock that never moves, so no step depends on how fast tuwunel answers; the runner's
+/// watchdog is the only hang guard (docs/TESTING.md 2).
+@Suite(.reservedServerSlots(1))
 @MainActor
 struct PasswordFormIntegrationTests {
     /// A weak password never leaves the form (no availability check, no registration request on the wire); a strong
@@ -38,10 +43,8 @@ struct PasswordFormIntegrationTests {
             let sentLocally = env.sent.bodies(.get, path: "/_matrix/client/v3/register/available").count
                 + env.sent.bodies(.post, path: "/_matrix/client/v3/register").count
             form.register(username: name, password: "Dave-secret-1", confirmation: "Dave-secret-1")
-            let refused = try await eventuallyFinds("the form shows the server's answer", timeout: .seconds(60)) { () -> RegistrationFormState? in
-                if case .filling(.some) = form.state { form.state } else { nil }
-            }
-            let registrations = try await env.proxy.finishedLog { $0.method == "POST" && $0.path == "/_matrix/client/v3/register" }
+            let refused = await untilState(of: form) { if case .filling = $0 { true } else { false } }
+            let registrations = try await env.proxy.log().filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/register" }
 
             // Assert
             #expect(local == .filling(.passwordWeak(missing)))
@@ -59,26 +62,20 @@ struct PasswordFormIntegrationTests {
     @Test func emailSignInSendsAThirdPartyIdentifierAndAnUnknownOneIsWrongCredentials() async throws {
         try await LoginEnvironment.with(variant: InstanceVariant(suite: "w114-3pid-login")) { @MainActor env in
             // Arrange
-            let model = SignInModel(backend: env.flows, accounts: NoAccountCompletion(), deviceName: nil)
+            let model = SignInModel(backend: env.flows, accounts: NoAccountCompletion(), deviceName: nil, clock: ManualClock())
             model.submitServer(env.proxy.url.absoluteString)
-            _ = try await eventuallyFinds("the methods are shown", timeout: .seconds(60)) { () -> SignInOptions? in
-                if case .choosing(let options, _) = model.state { options } else { nil }
-            }
+            let methods = await untilState(of: model) { if case .discovering = $0 { false } else { true } }
             _ = try await env.proxy.addRule(.exactPath("/_matrix/client/v3/login", method: .post), .record, times: 1)
 
             // Act
             model.signIn(user: " Alice@Example.org ", password: env.alice.password)
-            let tuwunelEnd = try await eventuallyFinds("the sign-in ends on tuwunel's answer", timeout: .seconds(60)) { () -> SignInNotice? in
-                if case .choosing(_, .some(let notice)) = model.state { notice } else { nil }
-            }
+            let tuwunelEnd = await untilState(of: model) { if case .working = $0 { false } else { true } }
             _ = try await env.proxy.addRule(
                 .exactPath("/_matrix/client/v3/login", method: .post),
                 .replace(ReplacementResponse(status: 403, body: .json(["errcode": "M_FORBIDDEN", "error": "Unknown 3PID"])), forward: .never),
                 times: 1)
             model.signIn(user: "alice@example.org", password: env.alice.password)
-            let specEnd = try await eventuallyFinds("the sign-in ends on the spec's answer", timeout: .seconds(60)) { () -> SignInNotice? in
-                if case .choosing(_, .some(let notice)) = model.state { notice } else { nil }
-            }
+            let specEnd = await untilState(of: model) { if case .working = $0 { false } else { true } }
             let recorded = try await env.proxy.recordedResponses()
 
             // Assert
@@ -89,8 +86,13 @@ struct PasswordFormIntegrationTests {
             let answer = try #require(recorded.first)
             #expect(answer.status == 400)
             #expect(try JSONDocument.parse(Array(answer.body.utf8)).root.decode(String.self, at: "errcode") == "M_UNKNOWN")
-            #expect(tuwunelEnd == .connection(.refused(.unknown)))
-            #expect(specEnd == .wrongCredentials)
+            guard case .choosing(let options, nil) = methods else {
+                Issue.record("the methods page was not shown: \(methods)")
+                return
+            }
+            #expect(options.password)
+            #expect(tuwunelEnd == .choosing(options, .connection(.refused(.unknown))))
+            #expect(specEnd == .choosing(options, .wrongCredentials))
         }
     }
 }
@@ -98,8 +100,8 @@ struct PasswordFormIntegrationTests {
 /// An account completion the scenarios never reach: no session is issued, so a call is a failure of the test.
 private struct NoAccountCompletion: AccountCompleting {
     /// Records the unexpected session and refuses it.
-    func complete(_ session: SignedInSession) async throws(AccountCreationFailure) -> AccountKey {
-        Issue.record("a session was issued for \(session.userId)")
+    func complete(_ grant: AccountGrant) async throws(AccountCreationFailure) -> AccountKey {
+        Issue.record("a session was issued: \(grant)")
         throw .identifiers
     }
 }

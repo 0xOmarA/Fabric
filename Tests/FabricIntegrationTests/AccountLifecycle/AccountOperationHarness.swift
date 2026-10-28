@@ -84,6 +84,35 @@ struct AccountOperationHarness: Sendable {
         return standing
     }
 
+    /// Runs a fresh engine (a new owner) until `intent` is parked, gone or failed, reading where it stands now and at
+    /// every commit of the store, never on a clock or a deadline (docs/TESTING.md 2, "Waiting"): every step the engine
+    /// takes ends in a commit, so the read after the last one decides; the runner's watchdog is the only hang guard.
+    /// Then it stops the engine as a kill would.
+    @discardableResult
+    func settle(_ intent: IntentID, until settles: IntentSettling) async throws -> IntentStanding {
+        let engine = IntentEngine(writer: store.writer, readers: store.readers, feed: store.feed, kinds: kinds, conditions: AlwaysOnline(), time: .system, jitter: .none)
+        let task = Task { try await engine.run() }
+        defer { task.cancel() }
+        let harness = self
+        let found = await CommitWait.until(feed: store.feed) { () async -> Result<IntentStanding, any Error>? in
+            do {
+                let now = try await harness.standing(of: intent)
+                switch (settles, now) {
+                case (.parked, .parked), (.gone, .gone), (_, .failed): return .success(now)
+                case (.parked, .running), (.parked, .gone), (.gone, .running), (.gone, .parked): return nil
+                }
+            } catch {
+                return .failure(error)
+            }
+        }
+        task.cancel()
+        _ = await task.result
+        guard let found else {
+            throw OperationHarnessError.feedEnded
+        }
+        return try found.get()
+    }
+
     /// Where `intent` stands in the store.
     func standing(of intent: IntentID) async throws -> IntentStanding {
         let header = try await store.read { txn throws(StoreFailure) in try IntentRecords.header(of: intent, in: txn) }
@@ -264,4 +293,6 @@ struct CrossSigningResetOperation: AccountOperation {
 enum OperationHarnessError: Error {
     /// Something the harness reads was not there.
     case missing(String)
+    /// The store's change feed ended before the intent settled.
+    case feedEnded
 }

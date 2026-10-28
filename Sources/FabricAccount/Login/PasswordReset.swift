@@ -1,5 +1,5 @@
 package import FabricAPI
-package import FabricCore
+internal import FabricCore
 internal import os
 
 /// "Forgot Password?" for a user who cannot sign in (EI 1.34, ES 1.4.3; `password_management.yaml`): the
@@ -84,14 +84,16 @@ package struct PasswordReset: Sendable {
     /// and flows, then answers the identity stage of the session's medium with `threepid_creds` (the validation's
     /// `sid` and client secret). A server whose flows have no flow made of that stage alone does not offer the reset
     /// (`.notOffered`). When the server still wants the stage (the link was not followed, the code not submitted),
-    /// the answer is `.awaitingValidation` with the session to try again with.
-    package func reset(_ session: PasswordResetSession, to newPassword: Passphrase, otherSessions: OtherSessions)
+    /// the answer is `.awaitingValidation` with the session to try again with. The password is a `StrongPassword`, so a
+    /// weak one never reaches the server (the one strength rule, CR-W11-22); a server whose own policy still refuses it
+    /// answers `.weakPassword`.
+    package func reset(_ session: PasswordResetSession, to newPassword: StrongPassword, otherSessions: OtherSessions)
         async throws(NetworkFailure) -> PasswordResetOutcome
     {
         var current = session
         if current.interactiveSession == nil {
             do throws(NetworkFailure) {
-                try await change(to: newPassword, otherSessions: otherSessions, auth: nil, on: session.hosts.homeserver)
+                try await change(to: newPassword.passphrase, otherSessions: otherSessions, auth: nil, on: session.hosts.homeserver)
                 return .changed
             } catch {
                 guard case .interactiveAuthRequired(let challenge) = error else {
@@ -104,7 +106,7 @@ package struct PasswordReset: Sendable {
             }
         }
         do throws(NetworkFailure) {
-            try await change(to: newPassword, otherSessions: otherSessions, auth: current.auth, on: session.hosts.homeserver)
+            try await change(to: newPassword.passphrase, otherSessions: otherSessions, auth: current.auth, on: session.hosts.homeserver)
             return .changed
         } catch {
             guard case .interactiveAuthRequired(let challenge) = error else {

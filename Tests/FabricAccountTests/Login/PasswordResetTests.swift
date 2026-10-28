@@ -37,7 +37,7 @@ struct PasswordResetTests {
         }
 
         // Act
-        let outcome = try await reset.reset(session, to: Passphrase("new-secret"), otherSessions: .signOut)
+        let outcome = try await reset.reset(session, to: try StrongPassword("New-secret-1"), otherSessions: .signOut)
 
         // Assert
         let changes = sender.requests(.changePassword)
@@ -48,7 +48,7 @@ struct PasswordResetTests {
         #expect(changes.count == 2)
         #expect(sender.requests.allSatisfy { $0.scope == .anonymous(Self.homeserver) })
         #expect(first["auth"] == nil)
-        #expect(try first.decode(String.self, at: "new_password") == "new-secret")
+        #expect(try first.decode(String.self, at: "new_password") == "New-secret-1")
         #expect(try first.decode(Bool.self, at: "logout_devices") == true)
         #expect(try second.member("auth").decode(String.self, at: "type") == "m.login.email.identity")
         #expect(try second.member("auth").decode(String.self, at: "session") == "uia-1")
@@ -74,12 +74,12 @@ struct PasswordResetTests {
         }
 
         // Act
-        let early = try await reset.reset(session, to: Passphrase("new-secret"), otherSessions: .keep)
+        let early = try await reset.reset(session, to: try StrongPassword("New-secret-1"), otherSessions: .keep)
         guard case .awaitingValidation(let kept) = early else {
             Issue.record("expected to wait for the link, got \(early)")
             return
         }
-        let later = try await reset.reset(kept, to: Passphrase("new-secret"), otherSessions: .keep)
+        let later = try await reset.reset(kept, to: try StrongPassword("New-secret-1"), otherSessions: .keep)
 
         // Assert
         let changes = sender.requests(.changePassword)
@@ -111,7 +111,7 @@ struct PasswordResetTests {
         }
 
         // Act
-        let outcome = try await reset.reset(session, to: Passphrase("new-secret"), otherSessions: .signOut)
+        let outcome = try await reset.reset(session, to: try StrongPassword("New-secret-1"), otherSessions: .signOut)
 
         // Assert
         let last = try JSONDecodingTestSupport.root(of: sender.requests(.changePassword).last)
@@ -137,7 +137,7 @@ struct PasswordResetTests {
         // Act
         var outcomes: [PasswordResetOutcome] = []
         for _ in 0..<3 {
-            outcomes.append(try await reset.reset(session, to: Passphrase("new-secret"), otherSessions: .signOut))
+            outcomes.append(try await reset.reset(session, to: try StrongPassword("New-secret-1"), otherSessions: .signOut))
         }
 
         // Assert
@@ -163,8 +163,8 @@ struct PasswordResetTests {
             hosts: Self.hosts, interactiveSession: Self.interactive)
 
         // Act
-        let weak = try await reset.reset(session, to: Passphrase("1"), otherSessions: .signOut)
-        let gone = try await reset.reset(session, to: Passphrase("long enough"), otherSessions: .signOut)
+        let weak = try await reset.reset(session, to: try StrongPassword("Server-says-weak-1"), otherSessions: .signOut)
+        let gone = try await reset.reset(session, to: try StrongPassword("Long-enough-2"), otherSessions: .signOut)
         let unknown = try await reset.request(.email("nobody@example.org"), hosts: Self.hosts)
         let refused = try await reset.request(.email("alice@example.org"), hosts: Self.hosts)
         let unserved = try await reset.request(.phone(PhoneNumber(country: "GB", number: "07700900000")), hosts: Self.hosts)

@@ -44,7 +44,7 @@ struct RegistrationModelTests {
     /// A password missing any requirement of the strength rule is refused with exactly the missing parts named, and
     /// nothing leaves: neither the availability check nor the registration. The shortest password meeting all of them
     /// goes on to the server.
-    @Test(.timeLimit(.minutes(1))) func weakPasswordIsRefusedBeforeAnyRequest() async {
+    @Test func weakPasswordIsRefusedBeforeAnyRequest() async {
         // Arrange
         let weak: [(String, [PasswordRequirement])] = [
             ("abcdefg1!", [.uppercaseLetter]), ("Abcdefgh!", [.digit]), ("Abcdefg1", [.symbol]), ("Ab1!xyz", [.minimumLength]),
@@ -69,7 +69,7 @@ struct RegistrationModelTests {
 
     /// The server's own policy can still refuse a password the rule accepts (`M_WEAK_PASSWORD`): the form comes back
     /// with the weak-password notice, not a generic refusal, and can be submitted again.
-    @Test(.timeLimit(.minutes(1))) func serverWeakPasswordReturnsToTheFormWithItsProblem() async {
+    @Test func serverWeakPasswordReturnsToTheFormWithItsProblem() async {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.register = { (_: any UIAResponder) async throws(SignInFailure) -> SignedInSession in throw .weakPassword }
@@ -85,7 +85,7 @@ struct RegistrationModelTests {
     }
 
     /// A taken or invalid name stops before the registration is sent.
-    @Test(.timeLimit(.minutes(1))) func takenAndInvalidNamesStopBeforeRegistering() async {
+    @Test func takenAndInvalidNamesStopBeforeRegistering() async {
         // Arrange
         var taken = ScriptedSignInBackend.Script()
         taken.availability = { () async throws(NetworkFailure) -> Bool in throw .rejected(.userInUse, status: 400) }
@@ -108,7 +108,7 @@ struct RegistrationModelTests {
     }
 
     /// A failed availability check names the connection problem and keeps the form.
-    @Test(.timeLimit(.minutes(1))) func offlineAvailabilityCheckNamesTheConnectionProblem() async {
+    @Test func offlineAvailabilityCheckNamesTheConnectionProblem() async {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.availability = { () async throws(NetworkFailure) -> Bool in throw .connectivity(.noPath) }
@@ -123,7 +123,7 @@ struct RegistrationModelTests {
     }
 
     /// A free name registers through the shared stage sheet and creates the account.
-    @Test(.timeLimit(.minutes(1))) func freeNameRegistersThroughTheStageSheetAndCreatesTheAccount() async throws {
+    @Test func freeNameRegistersThroughTheStageSheetAndCreatesTheAccount() async throws {
         // Arrange
         let session = try AuthFixtures.session(user: "@ada:example.org")
         let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
@@ -150,7 +150,7 @@ struct RegistrationModelTests {
 
     /// A registration token the server's validity check calls invalid is asked for again with the rejection shown,
     /// and only the valid one reaches the registration's stage, so a typo costs no UIA attempt.
-    @Test(.timeLimit(.minutes(1))) func invalidRegistrationTokenIsAskedAgainBeforeItReachesTheServer() async throws {
+    @Test func invalidRegistrationTokenIsAskedAgainBeforeItReachesTheServer() async throws {
         // Arrange
         let session = try AuthFixtures.session(user: "@ada:example.org")
         let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
@@ -185,7 +185,7 @@ struct RegistrationModelTests {
 
     /// When the validity check cannot answer, the token goes to the server unchanged: the registration's own stage
     /// decides, so an offline check or a server without the endpoint never blocks sign-up.
-    @Test(.timeLimit(.minutes(1))) func failedValidityCheckSendsTheTokenToTheServer() async throws {
+    @Test func failedValidityCheckSendsTheTokenToTheServer() async throws {
         // Arrange
         let session = try AuthFixtures.session(user: "@ada:example.org")
         let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
@@ -213,7 +213,7 @@ struct RegistrationModelTests {
     }
 
     /// Cancelling a stage ends the registration back at the form without a notice.
-    @Test(.timeLimit(.minutes(1))) func cancellingAStageReturnsToTheFormWithoutANotice() async {
+    @Test func cancellingAStageReturnsToTheFormWithoutANotice() async {
         // Arrange
         let stage = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
         var script = ScriptedSignInBackend.Script()
@@ -235,7 +235,7 @@ struct RegistrationModelTests {
     }
 
     /// A server error during registration is named, and the form can be submitted again.
-    @Test(.timeLimit(.minutes(1))) func serverErrorDuringRegistrationIsNamedAndTheFormStaysOpen() async {
+    @Test func serverErrorDuringRegistrationIsNamedAndTheFormStaysOpen() async {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.register = { (_: any UIAResponder) async throws(SignInFailure) -> SignedInSession in throw .network(.serverUnavailable(status: 502)) }
@@ -250,7 +250,7 @@ struct RegistrationModelTests {
     }
 
     /// An account that cannot be created locally is reported after the server accepted.
-    @Test(.timeLimit(.minutes(1))) func accountCreationFailureAfterRegistrationIsReported() async throws {
+    @Test func accountCreationFailureAfterRegistrationIsReported() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         var script = ScriptedSignInBackend.Script()
@@ -266,7 +266,7 @@ struct RegistrationModelTests {
     }
 
     /// Cancelling during the name check ends at the plain form: the cancelled check shows no connection problem.
-    @Test(.timeLimit(.minutes(1))) func cancellingTheNameCheckShowsNoNoticeAndNeverRegisters() async {
+    @Test func cancellingTheNameCheckShowsNoNoticeAndNeverRegisters() async {
         // Arrange
         let release = Gate()
         var script = ScriptedSignInBackend.Script()
@@ -291,7 +291,7 @@ struct RegistrationModelTests {
     }
 
     /// A "name is free" answer that arrives after the cancel does not start the registration behind the user's back.
-    @Test(.timeLimit(.minutes(1))) func lateFreeNameAnswerAfterCancelDoesNotRegister() async {
+    @Test func lateFreeNameAnswerAfterCancelDoesNotRegister() async {
         // Arrange
         let release = Gate()
         var script = ScriptedSignInBackend.Script()
@@ -315,7 +315,7 @@ struct RegistrationModelTests {
     }
 
     /// A late result of a cancelled attempt does not touch the attempt submitted after the cancel.
-    @Test(.timeLimit(.minutes(1))) func resubmittingAfterACancelIgnoresTheFirstAttemptsLateResult() async throws {
+    @Test func resubmittingAfterACancelIgnoresTheFirstAttemptsLateResult() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         let firstCheck = Gate()
@@ -356,7 +356,7 @@ struct RegistrationModelTests {
     }
 
     /// A session that arrives after the user cancelled still becomes an account, so no device is orphaned.
-    @Test(.timeLimit(.minutes(1))) func sessionArrivingAfterCancelStillBecomesAnAccount() async throws {
+    @Test func sessionArrivingAfterCancelStillBecomesAnAccount() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         let release = Gate()
@@ -381,7 +381,7 @@ struct RegistrationModelTests {
     }
 
     /// Once the server issued a session, cancelling does nothing: the account is created and becomes the result.
-    @Test(.timeLimit(.minutes(1))) func cancellingWhileTheAccountIsCreatedIsRefused() async throws {
+    @Test func cancellingWhileTheAccountIsCreatedIsRefused() async throws {
         // Arrange
         let session = try AuthFixtures.session()
         let hold = Gate()

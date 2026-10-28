@@ -3,9 +3,9 @@ import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricTestHarness
+import FabricTestTime
 import FabricUI
 import Foundation
-import Observation
 import Synchronization
 import Testing
 
@@ -14,8 +14,13 @@ import Testing
 /// URLSession transport. tuwunel sends no mail or text and does not serve the unauthenticated password change, so the
 /// fault proxy plays that part of the server for alice (`ThreepidResetEmulation`): the token request, the
 /// `submit_url`, and the identity stage, after which it changes the password on tuwunel. The old password then really
-/// fails and the new one really signs in. The last test runs against plain tuwunel.
-@Suite(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+/// fails and the new one really signs in. The last two tests run against plain tuwunel.
+///
+/// Every step waits on an event that is sure to come (docs/TESTING.md 2, "Waiting"): the sheets' own state changes,
+/// which the answers to their requests bring, and the proxy's finished requests. The sign-in sheet measures its reset
+/// probe's 5 s on a manual clock that never moves, so the page waits for the probe's real answer however slowly tuwunel
+/// gives it; no step polls or keeps a deadline, and the runner's watchdog is the only hang guard.
+@Suite(.reservedServerSlots(1))
 struct PasswordResetIntegrationTests {
     /// The address the emulation knows alice by.
     private static let address = "alice@example.org"
@@ -34,10 +39,10 @@ struct PasswordResetIntegrationTests {
             let localpart = Self.localpart(of: env.alice)
 
             // Act
-            let finished = await sheet.resetByEmail(Self.address, newPassword: "reset-by-email")
+            let finished = await sheet.resetByEmail(Self.address, newPassword: "Reset-by-email-1")
             let afterReset = try await env.proxy.log()
             let old = await Self.signInFailure(env, user: localpart, password: env.alice.password)
-            let renewed = try await env.flows.signIn(user: .user(localpart), password: Passphrase("reset-by-email"), on: env.homeserver)
+            let renewed = try await env.flows.signIn(user: .user(localpart), password: Passphrase("Reset-by-email-1"), on: env.homeserver)
 
             // Assert
             let changes = afterReset.filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/account/password" }
@@ -67,8 +72,8 @@ struct PasswordResetIntegrationTests {
             let localpart = Self.localpart(of: env.alice)
 
             // Act
-            let steps = await sheet.resetByPhone(Self.number, codes: ["24 68 11", "24 68 10"], newPassword: "reset-by-phone")
-            let renewed = try await env.flows.signIn(user: .user(localpart), password: Passphrase("reset-by-phone"), on: env.homeserver)
+            let steps = await sheet.resetByPhone(Self.number, codes: ["24 68 11", "24 68 10"], newPassword: "Reset-by-phone-2")
+            let renewed = try await env.flows.signIn(user: .user(localpart), password: Passphrase("Reset-by-phone-2"), on: env.homeserver)
 
             // Assert
             let observed = try await env.proxy.threepidObservations()
@@ -95,10 +100,10 @@ struct PasswordResetIntegrationTests {
             let sheet = await ResetSheet.open(on: env)
 
             // Act
-            let early = await sheet.resetBeforeTheLink(Self.address, newPassword: "reset-after-link")
+            let early = await sheet.resetBeforeTheLink(Self.address, newPassword: "Reset-after-link-3")
             let changesBefore = try await env.proxy.threepidObservations().changes
             try await env.proxy.followThreepidLink()
-            let later = await sheet.retry(newPassword: "reset-after-link")
+            let later = await sheet.retry(newPassword: "Reset-after-link-3")
 
             // Assert
             let observed = try await env.proxy.threepidObservations()
@@ -126,8 +131,8 @@ struct PasswordResetIntegrationTests {
             let mark = try await env.proxy.logMark()
 
             // Act
-            let outcome = try await env.flows.resetPassword(session, to: Passphrase("never-set"), otherSessions: .signOut)
-            let changes = try await env.proxy.finishedLog(since: mark) { $0.path == "/_matrix/client/v3/account/password" }
+            let outcome = try await env.flows.resetPassword(session, to: try StrongPassword("Never-set-4"), otherSessions: .signOut)
+            let changes = try await env.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/account/password" }
             let answers = try await env.proxy.recordedResponses()
 
             // Assert
@@ -151,7 +156,7 @@ struct PasswordResetIntegrationTests {
 
             // Act
             let sheet = await ResetSheet.open(on: env)
-            let probes = try await env.proxy.finishedLog(since: mark) { $0.path == "/_matrix/client/v3/account/password" }
+            let probes = try await env.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/account/password" }
             let answers = try await env.proxy.recordedResponses()
 
             // Assert
@@ -200,12 +205,13 @@ private final class ResetSheet {
         self.reset = reset
     }
 
-    /// Types the proxy's address into a new sign-in sheet, waits for the methods and takes the reset it offers.
+    /// Types the proxy's address into a new sign-in sheet, waits until the look-up and its reset probe have ended and
+    /// takes the reset the methods page offers.
     static func open(on env: LoginEnvironment) async -> ResetSheet {
         let completion = RecordingCompletion()
-        let signIn = SignInModel(backend: env.flows, accounts: completion, deviceName: nil)
+        let signIn = SignInModel(backend: env.flows, accounts: completion, deviceName: nil, clock: ManualClock())
         signIn.submitServer(env.homeserver.baseText)
-        _ = await settled(signIn) { if case .choosing = $0 { true } else { false } }
+        _ = await untilState(of: signIn) { if case .discovering = $0 { false } else { true } }
         return ResetSheet(signIn: signIn, completion: completion, reset: signIn.makePasswordReset())
     }
 
@@ -233,9 +239,11 @@ private final class ResetSheet {
             return nil
         }
         reset.request(email: address)
-        _ = await settled(reset) { if case .choosingPassword = $0 { true } else { false } }
+        guard case .choosingPassword = await Self.waitingForTheUser(reset) else {
+            return reset.state
+        }
         reset.reset(newPassword: newPassword)
-        return await settled(reset) { $0 == .changed || Self.hasNotice($0) }
+        return await Self.waitingForTheUser(reset)
     }
 
     /// Asks for a code to `number`, submits `codes` in order and sets `newPassword`; returns what each step gave.
@@ -244,21 +252,20 @@ private final class ResetSheet {
             return []
         }
         reset.request(phone: number, country: "GB")
-        _ = await settled(reset) { if case .enteringCode = $0 { true } else { false } }
+        guard case .enteringCode = await Self.waitingForTheUser(reset) else {
+            return [.other]
+        }
         var steps: [ResetStep] = []
         for code in codes {
             reset.submit(code: code)
-            let after = await settled(reset) {
-                if case .enteringCode(_, .some) = $0 { true } else if case .choosingPassword = $0 { true } else { false }
-            }
-            switch after {
+            switch await Self.waitingForTheUser(reset) {
             case .enteringCode(_, .wrongCode): steps.append(.wrongCode)
             case .choosingPassword: steps.append(.validated)
-            default: steps.append(.other)
+            default: return steps + [.other]
             }
         }
         reset.reset(newPassword: newPassword)
-        let last = await settled(reset) { $0 == .changed || Self.hasNotice($0) }
+        let last = await Self.waitingForTheUser(reset)
         steps.append(last == .changed ? .changed : .other)
         return steps
     }
@@ -269,9 +276,11 @@ private final class ResetSheet {
             return nil
         }
         reset.request(email: address)
-        _ = await settled(reset) { if case .choosingPassword = $0 { true } else { false } }
+        guard case .choosingPassword = await Self.waitingForTheUser(reset) else {
+            return nil
+        }
         reset.reset(newPassword: newPassword)
-        guard case .choosingPassword(_, let notice) = await settled(reset, where: Self.hasNotice) else {
+        guard case .choosingPassword(_, let notice) = await Self.waitingForTheUser(reset) else {
             return nil
         }
         return notice
@@ -283,14 +292,17 @@ private final class ResetSheet {
             return nil
         }
         reset.reset(newPassword: newPassword)
-        return await settled(reset) { $0 == .changed || Self.hasNotice($0) }
+        return await Self.waitingForTheUser(reset)
     }
 
-    /// Whether `state` waits for the user with a notice.
-    private static func hasNotice(_ state: PasswordResetState) -> Bool {
-        switch state {
-        case .askingContact(.some), .enteringCode(_, .some), .choosingPassword(_, .some): true
-        default: false
+    /// The reset sheet's state once its running step has ended, whatever it ended with, so a wrong answer fails an
+    /// assertion instead of leaving a wait for a state that never comes.
+    private static func waitingForTheUser(_ reset: PasswordResetModel) async -> PasswordResetState {
+        await untilState(of: reset) { state in
+            switch state {
+            case .requesting, .submittingCode, .resetting: false
+            case .askingContact, .enteringCode, .choosingPassword, .changed: true
+            }
         }
     }
 }
@@ -318,76 +330,8 @@ private final class RecordingCompletion: AccountCompleting {
     }
 
     /// Counts the session and refuses to create an account.
-    func complete(_ session: SignedInSession) async throws(AccountCreationFailure) -> AccountKey {
+    func complete(_ grant: AccountGrant) async throws(AccountCreationFailure) -> AccountKey {
         arrivals.withLock { $0 += 1 }
         throw .identifiers
     }
-}
-
-/// Waits, through the model's observation and without polling, until `model`'s state satisfies `predicate`, and
-/// returns it; ends with the current state when the test's time limit cancels the task.
-@MainActor
-private func settled<State: Equatable>(_ model: StateModel<State>, where predicate: (State) -> Bool) async -> State {
-    while true {
-        let current = model.state
-        if predicate(current) || Task.isCancelled {
-            return current
-        }
-        let wake = Wake()
-        await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                withObservationTracking {
-                    _ = model.state
-                } onChange: {
-                    wake.fire()
-                }
-                wake.park(continuation)
-            }
-        } onCancel: {
-            wake.fire()
-        }
-    }
-}
-
-/// One wake-up of `settled`, raised by a change or a cancellation in either order relative to the park; it resumes
-/// the wait exactly once.
-private final class Wake: Sendable {
-    /// Nothing yet, a parked wait, or fired.
-    private let stage = Mutex<WakeStage>(.idle)
-
-    /// Raises the wake-up.
-    func fire() {
-        let waiting = stage.withLock { stage -> CheckedContinuation<Void, Never>? in
-            defer { stage = .fired }
-            if case .parked(let continuation) = stage {
-                return continuation
-            }
-            return nil
-        }
-        waiting?.resume()
-    }
-
-    /// Parks `continuation`, or resumes it at once when the wake-up came first.
-    func park(_ continuation: CheckedContinuation<Void, Never>) {
-        let fired = stage.withLock { stage -> Bool in
-            if case .fired = stage {
-                return true
-            }
-            stage = .parked(continuation)
-            return false
-        }
-        if fired {
-            continuation.resume()
-        }
-    }
-}
-
-/// Where a wake-up stands.
-private enum WakeStage {
-    /// Nothing happened yet.
-    case idle
-    /// The wait is parked.
-    case parked(CheckedContinuation<Void, Never>)
-    /// Woken.
-    case fired
 }

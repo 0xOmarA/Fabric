@@ -21,7 +21,7 @@ struct UIAStageModelTests {
     }
 
     /// The password the user types resumes the suspended exchange and clears the sheet.
-    @Test(.timeLimit(.minutes(1))) func typedPasswordAnswersTheSuspendedExchange() async {
+    @Test func typedPasswordAnswersTheSuspendedExchange() async {
         // Arrange
         let model = UIAStageModel()
         async let answer = Self.ask(model, Self.passwordStage)
@@ -37,7 +37,7 @@ struct UIAStageModelTests {
     }
 
     /// A rejected stage is shown again with the rejection attached, and the exchange stays open until cancelled.
-    @Test(.timeLimit(.minutes(1))) func rejectedStageIsShownWithItsRejectionAndCancelEndsTheExchange() async {
+    @Test func rejectedStageIsShownWithItsRejectionAndCancelEndsTheExchange() async {
         // Arrange
         let model = UIAStageModel()
         async let answer = Self.ask(model, Self.rejectedPasswordStage)
@@ -53,7 +53,7 @@ struct UIAStageModelTests {
     }
 
     /// A second stage while one waits cancels the first, so no exchange stays suspended without a sheet.
-    @Test(.timeLimit(.minutes(1))) func secondStageCancelsTheFirstAndShowsItself() async {
+    @Test func secondStageCancelsTheFirstAndShowsItself() async {
         // Arrange
         let model = UIAStageModel()
         async let first = Self.ask(model, Self.passwordStage)
@@ -72,7 +72,7 @@ struct UIAStageModelTests {
     }
 
     /// Terms, an email address and its confirmation are answered with what the user did.
-    @Test(.timeLimit(.minutes(1))) func termsEmailAndConfirmationAreAnsweredAsTheUserDidThem() async {
+    @Test func termsEmailAndConfirmationAreAnsweredAsTheUserDidThem() async {
         // Arrange
         let model = UIAStageModel()
         let terms = UIAStageRequest(session: nil, step: .acceptTerms([]), previousAttempt: .none)

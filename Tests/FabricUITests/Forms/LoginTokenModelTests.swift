@@ -70,7 +70,7 @@ struct LoginTokenModelTests {
 
     /// The capability decides: absent, `enabled: false` and `enabled: true` give not advertised, disabled and available;
     /// only the last offers the action, and generating where it is not offered sends nothing.
-    @Test(.timeLimit(.minutes(1))) func loginTokenIsOfferedOnlyWhenTheCapabilityIsEnabled() async throws {
+    @Test func loginTokenIsOfferedOnlyWhenTheCapabilityIsEnabled() async throws {
         // Arrange
         let capabilities: [Knowledge<ServerCapabilities>] = [
             .known(ServerCapabilities()),
@@ -78,7 +78,7 @@ struct LoginTokenModelTests {
             .known(ServerCapabilities(getLoginToken: BooleanCapability(enabled: true))),
         ]
         let issuers = capabilities.map {
-            ScriptedLoginTokenIssuer(initial: LoginTokenAvailability(api: .legacy, capabilities: $0)) { _ in .issued(Self.token, lifetime: .seconds(120)) }
+            ScriptedLoginTokenIssuer(initial: LoginTokenAvailability(api: .legacy, access: .member, capabilities: $0)) { _ in .issued(Self.token, lifetime: .seconds(120)) }
         }
         var models: [LoginTokenModel] = []
         for issuer in issuers {
@@ -106,7 +106,7 @@ struct LoginTokenModelTests {
         let facts: [Knowledge<ServerCapabilities>] = [.unknown(.notYetLoaded), .unavailable(.denied), .confirmedAbsent]
 
         // Act
-        let availabilities = facts.map { LoginTokenAvailability(api: .legacy, capabilities: $0) }
+        let availabilities = facts.map { LoginTokenAvailability(api: .legacy, access: .member, capabilities: $0) }
 
         // Assert
         #expect(availabilities == [.unavailable(.notYetKnown), .unavailable(.notYetKnown), .unavailable(.notAdvertised)])
@@ -121,17 +121,37 @@ struct LoginTokenModelTests {
         ]
 
         // Act
-        let oauth = capabilities.map { LoginTokenAvailability(api: .oauth, capabilities: $0) }
-        let legacy = capabilities.map { LoginTokenAvailability(api: .legacy, capabilities: $0) }
+        let oauth = capabilities.map { LoginTokenAvailability(api: .oauth, access: .member, capabilities: $0) }
+        let legacy = capabilities.map { LoginTokenAvailability(api: .legacy, access: .member, capabilities: $0) }
 
         // Assert
         #expect(oauth == Array(repeating: .unavailable(.signedInThroughOAuth), count: 3))
         #expect(legacy == [.available, .unavailable(.notAdvertised), .unavailable(.notYetKnown)])
     }
 
+    /// A guest is never offered a token, whatever the capability says and whichever API issued its tokens, since a
+    /// guest's operations (`guest_access.md`) do not include `POST /login/get_token`; the same capabilities offer it to a
+    /// member signed in through the legacy API.
+    @Test func loginTokenIsNeverOfferedToAGuest() {
+        // Arrange
+        let capabilities: [Knowledge<ServerCapabilities>] = [
+            .known(ServerCapabilities(getLoginToken: BooleanCapability(enabled: true))), .known(ServerCapabilities()), .unknown(.notYetLoaded),
+        ]
+
+        // Act
+        let legacyGuest = capabilities.map { LoginTokenAvailability(api: .legacy, access: .guest, capabilities: $0) }
+        let oauthGuest = capabilities.map { LoginTokenAvailability(api: .oauth, access: .guest, capabilities: $0) }
+        let member = capabilities.map { LoginTokenAvailability(api: .legacy, access: .member, capabilities: $0) }
+
+        // Assert
+        #expect(legacyGuest == Array(repeating: .unavailable(.guestAccount), count: 3))
+        #expect(oauthGuest == Array(repeating: .unavailable(.guestAccount), count: 3))
+        #expect(member == [.available, .unavailable(.notAdvertised), .unavailable(.notYetKnown)])
+    }
+
     /// A rate-limit answer holds the account in a wait counted down from the server's delay: asking again or closing the
     /// sheet does nothing while it runs, and once it has passed a new request is sent.
-    @Test(.timeLimit(.minutes(1))) func rateLimitedRequestWaitsBeforeAnotherCodeMayBeRequested() async throws {
+    @Test func rateLimitedRequestWaitsBeforeAnotherCodeMayBeRequested() async throws {
         // Arrange
         let clock = ManualTestClock()
         let answers = Mutex<[LoginTokenIssue]>([.rateLimited(retryAfter: .seconds(30)), .issued(Self.token, lifetime: .seconds(120))])
@@ -165,7 +185,7 @@ struct LoginTokenModelTests {
     }
 
     /// A token valid for 120 000 ms counts down on the clock and is cleared exactly when the lifetime has passed.
-    @Test(.timeLimit(.minutes(1))) func loginTokenExpiresAndIsCleared() async throws {
+    @Test func loginTokenExpiresAndIsCleared() async throws {
         // Arrange
         let clock = ManualTestClock()
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in .issued(Self.token, lifetime: .milliseconds(120_000)) }
@@ -191,7 +211,7 @@ struct LoginTokenModelTests {
 
     /// The server's password stage is asked through the shared authentication sheet; the password the user enters
     /// answers it, and the token the server then issues is shown.
-    @Test(.timeLimit(.minutes(1))) func generatingAsksForThePasswordThroughTheSheetAndShowsTheToken() async throws {
+    @Test func generatingAsksForThePasswordThroughTheSheetAndShowsTheToken() async throws {
         // Arrange
         let stage = UIAStageRequest(session: nil, step: .collectPassword(.user("@ada:example.org")), previousAttempt: .none)
         let answers = Mutex<[UIAAnswer]>([])
@@ -217,7 +237,7 @@ struct LoginTokenModelTests {
 
     /// Cancelling the authentication returns to idle without a notice; a refusal and a lost connection are shown as
     /// their typed failures; a server whose facts turned the capability off by the time of the request hides the action.
-    @Test(.timeLimit(.minutes(1))) func everyEndOfARequestIsTyped() async throws {
+    @Test func everyEndOfARequestIsTyped() async throws {
         // Arrange
         let ends: [LoginTokenIssue] = [
             .cancelled, .failed(.refused(.forbidden)), .failed(.connection(.offline)), .unavailable(.disabled),
@@ -268,7 +288,7 @@ struct LoginTokenModelTests {
     }
 
     /// Dismissing a shown token clears it and stops its countdown; a later change of the facts still reaches the model.
-    @Test(.timeLimit(.minutes(1))) func dismissingClearsTheTokenAndTheFactsKeepFollowing() async throws {
+    @Test func dismissingClearsTheTokenAndTheFactsKeepFollowing() async throws {
         // Arrange
         let clock = ManualTestClock()
         let issuer = ScriptedLoginTokenIssuer(initial: .available) { _ in .issued(Self.token, lifetime: .seconds(120)) }

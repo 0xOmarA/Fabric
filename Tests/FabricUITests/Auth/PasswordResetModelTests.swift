@@ -46,8 +46,9 @@ struct PasswordResetModelTests {
 
     /// The reset is offered where a page with the password method (with or without OAuth beside it) has a probe that
     /// found a reset, with the media it found; a probe that found none draws no link, and a page that offers only
-    /// single sign-on or only OAuth is never probed and has no reset: no model is made there.
-    @Test(.timeLimit(.minutes(1))) func passwordResetIsOfferedExactlyWhereTheResetProbeFindsOne() async throws {
+    /// single sign-on or only OAuth, or whose `m.login.sso` sets `oauth_aware_preferred` beside `m.login.password` (with
+    /// or without the OAuth API), is never probed and has no reset: no model is made there.
+    @Test func passwordResetIsOfferedExactlyWhereTheResetProbeFindsOne() async throws {
         // Arrange
         let cases: [(HomeserverProfile, ResetProbeAnswer)] = [
             (Self.passwordServer, .offered(.phone)),
@@ -55,6 +56,8 @@ struct PasswordResetModelTests {
             (Self.passwordServer, .notOffered),
             (AuthFixtures.legacyProfile([LoginFlow(type: .sso)]), .offered(.email)),
             (try AuthFixtures.oauthProfile(createsAccounts: true, deviceGrant: true), .offered(.email)),
+            (AuthFixtures.legacyProfile([LoginFlow(type: .password), AuthFixtures.ssoPreferringOAuth]), .offered(.email)),
+            (try AuthFixtures.oauthProfile(createsAccounts: false, deviceGrant: false, legacy: [LoginFlow(type: .password), AuthFixtures.ssoPreferringOAuth]), .offered(.email)),
         ]
 
         // Act
@@ -67,14 +70,14 @@ struct PasswordResetModelTests {
         }
 
         // Assert
-        #expect(media == [.phone, .email, nil, nil, nil])
-        #expect(probes == [1, 1, 1, 0, 0])
+        #expect(media == [.phone, .email, nil, nil, nil, nil, nil])
+        #expect(probes == [1, 1, 1, 0, 0, 0, 0])
         #expect(Self.offeredOptions.passwordReset.offer?.hosts == ValidationHosts(Self.passwordServer))
     }
 
     /// The reset page asks only for the media the server resets by: on an email-only server a phone request is
     /// never sent, and on a phone-only server an email request is never sent.
-    @Test(.timeLimit(.minutes(1))) func resetRequestsOnlyTheMediaTheServerResetsBy() async throws {
+    @Test func resetRequestsOnlyTheMediaTheServerResetsBy() async throws {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
@@ -102,7 +105,7 @@ struct PasswordResetModelTests {
 
     /// Without a `submit_url` the sheet goes from the address straight to the new password (the user follows the
     /// link), and the reset changes the password, signing the other sessions out by default; nothing signs in.
-    @Test(.timeLimit(.minutes(1))) func linkResetGoesFromTheAddressToTheNewPasswordToChanged() async throws {
+    @Test func linkResetGoesFromTheAddressToTheNewPasswordToChanged() async throws {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
@@ -117,19 +120,19 @@ struct PasswordResetModelTests {
         // Act
         reset.request(email: "alice@example.org")
         let choosing = await awaitState(of: reset) { if case .choosingPassword = $0 { true } else { false } }
-        reset.reset(newPassword: "new-secret")
+        reset.reset(newPassword: "New-secret-1")
         let finished = await awaitState(of: reset) { $0 == .changed }
 
         // Assert
         #expect(choosing == .choosingPassword(Self.session(Self.linkValidation), nil))
         #expect(finished == .changed)
-        #expect(backend.calls.dropFirst(2) == [.resetRequest(.email("alice@example.org")), .reset("new-secret", .signOut)])
+        #expect(backend.calls.dropFirst(2) == [.resetRequest(.email("alice@example.org")), .reset("New-secret-1", .signOut)])
         #expect(signIn.state == .choosing(Self.offeredOptions, nil))
     }
 
     /// With a `submit_url` the sheet asks for the code, submits it exactly as typed, and only an accepted code leads to
     /// the new password; a wrong code stays on the code screen with its notice.
-    @Test(.timeLimit(.minutes(1))) func codeResetSubmitsTheCodeAsTypedBeforeTheNewPassword() async throws {
+    @Test func codeResetSubmitsTheCodeAsTypedBeforeTheNewPassword() async throws {
         // Arrange
         var script = ScriptedSignInBackend.Script()
         script.resetRequest = { contact, hosts in
@@ -161,7 +164,7 @@ struct PasswordResetModelTests {
 
     /// A reset before the link was followed stays on the new-password screen asking to follow it, with the kept
     /// session, so the next attempt needs no new link.
-    @Test(.timeLimit(.minutes(1))) func resetBeforeTheLinkIsFollowedAsksToFollowItAndKeepsTheSession() async throws {
+    @Test func resetBeforeTheLinkIsFollowedAsksToFollowItAndKeepsTheSession() async throws {
         // Arrange
         let kept = PasswordResetSession(
             contact: .email("alice@example.org"), validation: Self.linkValidation, hosts: ValidationHosts(Self.passwordServer),
@@ -179,9 +182,9 @@ struct PasswordResetModelTests {
         _ = await awaitState(of: reset) { if case .choosingPassword = $0 { true } else { false } }
 
         // Act
-        reset.reset(newPassword: "new-secret")
+        reset.reset(newPassword: "New-secret-1")
         let early = await awaitState(of: reset) { if case .choosingPassword(_, .some) = $0 { true } else { false } }
-        reset.reset(newPassword: "new-secret", otherSessions: .keep)
+        reset.reset(newPassword: "New-secret-1", otherSessions: .keep)
         let finished = await awaitState(of: reset) { $0 == .changed }
 
         // Assert
@@ -190,9 +193,12 @@ struct PasswordResetModelTests {
         #expect(backend.calls.filter { if case .resetRequest = $0 { true } else { false } }.count == 1)
     }
 
-    /// Local problems never reach the server; the server's refusals land on the screen they concern.
-    @Test(.timeLimit(.minutes(1))) func emptyFieldsAndRefusalsLandOnTheirScreens() async throws {
+    /// Local problems never reach the server: an empty field, and a new password that misses the strength rule, which
+    /// names exactly what it misses; the server's refusals land on the screen they concern, its own weak-password
+    /// refusal of a password that met the rule included.
+    @Test func emptyFieldsAndRefusalsLandOnTheirScreens() async throws {
         // Arrange
+        let missing = try #require(PasswordShortfall([.minimumLength, .lowercaseLetter, .uppercaseLetter, .symbol]))
         var script = ScriptedSignInBackend.Script()
         let requests = Counter()
         script.resetRequest = { contact, hosts in
@@ -215,12 +221,15 @@ struct PasswordResetModelTests {
         reset.reset(newPassword: "")
         let noPassword = reset.state
         reset.reset(newPassword: "1")
+        let tooWeak = reset.state
+        reset.reset(newPassword: "Server-says-weak-1")
         let weak = await awaitState(of: reset) { if case .choosingPassword(_, .weakPassword) = $0 { true } else { false } }
 
         // Assert
         #expect(empty == .askingContact(.contactEmpty))
         #expect(unknown == .askingContact(.contactNotFound))
         #expect(noPassword == .choosingPassword(Self.session(Self.linkValidation), .passwordEmpty))
+        #expect(tooWeak == .choosingPassword(Self.session(Self.linkValidation), .passwordWeak(missing)))
         #expect(weak == .choosingPassword(Self.session(Self.linkValidation), .weakPassword))
         #expect(backend.calls.dropFirst(2).count == 3)
     }

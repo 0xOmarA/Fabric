@@ -6,8 +6,9 @@ package import FabricStore
 internal import os
 
 /// The production `LoginTokenIssuing` of one account (`login_token.yaml`, EI 1.9): the gating facts are the API that
-/// issued the account's stored tokens (`CredentialsIssuer`, EI 1.10: the endpoint's UIA belongs to the legacy API, so an
-/// account signed in through OAuth 2.0 never asks) and the `m.get_login_token` capability of the account's stored server
+/// issued the account's stored tokens and their access (`CredentialsIssuer`, EI 1.10: the endpoint's UIA belongs to the
+/// legacy API, so an account signed in through OAuth 2.0 never asks; EI S12: a guest's list has no such endpoint, so a
+/// guest never asks either) and the `m.get_login_token` capability of the account's stored server
 /// facts (ES 1.2.5, written by the owner's `ServerFactsLoop`), followed through the account's change feed; a token is
 /// requested through `SignInFlows.generateLoginToken`, whose interactive authentication the caller's responder answers.
 ///
@@ -51,7 +52,7 @@ nonisolated package struct AccountLoginTokens: LoginTokenIssuing {
                 LoginTokenGate(issuer: try CredentialsIssuer.read(in: snapshot), facts: try ServerFactsRecord.read(in: snapshot))
             }.value
             switch gate.issuer {
-            case .issuedBy(let api): return LoginTokenAvailability(api: api, capabilities: gate.facts.capabilities)
+            case .issuedBy(let api, let access): return LoginTokenAvailability(api: api, access: access, capabilities: gate.facts.capabilities)
             case .notWritten: return .unavailable(.notYetKnown)
             }
         } catch {
@@ -100,7 +101,7 @@ nonisolated package struct AccountLoginTokens: LoginTokenIssuing {
 
 /// The two stored facts that gate generating, read in one snapshot so they agree.
 nonisolated private struct LoginTokenGate: Sendable {
-    /// The API that issued the account's tokens.
+    /// The API that issued the account's tokens, and their access.
     let issuer: CredentialsIssuer
     /// The server facts the owner recorded.
     let facts: StoredServerFacts

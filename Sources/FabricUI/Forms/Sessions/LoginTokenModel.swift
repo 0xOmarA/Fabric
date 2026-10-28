@@ -29,13 +29,21 @@ nonisolated package enum LoginTokenAvailability: Sendable, Equatable {
     /// It is not, for this reason; the action is not offered.
     case unavailable(LoginTokenUnavailability)
 
-    /// The availability for an account whose tokens `api` issued, on a server whose `/capabilities` answer is
-    /// `capabilities` (`capabilities.yaml`, `m.get_login_token`). An account signed in through OAuth 2.0 never generates
-    /// one: the endpoint authenticates by UIA, which "is not compatible with the OAuth 2.0 API", and a client "MUST only
-    /// use the API that was used to obtain their current access token" (client-server `_index.md`). Otherwise only an
-    /// explicit `enabled: true` makes it available, because "when not listed, clients SHOULD assume the user is unable to
-    /// generate tokens"; facts not read yet offer nothing until they are.
-    package init(api: AuthAPI, capabilities: Knowledge<ServerCapabilities>) {
+    /// The availability for an account whose tokens `api` issued with `access`, on a server whose `/capabilities`
+    /// answer is `capabilities` (`capabilities.yaml`, `m.get_login_token`). A guest never generates one: its list of
+    /// operations (`guest_access.md`) has no `POST /login/get_token` (EI S12). An account signed in through OAuth 2.0
+    /// never does either: the endpoint authenticates by UIA, which "is not compatible with the OAuth 2.0 API", and a
+    /// client "MUST only use the API that was used to obtain their current access token" (client-server `_index.md`).
+    /// Otherwise only an explicit `enabled: true` makes it available, because "when not listed, clients SHOULD assume
+    /// the user is unable to generate tokens"; facts not read yet offer nothing until they are.
+    package init(api: AuthAPI, access: TokenAccess, capabilities: Knowledge<ServerCapabilities>) {
+        switch access {
+        case .guest:
+            self = .unavailable(.guestAccount)
+            return
+        case .member:
+            break
+        }
         switch api {
         case .oauth:
             self = .unavailable(.signedInThroughOAuth)
@@ -66,6 +74,8 @@ nonisolated package enum LoginTokenUnavailability: Sendable, Equatable {
     case notYetKnown
     /// The account's tokens were issued through the OAuth 2.0 API, whose sessions cannot answer the endpoint's UIA.
     case signedInThroughOAuth
+    /// The account is a guest, whose operations (`guest_access.md`) do not include the endpoint.
+    case guestAccount
 }
 
 /// How a request for a login token ended.

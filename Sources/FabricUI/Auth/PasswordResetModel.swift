@@ -48,7 +48,9 @@ nonisolated package enum PasswordResetNotice: Sendable, Equatable {
     case untrustedServer
     /// The new password field is empty.
     case passwordEmpty
-    /// The server refuses the new password.
+    /// The new password misses these parts of the strength rule (`PasswordStrength`); nothing was sent.
+    case passwordWeak(PasswordShortfall)
+    /// The server refuses the new password, which met the strength rule, under its own policy (`M_WEAK_PASSWORD`).
     case weakPassword
     /// A request failed.
     case connection(ConnectionNotice)
@@ -137,7 +139,8 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
     }
 
     /// Sets the new password, keeping or signing out the account's other sessions (the spec's default signs them
-    /// out).
+    /// out). A password that misses the strength rule (`PasswordStrength`, as registration judges it) names what it
+    /// misses and sends nothing.
     package func reset(newPassword typed: String, otherSessions: OtherSessions = .signOut) {
         guard case .choosingPassword(let session, _) = state else {
             return
@@ -146,8 +149,14 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
             move(to: .choosingPassword(session, .passwordEmpty))
             return
         }
+        let password: StrongPassword
+        do throws(PasswordShortfall) {
+            password = try StrongPassword(typed)
+        } catch {
+            move(to: .choosingPassword(session, .passwordWeak(error)))
+            return
+        }
         let backend = backend
-        let password = Passphrase(typed)
         run(.resetting(session), cancelled: .choosingPassword(session, nil)) {
             do throws(NetworkFailure) {
                 return Self.state(after: try await backend.resetPassword(session, to: password, otherSessions: otherSessions), session: session)

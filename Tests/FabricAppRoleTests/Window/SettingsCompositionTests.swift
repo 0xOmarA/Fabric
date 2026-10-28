@@ -175,6 +175,31 @@ struct SettingsCompositionTests {
         #expect(requests == 0)
     }
 
+    /// A guest account is not offered "Sign in another device" even where the server's `/capabilities` enables
+    /// `m.get_login_token`, since a guest's operations (`guest_access.md`) do not include the endpoint; asking anyway sends
+    /// no `POST /login/get_token`.
+    @Test func signInAnotherDeviceIsNotOfferedToAGuestAccount() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest) { scene, _ in
+            scene.transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: Self.capabilities(getLoginToken: "{\"enabled\":true}"))
+            scene.transport.answer(.post, Self.getToken, status: 401, body: Self.passwordChallenge)
+        }
+        open.window.openSettings(.accounts)
+        let tokens = open.session.settings.loginTokens
+        await open.scene.settle { tokens.state.availability != .unavailable(.notYetKnown) }
+
+        // Act
+        tokens.generate()
+        let state = tokens.state
+        let requests = open.scene.transport.count(.post, Self.getToken)
+        await open.close()
+
+        // Assert
+        #expect(state == LoginTokenState(availability: .unavailable(.guestAccount), activity: .idle))
+        #expect(!tokens.offered)
+        #expect(requests == 0)
+    }
+
     /// A push-rule setting of the notification pane (calls off) is recorded as a shared-document edit of the push rules.
     @Test func turningCallNotificationsOffRecordsThePushRuleEdit() async throws {
         // Arrange

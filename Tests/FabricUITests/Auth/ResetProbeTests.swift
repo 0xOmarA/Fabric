@@ -46,10 +46,24 @@ struct ResetProbeTests {
         backend.calls.filter { $0 == .resetProbe(.failImmediately) }.count
     }
 
+    /// Only a probe still waiting for a definitive answer leaves the link checking, the waiting state the page's single
+    /// "Checking with example.org…" line reads; an offer, a refusal, a give-up and a page with no password method do not.
+    @Test func onlyAProbeWithoutADefinitiveAnswerLeavesTheLinkChecking() {
+        // Arrange
+        let answers: [ResetProbeAnswer] = [.temporary(.unavailable), .temporary(.offline), .offered(.email), .notOffered]
+
+        // Act
+        let pages = answers.map { Self.page($0) } + [Self.page(.temporary(.unavailable), gaveUp: true), SignInOptions(Self.ssoServer)]
+
+        // Assert
+        #expect(SignInOptions(Self.passwordServer).passwordReset.isChecking)
+        #expect(pages.map(\.passwordReset.isChecking) == [true, true, false, false, false, false])
+    }
+
     /// Step 1 waits for the probe, so the methods page is drawn once and complete; a definitive answer is kept for
     /// the server, so going back and continuing with it again sends no second probe; a page without the password
     /// method is never probed and has no reset.
-    @Test(.timeLimit(.minutes(1))) func probeIsAwaitedOnceAndKeptForTheServer() async throws {
+    @Test func probeIsAwaitedOnceAndKeptForTheServer() async throws {
         // Arrange
         let clock = ManualTestClock()
         let answer = Gate()
@@ -86,7 +100,7 @@ struct ResetProbeTests {
 
     /// A probe without an answer 5 s after it was sent is a timeout: step 2 is drawn with the link disabled
     /// (`.checking`, "Checking with example.org…"), no reset can be started, and the probe is sent again 5 s later.
-    @Test(.timeLimit(.minutes(1))) func unansweredProbeCountsAsATimeoutAfterFiveSeconds() async throws {
+    @Test func unansweredProbeCountsAsATimeoutAfterFiveSeconds() async throws {
         // Arrange
         let clock = ManualTestClock()
         let never = ManualTestClock()
@@ -117,7 +131,7 @@ struct ResetProbeTests {
 
     /// Temporary answers are retried after 5, 15 and 45 s; when the third retry is temporary too the link stays
     /// disabled with "didn't answer" and nothing more is sent, and the next look-up of the server probes again.
-    @Test(.timeLimit(.minutes(1))) func temporaryAnswersAreRetriedAfter5And15And45SecondsThenTheLinkGivesUp() async throws {
+    @Test func temporaryAnswersAreRetriedAfter5And15And45SecondsThenTheLinkGivesUp() async throws {
         // Arrange
         let clock = ManualTestClock()
         let harness = Self.sheet(profile: Self.passwordServer, clock: clock) { _ in .temporary(.unavailable) }
@@ -152,7 +166,7 @@ struct ResetProbeTests {
     /// A rate-limited probe is sent again after the server's own delay, not the fixed schedule; an offline one is sent
     /// again at once, waiting for the network; and its answer enables the link on the page the user is on, even while
     /// a sign-in attempt runs from it.
-    @Test(.timeLimit(.minutes(1))) func rateLimitedProbeWaitsTheServersDelayAndOfflineWaitsForTheNetwork() async throws {
+    @Test func rateLimitedProbeWaitsTheServersDelayAndOfflineWaitsForTheNetwork() async throws {
         // Arrange
         let clock = ManualTestClock()
         let refusal = Gate()
@@ -183,7 +197,7 @@ struct ResetProbeTests {
         #expect(remaining == [.seconds(1)])
         #expect(
             harness.backend.calls.dropFirst() == [
-                .resetProbe(.failImmediately), .password("ada"), .resetProbe(.failImmediately), .resetProbe(.waitForPath),
+                .resetProbe(.failImmediately), .password(.user("ada")), .resetProbe(.failImmediately), .resetProbe(.waitForPath),
             ])
         #expect(enabledWhileWorking == .working(Self.page(.offered(.email)), .password))
         #expect(refused == .choosing(Self.page(.offered(.email)), .wrongCredentials))

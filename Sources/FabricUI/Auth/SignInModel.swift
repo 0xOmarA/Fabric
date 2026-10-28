@@ -190,7 +190,7 @@ package final class SignInModel: StateModel<SignInState> {
         let deviceName = deviceName
         run(.signInCode, options: options) {
             do throws(SignInFailure) {
-                return .session(try await backend.signIn(loginToken: token, on: options.homeserver, deviceName: deviceName))
+                return .granted(.member(try await backend.signIn(loginToken: token, on: options.homeserver, deviceName: deviceName)))
             } catch .wrongCredentials {
                 return .failed(.signInCodeRejected)
             } catch {

@@ -200,10 +200,10 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     }
 
     /// Records and answers a reset.
-    func resetPassword(_ session: PasswordResetSession, to newPassword: Passphrase, otherSessions: OtherSessions) async throws(NetworkFailure)
+    func resetPassword(_ session: PasswordResetSession, to newPassword: StrongPassword, otherSessions: OtherSessions) async throws(NetworkFailure)
         -> PasswordResetOutcome
     {
-        log.withLock { $0.append(.reset(newPassword.revealForAuthentication(), otherSessions)) }
+        log.withLock { $0.append(.reset(newPassword.passphrase.revealForAuthentication(), otherSessions)) }
         return try await script.reset(session)
     }
 
