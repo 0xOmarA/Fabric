@@ -177,13 +177,6 @@ final class RuntimeScenario: Sendable {
         }
     }
 
-    /// The proxy log position after the first finished `/sync` of `device` answered with 200.
-    func firstSync(of device: RuntimeDevice) async throws -> Int {
-        try await eventuallyFinds("the account's first sync is answered", timeout: .seconds(60)) {
-            try await proxy.log().first { $0.path == Self.syncPath && $0.status == 200 && $0.progress == .finished }.map { $0.index + 1 }
-        }
-    }
-
     /// `account`'s delivery health.
     func health(of device: RuntimeDevice) async -> DeliveryHealth {
         await environment.board.health(of: device.account.key)
