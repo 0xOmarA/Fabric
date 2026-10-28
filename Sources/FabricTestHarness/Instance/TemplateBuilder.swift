@@ -34,13 +34,23 @@ struct TemplateBuilder: Sendable {
     /// Clones the folder `source` to `destination`, which must not exist yet, with `clonefile(2)` (APFS
     /// copy-on-write).
     static func clone(_ source: URL, to destination: URL) throws(HarnessFailure) {
-        switch KernelCalls.clone(source.path(percentEncoded: false), to: destination.path(percentEncoded: false)) {
+        let from = fileSystemPath(of: source)
+        let to = fileSystemPath(of: destination)
+        switch KernelCalls.clone(from, to: to) {
         case .cloned:
             return
         case .failed(let reason):
-            throw .fileSystem(
-                operation: "clone template to \(destination.path(percentEncoded: false))", path: source.path(percentEncoded: false),
-                reason: reason)
+            throw .fileSystem(operation: "clone template to \(to)", path: from, reason: reason)
         }
+    }
+
+    /// The path of `url` without the trailing slash a folder URL carries: `clonefile(2)` refuses a destination
+    /// written as a folder that does not exist yet.
+    private static func fileSystemPath(of url: URL) -> String {
+        let path = url.path(percentEncoded: false)
+        guard path.count > 1, path.hasSuffix("/") else {
+            return path
+        }
+        return String(path.dropLast())
     }
 }

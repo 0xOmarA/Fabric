@@ -17,7 +17,7 @@ struct LifelineTests {
         let templatePath = template.path(percentEncoded: false)
 
         // Act
-        let result = await #expect(processExitsWith: .signal(SIGKILL), observing: [\.standardOutputContent]) {
+        let result = await #expect(processExitsWith: .signal(SIGKILL), observing: [\.standardOutputContent, \.standardErrorContent]) {
             [templatePath = templatePath as String] in
             let started = try await CrashingChild.startServerPeerAndProxy(template: URL(filePath: templatePath, directoryHint: .isDirectory))
             CrashingChild.reportProcesses(of: started)
@@ -29,7 +29,8 @@ struct LifelineTests {
         let exited = await ProcessExitWatch.exits(of: processes)
 
         // Assert
-        #expect(processes.count >= 5, "processes before the crash: \(processes)")
+        let childErrors = String(decoding: (result?.standardErrorContent ?? []).suffix(2000), as: UTF8.self)
+        #expect(processes.count >= 5, "processes before the crash: \(processes); the child's standard error ends: \(childErrors)")
         #expect(exited == Set(processes))
     }
 
