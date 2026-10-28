@@ -242,6 +242,81 @@ struct ConnectionWorkTests {
         #expect(connection.commitCount == 3)
     }
 
+    /// The statements of the script the two executed-script tests run, in order: a table created, filled from a
+    /// full scan of `t` and read back in an order that needs a sort.
+    private static let scriptStatements = [
+        "CREATE TABLE s (k INTEGER NOT NULL)",
+        "INSERT INTO s (k) SELECT v FROM t",
+        "SELECT k FROM s ORDER BY k DESC",
+    ]
+
+    /// A script `execute` runs counts exactly the work its statements count when each is prepared and run on its
+    /// own over the same data: one prepare and one execution per statement, and every step, scan step, sort and
+    /// page request. Comments between and after the statements compile to nothing and count nothing.
+    @Test func executedScriptCountsTheWorkOfEachOfItsStatements() throws {
+        // Arrange
+        let scripted = try Self.connection(withRows: 100)
+        let oneByOne = try Self.connection(withRows: 100)
+        let script =
+            Self.scriptStatements.joined(separator: "; -- the next statement follows\n") + "; -- the script ends\n"
+
+        // Act
+        let start = scripted.work
+        try scripted.execute(script)
+        let scriptWork = scripted.work - start
+        let separateStart = oneByOne.work
+        for sql in Self.scriptStatements {
+            let statement = try oneByOne.prepareUncached(sql)
+            while try statement.step() == .row {}
+        }
+        let separateWork = oneByOne.work - separateStart
+
+        // Assert
+        #expect(scriptWork == separateWork)
+        #expect(scriptWork.preparedStatements == 3)
+        #expect(scriptWork.executedStatements == 3)
+        #expect(scriptWork.sorts == 1)
+        #expect(scriptWork.fullScanSteps > 0)
+    }
+
+    /// A script stops at its first failing statement: the statements before it count their work, the failing one
+    /// counts its execution, and the statements after it are neither prepared nor run.
+    @Test func executedScriptStopsCountingAtItsFailingStatement() throws {
+        // Arrange
+        let connection = try Self.connection(withRows: 3)
+        let start = connection.work
+
+        // Act
+        let outcome = Result { () throws(SQLiteFailure) in
+            try connection.execute(
+                """
+                INSERT INTO t (id, v, payload) VALUES (4, 4, x'');
+                INSERT INTO t (id, v, payload) VALUES (1, 1, x'');
+                INSERT INTO t (id, v, payload) VALUES (5, 5, x'');
+                """)
+        }
+        let counted = connection.work - start
+        let stored = try Self.count(of: "SELECT count(*) FROM t", on: connection)
+
+        // Assert
+        #expect(outcome.failureCode == .constraint)
+        #expect(counted.preparedStatements == 2)
+        #expect(counted.executedStatements == 2)
+        #expect(counted.virtualMachineSteps > 0)
+        #expect(stored == 4)
+    }
+
+    /// The integer the first column of the first row of `sql` holds.
+    private static func count(of sql: String, on connection: SQLiteConnection) throws -> Int64 {
+        let statement = try connection.prepareUncached(sql)
+        _ = try statement.step()
+        guard case .integer(let value) = statement.column(at: 0) else {
+            Issue.record("\(sql) returned no integer")
+            return -1
+        }
+        return value
+    }
+
     /// The pager is asked for the same pages whether they come from disk or from its cache: a scan on a newly
     /// opened connection counts exactly what the same scan counts again once the pages are cached, at least every
     /// page of the table, while a key seek counts only the pages on its path from the root. The count survives the

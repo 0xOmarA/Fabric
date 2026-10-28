@@ -83,6 +83,31 @@ struct WorkCounterTests {
         #expect(first == second)
     }
 
+    /// The transaction-control statements the store runs as scripts count in the transaction that ran them: a
+    /// savepoint around an empty body (`SAVEPOINT` and `RELEASE`) adds steps to a transaction that runs no
+    /// other statement, the same steps every time.
+    @Test func savepointStatementsCountInTheTransactionsSteps() async throws {
+        // Arrange
+        let writer = try await StoreFixture.fresh().writer()
+
+        // Act
+        let first = try await Self.isolatedSteps(with: writer)
+        let second = try await Self.isolatedSteps(with: writer)
+
+        // Assert
+        #expect(first > 0)
+        #expect(first == second)
+    }
+
+    /// The steps of one write transaction whose only work is an empty account-wide savepoint.
+    private static func isolatedSteps(with writer: FencedWriter) async throws -> Int64 {
+        try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {
+            txn throws(StoreFailure) in
+            try txn.isolated(.account) { _ throws(StoreFailure) in }
+            return txn.statementSteps
+        }.value
+    }
+
     /// The steps of one write transaction that inserts a single probe item.
     private static func insertSteps(with writer: FencedWriter, label: String) async throws -> Int64 {
         try await writer.write(.commandImport(StoreFixture.trace), context: StoreFixture.context) {

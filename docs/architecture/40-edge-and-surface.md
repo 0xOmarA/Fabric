@@ -4029,7 +4029,10 @@ counts its own work and `work` returns it as a `WorkReading` (statements
 executed, statements prepared, virtual-machine steps, full-scan steps, sorts,
 automatic-index steps, commits its WAL hook saw, pager page requests);
 `after - before` isolates one operation. Statements add their counts
-themselves when a run ends, so no caller can leave work uncounted.
+themselves when a run ends, so no caller can leave work uncounted; `execute`
+runs each statement of its script as such a statement (prepared, stepped to
+its end, finalised), so pragmas, transaction control, schema steps and scripts
+count like any other statement.
 `ReadTransaction.statementSteps` and `WriteTransaction.statementSteps` count a
 snapshot's and a transaction's own steps. `WorkScaling.expectIndependent` and
 `expectAtMostLinear` (FabricTestStore) run one operation at several sizes and

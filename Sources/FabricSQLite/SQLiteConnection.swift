@@ -9,7 +9,8 @@ internal import SQLite3
 /// and cached by their SQL text (DC 2.2). Every failure is returned as a classified `SQLiteFailure`.
 ///
 /// The connection counts its own work (`work`, a `WorkReading`): statements executed and prepared, SQLite's
-/// statement counters, commits its WAL hook saw and the pages it asked its pager for. Tests compare two readings
+/// statement counters, commits its WAL hook saw and the pages it asked its pager for. Every statement counts,
+/// whether it came from `prepared`, `prepareUncached` or a script `execute` runs. Tests compare two readings
 /// to check performance by counted work instead of by a clock (docs/TESTING.md rule 4); nothing decides on them.
 ///
 /// ```swift
@@ -107,13 +108,58 @@ internal import SQLite3
         }
     }
 
-    /// Runs one or more SQL statements that return no rows (pragmas, DDL, transaction control).
+    /// Runs one or more SQL statements in order, discarding any rows they return (pragmas, DDL, transaction
+    /// control, schema steps and scripts). The first failure stops the script and is thrown; the statements before
+    /// it stay done.
+    ///
+    /// Each statement is compiled, stepped to its end and finalised as an ordinary `SQLiteStatement`, as
+    /// `sqlite3_exec` would run it, so its work joins the ledger like any other statement's: one prepared and one
+    /// executed statement each, and its virtual-machine, full-scan, sort and automatic-index counts. Work a
+    /// schema step or a script does is therefore never missing from `work` or from a transaction's
+    /// `statementSteps`. Text that holds only whitespace or comments compiles to no statement and counts nothing.
     package func execute(_ sql: String) throws(SQLiteFailure) {
         let handle = try unsafe openHandle()
-        let status = unsafe sqlite3_exec(handle, sql, nil, nil, nil)
-        guard status == SQLITE_OK else {
-            throw unsafe SQLiteConnection.failure(of: handle, status: status)
+        let text = Array(sql.utf8CString)
+        let outcome = text.withUnsafeBufferPointer { buffer in
+            unsafe runScript(buffer, on: handle)
         }
+        if case .failure(let failure) = outcome {
+            throw failure
+        }
+    }
+
+    /// Compiles and runs each statement of the NUL-terminated SQL text in `script`, as `execute(_:)` describes;
+    /// returns the first failure instead of throwing, because the buffer's closure cannot throw a typed error.
+    private func runScript(_ script: UnsafeBufferPointer<CChar>, on handle: OpaquePointer)
+        -> Result<Void, SQLiteFailure>
+    {
+        guard let start = script.baseAddress else {
+            return .success(())
+        }
+        var cursor = unsafe start
+        while unsafe cursor.pointee != 0 {
+            var prepared: OpaquePointer?
+            var tail: UnsafePointer<CChar>?
+            let status = unsafe sqlite3_prepare_v3(handle, cursor, -1, 0, &prepared, &tail)
+            guard status == SQLITE_OK else {
+                return .failure(unsafe SQLiteConnection.failure(of: handle, status: status))
+            }
+            if let compiled = unsafe prepared {
+                ledger.preparedStatements &+= 1
+                let statement = unsafe SQLiteStatement(handle: compiled, connection: handle, ledger: ledger)
+                defer { statement.finalize() }
+                do {
+                    while try statement.step() == .row {}
+                } catch {
+                    return .failure(error)
+                }
+            }
+            guard let next = unsafe tail, unsafe next > cursor else {
+                return .success(())
+            }
+            unsafe cursor = unsafe next
+        }
+        return .success(())
     }
 
     /// The rowid of the most recent successful insert on this connection (`sqlite3_last_insert_rowid`).
