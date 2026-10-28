@@ -23,7 +23,7 @@ struct StateSections {
     /// Block events that could not be applied.
     let skipped: [StateSkipReason]
     /// The timeline's state events, read for the `unsigned.prev_content` of an own member event the block carries
-    /// without it (`OwnMembershipEvent.previous`).
+    /// without it (`OwnMembershipEvent.previous`), and for the own member event itself when the block lacks one.
     private let timeline: [StateItem]
 
     /// The sections of `delta` in `room`.
@@ -85,8 +85,14 @@ struct StateSections {
     /// The last own member event with a membership the spec defines, as the held-room rule reads it (DC 10.5): its
     /// membership, sender, stated reason, and the membership before it that its `unsigned.prev_content` states, here
     /// or on the same event in the timeline.
+    ///
+    /// The state block and the replayed timeline come first; without an own member event there, the timeline's last
+    /// one answers. A `state_after` block can lack the event the timeline carries: a server that lists the room as
+    /// left before it updated the room's current state (tuwunel between appending a ban and setting the room state)
+    /// sends `state_after` from the state before the event. The membership is then read back from the server
+    /// (`needsOwnMembershipRead`), and the timeline's event still names who removed or banned the user and why.
     func ownMembershipEvent(of account: UserId) -> OwnMembershipEvent? {
-        for item in (block + replay).reversed() {
+        for item in (block + replay).reversed() + timeline.reversed() {
             guard item.type.rawValue == StateTypes.member, item.stateKey.rawValue.utf8.elementsEqual(account.rawValue.utf8),
                 case .decoded(let view) = item.content, let content = try? MemberContent(json: view),
                 let membership = OwnMembershipMachine.membership(of: content.membership)

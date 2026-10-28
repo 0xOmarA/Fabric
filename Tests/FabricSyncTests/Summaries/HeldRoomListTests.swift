@@ -111,6 +111,46 @@ struct HeldRoomListTests {
         #expect(holds == [.notHeld, .notHeld])
     }
 
+    /// A `rooms.leave` delta whose `state_after` lacks the user's member event, which its timeline carries, is decided
+    /// by the membership read back from the server: a removal (reason "spam") and a ban by Alice, each over a join, are
+    /// held with the timeline event's sender and reason, while the user's own leave read back the same way is not.
+    @Test func removalOnlyInTheTimelineIsHeldWhenTheMembershipIsReadBack() async throws {
+        // Arrange
+        let fixture = try await SummaryFixture.make()
+        let kicked = RoomID.make("kicked")
+        let banned = RoomID.make("banned")
+        let left = RoomID.make("left")
+        for room in [kicked, banned, left] {
+            try await fixture.join(room, state: try SummaryState.room(room))
+        }
+
+        // Act
+        try await fixture.leave(
+            kicked, timeline: [try Self.own("leave", sender: "@alice:example.org", reason: "spam", previous: "join", id: "$k", in: kicked)],
+            readBack: .left)
+        try await fixture.leave(
+            banned, timeline: [try Self.own("ban", sender: "@alice:example.org", reason: nil, previous: "join", id: "$b", in: banned)],
+            readBack: .banned)
+        try await fixture.leave(
+            left, timeline: [try Self.own("leave", sender: "@me:example.org", reason: nil, previous: "join", id: "$l", in: left)], readBack: .left)
+        let rows = try await fixture.list()
+        let holds = try await fixture.read { snapshot throws(StoreFailure) in
+            var holds: [RoomHold] = []
+            for room in [kicked, banned, left] {
+                holds.append(try RoomFacts(account: SummaryFixture.me).hold(of: room, in: snapshot))
+            }
+            return holds
+        }
+
+        // Assert
+        #expect(Set(rows.map(\.room)) == [kicked, banned])
+        #expect(
+            holds == [
+                .held(HeldRoom(kind: .removed, sender: SummaryFixture.alice, reason: "spam")),
+                .held(HeldRoom(kind: .banned, sender: SummaryFixture.alice, reason: nil)), .notHeld,
+            ])
+    }
+
     /// Remove from List drops a held room with no request, schedules its history for the forgotten-room compaction
     /// and leaves a room that is not held as it is; the room stays out when the projection writes it again.
     @Test func removeFromListDropsTheHeldRoomAndSchedulesItsCompaction() async throws {
