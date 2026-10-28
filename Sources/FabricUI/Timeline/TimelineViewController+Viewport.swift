@@ -221,7 +221,7 @@ extension TimelineViewController: TimelineRowHandling {
     /// Performs `action` on the keyboard-selected row when it offers it.
     private func performOnSelection(_ action: TimelineRowAction) {
         let row = table.selectedRow
-        guard displayed.indices.contains(row), TimelineRowAction.available(for: displayed[row], capabilities: rowContext.capabilities).contains(action) else {
+        guard displayed.indices.contains(row), TimelineRowAction.available(for: displayed[row], capabilities: rowContext.capabilities, room: rowContext.room).contains(action) else {
             return
         }
         perform(action, on: displayed[row])

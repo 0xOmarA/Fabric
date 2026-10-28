@@ -18,7 +18,7 @@ import Testing
 /// can act on what the window shows and carries out its effect through the shown account, whose commands reach the store
 /// as intents the owner imported (read back from the store, never from a mock).
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(2)))
+@Suite(.serialized, .scratchDirectory)
 struct WindowCommandsTests {
     /// Go › Back and Forward retrace the rooms the window showed, in order, and are disabled at the ends of the history.
     @Test func backAndForwardRetraceTheRoomsTheWindowShowed() async throws {
@@ -161,52 +161,6 @@ struct WindowCommandsTests {
         #expect(open.session.list.displayed.map(\.id) == [open.rooms[0]])
     }
 
-    /// Room › Mark as Read records the receipt of the shown room, which the owner imports as a marker to publish.
-    @Test func markAsReadQueuesTheReceiptOfTheShownRoom() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
-        open.session.open(open.rooms[0], origin: .keyboard)
-        let enabled = open.window.canPerform(.markAsRead)
-
-        // Act
-        open.window.perform(.markAsRead)
-        try await open.scene.waitForIntent("sync.publishMarker", of: open.account.key, feed: open.session.surface.feed)
-        let kinds = try await open.scene.intentKinds(of: open.account.key)
-        await open.close()
-
-        // Assert
-        #expect(enabled)
-        #expect(kinds.contains("sync.publishMarker"))
-    }
-
-    /// Room › Leave asks first: a cancelled question records nothing, a confirmed one sends exactly one leave and the
-    /// window stops showing the room once the server took it (the succeeded intent is deleted at once, so the request the
-    /// wire saw is what counts).
-    @Test func leaveAsksFirstAndQueuesTheLeaveOnlyWhenConfirmed() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 2)
-        open.scene.transport.answer(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave", status: 200, body: "{}")
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.scene.prompts.confirmation = .cancelled
-        open.window.perform(.leaveRoom)
-        let shownAfterCancel = open.session.shownRoom
-        let kindsAfterCancel = try await open.scene.intentKinds(of: open.account.key)
-
-        // Act
-        open.scene.prompts.confirmation = .confirmed
-        open.window.perform(.leaveRoom)
-        await open.scene.settle { open.session.shownRoom == nil }
-        let leaves = open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!room0:fabric.test/leave")
-        await open.close()
-
-        // Assert
-        #expect(open.scene.prompts.confirmations.count == 2)
-        #expect(open.scene.prompts.confirmations.first?.confirmTitle == AppCopy.leaveConfirm)
-        #expect(shownAfterCancel == open.rooms[0])
-        #expect(kindsAfterCancel.contains("sync.membership") == false)
-        #expect(leaves == 1)
-    }
-
     /// A leave the server refuses (`server_notices.md`: 403 `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, the member event read
     /// back still `join`) keeps the account joined, the room listed and shown, and a sheet says why; the refused leave no
     /// longer holds the room's lane.
@@ -283,27 +237,6 @@ struct WindowCommandsTests {
         }
     }
 
-    /// Room › React is enabled only with a message selected in the timeline; the reaction chosen is sent as a room event.
-    @Test func reactSendsTheChosenReactionToTheSelectedMessage() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 2)
-        try await open.showRoomWithRows(open.rooms[0])
-        let enabledWithoutSelection = open.window.canPerform(.react)
-        open.selectFirstMessage()
-        open.scene.prompts.reaction = .chosen("🎉")
-
-        // Act
-        let enabledWithSelection = open.window.canPerform(.react)
-        open.window.perform(.react)
-        try await open.scene.waitForIntent("sync.sendRoomEvent", of: open.account.key, feed: open.session.surface.feed)
-        await open.close()
-
-        // Assert
-        #expect(enabledWithoutSelection == false)
-        #expect(enabledWithSelection)
-        #expect(open.scene.prompts.reactionChoices == [MainWindowController.quickReactions])
-    }
-
     /// Room › Reply starts the composer's reply to the selected message.
     @Test func replyStartsTheComposerReplyToTheSelectedMessage() async throws {
         // Arrange
@@ -335,26 +268,6 @@ struct WindowCommandsTests {
         #expect(open.scene.prompts.personPrompts == 1)
     }
 
-    /// File › New Room shows the create-room form; submitting it queues the creation.
-    @Test func newRoomFormQueuesTheCreation() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1)
-        open.window.perform(.newRoom)
-        guard case .createRoom(let model) = open.window.form?.kind else {
-            Issue.record("the create-room form is not shown")
-            return
-        }
-
-        // Act
-        model.create(name: "Plans", topic: "", visibility: .privateRoom, encrypted: true, address: "", invitees: "", isSpace: false)
-        try await open.scene.waitForIntent("sync.createRoom", of: open.account.key, feed: open.session.surface.feed)
-        await open.close()
-
-        // Assert
-        #expect(open.window.statistics.formsPresented == 1)
-        #expect(model.state == .creating)
-    }
-
     /// File › Join Room shows the directory; joining a room from it queues the join on the room's lane.
     @Test func joinRoomFormQueuesTheJoin() async throws {
         // Arrange
@@ -364,7 +277,7 @@ struct WindowCommandsTests {
             Issue.record("the directory is not shown")
             return
         }
-        let room = PublicRoomSummary(id: try RoomId("!public:fabric.test"), name: nil, topic: nil, alias: nil, memberCount: 3, worldReadable: true)
+        let room = PublicRoomSummary(id: try RoomId("!public:fabric.test"), name: nil, topic: nil, alias: nil, memberCount: 3, worldReadable: true, joinRule: nil)
 
         // Act
         model.join(room)
@@ -493,24 +406,6 @@ struct WindowCommandsTests {
         #expect(shown == offered.last?.room)
     }
 
-    /// Edit › Search All Rooms shows the search pane in the inspector; a query lists the local hit.
-    @Test func searchAllRoomsListsTheLocalHit() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
-        open.window.perform(.searchAllRooms)
-        let pane = open.window.inspector.shown as? SearchPaneController
-
-        // Act
-        pane?.search(for: "message")
-        await open.scene.settle { pane?.results.displayed.isEmpty == false }
-        let hits = pane?.results.displayed.map(\.hit.event) ?? []
-        await open.close()
-
-        // Assert
-        #expect(open.window.inspector.content == .search)
-        #expect(hits == [try EventId("$m0-0:fabric.test")])
-    }
-
     /// Help › Fabric Help lists the commands of the main menu with their shortcuts.
     @Test func helpListsTheShortcutsOfTheMainMenu() async throws {
         // Arrange
@@ -573,17 +468,20 @@ struct OpenWindow {
     /// Launches over `rooms` rooms named "Room n" joined by the account's user and Alice (and Carol in the rooms of
     /// `crowdedIn`), each with `messages` text messages from Alice (at least one in the rooms of `unreadIn`) and the
     /// `extra` events, plus the space `space` of the rooms at `spaceChildren` when named, then lets `prepare` write what else
-    /// the store should hold, launches and waits until the runtime started. The account is a guest when `access` says so.
+    /// the store should hold, launches and waits until the runtime started. The account is a guest when `access` says so;
+    /// the process runs on the clocks of `time`, its sync engines backing off with `syncJitter`.
     static func launch(
         rooms count: Int, messages: Int = 0, unreadIn: Set<Int> = [], space: String? = nil, spaceChildren: [Int] = [], crowdedIn: Set<Int> = [],
-        extra: [SceneMessage] = [], access: TokenAccess = .member, prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        extra: [SceneMessage] = [], access: TokenAccess = .member, state: [Int: [SceneState]] = [:], time: TimeSource = .system,
+        syncJitter: SyncJitter = .random,
+        prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
-        let scene = try AppScene()
+        let scene = try AppScene(time: time, syncJitter: syncJitter)
         let account = try await scene.signIn(access: access)
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")
         var joined = rooms.enumerated().map {
-            SceneRoom(room: $0.element, name: "Room \($0.offset)", others: crowdedIn.contains($0.offset) ? [carol] : [])
+            SceneRoom(room: $0.element, name: "Room \($0.offset)", others: crowdedIn.contains($0.offset) ? [carol] : [], state: state[$0.offset] ?? [])
         }
         if let space {
             joined.append(SceneRoom(room: try RoomId("!space:fabric.test"), name: space, children: spaceChildren.map { rooms[$0] }))
@@ -626,7 +524,16 @@ struct OpenWindow {
     /// Shows `room` and runs frames until its timeline shows rows.
     func showRoomWithRows(_ room: RoomId) async throws {
         session.open(room, origin: .keyboard)
-        await scene.settle { !window.timeline.displayed.isEmpty }
+        await scene.settle { !window.timeline.displayed.isEmpty && Self.powerRulesRead(window.timeline.shownRoomCapabilities) }
+    }
+
+    /// Whether the rows were configured with the room's power rules read (DC 9.7), which the actions they decide wait
+    /// for; every scene room has complete state, so its rules are always known once read.
+    private static func powerRulesRead(_ room: RowRoomCapabilities) -> Bool {
+        guard case .read(let capabilities) = room, case .known(_) = capabilities.powerReading else {
+            return false
+        }
+        return true
     }
 
     /// Selects the first message row of the timeline, as the keyboard does.

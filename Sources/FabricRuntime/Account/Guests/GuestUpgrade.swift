@@ -28,7 +28,8 @@ internal import os
 /// Crash points, in order: `guestUpgrade.afterRequested`, `guestUpgrade.afterAnswer`, then on the same device
 /// `guestUpgrade.afterCredentialsCommitted` and `guestUpgrade.afterAccessTransition`, on another device
 /// `guestUpgrade.beforeAnsweredCommit`, `guestUpgrade.afterAnsweredCommit`, the creation's own points and
-/// `guestUpgrade.afterJointTransition`.
+/// `guestUpgrade.afterJointTransition`. A `fail` or `halt` rule at any of them ends the attempt there with a local fault,
+/// running nothing after the point, so the journal is left exactly as a kill at that instant leaves it.
 ///
 /// ```swift
 /// let upgrade = GuestUpgrade(environment: environment, coordinator: coordinator, authenticator: browser)
@@ -94,11 +95,15 @@ package struct GuestUpgrade: Sendable {
         } catch {
             return .failed(.network(.localFault(.unclassifiedTransportOutcome)))
         }
-        Self.reach("guestUpgrade.afterRequested")
+        if Self.stops(at: "guestUpgrade.afterRequested") {
+            return .failed(.network(Self.interruption))
+        }
         let answer = await flows.upgradeGuest(
             token: owned.token, user: owned.row.userId, device: owned.row.deviceId, password: password, on: owned.row.homeserver,
             responder: responder)
-        Self.reach("guestUpgrade.afterAnswer")
+        if Self.stops(at: "guestUpgrade.afterAnswer") {
+            return .failed(.network(Self.interruption))
+        }
         switch answer {
         case .notOffered:
             try? await owned.journal(.delete)
@@ -135,16 +140,22 @@ package struct GuestUpgrade: Sendable {
 
     /// Step 3 for another device D.
     private func upgradeOnAnotherDevice(_ session: SignedInSession, owned: OwnedGuest) async -> GuestUpgradeOutcome {
-        Self.reach("guestUpgrade.beforeAnsweredCommit")
+        if Self.stops(at: "guestUpgrade.beforeAnsweredCommit") {
+            return .failed(.network(Self.interruption))
+        }
         do throws(StoreFailure) {
             try await owned.journal(.write(.answeredOnAnotherDevice(session.deviceId)))
         } catch {
             return .failed(.network(.localFault(.unclassifiedTransportOutcome)))
         }
-        Self.reach("guestUpgrade.afterAnsweredCommit")
+        if Self.stops(at: "guestUpgrade.afterAnsweredCommit") {
+            return .failed(.network(Self.interruption))
+        }
         do throws(AccountCreationFailure) {
             _ = try await creation.create(for: .replacingGuest(session, owned.row.key))
-            Self.reach("guestUpgrade.afterJointTransition")
+            if Self.stops(at: "guestUpgrade.afterJointTransition") {
+                return .failed(.network(Self.interruption))
+            }
             Log.identity.notice("the guest's upgrade landed on another device; the new account replaced the guest")
             return .upgradedOnNewDevice(session)
         } catch {
@@ -199,11 +210,15 @@ package struct GuestUpgrade: Sendable {
         } catch {
             return .notCommitted(.localFault(.unclassifiedTransportOutcome))
         }
-        Self.reach("guestUpgrade.afterCredentialsCommitted")
+        if Self.stops(at: "guestUpgrade.afterCredentialsCommitted") {
+            return .notCommitted(Self.interruption)
+        }
         guard await transitionToMember(owned.row.key) else {
             return .notCommitted(.localFault(.unclassifiedTransportOutcome))
         }
-        Self.reach("guestUpgrade.afterAccessTransition")
+        if Self.stops(at: "guestUpgrade.afterAccessTransition") {
+            return .notCommitted(Self.interruption)
+        }
         Log.identity.notice("the guest was upgraded in place")
         return .committed
     }
@@ -365,10 +380,16 @@ package struct GuestUpgrade: Sendable {
         _ = try? await environment.registry.transition(guest, from: row.sequence, to: .softLoggedOut(.upgradeInterrupted))
     }
 
-    /// Reaches the upgrade's crash point `name` (a `fail` rule changes nothing here: the upgrade's points only kill).
-    private static func reach(_ name: String) {
-        _ = CrashPoint(name).reach()
+    /// Reaches the upgrade's crash point `name`; true when an armed `fail` or `halt` rule asks the attempt to stop
+    /// there, as a kill at that instant would: nothing after the point runs, and whatever the journal holds is left
+    /// to the recovery.
+    private static func stops(at name: String) -> Bool {
+        CrashPoint(name).reach() == .fail
     }
+
+    /// What an attempt stopped at a crash point reports: a local fault, like the attempt's other local failures, which
+    /// leaves the journal row for the recovery.
+    private static let interruption = NetworkFailure.localFault(.unclassifiedTransportOutcome)
 }
 
 /// How one upgrade attempt ended (EI 1.36; shown by ES 1.4.7).

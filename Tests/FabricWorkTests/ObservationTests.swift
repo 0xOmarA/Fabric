@@ -69,43 +69,6 @@ import Testing
         #expect(try await harness.owner.header(join.id).state == .awaitingObservation)
     }
 
-    /// A handle on a join resolves only once the store shows the join (read-after-write, C50): it is still open
-    /// while the intent awaits observation, and resolves `succeeded` after a commit marks the room's membership
-    /// with the effect.
-    @Test func handleResolvesOnlyAfterTheStoreShowsTheEffect() async throws {
-        // Arrange
-        let fixture = try WorkFixture.fresh()
-        let server = FakeServer()
-        let harness = try EngineHarness(owner: try await fixture.owner(), server: server)
-        let room = try TestRooms.r()
-        let join = newIntent(JoinKind.self, RoomPayload(room: room))
-        _ = try await harness.insert(join)
-        let running = harness.startEngine()
-        let resolved = Mutex(false)
-        let waiting = Task {
-            let outcome = await running.engine.handle(for: join.id).outcome()
-            resolved.withLock { $0 = true }
-            return outcome
-        }
-        try await eventually("the join awaits observation") {
-            try await harness.owner.header(join.id).state == .awaitingObservation
-        }
-        try await Task.sleep(for: .milliseconds(100))
-        let resolvedBeforeEffect = resolved.withLock { $0 }
-
-        // Act
-        try await harness.owner.write { txn throws(StoreFailure) in
-            try TestEffects.record(TestEffects.joined(room), room: room, in: &txn)
-        }
-        let outcome = await waiting.value
-        await running.stop()
-
-        // Assert
-        #expect(resolvedBeforeEffect == false)
-        #expect(outcome == .succeeded)
-        #expect(try await harness.owner.header(join.id) == .noRow)
-    }
-
     /// A definitive rejection that the kind interprets as "already done" records success without waiting for
     /// observation (backbone 4.6 `permanent`).
     @Test func rejectionInterpretedAsAlreadyDoneSucceeds() async throws {

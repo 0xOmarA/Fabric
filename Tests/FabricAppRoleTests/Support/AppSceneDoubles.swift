@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
+import FabricCallMedia
 import FabricCore
 import FabricJSON
 import FabricNet
@@ -100,12 +101,35 @@ final class CountingTransport: HTTPTransport {
     private let arrived = WakeSignal()
     /// The scripted answers, by method and path.
     private let answers = Mutex<[String: ScriptedAnswer]>([:])
+    /// Answers that replace the scripted ones once a request of their trigger starts, by the trigger's method and path.
+    private let deferred = Mutex<[String: [DeferredAnswer]]>([:])
+    /// The scripted answers by method and path prefix, for paths that end in a value the test does not know (the
+    /// transaction ID a producer generates); an exact answer wins.
+    private let prefixAnswers = Mutex<[String: ScriptedAnswer]>([:])
     /// How many more answers to each method and path are lost.
     private let losses = Mutex<[String: Int]>([:])
 
     /// Answers every later `method` request to `path` with `status` and the JSON text `body`.
     func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String) {
         answers.withLock { $0["\(method) \(path)"] = ScriptedAnswer(status: status, body: Array(body.utf8)) }
+    }
+
+    /// Answers every `method` request to `path` with `status` and `body` from the moment the first `trigger` request to
+    /// `triggerPath` starts, before that request is answered: the server's state after a write the test waits for (the
+    /// read-back and the sync echo of a `PUT`), without a race between the write and the test changing the script.
+    func answer(_ method: HTTPMethod, _ path: String, status: Int, body: String, onceStarted trigger: HTTPMethod, _ triggerPath: String) {
+        let answer = DeferredAnswer(key: "\(method) \(path)", answer: ScriptedAnswer(status: status, body: Array(body.utf8)))
+        deferred.withLock { $0["\(trigger) \(triggerPath)", default: []].append(answer) }
+    }
+
+    /// Answers every later `method` request whose path starts with `prefix` with `status` and the JSON text `body`.
+    func answer(_ method: HTTPMethod, pathPrefix prefix: String, status: Int, body: String) {
+        prefixAnswers.withLock { $0["\(method) \(prefix)"] = ScriptedAnswer(status: status, body: Array(body.utf8)) }
+    }
+
+    /// The `method` requests whose path starts with `prefix`, by path, in order.
+    func paths(_ method: HTTPMethod, prefix: String) -> [String] {
+        started.withLock { $0.filter { $0.method == method && $0.path.hasPrefix(prefix) }.map(\.path) }
     }
 
     /// Loses the answers of the next `times` `method` requests to `path`: they leave and their connection drops.
@@ -142,6 +166,12 @@ final class CountingTransport: HTTPTransport {
         started.withLock { $0.filter { $0.method == method && $0.path == path }.map(\.seen) }
     }
 
+    /// The `method` requests started whose path begins with `prefix`, in order: for paths that end in an identifier
+    /// the client makes up, such as a transaction ID.
+    func requests(_ method: HTTPMethod, under prefix: String) -> [SeenRequest] {
+        started.withLock { $0.filter { $0.method == method && $0.path.hasPrefix(prefix) }.map(\.seen) }
+    }
+
     /// Counts the request and answers it as scripted, or fails it as not connected, after the call returns.
     func start(_ request: TransportRequest, observer: any TransportObserver) -> any TransportHandle {
         let path = request.url.path(percentEncoded: false)
@@ -152,6 +182,12 @@ final class CountingTransport: HTTPTransport {
             case .none, .file: []
             }
         let seen = SeenRequest(query: query, authorization: request.authorization, body: body)
+        let released = deferred.withLock { $0.removeValue(forKey: "\(request.method) \(path)") } ?? []
+        answers.withLock { answers in
+            for item in released {
+                answers[item.key] = item.answer
+            }
+        }
         started.withLock { $0.append(StartedRequest(method: request.method, url: request.url.absoluteString, path: path, seen: seen)) }
         arrived.notify()
         let key = "\(request.method) \(path)"
@@ -162,7 +198,9 @@ final class CountingTransport: HTTPTransport {
             losses[key] = left - 1
             return true
         }
-        let answer = answers.withLock { $0[key] }
+        let answer = answers.withLock { $0[key] } ?? prefixAnswers.withLock { answers in
+            answers.first { prefix, _ in key.hasPrefix(prefix) }?.value
+        }
         DispatchQueue.global().async {
             guard !lost else {
                 observer.transportFinished(.failed(.networkConnectionLost, .started))
@@ -182,6 +220,35 @@ final class CountingTransport: HTTPTransport {
 
     /// Nothing is open.
     func flushConnections() async {}
+
+    /// The first request that is not a `GET` and whose path starts with `prefix`, once one starts; `nil` when the calling
+    /// task is cancelled first. A test that expects one write waits for it here and checks its path and body, so a write
+    /// to the wrong place fails at once instead of the test waiting for an echo that never comes.
+    func firstWrite(under prefix: String) async -> StartedWrite? {
+        while !Task.isCancelled {
+            let generation = arrived.generation
+            let found = started.withLock { started in
+                started.first { $0.method != .get && $0.path.hasPrefix(prefix) }.map { StartedWrite(method: $0.method, path: $0.path, seen: $0.seen) }
+            }
+            if let found {
+                return found
+            }
+            await arrived.wait(since: generation)
+        }
+        return nil
+    }
+
+    /// Returns once at least `requests` `method` requests whose path starts with `prefix` started, or when the calling
+    /// task is cancelled: a test waits for the request a component makes rather than for time to pass.
+    func waitForRequests(_ requests: Int, _ method: HTTPMethod, prefix: String) async {
+        while !Task.isCancelled {
+            let generation = arrived.generation
+            if paths(method, prefix: prefix).count >= requests {
+                return
+            }
+            await arrived.wait(since: generation)
+        }
+    }
 
     /// Returns once at least `requests` requests started, or when the calling task is cancelled.
     func waitForRequests(_ requests: Int) async {
@@ -226,6 +293,24 @@ struct SeenRequest: Sendable {
     func query(_ name: String) -> String? {
         query.first { $0.name == name }?.value
     }
+}
+
+/// A write request the wire saw start (`CountingTransport.firstWrite(under:)`).
+struct StartedWrite: Sendable {
+    /// Its method.
+    let method: HTTPMethod
+    /// Its URL path, without the query.
+    let path: String
+    /// What a test may read of it.
+    let seen: SeenRequest
+}
+
+/// A scripted answer that takes effect once its trigger request starts.
+private struct DeferredAnswer: Sendable {
+    /// The method and path it answers.
+    let key: String
+    /// The answer.
+    let answer: ScriptedAnswer
 }
 
 /// One scripted answer of the wire.
@@ -564,13 +649,46 @@ final class ScriptedPrompts: WindowPrompting {
 final class ScriptedCallMedia: CallMediaMaking {
     /// The engine.
     let engine = ScriptedCallEngine()
+    /// The screens and windows picked, the same for every account's calls as the engine's picked content is.
+    let screens = PickedScreens()
 
     /// Media with no session yet.
     init() {}
 
-    /// The engine and no pictures.
+    /// The engine, no pictures, and the screens a test picked.
     func media() -> CallMediaParts {
-        CallMediaParts(engine: engine, surfaces: NoCallPictures())
+        CallMediaParts(engine: engine, surfaces: NoCallPictures(), screens: screens)
+    }
+}
+
+/// Screens picked in a test: selections are registered by ID, never through a real `SCContentSharingPicker`.
+final class PickedScreens: ScreenContentChoices {
+    /// The selections registered and not forgotten.
+    private(set) var held: Set<ScreenShareSelection> = []
+
+    /// None picked.
+    init() {}
+
+    /// Records the selection a test picked.
+    func pick(_ selection: ScreenShareSelection) {
+        held.insert(selection)
+    }
+
+    /// Registers `content` under a new selection.
+    func register(_ content: PickedScreenContent) -> ScreenShareSelection {
+        let selection = ScreenShareSelection(contentID: "picked-\(held.count + 1)")
+        held.insert(selection)
+        return selection
+    }
+
+    /// Forgets the selection.
+    func forget(_ selection: ScreenShareSelection) {
+        held.remove(selection)
+    }
+
+    /// Whether the selection is held.
+    func holds(_ selection: ScreenShareSelection) -> Bool {
+        held.contains(selection)
     }
 }
 
@@ -587,6 +705,11 @@ final class ScriptedCallEngine: CallMediaEngine {
     /// The capture plans of the prepared sessions, in order.
     var plans: [CapturePlan] {
         state.withLock { $0.plans }
+    }
+
+    /// The screens shared again in a call placed by sharing, in order.
+    var shares: [ScriptedScreenShare] {
+        state.withLock { $0.shares }
     }
 
     /// Creates a session.
@@ -620,6 +743,14 @@ final class ScriptedCallEngine: CallMediaEngine {
     /// Ignores mute changes.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
 
+    /// Ignores stream descriptions.
+    func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}
+
+    /// Records the screen shared again; capture is never started.
+    func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
+        state.withLock { $0.shares.append(ScriptedScreenShare(session: session, selection: selection)) }
+    }
+
     /// A stream that ends at once.
     func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent> {
         AsyncStream { $0.finish() }
@@ -642,6 +773,16 @@ private struct ScriptedEngineRecord: Sendable {
     var plans: [CapturePlan] = []
     /// Sessions ended, in order.
     var ended: [MediaSessionID] = []
+    /// Screens shared again, in order.
+    var shares: [ScriptedScreenShare] = []
+}
+
+/// One screen the scripted engine was asked to share again: the media session and the selection.
+struct ScriptedScreenShare: Sendable, Equatable {
+    /// The media session.
+    let session: MediaSessionID
+    /// The content shared.
+    let selection: ScreenShareSelection
 }
 
 /// No pictures: the call window shows its controls only.

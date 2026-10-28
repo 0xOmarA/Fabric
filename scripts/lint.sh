@@ -306,6 +306,10 @@ frameworks_of() {
         FabricAppRole) echo "$common AppKit" ;;
         FabricPlatformProbe) echo "$common AppKit UserNotifications ServiceManagement Security" ;;
         FabricTestDriver) echo "$common AppKit ApplicationServices CoreGraphics" ;;
+        FabricMCP) echo "$common CryptoKit" ;;
+        FabricMCPTesting) echo "$common CryptoKit" ;;
+        FabricMCPBridge) echo "$common Security Dispatch" ;;
+        FabricHost) echo "$common Network" ;;
         *) echo "$common" ;;
     esac
 }
@@ -338,7 +342,7 @@ rule_L1() {
                     *) finding L1 "$file" "$lineno" "$target imports $module, which is neither a direct dependency nor an allowed framework" ;;
                 esac
                 case "$target:$module" in
-                    FabricTestHarness:Testing | FabricTestDoubles:Testing | FabricTestScratch:Testing)
+                    FabricTestHarness:Testing | FabricTestDoubles:Testing | FabricTestScratch:Testing | FabricTestTime:Testing | FabricTestStore:Testing | FabricTestServer:Testing)
                         finding L1 "$file" "$lineno" "test-support target $target imports Testing" ;;
                 esac
             done < "$WORK/modules"
@@ -355,6 +359,9 @@ Sources/FabricCrypto/Primitives/CommonCryptoShim.swift
 Sources/FabricCrypto/Primitives/SharedSecretBytes.swift
 Sources/FabricAccount/Keychain/KeychainCalls.swift
 Sources/FabricAccount/Platform/HostIdentity.swift
+Sources/FabricAccount/CodeIdentity/ProcessCodeCalls.swift
+Sources/FabricMCPRelay/Files/PosixRelayFiles.swift
+Sources/FabricMCPBridge/OwnSignature.swift
 Sources/FabricTextLayout/CoreTextBridge.swift
 Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift
 Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift
@@ -737,7 +744,7 @@ rule_L15() {
 
 # Source targets that hold test code besides Tests/ (test support, harness, bench, host, test driver, probe): the
 # scratch facility, not the per-user temporary folder, provides their folders (L16).
-TEST_CODE_TARGETS="FabricTestScratch FabricTestScratchTesting FabricTestHarness FabricTestDoubles FabricBench FabricHost FabricTestDriver FabricPlatformProbe"
+TEST_CODE_TARGETS="FabricTestScratch FabricTestScratchTesting FabricTestHarness FabricTestDoubles FabricTestTime FabricTestStore FabricTestServer FabricBench FabricHost FabricTestDriver FabricPlatformProbe"
 
 # The message of every L16 finding.
 L16_MESSAGE="system temporary folder in test code; take folders from FabricTestScratch (withScratchDirectory, .scratchDirectory) (BB 1.7)"

@@ -21,6 +21,8 @@ final class TimelineWindow {
 
     /// The store read.
     let store: ListsStore
+    /// What the window's models read through: the store's readers, or a wrapper a test holds reads in.
+    let reader: any SnapshotReading
     /// The frame source the test drives.
     let frames = HandFrameSource()
     /// The scheduler over it.
@@ -45,10 +47,15 @@ final class TimelineWindow {
     let timeline: TimelineViewController
 
     /// A window over `store` whose publisher publishes into `sink`, timed by `clock`, with media interest registered
-    /// through `media` when given.
-    init(store: ListsStore, clock: SteppedClock = SteppedClock(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil) {
+    /// through `media` and inline images asked for through `inlineImages` when given, whose models read through
+    /// `reader` when given and the store's readers otherwise.
+    init(
+        store: ListsStore, clock: SteppedClock = SteppedClock(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
+        inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil
+    ) {
         _ = NSApplication.shared
         self.store = store
+        self.reader = reader ?? store.readers
         self.clock = clock
         let recorder = sink ?? RecordingAttentionSink()
         self.sink = recorder
@@ -58,7 +65,7 @@ final class TimelineWindow {
         let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard)
         let environment = TimelineEnvironment(
             scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
-            actions: actions, media: media, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
+            actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })
         timeline = TimelineViewController(environment: environment)
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -72,7 +79,7 @@ final class TimelineWindow {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
-            account: ListsStore.account, ownUser: ListsStore.me, reader: store.readers, feed: store.feed, scheduler: scheduler,
+            account: ListsStore.account, ownUser: ListsStore.me, reader: reader, feed: store.feed, scheduler: scheduler,
             pagination: pagination, events: ListsNoFetches(), echoes: ListsNoEchoes(), freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         return TimelineModel(context: context, room: room, thread: .main)

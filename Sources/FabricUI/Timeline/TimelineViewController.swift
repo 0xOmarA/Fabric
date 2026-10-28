@@ -48,6 +48,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var heightsWidth = MeasuredWidth.none
     /// History state, freshness, names and locale of the rows shown.
     var rowContext: TimelineRowContext
+
+    /// The room's power rules the rows shown were configured with (tests and diagnostics).
+    package var shownRoomCapabilities: RowRoomCapabilities {
+        rowContext.room
+    }
     /// Whether a frame is asked for.
     var frameRequest = ControllerFrameRequest.idle
     /// The off-main measurement job.
@@ -144,6 +149,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.history = history
         if replaced {
             environment.media?.releaseAll()
+            environment.inlineImages?.releaseAll()
             gapRequests = [:]
             displayed = []
             heights = [:]
@@ -156,8 +162,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         requestFrame()
     }
 
-    /// Stops showing a timeline: every image interest and decoded image goes (ES 1.8.5, C78; no viewport change would
-    /// release them, since a hidden timeline never scrolls), focus is dropped and the attention publisher is told none
+    /// Stops showing a timeline: every image interest and decoded image goes, inline images included (ES 1.8.5, C78; no
+    /// viewport change would release them, since a hidden timeline never scrolls), focus is dropped and the attention publisher is told none
     /// is visible.
     package func hide() {
         model = nil
@@ -166,6 +172,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         visibility.reset()
         focus = .none
         environment.media?.releaseAll()
+        environment.inlineImages?.releaseAll()
         table.reloadData()
         environment.publisher.timelineChanged(.none)
     }
@@ -199,7 +206,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let target = observedRows(of: model)
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
-            locale: environment.locale, capabilities: model.capabilities.current)
+            locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current))
         guard let width = layoutWidth else {
             return
         }
@@ -233,6 +240,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.backward
             _ = model.freshness
             _ = model.capabilities.current
+            _ = model.roomCapabilities.current
             return model.rows
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
@@ -374,10 +382,23 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         }
         let identifier = TimelineRowMetrics.kind(of: configuration.item).reuseIdentifier
         let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
+        view.textView.inlineImages = environment.inlineImages
         view.configure(configuration)
         view.tableKeyboardFocus = table.keyboardFocus
         statistics.rowConfigurations += 1
         return view
+    }
+
+    /// A row view left the table (scrolled away, or the rows were reloaded): its text's inline image interest goes with
+    /// it at once (ES 1.8.5, C78), not when AppKit next reuses the view.
+    package func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
+        (rowView as? TimelineRowView)?.leftTable()
+    }
+
+    /// A row view joined the table: a view AppKit brings back without configuring it again asks again for the inline
+    /// images it released when it left.
+    package func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
+        (rowView as? TimelineRowView)?.joinedTable()
     }
 
     /// Rows have no cell views; the row view draws everything.
@@ -416,6 +437,9 @@ package struct TimelineEnvironment {
     package let actions: any TimelineActionHandling
     /// Media interest of the viewport, when media is shown.
     package let media: TimelineMediaInterest?
+    /// The inline pictures and custom emotes of the rows' text, when media is shown; without it their slots keep the
+    /// placeholder.
+    package let inlineImages: TimelineInlineImages?
     /// The locale lists are formatted in.
     package let locale: Locale
     /// Where typing in the timeline goes (the focus coordinator's forwarding to the composer).
@@ -425,7 +449,7 @@ package struct TimelineEnvironment {
     package init(
         scheduler: any FrameScheduling, textLayout: TimelineTextLayout, publisher: AttentionPublisher, clock: any InstantClock,
         announcer: NewMessageAnnouncer, poster: any AccessibilityPosting, actions: any TimelineActionHandling, media: TimelineMediaInterest?,
-        locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition
+        inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition
     ) {
         self.scheduler = scheduler
         self.textLayout = textLayout
@@ -435,6 +459,7 @@ package struct TimelineEnvironment {
         self.poster = poster
         self.actions = actions
         self.media = media
+        self.inlineImages = inlineImages
         self.locale = locale
         self.typing = typing
     }

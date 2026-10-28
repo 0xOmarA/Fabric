@@ -59,6 +59,9 @@ nonisolated package struct AccountSurface: Sendable {
     package let searchDamage: AccountSearchDamage
     /// The server facts the store held when the surface opened: the first capabilities read their versions (ES 1.4.7).
     package let serverFacts: StoredServerFacts
+    /// Any room's notification state and the write of its setting: Hide Alerts, Notify for Every Message and the muted
+    /// marks (PN 1.12, DESIGN 3.4, 3.13).
+    package let notifications: RoomNotificationBackend
 
     /// The account's key.
     package var key: AccountKey {
@@ -93,7 +96,8 @@ nonisolated package struct AccountSurface: Sendable {
         let threads = LeaseThreads(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let commands = AccountCommandSubmitter(account: account.key, accounts: accounts)
         let directory = DirectoryReader(device: device, sender: environment.network.sender)
-        let forms = RoomFormBackends(user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory)
+        let forms = RoomFormBackends(
+            user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory, outcomeClock: environment.time.continuous)
         let links = RoomLinks(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands)
         let owner = OwnerAccess(
             account: account.key, coordinator: process.runtime.coordinator, attention: process.environment.attention, time: environment.time,
@@ -114,7 +118,8 @@ nonisolated package struct AccountSurface: Sendable {
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
                 links: links, media: AccountMedia(account: account, environment: environment, readers: readers, feed: feed, facts: facts, shared: process.media),
                 admin: admin,
-                owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts))
+                owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
+                notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands)))
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already

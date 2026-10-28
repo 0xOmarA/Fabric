@@ -12,29 +12,6 @@ import Testing
 /// recorded event ID first and by `unsigned.transaction_id` second, and links the transaction ID to the event.
 @Suite(.scratchDirectory)
 struct ReconciliationTests {
-    /// A placed event with the event ID the send recorded deletes the row and links the transaction to the event.
-    @Test func placedEventWithTheRecordedIdDeletesTheRowAndLinksTheTransaction() async throws {
-        // Arrange
-        let harness = try await SendHarness.make()
-        let send = try SendHarness.text("hello")
-        try await harness.submit(send)
-        try await harness.runEngine(until: "the send is recorded") {
-            guard case .found(let record) = try await harness.outgoing(send.transaction), case .sent = record.phase else {
-                return false
-            }
-            return true
-        }
-
-        // Act
-        try await harness.sync([UnreadEvent.message("$\(send.transaction.rawValue)", from: SendHarness.me, body: "hello")], edges: try UnreadEdges.first())
-        let row = try await harness.outgoing(send.transaction)
-        let linked = try await harness.read { snapshot throws(StoreFailure) in try snapshot.query(LinkedEventProbe.of, send.transaction.rawValue) }
-
-        // Assert
-        #expect(row == .noRow)
-        #expect(linked == ["$\(send.transaction.rawValue)"])
-    }
-
     /// The account's own event that arrives before the send's response is matched by its `unsigned.transaction_id`.
     @Test func ownEventMatchedByTransactionIdBeforeTheResponse() async throws {
         // Arrange

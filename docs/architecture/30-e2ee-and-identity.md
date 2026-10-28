@@ -1460,8 +1460,20 @@ Refresh sequence (single flight per account inside the owner):
    the server may have replaced the guest's token with the upgraded
    account's, which only the app's upgrade journal can tell (1.36), and a
    retired row would never be owned again (PN 1.3.2).
-   `M_USER_LOCKED` and `M_USER_SUSPENDED` park
-   work as `accountRestricted`. Transport errors, 5xx, HTML bodies and
+   `M_USER_LOCKED` and `M_USER_SUSPENDED` (a lock's 401 carries
+   `soft_logout: true`) are never a token answer: the session, the store and
+   the keys stay as they are, and only the refused intent parks
+   `accountRestricted` (backbone 5.1, CR-W0-17). A lock lifts with the first
+   authenticated request begun after it that is answered, and the owner
+   reopens every restricted park at once. A suspension lifts when a request
+   of a kind it refused (the operation and path parameters bar the
+   transaction ID) begun after that refusal is answered (CR-W0-18): the
+   owner's rate-limited probe (the oldest restricted park reopened at the
+   owner's start and once per maintenance cap), the user's retry of a parked
+   item, or the same action done again with nothing parked; the rest are
+   reopened then. Nothing else, `/sync` included, proves it lifted. An
+   attachment's upload counts as a request like any other: its refusal marks
+   the account restricted and its later answer proves the lift (CR-W0-19). Transport errors, 5xx, HTML bodies and
    metadata failures are never definitive (C58); they return
    `CredentialRecovery.retryLater(failure)` to the coordinator.
 

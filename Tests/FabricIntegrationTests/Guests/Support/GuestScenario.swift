@@ -87,6 +87,30 @@ final class GuestScenario: Sendable {
         try await withinDeadline("the sign-in settles", timeout: .seconds(90)) { await self.passwordOnMain(user: user, password: password) }
     }
 
+    /// Signs in `user` with its password through the production sign-in sheet with no deadline (docs/TESTING.md 2,
+    /// "Waiting"): each step waits on the sheet's own state change, which the answer to its request brings, so the
+    /// runner's watchdog is the only hang guard and a loaded machine cannot fail the step.
+    @MainActor
+    func signInOnTheSheet(user: String, password: String) async -> SignInState {
+        await passwordOnMain(user: user, password: password)
+    }
+
+    /// The runtime of `account` once `runtime` owns it, looked up again at every ownership change the coordinator
+    /// publishes (it publishes `owning` after the runtime is in place), never on a clock; fails when the changes end
+    /// before the account is owned.
+    func acquired(_ account: AccountKey, in runtime: ProcessRuntime) async throws -> AccountRuntime {
+        let changes = runtime.coordinator.stateChanges()
+        if let owned = await runtime.coordinator.runtime(of: account) {
+            return owned
+        }
+        for await _ in changes {
+            if let owned = await runtime.coordinator.runtime(of: account) {
+                return owned
+            }
+        }
+        throw GuestScenarioError.notAcquired(account)
+    }
+
     /// The guest sign-in on the main actor, where the sheet's model lives.
     @MainActor
     private func guestOnMain(name: String) async -> GuestSignIn {
@@ -184,7 +208,7 @@ final class GuestScenario: Sendable {
             renderer: NotificationTextRenderer(resolver: L10nResolver(translations: [:])),
             vocabulary: ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item"),
             temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plaintext")), uploadLimit: UnknownUploadLimit(),
-            deliveredList: .shared, probe: NoHolderProbe())
+            deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: .untracked))
         return GuestScenario(
             instance: instance, proxy: proxy, coordinator: coordinator, homeserver: homeserver, paths: paths, keychain: keychain,
             custodian: custodian, registry: registry, logouts: try await PendingServerLogouts.open(paths, profile: .host), environment: environment)
@@ -237,6 +261,8 @@ struct GuestSignIn: Sendable {
 enum GuestScenarioError: Error {
     /// The registry has no row for the account.
     case noRow(AccountKey)
+    /// The runtime's ownership changes ended before it owned the account.
+    case notAcquired(AccountKey)
 }
 
 /// The scenario has no browser: every browser sheet is unavailable, as in the test host.
