@@ -1,3 +1,4 @@
+package import FabricPresentation
 package import FabricWork
 internal import FabricStrings
 
@@ -8,6 +9,8 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
     case sendFailed(CommandSubmitFailure)
     /// A slash command's argument was missing or invalid; the text was restored.
     case invalidCommand(String)
+    /// A room command the room's rules refuse; the text was restored and nothing was sent (ES 1.8.6 rule 10).
+    case commandRefused(SlashRefusal)
 
     /// The localised text.
     package var text: String {
@@ -16,6 +19,25 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
         case .sendFailed(.sealingKeyUnavailable): L10n.composerSendFailedKeyUnavailable()
         case .sendFailed(.storage): L10n.composerSendFailedStorage()
         case .invalidCommand(let name): L10n.composerInvalidCommand(command: name)
+        case .commandRefused(let refusal): refusal.sentence
+        }
+    }
+}
+
+/// The sentence of a refused room command (DESIGN 3.11's notice rows, CR-W14-22): the composer's notice, and the sheet's
+/// when the window refuses a command the composer carried out while the rules were unknown.
+nonisolated extension SlashRefusal {
+    /// The localised sentence.
+    package var sentence: String {
+        switch (command, reason) {
+        case (.invite, _): L10n.composerRefusedInvite()
+        case (.kick, .lacksPower): L10n.composerRefusedKick()
+        case (.kick, .targetNotOutranked(_, let name)): L10n.composerRefusedKickRole(member: name)
+        case (.ban, .lacksPower): L10n.composerRefusedBan()
+        case (.ban, .targetNotOutranked(_, let name)): L10n.composerRefusedBanRole(member: name)
+        case (.unban, .lacksPower): L10n.composerRefusedUnban()
+        case (.unban, .targetNotOutranked(_, let name)): L10n.composerRefusedUnbanRole(member: name)
+        case (.topic, _): L10n.composerRefusedTopic()
         }
     }
 }
