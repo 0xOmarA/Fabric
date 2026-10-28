@@ -70,9 +70,19 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         state.withLock { $0.lostRedactions += count }
     }
 
+    /// Refuses every upload with `kind` and `status`, as a server over a quota does (CR-W6-16).
+    func refuseUploads(with kind: MatrixErrorKind, status: Int) {
+        state.withLock { $0.uploadRefusal = SendRefusal(kind: kind, status: status) }
+    }
+
     /// Answers every `POST /media/v1/create` with `M_UNRECOGNIZED`, as a server without `create` does.
     func refuseMediaCreation() {
-        state.withLock { $0.createsMedia = false }
+        state.withLock { $0.mediaCreationAnswer = .unrecognized }
+    }
+
+    /// Refuses every `POST /media/v1/create` with `kind` and `status`, as a server over a quota does (CR-W6-16).
+    func refuseMediaCreation(with kind: MatrixErrorKind, status: Int) {
+        state.withLock { $0.mediaCreationAnswer = .refused(SendRefusal(kind: kind, status: status)) }
     }
 
     /// Keeps the room's member list for invites, as a server applies them: an invite (`POST /invite`, or a guest's
@@ -127,12 +137,17 @@ final class ScriptedSendServer: RequestSender, TransferSender {
     /// Answers a request from the script.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         if endpoint is CreateContent {
-            let creates = state.withLock { state -> Bool in
+            let answer = state.withLock { state -> MediaCreationAnswer in
                 state.mediaCreations += 1
-                return state.createsMedia
+                return state.mediaCreationAnswer
             }
-            guard creates else {
+            switch answer {
+            case .created:
+                break
+            case .unrecognized:
                 throw .rejected(.unrecognized, status: 404)
+            case .refused(let refusal):
+                throw .rejected(refusal.kind, status: refusal.status)
             }
             return try Self.answer(E.self, json: #"{"content_uri":"mxc://example.org/m\#(UUID().uuidString.prefix(8))"}"#, trace: options.trace)
         }
@@ -240,8 +255,12 @@ final class ScriptedSendServer: RequestSender, TransferSender {
         return try Self.answer(E.self, json: #"{"chunk":[]}"#, trace: options.base.trace)
     }
 
-    /// Accepts every upload: a `PUT` at its created media ID, a `POST` at a media ID the server allocates.
+    /// Accepts every upload, unless uploads are refused: a `PUT` at its created media ID, a `POST` at a media ID the server
+    /// allocates.
     func upload(_ request: UploadRequest, progress: TransferID) async throws(NetworkFailure) -> UploadReceipt {
+        if let refusal = state.withLock({ $0.uploadRefusal }) {
+            throw .rejected(refusal.kind, status: refusal.status)
+        }
         let uri: MxcUri
         let method: UploadMethod
         do {
@@ -316,12 +335,14 @@ private struct SendServerState: Sendable {
     var redactionRefusals: [SendRefusal] = []
     /// The redactions received.
     var redactions: [ServedRedaction] = []
-    /// Whether `create` is recognised.
-    var createsMedia = true
+    /// How `create` is answered.
+    var mediaCreationAnswer = MediaCreationAnswer.created
     /// The `create` requests received.
     var mediaCreations = 0
     /// The uploads received.
     var uploads: [ServedUpload] = []
+    /// The refusal of every upload, when the test refuses them.
+    var uploadRefusal: SendRefusal?
     /// The room's member list, when the test keeps one.
     var members: MemberList?
 }
@@ -353,6 +374,16 @@ private struct MemberList: Sendable {
 private enum RoomCreationAnswer: Sendable {
     /// As every other request without a script of its own.
     case scripted
+    /// With this refusal.
+    case refused(SendRefusal)
+}
+
+/// How the server answers `POST /media/v1/create`.
+private enum MediaCreationAnswer: Sendable {
+    /// With a fresh media ID.
+    case created
+    /// With `M_UNRECOGNIZED`, as a server without `create`.
+    case unrecognized
     /// With this refusal.
     case refused(SendRefusal)
 }

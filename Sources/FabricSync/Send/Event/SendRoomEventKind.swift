@@ -213,4 +213,6 @@ package enum SendResponse: Sendable {
     /// The server refused an annotation with `400 M_DUPLICATE_ANNOTATION` (`event_annotations.md`, "Avoiding duplicate
     /// annotations"): the user's annotation with this key already exists, so the reaction is done.
     case duplicateAnnotation
+    /// The server refused a media ID, the file's upload or the `PUT` for a limit, kept as the item's failure (CR-W6-16).
+    case refused(SendFailure)
 }

@@ -5,7 +5,9 @@ import FabricCore
 import FabricE2EE
 import FabricStore
 import FabricSync
+import FabricTestDoubles
 import FabricTestScratch
+import FabricTestStore
 import FabricWork
 import Foundation
 import Synchronization

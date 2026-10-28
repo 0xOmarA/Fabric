@@ -1,3 +1,4 @@
+package import FabricAPI
 package import FabricCore
 package import FabricJSON
 internal import FabricStore
@@ -109,9 +110,18 @@ package enum SendBlock: Sendable, Hashable, JSONCodable {
 ///
 /// A room or call send's definitive failure writes it from the intent's terminal reason (`SendFailure.of(_:)`), unless
 /// a local step already wrote a more specific one.
+///
+/// A refusal for a limit keeps what the error said (CR-W6-16), so a message, an upload or a media ID the server
+/// refused shows the limit's link or contact after a restart: it is stored as `rejected` with its code and the error's
+/// own members beside it (`info_uri` and `can_upgrade`, or `admin_contact` and `error`), which a row written before
+/// those members existed still decodes from.
 package enum SendFailure: Sendable, Hashable, JSONCodable {
     /// The server rejected the request with this code.
     case rejected(ErrorCode)
+    /// The server refused it for a limit of the account (`M_USER_LIMIT_EXCEEDED`).
+    case userLimited(UserLimit)
+    /// The server refused it for a limit on its resources (`M_RESOURCE_LIMIT_EXCEEDED`).
+    case resourceLimited(ResourceLimit)
     /// The server kept failing (errors, no answer) until the room-send retry profile gave up after its bounded backoff
     /// (`RetryProfile.roomSend`, `instant_messaging.md` "Recommendations when sending messages"): the message is unsent
     /// and the user may send it again.
@@ -140,7 +150,7 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
     /// Decodes `{"failure": "<case>", ...}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         switch try json.decode(String.self, at: "failure") {
-        case "rejected": self = .rejected(try json.decode(ErrorCode.self, at: "code"))
+        case "rejected": self = Self.rejection(code: try json.decode(ErrorCode.self, at: "code"), members: json)
         case "noAnswer": self = .noAnswer
         case "encryptionUnsupported": self = .encryptionUnsupported(algorithm: try json.decode(String.self, at: "algorithm"))
         case "notJoined": self = .notJoined
@@ -155,6 +165,8 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
     package func jsonValue() -> JSONValue {
         switch self {
         case .rejected(let code): ["failure": "rejected", "code": code.jsonValue()]
+        case .userLimited(let limit): Self.rejection(Self.userLimitCode, members: limit.jsonMembers)
+        case .resourceLimited(let limit): Self.rejection(Self.resourceLimitCode, members: limit.jsonMembers)
         case .noAnswer: ["failure": "noAnswer"]
         case .encryptionUnsupported(let algorithm): ["failure": "encryptionUnsupported", "algorithm": .string(algorithm)]
         case .notJoined: ["failure": "notJoined"]
@@ -162,6 +174,38 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
         case .targetGone: ["failure": "targetGone"]
         case .localFault: ["failure": "localFault"]
         }
+    }
+}
+
+/// The stored form of a server's refusal.
+extension SendFailure {
+    /// `M_USER_LIMIT_EXCEEDED`.
+    static let userLimitCode = "M_USER_LIMIT_EXCEEDED"
+    /// `M_RESOURCE_LIMIT_EXCEEDED`.
+    static let resourceLimitCode = "M_RESOURCE_LIMIT_EXCEEDED"
+
+    /// The failure a definitive refusal of the send stands for when its error carries a limit the user must see; none
+    /// for any other refusal, which the intent's terminal reason keeps (CR-W6-16).
+    package init?(limitOf failure: NetworkFailure) {
+        switch failure {
+        case .rejected(.userLimitExceeded(let limit), _): self = .userLimited(limit)
+        case .rejected(.resourceLimitExceeded(let limit), _): self = .resourceLimited(limit)
+        default: return nil
+        }
+    }
+
+    /// A stored `rejected` failure: a limit's code reads its members, any other code is the bare refusal.
+    fileprivate static func rejection(code: ErrorCode, members: JSONView) -> SendFailure {
+        switch code.rawValue {
+        case userLimitCode: .userLimited(UserLimit(members: members))
+        case resourceLimitCode: .resourceLimited(ResourceLimit(members: members))
+        default: .rejected(code)
+        }
+    }
+
+    /// `{"failure": "rejected", "code": <code>, <members>}`.
+    fileprivate static func rejection(_ code: String, members: [JSONObject.Member]) -> JSONValue {
+        .object(JSONObject(members: [JSONObject.Member(key: "failure", value: "rejected"), JSONObject.Member(key: "code", value: .string(code))] + members))
     }
 }
 

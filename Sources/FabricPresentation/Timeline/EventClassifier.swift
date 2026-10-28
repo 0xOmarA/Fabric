@@ -13,8 +13,13 @@ internal import FabricSync
 /// responses are folded into the events they relate to and never show themselves; redacted messages show as
 /// redacted; encrypted events show their decrypted payload, a typed undecryptable reason, or "waiting for the key";
 /// unknown state is hidden, unknown messages show as unsupported rows. Content goes through FabricRichText's one
-/// pipeline, so every surface renders the same document; the edited content (DC 8.3) replaces the original. A reply
-/// carries its quote (DC 8.6): the target classified by the same rules, or the placeholder of its fetch by ID.
+/// pipeline, so every surface renders the same document; the edited content (DC 8.3) replaces the original. An edit
+/// is recognised from its cleartext `m.relates_to` (`event_replacements.md` 78, 119), so a decrypted edit folds as a
+/// clear one does; an edit the relations index refused shows as an ordinary message of its own (spec: invalid
+/// relations are ignored and the events shown independently). A reply of any content kind carries its quote (DC 8.6,
+/// `rich_replies.md` since v1.3): the target classified by the same rules, or the placeholder of its fetch by ID.
+/// Membership lines follow the `m.room.member` transition table (DESIGN C11): the previous membership is
+/// `unsigned.prev_content`'s, `leave` when absent, and the no-change and must-never-happen cells show nothing.
 /// An `m.server_notice` message shows with the server-notice style only in the server-notices room; anywhere else
 /// clients must ignore it (spec `server_notices.md`, DC 9.9), so it is hidden and an edit into one is ignored.
 /// Every input yields a row or nothing, never a failure (C97).
@@ -53,6 +58,9 @@ nonisolated struct EventClassifier {
 
     /// How `event` shows wherever it is shown.
     private func classifyShown(_ event: SourceEvent) -> ClassifiedEvent {
+        if Self.foldsAsEdit(event) {
+            return .hidden
+        }
         let header = header(of: event)
         guard event.redaction == .none else {
             if let target = Self.policyTarget(event.type), Self.isStateLike(event) {
@@ -73,7 +81,8 @@ nonisolated struct EventClassifier {
     }
 
     /// How content of `type` shows. A moderation policy rule shows as a state tile whatever its content: one that
-    /// names no entity, or does not decode, is a removed rule (`moderation_policies.md`).
+    /// names no entity, or does not decode, is a removed rule (`moderation_policies.md`). The policy server and a
+    /// third-party invitation read their content leniently too: a wiped one is a removal (`LenientState`).
     private func classify(type: EventType, raw: ContentBytes, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
         if let target = Self.policyTarget(type), Self.isStateLike(event) {
             let outcome: ModerationPolicyOutcome
@@ -83,6 +92,9 @@ nonisolated struct EventClassifier {
                 outcome = .removed
             }
             return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, outcome))))
+        }
+        if Self.isStateLike(event), let change = LenientState.change(of: type, envelope: event.raw) {
+            return .visible(.stateChange(StateChangeItem(header: header, change: change)))
         }
         guard case .content(let bytes) = raw, let document = try? JSONDocument.parse(bytes) else {
             return Self.isStateLike(event) ? .hidden : .visible(.unsupported(header, .malformed))
@@ -101,13 +113,17 @@ nonisolated struct EventClassifier {
     private func classify(_ content: EventContent, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
         switch content {
         case .message(let message):
-            guard message.relatesTo?.relationType != .replace, !serverNotices.ignores(message.kind) else {
+            guard !serverNotices.ignores(message.kind) else {
                 return .hidden
             }
             return .visible(self.message(message, event: event, header: header))
         case .sticker(let sticker):
             let media = MediaMessage(url: sticker.url, file: sticker.file, info: sticker.info)
-            return .visible(.media(MediaItem(header: header, kind: .sticker, media: media, body: UserText(sticker.body))))
+            return .visible(
+                .media(
+                    MediaItem(
+                        header: header, kind: .sticker, media: media, body: UserText(sticker.body), caption: nil, reply: reply(of: event),
+                        mentionsOfYou: mentionsOfYou(event, document: nil))))
         case .callInvite(let invite):
             let media: CallMedia = invite.offer.sdp.contains("m=video") ? .video : .voice
             return .visible(.call(CallItem(header: header, event: .invited(media))))
@@ -118,9 +134,17 @@ nonisolated struct EventClassifier {
         case .callReject:
             return .visible(.call(CallItem(header: header, event: .rejected)))
         case .pollStart(let poll):
-            return .visible(.poll(PollItem(header: header, question: UserText(Self.plainText(of: poll.poll.question.value)))))
+            return .visible(
+                .poll(PollItem(header: header, question: UserText(poll.poll.question.plainText ?? ""), reply: reply(of: event))))
         case .member(let member):
-            return .membership(StateChangeItem(header: header, change: .membership(membershipChange(member, event: event))))
+            guard let change = MembershipTable.change(member, event: event) else {
+                return .hidden
+            }
+            let item = StateChangeItem(header: header, change: .membership(change))
+            switch change.folding {
+            case .folds: return .membership(item)
+            case .standsAlone: return .visible(.stateChange(item))
+            }
         case .roomName(let name):
             return .visible(.stateChange(StateChangeItem(header: header, change: .roomName(name.name.isEmpty ? nil : UserText(name.name)))))
         case .roomTopic(let topic):
@@ -147,8 +171,10 @@ nonisolated struct EventClassifier {
             return .visible(.stateChange(StateChangeItem(header: header, change: .policyServer(policy.via.isEmpty ? nil : UserText(policy.via)))))
         case .policyRule(let target, let rule):
             return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, ModerationPolicyTile.of(target, rule: rule)))))
+        case .serverACL(let acl):
+            return .visible(.stateChange(StateChangeItem(header: header, change: .serverACL(ServerACLDiff.change(to: acl, envelope: event.raw)))))
         case .reaction, .redaction, .callCandidates, .callNegotiate, .callSelectAnswer, .callStreamMetadataChanged, .pollResponse, .pollEnd,
-            .encrypted, .guestAccess, .serverACL, .thirdPartyInvite, .imagePack, .spaceChild, .spaceParent, .direct,
+            .encrypted, .guestAccess, .thirdPartyInvite, .imagePack, .spaceChild, .spaceParent, .direct,
             .fullyRead, .ignoredUserList, .markedUnread, .tag, .pushRules, .receipt, .typing, .presence, .recentEmoji, .imagePackRooms,
             .invitePermissionConfig, .acceptedTerms, .identityServer, .keyBackup, .secretStorageDefaultKey, .secretStorageKey,
             .encryptedSecret, .dummy, .roomKey, .forwardedRoomKey, .roomKeyWithheld, .roomKeyRequest, .secretRequest, .secretSend,
@@ -157,42 +183,80 @@ nonisolated struct EventClassifier {
         }
     }
 
-    /// The item of an `m.room.message`, with an edit's replacement content when one applies (DC 8.3).
+    /// The item of an `m.room.message`, with an edit's replacement content when one applies (DC 8.3). An edit the
+    /// relations index refused shows its own top-level content (its "* …" fallback body).
     private func message(_ original: RoomMessageContent, event: SourceEvent, header: EventHeader) -> TimelineItemContent {
         let shown = Self.replacement(of: event.edit).flatMap { serverNotices.ignores($0.kind) ? nil : $0 } ?? original
-        let reply: ReplyMark =
-            switch event.reply {
-            case .none: .none
-            case .to(let target, let source): .to(ReplyQuote(event: target, target: referenced(source)))
-            }
+        let reply = reply(of: event)
         switch shown.kind {
         case .text, .unknown:
-            return .message(Self.messageItem(shown, header: header, style: .text, reply: reply))
+            return .message(messageItem(shown, event: event, header: header, style: .text, reply: reply))
         case .notice:
-            return .message(Self.messageItem(shown, header: header, style: .notice, reply: reply))
+            return .message(messageItem(shown, event: event, header: header, style: .notice, reply: reply))
         case .emote:
-            return .message(Self.messageItem(shown, header: header, style: .emote, reply: reply))
+            return .message(messageItem(shown, event: event, header: header, style: .emote, reply: reply))
         case .serverNotice:
-            return .message(Self.messageItem(shown, header: header, style: .serverNotice, reply: reply))
+            return .message(messageItem(shown, event: event, header: header, style: .serverNotice, reply: reply))
         case .image(let media):
-            return .media(MediaItem(header: header, kind: .image, media: media, body: UserText(shown.body)))
+            return .media(mediaItem(shown, media: media, kind: .image, event: event, header: header, reply: reply))
         case .video(let media):
-            return .media(MediaItem(header: header, kind: .video, media: media, body: UserText(shown.body)))
+            return .media(mediaItem(shown, media: media, kind: .video, event: event, header: header, reply: reply))
         case .audio(let media):
-            return .media(MediaItem(header: header, kind: .audio, media: media, body: UserText(shown.body)))
+            return .media(mediaItem(shown, media: media, kind: .audio, event: event, header: header, reply: reply))
         case .file(let media):
-            return .media(MediaItem(header: header, kind: .file, media: media, body: UserText(shown.body)))
+            return .media(mediaItem(shown, media: media, kind: .file, event: event, header: header, reply: reply))
         case .location(let location):
-            return .location(LocationItem(header: header, body: UserText(shown.body), geoUri: location.geoUri))
+            return .location(LocationItem(header: header, body: UserText(shown.body), geoUri: location.geoUri, reply: reply))
         case .keyVerificationRequest:
             return .verificationRequest(header)
         }
     }
 
+    /// The quote of the event `event` replies to, read from the original's cleartext relation whatever the shown
+    /// revision says (an edit carries no `m.in_reply_to`, and one inside `m.new_content` is ignored).
+    private func reply(of event: SourceEvent) -> ReplyMark {
+        switch event.reply {
+        case .none: .none
+        case .to(let target, let source): .to(ReplyQuote(event: target, target: referenced(source)))
+        }
+    }
+
     /// The message item of the shown revision `shown`, with its document and the mentions it makes.
-    private static func messageItem(_ shown: RoomMessageContent, header: EventHeader, style: MessageStyle, reply: ReplyMark) -> MessageItem {
+    private func messageItem(_ shown: RoomMessageContent, event: SourceEvent, header: EventHeader, style: MessageStyle, reply: ReplyMark)
+        -> MessageItem
+    {
         let document = RichContent.document(for: shown)
-        return MessageItem(header: header, style: style, document: document, mentions: mentions(of: shown, document: document), reply: reply)
+        return MessageItem(
+            header: header, style: style, document: document, mentions: Self.mentions(of: shown, document: document), reply: reply,
+            mentionsOfYou: mentionsOfYou(event, document: document))
+    }
+
+    /// The media item of the shown revision: its caption when `filename` is present, non-empty and differs from `body`
+    /// (`instant_messaging.md` 355 to 389), the caption's formatted form preferred.
+    private func mediaItem(
+        _ shown: RoomMessageContent, media: MediaMessage, kind: MediaKind, event: SourceEvent, header: EventHeader, reply: ReplyMark
+    ) -> MediaItem {
+        guard let filename = media.filename, !filename.isEmpty, filename != shown.body else {
+            return MediaItem(
+                header: header, kind: kind, media: media, body: UserText(shown.body), caption: nil, reply: reply,
+                mentionsOfYou: mentionsOfYou(event, document: nil))
+        }
+        let document = RichContent.document(for: shown)
+        let caption = MessageCaption(document: document, mentions: Self.mentions(of: shown, document: document))
+        return MediaItem(
+            header: header, kind: kind, media: media, body: UserText(shown.body), caption: caption, reply: reply,
+            mentionsOfYou: mentionsOfYou(event, document: document))
+    }
+
+    /// How the message mentions the account's user (A123): the pills of `document` that name the user, on a message
+    /// someone else sent, and, apart from them, whether the push rules highlighted it.
+    private func mentionsOfYou(_ event: SourceEvent, document: RichDocument?) -> MentionsOfYou {
+        guard event.sender != account else {
+            return .unmentioned
+        }
+        let pills: OwnPills =
+            if let document, MentionExtractor.mentions(in: document).users.contains(account) { .naming(account) } else { .none }
+        return MentionsOfYou(pills: pills, highlight: event.highlight)
     }
 
     /// The mentions `shown` makes: its own `m.mentions` (users without duplicates, `room` only when `true`), or the
@@ -207,27 +271,6 @@ nonisolated struct EventClassifier {
             }
         }
         return DocumentMentions(users: users, room: declared.room == true ? .present : .absent)
-    }
-
-    /// The membership change an `m.room.member` event states, read against its `unsigned.prev_content`.
-    private func membershipChange(_ member: MemberContent, event: SourceEvent) -> MembershipChange {
-        let subject = Self.stateKey(of: event.raw).flatMap { try? UserId($0) } ?? event.sender
-        let previous = Self.previousMembership(of: event.raw)
-        let kind: MembershipChangeKind =
-            switch (member.membership, previous) {
-            case (.join, .join): .profileChanged
-            case (.join, _): .joined
-            case (.invite, _): .invited
-            case (.knock, _): .knocked
-            case (.ban, _): .banned
-            case (.leave, .ban): .unbanned
-            case (.leave, .invite) where subject == event.sender: .declinedInvite
-            case (.leave, .invite): .inviteWithdrawn
-            case (.leave, _) where subject != event.sender: .kicked
-            case (.leave, _): .left
-            case (.unknown, _): .other
-            }
-        return MembershipChange(subject: subject, subjectName: member.displayName.map(UserText.init), kind: kind)
     }
 
     /// The header of an event row.
@@ -251,7 +294,31 @@ nonisolated struct EventClassifier {
         return EventHeader(
             event: event.id, sender: event.sender, senderLabel: label, authorship: event.sender == account ? .own : .others,
             timestamp: event.timestamp, time: formatter.time(of: event.timestamp), edit: edit,
-            reactions: event.reactions.map(Self.reaction), thread: thread, pendingRedaction: event.pendingRedaction)
+            reactions: event.reactions.map(Self.reaction), thread: thread, authenticity: Self.authenticity(of: event),
+            pendingRedaction: event.pendingRedaction)
+    }
+
+    /// The authenticity of the content the row shows: a decrypted edit's when its replacement applies, the event's
+    /// own otherwise.
+    private static func authenticity(of event: SourceEvent) -> AuthenticityMark {
+        if case .edited(.decrypted(_, let authenticity)) = event.edit, replacement(of: event.edit) != nil {
+            return .decrypted(authenticity)
+        }
+        return event.authenticity
+    }
+
+    /// Whether `event` is an edit that folds into its original (DC 8.3): a message whose cleartext relation is
+    /// `m.replace` and that the relations index did not refuse. Its payload type decides once it decrypts; before
+    /// that the cleartext relation alone folds it, as the index does.
+    private static func foldsAsEdit(_ event: SourceEvent) -> Bool {
+        guard case .folded = event.replacement else {
+            return false
+        }
+        switch event.decryption {
+        case .notEncrypted: return event.type.rawValue == "m.room.message"
+        case .decrypted(let contents): return contents.type.rawValue == "m.room.message"
+        case .pending, .defective, .undecryptable: return true
+        }
     }
 
     /// One reaction group as shown.
@@ -265,7 +332,8 @@ nonisolated struct EventClassifier {
         return ReactionItem(key: group.key, count: group.count, own: own)
     }
 
-    /// The replacement content of a confirmed edit, when it carries a valid `m.new_content`.
+    /// The replacement content of a confirmed edit, when it carries a valid `m.new_content`. It replaces the
+    /// original's content entirely (`event_replacements.md` 130 to 134): nothing of the original merges into it.
     private static func replacement(of edit: EditSource) -> RoomMessageContent? {
         let bytes: [UInt8]
         switch edit {
@@ -275,7 +343,7 @@ nonisolated struct EventClassifier {
                 return nil
             }
             bytes = content
-        case .edited(.decrypted(let contents)): bytes = contents.content.bytes
+        case .edited(.decrypted(let contents, _)): bytes = contents.content.bytes
         }
         guard let document = try? JSONDocument.parse(bytes), case .valid(let message, _) = Decoded<RoomMessageContent>.decode(from: document.root),
             case .valid(let replacement, _)? = message.replacementContent()
@@ -291,42 +359,6 @@ nonisolated struct EventClassifier {
             return .missing
         }
         return .content(content.raw.bytes)
-    }
-
-    /// The `state_key` of a stored envelope.
-    private static func stateKey(of raw: [UInt8]) -> String? {
-        guard let document = try? JSONDocument.parse(raw), let key = try? document.root.member("state_key") else {
-            return nil
-        }
-        return try? key.string()
-    }
-
-    /// The membership of `unsigned.prev_content`, when the server sent one.
-    private static func previousMembership(of raw: [UInt8]) -> MembershipState? {
-        guard let document = try? JSONDocument.parse(raw), let unsigned = try? document.root.member("unsigned"),
-            let previous = try? unsigned.member("prev_content"), let member = try? MemberContent(json: previous)
-        else {
-            return nil
-        }
-        return member.membership
-    }
-
-    /// The plain text of an extensible-events text value: a string, or the `text/plain` (or untyped) entry of a list.
-    private static func plainText(of value: JSONValue) -> String {
-        switch value {
-        case .string(let text):
-            return text
-        case .array(let entries):
-            for case .object(let entry) in entries {
-                let mime: String? = if case .string(let type)? = entry["mimetype"] { type } else { nil }
-                if mime == nil || mime == "text/plain", case .string(let body)? = entry["body"] {
-                    return body
-                }
-            }
-            return ""
-        case .null, .bool, .number, .object:
-            return ""
-        }
     }
 
     /// The kind of entity a moderation policy rule type is about, `nil` for any other type.
@@ -346,7 +378,7 @@ nonisolated struct EventClassifier {
 
     /// Whether the event is a state event (its envelope has a state key).
     private static func isStateLike(_ event: SourceEvent) -> Bool {
-        stateKey(of: event.raw) != nil
+        StateEnvelope(event.raw).stateKey != nil
     }
 }
 

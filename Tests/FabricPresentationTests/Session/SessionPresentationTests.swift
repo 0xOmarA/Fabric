@@ -14,7 +14,7 @@ struct SessionPresentationTests {
         // Arrange
         let cases: [(SessionFacts, SessionPresentation)] = [
             (SessionFacts(stage: .active, credentials: .readable, restriction: .unrestricted), .active),
-            (SessionFacts(stage: .active, credentials: .readable, restriction: .restricted(.suspended)), .restricted(.suspended)),
+            (SessionFacts(stage: .active, credentials: .readable, restriction: .restricted(.suspended, reason: nil)), .restricted(.suspended)),
             (SessionFacts(stage: .active, credentials: .unavailable(.locked), restriction: .unrestricted), .credentialsUnavailable(.locked)),
             (
                 SessionFacts(stage: .active, credentials: .notSignedIn(.softLoggedOut), restriction: .unrestricted),

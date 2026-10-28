@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricPresentation
 import FabricRuntime
@@ -521,7 +522,7 @@ struct SendQueueCompositionTests {
         guard let event else {
             return nil
         }
-        let definition = TimelineDefinition(account: AppScene.me)
+        let definition = TimelineDefinition(own: OwnDevice(user: open.account.userId, device: open.account.deviceId, account: open.account.key))
         let parameters = TimelineParameters(
             room: room, thread: .main, anchor: .liveEnd, rows: .page,
             formatter: TimeFormatter(calendar: Calendar(identifier: .gregorian), locale: Locale(identifier: "en_US_POSIX")))

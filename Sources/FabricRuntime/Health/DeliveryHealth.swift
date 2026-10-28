@@ -1,4 +1,5 @@
 package import FabricAccount
+package import FabricAPI
 package import FabricCore
 package import FabricNotify
 package import FabricStore
@@ -62,6 +63,10 @@ package enum DeliveryProblem: Sendable, Equatable {
     case catchUpKeepsFailing
     /// Account scope: five identical unparseable responses (backbone 2.7).
     case serverResponsesUnreadable
+    /// Account scope: the server refused a request of the account with `M_RESOURCE_LIMIT_EXCEEDED`, with the error's
+    /// contact and message, and whether the sync engine's own retry waits on the limit (DC 6.3; CR-W6-16). It clears
+    /// when a later state-changing request of the account succeeds, or a later request of a kind the limit refused.
+    case resourceLimited(ResourceLimit, retry: LimitRetry)
     /// Account scope: the agent should own the account but has not acquired it for 2 minutes of awake time.
     case ownershipUnavailable
     /// Account scope: pending presented rows made no progress for 5 minutes of awake time.
@@ -83,8 +88,9 @@ extension DeliveryProblem {
         case .syncStalled: 8
         case .catchUpKeepsFailing: 9
         case .serverResponsesUnreadable: 10
-        case .ownershipUnavailable: 11
-        case .posterStalled: 12
+        case .resourceLimited: 11
+        case .ownershipUnavailable: 12
+        case .posterStalled: 13
         }
     }
 
@@ -95,7 +101,7 @@ extension DeliveryProblem {
         case .loginItemNeedsApproval, .agentNotRunning, .agentOutdated: .agent
         case .notificationsNotAuthorized: .permission
         case .sessionEnded, .sealingKeyUnavailable, .storageUnavailable, .storeIntegrity, .syncStalled, .catchUpKeepsFailing,
-            .serverResponsesUnreadable, .ownershipUnavailable, .posterStalled:
+            .serverResponsesUnreadable, .resourceLimited, .ownershipUnavailable, .posterStalled:
             .account
         }
     }
@@ -116,6 +122,8 @@ extension DeliveryProblem {
         case .syncStalled: "syncStalled"
         case .catchUpKeepsFailing: "catchUpKeepsFailing"
         case .serverResponsesUnreadable: "serverResponsesUnreadable"
+        case .resourceLimited(_, .syncRetrying): "resourceLimited.syncRetrying"
+        case .resourceLimited(_, .awaitingUser): "resourceLimited.awaitingUser"
         case .ownershipUnavailable: "ownershipUnavailable"
         case .posterStalled: "posterStalled"
         }
@@ -136,6 +144,15 @@ extension DeliveryProblem {
         case .storeFailed: "storeFailed"
         }
     }
+}
+
+/// Whether anything retries a request a resource limit refused by itself (DESIGN 3.20.5: the card cannot be dismissed
+/// while the sync engine's retry waits on the limit, because that retry clears it).
+package enum LimitRetry: Sendable, Hashable {
+    /// The server refused `/sync`, and the sync engine retries it under the maintenance profile until it is answered.
+    case syncRetrying
+    /// Only other requests were refused; nothing retries them without the user.
+    case awaitingUser
 }
 
 /// Whose delivery a problem concerns.

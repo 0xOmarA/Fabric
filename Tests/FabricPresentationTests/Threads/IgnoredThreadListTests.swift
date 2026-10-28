@@ -90,7 +90,7 @@ struct IgnoredThreadListTests {
         try await store.sync([Self.reply("$r2", to: "$two", from: PresentationStore.alice, at: 1_700_000_300_000)])
         try await store.sync([Self.reply("$r3", to: "$bob", from: PresentationStore.alice, at: 1_700_000_400_000)])
         try await Self.setIgnored(.insert, in: store)
-        let definition = ThreadListDefinition(account: PresentationStore.me)
+        let definition = ThreadListDefinition(own: PresentationStore.own)
         let parameters = ThreadListParameters(
             room: Self.room, rows: PageRows(clamping: 2), formatter: store.timelineContext(frames: TestFrames()).formatter)
 
@@ -112,7 +112,7 @@ struct IgnoredThreadListTests {
     /// The room's thread list over `store`, without a server thread list.
     static func model(over store: PresentationStore, frames: TestFrames) -> ThreadListModel {
         ThreadListModel(
-            room: room, account: PresentationStore.me, reader: store.readers, feed: store.feed, scheduler: frames,
+            room: room, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames,
             formatter: store.timelineContext(frames: frames).formatter, history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches())
     }
 

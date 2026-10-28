@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricStore
 package import FabricSync
 
@@ -11,30 +12,43 @@ package import FabricSync
 /// reaches the timelines of the rooms shared with them (DC 9.9), without every account-wide document re-reading
 /// every open timeline.
 nonisolated package struct TimelineDefinition: LiveQueryDefinition {
-    /// The account's own user.
-    package let account: UserId
+    /// This device of the account: its user decides authorship, mentions and the push rules, the device the
+    /// authenticity of decrypted rows.
+    package let own: OwnDevice
 
-    /// A definition for `account`'s timelines.
-    package init(account: UserId) {
-        self.account = account
+    /// A definition for the timelines of `own`'s account.
+    package init(own: OwnDevice) {
+        self.own = own
     }
 
-    /// The inputs a timeline row is made of, at its room or account-wide.
-    private static let rowInputs: Set<InputKind> = [.timeline, .relations, .redactions, .decryption, .receipts, .membership, .summary, .health]
+    /// The account's own user.
+    package var account: UserId {
+        own.user
+    }
 
-    /// The inputs a timeline row is made of, account data, which concerns it only when marked at its room, and outgoing
-    /// items, which concern it only when they relate to one of its room's events.
+    /// The inputs a timeline row is made of, at its room or account-wide (the push rules decide each row's highlight).
+    private static let rowInputs: Set<InputKind> = [
+        .timeline, .relations, .redactions, .decryption, .receipts, .membership, .summary, .health, .pushRules,
+    ]
+
+    /// The inputs a timeline row is made of, account data, which concerns it only when marked at its room, outgoing
+    /// items, which concern it only when they relate to one of its room's events, and trust, which concerns it wherever
+    /// it is marked: authenticity is computed at read time and never stored (EI 1.23), so a verification, an identity
+    /// change or a deleted device anywhere re-reads the window, and only the rows whose authenticity changed differ
+    /// (PERF-15).
     package var interest: Set<InputKind> {
-        Self.rowInputs.union([.accountData, .outgoing])
+        Self.rowInputs.union([.accountData, .outgoing, .trust])
     }
 
     /// Changes of a row input inside the window's room (or account-wide), account data marked at the window's room (an
-    /// ignored-user change, DC 9.9), and outgoing items marked at one of the room's events (a redaction queued, sending,
-    /// cancelled, refused or placed: the row's pending redaction, CR-W14-20) concern it. An outgoing change marked only
-    /// at the room (a message's own phase) does not: the echoes are read apart from the window.
+    /// ignored-user change, DC 9.9), outgoing items marked at one of the room's events (a redaction queued, sending,
+    /// cancelled, refused or placed: the row's pending redaction, CR-W14-20), and any trust change concern it. An
+    /// outgoing change marked only at the room (a message's own phase) does not: the echoes are read apart from the
+    /// window.
     package func touches(_ changes: DirtySet, parameters: TimelineParameters) -> Bool {
         ChangeMatch.touches(changes, kinds: Self.rowInputs, room: parameters.room)
             || !changes.restricted(to: [.accountData], .room(parameters.room)).isEmpty
+            || ChangeMatch.touches(changes, kinds: [.trust])
             || changes.scopes(of: .outgoing).contains { scope in
                 guard case .event(let room, _) = scope else {
                     return false
@@ -43,9 +57,9 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             }
     }
 
-    /// The window and its rows' relations, decryptions and sender names, in one snapshot.
+    /// The window and its rows' relations, decryptions, authenticity, highlights and sender names, in one snapshot.
     package func read(_ parameters: TimelineParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> TimelinePage {
-        try TimelineSnapshot(account: account).read(parameters, in: snapshot)
+        try TimelineSnapshot(own: own).read(parameters, in: snapshot)
     }
 
     /// The rows of `page` and the diff from what the table shows.

@@ -24,7 +24,20 @@ A run fails on:
 Durations of a `run` (the suites run in parallel) include the time each test waited for the others: they are written
 to the report as queue-inclusive and never fail the run. `cost` runs each suite serially (`--no-parallel`), so a test's
 own duration is measured: one over its class target becomes a slow work item, one over its ceiling also fails the run.
-Nothing here decides that a test is flaky.
+
+With --history (run-17 package E-HISTORY, docs/TESTING.md section 4), every finished iteration of every test (every
+case of a parameterized test whose stream carries case IDs) is recorded as passed or failed in the history database,
+keyed by the tree hash of the code under test (--tree, which scripts/test.sh computes). Unfinished tests are recorded
+apart as hang items and the slow work items of a `cost` run as slow items: neither is an outcome. A test that this run
+recorded and whose history on this tree now holds both a passed and a failed outcome of one case and suite variant
+(the label without `cost-`, so each locale is its own) is FLAKY: the run fails, and a verdict row is written with its
+attribution, `develop` when the tree is the tree of a first-parent develop commit (--develop-commit names it) or the
+history of the merge base's tree (--base-tree) already holds the same flip, `branch` otherwise. Nothing here writes a tracked file:
+the flake intake copies develop verdicts into scripts/test-verdicts.txt in the change that deletes the test.
+
+`test-report.py query flaky|slow|hang --history DB [--json]` (`scripts/test.sh report ...`) reads the history without
+writing it: the verdicts with their attribution and, for a develop verdict, the line the intake copies; the slow items
+of `cost` runs; the hang items.
 """
 
 from __future__ import annotations
@@ -32,9 +45,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import pathlib
 import re
+import sqlite3
+import statistics
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ElementTree
 
 # A function test's ID ends with its source location (`File.swift:line:column`); the report's identity drops it, so a
@@ -215,6 +232,44 @@ class TestRecord:
             for duration in pairing.durations():
                 units.append(("" if iteration in (None, 1) else f"iteration {iteration}", duration))
         return units
+
+    def history_rows(self) -> list[dict]:
+        """The outcomes the history records for this test: one per finished iteration, or per finished iteration and
+        case when its cases carry IDs, each passed or failed. A skipped or unfinished test records none, so a hang
+        never counts as a failure. An issue that names no iteration (or, for a case, no case) fails every row it
+        could belong to; a failed test whose issues match no row fails all its rows, so a failure is never lost."""
+        if self.outcome() in ("skipped", "unfinished"):
+            return []
+        rows: list[dict] = []
+        if any(case is not None for _, case in self.cases):
+            for (iteration, case), pairing in sorted(self.cases.items(), key=lambda item: str(item[0])):
+                failed = any(
+                    issue["iteration"] in (iteration, None) and issue["case"] in (case, None) for issue in self.issues)
+                rows.append(self.history_row(iteration, case, self.case_names.get(case, case or ""), failed, pairing))
+        else:
+            pairings = self.runs
+            if self.cases:
+                # A parameterized test's own events carry no iteration; its cases (here without IDs) carry them.
+                pairings = {}
+                for (iteration, _), pairing in self.cases.items():
+                    merged = pairings.setdefault(iteration, Pairing())
+                    merged.starts += pairing.starts
+                    merged.ends += pairing.ends
+            for iteration, pairing in sorted(pairings.items(), key=lambda item: str(item[0])):
+                failed = any(issue["iteration"] in (iteration, None) for issue in self.issues)
+                rows.append(self.history_row(iteration, None, "", failed, pairing))
+        if self.issues and not any(row["outcome"] == "failed" for row in rows):
+            for row in rows:
+                row["outcome"] = "failed"
+        return rows
+
+    def history_row(self, iteration: int | None, case: str | None, name: str, failed: bool, pairing: Pairing) -> dict:
+        """One outcome row: its iteration, case (empty without one), outcome and longest duration in milliseconds."""
+        durations = pairing.durations()
+        return {
+            "iteration": iteration, "case": case or "", "caseName": name, "outcome": "failed" if failed else "passed",
+            "milliseconds": round(max(durations) * 1000) if durations else None,
+        }
 
     def case_summaries(self) -> list[dict]:
         """One entry per case, with its outcome and longest duration."""
@@ -415,6 +470,11 @@ class Report:
         self.work_items: list[dict] = []
         self.slow: list[dict] = []
         self.listed: list[dict] = []
+        # Every judged test with the call it ran in, for the history.
+        self.judged: list[tuple[Stream, TestRecord]] = []
+        # The verdicts the history reached for this run (FLAKY tests), and what the history knows of the run.
+        self.flaky: list[dict] = []
+        self.history: dict | None = None
 
     def judge(self) -> None:
         """Reads every stream and collects every reason the run fails."""
@@ -439,6 +499,7 @@ class Report:
     def judge_test(self, stream: Stream, record: TestRecord) -> int:
         """Judges one test of one stream; returns 1 when it failed."""
         outcome = record.outcome()
+        self.judged.append((stream, record))
         test_class = self.classes.class_of(record.identity)
         entry = {
             "id": record.identity, "fullID": record.test_id, "suite": stream.label, "file": record.file,
@@ -523,6 +584,7 @@ class Report:
             ],
             "tests": self.tests, "slow": self.slow, "listedInVerdicts": self.listed,
             "totals": self.suite_totals() if self.mode == "run" else [],
+            "flaky": self.flaky, "history": self.history,
         }
 
     def markdown(self) -> str:
@@ -546,6 +608,15 @@ class Report:
         lines.append("")
         if self.failures:
             lines += ["## Why the run failed", ""] + [f"- {failure}" for failure in self.failures] + [""]
+        if self.flaky:
+            lines += ["## Flaky: passed and failed on this tree", ""]
+            for verdict in self.flaky:
+                lines.append(
+                    f"- `{verdict['testID']}`, attributed to {verdict['attribution']}: "
+                    f"{ATTRIBUTION_MEANING[verdict['attribution']]}")
+                for flip in verdict["evidence"]:
+                    lines.append(f"  - {flip_text(flip)}")
+            lines.append("")
         failed = [test for test in self.tests if test["outcome"] in ("failed", "unfinished")]
         if failed:
             lines += ["## Failed and unfinished tests", ""]
@@ -583,6 +654,369 @@ class Report:
         return "\n".join(lines)
 
 
+# The history's layout (docs/TESTING.md section 4). An outcome is passed or failed and nothing else: hangs and slow
+# items live in `items`, so they can never count toward a flip. `user_version` names the layout.
+HISTORY_VERSION = 1
+HISTORY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS runs (
+    run INTEGER PRIMARY KEY,
+    label TEXT NOT NULL,
+    tree TEXT NOT NULL,
+    head TEXT NOT NULL,
+    dirty INTEGER NOT NULL CHECK (dirty IN (0, 1)),
+    base_commit TEXT,
+    base_tree TEXT,
+    develop_commit TEXT,
+    worktree TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('run', 'cost')),
+    recorded_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS outcomes (
+    run INTEGER NOT NULL REFERENCES runs (run),
+    tree TEXT NOT NULL,
+    variant TEXT NOT NULL,
+    suite TEXT NOT NULL,
+    test_id TEXT NOT NULL,
+    file TEXT,
+    case_id TEXT NOT NULL,
+    case_name TEXT NOT NULL,
+    iteration INTEGER,
+    outcome TEXT NOT NULL CHECK (outcome IN ('passed', 'failed')),
+    duration_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS outcomes_by_tree ON outcomes (tree, test_id);
+CREATE TABLE IF NOT EXISTS items (
+    run INTEGER NOT NULL REFERENCES runs (run),
+    tree TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('hang', 'slow')),
+    test_id TEXT NOT NULL,
+    suite TEXT NOT NULL,
+    file TEXT,
+    unit TEXT NOT NULL,
+    breach TEXT CHECK (breach IN ('target', 'ceiling')),
+    test_class TEXT,
+    observed_ms INTEGER,
+    target_seconds REAL,
+    ceiling_seconds REAL
+);
+CREATE TABLE IF NOT EXISTS verdicts (
+    test_id TEXT NOT NULL,
+    tree TEXT NOT NULL,
+    attribution TEXT NOT NULL CHECK (attribution IN ('develop', 'branch')),
+    file TEXT,
+    commit_id TEXT NOT NULL,
+    worktree TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    first_run INTEGER NOT NULL REFERENCES runs (run),
+    last_run INTEGER NOT NULL REFERENCES runs (run),
+    PRIMARY KEY (test_id, tree)
+);
+"""
+
+# A tree hash as git writes it: SHA-1, or SHA-256 in a repository that uses it.
+TREE_HASH = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+
+# What each attribution asks for, for the run's output.
+ATTRIBUTION_MEANING = {
+    "develop": "the tree is develop's or its merge base shows the same flip; the flake intake deletes the test and "
+               "copies its verdict line into scripts/test-verdicts.txt (scripts/test.sh report flaky)",
+    "branch": "the flip appears only on this branch's tree, so the branch is blocked until its code or its test is "
+              "deterministic; nothing is deleted",
+}
+
+
+def variant_of(label: str) -> str:
+    """The conditions a call ran its tests under: its label without `cost-`, so a serial and a parallel run of one
+    suite compare, while each locale of the locale suite stays its own."""
+    return label[len("cost-"):] if label.startswith("cost-") else label
+
+
+def flip_text(flip: dict) -> str:
+    """One flipping case of a verdict, for the run's output."""
+    case = f" case {flip['case']}" if flip["case"] else ""
+    return f"{flip['variant']}{case}: passed {flip['passed']} and failed {flip['failed']} times"
+
+
+class CodeIdentity:
+    """The code a run tested, as scripts/test.sh determined it from git."""
+
+    def __init__(self, arguments: argparse.Namespace) -> None:
+        missing = [name for name in ("tree", "head", "dirty", "worktree", "run_label")
+                   if getattr(arguments, name) is None]
+        if missing:
+            raise InputError("--history needs " + ", ".join("--" + name.replace("_", "-") for name in missing))
+        for name in ("tree", "base_tree"):
+            value = getattr(arguments, name)
+            if value is not None and not TREE_HASH.match(value):
+                raise InputError(f"--{name.replace('_', '-')} {value} is not a git tree hash")
+        if (arguments.base_tree is None) != (arguments.base_commit is None):
+            raise InputError("--base-commit and --base-tree go together")
+        self.tree: str = arguments.tree
+        self.head: str = arguments.head
+        self.dirty = arguments.dirty == "yes"
+        self.base_commit: str | None = arguments.base_commit
+        self.base_tree: str | None = arguments.base_tree
+        # The first-parent develop commit whose tree the run tested, if any.
+        self.develop_commit: str | None = arguments.develop_commit
+        self.worktree: str = arguments.worktree
+        self.label: str = arguments.run_label
+
+
+def open_history(path: str) -> sqlite3.Connection:
+    """The history database for writing, made with its layout on first use (WAL, so the runs of other worktrees
+    read while one writes); a database that already has the layout is not written here, so one that cannot be written
+    fails at the run's own transaction. A database of another layout is refused, never rewritten. Raises OSError when
+    the folder cannot be made and sqlite3.Error when the database cannot be opened or made."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    connection = sqlite3.connect(path, timeout=120, isolation_level=None)
+    try:
+        # The layout is read before WAL is asked for, since turning WAL on rewrites the header of a database that
+        # does not use it yet.
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (0, HISTORY_VERSION):
+            raise InputError(f"the history {path} has layout {version}, this script knows {HISTORY_VERSION}")
+        connection.execute("PRAGMA journal_mode = WAL")
+        if version == 0:
+            # One transaction, so a concurrent first run waits and then finds the layout made.
+            connection.executescript(
+                f"BEGIN IMMEDIATE; {HISTORY_SCHEMA} PRAGMA user_version = {HISTORY_VERSION}; COMMIT;")
+    except BaseException:
+        connection.close()
+        raise
+    return connection
+
+
+def flips_on(connection: sqlite3.Connection, tree: str, keys: set[tuple[str, str, str]]) -> dict[tuple[str, str, str], tuple[int, int]]:
+    """Of `keys` (variant, test ID, case ID), those whose outcomes on `tree` hold both a pass and a failure, each with
+    how many passed and how many failed outcomes the tree holds."""
+    rows = connection.execute(
+        "SELECT variant, test_id, case_id, SUM(outcome = 'passed'), SUM(outcome = 'failed') FROM outcomes "
+        "WHERE tree = ? GROUP BY variant, test_id, case_id "
+        "HAVING SUM(outcome = 'passed') > 0 AND SUM(outcome = 'failed') > 0", (tree,))
+    return {(variant, test, case): (passed, failed) for variant, test, case, passed, failed in rows
+            if (variant, test, case) in keys}
+
+
+def record_history(report: "Report", path: str, identity: CodeIdentity) -> None:
+    """Records the run's outcomes, hangs and slow items in one transaction, then reaches a verdict for every test this
+    run recorded whose history on the tree now holds both outcomes: it fails the run with a FLAKY line, becomes a
+    `flaky` work item and is written to `verdicts` with its attribution. A database that cannot be written makes the
+    run unjudgeable (InputError), never a pass."""
+    try:
+        connection = open_history(path)
+    except (sqlite3.Error, OSError) as error:
+        raise InputError(f"cannot open the history {path}: {error}") from error
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        run = connection.execute(
+            "INSERT INTO runs (label, tree, head, dirty, base_commit, base_tree, develop_commit, worktree, mode, "
+            "recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (identity.label, identity.tree, identity.head, int(identity.dirty), identity.base_commit,
+             identity.base_tree, identity.develop_commit, identity.worktree, report.mode, time.time())).lastrowid
+        keys: set[tuple[str, str, str]] = set()
+        names: dict[tuple[str, str, str], str] = {}
+        files: dict[str, str | None] = {}
+        outcomes = 0
+        for stream, record in report.judged:
+            variant = variant_of(stream.label)
+            for row in record.history_rows():
+                connection.execute(
+                    "INSERT INTO outcomes (run, tree, variant, suite, test_id, file, case_id, case_name, iteration, "
+                    "outcome, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (run, identity.tree, variant, stream.label, record.identity, record.file, row["case"],
+                     row["caseName"], row["iteration"], row["outcome"], row["milliseconds"]))
+                key = (variant, record.identity, row["case"])
+                keys.add(key)
+                names[key] = row["caseName"]
+                files[record.identity] = record.file
+                outcomes += 1
+        items = {"hang": 0, "slow": 0}
+        for item in report.work_items:
+            kind = {"unfinished": "hang", "slow": "slow"}[item["kind"]]
+            observed = item.get("observedSeconds")
+            connection.execute(
+                "INSERT INTO items (run, tree, kind, test_id, suite, file, unit, breach, test_class, observed_ms, "
+                "target_seconds, ceiling_seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (run, identity.tree, kind, item["testID"], item["suite"], item.get("file"), item.get("unit") or "",
+                 item.get("breach"), item.get("class"), None if observed is None else round(observed * 1000),
+                 item.get("targetSeconds"), item.get("ceilingSeconds")))
+            items[kind] += 1
+        flips = flips_on(connection, identity.tree, keys)
+        on_base = flips_on(connection, identity.base_tree, keys) if identity.base_tree else {}
+        by_test: dict[str, list[tuple[str, str, str]]] = {}
+        for key in sorted(flips):
+            by_test.setdefault(key[1], []).append(key)
+        for test_id, flipping in by_test.items():
+            shown_on_base = any(key in on_base for key in flipping)
+            attribution = "develop" if identity.develop_commit is not None or shown_on_base else "branch"
+            # The develop commit the verdict was reached on (the one with this tree, else the merge base whose
+            # history shows the flip); a branch verdict names the branch's commit.
+            commit = identity.develop_commit or (identity.base_commit if shown_on_base else None) or identity.head
+            evidence = [
+                {"variant": key[0], "case": names[key], "passed": flips[key][0], "failed": flips[key][1]}
+                for key in flipping
+            ]
+            connection.execute(
+                "INSERT INTO verdicts (test_id, tree, attribution, file, commit_id, worktree, evidence, first_run, "
+                "last_run) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (test_id, tree) DO UPDATE SET "
+                "attribution = CASE WHEN verdicts.attribution = 'develop' THEN 'develop' "
+                "ELSE excluded.attribution END, evidence = excluded.evidence, last_run = excluded.last_run",
+                (test_id, identity.tree, attribution, files.get(test_id), commit, identity.worktree,
+                 json.dumps(evidence, sort_keys=True), run, run))
+            verdict = {
+                "testID": test_id, "attribution": attribution, "tree": identity.tree, "file": files.get(test_id),
+                "evidence": evidence,
+            }
+            report.flaky.append(verdict)
+            report.work_items.append(dict(verdict, kind="flaky"))
+            report.failures.append(
+                f"FLAKY {test_id} ({'; '.join(flip_text(flip) for flip in evidence)}) on tree {identity.tree[:12]}, "
+                f"attributed to {attribution}: {ATTRIBUTION_MEANING[attribution]}")
+        connection.execute("COMMIT")
+        # Move the run into the database file, so a reader needs no log of this writer's.
+        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except sqlite3.Error as error:
+        if connection.in_transaction:
+            connection.execute("ROLLBACK")
+        raise InputError(f"cannot record the history in {path}: {error}") from error
+    finally:
+        connection.close()
+    report.history = {
+        "database": path, "run": run, "tree": identity.tree, "head": identity.head, "dirty": identity.dirty,
+        "baseTree": identity.base_tree, "developCommit": identity.develop_commit, "outcomes": outcomes,
+        "hangs": items["hang"], "slow": items["slow"],
+    }
+
+
+def query_history(arguments: argparse.Namespace) -> int:
+    """`query flaky|slow|hang`: reads the history (read-only; a missing database is an empty history) and prints
+    one entry per verdict, slow test or hanging test, as text or as JSON."""
+    entries: list[dict] = []
+    if os.path.isfile(arguments.history):
+        try:
+            connection = open_for_reading(arguments.history)
+            try:
+                entries = QUERIES[arguments.query](connection)
+            finally:
+                connection.close()
+        except sqlite3.Error as error:
+            print(f"test-report: cannot read the history {arguments.history}: {error}", file=sys.stderr)
+            return 2
+    if arguments.json:
+        print(json.dumps(entries, indent=2, sort_keys=True))
+        return 0
+    if not entries:
+        print(f"no {arguments.query} entries in {arguments.history}")
+    for entry in entries:
+        print(TEXTS[arguments.query](entry))
+    return 0
+
+
+def open_for_reading(path: str) -> sqlite3.Connection:
+    """A connection that cannot change the history: read-only; or, where SQLite cannot open a WAL database read-only
+    before its shared-memory file exists (Apple's build, once the last writer removed it), an ordinary connection
+    with `query_only` set, which may create the empty log files but never changes the database."""
+    uri = pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro"
+    connection: sqlite3.Connection | None = None
+    try:
+        connection = sqlite3.connect(uri, uri=True, timeout=120)
+        connection.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        return connection
+    except sqlite3.OperationalError:
+        if connection is not None:
+            connection.close()
+        connection = sqlite3.connect(path, timeout=120)
+        connection.execute("PRAGMA query_only = 1")
+        return connection
+
+
+def flaky_entries(connection: sqlite3.Connection) -> list[dict]:
+    """Every verdict, newest first; a develop verdict carries the line the flake intake copies into
+    scripts/test-verdicts.txt."""
+    rows = connection.execute(
+        "SELECT v.test_id, v.tree, v.attribution, v.file, v.commit_id, v.worktree, v.evidence, r.recorded_at, "
+        "v.first_run, v.last_run FROM verdicts v JOIN runs r ON r.run = v.first_run "
+        "ORDER BY r.recorded_at DESC, v.test_id")
+    entries = []
+    for test_id, tree, attribution, file, commit, worktree, evidence, decided, first, last in rows:
+        line = f"{verdict_key_of(test_id)} | flaky | {commit[:8]} | pending flake-intake"
+        entries.append({
+            "testID": test_id, "tree": tree, "attribution": attribution, "file": file, "commit": commit,
+            "worktree": worktree, "evidence": json.loads(evidence), "decidedAt": decided, "firstRun": first,
+            "lastRun": last, "verdictLine": line if attribution == "develop" else None,
+        })
+    return entries
+
+
+def slow_entries(connection: sqlite3.Connection) -> list[dict]:
+    """Each test (each case or iteration measured) that a `cost` run found over its class target: how often, its
+    largest and its median own duration over its last 20 slow items, and its latest breach; worst first."""
+    rows = connection.execute(
+        "SELECT i.test_id, i.unit, i.suite, i.file, i.test_class, i.breach, i.observed_ms, i.target_seconds, "
+        "i.ceiling_seconds, i.tree FROM items i JOIN runs r ON r.run = i.run WHERE i.kind = 'slow' "
+        "ORDER BY r.recorded_at, i.rowid")
+    grouped: dict[tuple[str, str], dict] = {}
+    for test_id, unit, suite, file, test_class, breach, observed, target, ceiling, tree in rows:
+        entry = grouped.setdefault((test_id, unit), {"testID": test_id, "unit": unit, "observedMs": []})
+        entry.update({
+            "suite": suite, "file": file, "class": test_class, "latestBreach": breach, "targetSeconds": target,
+            "ceilingSeconds": ceiling, "latestTree": tree,
+        })
+        entry["observedMs"].append(observed or 0)
+    entries = []
+    for entry in grouped.values():
+        observed = entry.pop("observedMs")
+        entry.update({
+            "times": len(observed), "maxSeconds": max(observed) / 1000,
+            "medianSeconds": statistics.median(observed[-20:]) / 1000,
+        })
+        entries.append(entry)
+    return sorted(entries, key=lambda entry: (-entry["maxSeconds"] / (entry["targetSeconds"] or 1), entry["testID"]))
+
+
+def hang_entries(connection: sqlite3.Connection) -> list[dict]:
+    """Each test that started and never ended (the process crashed, hung or was killed): how often, in which
+    suites, and on which tree last; most frequent first."""
+    rows = connection.execute(
+        "SELECT i.test_id, i.suite, i.file, i.tree, r.recorded_at FROM items i JOIN runs r ON r.run = i.run "
+        "WHERE i.kind = 'hang' ORDER BY r.recorded_at, i.rowid")
+    grouped: dict[str, dict] = {}
+    for test_id, suite, file, tree, recorded in rows:
+        entry = grouped.setdefault(test_id, {"testID": test_id, "times": 0, "suites": []})
+        entry["times"] += 1
+        if suite not in entry["suites"]:
+            entry["suites"].append(suite)
+        entry.update({"file": file, "latestTree": tree, "latestAt": recorded})
+    return sorted(grouped.values(), key=lambda entry: (-entry["times"], entry["testID"]))
+
+
+def flaky_text(entry: dict) -> str:
+    """A verdict as text."""
+    flips = "; ".join(flip_text(flip) for flip in entry["evidence"])
+    text = f"{entry['attribution']:<7} {entry['testID']} on tree {entry['tree'][:12]} ({entry['worktree']}): {flips}"
+    if entry["verdictLine"]:
+        text += f"\n        verdict line: {entry['verdictLine']}"
+    return text
+
+
+def slow_text(entry: dict) -> str:
+    """A slow test as text."""
+    unit = f" {entry['unit']}" if entry["unit"] else ""
+    return (f"{entry['testID']}{unit} ({entry['class']}): {entry['times']} slow cost runs, max {entry['maxSeconds']:.3f} s, "
+            f"median {entry['medianSeconds']:.3f} s, target {entry['targetSeconds']:g} s, ceiling "
+            f"{entry['ceilingSeconds']:g} s, latest breach {entry['latestBreach']}")
+
+
+def hang_text(entry: dict) -> str:
+    """A hanging test as text."""
+    return (f"{entry['testID']}: unfinished {entry['times']} times in {', '.join(entry['suites'])}, latest on tree "
+            f"{entry['latestTree'][:12]}")
+
+
+QUERIES = {"flaky": flaky_entries, "slow": slow_entries, "hang": hang_entries}
+TEXTS = {"flaky": flaky_text, "slow": slow_text, "hang": hang_text}
+
+
 def write_atomically(path: str, text: str) -> None:
     """Writes `text` to `path` through a temporary file beside it, so a reader never sees half a report."""
     folder = os.path.dirname(os.path.abspath(path))
@@ -599,7 +1033,13 @@ def write_atomically(path: str, text: str) -> None:
 
 
 def main() -> int:
-    """Judges a run and writes its reports."""
+    """Judges a run and writes its reports, or answers a history query (`query ...`)."""
+    if sys.argv[1:2] == ["query"]:
+        query = argparse.ArgumentParser(prog="test-report.py query", description="Reads the test history.")
+        query.add_argument("query", choices=sorted(QUERIES))
+        query.add_argument("--history", required=True)
+        query.add_argument("--json", action="store_true")
+        return query_history(query.parse_args(sys.argv[2:]))
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     parser.add_argument("--mode", choices=("run", "cost"), required=True)
     parser.add_argument("--manifest", required=True)
@@ -611,10 +1051,22 @@ def main() -> int:
     parser.add_argument("--work-items", required=True)
     parser.add_argument("--run-seconds", type=float)
     parser.add_argument("--lint-seconds", type=float)
+    parser.add_argument("--history", help="the history database to record the run in")
+    parser.add_argument("--tree", help="the tree hash of the code under test")
+    parser.add_argument("--head", help="the commit checked out")
+    parser.add_argument("--dirty", choices=("yes", "no"), help="whether the work tree differed from it")
+    parser.add_argument("--base-commit", help="the merge base with develop")
+    parser.add_argument("--base-tree", help="its tree hash")
+    parser.add_argument("--develop-commit", help="the first-parent develop commit with the tree, if one has it")
+    parser.add_argument("--worktree", help="the work tree the run tested")
+    parser.add_argument("--run-label", help="the run's folder name")
     arguments = parser.parse_args()
     try:
         report = Report(arguments)
+        identity = CodeIdentity(arguments) if arguments.history is not None else None
         report.judge()
+        if identity is not None:
+            record_history(report, arguments.history, identity)
     except InputError as error:
         print(f"test-report: {error}", file=sys.stderr)
         return 2
