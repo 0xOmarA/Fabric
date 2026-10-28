@@ -3,8 +3,8 @@ internal import Foundation
 internal import os
 
 /// A failed file-system call that FabricStore makes itself, outside SQLite: creating the account and spill
-/// folders, marking `accounts/` excluded from backup, creating, opening and locking a lock file, and renaming a
-/// store into place or a damaged file aside.
+/// folders, marking `accounts/` excluded from backup, creating, opening and locking a lock file, renaming a
+/// store into place or a damaged file aside, and copying a store template.
 ///
 /// It exists so these failures reach `StoreFailure` through one mapping with the same policy SQLite's own I/O
 /// failures get (backbone 5.2): the POSIX error is read from the thrown error rather than guessed, `ENOSPC`
@@ -65,6 +65,8 @@ enum FileOperation: String, Sendable, Equatable {
     case lock
     /// Moving a store into place or a damaged file aside.
     case rename
+    /// Copying a store template into place (`AccountStoreFile.adopt`, test support only).
+    case copy
     /// Looking for a file or folder (`lstat`) where only `ENOENT` means absent (`FilePresence`).
     case lookUp
 
@@ -74,7 +76,7 @@ enum FileOperation: String, Sendable, Equatable {
     /// (3338), the code of SQLite's own existence check.
     var sqliteExtendedCode: Int32 {
         switch self {
-        case .createDirectory, .excludeFromBackup, .createFile, .rename: 778
+        case .createDirectory, .excludeFromBackup, .createFile, .rename, .copy: 778
         case .openFile: 14
         case .lock: 3850
         case .lookUp: 3338
