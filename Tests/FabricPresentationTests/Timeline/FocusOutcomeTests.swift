@@ -148,6 +148,41 @@ struct FocusOutcomeTests {
         await scene.store.release()
     }
 
+    /// The store holds an edit but not the original it edits: the window centres nothing (the edit renders no row of its
+    /// own) and asks DC to place the edit, whose answer is the original; once the original's island is stored the window
+    /// re-anchors on it and shows the edit's text.
+    @Test func focusOnStoredEditWhoseOriginalIsNotStoredAsksDCForTheOriginal() async throws {
+        // Arrange
+        let scene = try await FocusScene.make(extra: [TestMessage.edit("$edit", of: "$orig", in: Self.room, body: "lunch at one", at: Self.day + 2_000)])
+        let original = try EventId("$orig")
+        let edit = try EventId("$edit")
+        scene.model.focus(on: edit)
+        await scene.frames.run { scene.model.statistics.applications == 2 }
+        let whileAsking = scene.model.focus
+        if whileAsking == .placing(edit) {
+            await scene.pagination.untilAsked(1)
+        }
+        let rowsWhileAsking = FocusScene.events(in: scene.model.rows)
+        try await scene.store.island(
+            [TestMessage("$orig", in: Self.room, body: "lunch at noon", at: Self.day + 1_000)], in: Self.room, focus: "$orig", start: "o-start", end: "o-end")
+
+        // Act
+        scene.pagination.answerOldest(with: .focused(.placed(FocusPlacement(event: original, sequence: try SequenceID(1), role: .island))))
+        await untilObserved { scene.model.focus != .placing(edit) }
+        if scene.model.anchor == .around(original) {
+            await scene.frames.run { FocusScene.events(in: scene.model.rows).contains(original) }
+        }
+
+        // Assert
+        #expect(whileAsking == .placing(edit))
+        #expect(rowsWhileAsking.isEmpty)
+        #expect(scene.pagination.demands == [.focus(Self.room, edit)])
+        #expect(scene.model.focus == .placed(original))
+        #expect(scene.model.anchor == .around(original))
+        #expect(scene.text(of: original) == RichContent.document(plainBody: "lunch at one"))
+        await scene.store.release()
+    }
+
     /// An encrypted edit nothing decrypted names its original in its cleartext `m.relates_to`: the link still opens the
     /// window on the original.
     @Test func focusOnEncryptedEditResolvesThroughCleartextRelation() async throws {

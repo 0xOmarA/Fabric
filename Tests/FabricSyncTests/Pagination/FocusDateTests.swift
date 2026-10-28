@@ -187,6 +187,98 @@ struct FocusDateTests {
         #expect(pages.map { DateRoom.query(of: $0)["dir"] } == ["f"])
         #expect(pages.map { DateRoom.query(of: $0)["from"] } == ["react-end"])
     }
+
+    /// The server names an edit of `e25`, which changes that row instead of showing one: the jump places the edit as it
+    /// is (its `/context`, not the original's) and centres the message after it, never the edit, nor the original sent
+    /// before the instant.
+    @Test func focusDateOnAnEditCentresTheNextShownMessage() async throws {
+        // Arrange
+        let room = try await DateRoom.make(tag: "de", relations: true)
+        let edit = try EventId("$de-edit")
+        let next = try EventId("$de-next")
+        let named = room.event(
+            edit, type: "m.room.message", at: DateRoom.named.milliseconds,
+            content: [
+                "msgtype": "m.text", "body": "* changed", "m.new_content": ["msgtype": "m.text", "body": "changed"],
+                "m.relates_to": ["rel_type": "m.replace", "event_id": .string(try room.id(25).rawValue)],
+            ])
+        await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(naming: edit)))
+        await room.fixture.server.script(.context, .body(DateRoom.context(around: named, after: [room.message(next, at: DateRoom.nextSent.milliseconds)])))
+
+        // Act
+        let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.named, .forward))
+        let contexts = await room.fixture.server.requests(.context)
+
+        // Assert
+        #expect(DateRoom.landing(result) == DateLanding(event: next, role: .island, timestamp: DateRoom.nextSent, range: .withinRange))
+        #expect(contexts.map(DateRoom.pathEvent) == [edit.rawValue])
+    }
+
+    /// The server names a reply in the thread of `e25`, which lives in the thread view, not in main: the jump centres the
+    /// message after it.
+    @Test func focusDateOnAThreadReplyCentresTheNextShownMessage() async throws {
+        // Arrange
+        let room = try await DateRoom.make(tag: "dt", relations: true)
+        let reply = try EventId("$dt-reply")
+        let next = try EventId("$dt-next")
+        let named = room.event(
+            reply, type: "m.room.message", at: DateRoom.named.milliseconds,
+            content: ["msgtype": "m.text", "body": "in the thread", "m.relates_to": ["rel_type": "m.thread", "event_id": .string(try room.id(25).rawValue)]])
+        await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(naming: reply)))
+        await room.fixture.server.script(.context, .body(DateRoom.context(around: named, after: [room.message(next, at: DateRoom.nextSent.milliseconds)])))
+
+        // Act
+        let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.named, .forward))
+
+        // Assert
+        #expect(DateRoom.landing(result) == DateLanding(event: next, role: .island, timestamp: DateRoom.nextSent, range: .withinRange))
+    }
+
+    /// The server names a message whose `m.reference` points at a reply in the thread of `e25`: its own relation would
+    /// show it, but it inherits the reply's thread, so it lives in the thread view and the jump centres the message
+    /// after it.
+    @Test func focusDateOnAMessageThatJoinsAThreadByReferenceCentresTheNextShownMessage() async throws {
+        // Arrange
+        let room = try await DateRoom.make(tag: "dr", relations: true)
+        let reply = try EventId("$dr-reply")
+        let reference = try EventId("$dr-reference")
+        let next = try EventId("$dr-next")
+        let threaded = room.event(
+            reply, type: "m.room.message", at: DateRoom.named.milliseconds - 1_000,
+            content: ["msgtype": "m.text", "body": "in the thread", "m.relates_to": ["rel_type": "m.thread", "event_id": .string(try room.id(25).rawValue)]])
+        let named = room.event(
+            reference, type: "m.room.message", at: DateRoom.named.milliseconds,
+            content: ["msgtype": "m.text", "body": "about that reply", "m.relates_to": ["rel_type": "m.reference", "event_id": .string(reply.rawValue)]])
+        await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(naming: reference)))
+        await room.fixture.server.script(
+            .context, .body(DateRoom.context(around: named, before: [threaded], after: [room.message(next, at: DateRoom.nextSent.milliseconds)])))
+
+        // Act
+        let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.named, .forward))
+
+        // Assert
+        #expect(DateRoom.landing(result) == DateLanding(event: next, role: .island, timestamp: DateRoom.nextSent, range: .withinRange))
+    }
+
+    /// The server names a message of a sender the account ignores, which no window shows: the jump centres the next
+    /// message, another sender's.
+    @Test func focusDateOnAnIgnoredSendersMessageCentresTheNextShownMessage() async throws {
+        // Arrange
+        let room = try await DateRoom.make(tag: "di", relations: true)
+        let ignored = try UserId("@ignored:server.example")
+        let muted = try EventId("$di-muted")
+        let next = try EventId("$di-next")
+        try await IgnoredUserRows.ignore(ignored, writer: room.fixture.writer)
+        let named = room.event(muted, type: "m.room.message", at: DateRoom.named.milliseconds, content: ["msgtype": "m.text", "body": "unwanted"], from: ignored)
+        await room.fixture.server.script(.timestamp, .body(room.timestampAnswer(naming: muted)))
+        await room.fixture.server.script(.context, .body(DateRoom.context(around: named, after: [room.message(next, at: DateRoom.nextSent.milliseconds)])))
+
+        // Act
+        let result = await room.fixture.controller.paginate(.focusDate(room.room, DateRoom.named, .forward))
+
+        // Assert
+        #expect(DateRoom.landing(result) == DateLanding(event: next, role: .island, timestamp: DateRoom.nextSent, range: .withinRange))
+    }
 }
 
 /// A scripted room whose main holds its ten newest messages.
@@ -199,9 +291,16 @@ private struct DateRoom {
         fixture.room.room
     }
 
-    /// The room of `tag`.
-    static func make(tag: String) async throws -> DateRoom {
-        let fixture = try await PaginationFixture.make(try ServerRoom(tag: tag, head: 31))
+    /// The instant the server names an event at in the tests of events a jump never centres.
+    static let named = ServerInstant(milliseconds: 1_699_000_000_000)
+    /// When the message after that event was sent, ten seconds later.
+    static let nextSent = ServerInstant(milliseconds: 1_699_000_010_000)
+
+    /// The room of `tag`, with the relations index registered (so relations and thread assignments are stored) when
+    /// `relations` says so.
+    static func make(tag: String, relations: Bool = false) async throws -> DateRoom {
+        let projections: [any Projection] = relations ? [RelationsIndex(ownUser: PaginationFixture.me, plaintext: TestPlaintexts())] : []
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: tag, head: 31), projections: projections)
         try await fixture.createRoom()
         try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
         return DateRoom(fixture: fixture)
@@ -220,6 +319,16 @@ private struct DateRoom {
     /// A `/timestamp_to_event` answer naming event `index`.
     func timestampAnswer(_ index: Int) -> JSONValue {
         ["event_id": .string("$\(fixture.room.tag)e\(index)"), "origin_server_ts": .number(JSONNumber(Self.sent(index).milliseconds))]
+    }
+
+    /// A `/timestamp_to_event` answer naming `event`, sent at `named`.
+    func timestampAnswer(naming event: EventId) -> JSONValue {
+        ["event_id": .string(event.rawValue), "origin_server_ts": .number(JSONNumber(Self.named.milliseconds))]
+    }
+
+    /// A `/context` answer around `focus`, with `before` (oldest first) and `after` it.
+    static func context(around focus: JSONValue, before: [JSONValue] = [], after: [JSONValue]) -> JSONValue {
+        ["event": focus, "events_before": .array(before.reversed()), "events_after": .array(after), "start": "ctx-start", "end": "ctx-end"]
     }
 
     /// A `/context` answer around `focus`, a reaction, with one more reaction after it and no message.
@@ -262,13 +371,13 @@ private struct DateRoom {
         event(id, type: "m.room.message", at: timestamp, content: ["msgtype": "m.text", "body": "later"])
     }
 
-    /// An event of the room's peer.
-    private func event(_ id: EventId, type: String, at timestamp: Int64, content: JSONValue) -> JSONValue {
+    /// An event of `sender`, the room's peer unless given.
+    func event(_ id: EventId, type: String, at timestamp: Int64, content: JSONValue, from sender: UserId? = nil) -> JSONValue {
         .object(
             JSONObject(members: [
                 JSONObject.Member(key: "event_id", value: .string(id.rawValue)),
                 JSONObject.Member(key: "room_id", value: .string(room.rawValue)),
-                JSONObject.Member(key: "sender", value: "@peer:server.example"),
+                JSONObject.Member(key: "sender", value: .string(sender?.rawValue ?? "@peer:server.example")),
                 JSONObject.Member(key: "type", value: .string(type)),
                 JSONObject.Member(key: "origin_server_ts", value: .number(JSONNumber(timestamp))),
                 JSONObject.Member(key: "content", value: content),

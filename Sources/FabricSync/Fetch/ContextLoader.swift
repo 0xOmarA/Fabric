@@ -11,7 +11,8 @@ package import FabricStore
 /// `start` and `end` tokens), or, when the result overlaps stored events, folded into their sequence. The
 /// focused window then pages forward through the island's newer gap until a page reaches an event of main,
 /// which folds the island into main (timeline mode 8). A date (`/timestamp_to_event`) resolves to an event
-/// first (`event(at:direction:in:trace:)`; the pagination controller centres the nearest message, DC 9.9).
+/// first (`event(at:direction:in:trace:)`), which the pagination controller places as it is (`place(_:in:trace:)`, an
+/// edit not resolved) and centres the nearest message from (DC 9.9).
 /// Concurrent openings of one event share one request.
 ///
 /// A link may name an edit (`event_replacements.md`, "Permalinks"): the view shows the original with its newest
@@ -59,11 +60,23 @@ package actor ContextLoader {
 
     /// Where `event` is placed, fetching its context when it is not placed yet; an edit resolves to its original.
     package func focus(on event: EventId, in room: RoomId, trace: TraceID) async -> FocusResult {
-        let key = FocusKey(room: room, event: event)
+        await open(event, in: room, trace: trace, edits: .resolve)
+    }
+
+    /// Where `event` itself is placed, fetching its context when it is not placed yet; an edit is placed as it is, never
+    /// resolved to its original. A jump to date scans from the event `/timestamp_to_event` named (DC 9.9): an edit sent
+    /// after the instant must not move the scan back to an original sent before it.
+    package func place(_ event: EventId, in room: RoomId, trace: TraceID) async -> FocusResult {
+        await open(event, in: room, trace: trace, edits: .keep)
+    }
+
+    /// One opening of `event`, shared with every concurrent opening of the same event that treats edits the same way.
+    private func open(_ event: EventId, in room: RoomId, trace: TraceID, edits: EditResolution) async -> FocusResult {
+        let key = FocusKey(room: room, event: event, edits: edits)
         guard case .leading = flights.lead(key) else {
             return await TrackedContinuation.wait { flights.wait(for: key, $0) }
         }
-        let result = await load(event, in: room, trace: trace, edits: .resolve)
+        let result = await load(event, in: room, trace: trace, edits: edits)
         flights.finish(key, with: result)
         return result
     }
@@ -265,7 +278,7 @@ package enum TimestampLookup: Sendable, Equatable {
 }
 
 /// Whether a load follows an edit to its original: once, so a chain of edits never loops.
-private enum EditResolution {
+private enum EditResolution: Hashable, Sendable {
     /// An edit focuses its original.
     case resolve
     /// The event is focused as it is (it is already an edit's original).
@@ -298,12 +311,15 @@ private enum FocusEventIDQuery: StoreQuery {
     var module: SchemaModuleID { .dataCore }
 }
 
-/// One opening: a room and an event.
+/// One opening: a room, an event, and whether an edit resolves to its original (a link's opening and a jump's place
+/// different events for the same edit, so they never share an answer).
 private struct FocusKey: Hashable, Sendable {
     /// The room.
     let room: RoomId
     /// The event.
     let event: EventId
+    /// Whether an edit resolves.
+    let edits: EditResolution
 }
 
 /// Finds an event's interning by its ID.

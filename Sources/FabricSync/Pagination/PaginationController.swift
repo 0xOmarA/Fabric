@@ -104,9 +104,10 @@ package actor PaginationController {
         return result
     }
 
-    /// Jump to date (DC 9.9): the event `/timestamp_to_event` names, focused like a permalink, then the nearest message
-    /// from it in `direction`, paging one page at a time into the gap the placed rows reach first until a message is
-    /// found, the sequence ends, or the demand's budget of requests is spent.
+    /// Jump to date (DC 9.9): the event `/timestamp_to_event` names, placed as it is (an edit is not resolved to its
+    /// original, which may lie on the other side of the instant), then the nearest message from it in `direction`,
+    /// paging one page at a time into the gap the placed rows reach first until a message is found, the sequence ends,
+    /// or the demand's budget of requests is spent.
     private func focusDate(_ instant: ServerInstant, direction: PaginationDirection, in room: RoomId) async -> DateFocusResult {
         let trace = TraceID.random()
         let named: EventId
@@ -117,7 +118,7 @@ package actor PaginationController {
         case .unavailable(let failure): return .unavailable(failure)
         }
         let placement: FocusPlacement
-        switch await focusLoader.focus(on: named, in: room, trace: trace) {
+        switch await focusLoader.place(named, in: room, trace: trace) {
         case .placed(let placed): placement = placed
         case .notFound: return .notFound
         case .forbidden: return .forbidden

@@ -7,24 +7,29 @@ internal import FabricSync
 ///
 /// The edit is recognised from its cleartext `m.relates_to` as the relations index stored it (`event_relation`), the
 /// same reading every edit gets, so an encrypted edit resolves before or without its decryption. The original must be
-/// an event of the window's room; an edit of an event of another room is centred as it is. One step only: the original
-/// of an edit is never followed further.
+/// an event of the window's room; an edit of an event of another room is centred as it is. An edit of an event of the
+/// room is centred only at its original's placement: while the original is not placed (the store holds the edit but
+/// not what it edits), nothing is placed, so the window reads no rows and the model asks DC, which fetches the original
+/// (`PaginationDemand.focus`), rather than centring the edit, which renders no row of its own. One step only: the
+/// original of an edit is never followed further.
 ///
 /// ```swift
 /// let centre = try FocusResolution.centre(of: event, room: roomNid, in: snapshot)
 /// ```
 nonisolated enum FocusResolution {
-    /// The event a window around `event` in `room` centres and where it is placed, or `nil` when neither the event nor
-    /// the original it edits is placed in the room.
+    /// The event a window around `event` in `room` centres and where it is placed, or `nil` when it is not placed: for
+    /// an edit of an event of the room, when that original is not placed; for any other event, when the event is not.
     static func centre(of event: EventId, room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> FocusCentre? {
         guard case .interned(let reference) = try snapshot.lookup(event) else {
             return nil
         }
         if let text = try snapshot.query(FocusEditOriginalQuery.ofEdit, Parameters(reference.nid.value, room.value)).first,
-            let original = try? EventId(text), case .interned(let target) = try snapshot.lookup(original),
-            let position = try placement(of: target.nid, room: room, in: snapshot)
+            let original = try? EventId(text)
         {
-            return FocusCentre(event: original, position: position)
+            guard case .interned(let target) = try snapshot.lookup(original) else {
+                return nil
+            }
+            return try placement(of: target.nid, room: room, in: snapshot).map { FocusCentre(event: original, position: $0) }
         }
         return try placement(of: reference.nid, room: room, in: snapshot).map { FocusCentre(event: event, position: $0) }
     }
