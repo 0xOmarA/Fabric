@@ -1,4 +1,4 @@
-internal import Darwin
+internal import Foundation
 
 /// The kernel calls the harness's process and file plumbing needs, in one unsafe island of BB 1.6.
 ///

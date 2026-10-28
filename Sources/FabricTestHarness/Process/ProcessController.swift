@@ -1,5 +1,4 @@
 package import FabricCore
-internal import Darwin
 internal import Foundation
 
 /// Starts a process that a test will crash, freeze and resume, and does the killing.
