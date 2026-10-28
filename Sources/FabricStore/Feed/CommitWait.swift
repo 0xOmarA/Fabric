@@ -1,3 +1,4 @@
+internal import FabricCore
 /// Waits for something the store will hold after a later commit: it reads once, then again at every commit an account's
 /// UI feed carries (the relay keeps that feed moving whoever owns the store), until the read finds what it looks for.
 ///

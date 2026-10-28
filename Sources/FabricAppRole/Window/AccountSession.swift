@@ -111,8 +111,8 @@ package final class AccountSession {
             choose: { filter in filtered.setFilter(filter) })
         sidebar = SessionSidebarController(rail: rail, list: list)
         actions = RoomActions(
-            user: surface.account.userId, readers: surface.readers, feed: surface.feed, commands: surface.commands, sends: surface.sends,
-            owner: surface.owner)
+            user: surface.account.userId, readers: surface.readers, echoes: surface.echoes, feed: surface.feed, commands: surface.commands,
+            sends: surface.sends, owner: surface.owner)
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
         inlineImages = RepositoryInlineImages(repository: surface.media.repository)

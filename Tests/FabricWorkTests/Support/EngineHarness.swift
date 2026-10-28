@@ -1,5 +1,6 @@
 import FabricCore
 import FabricStore
+import FabricTestTime
 import FabricWork
 import Foundation
 
@@ -54,6 +55,13 @@ struct EngineHarness {
         self.time = time
     }
 
+    /// An engine over the owner that has not started, with `limits` on its remote steps.
+    func engine(limits: RemoteStepLimits = .standard) -> IntentEngine {
+        IntentEngine(
+            writer: owner.writer, readers: owner.readers, feed: owner.feed, kinds: kinds, conditions: conditions,
+            time: time, jitter: .none, limits: limits)
+    }
+
     /// Starts an engine over the owner.
     func startEngine() -> RunningEngine {
         RunningEngine(
@@ -71,9 +79,9 @@ struct EngineHarness {
 
 /// A manual clock as the engine's time source.
 extension TimeSource {
-    /// Both clocks are `clock`.
+    /// Both clocks are `clock`, counting `clock`'s activity.
     static func manual(_ clock: ManualClock) -> TimeSource {
-        TimeSource(continuous: clock, suspending: clock)
+        TimeSource(continuous: clock, suspending: clock, activity: clock.activity)
     }
 }
 

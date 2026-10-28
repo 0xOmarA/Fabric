@@ -231,7 +231,8 @@ import Testing
     /// A probe over the harness's owner.
     private static func probe(_ harness: EngineHarness) -> RestrictionProbe {
         RestrictionProbe(
-            writer: harness.owner.writer, readers: harness.owner.readers, feed: harness.owner.feed, kinds: harness.kinds, context: .withoutAttention)
+            writer: harness.owner.writer, readers: harness.owner.readers, feed: harness.owner.feed, kinds: harness.kinds, context: .withoutAttention,
+            time: harness.time)
     }
 }
 

@@ -98,7 +98,7 @@ nonisolated package struct AccountSurface: Sendable {
         let position = await FeedPosition.current(of: readers)
         let relay = AccountFeedRelay(
             account: account.key, ownership: process.runtime.coordinator, readers: readers, feed: feed, signals: process.signals,
-            sealing: environment.custodian.sealingKey(for: account.key), clock: environment.time.continuous, position: position)
+            sealing: environment.custodian.sealingKey(for: account.key), time: environment.time, position: position)
         let device = OwnDevice(user: account.userId, device: account.deviceId, account: account.key)
         let pagination = LeasePagination(device: device, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)
         let events = LeaseEventLoading(account: account.key, coordinator: process.runtime.coordinator, sender: environment.network.sender, time: environment.time)

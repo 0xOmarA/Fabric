@@ -66,16 +66,16 @@ package enum CrashPointDriver {
         do {
             process.standardOutput = try FileHandle(forWritingTo: standardOutput)
             process.standardError = FileHandle.nullDevice
-            return try await withCheckedThrowingContinuation { continuation in
+            return try await ExternalWait.wait(on: "crash.child") { (resumer: TrackedResumer<ProcessEnding, any Error>) in
                 process.terminationHandler = { finished in
-                    continuation.resume(
+                    resumer.resume(
                         returning: ProcessEnding(reason: finished.terminationReason, status: finished.terminationStatus)
                     )
                 }
                 do {
                     try process.run()
                 } catch {
-                    continuation.resume(throwing: error)
+                    resumer.resume(throwing: error)
                 }
             }
         } catch {

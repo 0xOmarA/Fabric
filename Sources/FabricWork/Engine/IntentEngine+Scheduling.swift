@@ -10,7 +10,7 @@ extension IntentEngine {
     /// starts nothing: the owner is yielding and the next owner schedules from the store. The slots in use are
     /// counted once and kept current as plans start, so a reconcile costs one pass over the live rows however
     /// many of them are due (backbone 9.1: a yield must not wait for quadratic scheduling).
-    func reconcile(mailbox: EngineMailbox, group: inout DiscardingTaskGroup) async {
+    func reconcile(mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup) async {
         statistics.reconciled()
         let waited = Set(waiters.keys)
         let kinds = kinds
@@ -97,7 +97,7 @@ extension IntentEngine {
     /// plan.
     func startDue(
         _ header: IntentHeader, _ registered: RegisteredKind, _ placement: StepPlacement, action: RetryAction,
-        slots: inout SlotUsage, mailbox: EngineMailbox, group: inout DiscardingTaskGroup
+        slots: inout SlotUsage, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) {
         let planned: PlannedAction =
             switch (placement, action) {
@@ -128,7 +128,7 @@ extension IntentEngine {
     /// `slots` for the read-back.
     func observe(
         _ header: IntentHeader, _ registered: RegisteredKind, _ placement: StepPlacement, touched: Set<IntentID>,
-        slots: inout SlotUsage, mailbox: EngineMailbox, group: inout DiscardingTaskGroup
+        slots: inout SlotUsage, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) {
         switch tracking[header.id]?.activity {
         case .due(.readBackObservation):
@@ -149,9 +149,9 @@ extension IntentEngine {
             if case .remote(_, .observation(let deadline)) = placement {
                 let clock = clock
                 let id = header.id
-                group.addTask {
+                group.addTask("work.intent.observationDeadline") {
                     do {
-                        try await clock.sleep(deadline)
+                        try await clock.sleep(for: deadline)
                     } catch {
                         return
                     }
@@ -168,14 +168,14 @@ extension IntentEngine {
 
     /// Spawns one observation check unless one is in flight.
     func check(
-        _ header: IntentHeader, _ registered: RegisteredKind, mailbox: EngineMailbox, group: inout DiscardingTaskGroup
+        _ header: IntentHeader, _ registered: RegisteredKind, mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) {
         guard checking.insert(header.id).inserted else {
             return
         }
         let plan = StepPlan(header: header, kind: registered, action: .checkObservation, localAttempt: .first)
         let runner = runner
-        group.addTask {
+        group.addTask("work.intent.check") {
             mailbox.post(.observationChecked(plan.header.id, await runner.perform(plan)))
         }
     }
@@ -183,13 +183,13 @@ extension IntentEngine {
     /// Spawns a plan in a child task.
     func start(
         _ header: IntentHeader, _ registered: RegisteredKind, _ action: PlannedAction, slot: SlotClaim,
-        mailbox: EngineMailbox, group: inout DiscardingTaskGroup
+        mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) {
         tracking[header.id]?.activity = .running(slot)
         let plan = StepPlan(
             header: header, kind: registered, action: action, localAttempt: tracking[header.id]?.localAttempt ?? .first)
         let runner = runner
-        group.addTask {
+        group.addTask("work.intent.step") {
             mailbox.post(.stepFinished(plan.header.id, await runner.perform(plan)))
         }
     }
@@ -197,15 +197,15 @@ extension IntentEngine {
     /// Waits `delay`, then makes the intent due for `action` (unless its token was replaced meanwhile).
     func startTimer(
         _ id: IntentID, after delay: Duration, then action: RetryAction, mailbox: EngineMailbox,
-        group: inout DiscardingTaskGroup
+        group: inout TrackedDiscardingTaskGroup
     ) {
         lastToken += 1
         let token = lastToken
         tracking[id]?.activity = .retrying(token: token, then: action)
         let clock = clock
-        group.addTask {
+        group.addTask("work.intent.retryTimer") {
             do {
-                try await clock.sleep(delay)
+                try await clock.sleep(for: delay)
             } catch {
                 return
             }
