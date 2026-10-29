@@ -48,7 +48,8 @@ struct ManifestTests {
     }
 
     /// The four OAuth server endpoints and the `submit_url` token submission are `Endpoint` types whose metadata
-    /// the manifest records with `specOperation` false, and `OperationID` flags them the same way.
+    /// the manifest records with `specOperation` false, and `OperationID` flags them the same way; the submission
+    /// sends the Identity Service API's JSON body.
     @Test func oauthEndpointsAreListedAsNonSpecOperations() throws {
         // Arrange
         let manifest = try SpecFixtures.manifest().filter { !$0.specOperation }
@@ -79,6 +80,7 @@ struct ManifestTests {
             #expect(entry.auth == auth.rawValue)
             #expect(entry.base == "absolute")
         }
+        #expect(EndpointCatalog.bodyKind(of: .submitValidationToken) == .json)
     }
 
     /// `/versions` sends a token when the scope has one, as its `security` (`{}` or a token) and versions.yaml:37-40
