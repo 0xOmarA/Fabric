@@ -127,9 +127,9 @@ import Testing
         #expect(name == "Lobby-bf9cf9683")
     }
 
-    /// A run-folder lock excludes every other open of its file until it is released, as a second process's lock would
-    /// be excluded.
-    @Test func runFolderLockExcludesOtherHoldersUntilReleased() async throws {
+    /// A run-folder lock is exclusive: while it is held, another open of its file cannot take even a shared lock (a
+    /// shared lock would let a second process build the same template at once), and once it is released it can.
+    @Test func runFolderLockRefusesEvenASharedLockUntilReleased() async throws {
         // Arrange
         let file = try TestScratch.newFolder(named: "lock").appending(path: "template.lock")
         let lock = try await RunFolderLock.acquire(file)
@@ -137,9 +137,9 @@ import Testing
         defer { try? other.close() }
 
         // Act
-        let whileHeld = flock(other.fileDescriptor, LOCK_EX | LOCK_NB)
+        let whileHeld = flock(other.fileDescriptor, LOCK_SH | LOCK_NB)
         lock.release()
-        let afterRelease = flock(other.fileDescriptor, LOCK_EX | LOCK_NB)
+        let afterRelease = flock(other.fileDescriptor, LOCK_SH | LOCK_NB)
 
         // Assert
         #expect(whileHeld == -1)
