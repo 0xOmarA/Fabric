@@ -12,13 +12,16 @@ import Testing
 struct JournalRevocationTests {
     /// The access token's revocation meets a 503, which records one owed attempt; when the `mustSucceed` policy's
     /// first 2 s backoff ends, the access token and then the refresh token are revoked with the stored client ID, the
-    /// step completes once, and no `POST /logout` is ever sent.
+    /// step completes once, and no `POST /logout` is ever sent. The double answers a legacy logout the same way, so a
+    /// journal that ended the session with one would complete too and fail on the requests sent.
     @Test func anOAuthRevocationThatFailedTransientlyIsRetriedByTheJournal() async throws {
         // Arrange
         let fixture = try await JournalFixture.make(credentials: .oauth)
         let sender = ScriptedSender()
         sender.script(.oauthRevoke, .failure(.serverUnavailable(status: 503)))
         sender.script(.oauthRevoke, .value(EmptyResponse()), times: 2)
+        sender.script(.logout, .failure(.serverUnavailable(status: 503)))
+        sender.script(.logout, .value(JSONObject()))
         let journal = fixture.journal(sender: sender)
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
