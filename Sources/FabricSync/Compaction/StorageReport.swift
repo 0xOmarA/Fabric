@@ -117,6 +117,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "room_meta": .rooms,
         "held_room": .rooms,
         "room_parts_coverage": .rooms,
+        "accepted_invite_token": .rooms,
         "room_state": .rooms,
         "room_member": .rooms,
         "room_member_count": .rooms,

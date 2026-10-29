@@ -1,5 +1,6 @@
 internal import FabricPresentation
 internal import FabricCore
+internal import FabricMedia
 package import FabricSearch
 internal import Foundation
 
@@ -170,6 +171,7 @@ nonisolated package enum RoomCopy {
         switch result.outcome {
         case .applied?: return "\(what): saved."
         case .failed(let failure)?: return "\(what): " + RoomAdminCopy.failure(failure)
+        case .refused(let refusal)?: return "\(what): " + Self.refusal(refusal)
         case nil: return "\(what): did not finish in time."
         }
     }
@@ -183,7 +185,25 @@ nonisolated package enum RoomCopy {
         case .history: "History"
         case .enableEncryption: "Encryption"
         case .guests: "Guest access"
+        case .photo, .removePhoto: "Photo"
         }
+    }
+
+    /// What a refused change says.
+    private static func refusal(_ refusal: RoomSettingRefusal) -> String {
+        switch refusal {
+        case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
+        case .notPermitted: "You don't have permission to change this in this room."
+        case .photoNotPrepared(.notAnImage): "Choose a photo or another image."
+        case .photoNotPrepared(.preparation(.tooLarge(limit: let limit))): "This photo is larger than the server allows (\(Self.bytes(limit)))."
+        case .photoNotPrepared(.preparation(.unreadable)): "Fabric could not read this photo."
+        case .photoNotPrepared(.preparation(.storage)), .photoNotPrepared(.preparation(.cipher)): "Fabric could not save this on your Mac."
+        }
+    }
+
+    /// A byte count as the user reads it.
+    private static func bytes(_ count: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: count, countStyle: .file)
     }
 
     // MARK: Directory and spaces

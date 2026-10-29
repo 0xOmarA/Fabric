@@ -10,8 +10,9 @@ import Testing
 /// touching a choice made before it.
 @Suite(.scratchDirectory)
 struct PresenceStatusMigrationTests {
-    /// A presence choice stored by a version-3 build survives the migration: the state and revisions are kept and the
-    /// new `status` is absent, so the next publish sends no `status_msg` and leaves the server's message alone.
+    /// A presence choice stored by a version-3 build survives the migration to the current version (version 4's step
+    /// and every later one): the state and revisions are kept and the new `status` is absent, so the next publish sends
+    /// no `status_msg` and leaves the server's message alone.
     @Test func choiceStoredBeforeVersionFourKeepsItsStateWithNoStatus() async throws {
         // Arrange
         let target = try SchemaFixture(
@@ -29,7 +30,7 @@ struct PresenceStatusMigrationTests {
         let chosen = try await readers.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }
 
         // Assert
-        #expect(try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: target.store) == 4)
+        #expect(try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: target.store) == SyncModule.currentVersion.value)
         #expect(
             try RawStore.integer(
                 "SELECT count(*) FROM presence_outbox WHERE desired = 2 AND revision = 3 AND sent_revision = 2 AND status IS NULL",
