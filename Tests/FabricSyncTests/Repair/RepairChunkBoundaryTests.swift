@@ -53,14 +53,15 @@ struct RepairChunkBoundaryTests {
         #expect(second == first)
     }
 
-    /// A summary rebuild of a room of 351 members with a budget of 250 keys rewrites one batch of 250 names in its
-    /// first chunk and the remaining 101 in its second, on every run, and leaves the names a whole-room rebuild writes.
+    /// A summary rebuild of a room of 561 members with a budget of 400 keys walks two batches of 250 names in its
+    /// first chunk (the count of keys walked carries across batches, so the chunk stops only once 500 reach the
+    /// budget) and the remaining 61 in its second, on every run, and leaves the names a whole-room rebuild writes.
     @Test func summaryRebuildChunksEndAtTheSameMembersInEveryRun() async throws {
         // Arrange
-        let room = try await SnapshotChunkRoom.make(members: 300)
+        let room = try await SnapshotChunkRoom.make(members: 510)
         _ = try await room.projectionSteps(applying: SnapshotChunkRoom.chunk(room.room))
         let summary = try #require(room.projections.compactMap { $0 as? RoomSummary }.first)
-        let budget = try RoomRebuildBudget(keys: 250)
+        let budget = try RoomRebuildBudget(keys: 400)
 
         // Act
         let first = try await RebuildChunks.all(summary, room: room.room.room, within: budget, writer: room.fixture.writer)
