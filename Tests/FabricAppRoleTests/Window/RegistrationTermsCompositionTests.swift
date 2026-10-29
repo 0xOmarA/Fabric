@@ -87,7 +87,7 @@ struct RegistrationTermsCompositionTests {
 
         // Act
         form.register(username: "me", password: "secret", confirmation: "secret")
-        await scene.settle { if case .filling(.some) = form.state { true } else { false } }
+        await scene.settle { Self.hasFailed(form.state) || form.stages.state != .idle }
         let ended = form.state
         let stagesShown = form.stages.state
         let requests = scene.transport.count(.post, Self.registerPath)

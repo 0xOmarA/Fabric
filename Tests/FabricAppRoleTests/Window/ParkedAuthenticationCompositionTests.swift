@@ -50,10 +50,10 @@ struct ParkedAuthenticationCompositionTests {
 
         // Act
         stages.openBrowserPage()
-        await open.scene.settle { Self.browserStep(of: stages.state) == .opened || sessions.state.notice != nil }
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
         let afterOpening = Self.browserStep(of: stages.state)
         stages.finishBrowserStep()
-        await open.scene.settle { sessions.state.notice != nil }
+        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
         let notice = sessions.state.notice
         let bodies = open.scene.transport.requests(.post, Self.deleteDevicesPath)
         let opened = try Self.recorder(of: open).openedInBrowser
@@ -95,7 +95,7 @@ struct ParkedAuthenticationCompositionTests {
 
         // Act
         stages.openBrowserPage()
-        await open.scene.settle { Self.browserStep(of: stages.state) == .opened || Self.hasFinished(actions.state) }
+        await open.scene.settle { stages.state != .idle || Self.hasFinished(actions.state) }
         let afterOpening = Self.browserStep(of: stages.state)
         stages.finishBrowserStep()
         await open.scene.settle { transport.count(.post, Self.uploadPath) >= 2 || stages.state != .idle || Self.hasFinished(actions.state) }
@@ -133,16 +133,16 @@ struct ParkedAuthenticationCompositionTests {
         sessions.confirmSignOut()
         await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
         stages.openBrowserPage()
-        await open.scene.settle { Self.browserStep(of: stages.state) == .opened || sessions.state.notice != nil }
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
 
         // Act
         stages.finishBrowserStep()
-        await open.scene.settle { Self.browserStep(of: stages.state) == .unconfirmed || sessions.state.notice != nil }
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
         let unconfirmed = stages.state
         stages.openBrowserPage()
-        await open.scene.settle { Self.browserStep(of: stages.state) == .opened || sessions.state.notice != nil }
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
         stages.finishBrowserStep()
-        await open.scene.settle { sessions.state.notice != nil }
+        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
         let notice = sessions.state.notice
         let requests = transport.count(.post, Self.deleteDevicesPath)
         let opened = try Self.recorder(of: open).openedInBrowser
@@ -173,11 +173,11 @@ struct ParkedAuthenticationCompositionTests {
         sessions.confirmSignOut()
         await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
         stages.openBrowserPage()
-        await open.scene.settle { Self.browserStep(of: stages.state) == .opened || sessions.state.notice != nil }
+        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
 
         // Act
         stages.cancel()
-        await open.scene.settle { sessions.state.notice != nil }
+        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
         let notice = sessions.state.notice
         let requests = open.scene.transport.count(.post, Self.deleteDevicesPath)
         let opened = try Self.recorder(of: open).openedInBrowser
@@ -211,7 +211,7 @@ struct ParkedAuthenticationCompositionTests {
 
         // Act
         stages.submitPassword("correct horse")
-        await open.scene.settle { sessions.state.notice != nil }
+        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
         let notice = sessions.state.notice
         let bodies = transport.requests(.post, Self.deleteDevicesPath)
         let sheet = stages.state
