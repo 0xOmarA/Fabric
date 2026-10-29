@@ -84,6 +84,15 @@ struct LocalEngine: Sendable {
             ephemeral: ephemeral, jitter: .none, machine: machine)
     }
 
+    /// The engine's parts of the app role sending through `sender` instead of the scripted server, on `time`, publishing
+    /// typing and presence to `ephemeral`.
+    func parts(sender: any RequestSender, time: TimeSource, ephemeral: EphemeralState) -> SyncEngineParts {
+        SyncEngineParts(
+            store: fixture.store, writer: writer, readers: readers, sender: sender, bytes: NoResponseBytes(), crypto: crypto,
+            verification: verification, kinds: kinds, user: Self.me, role: .app, time: time, observer: SilentSyncObserver(),
+            contexts: .withoutAttention, ephemeral: ephemeral, jitter: .none, machine: .unavailable)
+    }
+
     /// Runs an engine stamping receipts with `machine` until `condition` holds on a snapshot, then stops it as a
     /// terminating process would.
     ///
