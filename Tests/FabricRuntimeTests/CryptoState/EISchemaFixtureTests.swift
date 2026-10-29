@@ -463,7 +463,7 @@ enum FixtureReadError: Error {
 extension CryptoStore {
     /// A fresh root holding a copy of the fixture of `module` at `version`.
     static func copyOfFixture(_ module: SchemaModuleID, _ version: SchemaVersion) throws -> CryptoStore {
-        let store = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"))
+        let store = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"), creation: .useExisting)
         try FileManager.default.createDirectory(at: store.store.paths.directory, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: SchemaFixtureFiles.store(module, version), to: store.store.paths.store)
         return store

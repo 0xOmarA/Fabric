@@ -32,18 +32,22 @@ struct CryptoStore: Sendable {
     /// The fixture's one reader pool, opened by the first read.
     private let pool: ReaderSlot
 
-    /// The fixture of a store under `rootURL` that the caller creates or copies there.
-    init(rootURL: URL) throws {
+    /// The fixture of a store under `rootURL`, made by the real creation path when `creation` says so and otherwise
+    /// left to the caller, who clones a template or copies a fixture file there.
+    init(rootURL: URL, creation: StoreCreation) throws {
         self.rootURL = rootURL
         store = StoreLocation(root: FabricPaths(root: rootURL), account: try AccountKey("fedcba9876543210fedcba9876543210"))
         modules = try Self.moduleSet()
         keys = FixtureSealingKey()
         pool = ReaderSlot()
+        if case .create = creation {
+            _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        }
     }
 
     /// A fresh store, cloned from the process's template of `moduleSet()`.
     static func fresh() async throws -> CryptoStore {
-        let fixture = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"))
+        let fixture = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"), creation: .useExisting)
         _ = try await StoreTemplates.createAccountStore(fixture.store, modules: fixture.modules, creator: .app)
         return fixture
     }
@@ -51,9 +55,7 @@ struct CryptoStore: Sendable {
     /// A fresh store made by the real creation path (`AccountStoreFile.create`), for the fixture generator: the files
     /// it publishes are what a created store holds, whatever the templates do.
     static func created() throws -> CryptoStore {
-        let fixture = try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"))
-        _ = try AccountStoreFile.create(fixture.store, modules: fixture.modules, creator: .app)
-        return fixture
+        try CryptoStore(rootURL: TestScratch.newFolder(named: "crypto"), creation: .create)
     }
 
     /// A fresh store with its identity binding written at watermark 0, as login leaves it; its writer publishes to
@@ -144,6 +146,14 @@ struct BoundStore {
     let fixture: CryptoStore
     /// Its writer.
     let writer: FencedWriter
+}
+
+/// Whether a `CryptoStore` makes its store file or leaves it to the caller.
+enum StoreCreation {
+    /// Create the account store by the real creation path (`AccountStoreFile.create`).
+    case create
+    /// Use the file the caller puts in place: a template clone or a copy of a fixture.
+    case useExisting
 }
 
 /// A sealing key source holding one fixed key, derived from a label so a fixture generator and its readers
