@@ -94,13 +94,19 @@ package final class ProfileSettings {
         }
     }
 
-    /// Reads the policy and the profile again, and keeps a shared time zone current.
+    /// Reads the policy and the profile again, and keeps a shared time zone current: at most one `m.tz` write, whose
+    /// own read-back does not write again, so a server that keeps answering another zone cannot start a loop.
     package func refresh() async {
+        await reload()
+        _ = await keepTimeZoneCurrent()
+    }
+
+    /// Reads the policy and the profile again.
+    private func reload() async {
         let policy = await parts.permissions.policy(trace: TraceID.random())
         storedEditability = ProfileEditability(policy)
         storedProfile = await parts.readProfile()
         changed()
-        _ = await keepTimeZoneCurrent()
     }
 
     /// Starts following the account's own member events: a commit that changes the name they state reads the profile
@@ -160,7 +166,7 @@ package final class ProfileSettings {
         }
         let end = await parts.operations.run(ProfilePhotoKind.self, id: id, payload: ProfilePhotoPayload(photo))
         if case .ended(.succeeded) = end {
-            await refresh()
+            await reload()
         } else {
             parts.staging.remove(photo)
         }
@@ -211,7 +217,7 @@ package final class ProfileSettings {
         }
         let end = await parts.operations.run(operation, responder: NoProfileChallenge())
         if case .ended(.succeeded) = end {
-            await refresh()
+            await reload()
         }
         return ProfileEditOutcome(end)
     }

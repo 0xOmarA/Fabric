@@ -164,6 +164,33 @@ struct AccountPolicyCompositionTests {
         #expect(writes.isEmpty)
     }
 
+    /// A profile that shares Berlin while the Mac is in Tokyo gets the Mac's zone at a refresh, once: a server that keeps
+    /// answering Berlin after the write gets no second write, so a refresh never turns into a loop of writes.
+    @Test func refreshWritesTheMacsTimeZoneOnceEvenWhenTheServerKeepsTheOldOne() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let process = try #require(open.composition.process)
+        let surface = open.session.surface
+        let transport = open.scene.transport
+        Self.answerLegacyFacts(transport, capabilities: "{}")
+        transport.answer(.get, Self.profilePath, status: 200, body: #"{"m.tz":"Europe/Berlin"}"#)
+        transport.answer(.put, Self.profilePath + "/m.tz", status: 200, body: "{}")
+        let tokyo = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        let profile = ProfileSettings.composed(
+            owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: process.environment.network.sender, account: surface.key,
+            access: .member, user: surface.account.userId, homeserver: surface.account.homeserver,
+            staging: process.environment.paths.account(surface.key).staging, zone: { tokyo })
+
+        // Act
+        await profile.refresh()
+        let puts = transport.requests(.put, Self.profilePath + "/m.tz").map { String(decoding: $0.body, as: UTF8.self) }
+        await open.close()
+
+        // Assert
+        #expect(puts == [#"{"m.tz":"Asia/Tokyo"}"#])
+    }
+
     /// A person's shared time zone is read for their details on a server that advertises v1.16, the version that defines
     /// `m.tz`.
     @Test func sharedTimeZoneIsReadOnAVersionOneSixteenServer() async throws {

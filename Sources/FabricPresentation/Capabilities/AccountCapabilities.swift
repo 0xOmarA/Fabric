@@ -33,14 +33,11 @@ nonisolated package struct AccountCapabilities: Sendable, Equatable {
 
     /// The capabilities of an account of `access` on a server advertising `versions`, whose account actions follow
     /// `policy`.
-    /// `policy`, which a guest's token reads without the capabilities (`readByGuest()`).
+    /// `policy`.
     package init(access: AccountAccess, versions: Knowledge<SupportedVersions>, policy: AccountManagementPolicy) {
         self.access = access
         self.versions = versions
-        switch access {
-        case .member: self.policy = policy
-        case .guest, .unknown: self.policy = policy.readByGuest()
-        }
+        self.policy = policy
     }
 
     /// The capabilities of an account of `access` on a server advertising `versions` whose account-management facts
