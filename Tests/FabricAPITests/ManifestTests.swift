@@ -8,7 +8,7 @@ struct ManifestTests {
     /// The generated endpoint types are exactly the operations of the specification, with the method and
     /// path the OpenAPI files give them (read by a second implementation, Python's `yaml`), plus the four
     /// OAuth endpoints that are not spec operations; the metadata of every type equals the checked-in
-    /// manifest.
+    /// manifest. `OperationID` also holds the 23 Identity Service API operations (`IdentityManifestTests`).
     @Test func manifestMatchesSpecOperations() throws {
         // Arrange
         let manifest = try SpecFixtures.manifest()
@@ -36,8 +36,8 @@ struct ManifestTests {
         // Assert
         #expect(specOperations.count == 166)
         #expect(generated.sorted { $0.operationId < $1.operationId } == specOperations.sorted { $0.operationId < $1.operationId })
-        #expect(OperationID.allCases.count == 170)
-        #expect(OperationID.allCases.filter(\.isSpecOperation).count == 166)
+        #expect(OperationID.allCases.count == 193)
+        #expect(OperationID.allCases.filter { $0.isSpecOperation && !$0.isIdentityServiceOperation }.count == 166)
         let manifestSpec = manifest.filter(\.specOperation).map { entry in
             SpecFixtures.ManifestOperation(
                 operationId: entry.operationId, file: nil, method: entry.method, base: entry.base, path: entry.path,

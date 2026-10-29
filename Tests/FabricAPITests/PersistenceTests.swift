@@ -19,7 +19,7 @@ struct PersistenceTests {
         let secure = try HomeserverURL(validating: "https://matrix.example.org")
         let local = try HomeserverURL(validating: "http://localhost:8008")
         let profiles = [
-            HomeserverProfile(baseURL: secure, identityServer: .declared(try HomeserverURL(validating: "https://vector.im")), versions: versions, auth: .oauth(metadata, legacy: .flows(flows))),
+            HomeserverProfile(baseURL: secure, identityServer: .declared(try IdentityServerURL(validating: "https://vector.im")), versions: versions, auth: .oauth(metadata, legacy: .flows(flows))),
             HomeserverProfile(baseURL: secure, identityServer: .none, versions: versions, auth: .oauth(metadata, legacy: .none)),
             HomeserverProfile(baseURL: local, identityServer: .none, versions: versions, auth: .legacy(flows)),
         ]

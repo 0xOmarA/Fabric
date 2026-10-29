@@ -100,7 +100,7 @@ package enum FailureClassifier {
     private static func clientError(status: Int, body: ErrorBodyReader, context: ClassificationContext)
         -> NetworkFailure
     {
-        if status == 401, let challenge = body.challenge {
+        if status == 401, context.family != .identity, let challenge = body.challenge {
             return .interactiveAuthRequired(challenge)
         }
         switch context.family {
@@ -110,6 +110,25 @@ package enum FailureClassifier {
             return oauthError(status: status, body: body, grant: .other)
         case .matrix:
             return matrixError(status: status, body: body, authorization: context.authorization)
+        case .identity:
+            return identityError(status: status, body: body)
+        }
+    }
+
+    /// A 4xx from an identity server (identity-service-api.md "Authentication", "Terms of service"): any 401 is the
+    /// identity token's rejection, which the identity session answers by registering again; `M_TERMS_NOT_SIGNED`
+    /// and every other code keep their kind; no answer here ever touches the homeserver's credentials or reads as a
+    /// UIA challenge or an account restriction.
+    private static func identityError(status: Int, body: ErrorBodyReader) -> NetworkFailure {
+        switch (status, body.matrixError?.kind) {
+        case (401, _):
+            return .authentication(.identityTokenRejected)
+        case (404, .none), (405, .none):
+            return .rejected(.unrecognized, status: status)
+        case (_, .some(let kind)):
+            return .rejected(kind, status: status)
+        case (_, .none):
+            return .rejected(.noMatrixBody, status: status)
         }
     }
 

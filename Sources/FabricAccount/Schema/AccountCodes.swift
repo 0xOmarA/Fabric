@@ -93,3 +93,13 @@ package enum GuestUpgradeStepCode: Int64, PersistedCode, CaseIterable, Sendable 
     /// The server answered for the same user on another device, named in `device_id`.
     case answeredOnAnotherDevice = 3
 }
+
+/// `identity_session.unhashed`: whether the user agreed to clear-text lookups at the identity server, which a server
+/// whose `/hash_details` offers only `none` needs before any lookup (owner decision 8, EI 1.37). Kept per account and
+/// identity server; a new server starts without it.
+package enum UnhashedLookupConsent: Int64, PersistedCode, CaseIterable, Sendable {
+    /// The user has not agreed: nothing is sent in clear text.
+    case notGiven = 1
+    /// The user agreed ("Send Addresses Without Hashing?", Continue).
+    case given = 2
+}

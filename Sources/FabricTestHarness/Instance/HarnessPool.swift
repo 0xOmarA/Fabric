@@ -165,7 +165,7 @@ package actor HarnessPool {
     }
 
     /// Creates `directory` with its parents.
-    private static func createDirectory(_ directory: URL) throws(HarnessFailure) -> URL {
+    static func createDirectory(_ directory: URL) throws(HarnessFailure) -> URL {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         } catch {
