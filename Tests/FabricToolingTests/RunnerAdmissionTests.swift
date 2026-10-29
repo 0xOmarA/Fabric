@@ -33,13 +33,15 @@ struct RunnerAdmissionTests {
     }
 
     /// A new test over the unit ceiling in every iteration of the contention pass, and fast when it runs alone, is
-    /// admitted: the contention pass, run at four times the CPU count, judges outcomes only.
+    /// admitted: the contention pass, run at four times the CPU count, judges outcomes only. A width named by the
+    /// caller's environment (an outer contention pass's) changes no pass: the others run at the default width.
     @Test func standInSlowOnlyUnderContentionIsAdmitted() throws {
         // Arrange
         let fixture = try AdmissionFixture.make(change: .newTest)
         let environment = try fixture.streams(
             repeat: AdmissionIteration.fast(20), contention: Array(repeating: .passing(seconds: 30), count: 5),
-            serial: AdmissionIteration.fast(3))
+            serial: AdmissionIteration.fast(3)
+        ).merging(["SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH": "3"]) { _, new in new }
 
         // Act
         let run = try fixture.runner(["admit"], environment: environment)
@@ -241,13 +243,13 @@ struct RunnerAdmissionTests {
         #expect(plan.tests.isEmpty && plan.refused.isEmpty)
     }
 
-    /// Every test-support module of the repository declares its self-tests (or that it has none), so a change to any
-    /// of them is never refused for want of a declaration.
+    /// Every test-support module of the repository (`FabricTest*`, `Fabric*Testing`) declares its self-tests (or that
+    /// it has none), so a change to any of them is never refused for want of a declaration.
     @Test func everyTestSupportModuleDeclaresItsSelfTests() throws {
         // Arrange
         let sources = Tooling.repositoryRoot.appending(path: "Sources", directoryHint: .isDirectory)
         let modules = try FileManager.default.contentsOfDirectory(atPath: sources.path(percentEncoded: false))
-            .filter { $0.hasPrefix("FabricTest") || $0 == "FabricMCPTesting" }.sorted()
+            .filter { $0.hasPrefix("FabricTest") || ($0.hasPrefix("Fabric") && $0.hasSuffix("Testing")) }.sorted()
         let paths = try modules.map { module in
             let folder = sources.appending(path: module, directoryHint: .isDirectory)
             let file = try FileManager.default.subpathsOfDirectory(atPath: folder.path(percentEncoded: false)).sorted()

@@ -147,6 +147,10 @@ fail() { echo "test.sh: $*" >&2; exit 1; }
 [[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
     || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
 
+# Every run but admission's contention pass runs at Swift Testing's default width: a width the caller's environment
+# names (an outer admission's contention pass, inherited by a test that starts this runner) never changes it.
+unset SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH
+
 SUITE="${1:-}"
 [[ -n "$SUITE" ]] || fail "no suite given; see the header of scripts/test.sh"
 shift

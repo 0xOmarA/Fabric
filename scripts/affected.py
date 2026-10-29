@@ -43,9 +43,9 @@ files changed, and one run of the self-tests of a changed test-support module, n
   (`^Target\\.Type(?:[/.]|$)`, every test of the suite, which the passes repeat together) and each file-scope test
   function. Its tests are listed, each `new` when the merge base's version of the file does not declare it. A file
   without tests (a helper) selects nothing; a non-Swift file of a test target neither.
-- A changed file of a test-support module (Sources/FabricTest*, and every module scripts/support-self-tests.txt names)
-  adds the self-tests that file declares for it to the repetition pass only; a FabricTest* module without a line there
-  is refused, so a new support module declares its self-tests (or `none`).
+- A changed file of a test-support module (Sources/FabricTest*, Sources/Fabric*Testing, and every module
+  scripts/support-self-tests.txt names) adds the self-tests that file declares for it to the repetition pass only; such
+  a module without a line there is refused, so a new support module declares its self-tests (or `none`).
 - Budget and LongTests suites are refused (L20, rule 7); opt-in tests (FabricPlatformChecks; Keychain and Gui names in
   a unit target) are listed as not run. CallsTests suites run in `calls`, WireBytes tests in `locale`.
 Per suite, `repeat` is the pattern of the repetition pass and `judged` that of the contention and serial passes (null
@@ -654,9 +654,9 @@ def shell_lines(result):
 # Names that `unit` (UNIT_SKIPS in scripts/test.sh) leaves to the opt-in suites: a test of a unit-suite target whose ID
 # holds one runs only with the owner present, so it is listed as not run.
 OPT_IN_NAME = re.compile(r'Keychain|Gui')
-# The test-support modules that must declare their self-tests: every Sources/FabricTest* folder (FabricMCPTesting,
-# named otherwise, is declared in the file all the same).
-SUPPORT_MODULE = re.compile(r'^FabricTest[^/]*$')
+# The test-support modules that must declare their self-tests: every Sources/FabricTest* module and every module whose
+# name ends in Testing (FabricTestScratchTesting, FabricMCPTesting).
+SUPPORT_MODULE = re.compile(r'^(?:FabricTest[A-Za-z]*|Fabric[A-Za-z]*Testing)$')
 TYPE_DECLARATION = re.compile(r'\b(struct|class|enum|actor|extension)\s+([A-Za-z_][A-Za-z0-9_.]*)')
 FUNC_DECLARATION = re.compile(r'\bfunc\s+([A-Za-z_][A-Za-z0-9_]*)\s*[(<]')
 SUITE_MARK = re.compile(r'@Suite\b')

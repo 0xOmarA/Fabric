@@ -4,8 +4,8 @@
 #
 # MODULE -> PATH... # why
 #
-# MODULE is a source target: every Sources/FabricTest* module needs a line (a changed one without is refused), and any
-# other module named here is treated as test support too. PATH is a test file, or a folder of one ending with /, under
+# MODULE is a source target: every Sources/FabricTest* and Sources/Fabric*Testing module needs a line (a changed one
+# without is refused), and any other module named here is treated as test support too. PATH is a test file, or a folder of one ending with /, under
 # Tests/ (a test target's own folder runs the whole target), or `none` for a module without self-tests.
 
 FabricTestScratch -> Tests/FabricTestScratchTests/  # the scratch facility's own target
