@@ -23,7 +23,7 @@ import Testing
 ///
 /// No wait has a clock or a time limit: a test waits for each write on the wire (`firstWrite(under:)` or the request
 /// count), then for the store's echo at the account's commits (`CommitWait`), and for the edit intents to have no live
-/// row before it scripts the next write.
+/// row before it scripts the next write; a write the outcome says was not recorded is not waited for.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ImagePackCompositionTests {
@@ -149,9 +149,12 @@ struct ImagePackCompositionTests {
         let info = MediaInfo(size: .valid(try PixelSize(width: 256, height: 256)))
         let addition = await surface.packEditor.uploadAndAdd(
             StagedFile(url: file, byteCount: 4, contentType: "image/png"), as: "wave", body: "Wave", info: info, to: pack)
-        await open.scene.transport.waitForRequests(2, .put, prefix: packPath)
-        let addWrite = open.scene.transport.requests(.put, packPath).last
-        let shown = await Self.offered(in: open) { $0.contains { $0.id == pack && !$0.images.isEmpty } }
+        let recorded = addition == .recorded(pack, warnings: [])
+        if recorded {
+            await open.scene.transport.waitForRequests(2, .put, prefix: packPath)
+        }
+        let addWrite = open.scene.transport.requests(.put, packPath).dropFirst().last
+        let shown = recorded ? await Self.offered(in: open) { $0.contains { $0.id == pack && !$0.images.isEmpty } } : nil
         try await Self.untilEditsEnd(in: open)
         let uploads = open.scene.transport.requests(.put, "/_matrix/media/v3/upload/fabric.test/upload1")
         await open.close()

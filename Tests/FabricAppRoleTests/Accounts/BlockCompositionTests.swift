@@ -20,7 +20,8 @@ import Testing
 ///
 /// No wait has a clock or a time limit: a test waits for the write's request on the wire (`firstWrite(under:)`), then for
 /// the store's copy of the echoed list at the account's commits (`CommitWait`), and for the edit's intent to have no live
-/// row, so the count of writes is final when it is read.
+/// row, so the count of writes is final when it is read; the live room-list row is waited for only until it shows the
+/// summary the store holds, so a wrong summary fails an assertion rather than leaving a wait open.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct BlockCompositionTests {
@@ -124,7 +125,8 @@ struct BlockCompositionTests {
         let outcome = await open.session.surface.ignoredUsers.ignore(AppScene.alice, capabilities: .member)
         let write = await open.scene.transport.firstWrite(under: Self.listPath)
         _ = try await Self.listed(in: open, afterEchoOf: write) { $0.contains(AppScene.alice) }
-        await open.scene.settle { Self.preview(of: room, in: open) != shown }
+        let stored = try await Self.storedPreview(of: room, in: open)
+        await open.scene.settle { Self.preview(of: room, in: open) == stored }
         let blocked = Self.preview(of: room, in: open)
         await open.close()
 
@@ -162,6 +164,17 @@ struct BlockCompositionTests {
             !states.contains { RoomNotificationsCompositionTests.liveIntentStates.contains($0) }
         }
         return list
+    }
+
+    /// The preview of `room` the store's summary holds now, as the room list shows a text preview; the live row is
+    /// waited for until it shows this, so a wrong summary fails the assertion instead of a wait.
+    static func storedPreview(of room: RoomId, in open: OpenWindow) async throws -> RoomPreview? {
+        try await open.session.surface.readers.read { snapshot throws(StoreFailure) -> RoomPreview? in
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot), case .text(let text) = summary.preview else {
+                return nil
+            }
+            return .text(text)
+        }.value
     }
 
     /// The live room list's preview of `room`.
