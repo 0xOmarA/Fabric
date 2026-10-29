@@ -252,21 +252,26 @@ package enum PromptAnswer: Sendable, Equatable {
 }
 
 /// A pause of one `delivered()`, `authorization()` or `add(_:)` call between its effect and its return, so a test can
-/// commit decisions between two steps of the reconciler (PN-T13).
+/// commit decisions between two steps of the reconciler (PN-T13). Both waits are tracked streams (backbone 3.7): the
+/// paused reconciler is idle while it waits for `release()`, so a manual clock's `settle()` returns with it held.
 package final class ListingHold: Sendable {
     /// Signalled when the listing pauses.
-    private let reachedStream: AsyncStream<Void>
+    private let reachedStream: TrackedStream<Void>
     /// Feeds `reachedStream`.
-    private let reachedFeed: AsyncStream<Void>.Continuation
+    private let reachedFeed: TrackedStream<Void>.Continuation
     /// Signalled by `release()`.
-    private let releaseStream: AsyncStream<Void>
+    private let releaseStream: TrackedStream<Void>
     /// Feeds `releaseStream`.
-    private let releaseFeed: AsyncStream<Void>.Continuation
+    private let releaseFeed: TrackedStream<Void>.Continuation
 
     /// A hold not yet reached.
     init() {
-        (reachedStream, reachedFeed) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        (releaseStream, releaseFeed) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let reached = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let release = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        reachedStream = reached.stream
+        reachedFeed = reached.continuation
+        releaseStream = release.stream
+        releaseFeed = release.continuation
     }
 
     /// Returns once the listing paused.
@@ -278,12 +283,12 @@ package final class ListingHold: Sendable {
 
     /// Lets the listing return.
     package func release() {
-        releaseFeed.yield()
+        releaseFeed.yield(())
     }
 
     /// Pauses the listing until released.
     func pause() async {
-        reachedFeed.yield()
+        reachedFeed.yield(())
         for await _ in releaseStream {
             return
         }

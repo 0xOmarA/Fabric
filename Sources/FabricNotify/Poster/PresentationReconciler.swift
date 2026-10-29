@@ -52,6 +52,10 @@ package actor PresentationReconciler {
     private let parts: ReconcilerParts
     /// The clocks.
     private let time: TimeSource
+    /// Continuous time: the coalescing delay, retries and the last pass's bound.
+    private let continuous: OpenedClock
+    /// Awake time: the timed pass's wait.
+    private let suspending: OpenedClock
     /// Awake time since the instance started.
     private let awake: AwakeTimeline
     /// Wakes the loop.
@@ -77,6 +81,8 @@ package actor PresentationReconciler {
     package init(parts: ReconcilerParts, time: TimeSource) {
         self.parts = parts
         self.time = time
+        continuous = OpenedClock.continuous(of: time)
+        suspending = OpenedClock.suspending(of: time)
         awake = AwakeTimeline(clock: time.suspending)
     }
 
@@ -149,16 +155,16 @@ package actor PresentationReconciler {
     /// step (before an add or before its record), and whatever it added unrecorded is found in the delivered list
     /// by the next owner and recorded without a second add (PN 1.8.4).
     package func finalPass() async {
-        let clock = time.continuous
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
+        let clock = continuous
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("notify.reconcile.last") {
                 do {
                     _ = try await self.pass(kind: .last)
                 } catch {
                     Log.notifications.error("last reconciler pass failed: \(String(describing: error), privacy: .public)")
                 }
             }
-            group.addTask {
+            group.addTask("notify.reconcile.lastBound") {
                 try? await clock.sleep(for: Self.finalPassBound)
             }
             await group.next()
