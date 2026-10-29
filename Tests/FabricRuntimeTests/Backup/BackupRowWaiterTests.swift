@@ -30,11 +30,14 @@ struct BackupRowWaiterTests {
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try SyncedAccountData.store("m.megolm_backup.v1", #"{"encrypted":{"K":{"iv":"a","ciphertext":"b","mac":"c"}}}"#, in: &txn)
         }
+        await time.settle()
+        let sleepersAfterTheChange = time.sleeperCount
+        pause.cancel()
         await pause.value
 
         // Assert
         #expect(time.continuous.now.offset == .zero)
-        #expect(time.sleeperCount == 0)
+        #expect(sleepersAfterTheChange == 0)
     }
 
     /// No commit changes the document: the pause ends once its bound passed on the continuous clock.
@@ -50,10 +53,12 @@ struct BackupRowWaiterTests {
 
         // Act
         await time.advance(by: .seconds(2))
+        let sleepersAtTheBound = time.sleeperCount
+        pause.cancel()
         await pause.value
 
         // Assert
-        #expect(time.sleeperCount == 0)
+        #expect(sleepersAtTheBound == 0)
     }
 
     /// Sync stores `m.direct` twice while the pause runs: each commit is weighed, neither ends the pause, and it ends
@@ -150,12 +155,16 @@ struct BackupRowWaiterTests {
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try SyncedAccountData.store("m.megolm_backup.v1", #"{"encrypted":{"K":{"iv":"a","ciphertext":"b","mac":"c"}}}"#, in: &txn)
         }
+        await time.settle()
+        let events = record.events
+        let sleepersAfterTheChange = time.sleeperCount
+        pause.cancel()
         await pause.value
 
         // Assert
-        #expect(record.events == [.looked(.unchanged), .looked(.changed), .ended])
+        #expect(events == [.looked(.unchanged), .looked(.changed), .ended])
         #expect(time.continuous.now.offset == .zero)
-        #expect(time.sleeperCount == 0)
+        #expect(sleepersAfterTheChange == 0)
     }
 }
 
