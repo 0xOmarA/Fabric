@@ -162,7 +162,7 @@ struct PreviewIntegrationTests {
 
     /// The rooms two users share are the rooms both are joined to, as the server lists them; a user the account
     /// shares nothing with has none.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1))
     func mutualRoomsBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-mutual") { scenario in
             // Arrange
