@@ -161,7 +161,7 @@ package final class AccountVerifications {
         else {
             return
         }
-        let model = VerificationSheetModel(flow: VerificationFlowSnapshot(flow), gateway: gateway, languages: languages)
+        let model = VerificationSheetModel(flow: VerificationFlowSnapshot(flow), gateway: gateway, languages: languages, time: .system)
         shown = model
         present(model)
     }

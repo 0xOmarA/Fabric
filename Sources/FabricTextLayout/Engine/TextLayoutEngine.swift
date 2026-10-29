@@ -18,19 +18,24 @@ internal import Foundation
 /// ```
 package enum TextLayoutEngine {
     /// Measures items in parallel (a task group with one child per chunk of requests); results are in request
-    /// order and equal to measuring each request alone.
+    /// order and equal to measuring each request alone. The group is tracked in the caller's activity (backbone 3.7,
+    /// CR-W13-41): a tracked caller parks while the chunks typeset, and the chunks count as busy until they return.
     @concurrent package static func measure(_ requests: [LayoutRequest]) async -> [TextMeasurement] {
         let interval = Signposts.begin(.timelineLayout)
         defer { interval.end() }
         await FontRegistryGate.shared.open()
         let chunks = RequestChunk.split(requests, into: ProcessInfo.processInfo.activeProcessorCount)
-        let measured = await withTaskGroup(of: MeasuredChunk.self) { group in
+        let measured = await withTrackedTaskGroup(in: .current, of: MeasuredChunk.self) { group in
             for chunk in chunks {
-                group.addTask {
+                group.addTask("textLayout.measureChunk") {
                     MeasuredChunk(position: chunk.position, measurements: chunk.requests.map { measurement(of: $0) })
                 }
             }
-            return await group.reduce(into: [MeasuredChunk]()) { $0.append($1) }
+            var results: [MeasuredChunk] = []
+            while let chunk = await group.next() {
+                results.append(chunk)
+            }
+            return results
         }
         return measured.sorted { $0.position < $1.position }.flatMap(\.measurements)
     }

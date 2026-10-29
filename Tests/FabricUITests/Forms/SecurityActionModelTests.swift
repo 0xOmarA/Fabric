@@ -3,6 +3,7 @@ import FabricAPI
 import FabricCore
 import FabricE2EE
 import Foundation
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -47,8 +48,8 @@ struct SecurityActionModelTests {
         ]
 
     /// A model over `gateway` with a clock the test controls.
-    private static func model(_ gateway: ScriptedSecurityGateway, clock: ManualTestClock = ManualTestClock()) -> SecurityActionModel {
-        SecurityActionModel(account: account, gateway: gateway, stages: UIAStageModel(), clock: clock)
+    private static func model(_ gateway: ScriptedSecurityGateway, time: ManualTimeSource = ManualTimeSource()) -> SecurityActionModel {
+        SecurityActionModel(account: account, gateway: gateway, stages: UIAStageModel(), time: time.timeSource)
     }
 
     /// Starts `action` the way the pane does: begin, and confirm when the pane asks.
@@ -93,17 +94,17 @@ struct SecurityActionModelTests {
         // Act
         for action in Self.actions {
             let release = Gate()
-            let clock = ManualTestClock()
+            let time = ManualTimeSource()
             let model = Self.model(
                 ScriptedSecurityGateway { _, _ in
                     await release.wait()
                     return .completed(.done)
-                }, clock: clock)
+                }, time: time)
             Self.start(action, on: model)
-            await yieldUntil { clock.sleeperCount > 0 }
-            clock.advance(by: action.deadline - .seconds(1))
+            await time.clock(of: .continuous).sleepers(atLeast: 1)
+            await time.advance(by: action.deadline - .seconds(1))
             stillRunning.append(model.state == .running(action))
-            clock.advance(by: .seconds(1))
+            await time.advance(by: .seconds(1))
             ended.append(await Self.settle(model))
             await release.open()
             await yieldUntil { model.discardedResults >= 1 }
@@ -120,19 +121,19 @@ struct SecurityActionModelTests {
     @Test(.timeLimit(.minutes(1))) func authenticationPromptPausesTheDeadlineAndCancellingEndsTheAction() async {
         // Arrange
         let stage = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         let gateway = ScriptedSecurityGateway { _, responder in
             if case .cancel = await responder.respond(to: stage) {
                 return .cancelledByUser
             }
             return .completed(.done)
         }
-        let model = Self.model(gateway, clock: clock)
+        let model = Self.model(gateway, time: time)
         Self.start(.resetIdentity, on: model)
         _ = await awaitState(of: model.stages) { $0 == .asking(stage) }
 
         // Act
-        clock.advance(by: .seconds(3600))
+        await time.advance(by: .seconds(3600))
         let whilePrompted = model.state
         model.stages.cancel()
         let ended = await Self.settle(model)
@@ -146,21 +147,21 @@ struct SecurityActionModelTests {
     @Test(.timeLimit(.minutes(1))) func deadlineCountsAgainAfterThePromptIsAnswered() async {
         // Arrange
         let stage = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
-        let clock = ManualTestClock()
+        let time = ManualTimeSource()
         let never = Gate()
         let gateway = ScriptedSecurityGateway { _, responder in
             _ = await responder.respond(to: stage)
             await never.wait()
             return .completed(.done)
         }
-        let model = Self.model(gateway, clock: clock)
+        let model = Self.model(gateway, time: time)
         Self.start(.resetIdentity, on: model)
         _ = await awaitState(of: model.stages) { $0 == .asking(stage) }
         model.stages.submitPassword("secret")
-        await yieldUntil { clock.sleeperCount > 0 }
+        await time.clock(of: .continuous).sleepers(atLeast: 1)
 
         // Act
-        clock.advance(by: SecurityAction.resetIdentity.deadline)
+        await time.advance(by: SecurityAction.resetIdentity.deadline)
         let ended = await Self.settle(model)
         await never.open()
 

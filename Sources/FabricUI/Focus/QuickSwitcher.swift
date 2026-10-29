@@ -9,9 +9,11 @@ internal import FabricStrings
 /// every following key event goes to the field in order, however fast the user types; the coordinator remembers the
 /// owner before it and gives focus back when the switcher closes. Results come from the source off the main actor,
 /// at most 50, the previous request cancelled by each change. Up, Down, Return and Escape reach the switcher through
-/// the field's `doCommand`.
+/// the field's `doCommand`. Off screen (`SurfacePresentation.offscreen`) the panel is never ordered: the field still
+/// becomes first responder and the recorder notes the show and the close.
 ///
 /// ```swift
+/// let switcher = QuickSwitcherController(source: rooms, presentation: .onScreen)
 /// switcher.show(focus: focus)          // in the ⌘K handler; typing reaches the field from the next event on
 /// ```
 package final class QuickSwitcherController: NSObject {
@@ -38,11 +40,14 @@ package final class QuickSwitcherController: NSObject {
     package weak var delegate: (any QuickSwitcherDelegate)?
     /// The coordinator the switcher took focus from.
     private weak var focus: FocusCoordinator?
+    /// Whether the panel is ordered on screen or recorded.
+    private let presentation: SurfacePresentation
 
-    /// A hidden switcher over `source`.
-    package init(source: any QuickSwitcherSource) {
+    /// A hidden switcher over `source`, shown as `presentation` says.
+    package init(source: any QuickSwitcherSource, presentation: SurfacePresentation) {
         self.source = source
-        panel = QuickSwitcherPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+        self.presentation = presentation
+        panel = QuickSwitcherPanel(contentRect: NSRect(x: 0, y: 0, width: 480, height: 320), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
         super.init()
         configure()
     }
@@ -58,8 +63,13 @@ package final class QuickSwitcherController: NSObject {
         field.stringValue = ""
         items = []
         table.reloadData()
-        panel.center()
-        panel.makeKeyAndOrderFront(nil)
+        switch presentation {
+        case .onScreen:
+            panel.center()
+            panel.makeKeyAndOrderFront(nil)
+        case .offscreen(let recorder):
+            recorder.recordShown(.quickSwitcher)
+        }
         focus.register(field, as: .quickSwitcher, in: panel)
         focus.push(.quickSwitcher)
     }
@@ -67,7 +77,10 @@ package final class QuickSwitcherController: NSObject {
     /// Closes the switcher and gives focus back.
     package func close() {
         request.cancelAll()
-        panel.orderOut(nil)
+        switch presentation {
+        case .onScreen: panel.orderOut(nil)
+        case .offscreen(let recorder): recorder.recordHidden(.quickSwitcher)
+        }
         focus?.returnToPrevious()
         focus?.unregister(.quickSwitcher)
     }

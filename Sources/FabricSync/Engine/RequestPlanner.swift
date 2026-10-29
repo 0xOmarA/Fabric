@@ -7,10 +7,10 @@ internal import FabricStore
 /// `since` comes from the stored position read in a snapshot for every request, never from memory (backbone 2.6).
 /// The skeleton and the first request after acquisition, wake or connectivity regain ask the server not to wait
 /// (`timeout = 0`) and use `TimeoutProfile.computed`, whose first-byte deadline covers a server that computes the
-/// whole response before its first byte (tuwunel, backbone F21); every other request is a 30 s long poll. A request
-/// whose first byte did not arrive within its deadline is repeated from the same position in the same class with
-/// the next attempt's longer deadline: a long poll stays a long poll for epochs, yields and health (attacks
-/// R2-PERFORMANCE-01, R3-PERFORMANCE-01).
+/// whole response before its first byte (tuwunel, backbone F21); every other request is a long poll of
+/// `SyncTiming.pollTimeout` (30 s). A request whose first byte did not arrive within its deadline is repeated from
+/// the same position in the same class with the next attempt's longer deadline: a long poll stays a long poll for
+/// epochs, yields and health (attacks R2-PERFORMANCE-01, R3-PERFORMANCE-01).
 struct RequestPlan: Sendable, Equatable {
     /// The position the request is planned from.
     let planned: PlannedPosition
@@ -65,8 +65,8 @@ enum RequestKind: Sendable, Equatable {
 
 /// The timeout class state across requests of one engine instance.
 struct RequestTiming: Sendable, Equatable {
-    /// The poll's server timeout.
-    static let pollTimeout = Duration.seconds(30)
+    /// The long poll's server timeout (`SyncTiming.pollTimeout`).
+    let pollTimeout: Duration
 
     /// Whether the next request asks the server not to wait: after acquisition (engine start), wake or connectivity
     /// regain.
@@ -75,6 +75,11 @@ struct RequestTiming: Sendable, Equatable {
     var longPollAttempt = 0
     /// Consecutive first-byte timeouts of computed requests, reset by any success.
     var computedAttempt = 0
+
+    /// The state of a new engine instance, whose long polls ask the server to wait `timing.pollTimeout`.
+    init(_ timing: SyncTiming) {
+        pollTimeout = timing.pollTimeout
+    }
 
     /// The plan from `position`, for a store in `lifecycle`, in `role`, issued at `issuedAt`, for a user who chose
     /// `chosen` as their presence.
@@ -90,8 +95,8 @@ struct RequestTiming: Sendable, Equatable {
         case .incremental:
             let immediate = immediateNext
             return RequestPlan(
-                planned: planned, kind: .incremental, filter: .live(role), serverTimeout: immediate ? .zero : Self.pollTimeout,
-                profile: immediate ? .computed(attempt: computedAttempt) : .longPoll(serverTimeout: Self.pollTimeout, attempt: longPollAttempt),
+                planned: planned, kind: .incremental, filter: .live(role), serverTimeout: immediate ? .zero : pollTimeout,
+                profile: immediate ? .computed(attempt: computedAttempt) : .longPoll(serverTimeout: pollTimeout, attempt: longPollAttempt),
                 presence: presence, issuedAt: issuedAt)
         }
     }

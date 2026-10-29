@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricPresentation
 
 /// Follows the main window's attention state for the publisher (ES 1.8.12): the window is attended only while the
 /// app is active, the window is key, some part of it is visible on screen, and it is not miniaturised.
@@ -20,6 +21,8 @@ package final class WindowAttentionTracker: NSObject {
     private let onChange: (WindowAttention) -> Void
     /// The state last reported.
     package private(set) var current: WindowAttention
+    /// The observation of the application's and the window's notifications, ended with the tracker.
+    private var observations: [NotificationObservation] = []
 
     /// A tracker of `window` in `application`, reporting each change to `onChange`.
     package init(window: NSWindow, application: NSApplication = .shared, onChange: @escaping (WindowAttention) -> Void) {
@@ -28,20 +31,27 @@ package final class WindowAttentionTracker: NSObject {
         self.onChange = onChange
         current = WindowAttention(WindowFacts(window: window, application: application))
         super.init()
-        let center = NotificationCenter.default
-        let selector = #selector(stateMayHaveChanged(_:))
-        center.addObserver(self, selector: selector, name: NSApplication.didBecomeActiveNotification, object: application)
-        center.addObserver(self, selector: selector, name: NSApplication.didResignActiveNotification, object: application)
-        for name in [
-            NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didChangeOcclusionStateNotification,
-            NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
-        ] {
-            center.addObserver(self, selector: selector, name: name, object: window)
-        }
+        observations = [
+            NotificationObservation(
+                center: .default, names: [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification],
+                object: application, delivery: .duringPost
+            ) { [weak self] in
+                self?.stateMayHaveChanged()
+            },
+            NotificationObservation(
+                center: .default,
+                names: [
+                    NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didChangeOcclusionStateNotification,
+                    NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+                ], object: window, delivery: .duringPost
+            ) { [weak self] in
+                self?.stateMayHaveChanged()
+            },
+        ]
     }
 
     /// Re-reads the window and reports a change.
-    @objc private func stateMayHaveChanged(_ notification: Notification) {
+    private func stateMayHaveChanged() {
         guard let window else {
             return
         }
@@ -51,11 +61,6 @@ package final class WindowAttentionTracker: NSObject {
         }
         current = next
         onChange(next)
-    }
-
-    /// Stops observing when the tracker goes.
-    isolated deinit {
-        NotificationCenter.default.removeObserver(self)
     }
 }
 

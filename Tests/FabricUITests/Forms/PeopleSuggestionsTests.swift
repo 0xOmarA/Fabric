@@ -1,5 +1,6 @@
 import FabricCore
 import FabricSearch
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -24,7 +25,7 @@ struct PeopleSuggestionsTests {
                 : PeopleSearchResult(people: [], serverFailure: nil)
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
         let typed = "@bob:example.org, @stranger:rem"
         let pasted = "@bob:example.org, @stranger:remote.test"
 
@@ -58,7 +59,7 @@ struct PeopleSuggestionsTests {
             return PeopleSearchResult(people: [PersonResult(user: alice, displayName: nil, source: .local)], serverFailure: nil)
         }
         let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
         model.suggestions.search("al")
         await gateways.waitForCalls(1)
 
@@ -80,7 +81,7 @@ struct PeopleSuggestionsTests {
         var script = ScriptedRoomGateways.Script()
         script.people = { typed in typed == "broken" ? nil : PeopleSearchResult(people: [], serverFailure: .failed(.serverTransient)) }
         let gateways = ScriptedRoomGateways(script)
-        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways)
+        let model = InviteModel(room: Self.room, inviter: gateways, people: gateways, time: ManualTimeSource().timeSource)
 
         // Act
         model.suggestions.search("broken")

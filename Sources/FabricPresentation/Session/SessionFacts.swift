@@ -77,5 +77,5 @@ nonisolated package protocol SessionFactsSource: Sendable {
     func processSignals() -> TrackedStream<ProcessSignal>
     /// The restriction changes after the call, each naming the account whose restriction changed (subscribed before the
     /// first read).
-    func restrictionChanges() -> AsyncStream<AccountKey>
+    func restrictionChanges() -> TrackedStream<AccountKey>
 }

@@ -109,7 +109,7 @@ final class DesignScene {
             build: BuildStamp(bytes: [1, 4, 2]), probe: NoHolderProbe(), registration: .skipped, migrations: .current, time: .system,
             syncJitter: .random)
         parts = InterfaceParts(
-            frames: frames, presentation: .offscreen, exporter: RecordedExports(), chooser: ChosenFile(url: exportFile), activator: RecordedActivations(),
+            frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: RecordedExports(), chooser: ChosenFile(url: exportFile), activator: RecordedActivations(),
             recording: milestones, clock: SystemInstantClock(), locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts,
             preferences: MemoryWindowPreferences(), calls: ScriptedCallMedia(), systemSettings: RecordedSettingsPanes())
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
