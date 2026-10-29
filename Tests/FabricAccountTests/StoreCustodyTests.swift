@@ -16,8 +16,9 @@ struct StoreCustodyTests {
     /// For every class of unavailable keychain, and for a dialog nobody answers, another process's launch check
     /// reports `waitingForKey` with that reason, the account's key slot and its credential read report the same
     /// unavailability instead of "no session", and nothing is written or deleted: no Keychain write, the item's bytes,
-    /// the store's bytes and the registry row stay as they were (C6, C56, C99). A status answers at once, before the
-    /// Keychain clock moves; an unanswered dialog answers exactly at the 50 ms launch deadline, not a nanosecond before.
+    /// the store's bytes and the registry row stay as they were (C6, C56, C99). A status answers by itself before the
+    /// Keychain clock moves (the check has returned once the custodian is idle); an unanswered dialog answers exactly at
+    /// the 50 ms launch deadline, not a nanosecond before.
     @Test(arguments: KeychainFault.all)
     func anUnavailableSecretStoreWritesAndDeletesNothingAndEveryReadReportsItsReason(_ fault: KeychainFault) async throws {
         // Arrange
@@ -34,6 +35,7 @@ struct StoreCustodyTests {
         let digestBefore = try fixture.storeDigest()
         let itemBefore = fixture.keychain.value(of: fixture.item)
         let writesBefore = fixture.keychain.counts.writes
+        let readsBefore = fixture.keychain.counts.reads
         let release = DispatchSemaphore(value: 0)
         fault.apply(to: fixture.keychain, release: release)
         let process = fixture.anotherProcess()
@@ -45,7 +47,7 @@ struct StoreCustodyTests {
             returned.mark()
             return verdict
         }
-        await clock.settle()
+        await fault.waitUntilTheCheckGotAsFarAsItCan(on: clock, keychain: fixture.keychain, readsBefore: readsBefore)
 
         // Act
         let answeredAtOnce = returned.isMarked
@@ -336,6 +338,19 @@ enum KeychainFault: Sendable, CustomTestStringConvertible {
         switch self {
         case .status: true
         case .dialogNeverAnswered: false
+        }
+    }
+
+    /// Returns once a check started on `clock` got as far as this fault lets it go without the clock moving: for a
+    /// status, until the custodian is idle (no task busy and no Keychain call outstanding), so the check has its answer;
+    /// for a dialog, until the read reached the keychain and the check's deadline is parked on the clock.
+    func waitUntilTheCheckGotAsFarAsItCan(on clock: ManualTimeSource, keychain: KeychainDouble, readsBefore: Int) async {
+        switch self {
+        case .status:
+            _ = await clock.activity.idle()
+        case .dialogNeverAnswered:
+            await keychain.waitForReads(atLeast: readsBefore + 1)
+            await clock.continuous.sleepers(atLeast: 1)
         }
     }
 
