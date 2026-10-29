@@ -132,12 +132,13 @@ struct SignInCompositionTests {
 
         // Act
         let firstTaken = composition.takeSignInCallbacks([unsolicited[0]])
-        await scene.settle { scene.browser.requests.count == 2 }
+        await scene.settle { scene.browser.requests.count == 2 || !Self.isWorking(signIn.model.state) }
         let secondTaken = composition.takeSignInCallbacks([unsolicited[1]])
-        await scene.settle { scene.browser.requests.count == 3 }
+        await scene.settle { scene.browser.requests.count == 3 || !Self.isWorking(signIn.model.state) }
         let waiting = signIn.model.state
         scene.browser.end(.closedByUser)
-        await scene.settle { Self.isChoosing(signIn.model.state) }
+        await scene.settle { !Self.isWorking(signIn.model.state) }
+        let ended = signIn.model.state
         let session = composition.window?.session
         let accounts = try await composition.process?.registry.accounts().count
         let end = await scene.quit(composition, run: run)
@@ -150,6 +151,7 @@ struct SignInCompositionTests {
         #expect(session == nil)
         #expect(accounts == 0)
         #expect(Self.isWorking(waiting), "\(waiting)")
+        #expect(Self.isChoosing(ended), "\(ended)")
         #expect(end == .quit)
     }
 
