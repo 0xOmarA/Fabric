@@ -166,7 +166,7 @@ package struct SearchIndexJob: DeferredJob {
         }
         let blind = BlindTokenizer(key: key)
         let tokenized = items.map { item in
-            guard case .indexable(_, let text) = item.classification, let room = item.room else {
+            guard case .indexable(_, let text, _) = item.classification, let room = item.room else {
                 return item
             }
             return item.with(tokens: DocumentTokens.column(of: text, room: room, blind: blind))

@@ -59,21 +59,55 @@ package struct SearchPage: Sendable {
     package let hits: [SearchHit]
     /// For each room searched, what the local index covers.
     package let coverage: [RoomId: SearchCoverage]
+    /// The rooms of the scope a server search would cover (`ServerSearchRooms.eligible`, read on the page's snapshot):
+    /// unencrypted rooms whose stored history does not reach the start. "Search older messages on the server" is
+    /// offered only when this holds a room (DC 14.9), from the same predicate as the `/search` filter, so the offer
+    /// and the filter cannot drift apart (CR-W6-15).
+    package let serverRooms: [RoomId]
     /// Whether more results exist.
     package let continuation: SearchContinuation
 }
 
-/// One verified result: an event reference that presentation renders with the normal row renderer, and the
-/// effective text it matched in, from which highlight ranges are computed (DC 14.5 "Render", SEARCH-04).
+/// One result: an event reference that presentation renders with the normal row renderer, the effective text it
+/// matched in, and what to emphasise in it (DC 14.5 "Render", 14.9; SEARCH-04).
+///
+/// A local hit is a verified message whose terms are emphasised. A server hit (`ServerSearchHitReader`) is any result
+/// the server returned that this store holds and lists: a message the local post-filter may not match (a stemmed
+/// match), or a room name or topic change, emphasising the server's `highlights` (CR-W6-14).
 package struct SearchHit: Sendable, Equatable {
     /// The event.
     package let event: EventId
     /// Its room.
     package let room: RoomId
-    /// Its document key: message-time order.
+    /// Its document key, message-time order; a result without a document (a name or topic change) takes the last key
+    /// of its clamped millisecond, as a merged result always has.
     package let key: SearchDocKey
-    /// The indexed effective plain text.
+    /// The effective plain text: a message's indexed text, the new name, or the new topic.
     package let text: UserText
+    /// What the event is, so the surface renders a message as a message and a change as an event line.
+    package let kind: SearchHitKind
+    /// What the surface emphasises in `text`.
+    package let emphasis: SearchEmphasis
+}
+
+/// What a search result's event is (DC 14.9; `search.md`: the server searches `content.body` of `m.room.message`,
+/// `content.name` of `m.room.name` and the topic of `m.room.topic`).
+package enum SearchHitKind: Sendable, Equatable {
+    /// A message, sticker or poll, the only kind the local index finds.
+    case message
+    /// An `m.room.name` change; the text is the new name.
+    case roomNameChange
+    /// An `m.room.topic` change; the text is the new topic's plain text.
+    case roomTopicChange
+}
+
+/// What a result emphasises in its text (SEARCH-04).
+package enum SearchEmphasis: Sendable, Equatable {
+    /// The query's own terms (a local hit).
+    case queryTerms
+    /// The words the server listed in the page's `highlights` (a server hit): a stemmed match shows the word that
+    /// matched, not the typed term. User text, never logged.
+    case serverHighlights([UserText])
 }
 
 /// Paging state of a search.

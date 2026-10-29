@@ -67,6 +67,8 @@ package final class AccountSession {
     package let viewing: MediaViewing
     /// Where the shown composer's typing notifications go (the composer holds it weakly).
     package let composing: ComposingCommands
+    /// The account's active server notices, followed once the session watches (DC 9.11; W14.13, W14.8).
+    package let serverNotices: AccountServerNotices
     /// The gallery windows open, by room.
     package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Who a call in the shown room would go to, once read.
@@ -120,6 +122,7 @@ package final class AccountSession {
         mediaOpener = MediaOpener(files: surface.media.repository)
         viewing = MediaViewing(opener: mediaOpener)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities)
+        serverNotices = AccountServerNotices(readers: surface.readers, feed: surface.feed, events: surface.events)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
             feed: surface.feed, commands: surface.commands)
@@ -198,8 +201,8 @@ package final class AccountSession {
         }
     }
 
-    /// Starts what the session watches beyond the window's launch content (its verification flows), once the first
-    /// frame is drawn: nothing of it may delay the launch (ES 1.9).
+    /// Starts what the session watches beyond the window's launch content (its verification flows, its health banner and
+    /// its active server notices), once the first frame is drawn: nothing of it may delay the launch (ES 1.9).
     package func startWatching() {
         guard !watching else {
             return
@@ -207,6 +210,7 @@ package final class AccountSession {
         watching = true
         verifications.start()
         health.start()
+        serverNotices.start()
     }
 
     /// Whether the window shows the account's launch content (ES 1.9 steps 3 and 4): the first page of rooms applied to

@@ -67,6 +67,8 @@ nonisolated package struct AccountSurface: Sendable {
     /// Requests for a room's whole member list, which the member list and the composer's mention completion make on a
     /// lazily loaded room (DC 9.3 "fetch on open").
     package let memberLoading: AccountMemberLoading
+    /// Any room's pinned list, Pin and Unpin, and the fetch of the pins the store lacks (DC 9.11; DESIGN 3.8.5, 3.13).
+    package let pins: AccountPins
 
     /// The account's key.
     package var key: AccountKey {
@@ -145,7 +147,8 @@ nonisolated package struct AccountSurface: Sendable {
                 admin: admin,
                 owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
                 notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),
-                memberLoading: AccountMemberLoading(commands: commands)))
+                memberLoading: AccountMemberLoading(commands: commands),
+                pins: AccountPins(user: account.userId, readers: readers, commands: commands, events: events)))
     }
 
     /// The account's stored server facts, read from the store the last owner wrote so the first media request already
