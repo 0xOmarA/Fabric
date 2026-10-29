@@ -16,8 +16,8 @@ package enum UIAState: Sendable, Equatable {
     case submitting(UIAStageKind)
     /// The server accepted; the protected request completed.
     case completed
-    /// The user cancelled, no flow can be completed, or the request failed; the protected operation returns to
-    /// its consistent state.
+    /// The user cancelled, no flow can be completed, the server's stage parameters are invalid, or the request
+    /// failed; the protected operation returns to its consistent state.
     case abandoned(UIAAbandonment)
 }
 
@@ -55,6 +55,9 @@ package enum UIAAbandonment: Sendable, Equatable {
     case cancelledByUser
     /// No offered flow can be completed by Fabric.
     case unsupported([UIAFlow])
+    /// The server sent parameters Fabric cannot show for a stage of the chosen flow (terms without a version, a
+    /// translation or a usable address); the spec says the exchange stops with an error presented to the user.
+    case invalidParameters(UIAParametersProblem)
     /// The server asked again for an automatic stage Fabric had just submitted, without completing it.
     case noProgress(AuthStageType)
     /// The browser sheet could not be presented or failed.

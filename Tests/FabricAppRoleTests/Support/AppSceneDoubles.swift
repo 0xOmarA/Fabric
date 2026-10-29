@@ -160,8 +160,8 @@ final class CountingTransport: HTTPTransport {
         started.withLock { $0.filter { $0.method == method && $0.path == path }.count }
     }
 
-    /// The `method` requests to `path` started, in order, with their query and credential, so a test can say what a
-    /// request asked for and whose credential carried it.
+    /// The `method` requests to `path` started, in order, with their query, credential and body, so a test can say
+    /// what a request asked for, what it sent and whose credential carried it.
     func requests(_ method: HTTPMethod, _ path: String) -> [SeenRequest] {
         started.withLock { $0.filter { $0.method == method && $0.path == path }.map(\.seen) }
     }

@@ -73,6 +73,29 @@ struct InteractiveAuthProgressTests {
         #expect(reply == .reply(.submit(InteractiveAuthAttempt(auth: UIAAuthData(session: try UIASessionID("s3"), stage: .sessionOnly), completedBefore: []))))
     }
 
+    /// Terms whose policy has no version park the operation with the problem shown: the sheet's prompt never turns an
+    /// acceptance into a submission, and only the user's cancel replies.
+    @Test func invalidTermsParkAndNeverSubmitAnAcceptance() throws {
+        // Arrange
+        let challenge = UIAChallenge(
+            session: try UIASessionID("s5"), flows: [UIAFlow(stages: [.password, .terms])], params: try TermsFixtures.versionlessParams())
+        let prompt = InteractiveAuthPrompt(challenge: challenge, context: try Self.context)
+
+        // Act
+        let step = InteractiveAuthProgress.notStarted.receiving(challenge, in: try Self.context)
+        let accepted = prompt.reply(to: .acceptedTerms)
+        let password = prompt.reply(to: .password(Passphrase("hunter2")))
+        let cancel = prompt.reply(to: .cancel)
+
+        // Assert
+        let shown = UIAStageRequest(session: try UIASessionID("s5"), step: .invalidParameters(TermsFixtures.versionlessProblem), previousAttempt: .none)
+        #expect(step == .askUser(.awaitingUser(challenge)))
+        #expect(prompt.request == shown)
+        #expect(accepted == .askAgain(shown))
+        #expect(password == .askAgain(shown))
+        #expect(cancel == .reply(.cancel))
+    }
+
     /// Every progress state and reply decodes back from its JSON form.
     @Test func progressAndRepliesRoundTripThroughJSON() throws {
         // Arrange

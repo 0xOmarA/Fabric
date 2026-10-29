@@ -472,6 +472,14 @@ package enum UIANextStep: Sendable, Hashable {
     case submitDummy
     /// No offered flow can be completed by Fabric; the operation parks with this reason visible.
     case unsupported([UIAFlow])
+    /// The chosen flow needs a stage whose parameters are invalid; the exchange stops (CR-W2-13).
+    case invalidParameters(UIAParametersProblem)
+}
+
+/// Which stage's parameters made a challenge unusable, and why.
+package enum UIAParametersProblem: Sendable, Hashable {
+    /// The `m.login.terms` parameters (`TermsParametersProblem`).
+    case terms(TermsParametersProblem)
 }
 
 /// Why a browser stage opens: the `m.oauth` URL from params, or the spec fallback page
@@ -485,7 +493,22 @@ package enum BrowserStage: Sendable, Hashable {
 ```
 
 `UIAPlanner.next` chooses the first flow (server order) all of whose remaining
-stages Fabric supports, preferring a flow that extends `completed`. Browser
+stages Fabric supports, preferring a flow that extends `completed`.
+`m.login.terms` parameters are read whole by `UIAParams.termsPolicies()`, which
+throws a typed `TermsParametersProblem` instead of dropping anything: the stage's
+parameters or `policies` missing or not an object, no policy, a policy that is
+not an object or has no string `version` or no translation, a translation that
+is not an object, has no string `name` or `url`, or whose `url` is not an
+absolute `https` or `http` URL with a host (`m.login.terms_params.yaml`). When
+the chosen flow still needs the terms stage and they are invalid, the step is
+`invalidParameters(.terms(problem))` before any stage of the flow is answered
+and no other flow is tried, since the spec says registration stops with an
+error presented to the user; `UIAExchange` ends with
+`UIAAbandonment.invalidParameters`. A `TermsPolicy` keeps every translation
+(never empty), and `translation(preferring:)` picks the one the sheet shows from
+the user's languages (`Locale.preferredLanguages`): per language, the exact tag,
+then its base language (`en-GB` reads `en`); then English; then the server's
+first. Browser
 stages cannot signal completion to a native app (the fallback page posts a
 message to a web opener), so after the browser sheet closes Fabric resubmits
 with `auth: {session}`; the server's answer (success, or a 401 whose
@@ -1397,7 +1420,7 @@ re-authentication sheet (1.4.5) uses the same options.
 | OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 (registration cached per issuer in the registry by EI). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
 | OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
 | Legacy SSO | `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3); the callback's `loginToken` goes to `POST /login {type: m.login.token}`. |
-| Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
+| Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` driven by the UIA planner (registration token, terms, email, dummy, fallback pages; terms are accepted policy by policy, and invalid terms parameters end the registration with `SignInNotice.registrationAbandoned(.invalidParameters(.terms(_)))`, 1.2.3, 1.4.5); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). |
 | Guest | Offered on the method page beside registration when the server's legacy registration may be used (no `m.login.sso` with `oauth_aware_preferred`, EI S14) and the server advertises v1.2 or later (EI 1.36). `POST /register?kind=guest` with only `initial_device_display_name` (`SignInFlows.signInAsGuest`, CR-W12-16); a refusal (`M_GUEST_ACCESS_FORBIDDEN`, `M_FORBIDDEN`) is `methodNotOffered` and the page says the server does not allow guests. The `GuestSession` becomes a stored guest account (`AccountGrant.guest`, EI 1.36); an optional name typed on the page is queued in the store's creation transaction as an `edge.profileEdit` intent (`set` of `displayname`, the account-security lane's existing profile writer, 3.2) and set as the display name once the account's owner runs. The headless parts are W12.4's and the pages W14.11's: `SignInOptions.guest` (from the discovery profile's versions and flows) decides whether the method page offers it, `SignInModel.continueAsGuest(name:)` runs it as `SignInWork.guest` and ends in `signedIn` like any method, `SignInBackend` gains `signInAsGuest(on:deviceName:)` (`SignInFlows` conforms already) and `AccountCompleting` takes an `AccountGrant`; a member sign-in whose user and homeserver are those of a stored `active` or `softLoggedOut` guest completes as `replacingGuest`, which retires that guest when the new row becomes `active` (EI 1.9). |
 | Guest upgrade | From the guest account (1.4.7): `POST /register` with `guest_access_token`, `username` = the guest's localpart, the new password and `device_id` = the guest's device, through the same UIA planner as registration; EI's `GuestUpgrade` runs it as its journal and returns a `GuestUpgradeOutcome` (EI 1.36). |
 
@@ -1513,7 +1536,17 @@ hold; the session and the device ID are unchanged (C58 test).
 - UIA in operations (device deletion, password change, deactivation, 3PID
   changes, cross-signing upload): the parked intent's `UIAProgress` drives a
   sheet from `UIANextStep`; `m.oauth` opens the account-management URL; the
-  sheet never spins without a typed outcome (A10, Law 15).
+  sheet never spins without a typed outcome (A10, Law 15). A step the
+  operation cannot go on from (`unsupported`, `invalidParameters`) is shown
+  with its reason and answered only by the user's cancel; nothing is submitted
+  for it.
+- The terms stage (`m.login.terms`, CR-W2-13): `UIAStageModel` shows it as
+  `UIAStageState.acceptingTerms(TermsAcceptance)`, a checkbox per policy
+  labelled with a link to the policy's translation in the user's languages
+  (`setAccepted(_:_:)`, `acceptedPolicies`); `acceptTerms()` answers only when
+  `canAcceptTerms` (every listed policy ticked), and the ticks start empty for
+  each request, a re-ask after a rejection included. The answer is the `auth`
+  object of the stage type and the session alone.
 - Account management on OAuth servers: menu items open
   `account_management_uri?action=<AccountManagementAction>[&device_id=]` in the
   default browser (`NSWorkspace.open`); Fabric's own device-management actions

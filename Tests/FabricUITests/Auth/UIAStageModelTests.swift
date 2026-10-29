@@ -72,17 +72,21 @@ struct UIAStageModelTests {
     }
 
     /// Terms, an email address and its confirmation are answered with what the user did.
-    @Test(.timeLimit(.minutes(1))) func termsEmailAndConfirmationAreAnsweredAsTheUserDidThem() async {
+    @Test(.timeLimit(.minutes(1))) func termsEmailAndConfirmationAreAnsweredAsTheUserDidThem() async throws {
         // Arrange
         let model = UIAStageModel()
-        let terms = UIAStageRequest(session: nil, step: .acceptTerms([]), previousAttempt: .none)
+        let policies = try AuthFixtures.termsPolicies()
+        let terms = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .none)
         let email = UIAStageRequest(session: nil, step: .collectEmailAddress, previousAttempt: .none)
         let validation = UIAStageRequest(
             session: nil, step: .awaitEmailValidation(ThreePidValidation(sid: "sid", clientSecret: "secret")), previousAttempt: .none)
 
         // Act
         async let termsAnswer = Self.ask(model, terms)
-        _ = await awaitState(of: model) { $0 == .asking(terms) }
+        _ = await awaitState(of: model) { $0 != .idle }
+        for policy in policies {
+            model.setAccepted(policy.id, true)
+        }
         model.acceptTerms()
         let accepted = await termsAnswer
         async let emailAnswer = Self.ask(model, email)
@@ -98,6 +102,78 @@ struct UIAStageModelTests {
         #expect(accepted == .acceptedTerms)
         #expect(address == .emailAddress("ada@example.org"))
         #expect(confirmed == .emailConfirmed)
+    }
+
+    /// With two policies, accepting while only one is ticked leaves the stage shown and the exchange suspended;
+    /// once both are ticked the acceptance answers it. Unticking takes a policy back out.
+    @Test(.timeLimit(.minutes(1))) func termsAreAnsweredOnlyOnceEveryPolicyIsTicked() async throws {
+        // Arrange
+        let model = UIAStageModel()
+        let policies = try AuthFixtures.termsPolicies()
+        let terms = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .none)
+        async let answer = Self.ask(model, terms)
+        _ = await awaitState(of: model) { $0 != .idle }
+
+        // Act
+        let before = model.canAcceptTerms
+        model.setAccepted("privacy_policy", true)
+        model.setAccepted("terms_of_service", true)
+        model.setAccepted("terms_of_service", false)
+        model.setAccepted("cookie_policy", true)
+        model.acceptTerms()
+        let afterOne = (state: model.state, ticked: model.acceptedPolicies, ready: model.canAcceptTerms)
+        model.setAccepted("terms_of_service", true)
+        let ready = model.canAcceptTerms
+        model.acceptTerms()
+
+        // Assert
+        #expect(!before)
+        guard case .acceptingTerms(let shown) = afterOne.state else {
+            Issue.record("the terms stage was answered with one policy ticked: \(afterOne.state)")
+            return
+        }
+        #expect(shown.request == terms)
+        #expect(afterOne.ticked == ["privacy_policy"])
+        #expect(!afterOne.ready)
+        #expect(ready)
+        #expect(await answer == .acceptedTerms)
+        #expect(model.state == .idle)
+    }
+
+    /// Ticks belong to one request: the server asking the terms again (a rejection attached) shows them unticked.
+    @Test(.timeLimit(.minutes(1))) func termsTicksResetForEachRequest() async throws {
+        // Arrange
+        let model = UIAStageModel()
+        let policies = try AuthFixtures.termsPolicies()
+        let first = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .none)
+        let again = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .rejected(.forbidden))
+        async let firstAnswer = Self.ask(model, first)
+        _ = await awaitState(of: model) { $0 != .idle }
+        for policy in policies {
+            model.setAccepted(policy.id, true)
+        }
+
+        // Act
+        async let secondAnswer = Self.ask(model, again)
+        let cancelled = await firstAnswer
+        let shown = await awaitState(of: model) { state in
+            if case .acceptingTerms(let terms) = state { terms.request == again } else { false }
+        }
+        let ticked = model.acceptedPolicies
+        model.acceptTerms()
+        let unanswered = model.state
+        model.cancel()
+
+        // Assert
+        #expect(cancelled == .cancel)
+        guard case .acceptingTerms(let terms) = shown else {
+            Issue.record("the re-asked terms were not shown: \(shown)")
+            return
+        }
+        #expect(terms.accepted.isEmpty)
+        #expect(ticked.isEmpty)
+        #expect(unanswered == shown)
+        #expect(await secondAnswer == .cancel)
     }
 
     /// An answer with nothing waiting changes nothing.

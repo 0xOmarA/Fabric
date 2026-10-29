@@ -121,6 +121,7 @@ nonisolated package enum AuthCopy {
         case .connection(let notice): connection(notice)
         case .accountNotCreated: "You are signed in, but Fabric could not set up the account on this Mac. Try again."
         case .registrationAbandoned(.unsupported): "Fabric cannot complete the steps this server asks for."
+        case .registrationAbandoned(.invalidParameters(.terms)): termsUnusable
         case .registrationAbandoned(.browser): "The registration page could not be shown."
         case .registrationAbandoned(.failed(let failure)): connection(ConnectionNotice(failure))
         case .registrationAbandoned: "The registration did not finish."
@@ -176,8 +177,14 @@ nonisolated package enum AuthCopy {
         case .collectEmailAddress: "Enter the email address to verify."
         case .awaitEmailValidation: "Follow the link in the email, then continue."
         case .completeInBrowser, .submitDummy, .unsupported: "Continue in the browser."
+        case .invalidParameters(.terms): "The server sent terms Fabric can't show, so this can't continue. Try again later or contact the server's administrator."
         }
     }
+
+    /// Why registration stopped on terms the server sent but Fabric cannot show (a policy without a version, a
+    /// translation or a usable address): the spec says registration stops with an error presented to the user.
+    package static let termsUnusable =
+        "The server sent terms Fabric can't show, so registration stopped. Try again later or contact the server's administrator."
 
     /// Why the previous attempt of a stage was refused, or nothing when it was not.
     package static func stageRejection(_ request: UIAStageRequest) -> String? {
