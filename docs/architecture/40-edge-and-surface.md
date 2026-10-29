@@ -4518,6 +4518,23 @@ omitted fields, lazy members). Components that take a `RequestSender` use
 server clock only dates the answers); runtime and app compositions reach it
 through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
 
+Its stateful routes are the server model (`ServerModel`, CR-W13-59): accounts,
+guests and the guest upgrade, rooms and membership, sends idempotent per
+device, to-device queues acknowledged by a later `since`, keys with one-time
+and fallback keys claimed in key-ID order, account data and a `/sync` built
+from one stream, answered on arrival so a write answers the parked `/sync` it
+concerns. Where tuwunel and the spec differ the model follows tuwunel (room
+version 12, `transaction_id` to every device of the sender, guests not
+restricted, a guest upgrade ignored as T7 says); the strict guest list
+(`GuestAccessOracle`, read from the spec copy's `guest_access.md`) and the
+upgrading server are opt-in emulations ported from the proxy's
+`guest_rules.py`. `FakeServerModelInteropTests` checks every modelled rule
+once against a `ServerFarm` tenant in plain HTTP. The counterpart device is
+`InProcessPeer`, on FabricCrypto: it uploads signed keys, shares one Megolm
+session per room (rotated on demand) over Olm with every joined device whose
+keys are self-signed, decrypts with exact counts and runs through the model
+or, in that interop suite, through tuwunel.
+
 #### 1.13.6 The runner
 
 `scripts/test.sh <suite> [--coverage] [-- extra swift test arguments]`, suites

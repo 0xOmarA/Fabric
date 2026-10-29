@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricTestServer
 import FabricTestTime
+import Foundation
 import Testing
 
 /// `InProcessPeer` on a `ServerModel`: room keys shared over Olm to every joined device with checked keys, Megolm

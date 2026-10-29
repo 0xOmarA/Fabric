@@ -82,7 +82,7 @@ extension ModelState {
     /// `POST /register?kind=guest`.
     private mutating func registerGuest() throws(ModelRefusal) -> ServerResponse {
         guard guestRegistration == .allowed else {
-            throw .forbidden("M_FORBIDDEN: Guest registration is disabled.")
+            throw .guestAccessForbidden
         }
         let device = try register(localpart: newGuestLocalpart(), kind: .guest, deviceId: nil)
         return registrationAnswer(device)

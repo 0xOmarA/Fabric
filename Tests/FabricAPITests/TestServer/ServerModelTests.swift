@@ -1,0 +1,299 @@
+import FabricAPI
+import FabricCore
+import FabricJSON
+import FabricTestServer
+import FabricTestTime
+import Foundation
+import Testing
+
+/// `ServerModel`: the stateful routes' own mechanics that a single request to tuwunel cannot show (FakeServerModelInteropTests
+/// checks each rule against tuwunel): parked long polls answered by the write that concerns them, to-device queues
+/// dropped on acknowledgement, the strict guest gate, the emulated guest upgrades and request-sender callers.
+struct ServerModelTests {
+    /// Bob's and Carol's long polls are parked; Alice's message in the room Bob shares with her answers Bob's poll at
+    /// once with the message, from the send's route, while Carol's poll stays parked.
+    @Test func parkedLongPollIsAnsweredByTheSendThatConcernsItsDevice() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let world = try await ModelWorld.make(time: time)
+        let carol = ModelClient(server: world.server, account: try world.model.registerUser("carol"))
+        let bobSince = try await world.bob.since()
+        let carolSince = try await carol.since()
+        let bobPoll = time.activity.root("bob") { await world.bob.call(.get, "sync", query: ["since": bobSince, "timeout": "30000"]) }
+        let carolPoll = time.activity.root("carol") {
+            await carol.call(.get, "sync", query: ["since": carolSince, "timeout": "30000"])
+        }
+        _ = await world.server.awaitRequest(.sync, count: 4)
+        await time.settle()
+
+        // Act
+        let sent = await world.alice.call(.put, "rooms/\(world.roomPath)/send/m.room.message/t1", body: ["body": "hi"])
+        let answer = await bobPoll.value
+
+        // Assert
+        #expect(sent.status == 200)
+        let events = answer.json?.field("rooms")?.field("join")?.field(world.room)?.field("timeline")?.field("events")
+        #expect(events?.arrayElements?.map { $0.field("event_id")?.textValue } == [sent.json?.field("event_id")?.textValue])
+        #expect(world.server.exchanges(matching: .sync).last?.disposition == .parked)
+        #expect(
+            world.server.exchanges(matching: .sync).map(\.disposition).filter { $0 == .answered(status: 200, by: .route("model.rooms")) }
+                .count == 1)
+        world.server.shutDown()
+        _ = await carolPoll.value
+    }
+
+    /// A to-device message sent twice under one transaction ID is queued once; a `/sync` from before it delivers it, a
+    /// second `/sync` from the same position delivers it again, and the first `/sync` from a later position drops it.
+    @Test func toDeviceMessageIsQueuedOnceAndDroppedWhenALaterPositionIsSynced() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource())
+        let since = try await world.bob.since()
+        let bob = world.bobAccount
+        let body: JSONValue = [
+            "messages": .object(
+                JSONObject(members: [
+                    JSONObject.Member(
+                        key: JSONKey(bob.userId.rawValue),
+                        value: .object(JSONObject(members: [JSONObject.Member(key: JSONKey(bob.deviceId.rawValue), value: ["n": 1])])))
+                ]))
+        ]
+
+        // Act
+        _ = await world.alice.call(.put, "sendToDevice/m.test/tx1", body: body)
+        _ = await world.alice.call(.put, "sendToDevice/m.test/tx1", body: body)
+        let queued = world.model.queuedToDevice(for: bob)
+        let first = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
+        let again = await world.bob.call(.get, "sync", query: ["since": since, "timeout": "0"])
+        let next = first.json?.field("next_batch")?.textValue ?? ""
+        let later = await world.bob.call(.get, "sync", query: ["since": next, "timeout": "0"])
+
+        // Assert
+        #expect(queued == 1)
+        #expect(first.json?.field("to_device")?.field("events")?.arrayElements?.count == 1)
+        #expect(again.json?.field("to_device")?.field("events")?.arrayElements?.count == 1)
+        #expect(later.json?.field("to_device") == nil)
+        #expect(world.model.queuedToDevice(for: bob) == 0)
+    }
+
+    /// Under the strict gate a guest's `POST /createRoom` is refused 403 `M_GUEST_ACCESS_FORBIDDEN` and counted, its
+    /// `GET /sync` (listed) is served, and a full user's `POST /createRoom` is served.
+    @Test func strictGuestGateRefusesAnUnlistedOperationOfAGuestOnly() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource())
+        let oracle = try GuestAccessOracle(specRoot: SpecFixtures.specDirectory())
+        world.model.setGuestGate(.strict(oracle, advertising: SpecVersion(major: 1, minor: 12)))
+        let guest = ModelClient(server: world.server, account: try world.model.registerGuest())
+
+        // Act
+        let refused = await guest.call(.post, "createRoom", body: [:])
+        let synced = await guest.call(.get, "sync", query: ["timeout": "0"])
+        let full = await world.alice.call(.post, "createRoom", body: [:])
+
+        // Assert
+        #expect(refused.status == 403)
+        #expect(refused.json?.field("errcode")?.textValue == "M_GUEST_ACCESS_FORBIDDEN")
+        #expect(synced.status == 200)
+        #expect(full.status == 200)
+        #expect(world.model.guestRequestsRefused == 1)
+    }
+
+    /// An emulated in-place upgrade whose old token is revoked at the answer: a registration-token challenge first,
+    /// then the guest's own user and device under a new token; the old token is answered 401 `M_UNKNOWN_TOKEN` and the
+    /// new one acts as a full user.
+    @Test func inPlaceUpgradeRevokedAtAnswerMakesTheGuestFullUnderANewToken() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource())
+        world.model.setGuestUpgrade(.inPlace(.revokedAtAnswer))
+        let guestAccount = try world.model.registerGuest()
+        let guest = ModelClient(server: world.server, account: guestAccount)
+        let guestToken = try #require(guest.tokenText())
+        let anonymous = ModelClient(server: world.server, account: nil)
+        let request: JSONValue = ["password": "pw", "guest_access_token": .string(guestToken)]
+
+        // Act
+        let challenge = await anonymous.call(.post, "register", body: request)
+        let session = challenge.json?.field("session")?.textValue ?? ""
+        let answer = await anonymous.call(
+            .post, "register",
+            body: request.setting(
+                "auth", to: ["type": "m.login.registration_token", "token": "model-registration-token", "session": .string(session)]))
+        let oldWhoami = await guest.call(.get, "account/whoami")
+        let upgraded = try #require(world.model.current(guestAccount))
+        let newWhoami = await ModelClient(server: world.server, account: upgraded).call(.get, "account/whoami")
+
+        // Assert
+        #expect(challenge.status == 401)
+        #expect(challenge.json?.field("flows") == [["stages": ["m.login.registration_token"]]])
+        #expect(answer.status == 200)
+        #expect(answer.json?.field("user_id")?.textValue == guestAccount.userId.rawValue)
+        #expect(answer.json?.field("device_id")?.textValue == guestAccount.deviceId.rawValue)
+        #expect(answer.json?.field("access_token")?.textValue != guestToken)
+        #expect(oldWhoami.status == 401)
+        #expect(oldWhoami.json?.field("errcode")?.textValue == "M_UNKNOWN_TOKEN")
+        #expect(newWhoami.status == 200)
+        #expect(newWhoami.json?.field("is_guest") == nil)
+        #expect(upgraded.kind == .full)
+    }
+
+    /// An emulated upgrade whose old token is revoked before the answer: when the stage arrives, the guest's parked long
+    /// poll is answered 401 at once and the upgrade's answer is held; releasing it delivers the new token.
+    @Test func upgradeRevokedBeforeAnswerRejectsTheLongPollThenReleasesTheHeldAnswer() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let world = try await ModelWorld.make(time: time)
+        world.model.setGuestUpgrade(.inPlace(.revokedBeforeAnswer))
+        let guestAccount = try world.model.registerGuest()
+        let guest = ModelClient(server: world.server, account: guestAccount)
+        let guestToken = try #require(guest.tokenText())
+        let since = try await guest.since()
+        let poll = time.activity.root("guest") { await guest.call(.get, "sync", query: ["since": since, "timeout": "30000"]) }
+        _ = await world.server.awaitRequest(.sync, count: 2)
+        let anonymous = ModelClient(server: world.server, account: nil)
+        let request: JSONValue = ["password": "pw", "guest_access_token": .string(guestToken)]
+        let challenge = await anonymous.call(.post, "register", body: request)
+        let session = challenge.json?.field("session")?.textValue ?? ""
+        let stage = request.setting(
+            "auth", to: ["type": "m.login.registration_token", "token": "model-registration-token", "session": .string(session)])
+        let upgrade = time.activity.root("upgrade") { await anonymous.call(.post, "register", body: stage) }
+        _ = await world.server.awaitRequest(ModelClient.register, count: 2)
+        await time.settle()
+
+        // Act
+        let rejected = await poll.value
+        let heldWhileParked = world.server.parked.map(\.request.path)
+        let released = world.model.releaseHeldUpgrade()
+        let answer = await upgrade.value
+
+        // Assert
+        #expect(rejected.status == 401)
+        #expect(heldWhileParked == ["/_matrix/client/v3/register"])
+        #expect(released)
+        #expect(answer.status == 200)
+        #expect(answer.json?.field("access_token")?.textValue != guestToken)
+        #expect(world.server.exchanges(matching: ModelClient.register).last?.disposition == .answered(status: 200, by: .stimulus))
+    }
+
+    /// tuwunel's behaviour, the default: an upgrade naming the guest's own localpart is refused 400 `M_USER_IN_USE`
+    /// before any stage, and one naming another user registers that user through the normal stage while the guest
+    /// stays a guest.
+    @Test func defaultUpgradeRefusesTheGuestsOwnNameAndRegistersAnotherSeparately() async throws {
+        // Arrange
+        let world = try await ModelWorld.make(time: ManualTimeSource())
+        let guestAccount = try world.model.registerGuest()
+        let guest = ModelClient(server: world.server, account: guestAccount)
+        let guestToken = try #require(guest.tokenText())
+        let localpart = String(guestAccount.userId.rawValue.dropFirst().prefix { $0 != ":" })
+        let anonymous = ModelClient(server: world.server, account: nil)
+
+        // Act
+        let own = await anonymous.call(
+            .post, "register", body: ["username": .string(localpart), "password": "pw", "guest_access_token": .string(guestToken)])
+        let other: JSONValue = ["username": "someone", "password": "pw", "guest_access_token": .string(guestToken)]
+        let challenge = await anonymous.call(.post, "register", body: other)
+        let session = challenge.json?.field("session")?.textValue ?? ""
+        let registered = await anonymous.call(
+            .post, "register",
+            body: other.setting(
+                "auth", to: ["type": "m.login.registration_token", "token": "model-registration-token", "session": .string(session)]))
+        let whoami = await guest.call(.get, "account/whoami")
+
+        // Assert
+        #expect(own.status == 400)
+        #expect(own.json?.field("errcode")?.textValue == "M_USER_IN_USE")
+        #expect(challenge.status == 401)
+        #expect(registered.json?.field("user_id")?.textValue == "@someone:example.org")
+        #expect(whoami.json?.field("is_guest") == true)
+    }
+
+    /// A component's `RequestSender` call, bound to an account by its account key, acts as that account.
+    @Test func boundRequestSenderCallerActsAsItsAccount() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let world = try await ModelWorld.make(time: time)
+        let key = try AccountKey("0123456789abcdef0123456789abcdef")
+        world.model.bind(key, to: world.bobAccount)
+        let sender = world.server.sender(time: time.timeSource)
+
+        // Act
+        let owner = try await sender.send(GetTokenOwner(), scope: .account(key), options: SendOptions(trace: .random()))
+
+        // Assert
+        #expect(owner.value.userId == world.bobAccount.userId)
+    }
+}
+
+/// A server model with Alice and Bob in a room Alice created and Bob joined.
+struct ModelWorld {
+    /// The server.
+    let server: MemoryHomeserver
+    /// Its model.
+    let model: ServerModel
+    /// Alice.
+    let alice: ModelClient
+    /// Bob.
+    let bob: ModelClient
+    /// Bob's account.
+    let bobAccount: ModelAccount
+    /// The room ID.
+    let room: String
+
+    /// The room ID as one path segment.
+    var roomPath: String {
+        room.replacingOccurrences(of: "!", with: "%21").replacingOccurrences(of: ":", with: "%3A")
+    }
+
+    /// The world on a server with clock `time`, set up through the routes.
+    static func make(time: ManualTimeSource) async throws -> ModelWorld {
+        let server = MemoryHomeserver(time: time)
+        let model = ServerModel(server: server)
+        let alice = ModelClient(server: server, account: try model.registerUser("alice"))
+        let bobAccount = try model.registerUser("bob")
+        let bob = ModelClient(server: server, account: bobAccount)
+        let created = await alice.call(.post, "createRoom", body: ["invite": [.string(bobAccount.userId.rawValue)]])
+        let room = try #require(created.json?.field("room_id")?.textValue)
+        let path = room.replacingOccurrences(of: "!", with: "%21").replacingOccurrences(of: ":", with: "%3A")
+        _ = await bob.call(.post, "rooms/\(path)/join", body: [:])
+        return ModelWorld(server: server, model: model, alice: alice, bob: bob, bobAccount: bobAccount, room: room)
+    }
+}
+
+/// Raw client-API requests to a memory homeserver as one account, or anonymous.
+struct ModelClient {
+    /// The server.
+    let server: MemoryHomeserver
+    /// The account; anonymous when absent.
+    let account: ModelAccount?
+
+    /// `POST /register`.
+    static let register = RequestPattern(.post, "/_matrix/client/v3/register")
+
+    /// Sends `method` to `/_matrix/client/v3/<path>` and returns the status and JSON of the answer.
+    func call(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], body: JSONValue? = nil) async -> ModelAnswer {
+        let request = ServerRequest(
+            method, "/_matrix/client/v3/" + path,
+            query: query.keys.sorted().map { QueryItem(name: $0, value: query[$0] ?? "") },
+            body: body.map { .bytes($0.encoded()) } ?? .empty, caller: account.map { .bearer($0.accessToken) } ?? .anonymous)
+        guard case .answered(let answer) = await server.exchange(request) else {
+            return ModelAnswer(status: 0, json: nil)
+        }
+        return ModelAnswer(status: answer.status, json: try? JSONDocument.parse(answer.body).root.value())
+    }
+
+    /// The `next_batch` of an initial sync.
+    func since() async throws -> String {
+        try #require(await call(.get, "sync", query: ["timeout": "0"]).json?.field("next_batch")?.textValue)
+    }
+
+    /// The account's token text, which a guest upgrade carries as `guest_access_token`.
+    func tokenText() -> String? {
+        account?.accessToken.revealForAuthorizationHeader()
+    }
+}
+
+/// A status and a JSON body.
+struct ModelAnswer {
+    /// The status; 0 when no answer came.
+    let status: Int
+    /// The body as JSON.
+    let json: JSONValue?
+}

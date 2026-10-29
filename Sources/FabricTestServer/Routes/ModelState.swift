@@ -501,7 +501,7 @@ private struct IdentifierCounters {
 package enum GuestRegistration: Sendable, Hashable {
     /// `POST /register?kind=guest` makes a guest (tuwunel's `allow_guest_registration = true`).
     case allowed
-    /// It is refused with 403 `M_FORBIDDEN`.
+    /// It is refused with 403 `M_GUEST_ACCESS_FORBIDDEN`, as tuwunel refuses it by default.
     case disabled
 }
 

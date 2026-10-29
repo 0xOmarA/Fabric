@@ -1,0 +1,730 @@
+import FabricAPI
+import FabricCore
+import FabricJSON
+import FabricTestHarness
+import FabricTestServer
+import Foundation
+import Testing
+
+/// Every rule `ServerModel` (FabricTestServer's stateful routes) follows, checked once against tuwunel in plain HTTP
+/// (docs/TESTING.md 2, "Servers"; run-17 F-PEER): each test runs one scenario on the model and on a `ServerFarm`
+/// tenant and expects the same facts from both, written out, so a model that drifts from tuwunel, or a tuwunel that
+/// changes, fails here and nowhere else. `InProcessPeer` is checked the same way: two peers exchange keys and messages
+/// through tuwunel with the counts they get from the model.
+///
+/// Facts never hold IDs or tokens, only what the rule decides: statuses, error codes, equalities and labels.
+struct FakeServerModelInteropTests {
+    /// The same transaction ID from the same device answers the event it made; another device of the same user makes a
+    /// new event; both devices of the user see the transaction IDs.
+    @Test func sendIsIdempotentPerDevice() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.sendFacts(on: ModelRuleServer())
+        let real = try await Self.sendFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "first send: 200", "same device again answers the same event: true", "other device makes a new event: true",
+            "messages in the room: 2", "transaction IDs the other device sees: t1,t1",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// A room's creation writes the same state for each preset: version 12, `invite` and `can_join` guest access for
+    /// private rooms and the default, `public` and no guest access for `public_chat`, shared history.
+    @Test func roomCreationWritesThePresetsState() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.creationFacts(on: ModelRuleServer())
+        let real = try await Self.creationFacts(on: tuwunel)
+
+        // Assert
+        let privateState =
+            "m.room.create,m.room.guest_access,m.room.history_visibility,m.room.join_rules,m.room.member,m.room.power_levels"
+        let expected = [
+            "default: version 12, \(privateState), invite, can_join, shared",
+            "private_chat: version 12, \(privateState), invite, can_join, shared",
+            "public_chat: version 12, m.room.create,m.room.history_visibility,m.room.join_rules,m.room.member,m.room.power_levels, public, none, shared",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// Membership: a non-member's send and an uninvited join of an invite-only room are refused, a public room is
+    /// joined, an invite shows the invitee the room's stripped state, a joined user cannot be invited, and joins and
+    /// leaves move the room between the sync sections with the user's own membership event.
+    @Test func membershipFollowsTheJoinRulesAndMovesBetweenSyncSections() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.membershipFacts(on: ModelRuleServer())
+        let real = try await Self.membershipFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "non-member send: 403 M_FORBIDDEN", "join without invite: 403 M_FORBIDDEN", "join public room: 200",
+            "invite: 200", "invite state: m.room.create -,m.room.join_rules -,m.room.member invitee,m.room.member inviter",
+            "invite a joined user: 403 M_FORBIDDEN", "join: 200", "after join: joined true, invited false, own join true",
+            "leave: 200", "after leave: left true, last event own leave",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// A to-device message goes into the recipient's next `/sync` once per transaction ID, comes again for the same
+    /// `since`, not after a later one, and `*` reaches every device of the user.
+    @Test func toDeviceMessagesReachTheNextSyncOncePerTransaction() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.toDeviceFacts(on: ModelRuleServer())
+        let real = try await Self.toDeviceFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "sends: 200,200", #"first sync: m.test from sender {"n":1}"#, #"same since again: m.test from sender {"n":1}"#,
+            "later since: none", #"every device: m.test from sender {"all":true}"#,
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// Keys: uploads count one-time keys per algorithm and ignore an ID uploaded again; a query answers the uploaded
+    /// device keys; claims hand out one-time keys in key-ID order, then the fallback key, which stays and is marked
+    /// used; an unknown device gets nothing.
+    @Test func keysAreCountedClaimedInKeyOrderThenFromTheFallback() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.keyFacts(on: ModelRuleServer())
+        let real = try await Self.keyFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "uploads: 3,3,3", "sync: 3 left, unused fallback signed_curve25519", "query answers the uploaded keys: true",
+            "claim: signed_curve25519:K0, 2 left, unused fallback signed_curve25519",
+            "claim: signed_curve25519:K1, 1 left, unused fallback signed_curve25519",
+            "claim: signed_curve25519:K2, 0 left, unused fallback signed_curve25519",
+            "claim: signed_curve25519:F1 fallback, 0 left, unused fallback none",
+            "claim: signed_curve25519:F1 fallback, 0 left, unused fallback none", "unknown device: nothing",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// A key upload is a device-list change for the users who share a room with the uploader, and for no one else.
+    @Test func keyUploadChangesTheDeviceListOfRoomMatesOnly() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.deviceListFacts(on: ModelRuleServer())
+        let real = try await Self.deviceListFacts(on: tuwunel)
+
+        // Assert
+        #expect(model == ["changed: room mate"])
+        #expect(real == ["changed: room mate"])
+    }
+
+    /// Account data is the caller's own: missing token 401, a type never written 404, another user's 403 both ways;
+    /// a write is read back and reaches the next `/sync` once; room account data likewise, in the room's section, and
+    /// may be written for a room the user is not in.
+    @Test func accountDataIsTheCallersOwnAndReachesTheNextSyncOnce() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.accountDataFacts(on: ModelRuleServer())
+        let real = try await Self.accountDataFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "no token: 401 M_MISSING_TOKEN", "never written: 404 M_NOT_FOUND", "write: 200", #"read: {"v":1}"#,
+            "other user writes: 403 M_FORBIDDEN", "other user reads: 403 M_FORBIDDEN", "next sync: m.x", "sync after: none",
+            "room write: 200", #"room read: {"w":1}"#, "room sync: m.y", "room write elsewhere: 200",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// Registration: a challenge with one `m.login.registration_token` stage and a session; a wrong token for that
+    /// session is asked again with `M_FORBIDDEN`; a session the server never opened is refused 403; a taken username is
+    /// refused 400 `M_USER_IN_USE` before any stage; tokens unknown or missing are 401 with their codes.
+    @Test func registrationStagesAndTokenRefusalsMatch() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.registrationFacts(on: ModelRuleServer())
+        let real = try await Self.registrationFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "challenge: 401, stages m.login.registration_token, session true",
+            "wrong token: 401 M_FORBIDDEN, stages m.login.registration_token", "unknown session: 403 M_FORBIDDEN",
+            "taken username: 400 M_USER_IN_USE", "unknown token: 401 M_UNKNOWN_TOKEN", "no token: 401 M_MISSING_TOKEN",
+            "whoami: device_id,user_id",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// Guests: a guest registers and says so in `whoami`; it may join an invite-only room with `can_join` guest access
+    /// it was invited to, and not a public room without guest access.
+    @Test func guestsRegisterAndJoinOnlyRoomsThatAdmitGuests() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: true)
+
+        // Act
+        let model = try await Self.guestFacts(on: ModelRuleServer())
+        let real = try await Self.guestFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "register: access_token,device_id,user_id", "whoami: device_id,is_guest,user_id",
+            "join public room: 403 M_FORBIDDEN", "join invited room: 200",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// Guest registration on a server that does not allow it is refused.
+    @Test func guestRegistrationIsRefusedWhenNotAllowed() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await ModelRuleServer(guests: .disabled).call(
+            .post, "register", query: ["kind": "guest"], body: [:], as: nil)
+        let real = try await tuwunel.call(.post, "register", query: ["kind": "guest"], body: [:], as: nil)
+
+        // Assert
+        #expect(model.outcome == "403 M_GUEST_ACCESS_FORBIDDEN")
+        #expect(real.outcome == "403 M_GUEST_ACCESS_FORBIDDEN")
+    }
+
+    /// The default upgrade is tuwunel's (EI T7): `guest_access_token` is ignored, so the guest's own localpart is
+    /// refused 400 `M_USER_IN_USE` before any stage, and another username registers that separate user through the
+    /// normal stage while the guest stays a guest.
+    @Test func guestUpgradeIgnoresTheGuestTokenAsTuwunelDoes() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: true)
+
+        // Act
+        let model = try await Self.upgradeFacts(on: ModelRuleServer())
+        let real = try await Self.upgradeFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "own localpart: 400 M_USER_IN_USE", "other username: 401, stages m.login.registration_token",
+            "after the stage: 200, the named user true", "guest after: is_guest true",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// The emulated in-place upgrade that keeps the old token rests on what tuwunel does when the operator gives a
+    /// guest a password (EI T8): the guest's token keeps answering as the same user and device.
+    @Test func guestMadeFullKeepsItsTokenUserAndDevice() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: true)
+
+        // Act
+        let model = try await Self.keptTokenFacts(on: ModelRuleServer())
+        let real = try await Self.keptTokenFacts(on: tuwunel)
+
+        // Assert
+        let expected = ["old token: 200", "same user: true", "same device: true"]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// A room event in another member's incremental `/sync` carries content, ID, timestamp, sender and type, and no
+    /// transaction ID.
+    @Test func timelineEventsCarryTheSameMembers() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.eventFacts(on: ModelRuleServer())
+        let real = try await Self.eventFacts(on: tuwunel)
+
+        // Assert
+        let expected = ["members: content,event_id,origin_server_ts,sender,type", "transaction ID for another user: false"]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    /// A long poll from before a send is answered with the send's event: on the model by the send itself, on tuwunel
+    /// when the event is written (well before the poll's timeout).
+    @Test func longPollFromBeforeASendIsAnsweredWithItsEvent() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.longPollFacts(on: ModelRuleServer())
+        let real = try await Self.longPollFacts(on: tuwunel)
+
+        // Assert
+        #expect(model == ["poll answered with the event: true"])
+        #expect(real == ["poll answered with the event: true"])
+    }
+
+    /// Two in-process peers exchange ten messages across one rotation through tuwunel with the counts they get through
+    /// the model: every message decrypted, two room keys over one Olm session on one claimed one-time key.
+    @Test func inProcessPeersGetTheSameCountsThroughTuwunel() async throws {
+        // Arrange
+        let tuwunel = try await TuwunelRuleServer.make(guests: false)
+
+        // Act
+        let model = try await Self.peerFacts(on: ModelRuleServer())
+        let real = try await Self.peerFacts(on: tuwunel)
+
+        // Assert
+        let expected = [
+            "bodies: m1,m2,m3,m4,m5,m6,m7,m8,m9,m10",
+            "receiver: decrypted 10, failures 0, room keys 2, olm sessions 1, waiting 0",
+            "sender: megolm sessions 2, room keys sent 2, olm sessions 1, one-time keys claimed 1, rejected devices 0",
+        ]
+        #expect(model == expected)
+        #expect(real == expected)
+    }
+
+    // MARK: Scenarios
+
+    /// Sends one transaction twice from one device and once from another.
+    static func sendFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let other = try await server.login(alice)
+        let room = try await server.createRoom(alice)
+        let path = "rooms/\(RulePath.segment(room))/send/m.room.message/t1"
+        let first = try await server.call(.put, path, body: ["msgtype": "m.text", "body": "one"], as: alice)
+        let again = try await server.call(.put, path, body: ["msgtype": "m.text", "body": "two"], as: alice)
+        let elsewhere = try await server.call(.put, path, body: ["msgtype": "m.text", "body": "three"], as: other)
+        let sync = try await server.sync(other, since: nil)
+        let messages = Self.timeline(sync, room: room, section: "join").filter { $0.field("type")?.textValue == "m.room.message" }
+        let eventId = { (answer: RuleAnswer) in answer.json.field("event_id")?.textValue }
+        return [
+            "first send: \(first.status)", "same device again answers the same event: \(eventId(first) == eventId(again))",
+            "other device makes a new event: \(eventId(elsewhere) != eventId(first))", "messages in the room: \(messages.count)",
+            "transaction IDs the other device sees: "
+                + messages.compactMap { $0.field("unsigned")?.field("transaction_id")?.textValue }.joined(separator: ","),
+        ]
+    }
+
+    /// Creates a room with each preset and reads its state.
+    static func creationFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        var facts: [String] = []
+        for preset in ["default", "private_chat", "public_chat"] {
+            let body: JSONValue = preset == "default" ? [:] : ["preset": .string(preset)]
+            let room = try await server.createRoom(alice, body)
+            let state = try await server.call(.get, "rooms/\(RulePath.segment(room))/state", as: alice).json.arrayElements ?? []
+            func content(_ type: String, _ key: String) -> String {
+                state.first { $0.field("type")?.textValue == type }?.field("content")?.field(key)?.textValue ?? "none"
+            }
+            let types = Set(state.compactMap { $0.field("type")?.textValue }).sorted().joined(separator: ",")
+            facts.append(
+                "\(preset): version \(content("m.room.create", "room_version")), \(types), "
+                    + "\(content("m.room.join_rules", "join_rule")), \(content("m.room.guest_access", "guest_access")), "
+                    + content("m.room.history_visibility", "history_visibility"))
+        }
+        return facts
+    }
+
+    /// Walks Bob through a refused send and join, an invite, a join and a leave.
+    static func membershipFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let carol = try await server.user("carol")
+        let room = try await server.createRoom(alice)
+        let open = try await server.createRoom(alice, ["preset": "public_chat"])
+        let roomPath = "rooms/\(RulePath.segment(room))"
+        let since = try await server.since(bob)
+        var facts: [String] = []
+        facts.append(
+            "non-member send: "
+                + (try await server.call(.put, "\(roomPath)/send/m.room.message/n1", body: ["body": "x"], as: bob)).outcome)
+        facts.append("join without invite: " + (try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)).outcome)
+        facts.append(
+            "join public room: " + (try await server.call(.post, "rooms/\(RulePath.segment(open))/join", body: [:], as: carol)).outcome)
+        facts.append(
+            "invite: " + (try await server.call(.post, "\(roomPath)/invite", body: ["user_id": .string(bob.userId)], as: alice)).outcome)
+        let invited = try await server.sync(bob, since: since)
+        let stripped = invited.json.field("rooms")?.field("invite")?.field(room)?.field("invite_state")?.field("events")?.arrayElements ?? []
+        let labels = stripped.map { event -> String in
+            let key = event.field("state_key")?.textValue ?? ""
+            let label = key.isEmpty ? "-" : key == alice.userId ? "inviter" : key == bob.userId ? "invitee" : "other"
+            return "\(event.field("type")?.textValue ?? "?") \(label)"
+        }
+        facts.append("invite state: " + labels.sorted().joined(separator: ","))
+        facts.append(
+            "invite a joined user: "
+                + (try await server.call(.post, "\(roomPath)/invite", body: ["user_id": .string(alice.userId)], as: alice)).outcome)
+        facts.append("join: " + (try await server.call(.post, "\(roomPath)/join", body: [:], as: bob)).outcome)
+        let joined = try await server.sync(bob, since: invited.json.field("next_batch")?.textValue)
+        let ownJoin = Self.timeline(joined, room: room, section: "join").contains {
+            $0.field("type")?.textValue == "m.room.member" && $0.field("state_key")?.textValue == bob.userId
+                && $0.field("content")?.field("membership")?.textValue == "join"
+        }
+        facts.append(
+            "after join: joined \(joined.json.field("rooms")?.field("join")?.field(room) != nil), "
+                + "invited \(joined.json.field("rooms")?.field("invite")?.field(room) != nil), own join \(ownJoin)")
+        facts.append("leave: " + (try await server.call(.post, "\(roomPath)/leave", body: [:], as: bob)).outcome)
+        let left = try await server.sync(bob, since: joined.json.field("next_batch")?.textValue)
+        let last = Self.timeline(left, room: room, section: "leave").last
+        let ownLeave =
+            last?.field("state_key")?.textValue == bob.userId && last?.field("content")?.field("membership")?.textValue == "leave"
+        facts.append(
+            "after leave: left \(left.json.field("rooms")?.field("leave")?.field(room) != nil), "
+                + "last event \(ownLeave ? "own leave" : "other")")
+        return facts
+    }
+
+    /// Sends a to-device message twice under one transaction, syncs from before and after it, then sends to `*`.
+    static func toDeviceFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let since = try await server.since(bob)
+        let one = Self.toDevice(to: bob, device: bob.deviceId, content: ["n": 1])
+        let first = try await server.call(.put, "sendToDevice/m.test/tx1", body: one, as: alice)
+        let second = try await server.call(.put, "sendToDevice/m.test/tx1", body: one, as: alice)
+        let delivered = try await server.sync(bob, since: since)
+        let again = try await server.sync(bob, since: since)
+        let later = try await server.sync(bob, since: delivered.json.field("next_batch")?.textValue)
+        _ = try await server.call(.put, "sendToDevice/m.test/tx2", body: Self.toDevice(to: bob, device: "*", content: ["all": true]), as: alice)
+        let everyDevice = try await server.sync(bob, since: later.json.field("next_batch")?.textValue)
+        func describe(_ answer: RuleAnswer) -> String {
+            let events = answer.json.field("to_device")?.field("events")?.arrayElements ?? []
+            guard !events.isEmpty else {
+                return "none"
+            }
+            return events.map { event in
+                let sender = event.field("sender")?.textValue == alice.userId ? "sender" : "other"
+                let content = String(decoding: (try? CanonicalJSON.encode(event.field("content") ?? .null)) ?? [], as: UTF8.self)
+                return "\(event.field("type")?.textValue ?? "?") from \(sender) \(content)"
+            }.joined(separator: " | ")
+        }
+        return [
+            "sends: \(first.status),\(second.status)", "first sync: \(describe(delivered))", "same since again: \(describe(again))",
+            "later since: \(describe(later))", "every device: \(describe(everyDevice))",
+        ]
+    }
+
+    /// Uploads keys out of order, queries them and claims five times.
+    static func keyFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let device = bob.deviceId
+        let deviceKeys: JSONValue = .object(
+            JSONObject(members: [
+                .init(key: "algorithms", value: ["m.olm.v1.curve25519-aes-sha2", "m.megolm.v1.aes-sha2"]),
+                .init(key: "device_id", value: .string(device)),
+                .init(
+                    key: "keys",
+                    value: .object(
+                        JSONObject(members: [
+                            .init(key: JSONKey("curve25519:\(device)"), value: "curve"), .init(key: JSONKey("ed25519:\(device)"), value: "ed"),
+                        ]))),
+                .init(key: "signatures", value: [:]), .init(key: "user_id", value: .string(bob.userId)),
+            ]))
+        let oneTimeKeys: JSONValue = [
+            "signed_curve25519:K2": ["key": "k2", "signatures": [:]], "signed_curve25519:K0": ["key": "k0", "signatures": [:]],
+            "signed_curve25519:K1": ["key": "k1", "signatures": [:]],
+        ]
+        let counts = { (answer: RuleAnswer) in answer.json.field("one_time_key_counts")?.field("signed_curve25519")?.integerValue ?? -1 }
+        let first = try await server.call(.post, "keys/upload", body: ["device_keys": deviceKeys, "one_time_keys": oneTimeKeys], as: bob)
+        let again = try await server.call(.post, "keys/upload", body: ["one_time_keys": oneTimeKeys], as: bob)
+        let fallback = try await server.call(
+            .post, "keys/upload",
+            body: ["fallback_keys": ["signed_curve25519:F1": ["key": "f1", "fallback": true, "signatures": [:]]]], as: bob)
+        func left() async throws -> String {
+            let sync = try await server.sync(bob, since: nil).json
+            let count = sync.field("device_one_time_keys_count")?.field("signed_curve25519")?.integerValue ?? -1
+            let unused = sync.field("device_unused_fallback_key_types")?.arrayElements?.compactMap(\.textValue) ?? []
+            return "\(count) left, unused fallback \(unused.isEmpty ? "none" : unused.joined(separator: ","))"
+        }
+        var facts = ["uploads: \(counts(first)),\(counts(again)),\(counts(fallback))", "sync: \(try await left())"]
+        let query = try await server.call(.post, "keys/query", body: ["device_keys": .object(JSONObject(members: [.init(key: JSONKey(bob.userId), value: [])]))], as: alice)
+        let answered = query.json.field("device_keys")?.field(bob.userId)?.field(device)
+        facts.append("query answers the uploaded keys: \(Self.canonical(answered) == Self.canonical(deviceKeys))")
+        let claim: JSONValue = [
+            "one_time_keys": .object(
+                JSONObject(members: [
+                    .init(key: JSONKey(bob.userId), value: .object(JSONObject(members: [.init(key: JSONKey(device), value: "signed_curve25519")])))
+                ]))
+        ]
+        for _ in 0..<5 {
+            let claimed = try await server.call(.post, "keys/claim", body: claim, as: alice)
+            let key = claimed.json.field("one_time_keys")?.field(bob.userId)?.field(device)?.objectMembers?.first
+            let label = (key?.key.rawValue ?? "nothing") + (key?.value.field("fallback") == true ? " fallback" : "")
+            facts.append("claim: \(label), \(try await left())")
+        }
+        let unknown: JSONValue = [
+            "one_time_keys": .object(
+                JSONObject(members: [
+                    .init(key: JSONKey(bob.userId), value: ["NODEVICE": "signed_curve25519"])
+                ]))
+        ]
+        let none = try await server.call(.post, "keys/claim", body: unknown, as: alice)
+        let nothing = none.json.field("one_time_keys")?.field(bob.userId)?.field("NODEVICE") == nil
+        facts.append("unknown device: \(nothing ? "nothing" : "a key")")
+        return facts
+    }
+
+    /// Bob shares a room with Alice, Carol does not; both upload device keys.
+    static func deviceListFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let carol = try await server.user("carol")
+        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        _ = try await server.call(.post, "rooms/\(RulePath.segment(room))/join", body: [:], as: bob)
+        let since = try await server.since(alice)
+        for account in [bob, carol] {
+            let keys: JSONValue = [
+                "device_keys": [
+                    "user_id": .string(account.userId), "device_id": .string(account.deviceId),
+                    "algorithms": ["m.olm.v1.curve25519-aes-sha2"], "keys": [:], "signatures": [:],
+                ]
+            ]
+            _ = try await server.call(.post, "keys/upload", body: keys, as: account)
+        }
+        let sync = try await server.sync(alice, since: since)
+        let changed = sync.json.field("device_lists")?.field("changed")?.arrayElements?.compactMap(\.textValue) ?? []
+        let labels = changed.compactMap { $0 == bob.userId ? "room mate" : $0 == carol.userId ? "stranger" : nil }
+        return ["changed: " + labels.sorted().joined(separator: ",")]
+    }
+
+    /// Global and room account data, the caller's and another user's.
+    static func accountDataFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let since = try await server.since(bob)
+        let mine = "user/\(RulePath.segment(bob.userId))"
+        var facts = ["no token: " + (try await server.call(.get, "\(mine)/account_data/m.x", as: nil)).outcome]
+        facts.append("never written: " + (try await server.call(.get, "\(mine)/account_data/m.x", as: bob)).outcome)
+        facts.append("write: " + (try await server.call(.put, "\(mine)/account_data/m.x", body: ["v": 1], as: bob)).outcome)
+        facts.append("read: " + Self.canonical((try await server.call(.get, "\(mine)/account_data/m.x", as: bob)).json))
+        facts.append("other user writes: " + (try await server.call(.put, "\(mine)/account_data/m.x", body: ["v": 2], as: alice)).outcome)
+        facts.append("other user reads: " + (try await server.call(.get, "\(mine)/account_data/m.x", as: alice)).outcome)
+        let next = try await server.sync(bob, since: since)
+        facts.append("next sync: " + Self.types(next.json.field("account_data")))
+        let after = try await server.sync(bob, since: next.json.field("next_batch")?.textValue)
+        facts.append("sync after: " + Self.types(after.json.field("account_data")))
+        let room = try await server.createRoom(bob)
+        let roomSince = try await server.since(bob)
+        let roomPath = "\(mine)/rooms/\(RulePath.segment(room))/account_data/m.y"
+        facts.append("room write: " + (try await server.call(.put, roomPath, body: ["w": 1], as: bob)).outcome)
+        facts.append("room read: " + Self.canonical((try await server.call(.get, roomPath, as: bob)).json))
+        let roomSync = try await server.sync(bob, since: roomSince)
+        facts.append("room sync: " + Self.types(roomSync.json.field("rooms")?.field("join")?.field(room)?.field("account_data")))
+        let elsewhere = try await server.createRoom(alice)
+        facts.append(
+            "room write elsewhere: "
+                + (try await server.call(.put, "\(mine)/rooms/\(RulePath.segment(elsewhere))/account_data/m.z", body: ["z": 1], as: bob))
+                .outcome)
+        return facts
+    }
+
+    /// The registration stages, and token refusals of `whoami`.
+    static func registrationFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let username = server.unique("newcomer")
+        let request: JSONValue = ["username": .string(username), "password": "pw-newcomer-1"]
+        let challenge = try await server.call(.post, "register", body: request, as: nil)
+        let session = challenge.json.field("session") ?? .null
+        let wrong = try await server.call(
+            .post, "register", body: request.setting("auth", to: ["type": "m.login.registration_token", "token": "wrong", "session": session]),
+            as: nil)
+        let unknown = try await server.call(
+            .post, "register",
+            body: request.setting("auth", to: ["type": "m.login.registration_token", "token": "wrong", "session": "nosuchsession"]), as: nil)
+        let localpart = String(alice.userId.dropFirst().prefix { $0 != ":" })
+        let taken = try await server.call(.post, "register", body: ["username": .string(localpart), "password": "pw-x-1"], as: nil)
+        let stranger = RuleAccount(userId: alice.userId, deviceId: alice.deviceId, token: "no-such-token", password: "")
+        let whoami = try await server.call(.get, "account/whoami", as: alice)
+        return [
+            "challenge: \(challenge.status), stages \(Self.stages(challenge)), session \(challenge.json.field("session")?.textValue != nil)",
+            "wrong token: \(wrong.outcome), stages \(Self.stages(wrong))", "unknown session: \(unknown.outcome)",
+            "taken username: \(taken.outcome)",
+            "unknown token: " + (try await server.call(.get, "account/whoami", as: stranger)).outcome,
+            "no token: " + (try await server.call(.get, "account/whoami", as: nil)).outcome,
+            "whoami: " + Self.keys(whoami.json),
+        ]
+    }
+
+    /// A guest registers and joins.
+    static func guestFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let registered = try await server.call(.post, "register", query: ["kind": "guest"], body: [:], as: nil)
+        let guest = try await server.guest()
+        let whoami = try await server.call(.get, "account/whoami", as: guest)
+        let open = try await server.createRoom(alice, ["preset": "public_chat"])
+        let invited = try await server.createRoom(alice, ["invite": [.string(guest.userId)]])
+        return [
+            "register: " + Self.keys(registered.json), "whoami: " + Self.keys(whoami.json),
+            "join public room: " + (try await server.call(.post, "rooms/\(RulePath.segment(open))/join", body: [:], as: guest)).outcome,
+            "join invited room: " + (try await server.call(.post, "rooms/\(RulePath.segment(invited))/join", body: [:], as: guest)).outcome,
+        ]
+    }
+
+    /// The default upgrade with the guest's own localpart and with another username.
+    static func upgradeFacts(on server: some RuleServer) async throws -> [String] {
+        let guest = try await server.guest()
+        let localpart = String(guest.userId.dropFirst().prefix { $0 != ":" })
+        let own = try await server.call(
+            .post, "register", body: ["username": .string(localpart), "password": "pw-up-1", "guest_access_token": .string(guest.token)],
+            as: nil)
+        let username = server.unique("upgraded")
+        let other: JSONValue = ["username": .string(username), "password": "pw-up-1", "guest_access_token": .string(guest.token)]
+        let challenge = try await server.call(.post, "register", body: other, as: nil)
+        let registration = server is ModelRuleServer ? "model-registration-token" : (server as? TuwunelRuleServer)?.tenant.registrationToken ?? ""
+        let done = try await server.call(
+            .post, "register",
+            body: other.setting(
+                "auth",
+                to: ["type": "m.login.registration_token", "token": .string(registration), "session": challenge.json.field("session") ?? .null]),
+            as: nil)
+        let named = done.json.field("user_id")?.textValue?.hasPrefix("@\(username):") ?? false
+        let whoami = try await server.call(.get, "account/whoami", as: guest)
+        return [
+            "own localpart: \(own.outcome)", "other username: \(challenge.status), stages \(Self.stages(challenge))",
+            "after the stage: \(done.status), the named user \(named)",
+            "guest after: is_guest \(whoami.json.field("is_guest") == true)",
+        ]
+    }
+
+    /// A guest made full keeps its token.
+    static func keptTokenFacts(on server: some RuleServer) async throws -> [String] {
+        let guest = try await server.guest()
+        try await server.makeFull(guest)
+        let whoami = try await server.call(.get, "account/whoami", as: guest)
+        return [
+            "old token: \(whoami.status)", "same user: \(whoami.json.field("user_id")?.textValue == guest.userId)",
+            "same device: \(whoami.json.field("device_id")?.textValue == guest.deviceId)",
+        ]
+    }
+
+    /// Alice's event as Bob's incremental sync gives it.
+    static func eventFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        _ = try await server.call(.post, "rooms/\(RulePath.segment(room))/join", body: [:], as: bob)
+        let since = try await server.since(bob)
+        _ = try await server.call(.put, "rooms/\(RulePath.segment(room))/send/m.room.message/e1", body: ["body": "x"], as: alice)
+        let sync = try await server.sync(bob, since: since)
+        let event = Self.timeline(sync, room: room, section: "join").last { $0.field("type")?.textValue == "m.room.message" }
+        return [
+            "members: " + Self.keys(event?.removing(["unsigned"]) ?? .null),
+            "transaction ID for another user: \(event?.field("unsigned")?.field("transaction_id") != nil)",
+        ]
+    }
+
+    /// Bob's long poll from before Alice's send.
+    static func longPollFacts(on server: some RuleServer) async throws -> [String] {
+        let alice = try await server.user("alice")
+        let bob = try await server.user("bob")
+        let room = try await server.createRoom(alice, ["invite": [.string(bob.userId)]])
+        _ = try await server.call(.post, "rooms/\(RulePath.segment(room))/join", body: [:], as: bob)
+        let since = try await server.since(bob)
+        let poll = Task { try await server.call(.get, "sync", query: ["since": since, "timeout": "8000"], body: nil, as: bob) }
+        let sent = try await server.call(.put, "rooms/\(RulePath.segment(room))/send/m.room.message/p1", body: ["body": "x"], as: alice)
+        let answer = try await poll.value
+        let ids = Self.timeline(answer, room: room, section: "join").compactMap { $0.field("event_id")?.textValue }
+        return ["poll answered with the event: \(ids.contains(sent.json.field("event_id")?.textValue ?? "-"))"]
+    }
+
+    /// Ten messages from Alice's peer to Bob's, rotating before the sixth; Bob syncs after the fifth and the tenth.
+    static func peerFacts(on server: some RuleServer) async throws -> [String] {
+        let aliceAccount = try await server.user("alice")
+        let bobAccount = try await server.user("bob")
+        let alice = try InProcessPeer(connection: server.connection(for: aliceAccount), credentials: try Self.credentials(aliceAccount))
+        let bob = try InProcessPeer(connection: server.connection(for: bobAccount), credentials: try Self.credentials(bobAccount))
+        try await alice.uploadKeys(oneTimeKeys: 3)
+        try await bob.uploadKeys(oneTimeKeys: 3)
+        let room = try await alice.createRoom(inviting: [bob.userId])
+        try await bob.sync()
+        try await bob.join(room)
+        try await bob.sync()
+        try await alice.sync()
+        for number in 1...10 {
+            if number == 6 {
+                await alice.rotate(room)
+            }
+            try await alice.send(text: "m\(number)", in: room)
+            if number == 5 || number == 10 {
+                try await bob.sync()
+            }
+        }
+        let bodies = await bob.messages(in: room).filter {
+            if case .decrypted = $0.outcome { true } else { false }
+        }.compactMap(\.body)
+        let received = await bob.counts
+        let sent = await alice.counts
+        return [
+            "bodies: " + bodies.joined(separator: ","),
+            "receiver: decrypted \(received.decrypted), failures \(received.decryptionFailures), room keys \(received.roomKeysReceived), "
+                + "olm sessions \(received.olmSessionsCreated), waiting \(received.waiting)",
+            "sender: megolm sessions \(sent.megolmSessionsCreated), room keys sent \(sent.roomKeysSent), olm sessions \(sent.olmSessionsCreated), "
+                + "one-time keys claimed \(sent.oneTimeKeysClaimed), rejected devices \(sent.rejectedDevices)",
+        ]
+    }
+
+    // MARK: Reading answers
+
+    /// The timeline events of `room` in the `section` (`join`, `leave`) of a sync answer.
+    static func timeline(_ sync: RuleAnswer, room: String, section: String) -> [JSONValue] {
+        sync.json.field("rooms")?.field(section)?.field(room)?.field("timeline")?.field("events")?.arrayElements ?? []
+    }
+
+    /// The `{"messages": {user: {device: content}}}` body of a to-device request.
+    static func toDevice(to account: RuleAccount, device: String, content: JSONValue) -> JSONValue {
+        [
+            "messages": .object(
+                JSONObject(members: [
+                    .init(key: JSONKey(account.userId), value: .object(JSONObject(members: [.init(key: JSONKey(device), value: content)])))
+                ]))
+        ]
+    }
+
+    /// The canonical JSON of `value`, `none` when absent.
+    static func canonical(_ value: JSONValue?) -> String {
+        guard let value, let bytes = try? CanonicalJSON.encode(value) else {
+            return "none"
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// The sorted member names of an object.
+    static func keys(_ value: JSONValue) -> String {
+        (value.objectMembers ?? []).map(\.key.rawValue).sorted().joined(separator: ",")
+    }
+
+    /// The types of an `account_data`-shaped section, `none` when it is absent or empty.
+    static func types(_ section: JSONValue?) -> String {
+        let types = section?.field("events")?.arrayElements?.compactMap { $0.field("type")?.textValue } ?? []
+        return types.isEmpty ? "none" : types.joined(separator: ",")
+    }
+
+    /// The stages of a challenge's flows.
+    static func stages(_ answer: RuleAnswer) -> String {
+        (answer.json.field("flows")?.arrayElements ?? []).map { flow in
+            (flow.field("stages")?.arrayElements ?? []).compactMap(\.textValue).joined(separator: "+")
+        }.joined(separator: "|")
+    }
+
+    /// Peer credentials of a rule account.
+    static func credentials(_ account: RuleAccount) throws -> PeerCredentials {
+        PeerCredentials(
+            userId: try UserId(account.userId), deviceId: try DeviceId(account.deviceId), accessToken: AccessToken(account.token))
+    }
+}

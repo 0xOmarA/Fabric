@@ -184,7 +184,8 @@ package final class ServerModel: Sendable {
     {
         let made = state.withLock { state -> Result<ModelAccount, ServerModelError> in
             do throws(ModelRefusal) {
-                guard let account = state.account(try make(&state)) else {
+                let device = try make(&state)
+                guard let account = state.account(device) else {
                     return .failure(.inconsistent)
                 }
                 return .success(account)
@@ -269,7 +270,10 @@ package final class ServerModel: Sendable {
                 if since != nil, position == nil {
                     return .pass
                 }
-                guard let answer = state.sync(for: try device(), since: position) else {
+                guard let caller = try? device() else {
+                    return state.presentsRevokedToken(device.caller) ? .answer(.response(ModelRefusal.unknownToken.response)) : .pass
+                }
+                guard let answer = state.sync(for: caller, since: position) else {
                     return .pass
                 }
                 return .answer(.response(answer))
