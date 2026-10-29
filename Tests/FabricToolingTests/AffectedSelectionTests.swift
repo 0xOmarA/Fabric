@@ -242,6 +242,33 @@ struct AffectedSelectionTests {
     }
 }
 
+/// The oracle's own reading rules on code written for the case, so what counts as a read does not depend on what the
+/// test sources happen to contain.
+struct SourceReferenceRuleTests {
+    /// Lint tests name fixture-relative paths that also exist in the repository: the location of an expected finding
+    /// and a line of a debt list are literal text, while a path opened on its own, or a folder a path is built under, is
+    /// a read.
+    @Test func pathInsideLongerLiteralTextIsNotARead() throws {
+        // Arrange
+        let tracked: Set<String> = [
+            "Sources/FabricHost/Launch/HostProcess.swift", "scripts/test.sh", "Tests/Fixtures/spec/a.json", "Tests/Fixtures/spec/b.json",
+        ]
+        let code = #"""
+            let expected = ["Sources/FabricHost/Launch/HostProcess.swift:12: unbounded loop"]
+            try root.write("scripts/debt/L21.txt", "scripts/test.sh:bench  # serial run\n")
+            let message = "scripts/test.sh is not present yet"
+            let opened = Tooling.repositoryRoot.appending(path: "Sources/FabricHost/Launch/HostProcess.swift")
+            let spec = Tooling.repositoryRoot.appending(path: "Tests/Fixtures/spec/\(name).json")
+            """#
+
+        // Act
+        let named = try SourceReferences.namedPaths(in: code, tracked: tracked)
+
+        // Assert
+        #expect(named == ["Sources/FabricHost/Launch/HostProcess.swift", "Tests/Fixtures/spec/a.json", "Tests/Fixtures/spec/b.json"])
+    }
+}
+
 /// The mapper's own mechanics on a small throwaway repository with a graph of its own, so each rule is checked
 /// without depending on how the real graph happens to look.
 @Suite(.scratchDirectory)
@@ -554,18 +581,35 @@ enum SourceReferences {
     static func repositoryReads(tracked: [String]) throws -> Set<RuntimeRead> {
         let map = try AreaMapFile.load()
         let trackedSet = Set(tracked)
-        let literal = try NSRegularExpression(pattern: #""((?:Sources|Tests|scripts|Packaging|Localization)/[A-Za-z0-9_./-]*)"#)
         var reads: Set<RuntimeRead> = []
         for file in try testFiles() {
             let referrer = referrer(of: file.path, map: map)
-            for named in captures(of: literal, in: file.code).flatMap({ $0 }) {
-                let folder = named.hasSuffix("/") ? named : named + "/"
-                let files = trackedSet.contains(named)
-                    ? [named] : named.hasPrefix("Sources/") ? [] : tracked.filter { $0.hasPrefix(folder) }
-                reads.formUnion(files.map { RuntimeRead(referrer: referrer, path: $0) })
-            }
+            reads.formUnion(try namedPaths(in: file.code, tracked: trackedSet).map { RuntimeRead(referrer: referrer, path: $0) })
         }
         return reads
+    }
+
+    /// The tracked files one piece of test code names, in the order it names them. A path handed to a file or process
+    /// API is a string literal of its own, so only a path that closes its literal, or that interpolation continues
+    /// (`"Tests/Fixtures/spec/\(name)"`), counts: an exact tracked file as itself, a folder outside Sources/ as every
+    /// tracked file under it. A path that more literal text follows is text, not a read: the location of an expected
+    /// lint finding (`"Sources/FabricHost/Launch/HostProcess.swift:12: ..."`, relative to a fixture root), a line of an
+    /// allow or debt list written into a fixture, or a message.
+    static func namedPaths(in code: String, tracked: Set<String>) throws -> [String] {
+        try captures(of: pathLiteral.get(), in: code).flatMap { $0 }.flatMap { named -> [String] in
+            if tracked.contains(named) {
+                return [named]
+            }
+            guard !named.hasPrefix("Sources/") else { return [] }
+            let folder = named.hasSuffix("/") ? named : named + "/"
+            return tracked.filter { $0.hasPrefix(folder) }.sorted()
+        }
+    }
+
+    /// A repository path opening a string literal and followed by the closing quote or the start of an interpolation
+    /// (a lookahead, so the capture is the path alone). Compiled once per process.
+    private static let pathLiteral = Result<NSRegularExpression, any Error> {
+        try NSRegularExpression(pattern: #""((?:Sources|Tests|scripts|Packaging|Localization)/[A-Za-z0-9_./-]*)(?="|\\\()"#)
     }
 
     /// Python peers test code starts or drives: by file name (`call_peer.py`, or `"call_peer"` for a name with an

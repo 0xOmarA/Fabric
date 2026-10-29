@@ -156,7 +156,7 @@ During the overhaul T3 is replaced by the transition rule:
 - The path edges of `scripts/test-runtime-edges.txt` add what reads a path at run time: peer folders, shared fixtures, scripts other tests run, `Localization`, `Packaging`. `none` marks a path nothing reads; `not-run` one only opt-in runs use.
 - `scripts/**` selects FabricToolingTests, and lint's inputs also run lint. Any other path is unknown and runs everything.
 
-Each suite of `scripts/test.sh` gets one `--filter` pattern: whole targets by module, areas by their test files' names, which end every test ID. FabricToolingTests checks the mapping against what the tests do: every test that launches a built executable, names a repository file in code or drives a peer must be selected by a change to it. When a test starts reading a new file, add the edge in the same change.
+Each suite of `scripts/test.sh` gets one `--filter` pattern: whole targets by module, areas by their test files' names, which end every test ID. FabricToolingTests checks the mapping against what the tests do: every test that launches a built executable, names a repository file in code or drives a peer must be selected by a change to it. A file counts as named when its path is a string literal of its own (or a folder an interpolated path is built under); a path that more literal text follows, such as the location in an expected lint finding or a line of a fixture's allow list, is text. When a test starts reading a new file, add the edge in the same change.
 
 Interim tools, until E-AFFECTED and E-ADMIT-GATE land (P0-PROCESS, CR-W13-21). They live in the untracked, shared `.tools/process` and keep their state in the main checkout's `.build/process`:
 
