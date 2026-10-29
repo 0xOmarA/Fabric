@@ -65,7 +65,7 @@ nonisolated package struct QuickSwitchRooms: QuickSwitcherSource {
         }
         let locale = locale
         return await MainActor.run {
-            names.map { QuickSwitcherItem(room: $0.room, title: RoomListText.title(RoomTitle($0.name, locale: locale), locale: locale), presentation: .onScreen) }
+            names.map { QuickSwitcherItem(room: $0.room, title: RoomListText.title(RoomTitle($0.name, locale: locale), locale: locale)) }
         }
     }
 }
