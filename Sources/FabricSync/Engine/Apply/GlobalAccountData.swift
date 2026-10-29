@@ -121,8 +121,9 @@ enum IgnoredUserList {
     /// account and at the rooms whose display depends on that user: invites they sent (`RoomListOrder` hides or
     /// shows them), DMs with them, the joined rooms they are joined to, whose open timelines read again, and the
     /// rooms whose preview they can decide: rooms of the account's where they hold any membership (a user who sent the
-    /// newest message and then left is still the preview) and rooms whose preview shows their message. Each
-    /// removed user also queues
+    /// newest message and then left is still the preview), rooms whose preview shows their message (an ignore moves it
+    /// off), and rooms where they have a message newer than the preview, or any message when there is no preview (an
+    /// unignore can bring it back even where the store holds no member event of theirs). Each removed user also queues
     /// `sync.refreshRoomState` for every joined room they are joined to, and for no other room: the server
     /// withheld their events while they were ignored, and a refresh of those rooms is all an unignore costs,
     /// never a resync of the account (DC 9.9, STARTUP-05). A refresh already live for a room is reused.
@@ -189,7 +190,9 @@ private struct IgnoredUserRooms {
     /// Joined rooms the user is joined to.
     let shared: [RoomId]
     /// Rooms whose latest event the user's ignored state can decide: joined rooms where the user holds any membership,
-    /// and rooms whose stored preview is the user's event.
+    /// rooms whose stored preview is the user's event (what an ignore takes away), and rooms where the user has a placed
+    /// main-sequence event newer than the stored pointer, or any when the room has no pointer (what an unignore can bring
+    /// back, whether or not the store holds the user's member event).
     let previews: [RoomId]
 
     /// Reads the four sets.
@@ -197,7 +200,9 @@ private struct IgnoredUserRooms {
         invites = try txn.query(IgnoredUserRoomsQuery.invites, user).compactMap { try? RoomId($0) }
         directs = try txn.query(IgnoredUserRoomsQuery.directs, user).compactMap { try? RoomId($0) }
         shared = try txn.query(IgnoredUserRoomsQuery.shared, user).compactMap { try? RoomId($0) }
-        previews = try (txn.query(IgnoredUserRoomsQuery.membered, user) + txn.query(IgnoredUserRoomsQuery.previewed, user)).compactMap { try? RoomId($0) }
+        let deciding = try txn.query(IgnoredUserRoomsQuery.membered, user) + txn.query(IgnoredUserRoomsQuery.previewed, user)
+            + txn.query(IgnoredUserRoomsQuery.newerThanPreview, user)
+        previews = deciding.compactMap { try? RoomId($0) }
     }
 
     /// The marks of the change: `accountData` at the account and at every room. At an invite it is the mark that
@@ -348,6 +353,10 @@ private enum IgnoredUserRoomsQuery: StoreQuery {
     case membered
     /// Rooms whose stored latest event the user sent (one row per summarised room).
     case previewed
+    /// Rooms where the user has a placed event newer than the stored latest event in its sequence, or, for a room with
+    /// no latest item, anywhere in the main sequence (one row per summarised room; the items after the pointer are read
+    /// through the primary key, so the work is bounded by what follows each pointer).
+    case newerThanPreview
 
     /// The user.
     typealias Bindings = UserNid
@@ -381,6 +390,21 @@ private enum IgnoredUserRoomsQuery: StoreQuery {
             JOIN event AS e ON e.event_nid = s.latest_event_nid
             JOIN room_ref AS r ON r.room_nid = s.room_nid
             WHERE e.sender_nid = ?1
+            """
+        case .newerThanPreview:
+            """
+            SELECT r.room_id FROM room_summary AS s
+            JOIN room_ref AS r ON r.room_nid = s.room_nid
+            WHERE (s.latest_kind = 2 AND EXISTS (
+                SELECT 1 FROM timeline_item AS p
+                JOIN timeline_item AS n ON n.sequence_id = p.sequence_id AND n.order_key > p.order_key
+                JOIN event AS e ON e.event_nid = n.event_nid
+                WHERE p.event_nid = s.latest_event_nid AND e.sender_nid = ?1))
+              OR (s.latest_kind = 1 AND EXISTS (
+                SELECT 1 FROM timeline_sequence AS q
+                JOIN timeline_item AS n ON n.sequence_id = q.sequence_id
+                JOIN event AS e ON e.event_nid = n.event_nid
+                WHERE q.room_nid = s.room_nid AND q.role = 1 AND e.sender_nid = ?1))
             """
         }
     }
