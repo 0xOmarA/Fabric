@@ -197,9 +197,12 @@ private struct Templates: Sendable {
 
     /// The tokens under `blind`.
     init(blind: BlindTokenizer) {
-        let plain = (0..<(8 * SeededIndex.fillerWords)).map { index in
-            Array(SearchTokenizer.documentTokens(of: SearchNormalizer.normalize(SeededIndex.text(ofTemplate: index))))
+        let texts = (0..<(8 * SeededIndex.fillerWords)).map(SeededIndex.text(ofTemplate:))
+        var tokensOfText: [String: [SearchToken]] = [:]
+        for text in Set(texts) {
+            tokensOfText[text] = Array(SearchTokenizer.documentTokens(of: SearchNormalizer.normalize(text)))
         }
+        let plain = texts.map { tokensOfText[$0] ?? [] }
         let distinct = Array(Set(plain.flatMap(\.self)))
         let hashes = Dictionary(uniqueKeysWithValues: zip(distinct, blind.hash(distinct).map(\.text)))
         let templateTokens = plain.map { template in template.compactMap { hashes[$0] }.sorted() }

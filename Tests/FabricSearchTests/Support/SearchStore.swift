@@ -5,6 +5,7 @@ import FabricSearch
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
 import FabricTestTime
 import FabricWork
 import Foundation
@@ -44,11 +45,12 @@ struct SearchStore {
         try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, SyncModule.self, SearchModule.self])
     }
 
-    /// A fresh store in a new scratch folder.
+    /// A fresh store in a new scratch folder, cloned from the process's template of these modules (`StoreTemplates`),
+    /// off the cooperative pool.
     static func make(named name: String = "search") async throws -> SearchStore {
         let root = try TestScratch.newFolder(named: name)
         let location = StoreLocation(root: FabricPaths(root: root), account: try AccountKey("0123456789abcdef0123456789abcdef"))
-        _ = try AccountStoreFile.create(location, modules: try modules(), creator: .app)
+        _ = try await StoreTemplates.createAccountStore(location, modules: try modules(), creator: .app)
         return try await open(root: root)
     }
 
@@ -179,6 +181,19 @@ struct SearchStore {
             }
             try txn.execute(EventEviction.event, target.nid, effect: .changes([.timeline: [.room(room), .event(room, event.id)]]))
             try txn.execute(EventEviction.effective, target.nid, effect: .changes([.relations: [.event(room, event.id)]]))
+        }
+    }
+
+    /// Deletes every event of `events` as eviction does, in one transaction, marking `timeline` at each event.
+    func evict(_ events: [TestEvent], in room: RoomId) async throws {
+        try await write { txn throws(StoreFailure) in
+            for event in events {
+                guard case .interned(let target) = try txn.lookup(event.id) else {
+                    continue
+                }
+                try txn.execute(EventEviction.event, target.nid, effect: .changes([.timeline: [.room(room), .event(room, event.id)]]))
+                try txn.execute(EventEviction.effective, target.nid, effect: .changes([.relations: [.event(room, event.id)]]))
+            }
         }
     }
 
