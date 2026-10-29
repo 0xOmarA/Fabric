@@ -33,7 +33,6 @@ Tests/FabricDesignTests/Support/DesignScene.swift:eventually#1  # U-UI-GALLERY: 
 Tests/FabricDesignTests/Support/DesignScene.swift:eventually#2  # U-UI-GALLERY: eventually poll
 Tests/FabricDesignTests/Support/DesignScene.swift:eventually#3  # U-UI-GALLERY: eventually poll
 Tests/FabricDesignTests/Support/DesignSceneDoubles.swift:yield-loop#1  # U-UI-GALLERY: Task.yield loop
-Tests/FabricIntegrationTests/AccountLifecycle/AccountOperationHarness.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricIntegrationTests/AccountLifecycle/DeviceBootstrapIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll
 Tests/FabricIntegrationTests/AccountLifecycle/EngineOperationRunner.swift:eventually-finds#1  # I-QUIRKS: eventuallyFinds poll
 Tests/FabricIntegrationTests/AccountLifecycle/LogoutJournalIntegrationTests.swift:eventually#1  # I-QUIRKS: eventually poll

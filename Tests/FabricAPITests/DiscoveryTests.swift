@@ -6,13 +6,15 @@ import Testing
 
 /// The discovery algorithm as a pure state machine, and the base URLs it works with.
 struct DiscoveryTests {
-    /// A server name with a `.well-known` that names another base URL, a `/versions` that advertises v1.x
-    /// and both sign-in probes answering: the machine asks for each in turn and ends with an OAuth profile
-    /// whose legacy flows are present, naming the declared identity server.
-    @Test func wellKnownThenVersionsThenParallelProbesYieldProfile() throws {
+    /// A server name with a `.well-known` that names another base URL and an identity server, a `/versions` that
+    /// advertises v1.x, the identity server's status check and both sign-in probes answering: the machine asks for
+    /// `/versions` and the status check together, then the probes, and ends with an OAuth profile whose legacy flows
+    /// are present, naming the declared identity server.
+    @Test func wellKnownThenVersionsAndIdentityStatusThenParallelProbesYieldProfile() throws {
         // Arrange
         var machine = DiscoveryMachine(input: .serverName(try ServerName("example.org")))
         let base = try HomeserverURL(validating: "https://matrix.example.org")
+        let identity = try IdentityServerURL(validating: "https://vector.im")
 
         // Act
         let start = machine.start()
@@ -23,20 +25,22 @@ struct DiscoveryTests {
                     ClientWellKnown(
                         homeserverBaseURL: "https://matrix.example.org/", identityServerBaseURL: "https://vector.im"))))
         let afterVersions = machine.receive(.versions(base), .success(.versions(Self.versions)))
+        let afterStatus = machine.receive(.identityStatus(identity), .success(.identityStatus))
         let afterAuth = machine.receive(.authMetadata(base), .success(.authMetadata(try Self.metadata())))
         let afterLogin = machine.receive(.loginFlows(base), .success(.loginFlows(Self.flows)))
 
         // Assert
         #expect(start == .send([.wellKnown(try HomeserverURL(validating: "https://example.org"))]))
-        #expect(afterWellKnown == .send([.versions(base)]))
-        #expect(afterVersions == .send([.authMetadata(base), .loginFlows(base)]))
+        #expect(afterWellKnown == .send([.versions(base), .identityStatus(identity)]))
+        #expect(afterVersions == .waiting)
+        #expect(afterStatus == .send([.authMetadata(base), .loginFlows(base)]))
         #expect(afterAuth == .waiting)
         #expect(
             afterLogin
                 == .finished(
                     .ready(
                         HomeserverProfile(
-                            baseURL: base, identityServer: .declared(try HomeserverURL(validating: "https://vector.im")),
+                            baseURL: base, identityServer: .declared(identity),
                             versions: Self.versions, auth: .oauth(try Self.metadata(), legacy: .flows(Self.flows))))))
     }
 

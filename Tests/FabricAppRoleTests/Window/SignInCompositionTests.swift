@@ -63,9 +63,10 @@ struct SignInCompositionTests {
         #expect(end == .quit)
     }
 
-    /// Single sign-on opens the browser sheet; its callback reaches the app as an opened URL, which the composition hands
-    /// to the waiting session instead of the activation queue, and the sign-in completes with the callback's login
-    /// token. A URL that is not the callback passes on to the queue.
+    /// Single sign-on opens the browser sheet; its callback, which names the attempt the sheet's `redirectUrl`
+    /// carries, reaches the app as an opened URL, which the composition hands to the waiting session instead of the
+    /// activation queue, and the sign-in completes with the callback's login token. A URL that is not the callback
+    /// passes on to the queue.
     @Test func singleSignOnCallbackFromAnOpenedURLFinishesTheSignIn() async throws {
         // Arrange
         let scene = try AppScene()
@@ -83,19 +84,74 @@ struct SignInCompositionTests {
         }
         signIn.model.signIn(singleSignOn: choice)
         await scene.settle { !scene.browser.requests.isEmpty }
-        let callback = "\(BuildIdentity.channel.bundleIdentifier):/sso/callback?loginToken=token-from-the-browser"
+        let redirect = try #require(scene.browser.requests.first.flatMap { Self.query("redirectUrl", of: $0.url) })
+        let callback = "\(redirect)&loginToken=token-from-the-browser"
         let other = "x-fabric-open://n?v=1&k=lastState"
 
         // Act
         let passedOn = composition.takeSignInCallbacks([other, callback])
-        await scene.settle { composition.window?.session != nil }
+        await scene.settle { composition.window?.session != nil || scene.browser.requests.count > 1 }
         let shown = composition.window?.session?.surface.account
         let end = await scene.quit(composition, run: run)
 
         // Assert
+        #expect(redirect.hasPrefix("\(BuildIdentity.channel.bundleIdentifier):/sso/callback?attempt="))
         #expect(passedOn == [other])
         #expect(shown?.deviceId == (try DeviceId("NEWDEVICE")))
         #expect(scene.browser.requests.count == 1)
+        #expect(scene.transport.count(.post, "/_matrix/client/v3/login") == 1)
+        #expect(end == .quit)
+    }
+
+    /// While a single sign-on waits, URLs of Fabric's callback that another process or page opens with a made-up
+    /// token (without the attempt's identifier, with another identifier) are taken from the activation queue but
+    /// never exchanged: no `POST /login`, no account; the sheet opens again for the user's own attempt, and closing
+    /// it returns to the methods.
+    @Test func unsolicitedSingleSignOnCallbackDoesNotSignIn() async throws {
+        // Arrange
+        let scene = try AppScene()
+        Self.scriptHomeserver(on: scene.transport, flows: #"[{"type":"m.login.sso"}]"#)
+        let composition = scene.composition()
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        await scene.milestones.waitFor("runtimeStarted")
+        let signIn = try #require(composition.signIn)
+        signIn.model.submitServer(Self.server)
+        await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
+        guard case .choosing(let options, _) = signIn.model.state, let choice = options.singleSignOn.first else {
+            Issue.record("the server's single sign-on is not offered: \(signIn.model.state)")
+            return
+        }
+        signIn.model.signIn(singleSignOn: choice)
+        await scene.settle { !scene.browser.requests.isEmpty }
+        let scheme = BuildIdentity.channel.bundleIdentifier
+        let unsolicited = [
+            "\(scheme):/sso/callback?loginToken=made-up-token",
+            "\(scheme):/sso/callback?attempt=someone-elses-attempt&loginToken=made-up-token",
+        ]
+
+        // Act
+        let firstTaken = composition.takeSignInCallbacks([unsolicited[0]])
+        await scene.settle { scene.browser.requests.count == 2 || !Self.isWorking(signIn.model.state) }
+        let secondTaken = composition.takeSignInCallbacks([unsolicited[1]])
+        await scene.settle { scene.browser.requests.count == 3 || !Self.isWorking(signIn.model.state) }
+        let waiting = signIn.model.state
+        scene.browser.end(.closedByUser)
+        await scene.settle { !Self.isWorking(signIn.model.state) }
+        let ended = signIn.model.state
+        let session = composition.window?.session
+        let accounts = try await composition.process?.registry.accounts().count
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(firstTaken.isEmpty)
+        #expect(secondTaken.isEmpty)
+        #expect(scene.browser.requests.count == 3)
+        #expect(scene.transport.count(.post, "/_matrix/client/v3/login") == 0)
+        #expect(session == nil)
+        #expect(accounts == 0)
+        #expect(Self.isWorking(waiting), "\(waiting)")
+        #expect(Self.isChoosing(ended), "\(ended)")
         #expect(end == .quit)
     }
 
@@ -293,6 +349,19 @@ struct SignInCompositionTests {
         transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 200, body: MatrixOrgAnswers.authMetadata)
         transport.answer(.get, "/_matrix/client/v3/login", status: 200, body: MatrixOrgAnswers.loginFlows)
         transport.answer(.post, "/oauth2/registration", status: 201, body: #"{"client_id":"fabric-client"}"#)
+    }
+
+    /// The query value `name` of `url`.
+    static func query(_ name: String, of url: URL) -> String? {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
+    }
+
+    /// Whether the form runs a sign-in.
+    static func isWorking(_ state: SignInState) -> Bool {
+        if case .working = state {
+            return true
+        }
+        return false
     }
 
     /// Whether the form offers the server's methods.

@@ -3,7 +3,11 @@
 # Matrix examples and documentation are adapted under Tests/Fixtures/spec/LICENSE and NOTICE.
 
 # Generates FabricAPI's endpoint types and the checked-in spec fixtures from the Matrix specification
-# (PLAN W2.1, ES 1.2.1; owned by W2.1).
+# (PLAN W2.1, ES 1.2.1; owned by W2.1): every operation of `data/api/client-server` and of `data/api/identity`
+# (the Identity Service API, ES 1.2.8, PLAN 2.3). Identity operations get type names prefixed `Identity`,
+# `OperationID` cases prefixed `identity` with raw values `identity.<operationId>`, and the
+# `AuthRequirement.identityToken` requirement whenever the spec lets them carry a token, so no identity
+# request can ever be sent with the homeserver's token.
 #
 # Usage:
 #   scripts/gen-endpoints.rb [--spec DIR]                write Sources/FabricAPI/{Endpoints,Models,Generated}
@@ -50,10 +54,12 @@ NON_IDEMPOTENT = %w[
   requestOpenIdToken defineFilter requestTokenTo3PIDEmail requestTokenTo3PIDMSISDN
   requestTokenToResetPasswordEmail requestTokenToResetPasswordMSISDN requestTokenToRegisterEmail
   requestTokenToRegisterMSISDN reportRoom reportEvent reportUser pingAppservice postRoomKeysVersion
+  identity.registerAccount identity.emailRequestTokenV2 identity.msisdnRequestTokenV2 identity.storeInviteV2
+  identity.blindlySignStuffV2
 ].freeze
 
 # POSTs the spec defines as queries (no server-side effect).
-POST_QUERIES = %w[queryKeys search queryPublicRooms searchUserDirectory].freeze
+POST_QUERIES = %w[queryKeys search queryPublicRooms searchUserDirectory identity.lookupUsersV2].freeze
 
 # Rate class by spec file; operations of the other files are `fetch` when they only read (the POST queries
 # included) and `send` otherwise.
@@ -66,7 +72,9 @@ RATE_BY_FILE = {
   'login' => 'authentication', 'logout' => 'authentication', 'refresh' => 'authentication',
   'registration' => 'authentication', 'registration_tokens' => 'authentication',
   'versions' => 'authentication', 'wellknown' => 'authentication', 'whoami' => 'authentication',
-  'oauth_server_metadata' => 'authentication', 'password_management' => 'authentication'
+  'oauth_server_metadata' => 'authentication', 'password_management' => 'authentication',
+  'identity/versions' => 'authentication', 'identity/v2_ping' => 'authentication',
+  'identity/v2_auth' => 'authentication', 'identity/v2_terms' => 'authentication'
 }.freeze
 
 # Rate class by operation, where the file default is wrong.
@@ -116,7 +124,8 @@ TIMEOUT_BY_OPERATION = {
   'uploadContent' => '.transfer', 'uploadContentToMXC' => '.transfer',
   'getContent' => '.transfer', 'getContentOverrideName' => '.transfer', 'getContentThumbnail' => '.transfer',
   'getContentAuthed' => '.transfer', 'getContentOverrideNameAuthed' => '.transfer',
-  'getContentThumbnailAuthed' => '.transfer'
+  'getContentThumbnailAuthed' => '.transfer',
+  'identity.getVersions' => '.discovery', 'identity.pingV2' => '.discovery'
 }.freeze
 
 # Operations that take their timeout profile as a stored parameter: the sync engine chooses it per request
@@ -157,13 +166,15 @@ PROPERTY_TYPES = {
   'LoginRequest.type' => 'LoginFlowType',
   'PostRoomKeysVersionResponse.version' => 'BackupVersionID',
   'GetRoomKeysVersionCurrentResponse.version' => 'BackupVersionID',
-  'GetRoomKeysVersionResponse.version' => 'BackupVersionID'
+  'GetRoomKeysVersionResponse.version' => 'BackupVersionID',
+  'IdentityRegisterAccountResponse.token' => 'IdentityAccessToken'
 }.freeze
 
-# Secret-bearing properties: the wrapper that keeps them out of logs (BB 7.3), by JSON key.
+# Secret-bearing properties: the wrapper that keeps them out of logs (BB 7.3), by JSON key. `id_access_token` is
+# the identity server's token that a homeserver request carries for the identity server (bind, invites).
 SECRET_KEYS = {
   'access_token' => 'AccessToken', 'refresh_token' => 'RefreshToken', 'password' => 'Passphrase',
-  'new_password' => 'Passphrase'
+  'new_password' => 'Passphrase', 'id_access_token' => 'IdentityAccessToken'
 }.freeze
 
 # Shared definition files whose schema is a hand-written type, by file stem.
@@ -256,6 +267,19 @@ IDENTIFIER_TYPES = %w[
 
 DOC_WIDTH = 110
 
+# The HTTP APIs the generator reads. Client-Server keeps the spec's names; the Identity Service API (whose
+# `getVersions` and `logout` clash with Client-Server operations) is prefixed, so both live in one
+# `OperationID` and one module.
+SpecAPI = Struct.new(:name, :dir, :type_prefix, :case_prefix, :raw_prefix, :folder_prefix, keyword_init: true)
+CLIENT_SERVER_API = SpecAPI.new(
+  name: 'client-server', dir: 'data/api/client-server', type_prefix: '', case_prefix: '', raw_prefix: '', folder_prefix: ''
+)
+IDENTITY_API = SpecAPI.new(
+  name: 'identity', dir: 'data/api/identity', type_prefix: 'Identity', case_prefix: 'identity', raw_prefix: 'identity.',
+  folder_prefix: 'Identity'
+)
+SPEC_APIS = [CLIENT_SERVER_API, IDENTITY_API].freeze
+
 # ---------------------------------------------------------------------------------------------------------
 # Naming and documentation helpers.
 # ---------------------------------------------------------------------------------------------------------
@@ -333,10 +357,11 @@ end
 # ---------------------------------------------------------------------------------------------------------
 
 class SpecLoader
-  attr_reader :api_dir
+  attr_reader :api_dir, :spec_dir
 
   def initialize(spec_dir)
-    @api_dir = File.join(spec_dir, 'data/api/client-server')
+    @spec_dir = spec_dir
+    @api_dir = File.join(spec_dir, CLIENT_SERVER_API.dir)
     @cache = {}
   end
 
@@ -364,8 +389,8 @@ class SpecLoader
     [node, file, ref_id]
   end
 
-  def operation_files
-    Dir[File.join(@api_dir, '*.yaml')].sort
+  def operation_files(api = CLIENT_SERVER_API)
+    Dir[File.join(@spec_dir, api.dir, '*.yaml')].sort
   end
 end
 
@@ -373,8 +398,10 @@ end
 # The operation model.
 # ---------------------------------------------------------------------------------------------------------
 
+# `id` is the `OperationID` raw value (the spec's `operationId`, prefixed for the identity API) and keys every
+# table above; `spec_id` is the `operationId` as the spec spells it.
 Operation = Struct.new(
-  :id, :type_name, :case_name, :file_stem, :file, :method, :base, :segments, :template, :summary,
+  :id, :spec_id, :api, :type_name, :case_name, :file_stem, :file, :method, :base, :segments, :template, :summary,
   :description, :deprecated, :added_in, :auth, :effect, :rate, :timeout, :parameters, :raw,
   keyword_init: true
 )
@@ -382,21 +409,24 @@ Parameter = Struct.new(:name, :location, :required, :schema, :file, :description
 
 BASES = [
   ['/_matrix/client/v3', 'clientV3'], ['/_matrix/client/v1', 'clientV1'], ['/_matrix/media/v3', 'mediaV3'],
-  ['/_matrix/media/v1', 'mediaV1'], ['/.well-known/matrix', 'wellKnown'], ['/_matrix/client', 'clientUnversioned']
+  ['/_matrix/media/v1', 'mediaV1'], ['/.well-known/matrix', 'wellKnown'], ['/_matrix/client', 'clientUnversioned'],
+  ['/_matrix/identity/v2', 'identityV2'], ['/_matrix/identity', 'identityUnversioned']
 ].freeze
 
 BASE_PREFIXES = {
   'clientV3' => '/_matrix/client/v3', 'clientV1' => '/_matrix/client/v1', 'mediaV3' => '/_matrix/media/v3',
-  'mediaV1' => '/_matrix/media/v1', 'wellKnown' => '/.well-known/matrix', 'clientUnversioned' => '/_matrix/client'
+  'mediaV1' => '/_matrix/media/v1', 'wellKnown' => '/.well-known/matrix', 'clientUnversioned' => '/_matrix/client',
+  'identityV2' => '/_matrix/identity/v2', 'identityUnversioned' => '/_matrix/identity'
 }.freeze
 
 class OperationReader
-  def initialize(loader)
+  def initialize(loader, api = CLIENT_SERVER_API)
     @loader = loader
+    @api = api
   end
 
   def read_all
-    @loader.operation_files.flat_map { |file| read_file(file) }
+    @loader.operation_files(@api).flat_map { |file| read_file(file) }
   end
 
   private
@@ -420,16 +450,20 @@ class OperationReader
     raise "no base for #{full}" unless prefix
 
     remainder = full[prefix.length..]
-    id = raw['operationId']
+    spec_id = raw['operationId']
+    id = @api.raw_prefix + spec_id
+    case_name = @api.case_prefix.empty? ? lower_camel(spec_id) : @api.case_prefix + upper_camel(spec_id)
     op = Operation.new(
-      id: id, type_name: upper_camel(id), case_name: lower_camel(id), file_stem: stem, file: file, method: method,
+      id: id, spec_id: spec_id, api: @api, type_name: @api.type_prefix + upper_camel(spec_id), case_name: case_name,
+      file_stem: stem, file: file, method: method,
       base: base, segments: segments_of(remainder, full), template: remainder, summary: raw['summary'],
       description: raw['description'], deprecated: raw['deprecated'] ? true : false,
       added_in: raw['x-addedInMatrixVersion'], raw: raw
     )
     op.auth = auth_of(id, raw['security'])
     op.effect = effect_of(id, method)
-    op.rate = RATE_BY_OPERATION[id] || RATE_BY_FILE[stem] || (op.effect == 'read' ? 'fetch' : 'send')
+    file_key = @api == CLIENT_SERVER_API ? stem : "#{@api.name}/#{stem}"
+    op.rate = RATE_BY_OPERATION[id] || RATE_BY_FILE[file_key] || (op.effect == 'read' ? 'fetch' : 'send')
     op.timeout = TIMEOUT_BY_OPERATION[id] || '.standard'
     op.parameters = (raw['parameters'] || []).map { |p| read_parameter(p, file) }
     op
@@ -455,11 +489,15 @@ class OperationReader
     )
   end
 
+  # An identity operation that accepts a token requires the identity server's own token (identity-service-api.md
+  # "Authentication": its tokens "cannot be used to authenticate Client-Server API requests", and the other way
+  # round), which the coordinator takes only from an identity-server scope.
   def auth_of(id, security)
     return AUTH_OVERRIDES[id] if AUTH_OVERRIDES.key?(id)
 
     entries = security || []
     token = entries.any? { |entry| !entry.empty? }
+    return (token ? 'identityToken' : 'none') if @api == IDENTITY_API
     return 'optionalToken' if token && entries.any?(&:empty?)
 
     token ? 'accessToken' : 'none'
@@ -575,6 +613,8 @@ class TypeResolver
       end
     return nil unless name
 
+    # The identity API's definitions share file names with Client-Server ones (`request_email_validation`).
+    name = IDENTITY_API.type_prefix + name if path.include?("/#{IDENTITY_API.dir}/")
     @ref_names[ref] = unique_name(SHARED_RENAMES.fetch(name, name))
   end
 
@@ -842,7 +882,7 @@ class Planner
   # The body of an operation whose spec gives no `requestBody`: the empty JSON object for a POST or PUT
   # (BODYLESS_WRITES), nothing otherwise.
   def bodyless_plan(op)
-    required = EmptyObjectBody.required?(api: 'client-server', method: op.method, operation_id: op.id)
+    required = EmptyObjectBody.required?(api: op.api.name, method: op.method, operation_id: op.spec_id)
     BodyPlan.new(kind: required ? :empty_object : :none)
   end
 
@@ -850,7 +890,7 @@ class Planner
     schema = media['schema'] || {}
     type = @resolver.resolve(schema, file, hint: "#{op.type_name}Request", key: nil)
     model = type.kind == :prim && @resolver.models.key?(type.spelling)
-    @resolver.describe(type.spelling, "The JSON request body of `#{op.id}`.")
+    @resolver.describe(type.spelling, "The JSON request body of `#{op.spec_id}`.")
     name = model ? 'request' : 'content'
     all_optional = model && @resolver.models[type.spelling].properties.none?(&:required)
     property = Stored.new(
@@ -886,7 +926,7 @@ class Planner
     end
 
     type = @resolver.resolve(media['schema'] || {}, file, hint: "#{op.type_name}Response", key: nil)
-    @resolver.describe(type.spelling, "The `#{code}` response of `#{op.id}`.")
+    @resolver.describe(type.spelling, "The `#{code}` response of `#{op.spec_id}`.")
     ResponsePlan.new(kind: :json, type: type, status: code.to_i, round_trip: true)
   end
 end
@@ -917,7 +957,7 @@ class SwiftEmitter
 
   CORE_TYPES = %w[
     RoomId UserId EventId RoomAlias ServerName MxcUri DeviceId TransactionId EventType StateKey FilterID SyncToken
-    PaginationToken AccessToken RefreshToken Passphrase RoomVersionId ErrorCode UserText
+    PaginationToken AccessToken RefreshToken Passphrase RoomVersionId ErrorCode UserText IdentityAccessToken
   ].freeze
 
   # The imports a generated file needs: declarations that mention a module's types need `package import`;
@@ -929,7 +969,13 @@ class SwiftEmitter
     elsif text.match?(/\bBackupVersionID\b/)
       lines << 'import FabricCore'
     end
-    lines << 'package import FabricJSON' if text.match?(/\bJSON(Codable|Object|Value|View|Key|DecodingError|Map)\b/)
+    json = /\bJSON(Codable|Object|Value|View|Key|DecodingError|Map)\b/
+    # The empty body of an optional request body (`?? .object(JSONObject())`) is implementation only.
+    if text.gsub('?? .object(JSONObject())', '').match?(json)
+      lines << 'package import FabricJSON'
+    elsif text.match?(json)
+      lines << 'import FabricJSON'
+    end
     if text.include?('OpenStringEnum') || text.match?(/\b(DeviceKeysObject|CrossSigningKeyObject|PushAction)\b/)
       lines << 'package import FabricProtocol'
     elsif text.match?(/\bLoginFlowType\b/) || @resolver.enums.keys.any? { |name| text.match?(/\b#{name}\b/) }
@@ -1060,7 +1106,7 @@ class SwiftEmitter
     op = plan.operation
     out = []
     out << endpoint_doc(op)
-    conformances = ['SpecEndpoint']
+    conformances = [op.api == IDENTITY_API ? 'IdentityServiceEndpoint' : 'SpecEndpoint']
     conformances << 'ReadEndpoint' if op.effect == 'read'
     out << "package struct #{op.type_name}: #{conformances.join(', ')}, Equatable {"
     out << endpoint_statics(plan)
@@ -1274,14 +1320,17 @@ class Fixtures
     @plans = plans
   end
 
+  # The Client-Server operations and the OAuth endpoints under `operations`, as before; the Identity Service API's
+  # under `identityOperations`, by the spec's own `operationId`.
   def manifest
-    spec = @plans.map do |plan|
-      op = plan.operation
-      {
-        'operationId' => op.id, 'file' => File.basename(op.file), 'method' => op.method, 'base' => op.base,
-        'path' => op.template, 'effect' => op.effect, 'rateClass' => op.rate, 'auth' => op.auth,
-        'specOperation' => true, 'deprecated' => op.deprecated
-      }
+    spec, identity = @plans.map(&:operation).partition { |op| op.api == CLIENT_SERVER_API }.map do |ops|
+      ops.map do |op|
+        {
+          'operationId' => op.spec_id, 'file' => File.basename(op.file), 'method' => op.method, 'base' => op.base,
+          'path' => op.template, 'effect' => op.effect, 'rateClass' => op.rate, 'auth' => op.auth,
+          'specOperation' => true, 'deprecated' => op.deprecated
+        }
+      end
     end
     oauth = OAUTH_OPERATIONS.map do |entry|
       {
@@ -1290,17 +1339,20 @@ class Fixtures
         'auth' => 'none', 'specOperation' => false, 'deprecated' => false
       }
     end
-    JSON.pretty_generate('specVersion' => SPEC_VERSION, 'operations' => spec + oauth)
+    JSON.pretty_generate('specVersion' => SPEC_VERSION, 'operations' => spec + oauth, 'identityOperations' => identity)
   end
 
   # Every `M_*` code the Client-Server specification mentions (prose and OpenAPI), minus the placeholder of
-  # its error-format example; `M_UNKNOWN_POS` (MSC4186) is not in the specification and is added by the
-  # design.
+  # its error-format example; the codes only the Identity Service API names (its prose and OpenAPI), such as
+  # `M_TERMS_NOT_SIGNED` and `M_INVALID_PEPPER`; `M_UNKNOWN_POS` (MSC4186) is not in the specification and is
+  # added by the design.
   def error_codes
-    root = File.expand_path('../../..', @loader.api_dir)
+    root = @loader.spec_dir
     files = Dir[File.join(root, 'content/client-server-api/**/*.md')] + Dir[File.join(@loader.api_dir, '**/*.yaml')]
     codes = files.sort.flat_map { |f| File.read(f).scan(/M_[A-Z_]+/) }.uniq.sort - ['M_EXAMPLE_ERROR']
-    JSON.pretty_generate('specCodes' => codes, 'designCodes' => ['M_UNKNOWN_POS'])
+    identity_files = [File.join(root, 'content/identity-service-api.md')] + Dir[File.join(root, IDENTITY_API.dir, '**/*.yaml')]
+    identity = identity_files.sort.flat_map { |f| File.read(f).scan(/M_[A-Z_]+/) }.uniq.sort - codes - ['M_EXAMPLE_ERROR']
+    JSON.pretty_generate('specCodes' => codes, 'identityCodes' => identity, 'designCodes' => ['M_UNKNOWN_POS'])
   end
 
   def examples
@@ -1362,8 +1414,9 @@ class CatalogEmitter
   end
 
   def operation_id
-    out = ['/// Every Client-Server operation of v1.19 plus the four OAuth server endpoints; the raw value is the',
-           '/// spec `operationId` (generated by `scripts/gen-endpoints.rb`).',
+    out = ['/// Every Client-Server operation of v1.19, every Identity Service API operation and the four OAuth server',
+           '/// endpoints; the raw value is the spec `operationId`, prefixed `identity.` for the Identity Service API',
+           '/// (generated by `scripts/gen-endpoints.rb`).',
            'package enum OperationID: String, Sendable, Hashable, CaseIterable {']
     @plans.each do |plan|
       op = plan.operation
@@ -1380,6 +1433,15 @@ class CatalogEmitter
     out << '        switch self {'
     out << "        case #{OAUTH_OPERATIONS.map { |e| ".#{e[:id]}" }.join(', ')}: false"
     out << '        default: true'
+    out << '        }'
+    out << '    }'
+    out << ''
+    out << '    /// Whether the operation is one of the Identity Service API, sent only to an identity server.'
+    out << '    package var isIdentityServiceOperation: Bool {'
+    out << '        switch self {'
+    identity = @plans.map(&:operation).select { |op| op.api == IDENTITY_API }
+    out << "        case #{identity.map { |op| ".#{esc(op.case_name)}" }.join(', ')}: true"
+    out << '        default: false'
     out << '        }'
     out << '    }'
     out << '}'
@@ -1407,9 +1469,14 @@ class CatalogEmitter
     out << ''
     out << '/// Every generated endpoint type and the codecs of their models.'
     out << 'package enum EndpointCatalog {'
-    out << '    /// The endpoint type of every operation of the specification, in `OperationID` order.'
+    out << '    /// The endpoint type of every Client-Server operation of the specification, in `OperationID` order.'
     out << '    package static let specEndpoints: [any SpecEndpoint.Type] = ['
-    @plans.each { |plan| out << "        #{plan.operation.type_name}.self," }
+    @plans.each { |plan| out << "        #{plan.operation.type_name}.self," if plan.operation.api == CLIENT_SERVER_API }
+    out << '    ]'
+    out << ''
+    out << '    /// The endpoint type of every Identity Service API operation, in `OperationID` order.'
+    out << '    package static let identityEndpoints: [any IdentityServiceEndpoint.Type] = ['
+    @plans.each { |plan| out << "        #{plan.operation.type_name}.self," if plan.operation.api == IDENTITY_API }
     out << '    ]'
     out << ''
     out << '    /// The codec of the operation\'s models for the round trip of spec examples.'
@@ -1455,7 +1522,7 @@ class CatalogEmitter
   end
 
   def error_kind(codes)
-    spec_codes = codes['specCodes'] + codes['designCodes']
+    spec_codes = codes['specCodes'] + codes['identityCodes'] + codes['designCodes']
     payload = {
       'M_UNKNOWN_TOKEN' => ['unknownToken', '(SoftLogout)'],
       'M_LIMIT_EXCEEDED' => ['limitExceeded', '(retryAfter: RetryDelay)'],
@@ -1465,7 +1532,8 @@ class CatalogEmitter
       'M_WRONG_ROOM_KEYS_VERSION' => ['wrongRoomKeysVersion', '(current: BackupVersionID)']
     }
     out = ['package import FabricCore', '',
-           '/// The Matrix error codes of the specification (v1.19), plus `M_UNKNOWN_POS` of MSC4186, with the',
+           '/// The Matrix error codes of the specification (v1.19: the Client-Server API, then the codes only the',
+           '/// Identity Service API names), plus `M_UNKNOWN_POS` of MSC4186, with the',
            '/// payloads their code defines, and the cases the transport adds (generated by',
            '/// `scripts/gen-endpoints.rb` from `Tests/Fixtures/spec/error-codes.json`).',
            'package enum MatrixErrorKind: Sendable, Hashable {']
@@ -1518,7 +1586,7 @@ class Generator
   def initialize(spec_dir)
     @loader = SpecLoader.new(spec_dir)
     @resolver = TypeResolver.new(@loader)
-    @operations = OperationReader.new(@loader).read_all
+    @operations = SPEC_APIS.flat_map { |api| OperationReader.new(@loader, api).read_all }
     planner = Planner.new(@loader, @resolver)
     @plans = @operations.map { |op| planner.plan(op) }
     @emitter = SwiftEmitter.new(@resolver)
@@ -1569,7 +1637,8 @@ class Generator
     parts += @resolver.models.values.select { |m| m.owner == op.id }.map { |m| @emitter.model(m) }
     parts += @resolver.enums.values.select { |e| e.owner == op.id }.map { |e| @emitter.enum(e) }
     body = parts.join("\n\n")
-    write(File.join(sources, 'Endpoints', upper_camel(op.file_stem), "#{op.type_name}.swift"), "#{@emitter.imports(body)}\n\n#{body}\n")
+    folder = op.api.folder_prefix + upper_camel(op.file_stem)
+    write(File.join(sources, 'Endpoints', folder, "#{op.type_name}.swift"), "#{@emitter.imports(body)}\n\n#{body}\n")
   end
 
   def write_shared(sources)

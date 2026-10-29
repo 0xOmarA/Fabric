@@ -38,9 +38,15 @@ package enum EndpointFamily: Sendable, Hashable {
     case oauthToken(TokenGrantKind)
     /// Another OAuth endpoint (registration, revocation, device authorisation).
     case oauthOther
+    /// An Identity Service API endpoint (ES 1.2.8): Matrix error bodies, and every 401 means the identity server's
+    /// own token is missing or invalid (`M_UNAUTHORIZED`), never the homeserver's.
+    case identity
 
     /// The family of an endpoint.
     package static func of<E: Endpoint>(_ endpoint: E) -> EndpointFamily {
+        if case .path(let path) = endpoint.location, path.base.isIdentityService {
+            return .identity
+        }
         switch E.operation {
         case .oauthToken:
             guard let token = endpoint as? OAuthToken else {

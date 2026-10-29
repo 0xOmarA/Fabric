@@ -98,7 +98,10 @@ struct AdminOwner: Sendable {
             versions: ServerAskedVersions(sender: sender, scope: own.scope), homeserverClock: LocalHomeserverClock(), time: .system)
         let pipeline = SendPipeline(context: context)
         try pipeline.register(into: &kinds)
-        let administration = RoomAdminPipeline(context: RoomAdminContext(device: own, sender: sender, readers: readers, feed: feed, time: .system))
+        let administration = RoomAdminPipeline(
+            context: RoomAdminContext(
+                device: own, sender: sender, readers: readers, feed: feed, time: .system,
+                identity: .session(try FixedIdentityAccess(server: "https://identity.example.org", token: "idtoken"))))
         try administration.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
         try pipeline.register(into: &handlers, kinds: kinds)
@@ -297,6 +300,30 @@ extension AdminOwner {
                 }
             }
         }
+    }
+
+    /// How `intent` settled, read now and again after each commit of the owner's writer: no clock and no deadline, so a
+    /// loaded machine slows the wait instead of failing it (docs/TESTING.md); the commit that settles the intent is the
+    /// one that wakes it.
+    func settledOnCommits(_ intent: IntentID) async throws -> IntentSettlement {
+        let settled = await CommitWait.until(feed: feed) { () async -> IntentSettlement? in
+            switch try? await self.intent(intent) {
+            case .none: return nil
+            case .noRow: return .gone
+            case .found(let header):
+                switch header.state {
+                case .succeeded: return .succeeded
+                case .failed: return .failed
+                case .parked: return .parked
+                case .cancelled: return .gone
+                case .pending, .awaitingObservation: return nil
+                }
+            }
+        }
+        guard let settled else {
+            throw HarnessFailure.malformed(what: "the intent's settlement", reason: "the wait was cancelled or the feed ended first")
+        }
+        return settled
     }
 
     /// Why `intent` ended as it did, `nil` when its row is gone.
