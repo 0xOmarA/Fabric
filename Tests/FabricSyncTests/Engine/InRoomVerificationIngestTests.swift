@@ -37,7 +37,7 @@ struct InRoomVerificationIngestTests {
         let reader = VerificationFlowReader(device: try Self.own(local))
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        try await local.apply(through: "s1")
         let flows = try await local.read { snapshot throws(StoreFailure) in try reader.flows(in: snapshot) }
 
         // Assert
@@ -71,7 +71,7 @@ struct InRoomVerificationIngestTests {
         let reader = VerificationFlowReader(device: own)
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        try await local.apply(through: "s2")
         let flow = try await local.read { snapshot throws(StoreFailure) in try reader.flow(FlowID(event: try Self.event("$request")), in: snapshot) }
 
         // Assert
@@ -100,7 +100,7 @@ struct InRoomVerificationIngestTests {
         let reader = VerificationFlowReader(device: own)
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        try await local.apply(through: "s1")
         let flow = try await local.read { snapshot throws(StoreFailure) in try reader.flow(FlowID(event: try Self.event("$request")), in: snapshot) }
 
         // Assert
@@ -134,7 +134,7 @@ struct InRoomVerificationIngestTests {
         let id = FlowID(event: try EventId("$ownRequest"))
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s2" }
+        try await local.apply(through: "s2")
         let held = try await local.read { snapshot throws(StoreFailure) in try Self.buffered(id, own: own, in: snapshot) }
         let laterPlaced = try await local.read { snapshot throws(StoreFailure) in try snapshot.query(MainPlacement.ofEvent, "$later").first ?? 0 }
 
@@ -166,7 +166,7 @@ struct InRoomVerificationIngestTests {
         let id = FlowID(event: try EventId("$ownRequest"))
 
         // Act
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        try await local.apply(through: "s1")
         let held = try await local.read { snapshot throws(StoreFailure) in try Self.buffered(id, own: own, in: snapshot) }
 
         // Assert
@@ -182,8 +182,7 @@ struct InRoomVerificationIngestTests {
         let state = SyntheticSync.baseState(room: Self.room, creator: me, encrypted: false) + [SyntheticSync.ownJoin(of: Self.room, user: me)]
         let latest = SyntheticSync.message("$latest", sender: me, body: "latest", ts: Self.requestTime + 100)
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [SyntheticSync.room(Self.room, state: state, timeline: [latest])])))
-        local.server.answer(since: "s1", with: .body(SyntheticSync.response(nextBatch: "s1")))
-        try await local.sync { snapshot throws(StoreFailure) in try Self.token(in: snapshot) == "s1" }
+        try await local.apply(through: "s1")
         local.server.answerChunk(of: Self.room, with: SyntheticSync.room(Self.room, state: state, timeline: [Self.request("$request", to: me), latest]))
         let reader = VerificationFlowReader(device: try Self.own(local))
 
