@@ -5,7 +5,7 @@ internal import os
 
 /// The legacy `/login` API (EI 1.9, ES 1.4.3): password, login token and SSO.
 extension SignInFlows {
-    /// Signs in with a password. The request asks for a refresh token (owner decision 11, CR-W4-13), so a server
+    /// Signs in with a password. The request asks for a refresh token (owner decision 11, CR-W4-14), so a server
     /// that expires access tokens issues a renewable pair the owner's refresher renews silently, and names no
     /// device, so the server allocates a fresh device (C9). A server that issues no refresh token gives a session
     /// that ends with `soft_logout` and the same-device re-login.
