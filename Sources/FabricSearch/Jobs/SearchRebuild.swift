@@ -188,7 +188,7 @@ enum RoomDocumentsQuery: StoreQuery {
 
     /// The SQL; `search_doc_room` holds `(room_nid, doc_id)`.
     var sql: StaticString {
-        "SELECT doc_id, event_nid, room_nid, content_version, text FROM search_doc WHERE room_nid = ? ORDER BY doc_id"
+        "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE room_nid = ? ORDER BY doc_id"
     }
     /// `search`.
     var module: SchemaModuleID { .search }

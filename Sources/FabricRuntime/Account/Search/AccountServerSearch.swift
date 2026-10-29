@@ -10,8 +10,11 @@ package import FabricSync
 /// Each page is one `POST /search` (`ServerSearchWire`); its results and their context are stored as islands with
 /// `Arrival.serverSearch` in one commit through the lease's writer (`ServerSearchIslands`), where `SearchIndex`
 /// indexes them inline, so opening a result needs no further request and the next local query finds it. A result of
-/// a room the request did not name is left out. A failed request or commit is one typed failure, shown once by the
-/// pager, and carries no URL, token or term (SEARCH-10).
+/// a room the request did not name is left out. The page carries the server's `highlights` and the instant it
+/// arrived by, which `ServerSearchHitReader` needs to list every result by event ID (CR-W6-14). A failed request or
+/// commit is one typed failure, shown once by the pager, and carries no URL, token or term (SEARCH-10); an answer
+/// FabricNet classifies as `rejected(.unrecognized, status:)` (`M_UNRECOGNIZED`, a bare 404 or 405, a 501) is
+/// `ServerSearchFailure.unrecognized`, a server that does not search (CR-W6-15).
 ///
 /// ```swift
 /// let source = runtime.serverSearch(sender: sender, time: time)
@@ -40,7 +43,7 @@ package struct AccountServerSearch: ServerSearchSource {
             received = try await sender.read(
                 ServerSearchWire.endpoint(for: request), scope: scope, options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: trace)))
         } catch {
-            throw .failed(error.failureClass ?? .outcomeUnknown)
+            throw Self.failure(of: error)
         }
         let events = received.value.searchCategories.roomEvents
         let stored: [StoredSearchResult]
@@ -50,8 +53,21 @@ package struct AccountServerSearch: ServerSearchSource {
             throw .failed(error.failureClass(under: .salvageReadOnly))
         }
         let continuation: ServerSearchContinuation = events?.nextBatch.map { .more(ServerSearchBatch(token: $0)) } ?? .end
+        let receiveLimit: ServerInstant =
+            switch received.serverDate {
+            case .known(let instant): instant
+            case .confirmedAbsent, .unknown, .unavailable: ServerInstant(milliseconds: Int64.max)
+            }
         return ServerSearchPage(
             results: stored.map { ServerSearchResult(event: $0.event, room: $0.room, originServerTimestamp: $0.originServerTimestamp) },
-            continuation: continuation)
+            highlights: (events?.highlights ?? []).map { UserText($0) }, receiveLimit: receiveLimit, continuation: continuation)
+    }
+
+    /// The failure of a request: a server that does not search, else the failure's class.
+    static func failure(of error: NetworkFailure) -> ServerSearchFailure {
+        if case .rejected(.unrecognized, _) = error {
+            return .unrecognized
+        }
+        return .failed(error.failureClass ?? .outcomeUnknown)
     }
 }

@@ -223,7 +223,7 @@ extension SyncEngine {
     /// published, the receipt is remembered for the next observation window, and the guard counts.
     private func finishResponse(cursor: SegmentCursor, plan: RequestPlan, receivedAt: ContinuousClock.Instant, elapsed: Duration) {
         Self.deleteSpill(parts.store.paths)
-        parts.ephemeral.record(typing: cursor.typing, presence: cursor.head.presence)
+        parts.ephemeral.record(typing: cursor.typing, presence: cursor.head.presence, receivedAt: receivedAt)
         lastReceipt = ObservedReceipt(token: cursor.head.nextBatch, at: receivedAt)
         let idle = plan.planned.since == cursor.head.nextBatch && cursor.isEmptyResponse && plan.isLongPoll && elapsed < .seconds(1)
         nonAdvancing = idle ? nonAdvancing + 1 : 0
