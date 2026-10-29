@@ -65,31 +65,38 @@ private struct StartupCase {
     }
 
     /// Runs the app machine as a tracked task of a manual time source, advancing the clock only while a step is slow,
-    /// hangs or is stuck, each advance exactly the production bound of the phase that waits, and describes the result;
-    /// a stuck step is released only after the milestone was reached.
+    /// hangs or is stuck, each advance exactly the production bound of the phase that waits (in two steps, so a phase
+    /// that times out a millisecond early is named), and describes the result; a stuck step is released only after the
+    /// milestone was reached.
     func run() async -> String {
         let time = ManualTimeSource()
         let steps = FaultyAppSteps(clock: time.continuous, lock: lock, readers: readers)
-        let machine = StartupMachine(time: time.timeSource, progress: RecordingProgress())
+        let progress = RecordingProgress()
+        let machine = StartupMachine(time: time.timeSource, progress: progress)
         let running = time.activity.root("test.startup") { await machine.runApp(steps) }
         await time.settle()
         if case .after(let delay, _) = lock {
             await time.advance(by: delay)
         }
-        switch (lock, readers) {
-        case (.hang, _), (.stuck, _):
-            await time.advance(by: StartupMachine.instanceLockBound)
-        case (.answer(.acquired), .hang), (.after(_, .acquired), .hang), (.answer(.acquired), .stuck):
-            await time.advance(by: StartupMachine.readersBound)
-        default:
-            break
+        let bound: Duration? =
+            switch (lock, readers) {
+            case (.hang, _), (.stuck, _): StartupMachine.instanceLockBound
+            case (.answer(.acquired), .hang), (.after(_, .acquired), .hang), (.answer(.acquired), .stuck): StartupMachine.readersBound
+            default: nil
+            }
+        var early: [String] = []
+        if let bound {
+            await time.advance(by: bound - .milliseconds(1))
+            early = progress.recorded.filter { $0.hasPrefix("timedOut") }
+            await time.advance(by: .milliseconds(1))
         }
         let milestone = await running.value
         steps.releaseStuck()
         let bounds = steps.backgroundBounds.map { "\($0.components.seconds) s" }.joined(separator: ", ")
         let offset = time.continuous.now.offset.components
         let elapsed = offset.seconds * 1_000 + offset.attoseconds / 1_000_000_000_000_000
-        return "\(name): \(Self.describe(milestone)) after \(elapsed) ms, bounds [\(bounds)]"
+        let before = early.isEmpty ? "" : ", early \(early.joined(separator: ", "))"
+        return "\(name): \(Self.describe(milestone)) after \(elapsed) ms, bounds [\(bounds)]\(before)"
     }
 
     /// A short text of a milestone.

@@ -28,7 +28,7 @@ struct RestrictionReleaseLoopTests {
 
     /// Two sends refused and parked. The lease's first probe reopens only the older one, which is refused again; an
     /// advance of a second less than an interval wakes nothing; the rest of the interval brings exactly one more
-    /// probe, again with the older send and its original transaction ID. After the server lifts the suspension, the next
+    /// probe, again with the older send and its original transaction ID, and the next probe is a full interval away. After the server lifts the suspension, the next
     /// interval's probe goes through and releases the younger send: each reaches the server once more over its own
     /// transaction ID, and nothing stays parked.
     @Test func probesAtTheLeaseStartThenOncePerIntervalUntilAProbeGoesThrough() async throws {
@@ -45,6 +45,7 @@ struct RestrictionReleaseLoopTests {
             let attemptsShortOfTheInterval = await rig.server.attempts
             await rig.time.advance(by: .seconds(1))
             let afterOneInterval = await rig.server.attempts
+            let leadAfterOneInterval = rig.time.nextDeadline?.after
             await rig.server.lift()
             await rig.time.advance(by: Self.interval)
             try await rig.waitUntilGone([parked.older, parked.younger])
@@ -58,6 +59,7 @@ struct RestrictionReleaseLoopTests {
             #expect(sleepersShortOfTheInterval == 1)
             #expect(attemptsShortOfTheInterval == afterStart)
             #expect(afterOneInterval == [older, younger, older, older])
+            #expect(leadAfterOneInterval == Self.interval)
             #expect(afterLift == [older, younger, older, older, older, younger])
             #expect(delivered == [older, younger])
             #expect(try await rig.header(of: parked.older) == .noRow)
