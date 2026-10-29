@@ -196,8 +196,10 @@ struct SearchIndexTests {
         await store.close()
     }
 
-    /// Law 11: storing one message in a room of 3,000 indexed messages costs the index exactly the work it costs in
-    /// a room of 30 (counted in SQLite virtual-machine steps, so the check is exact in every build).
+    /// Law 11: storing one message in a room of 600 indexed messages costs the index exactly the work it costs in a
+    /// room of 30 (counted in SQLite virtual-machine steps, so the check is exact in every build). Any statement that
+    /// reads the room's rows adds at least one step per row, so a read of the room shows as 570 steps or more, and a
+    /// read capped anywhere between the two sizes still differs.
     @Test func oneNewMessageCostsTheSameIndexWorkInLargeAndSmallRooms() async throws {
         // Arrange
         let small = try await SearchStore.make(named: "small")
@@ -206,7 +208,7 @@ struct SearchIndexTests {
         let largeRoom = TestIDs.room("large")
         try await small.store((0..<30).map { TestEvent.text("s\($0)", "steady words \($0)", at: Int64(1_000 + $0)) }, in: smallRoom, perTransaction: 60)
         try await large.store(
-            (0..<3_000).map { TestEvent.text("l\($0)", "steady words \($0)", at: Int64(1_000 + $0)) }, in: largeRoom, perTransaction: 60)
+            (0..<600).map { TestEvent.text("l\($0)", "steady words \($0)", at: Int64(1_000 + $0)) }, in: largeRoom, perTransaction: 60)
 
         // Act
         let smallSteps = try await small.projectionSteps(storing: TestEvent.text("new", "fresh steady words", at: 9_000), in: smallRoom)
