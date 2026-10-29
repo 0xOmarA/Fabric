@@ -49,8 +49,8 @@ package enum RoleLock {
         }
     }
 
-    /// `acquireApp(_:retryFor:time:)` on the system clocks: the composition roots that do not inject their clocks into
-    /// the lock yet (the app role's `RoleLockTaker()`, FabricHost's role start) until C-APP and H-CLOCK pass theirs.
+    /// `acquireApp(_:retryFor:time:)` on the system clocks, for the callers that do not inject their clocks into the lock
+    /// yet (FabricHost's role start until H-CLOCK, the agent bundle's system test) until they pass theirs.
     package static func acquireApp(_ paths: FabricPaths, retryFor: Duration) async -> RoleLockAttempt {
         await acquireApp(paths, retryFor: retryFor, time: .system)
     }
