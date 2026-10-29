@@ -421,7 +421,9 @@ enum AffectedRepository {
                 + (perPath ? ["--per-path"] : []))
     }
 
-    /// Every tracked path of the repository, as `git ls-files` lists them.
+    /// Every file of the work tree that git does not ignore, committed or not (`git ls-files --cached --others
+    /// --exclude-standard`, less files deleted from the work tree), so the result depends on the files alone, as the
+    /// runner's tree hash does.
     static func trackedFiles() throws -> [String] {
         try trackedOnce.get()
     }
@@ -435,9 +437,12 @@ enum AffectedRepository {
     /// The one listing of tracked files per process.
     private static let trackedOnce = Result<[String], any Error> {
         let result = try Tooling.run(
-            URL(filePath: "/usr/bin/git"), arguments: ["-C", Tooling.repositoryRoot.path(percentEncoded: false), "ls-files"],
+            URL(filePath: "/usr/bin/git"),
+            arguments: ["-C", Tooling.repositoryRoot.path(percentEncoded: false), "ls-files", "--cached", "--others", "--exclude-standard"],
             environment: RunnerStandIns.gitEnvironment)
-        return result.standardOutput.split(separator: "\n").map(String.init)
+        let root = Tooling.repositoryRoot
+        return Set(result.standardOutput.split(separator: "\n").map(String.init))
+            .filter { FileManager.default.fileExists(atPath: root.appending(path: $0).path(percentEncoded: false)) }.sorted()
     }
 
     /// The one mapping of every tracked path per process.
@@ -486,6 +491,9 @@ enum SourceReferences {
     /// Test folders whose tests no suite of `all` runs (opt-in platform checks, interface-driven XCUITests).
     static let optInFolders = ["Tests/Platform/", "Tests/XCUI/"]
 
+    /// This file: its expectations name executables, repository files and peers as data, never to use them.
+    static let oracleFile = "Tests/FabricToolingTests/AffectedSelectionTests.swift"
+
     /// The Swift test files the oracle reads, with their code, read once per process like ``AffectedRepository``.
     static func testFiles() throws -> [TestSource] {
         try testFilesOnce.get()
@@ -499,7 +507,7 @@ enum SourceReferences {
     private static let testFilesOnce = Result<[TestSource], any Error> {
         let comments = try NSRegularExpression(pattern: commentLine)
         return try AffectedRepository.trackedFiles().filter { path in
-            path.hasPrefix("Tests/") && path.hasSuffix(".swift") && !optInFolders.contains { path.hasPrefix($0) }
+            path.hasPrefix("Tests/") && path.hasSuffix(".swift") && path != oracleFile && !optInFolders.contains { path.hasPrefix($0) }
         }.map { path in
             let text = try String(contentsOf: Tooling.repositoryRoot.appending(path: path), encoding: .utf8)
             let code = comments.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
