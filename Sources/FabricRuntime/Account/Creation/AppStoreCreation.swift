@@ -1,5 +1,4 @@
 package import FabricAccount
-internal import FabricAPI
 internal import FabricCore
 internal import FabricE2EE
 internal import FabricStore
@@ -99,7 +98,7 @@ package struct AppStoreCreation: AccountStoreCreating {
             try await publishKey(of: request.account)
             let own = OwnDevice(user: request.grant.userId, device: request.grant.deviceId, account: request.account)
             let credentials = request.grant.credentials
-            let name = try await nameEdit(of: request)
+            let name = try nameEdit(of: request)
             _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
                 _ = try keys.createAccount(for: own, in: &txn)
                 try CredentialsRecord.create(credentials, in: &txn)
@@ -142,20 +141,12 @@ package struct AppStoreCreation: AccountStoreCreating {
     }
 
     /// The typed guest name's intent, created through a creator that registers `AccountOperationKind<ProfileEditOperation>`
-    /// (the kind the owner registers too, so it runs there); `nil` for every grant without a typed name, and for a guest
-    /// whose server manages `displayname` (owner decision 15, EI 1.36): the account-management policy is read with the
-    /// guest's new token before the store holds any facts, and only a field the server manages queues nothing. A policy
-    /// that could not be read queues the edit, whose send step asks the owner's policy again before any request.
-    private func nameEdit(of request: StoreCreationRequest) async throws(StoreFailure) -> GuestNameIntent? {
-        guard case .guest(let session, .typed(let name)) = request.grant else {
-            return nil
-        }
-        let operation = GuestNameEdit.operation(name)
-        let permissions = ServerAccountPermissions(
-            stored: NoRecordedServerFacts(), sender: environment.network.sender,
-            scope: .provisional(ProvisionalCredential(homeserver: session.homeserver, token: session.tokens.access)))
-        if case .withheld(let refusal) = operation.permission(under: await permissions.policy(trace: TraceID.random())) {
-            Log.launch.notice("the guest's typed name is not queued: the server manages it (\(String(describing: refusal), privacy: .public))")
+    /// (the kind the owner registers too, so it runs there); `nil` for every grant without a typed name. A guest's token
+    /// cannot read `/capabilities` (`guest_access.md` does not list it), so whether the server manages `displayname` is
+    /// unknowable here: the edit is queued, and the owner's send step decides it under the guest's policy
+    /// (`AccountManagementPolicy.readByGuest()`, the specification's defaults), where the server's own refusal ends it.
+    private func nameEdit(of request: StoreCreationRequest) throws(StoreFailure) -> GuestNameIntent? {
+        guard case .typed(let name) = request.grant.guestName else {
             return nil
         }
         let context = OperationContext(
@@ -167,7 +158,7 @@ package struct AppStoreCreation: AccountStoreCreating {
         } catch {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "profile edit kind: \(error)"))
         }
-        return GuestNameIntent(creator: IntentCreator(kinds: kinds), operation: operation)
+        return GuestNameIntent(creator: IntentCreator(kinds: kinds), operation: GuestNameEdit.operation(name))
     }
 
     /// EI's custody check of the new store, which publishes its key; anything but `usable` stops the creation.

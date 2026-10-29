@@ -42,9 +42,9 @@ nonisolated package struct AdminModeration: Sendable {
 
     /// The adapter of one account: its owner's operations, and reads and policy over its stored server facts.
     package static func composed(
-        owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, user: UserId, homeserver: HomeserverURL
+        owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId, homeserver: HomeserverURL
     ) -> AdminModeration {
-        let facts = StoredPolicyFacts(readers: readers)
+        let facts = StoredPolicyFacts(readers: readers, access: access)
         return AdminModeration(
             user: user, permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)),
             reads: AccountReads(context: OperationContext(sender: sender, account: account, user: user, homeserver: homeserver, facts: facts)),

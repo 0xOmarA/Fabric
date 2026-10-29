@@ -6,6 +6,8 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestStore
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -30,7 +32,7 @@ struct StoredPolicyFactsTests {
                 authMetadata: .confirmedAbsent, refreshedAt: try CommitSeq(1)))
 
         // Act
-        let policy = await StoredPolicyFacts(readers: store.readers).storedPolicy()
+        let policy = await StoredPolicyFacts(readers: store.readers, access: .member).storedPolicy()
         await store.release()
 
         // Assert
@@ -49,12 +51,35 @@ struct StoredPolicyFactsTests {
         let store = try await PolicyStore.make()
 
         // Act
-        let policy = await StoredPolicyFacts(readers: store.readers).storedPolicy()
+        let policy = await StoredPolicyFacts(readers: store.readers, access: .member).storedPolicy()
         await store.release()
 
         // Assert
         #expect(policy == .unknown)
         #expect(policy.passwordChange == .unknown)
+    }
+
+    /// A guest's store, whose facts loop never reads `/capabilities` (`guest_access.md` does not list it), answers the
+    /// capabilities as absent: on a v1.16 server the guest may set and remove its display name under the specification's
+    /// defaults, and the capabilities are not among the facts read from the server before a request.
+    @Test func guestStoreAnswersTheCapabilitiesAsAbsent() async throws {
+        // Arrange
+        let store = try await PolicyStore.make()
+        try await store.record(
+            ServerFacts(
+                versions: .known(SupportedVersions(versions: ["v1.16"])), capabilities: .unknown(.notYetLoaded), mediaConfig: .unknown(.notYetLoaded),
+                authMetadata: .confirmedAbsent, refreshedAt: try CommitSeq(1)))
+
+        // Act
+        let guest = await StoredPolicyFacts(readers: store.readers, access: .guest).storedPolicy()
+        let member = await StoredPolicyFacts(readers: store.readers, access: .member).storedPolicy()
+        await store.release()
+
+        // Assert
+        #expect(guest.profileField("displayname") == .editable(.offered))
+        #expect(guest.unansweredFacts.isEmpty)
+        #expect(member.profileField("displayname") == .unknown)
+        #expect(member.unansweredFacts == [.capabilities])
     }
 }
 
@@ -70,7 +95,7 @@ struct PolicyStore {
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let store = StoreLocation(root: FabricPaths(root: try TestScratch.newFolder(named: "policy")), account: account)
         let modules = try AccountComposition.accountModules()
-        _ = try AccountStoreFile.create(store, modules: modules, creator: .app)
+        _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let keys = FixtureSealingKey()
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
         let writer = try FencedWriter(store: store, lease: lease, registry: .empty, sealing: keys, feed: ChangeFeed())
@@ -79,7 +104,8 @@ struct PolicyStore {
 
     /// Writes `facts` as the server facts loop does.
     func record(_ facts: ServerFacts) async throws {
-        let context = CommitContext(attention: .none, now: ContinuousClock.now, receivedAt: ContinuousClock.now)
+        let now = ManualTimeSource().timeSource.continuousNow
+        let context = CommitContext(attention: .none, now: now, receivedAt: now)
         _ = try await writer.write(.job(ServerFactsLoop.job, TraceID.random()), context: context) { txn throws(StoreFailure) in
             try ServerFactsRecord.record(facts, in: &txn)
         }

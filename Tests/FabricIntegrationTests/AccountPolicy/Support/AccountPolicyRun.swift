@@ -38,7 +38,7 @@ struct AccountPolicyRun: Sendable {
     /// The server administration adapter `AccountSettings.moderation` builds.
     var moderation: AdminModeration {
         AdminModeration.composed(
-            owner: access, readers: owner.readers, feed: owner.feed, sender: scenario.coordinator, account: account, user: user.userID,
+            owner: access, readers: owner.readers, feed: owner.feed, sender: scenario.coordinator, account: account, access: .member, user: user.userID,
             homeserver: scenario.homeserver)
     }
 
@@ -46,7 +46,7 @@ struct AccountPolicyRun: Sendable {
     @MainActor
     func profile(zone: @escaping @Sendable () -> TimeZone) -> ProfileSettings {
         ProfileSettings.composed(
-            owner: access, readers: owner.readers, feed: owner.feed, sender: scenario.coordinator, account: account, user: user.userID,
+            owner: access, readers: owner.readers, feed: owner.feed, sender: scenario.coordinator, account: account, access: .member, user: user.userID,
             homeserver: scenario.homeserver, staging: scenario.paths.account(account).staging, zone: zone)
     }
 

@@ -139,6 +139,13 @@ package struct AccountManagementPolicy: Sendable, Equatable {
         return missing
     }
 
+    /// This policy as a guest's token reads it: `guest_access.md` lists no `GET /capabilities`, so a guest never gets
+    /// the server's answer and the specification's defaults for capabilities the server does not list apply (EI 1.36;
+    /// `ServerFactsJob` reads no capabilities for a guest either). An answer already stored stays as it is.
+    package func readByGuest() -> AccountManagementPolicy {
+        AccountManagementPolicy(versions: versions, capabilities: capabilities.isAnswered ? capabilities : .absent, authMetadata: authMetadata)
+    }
+
     /// This policy with the facts it had no answer from taken from `fetched`; a fact it already knew stays as it was.
     package func filling(from fetched: AccountManagementPolicy) -> AccountManagementPolicy {
         AccountManagementPolicy(

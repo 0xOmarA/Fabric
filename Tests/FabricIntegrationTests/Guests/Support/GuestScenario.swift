@@ -82,6 +82,13 @@ final class GuestScenario: Sendable {
         try await withinDeadline("the guest sign-in settles", timeout: .seconds(90)) { await self.guestOnMain(name: name) }
     }
 
+    /// Continues as a guest named `name` through the production sign-in sheet with no deadline (docs/TESTING.md 2,
+    /// "Waiting"): each step waits on the sheet's own state change, which the answer to its request brings.
+    @MainActor
+    func continueAsGuestOnTheSheet(name: String) async -> GuestSignIn {
+        await guestOnMain(name: name)
+    }
+
     /// Signs in `user` with its password through the production sign-in sheet (a member sign-in, perhaps of a stored
     /// guest's user), failing after 90 s instead of hanging.
     func signIn(user: String, password: String) async throws -> SignInState {

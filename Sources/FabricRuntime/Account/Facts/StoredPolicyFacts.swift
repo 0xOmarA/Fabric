@@ -10,26 +10,35 @@ internal import os
 /// see, so they decide from what `ServerFactsLoop` last recorded.
 ///
 /// ```swift
-/// let context = OperationContext(sender: sender, account: key, user: me, homeserver: homeserver, facts: StoredPolicyFacts(readers: readers))
+/// let context = OperationContext(sender: sender, account: key, user: me, homeserver: homeserver, facts: StoredPolicyFacts(readers: readers, access: .member))
 /// ```
 package struct StoredPolicyFacts: StoredServerFactsSource {
     /// The account's readers.
     private let readers: ReaderPool
+    /// The account's access: a guest's token cannot read `/capabilities`.
+    private let access: AccountAccess
 
-    /// The facts `readers` see.
-    package init(readers: ReaderPool) {
+    /// The facts `readers` see, for an account of `access`.
+    package init(readers: ReaderPool, access: AccountAccess) {
         self.readers = readers
+        self.access = access
     }
 
     /// The policy of the row; unknown when no refresh recorded one, or when the store cannot be read (logged), so the
-    /// facts are read from the server instead of guessed.
+    /// facts are read from the server instead of guessed. A guest's capabilities are never read: their absence is the
+    /// answer (`AccountManagementPolicy.readByGuest()`).
     package func storedPolicy() async -> AccountManagementPolicy {
+        let policy: AccountManagementPolicy
         do {
             let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
-            return AccountManagementPolicy(stored)
+            policy = AccountManagementPolicy(stored)
         } catch {
             Log.store.error("the server facts could not be read for the account policy: \(String(describing: error), privacy: .public)")
-            return .unknown
+            policy = .unknown
+        }
+        switch access {
+        case .member: return policy
+        case .guest, .unknown: return policy.readByGuest()
         }
     }
 }

@@ -88,7 +88,7 @@ package final class AccountSettings {
     /// policy"), over the account's stored server facts as the owner's operations read them: the panes read its policy so
     /// they offer only what the server supports, and send OAuth accounts to the account-management page.
     package var serverPermissions: ServerAccountPermissions {
-        ServerAccountPermissions(stored: StoredPolicyFacts(readers: surface.readers), sender: context.environment.network.sender, scope: .account(surface.key))
+        ServerAccountPermissions(stored: StoredPolicyFacts(readers: surface.readers, access: surface.account.access), sender: context.environment.network.sender, scope: .account(surface.key))
     }
 
     /// Server administration of other users (`admin.yaml`), for W14.8's person panel and member rows: offered only where
@@ -96,7 +96,7 @@ package final class AccountSettings {
     package var moderation: AdminModeration {
         AdminModeration.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
-            user: surface.account.userId, homeserver: surface.account.homeserver)
+            access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver)
     }
 
     /// Settings › Accounts' own profile (display name, photo, "Share my time zone"), for W14.9's Accounts form: read the
@@ -107,7 +107,7 @@ package final class AccountSettings {
         }
         let model = ProfileSettings.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
-            user: surface.account.userId, homeserver: surface.account.homeserver, staging: context.environment.paths.account(surface.key).staging,
+            access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, staging: context.environment.paths.account(surface.key).staging,
             zone: { TimeZone.autoupdatingCurrent })
         profileModel = model
         model.startFollowing()
