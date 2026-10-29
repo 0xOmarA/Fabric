@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricSQLite
 package import FabricTestScratch
 package import Foundation
@@ -74,7 +75,7 @@ extension PowerCutScenario {
 /// (`SQLiteTestWorld.observe`, `snapshot`) and builds one image per model the caller picks for that cut
 /// (`PowerLossModel`: every unsynced write lost, a seeded subset lost, a torn sector), which is exactly what a kill
 /// there followed by a power cut leaves; models with the same outcome at a cut share one image. The successor reads
-/// each image; images with equal bytes are read once.
+/// each image, a few side by side; images with equal bytes are read once.
 ///
 /// The report's findings are empty when the matrix holds. It finds: a run that failed; runs whose calls differ (the
 /// cuts would not mean anything); a cut that never fired; and every violation the oracle names.
@@ -117,40 +118,70 @@ package enum PowerCutMatrix {
         }
 
         let progressMap = PowerCutProgressMap(steps: scenario.steps, callsAfterStep: dry.callsAfterStep)
-        var cases: [PowerCutCase<Scenario.Step>] = []
-        var readings: [Data: Scenario.Reading] = [:]
+        var judged: [PowerCutJudgedImage] = []
+        var distinct: [Data: Int] = [:]
+        var toRead: [URL] = []
+        var byFolder: [URL: Int] = [:]
         for point in points {
-            let progress = progressMap.at(point)
             let images = imaged.images[point] ?? []
             guard !images.isEmpty else {
                 findings.append(.cutMissed(point))
                 continue
             }
-            var byFolder: [URL: Scenario.Reading] = [:]
             for image in images {
-                let reading: Scenario.Reading
+                let reading: Int
                 if let known = byFolder[image.folder] {
                     reading = known
                 } else {
                     let contents = try folders.contents(of: image.folder)
-                    if let known = readings[contents] {
+                    if let known = distinct[contents] {
                         reading = known
                     } else {
-                        reading = await scenario.read(image.folder)
-                        readings[contents] = reading
+                        reading = toRead.count
+                        distinct[contents] = reading
+                        toRead.append(image.folder)
                     }
                     byFolder[image.folder] = reading
                 }
-                let cutCase = PowerCutCase(point: point, model: image.model, returned: progress.returned, progress: progress.stage)
-                cases.append(cutCase)
-                findings += oracle(cutCase, reading).map { .oracleViolated(cutCase.description, $0) }
+                judged.append(PowerCutJudgedImage(point: point, model: image.model, reading: reading))
             }
-            for folder in byFolder.keys {
-                try folders.remove(folder)
-            }
+        }
+        distinct = [:]
+        let readings = await readEach(toRead, by: scenario)
+        var cases: [PowerCutCase<Scenario.Step>] = []
+        for image in judged {
+            let progress = progressMap.at(image.point)
+            let cutCase = PowerCutCase(point: image.point, model: image.model, returned: progress.returned, progress: progress.stage)
+            cases.append(cutCase)
+            findings += oracle(cutCase, readings[image.reading]).map { .oracleViolated(cutCase.description, $0) }
+        }
+        for folder in byFolder.keys {
+            try folders.remove(folder)
         }
         return PowerCutReport(
             calls: dry.calls.count, cuts: points.count, cases: cases, distinctImages: readings.count, findings: findings)
+    }
+
+    /// How many images a matrix reads at once: the successor's opens are independent (each image is its own folder),
+    /// and reading them side by side keeps a matrix within its unit time on a machine with spare cores.
+    private static let concurrentReads = 4
+
+    /// The successor's reading of each folder of `images`, in their order, `concurrentReads` at a time.
+    private static func readEach<Scenario: PowerCutScenario>(_ images: [URL], by scenario: Scenario) async -> [Scenario.Reading] {
+        let finished = await withTrackedTaskGroup(in: .untracked, of: PowerCutReadImage<Scenario.Reading>.self) { group in
+            var finished: [PowerCutReadImage<Scenario.Reading>] = []
+            for (index, image) in images.enumerated() {
+                if index >= concurrentReads, let done = await group.next() {
+                    finished.append(done)
+                }
+                group.addTask("powerCut.read") { PowerCutReadImage(index: index, reading: await scenario.read(image)) }
+            }
+            while let done = await group.next() {
+                finished.append(done)
+            }
+            return finished
+        }
+        return finished.sorted { $0.index < $1.index }.map(\.reading)
     }
 
     /// One run of the operation on a fresh copy of the seed, imaging the world at each cut of `imaging` under that
@@ -383,7 +414,6 @@ private struct PowerCutCalls {
     /// The calls (a directory sync shares its call's ordinal).
     let events: [PowerCutCall]
 
-    /// The calls of `ledger`.
     /// The calls of `ledger`, each file named as `paths` maps it.
     init(_ ledger: SQLiteSyncLedger, paths: (String) -> String) {
         events = ledger.events.map { event in
@@ -458,6 +488,24 @@ private struct PowerCutRun {
     let images: [PowerCutPoint: [PowerCutImage]]
     /// Why it failed, when it did.
     let failure: String?
+}
+
+/// One image the oracle judges, in the order of the cuts: its cut, its model and which distinct reading is its.
+private struct PowerCutJudgedImage {
+    /// The cut.
+    let point: PowerCutPoint
+    /// The model the image was built under.
+    let model: PowerLossModel
+    /// The position of its reading among the distinct images read.
+    let reading: Int
+}
+
+/// The successor's reading of one distinct image, with the image's position among them.
+private struct PowerCutReadImage<Reading: Sendable>: Sendable {
+    /// The image's position among the distinct images.
+    let index: Int
+    /// What the successor read.
+    let reading: Reading
 }
 
 /// One image built at a cut.
