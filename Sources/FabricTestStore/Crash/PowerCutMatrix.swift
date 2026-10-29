@@ -40,6 +40,11 @@ package protocol PowerCutScenario: Sendable {
     /// carry a name the operation draws at random (a new account's folder) maps it to a fixed one. By default the
     /// path itself.
     func comparablePath(_ relative: String) -> String
+
+    /// Whether the syncs, truncates and deletes of the file at `relative` (to the root) are cut around. A scenario
+    /// whose operation builds a file another matrix already cuts (a store created under `.creating` and renamed into
+    /// place, `PowerLossMatrixTests`) leaves its calls out. By default every file's are.
+    func cutsAround(_ relative: String) -> Bool
 }
 
 extension PowerCutScenario {
@@ -49,6 +54,11 @@ extension PowerCutScenario {
     /// The path as it is.
     package func comparablePath(_ relative: String) -> String {
         relative
+    }
+
+    /// Every file's calls are cut around.
+    package func cutsAround(_ relative: String) -> Bool {
+        true
     }
 }
 
@@ -63,7 +73,8 @@ extension PowerCutScenario {
 /// on a fresh copy must make the same calls; at each cut it stops the world under its lock without killing it
 /// (`SQLiteTestWorld.observe`, `snapshot`) and builds one image per model the caller picks for that cut
 /// (`PowerLossModel`: every unsynced write lost, a seeded subset lost, a torn sector), which is exactly what a kill
-/// there followed by a power cut leaves. The successor reads each image; images with equal bytes are read once.
+/// there followed by a power cut leaves; models with the same outcome at a cut share one image. The successor reads
+/// each image; images with equal bytes are read once.
 ///
 /// The report's findings are empty when the matrix holds. It finds: a run that failed; runs whose calls differ (the
 /// cuts would not mean anything); a cut that never fired; and every violation the oracle names.
@@ -91,7 +102,7 @@ package enum PowerCutMatrix {
                 [.stepsNotPerformed(expected: scenario.steps.count, performed: dry.callsAfterStep.count)],
                 calls: dry.calls.count)
         }
-        let points = dry.calls.cutPoints(callsAfterStep: dry.callsAfterStep)
+        let points = dry.calls.cutPoints(callsAfterStep: dry.callsAfterStep) { scenario.cutsAround($0) }
         let imaging = Dictionary(uniqueKeysWithValues: points.map { point in (point, models(point)) })
         let imaged = try await operation(scenario, in: folders, imaging: imaging)
         var findings: [PowerCutFinding] = []
@@ -115,19 +126,27 @@ package enum PowerCutMatrix {
                 findings.append(.cutMissed(point))
                 continue
             }
+            var byFolder: [URL: Scenario.Reading] = [:]
             for image in images {
-                let contents = try folders.contents(of: image.folder)
                 let reading: Scenario.Reading
-                if let known = readings[contents] {
+                if let known = byFolder[image.folder] {
                     reading = known
                 } else {
-                    reading = await scenario.read(image.folder)
-                    readings[contents] = reading
+                    let contents = try folders.contents(of: image.folder)
+                    if let known = readings[contents] {
+                        reading = known
+                    } else {
+                        reading = await scenario.read(image.folder)
+                        readings[contents] = reading
+                    }
+                    byFolder[image.folder] = reading
                 }
-                try folders.remove(image.folder)
                 let cutCase = PowerCutCase(point: point, model: image.model, returned: progress.returned, progress: progress.stage)
                 cases.append(cutCase)
                 findings += oracle(cutCase, reading).map { .oracleViolated(cutCase.description, $0) }
+            }
+            for folder in byFolder.keys {
+                try folders.remove(folder)
             }
         }
         return PowerCutReport(
@@ -383,14 +402,15 @@ private struct PowerCutCalls {
     }
 
     /// The cuts of a matrix over these calls: just before and just after every sync, truncate and delete (the
-    /// instants a file's durable state changes), just before the first call of each step (between two steps,
-    /// where the previous one has returned), and after the last call. The writes between two such instants are
-    /// not cut one by one: a cut before the next sync holds all of them unsynced, and the seeded-subset and torn
-    /// models leave every subset and prefix of them on the medium, while the steps that had returned are the same.
-    func cutPoints(callsAfterStep: [Int]) -> [PowerCutPoint] {
+    /// instants a file's durable state changes) of every file `files` admits, just before the first call of each
+    /// step (between two steps, where the previous one has returned), and after the last call. The writes between
+    /// two such instants are not cut one by one: a cut before the next sync holds all of them unsynced, and the
+    /// seeded-subset and torn models leave every subset and prefix of them on the medium, while the steps that had
+    /// returned are the same.
+    func cutPoints(callsAfterStep: [Int], around files: (String) -> Bool) -> [PowerCutPoint] {
         let total = count
         var ordinals = Set<Int>()
-        for event in events {
+        for event in events where files(event.file) {
             switch event.operation {
             case .sync, .truncate, .delete:
                 ordinals.insert(event.ordinal)
@@ -467,15 +487,23 @@ private final class PowerCutShelf: Sendable {
         self.outside = outside
     }
 
-    /// Builds the images of `point` from the world at `instant`.
+    /// Builds the images of `point` from the world at `instant`: one per distinct outcome of its models (models that
+    /// lose the same unsynced changes share an image).
     func build(_ point: PowerCutPoint, at instant: SQLiteWorldInstant) {
         let number = state.withLock { state in
             state.cuts += 1
             return state.cuts
         }
         var images: [PowerCutImage] = []
+        var built: [PowerLossOutcome: URL] = [:]
         for (index, model) in (imaging[point] ?? []).enumerated() {
+            let outcome = instant.outcome(of: model)
+            if let same = built[outcome] {
+                images.append(PowerCutImage(model: model, folder: same))
+                continue
+            }
             let image = folder.appending(path: "cut-\(number)-\(index)", directoryHint: .isDirectory)
+            built[outcome] = image
             do throws(PowerLossFailure) {
                 try instant.image(model, into: image)
                 outside(image)

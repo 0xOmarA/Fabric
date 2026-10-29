@@ -222,6 +222,12 @@ package struct SQLiteWorldInstant: Sendable {
         try Self.removeSharedMemoryFiles(under: destination)
     }
 
+    /// What a power cut under `model` leaves of the unsynced changes at this instant; equal outcomes build equal
+    /// images.
+    package func outcome(of model: PowerLossModel) -> PowerLossOutcome {
+        PowerLossOutcome(fates: unsynced.fates(under: model))
+    }
+
     /// Copies the root into `destination` as a power cut leaves the medium under `model`.
     package func image(_ model: PowerLossModel, into destination: URL) throws(PowerLossFailure) {
         guard case .unsyncedWrites = tracking else {

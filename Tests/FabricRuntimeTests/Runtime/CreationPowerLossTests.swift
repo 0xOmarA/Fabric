@@ -95,14 +95,12 @@ private struct CreationJournalWorkload: PowerCutScenario {
     /// Launch, then create.
     var steps: [CreationJournalStep] { [.launch, .create] }
 
-    /// The images of each cut: every unsynced write lost, which decides what each file kept, and one torn sector.
+    /// The image of each cut: every unsynced write lost. The journal's question is which commits of which file a cut
+    /// keeps, and every commit of the registry and the store syncs before it returns, so a write of the commit in
+    /// flight that landed anyway gives the image of the next cut, after that sync; torn and partly landed writes
+    /// within one file are `PowerLossMatrixTests`'.
     static func models(_ point: PowerCutPoint) -> [PowerLossModel] {
-        let seed: UInt64 =
-            switch point {
-            case .beforeCall(let ordinal): UInt64(ordinal.value)
-            case .afterLastCall: 0
-            }
-        return [.allUnsyncedWritesLost, .tornSector(seed: seed)]
+        [.allUnsyncedWritesLost]
     }
 
     /// A first launch on the empty root creates the registry and closes it.
@@ -144,6 +142,13 @@ private struct CreationJournalWorkload: PowerCutScenario {
             components[1] = "new"
         }
         return components.joined(separator: "/")
+    }
+
+    /// The store's `.creating` file and its log are `PowerLossMatrixTests`' to cut
+    /// (`powerCutDuringAccountStoreCreationLeavesNoStoreOrAWholeOne`): until the rename the journal sees no store at
+    /// all. The journal's own instants are the registry's and those of the store in place.
+    func cutsAround(_ relative: String) -> Bool {
+        !relative.contains(".creating")
     }
 
     /// The next launch on the image, over the Keychain as the cut left it, runs the launch's recovery and reads the
