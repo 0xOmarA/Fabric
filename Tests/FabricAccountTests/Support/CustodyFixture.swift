@@ -4,66 +4,66 @@ import FabricAccount
 import FabricCore
 import FabricStore
 import FabricTestScratch
+import FabricTestStore
+import FabricTestTime
 import Foundation
 import Synchronization
 
 /// A temporary account store with FabricStore's `datacore` and FabricAccount's `account` modules, its binding
 /// row written as login leaves it, and a matching sealing-key item in a `KeychainDouble`: the starting point of
-/// every custody test.
+/// every custody test. It is a `KeychainFixture` with the store on top; the store is cloned from the process's
+/// template (`StoreTemplates`) under the item's store ID, so no test pays for creating one.
 ///
-/// The item bytes and the key check are built here from EI 1.6's layout with CryptoKit, independently of
-/// FabricAccount's own codec, so the tests check the codec against the documented layout.
+/// The custodian measures its Keychain deadlines on `keychainClock`, which nothing advances but a test about a
+/// deadline: a custody check always ends with the double's answer, never with a deadline that a busy machine let pass.
 struct CustodyFixture {
+    /// The Keychain part: the account, the item, the double and the custodian.
+    let secrets: KeychainFixture
     /// The data root.
     let paths: FabricPaths
-    /// The account.
-    let account: AccountKey
     /// The store.
     let store: StoreLocation
     /// The modules of the store.
     let modules: SchemaModuleSet
-    /// The store's ID.
-    let storeID: StoreID
-    /// The sealing key's bytes.
-    let keyBytes: [UInt8]
-    /// The Keychain.
-    let keychain: KeychainDouble
     /// This Mac.
     let host: HostIdentityDouble
-    /// The custodian over the double.
-    let custodian: KeyCustodian
-    /// The item's name.
-    let item: KeychainItemName
 
     /// A bound store at watermark 0 and its item at watermark 0, on the host the double names, with Keychain
-    /// deadlines measured on `time`.
-    static func make(time: TimeSource = .system) async throws -> CustodyFixture {
+    /// deadlines measured on `keychainClock`.
+    static func make(keychainClock: ManualTimeSource = ManualTimeSource()) async throws -> CustodyFixture {
+        let secrets = try KeychainFixture.make(keychainClock: keychainClock)
         let paths = FabricPaths(root: try TestScratch.newFolder(named: "account"))
-        let account = try AccountKey("0123456789abcdef0123456789abcdef")
-        let store = StoreLocation(root: paths, account: account)
+        let store = StoreLocation(root: paths, account: secrets.account)
         let modules = try SchemaModuleSet.accountStore([DataCoreModule.self, AccountModule.self])
-        let storeID = try AccountStoreFile.create(store, modules: modules, creator: .app)
-        let keyBytes = (0..<32).map { UInt8(($0 * 7 + 3) % 256) }
-        let keychain = KeychainDouble()
+        try await StoreTemplates.createAccountStore(store, identity: secrets.storeID, modules: modules, creator: .app)
         let host = HostIdentityDouble()
-        let namespace = KeychainNamespace.testRun("unit")
-        let fixture = CustodyFixture(
-            paths: paths, account: account, store: store, modules: modules, storeID: storeID, keyBytes: keyBytes,
-            keychain: keychain, host: host,
-            custodian: KeyCustodian(backend: keychain, namespace: namespace, time: time),
-            item: namespace.sealingKeyItem(account))
+        let fixture = CustodyFixture(secrets: secrets, paths: paths, store: store, modules: modules, host: host)
         let writer = try await fixture.writer()
         let binding = NewIdentityBinding(
-            storeID: storeID, userId: try UserId("@alice:example.org"), deviceId: try DeviceId("ALICEDEVICE"),
-            hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: fixture.expectedKeyCheck),
+            storeID: secrets.storeID, userId: try UserId("@alice:example.org"), deviceId: try DeviceId("ALICEDEVICE"),
+            hostUUID: try host.hostUUID(), keyCheck: try KeyCheck(bytes: secrets.expectedKeyCheck),
             bootSession: try host.bootSession(), build: BuildIdentity.buildNumber)
         _ = try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
             try IdentityBindingRecord.create(binding, in: &txn)
         }
         await writer.release()
-        keychain.overwrite(fixture.item, with: fixture.itemBytes(watermark: 0))
         return fixture
     }
+
+    /// The account.
+    var account: AccountKey { secrets.account }
+    /// The store's ID.
+    var storeID: StoreID { secrets.storeID }
+    /// The sealing key's bytes.
+    var keyBytes: [UInt8] { secrets.keyBytes }
+    /// The Keychain.
+    var keychain: KeychainDouble { secrets.keychain }
+    /// The clocks of the custodian's Keychain deadlines.
+    var keychainClock: ManualTimeSource { secrets.keychainClock }
+    /// The custodian over the double.
+    var custodian: KeyCustodian { secrets.custodian }
+    /// The item's name.
+    var item: KeychainItemName { secrets.item }
 
     /// A custody check over the double, this host and the store file.
     var custody: StoreCustody {
@@ -71,9 +71,9 @@ struct CustodyFixture {
     }
 
     /// Another process on the same Mac: a custodian of its own over the same keychain, so its slots start
-    /// empty and its calls run on lanes of its own.
+    /// empty and its calls run on lanes of its own, with its deadlines on the same Keychain clock.
     func anotherProcess() -> ProcessView {
-        let custodian = KeyCustodian(backend: keychain, namespace: .testRun("unit"), time: .system)
+        let custodian = secrets.anotherCustodian()
         return ProcessView(
             custodian: custodian,
             custody: StoreCustody(custodian: custodian, host: host, bindings: StoreBindingReader(profile: .host), root: paths))
@@ -81,23 +81,22 @@ struct CustodyFixture {
 
     /// HMAC-SHA-256(key, "fabric.sealing.check" ‖ store ID), computed with CryptoKit.
     var expectedKeyCheck: [UInt8] {
-        CryptoOracle.keyCheck(key: keyBytes, storeID: storeID)
+        secrets.expectedKeyCheck
     }
 
     /// The store as the watermark mirror names it: its ID and the CryptoKit key check of the fixture's key.
     func mirroredStore() throws -> MirroredStore {
-        MirroredStore(storeID: storeID, keyCheck: try KeyCheck(bytes: expectedKeyCheck))
+        try secrets.mirroredStore()
     }
 
     /// EI 1.6's item layout: version 1, store ID, key, big-endian watermark.
     func itemBytes(watermark: UInt64, storeID other: StoreID? = nil, key: [UInt8]? = nil) -> [UInt8] {
-        let counter = (0..<8).reversed().map { UInt8(truncatingIfNeeded: watermark >> (UInt64($0) * 8)) }
-        return [1] + (other ?? storeID).bytes + (key ?? keyBytes) + counter
+        secrets.itemBytes(watermark: watermark, storeID: other, key: key)
     }
 
     /// The watermark the item records now, read from its bytes.
     var keychainWatermark: UInt64? {
-        keychain.value(of: item).map { $0.suffix(8).reduce(UInt64(0)) { ($0 << 8) | UInt64($1) } }
+        secrets.keychainWatermark
     }
 
     /// Acquires the store as the app and builds its writer.
@@ -143,17 +142,7 @@ struct CustodyFixture {
         -> AccountRegistry
     {
         let app = try await AccountRegistry.open(paths, writer: .app, profile: .host, signals: signals)
-        if case .confirmedAbsent = try await app.account(account) {
-            let row = try await app.create(
-                NewRegistration(
-                    key: account, userId: try UserId("@alice:example.org"), deviceId: try DeviceId("ALICEDEVICE"),
-                    homeserver: try HomeserverURL(validating: "https://example.org")))
-            guard case .applied(let creating) = try await app.transition(account, from: row.sequence, to: .creating(.creatingStore))
-            else {
-                throw FixtureError.registrySetup
-            }
-            _ = try await app.transition(account, from: creating.sequence, to: .active)
-        }
+        try await ActiveAccount.register(account, in: app)
         return try await AccountRegistry.open(paths, writer: writer, profile: .host, signals: signals)
     }
 
@@ -173,10 +162,34 @@ struct CustodyFixture {
         return SHA256.hash(data: data.reduce(Data(), +)).map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
     }
 
-    /// A commit context for tests.
+    /// A commit context for tests, stamped with an instant of a manual clock: no decision the fixtures commit reads
+    /// the time.
     static var context: CommitContext {
-        let now = ContinuousClock.now
+        let now = commitClock.continuous.continuousInstant
         return CommitContext(attention: .none, now: now, receivedAt: now)
+    }
+
+    /// The clock the fixtures' commit contexts are stamped from; it never moves.
+    private static let commitClock = ManualTimeSource()
+}
+
+/// The registry row of the fixtures' account as login leaves it.
+enum ActiveAccount {
+    /// Registers `account` (alice's `ALICEDEVICE` on example.org) through the app's `registry` and moves it through
+    /// `creating(.creatingStore)` to `active`, unless the row exists already.
+    static func register(_ account: AccountKey, in registry: AccountRegistry) async throws {
+        guard case .confirmedAbsent = try await registry.account(account) else {
+            return
+        }
+        let row = try await registry.create(
+            NewRegistration(
+                key: account, userId: try UserId("@alice:example.org"), deviceId: try DeviceId("ALICEDEVICE"),
+                homeserver: try HomeserverURL(validating: "https://example.org")))
+        guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
+            case .applied = try await registry.transition(account, from: creating.sequence, to: .active)
+        else {
+            throw FixtureError.registrySetup
+        }
     }
 }
 

@@ -57,7 +57,7 @@ struct CustodyMirrorTests {
     @Test func aCommitOnTheFeedIsMirroredBeforeTheRemoteStepAndFinishEndsAStepWaitingOnALockedItem() async throws {
         // Arrange
         let time = ManualTimeSource()
-        let fixture = try await CustodyFixture.make(time: time.timeSource)
+        let fixture = try await CustodyFixture.make(keychainClock: time)
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
             return
@@ -147,7 +147,7 @@ struct CustodyMirrorTests {
     @Test func finishWaitsForAMirrorWriteThatOutlivedItsDeadline() async throws {
         // Arrange
         let time = ManualTimeSource()
-        let fixture = try await CustodyFixture.make(time: time.timeSource)
+        let fixture = try await CustodyFixture.make(keychainClock: time)
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
             return
@@ -193,7 +193,7 @@ struct CustodyMirrorTests {
     @Test func finishWithdrawsAMirrorWriteQueuedBehindABlockedRead() async throws {
         // Arrange
         let time = ManualTimeSource()
-        let fixture = try await CustodyFixture.make(time: time.timeSource)
+        let fixture = try await CustodyFixture.make(keychainClock: time)
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
             return
