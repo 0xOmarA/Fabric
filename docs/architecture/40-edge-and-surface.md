@@ -4215,9 +4215,10 @@ empty (`next_batch` kept at `since`) when the server clock passes its
 `timeout`. Its request log counts exactly and wakes `awaitRequest` on arrival;
 calls from a dead crash-world incarnation are dropped; answers carry the
 server clock's `Date` and the shaping a quirk case asks for (`unsigned.age`,
-omitted fields, lazy members). Components that take a `RequestSender` use it
-directly; runtime and app compositions reach it through FabricNet's real
-coordinator over `MemoryTransport` (FabricTestDoubles).
+omitted fields, lazy members). Components that take a `RequestSender` use
+`sender(time:)` with their own time source, which stamps their receipts (the
+server clock only dates the answers); runtime and app compositions reach it
+through FabricNet's real coordinator over `MemoryTransport` (FabricTestDoubles).
 
 #### 1.13.6 The runner
 
