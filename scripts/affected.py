@@ -41,8 +41,10 @@ and per suite of scripts/test.sh the one --filter pattern that narrows it. --per
 files changed, and one run of the self-tests of a changed test-support module, never its importers.
 - A changed Swift file of a test target selects its enclosing suites: each file-scope type or extension holding a test
   (`^Target\\.Type(?:[/.]|$)`, every test of the suite, which the passes repeat together) and each file-scope test
-  function. Its tests are listed, each `new` when the merge base's version of the file does not declare it. A file
-  without tests (a helper) selects nothing; a non-Swift file of a test target neither.
+  function. Its tests are listed, each `new` when the merge base's version of the file does not declare it and each
+  with the symbols scripts/allow/L21.txt lists for its file (`gated`, symbol to reason; scripts/test-report.py admits
+  a skip of a test one of them names). A file without tests (a helper) selects nothing; a non-Swift file of a test
+  target neither.
 - A changed file of a test-support module (Sources/FabricTest*, Sources/Fabric*Testing, and every module
   scripts/support-self-tests.txt names) adds the self-tests that file declares for it to the repetition pass only; such
   a module without a line there is refused, so a new support module declares its self-tests (or `none`).
@@ -95,6 +97,9 @@ SUITE_ORDER = ['unit', 'integration', 'interop', 'calls', 'system', 'ui', 'local
 CALLS_DECLARATION = re.compile(r'\b(?:struct|class|enum|actor|extension)\s+\w*CallsTests\b')
 WIRE_BYTES = re.compile(r'\b(?:struct|class|enum|actor|extension|func)\s+\w*WireBytes')
 TEST_MARK = re.compile(r'@Test\b')
+
+# A line of an allowlist, as scripts/lint/lib/Lint/Lists.pm reads it: the entry, then `#` and the reason.
+ALLOW_ENTRY = re.compile(r'^[\t ]*(.*?)[\t ]+#[\t ]*(.*?)[\t ]*$')
 
 # Edge targets that are not test targets.
 SPECIAL_TOKENS = {'lint', 'none', 'not-run'}
@@ -891,10 +896,32 @@ def admission_suites(target, selector, tests, file_stem):
     return [own], None, None
 
 
+def gated_symbols(repo):
+    """The entries of the repository's scripts/allow/L21.txt that name a symbol, by path: the opt-in tests,
+    child-process entries and generators an environment gate may skip (`path:symbol  # reason`, symbol a test function
+    or a type), each symbol with its reason. A missing file lists none."""
+    gated = {}
+    try:
+        with open(os.path.join(repo, 'scripts', 'allow', 'L21.txt'), encoding='utf-8') as handle:
+            lines = handle.read().splitlines()
+    except FileNotFoundError:
+        return gated
+    for line in lines:
+        if re.match(r'[\t ]*(#|$)', line):
+            continue
+        found = ALLOW_ENTRY.match(line)
+        entry, reason = (found.group(1), found.group(2)) if found else (line.strip(), '')
+        path, _, symbol = entry.partition(':')
+        if symbol:
+            gated.setdefault(path, {})[symbol] = reason
+    return gated
+
+
 def admit(repo, paths, merge_base, graph, self_tests):
     """The admission plan of the changed `paths` (docs/TESTING.md section 5)."""
     plan = Admission()
     done = set()
+    gated = gated_symbols(repo)
     for path in paths:
         full = os.path.join(repo, path)
         if not os.path.isfile(full):
@@ -915,7 +942,7 @@ def admit(repo, paths, merge_base, graph, self_tests):
         if not path.endswith('.swift'):
             plan.notes.append('%s is no Swift file: nothing to admit (its readers are not re-admitted)' % path)
             continue
-        admit_file(repo, plan, target, path, merge_base)
+        admit_file(repo, plan, target, path, merge_base, gated.get(path, {}))
     return plan
 
 
@@ -946,8 +973,10 @@ def admit_support(repo, plan, graph, module, self_tests):
             plan.add('locale', piece, False, reason)
 
 
-def admit_file(repo, plan, target, path, merge_base):
-    """The enclosing suites of the tests a changed test file declares, and the tests themselves."""
+def admit_file(repo, plan, target, path, merge_base, gated):
+    """The enclosing suites of the tests a changed test file declares, and the tests themselves, each with the
+    scripts/allow/L21.txt entries of its file (`gated`, symbol to reason): the report admits a skip of a test whose
+    function or enclosing type one of them names."""
     with open(os.path.join(repo, path), encoding='utf-8', errors='replace') as handle:
         selectors = test_selectors(handle.read())
     if not any(tests for _, _, tests in selectors):
@@ -972,7 +1001,7 @@ def admit_file(repo, plan, target, path, merge_base):
             plan.add(suite, piece, True, 'the enclosing suites of the tests in %s' % path)
         for test in tests:
             plan.tests.append({'target': target, 'path': path, 'fileID': '%s/%s' % (target, os.path.basename(path)),
-                               'name': test, 'new': test not in old_names, 'suites': suites})
+                               'name': test, 'new': test not in old_names, 'suites': suites, 'gated': gated})
 
 
 def print_admission(repo, args, base_commit, paths, graph):

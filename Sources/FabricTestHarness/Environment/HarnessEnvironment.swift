@@ -27,7 +27,8 @@ package struct HarnessEnvironment: Sendable, Equatable {
     package let specDirectory: URL
     /// Where the folder of this run lives; instance and template folders live below it (`runDirectory()`).
     package let runFolder: RunFolder
-    /// How many tuwunel instances may run at once in this process.
+    /// How many exclusive tuwunel instances (`TuwunelInstance.start`) may run at once in this process; the shared
+    /// servers of `ServerFarm`, one per configuration, take no slot.
     package let maximumServers: Int
     /// Whether the servers of this process run under a profile of the fault-matrix sweep.
     package let profileSweep: ProfileSweep
