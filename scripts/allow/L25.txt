@@ -1,0 +1,7 @@
+# Allowlist of lint L25 (process-wide crash arming, `terminate` and process kills in tests; docs/TESTING.md rule 5 and
+# section 3). One entry per line, `path[:symbol]  # tag: reason`. The tag is `store:<kind>` for a store kind's one real
+# kill (a `StoreFileKind` case; at most one entry per kind), `harness:` for the lifeline and process-controller
+# self-tests, or `tooling:` for the runner's stand-in tests. Every other crash test halts a crash world in process.
+Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:inboxRealKillMatchesTheInProcessHalt  # store:inbox: the inbox's one SIGKILL, the parity check of its in-process halts and BB-A11 (CR-W13-46)
+Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:registryRealKillMatchesTheInProcessHalt  # store:registry: the registry's one SIGKILL, the parity check of its in-process halts (CR-W13-46)
+Tests/FabricIntegrationTests/Crash/RealKillParityTests.swift:agentStatusRealKillMatchesTheInProcessHalt  # store:agentStatus: agent.sqlite's one SIGKILL, the parity check of its in-process halts (CR-W13-46)
