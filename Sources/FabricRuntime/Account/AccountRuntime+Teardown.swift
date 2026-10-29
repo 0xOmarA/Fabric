@@ -10,15 +10,12 @@ internal import os
 
 /// The last steps of a lease's teardown (PN 1.3.2, 1.8.3; EI 1.10): the reconciler's bounded last pass, the wait for an in-flight token refresh, and the writer's close or hand-over.
 extension AccountRuntime {
-    /// The reconciler's last pass, bounded at 1 s (PN 1.8.3).
+    /// The reconciler's last pass, bounded at 1 s (PN 1.8.3) on the runtime's continuous clock: the owner builds the
+    /// reconciler over `environment.time`, and `PresentationReconciler.finalPass()` races the pass against
+    /// `PresentationReconciler.finalPassBound` on that clock itself. The teardown adds no bound of its own: a second race
+    /// here cancelled the same pass at the same instant, on the real clock, where no test could reach it.
     func finalPass() async {
-        let reconciler = owner.reconciler
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await reconciler.finalPass() }
-            group.addTask { try? await Task.sleep(for: PresentationReconciler.finalPassBound) }
-            await group.next()
-            group.cancelAll()
-        }
+        await owner.reconciler.finalPass()
     }
 
     /// Waits at most 5 s for an in-flight token refresh to commit (EI 1.10).
@@ -26,13 +23,13 @@ extension AccountRuntime {
         guard case .running(let refresher) = owner.refresher else {
             return
         }
-        let clock = MeasuredClock(environment.time.continuous)
-        let deadline = clock.elapsed() + Self.refreshSettleBound
+        let clock = OpenedClock.continuous(of: environment.time)
+        let deadline = clock.now.advanced(by: Self.refreshSettleBound)
         let subscription = owner.feed.subscribeToEveryCommit()
-        while case .inFlight = await refresher.refreshState, clock.elapsed() < deadline {
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { _ = await subscription.wakeups.first { _ in true } }
-                group.addTask { try? await clock.sleep(until: deadline) }
+        while case .inFlight = await refresher.refreshState, clock.now < deadline {
+            await withTrackedTaskGroup(in: environment.time.activity, of: Void.self) { group in
+                group.addTask("teardown.refreshSettle.commit") { _ = await subscription.wakeups.first { _ in true } }
+                group.addTask("teardown.refreshSettle.bound") { try? await clock.sleep(until: deadline) }
                 await group.next()
                 group.cancelAll()
             }
@@ -66,11 +63,12 @@ extension AccountRuntime {
             "account \(self.account.rawValue, privacy: .private(mask: .hash)) \(String(describing: state), privacy: .public), generation \(self.generation.value, privacy: .public)")
     }
 
-    /// Runs `body` until `stop` fires, then cancels it.
-    static func until(_ stop: WakeSignal, _ body: @escaping @Sendable () async -> LoopEnd) async -> LoopEnd {
-        await withTaskGroup(of: LoopEnd.self) { group in
-            group.addTask { await body() }
-            group.addTask {
+    /// Runs `body` until `stop` fires, then cancels it; both are tracked children of `activity`, the runtime's
+    /// `environment.time.activity`, so a manual clock sees the loop's waits and the stop's.
+    static func until(_ stop: WakeSignal, in activity: Activity, _ body: @escaping @Sendable () async -> LoopEnd) async -> LoopEnd {
+        await withTrackedTaskGroup(in: activity, of: LoopEnd.self) { group in
+            group.addTask("ownerLoop") { await body() }
+            group.addTask("ownerLoop.stop") {
                 await stop.wait(since: 0)
                 return .stopped
             }
