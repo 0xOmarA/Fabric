@@ -5,6 +5,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -27,7 +28,7 @@ struct MediaIdExpiryTests {
         try await harness.submit(send)
 
         // Act
-        try await harness.runEngine(on: ManualClock().timeSource, until: SendFailureTests.settled(send.transaction))
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: SendFailureTests.settled(send.transaction))
         let row = try await harness.outgoing(send.transaction)
         let created = harness.server.createdMedia
         let uploads = harness.server.uploads
@@ -52,7 +53,7 @@ struct MediaIdExpiryTests {
         try await harness.submit(send)
 
         // Act
-        try await harness.runEngine(on: ManualClock().timeSource, until: SendFailureTests.settled(send.transaction))
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: SendFailureTests.settled(send.transaction))
         let thumbnails = harness.server.uploads.filter { $0.part == .thumbnail }
 
         // Assert
@@ -71,7 +72,7 @@ struct MediaIdExpiryTests {
         try await harness.submit(send)
 
         // Act
-        try await harness.runEngine(on: ManualClock().timeSource, until: SendFailureTests.settled(send.transaction))
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: SendFailureTests.settled(send.transaction))
         let row = try await harness.outgoing(send.transaction)
         let intents = try await harness.intents()
 
@@ -91,11 +92,11 @@ struct MediaIdExpiryTests {
         harness.server.expireUploads(of: .original, count: 3)
         let send = try SendLimitFailureTests.media(try SendLimitFailureTests.stage(Data("a picture".utf8), into: harness.staging))
         try await harness.submit(send)
-        try await harness.runEngine(on: ManualClock().timeSource, until: SendFailureTests.settled(send.transaction))
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: SendFailureTests.settled(send.transaction))
         try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: send.transaction), lane: .independent)
 
         // Act
-        try await harness.runEngine(on: ManualClock().timeSource, until: SendFailureTests.settled(send.transaction))
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: SendFailureTests.settled(send.transaction))
         let created = harness.server.createdMedia
         let uploads = harness.server.uploads
 
@@ -118,7 +119,7 @@ struct MediaIdExpiryTests {
         try await harness.submit(send)
 
         // Act
-        try await harness.runEngine(on: ManualClock().timeSource, until: SendFailureTests.settled(send.transaction))
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: SendFailureTests.settled(send.transaction))
         let created = harness.server.createdMedia
         let uploads = harness.server.uploads
 
@@ -140,7 +141,7 @@ struct MediaIdExpiryTests {
         try await harness.submit(send)
 
         // Act
-        try await harness.runEngine(on: ManualClock().timeSource, until: SendFailureTests.settled(send.transaction))
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: SendFailureTests.settled(send.transaction))
 
         // Assert
         #expect(harness.server.createdMedia.count == 1)
@@ -157,7 +158,7 @@ struct MediaIdExpiryTests {
         try await harness.submit(send)
 
         // Act
-        try await harness.runEngine(on: ManualClock().timeSource, until: SendFailureTests.settled(send.transaction))
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: SendFailureTests.settled(send.transaction))
         let row = try await harness.outgoing(send.transaction)
 
         // Assert

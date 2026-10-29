@@ -5,6 +5,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Foundation
 import Testing
@@ -29,7 +30,7 @@ struct RoomPhotoSendTests {
 
         // Act
         try await harness.submit(command, lane: .serial(.room(SendHarness.room)))
-        try await harness.runEngine(on: ManualClock().timeSource, until: Self.photoSettled)
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
         let created = harness.server.createdMedia
         let uploads = harness.server.uploads
 
@@ -59,7 +60,7 @@ struct RoomPhotoSendTests {
 
         // Act
         try await harness.submit(command, lane: .serial(.room(room)))
-        try await harness.runEngine(on: ManualClock().timeSource, until: Self.photoSettled)
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
         let ciphertext = try Data(contentsOf: staged.url(in: harness.staging))
 
         // Assert
@@ -76,12 +77,12 @@ struct RoomPhotoSendTests {
         try await harness.submit(try Self.photo(into: harness), lane: .serial(.room(SendHarness.room)))
         let rule = CrashScopeRule(name: "photo.afterUploadBeforeRecord", match: .occurrence(1), action: .fail)
         let killed = await CrashPoints.withRules([rule], world: try TestScratch.newFolder(named: "world")) { _ in
-            await harness.runEngineUntilItStops(on: ManualClock().timeSource)
+            await harness.runEngineUntilItStops(on: ManualTimeSource().timeSource)
         }
         let writesBeforeRestart = harness.server.stateWrites.count
 
         // Act
-        try await harness.runEngine(on: ManualClock().timeSource, until: Self.photoSettled)
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
         let created = harness.server.createdMedia
 
         // Assert
@@ -101,7 +102,7 @@ struct RoomPhotoSendTests {
 
         // Act
         try await harness.submit(removal)
-        try await harness.runEngine(on: ManualClock().timeSource, until: Self.photoSettled)
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
 
         // Assert
         #expect(harness.server.stateWrites.map(\.eventType) == ["m.room.avatar"])
@@ -118,7 +119,7 @@ struct RoomPhotoSendTests {
         try await harness.submit(try Self.photo(into: harness), lane: .serial(.room(SendHarness.room)))
 
         // Act
-        try await harness.runEngine(on: ManualClock().timeSource, until: Self.photoSettled)
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
         let intents = try await harness.intents()
 
         // Assert
@@ -137,7 +138,7 @@ struct RoomPhotoSendTests {
         try await harness.submit(try Self.photo(into: harness), lane: .serial(.room(SendHarness.room)))
 
         // Act
-        try await harness.runEngine(on: ManualClock().timeSource, until: Self.photoSettled)
+        try await harness.runEngine(on: ManualTimeSource().timeSource, until: Self.photoSettled)
         let created = harness.server.createdMedia
 
         // Assert

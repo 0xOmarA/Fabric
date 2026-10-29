@@ -4,6 +4,7 @@ import FabricCore
 import FabricMedia
 import FabricPresentation
 import FabricSync
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -26,7 +27,7 @@ struct RoomPhotoSettingsTests {
     @Test func savingOnlyAPhotoAppliesOnePhotoChange() async {
         // Arrange
         let gateways = ScriptedRoomGateways()
-        let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways)
+        let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, time: ManualTimeSource().timeSource)
 
         // Act
         model.save(Self.current, photo: .choose(Self.choice))
@@ -41,7 +42,7 @@ struct RoomPhotoSettingsTests {
     @Test func removingThePhotoAppliesOneRemoval() async {
         // Arrange
         let gateways = ScriptedRoomGateways()
-        let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways)
+        let model = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, time: ManualTimeSource().timeSource)
 
         // Act
         model.save(Self.current, photo: .remove)
@@ -59,8 +60,8 @@ struct RoomPhotoSettingsTests {
         // Arrange
         let gateways = ScriptedRoomGateways()
         let guest = LiveCapabilities(AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: ["v1.19"]))))
-        let setting = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: guest)
-        let removing = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: guest)
+        let setting = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: guest, time: ManualTimeSource().timeSource)
+        let removing = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, capabilities: guest, time: ManualTimeSource().timeSource)
         let renamed = RoomSettings(name: "Ideas", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
 
         // Act
@@ -85,8 +86,8 @@ struct RoomPhotoSettingsTests {
     @Test func thePhotoWaitsForTheEncryptionQuestionWithTheDraft() async {
         // Arrange
         let gateways = ScriptedRoomGateways()
-        let confirming = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways)
-        let declining = RoomSettingsModel(room: Self.room, settings: Self.current, editor: ScriptedRoomGateways())
+        let confirming = RoomSettingsModel(room: Self.room, settings: Self.current, editor: gateways, time: ManualTimeSource().timeSource)
+        let declining = RoomSettingsModel(room: Self.room, settings: Self.current, editor: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
         let encrypted = RoomSettings(name: "Plans", topic: "Weekly", joinRule: .invite, history: .shared, encrypted: true, guests: .notAllowed)
 
         // Act
