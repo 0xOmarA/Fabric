@@ -90,7 +90,7 @@ struct SearchIndexRun {
     private func decide(
         _ classification: SearchClassification, commit: Int64, blind: BlindTokenizer, in txn: borrowing WriteTransaction
     ) -> IndexingDecision {
-        guard case .indexable(let counted, let text) = classification else {
+        guard case .indexable(let counted, let text, _) = classification else {
             return .deferred(.overBudget)
         }
         guard text.utf8.count <= InlineIndexBudget.textLimit, budget.take(commit: commit) else {

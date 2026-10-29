@@ -8,19 +8,22 @@
 package enum SearchModule: SchemaModule {
     /// `search`.
     package static let id = SchemaModuleID.search
-    /// Version 1.
-    package static let currentVersion = SchemaVersion.first
-    /// Every build reads version 1.
+    /// Version 2: version 1 with `search_doc.kind`, which records that a document is an `m.server_notice` message so
+    /// a query hides it outside the server-notices room (DC 14.2, CR-W6-15).
+    package static let currentVersion = SchemaVersion.second
+    /// Every build reads version 2: a build of version 1 never selects the new column.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 1.
+    /// Every build writes version 2: a document a version 1 build writes takes the column's default, `message`, and
+    /// is reclassified by the next rebuild, as every version 1 document is by the step's rebuild request.
     package static let minWriterBuild = BuildFloor.anyBuild
-    /// The `sync` version FabricSearch's own statements over `event`, `event_effective`, `room_summary` and
-    /// `room_member` were written against (DC 1.3).
+    /// The `sync` version FabricSearch's own statements over `event`, `event_effective`, `room_summary`,
+    /// `room_member`, `room_encryption` and `account_data` (a room's `m.tag`, for the server-notices rule) were written
+    /// against (DC 1.3).
     ///
     /// A `sync` migration must bump this value together with a review of those statements; a test fails while
     /// it differs from `SyncModule.currentVersion`, and `StatementPlanTests` re-prepares the statements against
     /// the migrated schema.
-    package static let syncVersion = SchemaVersion.third
+    package static let syncVersion = SchemaVersion.fourth
     /// The tables of DC 3.6.
     package static let creation: [StaticString] = [
         """
@@ -29,7 +32,8 @@ package enum SearchModule: SchemaModule {
           event_nid       INTEGER NOT NULL UNIQUE,
           room_nid        INTEGER NOT NULL,
           content_version BLOB    NOT NULL,
-          text            BLOB    NOT NULL
+          text            BLOB    NOT NULL,
+          kind            INTEGER NOT NULL DEFAULT 1    -- SearchDocumentKind
         ) STRICT
         """,
         "CREATE INDEX search_doc_room ON search_doc (room_nid, doc_id)",
@@ -77,6 +81,17 @@ package enum SearchModule: SchemaModule {
         )
         """,
     ]
-    /// No steps yet.
-    package static let steps: [MigrationStep] = []
+    /// Version 1 to 2: `search_doc.kind`, every existing document taking `message`, and a request for the message
+    /// index's rebuild (the `searchVerification` job's mark `rebuild(messageIndex)`, item `0x02`), which classifies
+    /// every stored event again so the server notices among them get their kind (DC 14.2, 14.8; CR-W6-15). Both
+    /// statements are constant time, so the step stays within backbone 3.8's budget on any store.
+    package static let steps: [MigrationStep] = [
+        MigrationStep(
+            from: .first,
+            statements: [
+                "ALTER TABLE search_doc ADD COLUMN kind INTEGER NOT NULL DEFAULT 1",
+                "INSERT OR IGNORE INTO job_mark (job, item, priority) VALUES ('searchVerification', x'02', 0)",
+            ],
+            followUp: .schemaOnly)
+    ]
 }
