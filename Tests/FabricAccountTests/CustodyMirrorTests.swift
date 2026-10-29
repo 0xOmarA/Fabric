@@ -2,6 +2,7 @@ import FabricAccount
 import FabricCore
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -47,12 +48,16 @@ struct CustodyMirrorTests {
         #expect(fixture.keychainWatermark == 5)
     }
 
-    /// The post-commit hook writes the mirror right after a commit that advanced the watermark, so a later
-    /// remote step finds it written and waits for no Keychain call; after `finish()` a waiting step returns
-    /// `leaseEnded` and issues nothing.
-    @Test func postCommitHookMirrorsAheadOfTheRemoteStepAndFinishEndsWaits() async throws {
+    /// The post-commit hook as the owner wires it (`follow(_:)` over the writer's change feed, OwnerParts) writes the
+    /// mirror right after a commit that advanced the watermark, so a later remote step finds it written and waits for
+    /// no Keychain call; a commit while the keychain is locked turns the mirror unavailable, and a step waiting for that
+    /// commit's watermark returns `leaseEnded` after `finish()` and issues nothing. The hook runs as a tracked task of
+    /// the manual time source, so `idle()` after a commit returns once the hook handled it and the custodian's Keychain
+    /// call answered; the clocks never move, so every write ends with the keychain's own answer.
+    @Test func aCommitOnTheFeedIsMirroredBeforeTheRemoteStepAndFinishEndsAStepWaitingOnALockedItem() async throws {
         // Arrange
-        let fixture = try await CustodyFixture.make()
+        let time = ManualTimeSource()
+        let fixture = try await CustodyFixture.make(time: time.timeSource)
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
             return
@@ -62,27 +67,34 @@ struct CustodyMirrorTests {
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: try fixture.readers()),
             maintainer: fixture.custodian.maintainer)
-        let hook = Task { await mirror.follow(feed) }
+        let hook = time.activity.root("test.mirror.follow") { await mirror.follow(feed) }
+        _ = await feed.subscribed(atLeast: 1)
+        _ = await time.activity.idle()
 
         // Act
         let committed = CustodyWatermark(try await CustodyFixture.advanceWatermark(writer))
-        try await Eventually.holds { fixture.keychainWatermark == 1 }
+        _ = await time.activity.idle()
+        let mirroredByTheHook = fixture.keychainWatermark
         let updatesBeforeStep = fixture.keychain.counts.updates
         let ready = await mirror.ensure(atLeast: committed)
         let updatesAfterStep = fixture.keychain.counts.updates
         fixture.keychain.failEveryCall(with: .interactionNotAllowed)
         let next = CustodyWatermark(try await CustodyFixture.advanceWatermark(writer))
+        _ = await time.activity.idle()
+        let stateAfterTheLockedWrite = await mirror.state
         let held = Task { await mirror.ensure(atLeast: next) }
-        try await Eventually.holds { await mirror.state == .unavailable(.interactionRequired) }
         await mirror.finish()
         let ended = await held.value
         hook.cancel()
+        await hook.value
         await writer.release()
 
         // Assert
+        #expect(mirroredByTheHook == 1)
         #expect(ready == .mirrored(committed))
         #expect(updatesBeforeStep == 1)
         #expect(updatesAfterStep == 1)
+        #expect(stateAfterTheLockedWrite == .unavailable(.interactionRequired))
         #expect(ended == .leaseEnded)
         #expect(fixture.keychainWatermark == 1)
     }
@@ -132,10 +144,10 @@ struct CustodyMirrorTests {
     /// item's thread (a Keychain call is never cancelled); `finish()` returns only after that update landed, so
     /// the owner never closes its writer while its own write can still reach the item and the next owner never
     /// writes it at the same time (EI 1.7, backbone 3.3).
-    @Test(.timeLimit(.minutes(1))) func finishWaitsForAMirrorWriteThatOutlivedItsDeadline() async throws {
+    @Test func finishWaitsForAMirrorWriteThatOutlivedItsDeadline() async throws {
         // Arrange
-        let clock = ManualClock()
-        let fixture = try await CustodyFixture.make(time: clock.timeSource)
+        let time = ManualTimeSource()
+        let fixture = try await CustodyFixture.make(time: time.timeSource)
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
             return
@@ -153,14 +165,14 @@ struct CustodyMirrorTests {
         // Act
         let held = Task { await mirror.ensure(atLeast: committed) }
         try await Eventually.holds { fixture.keychain.counts.updates == 1 }
-        await clock.waitForSleepers(atLeast: 1)
-        clock.advance(by: .seconds(2))
+        await time.continuous.sleepers(atLeast: 1)
+        await time.advance(by: .seconds(2))
         try await Eventually.holds { await mirror.state == .unavailable(.interactionRequired) }
-        let finishing = Task {
+        let finishing = time.activity.root("test.finish") {
             await mirror.finish()
             events.record(.finishReturned)
         }
-        await settle()
+        await time.settle()
         let eventsBeforeRelease = events.entries
         release.signal()
         await finishing.value
@@ -178,10 +190,10 @@ struct CustodyMirrorTests {
     /// its deadline passes is withdrawn by `finish()`: the lease ends without waiting for the dialog, and once
     /// the dialog is answered the withdrawn write never reads or updates the item, so nothing of this owner
     /// reaches the item after its writer closed.
-    @Test(.timeLimit(.minutes(1))) func finishWithdrawsAMirrorWriteQueuedBehindABlockedRead() async throws {
+    @Test func finishWithdrawsAMirrorWriteQueuedBehindABlockedRead() async throws {
         // Arrange
-        let clock = ManualClock()
-        let fixture = try await CustodyFixture.make(time: clock.timeSource)
+        let time = ManualTimeSource()
+        let fixture = try await CustodyFixture.make(time: time.timeSource)
         guard case .usable(let identity) = await fixture.custody.check(fixture.account, deadline: .launch) else {
             Issue.record("the fixture store is not usable")
             return
@@ -199,8 +211,8 @@ struct CustodyMirrorTests {
         let dialog = Task { await fixture.custodian.readSealingItem(fixture.account, deadline: .userInitiated) }
         try await Eventually.holds { fixture.keychain.counts.reads == readsBefore + 1 }
         let held = Task { await mirror.ensure(atLeast: committed) }
-        await clock.waitForSleepers(atLeast: 1)
-        clock.advance(by: .seconds(2))
+        await time.continuous.sleepers(atLeast: 1)
+        await time.advance(by: .seconds(2))
         try await Eventually.holds { await mirror.state == .unavailable(.interactionRequired) }
         await mirror.finish()
         let heldOutcome = await held.value

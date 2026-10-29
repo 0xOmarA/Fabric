@@ -31,6 +31,24 @@ struct ActivityTests {
         #expect(signal.waiterCount == 0)
     }
 
+    /// `Activity.current` is the calling task's activity: inside a tracked root it reads the root's own ledger, which
+    /// names the root as the one busy task, and outside every tracked task it is untracked and counts nothing.
+    @Test func currentIsTheTrackedCallersOwnLedgerAndUntrackedElsewhere() async {
+        // Arrange
+        let activity = Activity.tracked()
+        let inside = TimeRecorder<ActivitySnapshot?>(nil)
+
+        // Act
+        let root = activity.root("caller") { inside.update { $0 = Activity.current.snapshot } }
+        await root.value
+        let outside = Activity.current.snapshot
+
+        // Assert
+        #expect(inside.value?.running == ["caller"])
+        #expect(inside.value?.live == 1)
+        #expect(outside == nil)
+    }
+
     /// A waiter whose generation already moved returns without parking, so the busy count reaches zero only once, when
     /// the root ends: a wait that let go of its count before registering would show a second quiescence.
     @Test func waiterWhoseGenerationAlreadyMovedNeverReachesASpuriousZero() async {

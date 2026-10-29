@@ -2,6 +2,7 @@
 import FabricCore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
@@ -15,8 +16,8 @@ struct CustodianLaneScopeTests {
     @Test func itemLaneCallsReachTheBackendInTheCallersCrashScope() async throws {
         // Arrange
         let backend = ScopeRecordingBackend()
-        let clock = ManualClock()
-        let custodian = KeyCustodian(backend: backend, namespace: .testRun("unit"), time: clock.timeSource)
+        let time = ManualTimeSource()
+        let custodian = KeyCustodian(backend: backend, namespace: .testRun("unit"), time: time.timeSource)
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
         let world = try TestScratch.newFolder(named: "world")
 
