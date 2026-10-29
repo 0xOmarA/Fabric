@@ -45,10 +45,17 @@ enum ThreadPlacement {
     static func place(_ sorted: ReceivedRoomEvents, into target: ThreadGapTarget, next: String?, in txn: inout WriteTransaction) throws(StoreFailure)
         -> ThreadFill
     {
+        try place(sorted.ids, into: target, next: next, in: &txn)
+    }
+
+    /// Places the stored `replies`, oldest first, that are not yet in the thread and closes or moves the gap.
+    static func place(_ replies: [EventId], into target: ThreadGapTarget, next: String?, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> ThreadFill
+    {
         let marks = fillMarks(of: target)
         var unknown: [EventNid] = []
         var reachedOlderSide = false
-        for event in sorted.ids {
+        for event in replies {
             guard case .interned(let reference) = try txn.lookup(event) else {
                 continue
             }

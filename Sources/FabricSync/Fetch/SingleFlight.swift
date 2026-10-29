@@ -5,9 +5,9 @@ internal import FabricCore
 /// callers share one request").
 ///
 /// Every method is synchronous, so no access to the actor's stored value spans a suspension; the waiting itself
-/// happens in the actor through `TrackedContinuation.wait`, a tracked wait (backbone 3.7), so a joining caller is
-/// idle for a manual clock until the leader's result resumes it. Nothing here starts a task, so cancellation stays
-/// with the callers' own tasks (backbone 6.4).
+/// happens in the actor through `TrackedContinuation`, so a joined caller is a parked task to a test's manual clock
+/// (backbone 3.7) and a test can tell that a second caller joined rather than ran its own request. Nothing here starts
+/// a task, so cancellation stays with the callers' own tasks (backbone 6.4).
 ///
 /// ```swift
 /// guard case .leading = flights.lead(key) else {

@@ -60,6 +60,11 @@ struct OwnerParts: Sendable {
     let processConditions: ProcessConditions
     /// The agent's crash-loop count, when this process keeps one.
     let crashLoop: CrashLoopTracking
+    /// The lease's typing and presence: one value for the whole lease, handed to every supervised sync run so a
+    /// watchdog restart keeps the maps, and attached to the account's relay (`AccountEphemeral`) until the lease ends.
+    let ephemeral: EphemeralState
+    /// The on-demand presence reads over `ephemeral`, for a member only: guests do not use presence (owner decision 13).
+    let presenceReads: PresenceReadStanding
 
     /// Builds every owner component over `writer` (PN 1.3.2 `acquiring → owning`).
     static func build(
@@ -121,6 +126,12 @@ struct OwnerParts: Sendable {
         }
         let trigger = ImportTrigger()
         await environment.network.control.ownershipAcquired()
+        let ephemeral = environment.ephemeral.relay(for: context.key).beginLease()
+        let presenceReads: PresenceReadStanding =
+            switch context.access {
+            case .member: .composed(PresenceReads(sender: context.sender, account: context.key, ephemeral: ephemeral, time: environment.time))
+            case .guest: .notOffered
+            }
         return OwnerParts(
             context: context, environment: environment, writer: writer, readers: readers, feed: feed, assembly: assembly, mirror: mirror,
             custody: custody, stop: SyncStopSwitch(), stops: SyncStops(),
@@ -138,7 +149,7 @@ struct OwnerParts: Sendable {
                 context: environment.attention.workContexts),
             importTrigger: trigger, importWakeups: RuntimeBroadcast(buffer: 1), drainWakeups: RuntimeBroadcast(buffer: 1),
             refreshMoments: RuntimeBroadcast(), conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
-            processConditions: conditions, crashLoop: crashLoop)
+            processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads)
     }
 
     /// The user's retired accounts on this Mac, read from the registry before the first transaction (EI 1.11, 1.12): the
@@ -250,7 +261,8 @@ struct OwnerParts: Sendable {
             sender: WatchedSender(base: context.sender, watchdog: watchdog, beforeRequest: teardownCheck), bytes: context.bytes,
             crypto: assembly.services.ingest, verification: assembly.services.verification, kinds: assembly.kinds, user: context.user, role: context.role.syncRole, time: environment.time,
             observer: SyncWatch(watchdog: watchdog, liveness: liveness), contexts: environment.attention.syncContexts,
-            jitter: environment.syncJitter, activity: environment.activity, machine: machineClock, absentRooms: context.access.dataCore.absentRooms,
+            ephemeral: ephemeral, jitter: environment.syncJitter, activity: environment.activity, machine: machineClock,
+            absentRooms: context.access.dataCore.absentRooms,
             directAcceptance: context.access.dataCore.directAcceptance)
     }
 

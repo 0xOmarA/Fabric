@@ -9,7 +9,7 @@ import Foundation
 import Testing
 
 /// The pagination controller's thread-gap demand (DC 7.4, 8.5 "Filling"): a thread view's gap is filled
-/// through `GET /relations/{root}/m.thread` with the gap's newer side as `from` and its older side as `to`, the replies
+/// through `GET /relations/{root}?recurse=true` with the gap's newer side as `from` and its older side as `to`, the replies
 /// placed oldest first before the gap's newer side, the gap moved to the page's `next_batch` or closed where the page
 /// reaches a reply already placed on its older side. The scripted server is the
 /// weaker oracle here; `ThreadFillIntegrationTests` checks the fill against tuwunel with replies nio sent.
@@ -214,9 +214,26 @@ private struct ScriptedThread {
         "gap:\(newerGap.value)"
     }
 
-    /// The JSON of events `indexes`, in the given order.
+    /// The JSON of events `indexes`, in the given order: replies in the thread of `e21`, and `e21` itself as the server
+    /// serves it.
     func events(_ indexes: [Int]) -> JSONValue {
-        .array(indexes.map { fixture.server.eventJSON($0, of: fixture.room) })
+        .array(indexes.map { $0 == 21 ? fixture.server.eventJSON($0, of: fixture.room) : reply($0) })
+    }
+
+    /// Event `index` as a reply in the thread of `e21`.
+    func reply(_ index: Int) -> JSONValue {
+        let content: JSONValue = [
+            "msgtype": "m.text", "body": .string("message \(index)"), "m.relates_to": ["rel_type": "m.thread", "event_id": .string(id(21))],
+        ]
+        return .object(
+            JSONObject(members: [
+                JSONObject.Member(key: "event_id", value: .string(id(index))),
+                JSONObject.Member(key: "room_id", value: .string(fixture.room.room.rawValue)),
+                JSONObject.Member(key: "sender", value: "@peer:server.example"),
+                JSONObject.Member(key: "type", value: "m.room.message"),
+                JSONObject.Member(key: "origin_server_ts", value: .number(JSONNumber(Int64(1_700_000_000_000 + index)))),
+                JSONObject.Member(key: "content", value: content),
+            ]))
     }
 
     /// The thread's items in order: event IDs and `gap:<id>`.
@@ -289,17 +306,20 @@ private struct ThreadRequest: Sendable, Equatable {
     let dir: String?
     /// `limit`.
     let limit: String?
-    /// The path's relation type.
+    /// The path's relation type, empty when the path names none.
     let relType: String
+    /// `recurse`.
+    let recurse: String?
 
-    /// The request the controller should send: backward, 50 replies, `m.thread`.
+    /// The request the controller should send: backward, 50 events, no relation type, recursive (DC 8.5 "Filling").
     init(root: String, from: String, to: String?) {
         self.root = root
         self.from = from
         self.to = to
         dir = "b"
         limit = "50"
-        relType = "m.thread"
+        relType = ""
+        recurse = "true"
     }
 
     /// The request a logged target names.
@@ -314,6 +334,7 @@ private struct ThreadRequest: Sendable, Equatable {
         to = items.first { $0.name == "to" }?.value
         dir = items.first { $0.name == "dir" }?.value
         limit = items.first { $0.name == "limit" }?.value
+        recurse = items.first { $0.name == "recurse" }?.value
     }
 }
 
