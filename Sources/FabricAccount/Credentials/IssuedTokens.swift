@@ -63,8 +63,8 @@ package struct IssuedTokens: Sendable, Equatable {
     }
 }
 
-/// Whether an answer carried a refresh token. Legacy password logins ask for none (EI 1.9), and an OAuth
-/// refresh answer may leave the refresh token unchanged by omitting it.
+/// Whether an answer carried a refresh token. Legacy logins ask for one (EI 1.9), but a server may issue none,
+/// and an OAuth refresh answer may leave the refresh token unchanged by omitting it.
 package enum RefreshTokenGrant: Sendable, Equatable {
     /// The answer carried no refresh token.
     case notIssued
