@@ -5,7 +5,7 @@ package import FabricUI
 /// emoji table is not generated yet), so those queries get no suggestions rather than invented ones.
 ///
 /// ```swift
-/// let composer = ComposerController(configuration: ComposerConfiguration(..., suggestions: SlashCommandSuggestions()))
+/// let composer = ComposerController(configuration: ComposerConfiguration(..., suggestions: SlashCommandSuggestions(), time: time, presentation: .onScreen))
 /// ```
 nonisolated package struct SlashCommandSuggestions: AutocompleteSource {
     /// The commands `ComposerIntent` reads, in the order they are offered.

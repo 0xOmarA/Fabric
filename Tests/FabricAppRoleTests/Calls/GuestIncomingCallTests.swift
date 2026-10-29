@@ -104,7 +104,7 @@ struct GuestIncomingCallTests {
     }
 
     /// What reached the intake's far side first: the registry's first session or the admission's refusal.
-    static func firstArrival(updates: AsyncStream<CallSessionSnapshot>, recording: RecordedMilestones) async -> InviteArrival {
+    static func firstArrival(updates: TrackedStream<CallSessionSnapshot>, recording: RecordedMilestones) async -> InviteArrival {
         await withTaskGroup(of: InviteArrival.self) { group in
             group.addTask {
                 await recording.waitFor("callNotOffered")

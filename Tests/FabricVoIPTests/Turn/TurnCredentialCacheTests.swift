@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricTestTime
 import FabricVoIP
 import Synchronization
 import Testing
@@ -70,9 +71,9 @@ import Testing
         _ = await cache.iceServers()
 
         // Act
-        clock.advance(by: .seconds(299))
+        await clock.advance(by: .seconds(299))
         let early = await cache.iceServers()
-        clock.advance(by: .seconds(1))
+        await clock.advance(by: .seconds(1))
         let refreshed = await cache.iceServers()
 
         // Assert
@@ -91,10 +92,10 @@ import Testing
         // Act
         let absent = await cache.iceServers()
         await cache.ringArrived()
-        clock.advance(by: .seconds(6 * 3_600 - 1))
+        await clock.advance(by: .seconds(6 * 3_600 - 1))
         let stillAbsent = await cache.iceServers()
         let stateBefore = await cache.state
-        clock.advance(by: .seconds(1))
+        await clock.advance(by: .seconds(1))
         let found = await cache.iceServers()
 
         // Assert
@@ -118,9 +119,9 @@ import Testing
         _ = await cache.iceServers()
 
         // Act
-        clock.advance(by: .seconds(400))
+        await clock.advance(by: .seconds(400))
         let kept = await cache.iceServers()
-        clock.advance(by: .seconds(200))
+        await clock.advance(by: .seconds(200))
         let expired = await cache.iceServers()
 
         // Assert
@@ -159,9 +160,9 @@ enum TurnFixture {
         return key
     }
 
-    /// A time source over `clock`.
+    /// A time source over `clock`, counting the clock's tracked tasks.
     static func time(_ clock: ManualClock) -> TimeSource {
-        TimeSource(continuous: clock, suspending: clock)
+        TimeSource(continuous: clock, suspending: clock, activity: clock.activity)
     }
 }
 

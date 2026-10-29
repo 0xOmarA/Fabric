@@ -3,6 +3,7 @@ import FabricCrypto
 import FabricE2EE
 import FabricProtocol
 import Synchronization
+import FabricTestTime
 import Testing
 
 @testable import FabricUI
@@ -63,10 +64,10 @@ struct VerificationSheetTests {
 
     /// A sheet over `gateway` showing `phase`.
     private static func sheet(
-        _ phase: VerificationPhase, gateway: ScriptedVerificationGateway, clock: ManualTestClock = ManualTestClock()
+        _ phase: VerificationPhase, gateway: ScriptedVerificationGateway, time: ManualTimeSource = ManualTimeSource()
     ) -> VerificationSheetModel {
         VerificationSheetModel(
-            flow: VerificationFlowSnapshot(id: flowID, phase: phase), gateway: gateway, languages: ["en"], clock: clock)
+            flow: VerificationFlowSnapshot(id: flowID, phase: phase), gateway: gateway, languages: ["en"], time: time.timeSource)
     }
 
     /// Every phase of a flow has its screen, with the choices the readiness allows.
@@ -159,13 +160,13 @@ struct VerificationSheetTests {
     /// A recorded action the flow never reacts to ends as no response after the wait, never as a spinner.
     @Test(.timeLimit(.minutes(1))) func actionTheFlowNeverReactsToEndsAsNoResponse() async {
         // Arrange
-        let clock = ManualTestClock()
-        let model = Self.sheet(Self.requested(.received(requestedAt: 0)), gateway: ScriptedVerificationGateway { .accepted }, clock: clock)
+        let time = ManualTimeSource()
+        let model = Self.sheet(Self.requested(.received(requestedAt: 0)), gateway: ScriptedVerificationGateway { .accepted }, time: time)
         model.perform(.accept)
-        await yieldUntil { clock.sleeperCount > 0 }
+        await time.clock(of: .continuous).sleepers(atLeast: 1)
 
         // Act
-        clock.advance(by: VerificationSheetModel.responseWait)
+        await time.advance(by: VerificationSheetModel.responseWait)
         let state = await awaitState(of: model) { $0.notice != nil }
 
         // Assert

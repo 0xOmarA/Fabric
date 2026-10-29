@@ -44,7 +44,7 @@ struct MediaFixture: Sendable {
                     outgoing: NothingStaged(), temporary: area, time: clocks.timeSource))
             let fixture = MediaFixture(net: net, repository: repository, cache: cache, area: area, clocks: clocks, scratch: scratch)
             return try await withThrowingTaskGroup(of: Void.self) { group in
-                group.addTask { await repository.run(memoryPressure: AsyncStream { $0.finish() }) }
+                group.addTask { await repository.run(memoryPressure: MemoryPressureFeed.none()) }
                 do {
                     let result = try await body(fixture)
                     group.cancelAll()
