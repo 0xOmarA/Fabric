@@ -1677,7 +1677,11 @@ update, already running with its registry open, shows the account as
 code sets to the same `LogoutStep`, and the row's `access` says which journal
 runs. The post-wipe server logout
 runs outside the intent engine because its store no longer exists (section 6,
-issue 2). A reinstall with Application Support deleted finds the orphan item
+issue 2). Its pending item also carries the identity tokens the account held
+(`PendingLogoutRecord.identity`, read before the wipe): after the homeserver
+logout it logs out of each identity server (`POST /account/logout` in an
+`identityServer` scope of the logout journal), best effort, and never holds the
+wipe or the journal back (1.37). A reinstall with Application Support deleted finds the orphan item
 row of 1.7 and resumes nothing.
 
 ### 1.12 Device bootstrap checklist
@@ -3181,7 +3185,8 @@ sheet (`UIAStageModel`) answers only when the user does, so a departure whose
 device is removed while the sheet asks settles once the user answers or
 closes it (the answer is then not applied). The journal accepts a retired account and its server logout finds the token
 ended (a 401 completes the step). `administrative_contact.yaml`'s binding and
-unbinding are `account.administrativeContact` actions too (`bind`, `unbind`).
+unbinding are `account.administrativeContact` actions too (`bind`, `unbind`);
+a bind takes its identity server and token from the identity session (1.37).
 
 Failed account operations (C54, CR-W5-10). The settings that start an
 `account.*` operation show its failure's reason and offer no Retry: another
@@ -3554,6 +3559,140 @@ server sets it to `leave`, as the module requires of servers. tuwunel does not
 of its own (DC 9.10), and the guest keeps receiving and sending until someone
 removes it.
 
+### 1.37 The identity server session
+
+The account's way to an identity server (`identity-service-api.md`; spec
+client-server-api "Identity server account data"; owner decision 8;
+CR-W5-19, CR-W5-20, CR-W12-84). ES 1.2.8 is the wire; this section is the
+session that owns the token, the selection, the terms and the features that
+use them. `IdentityAccess` (FabricAPI) is what its consumers see; the
+`IdentitySession` actor (FabricRuntime) implements it in the account's owner
+(`OwnerAssembly`, `AccountRuntime.identity`); the window reaches it through
+`AccountSurface.identity` (`AccountIdentity` over `OwnerAccess`), which answers
+`notOwned` while another process owns the account.
+
+**Selection.** `IdentityServerSelection` (FabricSync) is read from the store
+on every call, the account's pending `m.identity_server` edit laid over
+(DC 13.2), never from the network:
+
+| State | When | Effect |
+|-------|------|--------|
+| `notYetKnown` | the skeleton sync has not finished (no stream token), so whether `m.identity_server` exists is not known ("refrain from making requests to any identity server until the presence of `m.identity_server` is confirmed") | no identity request; work refuses `app.fabric.identity_server_not_chosen` |
+| `unanswered` | the event absent, deleted (`{}`) or without `base_url` | the identity question is asked first; no identity request |
+| `server(url)` | `base_url` an `https` URL | every request goes to that server |
+| `disabled` | `"base_url": null` ("MUST be treated as though the user does not want to use an identity server") | no identity request; every token held is logged out and forgotten; work refuses `app.fabric.identity_server_off` |
+| `misconfigured` | `base_url` not a string or not an `https` URL | no identity request; Settings offers to choose again |
+
+Where the spec has a client use "whichever default value it normally would"
+for an absent event, owner decision 8 has Fabric ask once per account instead,
+the first time an email or phone feature is used, so nothing goes to a server
+the user never agreed to. The question (`IdentityServerQuestion`) names the
+server the homeserver's `.well-known` recommends (read anonymously from the
+server name's hostname, as discovery reads it) and offers Use, Choose
+Another… and Don't Use; the answer is written to `m.identity_server`
+(`IdentityServerPatch.use(url)` or `.disable`, DC 13.3) so the user's other
+clients follow it ("it MUST update the value of `m.identity_server`"). The
+default is never written on the user's behalf. A change of the event by sync
+or by another client is followed at the next call: a token held for a server
+the account no longer uses is logged out (`POST /account/logout`, best effort)
+and forgotten before any request.
+
+**Checking a typed server** (`IdentitySession.check`, the question's Choose
+Another… and Settings' Other…), in this order, each failure its own
+`IdentityServerCheckFailure`: the text is an `https` identity URL
+(`address`); `GET /_matrix/identity/v2`, the status check alone, never
+`/_matrix/identity/versions` (`statusCheck`); a registration with a fresh
+OpenID token (`registration`, the token it mints is kept); `/hash_details`
+with that token, which must offer `sha256` or `none` (`hashDetails`,
+`noSupportedAlgorithm`). A usable server says whether it looks up hashed or
+only in clear text (`IdentityServerLookups`), so the unhashed warning comes
+before the choice is written. Nothing is written to account data until the
+user picks the server. `recommendation(trace:)` also gives Settings' "Suggested
+by" item.
+
+**Passive calls.** Opening Settings never registers, never requests an OpenID
+token and never shows a sheet (DESIGN 3.24.2). Its find-me boxes look up with
+`IdentityInteraction.passive`: only a token Fabric already holds is used; a
+missing token, or one the server rejects, ends the call `.notRegistered`
+without a new registration, and missing terms end it `.termsRequired` without
+a terms request to the user or a `POST /terms`. `.none` (intents) may register
+but never asks; `.user(presenter)` may register and asks.
+
+**Token.** On first need the session asks the homeserver for an OpenID token
+(`POST /user/{userId}/openid/request_token`, `openid.yaml`, issued on demand
+like `DirectoryReader.requestOpenIdToken`) and exchanges exactly that body at
+`POST /_matrix/identity/v2/account/register`. The identity token is stored
+sealed in the account store's `identity_session` table (`account` module
+version 3: one row per identity server, `token` sealed under the store's
+sealing key with the server's URL text as row key, `unhashed` the clear-text
+lookup consent), the same custody as the account's homeserver credentials:
+never in the Keychain on its own, never in a command, intent payload or log
+(`IdentityAccessToken` is unloggable, backbone 7.3). A stored token is
+confirmed once per session with `GET /account`; a 401 (`identityTokenRejected`)
+there or on any request is answered by one new registration and one more
+send. The account logout journal carries the held identity tokens
+(`PendingLogoutRecord.identity`) and logs out of each identity server after
+the homeserver logout, best effort, never blocking the wipe; the tokens die
+with the store.
+
+**Terms.** A 403 `M_TERMS_NOT_SIGNED` reads `GET /terms`, picks each policy's
+translation in the user's preferred languages (else `en`, else the first),
+and subtracts the URLs already in `m.accepted_terms.accepted` (any language
+of a policy counts as accepted). What is missing goes to the caller's
+`IdentityInteraction`: `.user(presenter)` asks W14.9's or W14.10's terms sheet
+(`IdentityTermsRequest`), `.none` (an intent step, nobody at hand) ends the
+call `.termsRequired(request)` and the work refuses with `M_TERMS_NOT_SIGNED`.
+On acceptance the session posts `POST /terms` with the accepted URLs and the
+token, appends them to `m.accepted_terms` (`AcceptedTermsPatch.accept`, DC
+13.3, every other member kept), and sends the original request once more; a
+server that asks again (a policy added in between) gets one more round, then
+the failure stands. Declining posts nothing and fails `.termsDeclined`. When
+nothing is missing (accepted from another client) the URLs are posted without
+asking.
+
+**Lookups** (`IdentityLookup`, identity-service-api.md "Association lookup"):
+`GET /hash_details`, then `POST /lookup` with its `pepper` and algorithm:
+`sha256` whenever offered; `none` only when it is the only algorithm and the
+user agreed for this account and this server (the shared "Send Addresses
+Without Hashing?" sheet: Cancel sends nothing, Continue records
+`UnhashedLookupConsent.given` through `recordUnhashedConsent(at:)`); until
+then the lookup fails `.unhashedNeedsConsent(server)` without sending the
+addresses. `M_INVALID_PEPPER` reads `/hash_details` once more and repeats once.
+Each answer maps back to the `ThreePidAddress` the caller gave.
+
+**Binding** (`identity-service-api.md` "Establishing associations",
+`administrative_contact.yaml` `bind3PID`). `IdentityValidation` asks the
+identity server for a validation token (`/validate/email/requestToken` or
+`/validate/msisdn/requestToken`, a fresh client secret, `send_attempt` 1),
+resends with the same client secret and a `send_attempt` one higher (the
+sheet's Resend, so the session stays the same), and submits the code the user
+received unchanged ("Clients must pass the token through without
+modification"). The confirmed session goes into
+`account.administrativeContact` `.bind(IdentityServerBinding(contact, server))`,
+whose payload holds the identity server's sid, the client secret and the
+server URL, never a token; its attempt takes `id_server` and `id_access_token`
+from the session (`OperationContext.identity`), and a session refusal ends it
+before any request with `IdentityRefusal`'s code (`identity_server_off`,
+`identity_server_not_chosen`, `identity_server_changed` when the account moved
+to another server since the validation, `M_TERMS_NOT_SIGNED`). An unbind
+(`.unbind(medium, address, UnbindTarget)`) is the homeserver's request with an
+optional `id_server` and is not gated on the selection: removing an address
+from an identity server is what a user who turns identity servers off may
+still want, and it sends nothing to the identity server itself.
+
+**Invitations by address** (`AddressInvitations`; third_party_invites.md;
+identity-service-api.md "Security considerations"). Each address is looked up
+first: a bound one invites that Matrix user (`sync.membership` invite on the
+room's lane, or the creation's `invite`); an unbound email address becomes a
+third-party invitation (`sync.roomAdmin` `inviteByThirdParty`, or the
+creation's `CreateRoomCommand.thirdParty`, DC 12.1); an unbound phone number
+cannot be invited (identity servers store invitations for email only,
+`v2_store_invite.yaml`) and says so. `ThirdPartyInvitee` holds the identity
+server URL, the medium and the address; the `invite_3pid` object is built with
+the session's credentials when the request is made, so no token reaches the
+inbox, the intent or the store. Each address gets its result
+(`invitingUser`, `invitingByAddress`, `notInvitable`, `notRecorded`).
+
 ---
 
 ## 2. Failure-mode defenses
@@ -3711,14 +3850,14 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `wellknown.yaml`, `versions.yaml` | `getWellknown`, `getVersions` | EI: discovery at login. Runtime capability refresh is ES's. |
 | `account_deactivation.yaml` | `deactivateAccount` | EI: `AccountManagement`; followed by the logout journal (`AccountDeparture`, 1.34) |
 | `password_management.yaml` | `changePassword`, `requestTokenToResetPasswordEmail`, `requestTokenToResetPasswordMSISDN` | EI: `AccountManagement` (UIA); `logout_devices` false by default |
-| `administrative_contact.yaml` | `getAccount3PIDs`, `post3PIDs` (deprecated, not called), `add3PID`, `bind3PID`, `delete3pidFromAccount`, `unbind3pidFromAccount`, `requestTokenTo3PIDEmail`, `requestTokenTo3PIDMSISDN` | EI: `AccountManagement` (UIA where required) |
+| `administrative_contact.yaml` | `getAccount3PIDs`, `post3PIDs` (deprecated, not called), `add3PID`, `bind3PID`, `delete3pidFromAccount`, `unbind3pidFromAccount`, `requestTokenTo3PIDEmail`, `requestTokenTo3PIDMSISDN` | EI: `AccountManagement` (UIA where required); `bind3PID` takes `id_server` and `id_access_token` from the identity session (1.37) |
 | `capabilities.yaml` | `getCapabilities` | uses (ES): `m.change_password`, `m.3pid_changes`, `m.get_login_token`, `m.account_moderation` gate EI's account actions |
 | `account-data.yaml` | `setAccountData`, `getAccountData` (global) | uses (DC's shared-document editor): `m.secret_storage.*`, `m.cross_signing.*`, `m.megolm_backup.v1`, `m.key_backup`, `app.fabric.rollback_marker.<device_id>` |
 | `sync.yaml` | `sync` | uses (DC): `to_device`, `device_lists`, `device_one_time_keys_count`, `device_unused_fallback_key_types` feed `CryptoIngest` |
 | `room_send.yaml`, `room_state.yaml` | `sendMessage`, `getRoomStateWithKey` | uses (DC): encrypted sends from `EncryptionService`; `m.room.encryption` fetch for `awaitState` |
 | `content-repo.yaml`, `authed-content-repo.yaml` | `createContent`, `uploadContent`, `uploadContentToMXC`, `getContentAuthed`, ... | uses (DC upload steps, ES downloads): encrypted attachments and key bundles through `AttachmentCipher` |
 | `inviting.yaml`, `create_room.yaml`, `joining.yaml` | `inviteUser`, `createRoom`, `joinRoom` | uses (DC): `e2ee.shareHistory` dependency before invites; encrypted DMs created with `m.room.encryption` in `initial_state` |
-| `openid.yaml` | `requestOpenIdToken` | not EI (ES, integrations) |
+| `openid.yaml` | `requestOpenIdToken` | the identity session's registration at the identity server (1.37) |
 
 ### 3.2 Modules and other spec parts
 
@@ -3743,6 +3882,9 @@ operation through `RequestSender` (endpoint definitions are ES's, backbone
 | `modules/secrets.md` (storage, key storage, `aes-hmac-sha2`, key representation, passphrases, sharing, `m.secret.request`, `m.secret.send`) | 1.25, 1.24 |
 | `modules/send_to_device.md` | 1.15, 1.16 |
 | `modules/device_management.md` | `AccountManagement` |
+| `identity-service-api.md` (authentication, terms of service, association lookup, establishing associations), `data/api/identity` (`v2_auth`, `v2_terms`, `v2_ping`, `v2_lookup`, `v2_email_associations`, `v2_phone_associations`) | 1.37 (session, selection, terms, lookup, validation and bind); the wire is ES 1.2.8 |
+| client-server-api "Identity server account data" (`m.identity_server`), `m.accepted_terms` | 1.37 (`IdentityServerSelection`; written through DC 13.3) |
+| `modules/openid.md` | 1.37: identity-server registration is the token's consumer |
 | `modules/guest_access.md` (guest registration, the client behaviour list, upgrade) | 1.36: guest accounts stored with their access on servers that advertise v1.2 or later, the guest profile, the local gate (1.7), no key requests sent or answered (1.22), SAS verification of other people's devices with its pins signed after an upgrade (1.24), membership changes of others through the listed state write (S12, DC 9.10), the upgrade journal, leaving the rooms at removal (1.11); the request rule is ES 1.3.7 |
 | `modules/sso_login.md` | 1.9 |
 | `modules/history_visibility.md` (as input to `shared_history` and recipients) | 1.17, 1.19, 1.30 |
