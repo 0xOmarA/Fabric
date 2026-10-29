@@ -58,7 +58,7 @@ struct AttentionClockTests {
 
     /// The instant clock over a time source reads the injected clock and wakes a sleeper when that clock reaches the
     /// deadline, however little real time passed.
-    @Test func timeSourceInstantClockReadsAndSleepsOnTheInjectedClock() async throws {
+    @Test func timeSourceInstantClockReadsAndSleepsOnTheInjectedClock() async {
         // Arrange
         let clock = ManualTimeSource()
         let instants = TimeSourceInstantClock(clock.timeSource)
@@ -68,9 +68,13 @@ struct AttentionClockTests {
 
         // Act
         await clock.advance(by: .seconds(130))
-        try await sleeper.value
+        let sleepersAfterTheDeadline = clock.sleeperCount
+        sleeper.cancel()
+        let ended = await sleeper.result
 
         // Assert
+        #expect(sleepersAfterTheDeadline == 0)
+        #expect((try? ended.get()) != nil)
         #expect(start.duration(to: instants.now()) == .seconds(130))
     }
 }
