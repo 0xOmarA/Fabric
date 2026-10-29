@@ -46,7 +46,7 @@ package struct SendPipeline: Sendable {
         try kinds.register(SetStateKind(device: context.device, sender: context.sender))
         try kinds.register(SetRoomPhotoKind(context: context, creator: IntentCreator(kinds: kinds)))
         try kinds.register(MembershipKind(device: context.device, sender: context.sender, kinds: kinds, route: profile.membership))
-        try kinds.register(CreateRoomKind(device: context.device, sender: context.sender, kinds: kinds))
+        try kinds.register(CreateRoomKind(device: context.device, sender: context.sender, kinds: kinds, identity: context.identity))
         try kinds.register(OpenDMKind(device: context.device, sender: context.sender, kinds: kinds, verification: context.verification))
     }
 

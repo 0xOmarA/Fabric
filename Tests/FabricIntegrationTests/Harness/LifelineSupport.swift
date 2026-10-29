@@ -102,7 +102,7 @@ enum CrashingChild {
     /// start side by side: neither needs the other.
     static func startServerAndPeers(standIn: URL, directory: URL) async throws -> StartedProcesses {
         let server = try await StandInServer.launcher(executable: standIn).start(
-            variant: InstanceVariant(suite: "lifeline"), directory: directory, registrationToken: "lifeline")
+            configuration: ServerConfiguration(), directory: directory, registrationToken: "lifeline")
         async let first = PythonPeer.launch(name: "lifeline-peer-a", script: "harness/scripted_peer.py")
         async let second = PythonPeer.launch(name: "lifeline-peer-b", script: "harness/scripted_peer.py")
         return StartedProcesses(server: server.process, peers: [try await first, try await second])

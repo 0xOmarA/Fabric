@@ -47,7 +47,8 @@ enum OpenAPISchemaOracle {
         }
     }
 
-    /// Finds each operation in its file, takes the schema of its JSON request body or of the JSON body of
+    /// Finds each operation in its file (Client-Server operations by their `operationId`, Identity Service API ones
+    /// by `identity.<operationId>`, as `OperationID` names them), takes the schema of its JSON request body or of the JSON body of
     /// its status, and validates the value against a `$ref` to it, so relative references resolve against
     /// the file that holds the schema.
     private static let script = """
@@ -57,7 +58,7 @@ enum OpenAPISchemaOracle {
         from referencing.jsonschema import DRAFT202012
 
         spec = sys.argv[1]
-        api = os.path.join(spec, 'data/api/client-server')
+        apis = [(os.path.join(spec, 'data/api/client-server'), ''), (os.path.join(spec, 'data/api/identity'), 'identity.')]
 
         def retrieve(uri):
             with open(uri[len('file://'):]) as handle:
@@ -66,14 +67,15 @@ enum OpenAPISchemaOracle {
         registry = Registry(retrieve=retrieve)
         locations = {}
         documents = {}
-        for path in sorted(glob.glob(os.path.join(api, '*.yaml'))):
-            with open(path) as handle:
-                document = yaml.safe_load(handle)
-            documents[path] = document
-            for key, item in (document.get('paths') or {}).items():
-                for method, operation in item.items():
-                    if method in ('get', 'put', 'post', 'delete'):
-                        locations[operation['operationId']] = (path, key, method, operation)
+        for api, prefix in apis:
+            for path in sorted(glob.glob(os.path.join(api, '*.yaml'))):
+                with open(path) as handle:
+                    document = yaml.safe_load(handle)
+                documents[path] = document
+                for key, item in (document.get('paths') or {}).items():
+                    for method, operation in item.items():
+                        if method in ('get', 'put', 'post', 'delete'):
+                            locations[prefix + operation['operationId']] = (path, key, method, operation)
 
         def pointer(*parts):
             return '/' + '/'.join(urllib.parse.quote(str(p).replace('~', '~0').replace('/', '~1'), safe='') for p in parts)

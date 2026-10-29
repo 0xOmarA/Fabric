@@ -30,7 +30,7 @@ SCRATCH_ARGS=()
 [[ -n "${FABRIC_SCRATCH_PATH:-}" ]] && SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")
 
 DEFAULT_TABLE='
-FabricCore AccessToken RefreshToken OAuthClientSecret SecretBytes Passphrase RecoveryKeyText UserText
+FabricCore AccessToken IdentityAccessToken RefreshToken OAuthClientSecret SecretBytes Passphrase RecoveryKeyText UserText
 FabricStore SealedBlob DerivedKey
 FabricAccount SealingItem CreatedSealingKey
 FabricE2EE DecryptedPayload PrivateKeyMaterial StoredOlmAccount NewOlmAccount StoredPreKey NewPreKey StoredOlmSession StoredOutboundSession NewOutboundSession StoredInboundSession NewInboundSession StoredPrivateKey OlmInbound StoredDecryptedEvent DecryptedEvent InboundCopy OutgoingContent FlowSecrets StoredFlow UnlockedSecretStorageKey PreparedIdentityOperation

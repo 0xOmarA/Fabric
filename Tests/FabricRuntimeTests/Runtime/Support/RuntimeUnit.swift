@@ -43,18 +43,32 @@ final class RuntimeUnit: Sendable {
     /// time on `suspending` and backoff on `continuous`, holds `activity` around its batches and passes, tells
     /// `safetyPasses` of each safety pass, registers `migrations`, reads its account set as `accountSet` says, and whose
     /// homeserver answers the server facts reads as `serverFacts` says and a guest's upgrade as `upgrade` says; requests
-    /// go to `sender` instead when one is given. The custodian's Keychain deadlines and the authorization monitor run on
-    /// `custodyTime`: a manual source nothing advances makes every Keychain answer beat its deadline.
+    /// go to `sender` instead when one is given. Its data root and Keychain are new unless `root` and `keychain` name the
+    /// ones an earlier process of the same Mac left. The custodian's Keychain deadlines and the authorization monitor run
+    /// on `custodyTime`: a manual source nothing advances makes every Keychain answer beat its deadline.
     static func make(
         role: RuntimeRole = .app, presenting: UnitPresenter = .counting, suspending: any Clock<Duration> = SuspendingClock(),
         continuous: any Clock<Duration> = ContinuousClock(), activity: any ActivityAssertions = NoActivityAssertions(),
         safetyPasses: any SafetyPassObserver = NoSafetyPassObserver(), migrations: DataMigrationSet = .current,
         accountSet: UnitAccountSet = .registry, serverFacts: SilentFacts = .silent, upgrade: SilentUpgrade = .silent,
-        sender: (any RequestSender)? = nil, custodyTime: TimeSource = .system
+        sender: (any RequestSender)? = nil, root: UnitRoot = .fresh, keychain sharedKeychain: UnitKeychain = .fresh,
+        custodyTime: TimeSource = .system
     ) async throws -> RuntimeUnit {
-        let paths = FabricPaths(root: try TestScratch.newFolder(named: "runtime"))
-        let keychain = GatedKeychain()
-        let namespace = KeychainNamespace.testRun("w91-\(UUID().uuidString.prefix(8))")
+        let paths: FabricPaths =
+            switch root {
+            case .fresh: FabricPaths(root: try TestScratch.newFolder(named: "runtime"))
+            case .at(let folder): FabricPaths(root: folder)
+            }
+        let keychain: GatedKeychain
+        let namespace: KeychainNamespace
+        switch sharedKeychain {
+        case .fresh:
+            keychain = GatedKeychain()
+            namespace = KeychainNamespace.testRun("w91-\(UUID().uuidString.prefix(8))")
+        case .shared(let given, let givenNamespace):
+            keychain = given
+            namespace = givenNamespace
+        }
         let custodian = KeyCustodian(backend: keychain, namespace: namespace, time: custodyTime)
         let platform = RecordedPlatform()
         let signals = LoopbackSignals(platform: platform)
@@ -285,4 +299,20 @@ enum RuntimeUnitError: Error {
     case registry
     /// The new store's custody check did not find it usable.
     case custody
+}
+
+/// Where a unit's data root is.
+enum UnitRoot: Sendable {
+    /// A new folder of the test's scratch scope.
+    case fresh
+    /// This existing folder, such as a power-cut image of an earlier process's root.
+    case at(URL)
+}
+
+/// The Keychain a unit's process sees.
+enum UnitKeychain: Sendable {
+    /// A new, empty Keychain double under a namespace of its own.
+    case fresh
+    /// This Keychain double under this namespace, which an earlier process of the same Mac wrote.
+    case shared(GatedKeychain, KeychainNamespace)
 }

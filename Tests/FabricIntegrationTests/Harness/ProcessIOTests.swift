@@ -163,7 +163,7 @@ import Testing
 
         // Act
         let running = try await launcher.start(
-            variant: InstanceVariant(suite: "readiness"), directory: folder.appending(path: "server"), registrationToken: "t")
+            configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
         await TuwunelLauncher.terminate(running.process)
         let requests = running.process.logTail(lines: 50).split(separator: "\n").filter { $0.hasPrefix("REQUEST ") }
 
@@ -183,7 +183,7 @@ import Testing
         // Act
         let failure = await #expect(throws: HarnessFailure.self) {
             _ = try await launcher.start(
-                variant: InstanceVariant(suite: "not-ready"), directory: folder.appending(path: "server"), registrationToken: "t")
+                configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
         }
 
         // Assert
@@ -205,7 +205,7 @@ import Testing
         // Act
         let failure = await #expect(throws: HarnessFailure.self) {
             _ = try await launcher.start(
-                variant: InstanceVariant(suite: "early-exit"), directory: folder.appending(path: "server"), registrationToken: "t")
+                configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
         }
 
         // Assert
