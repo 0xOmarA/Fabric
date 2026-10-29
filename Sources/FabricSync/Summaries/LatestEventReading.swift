@@ -91,10 +91,11 @@ struct LatestEventReading {
             case .message: .message
             case .state: StateEnvelope(raw: event.raw)
             }
+        let sender: LatestSender = try store.query(IgnoredSenderQuery.ofUser, event.sender).isEmpty ? .shown : .ignored
         return LatestEventHead(
             redaction: event.redaction == .none ? .none : .redacted, timeline: timeline, stateKey: envelope.stateKey,
             payload: try payload(of: event, in: store), relation: relation, previousMembership: envelope.previousMembership,
-            ownUser: ownUser, serverNotices: try ServerNoticeRoom.of(event.room, in: store))
+            sender: sender, ownUser: ownUser, serverNotices: try ServerNoticeRoom.of(event.room, in: store))
     }
 
     /// The readable type and content of an event, decrypted when it is encrypted.
@@ -147,8 +148,27 @@ struct LatestEventReading {
             }
         return LatestEventInput(
             redaction: .none, timeline: .main, stateKey: nil, payload: .readable(type: type, content: content), relation: .notReplacement,
-            effectiveContent: nil, previousMembership: nil, ownUser: ownUser, serverNotices: serverNotices)
+            effectiveContent: nil, previousMembership: nil, sender: .shown, ownUser: ownUser, serverNotices: serverNotices)
     }
+}
+
+/// Whether a user is in the account's ignore list (hot: once per event whose candidacy is decided; a primary-key
+/// lookup of `ignored_user`).
+enum IgnoredSenderQuery: StoreQuery {
+    /// By user.
+    case ofUser
+
+    /// The sender.
+    typealias Bindings = UserNid
+    /// A row exists when the user is ignored.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT 1 FROM ignored_user WHERE user_nid = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per candidacy decision.
+    var heat: StatementHeat { .hot }
 }
 
 /// The parts of a stored event's envelope only state events need: its state key and the previous membership

@@ -1,5 +1,5 @@
 package import FabricAPI
-import FabricCore
+package import FabricCore
 
 /// The one sender of homeserver requests in a process (Law 13, ES 1.3).
 ///
@@ -21,8 +21,8 @@ import FabricCore
 package actor RequestCoordinator {
     /// The configuration.
     let configuration: CoordinatorConfiguration
-    /// The continuous clock, opened once.
-    let clock: NetClock
+    /// The continuous clock, opened once; its races run as tracked children of the configuration's activity.
+    let clock: OpenedClock
     /// Per-server breakers, also asked by EI before key batches.
     package nonisolated let breakers: RemoteServerBreakers
     /// Live byte counts for transfers and request traces.
@@ -31,8 +31,8 @@ package actor RequestCoordinator {
     let slots = RateClassGate()
     /// Exchanges in flight.
     let inFlight = InFlightTable()
-    /// Wakes admission waits.
-    let signal = ChangeSignal()
+    /// Wakes admission waits: a tracked wait (backbone 3.7), raced against a gate's deadline by `OpenedClock.wait`.
+    let signal = WakeSignal()
     /// Connectivity change subscribers.
     let connectivityUpdates = Broadcaster<ConnectivityChange>()
     /// Epoch advance subscribers.
@@ -50,14 +50,14 @@ package actor RequestCoordinator {
     /// The network observations `follow` has applied, reported through `networkFollowProgress`.
     var observationsApplied = 0
     /// When retry attempt counters last reset, so a flapping path resets them at most once per 60 s.
-    var lastAttemptReset: NetInstant?
+    var lastAttemptReset: ClockReading?
     /// The generation of attempt resets: retry loops restart their count when it moves.
     var attemptResetGeneration = 0
 
     /// A coordinator over `configuration`.
     package init(configuration: CoordinatorConfiguration) {
         self.configuration = configuration
-        clock = NetClock(configuration.time)
+        clock = OpenedClock.continuous(of: configuration.time)
         breakers = RemoteServerBreakers(clock: clock)
         progress = TransferProgressBoard(clock: clock)
     }
@@ -70,13 +70,13 @@ package actor RequestCoordinator {
         connectivityModel.connectivity(of: homeserver)
     }
 
-    /// Connectivity changes from now on, one value per change.
-    package nonisolated func connectivityChanges() -> AsyncStream<ConnectivityChange> {
+    /// Connectivity changes from now on, one value per change; a tracked stream (backbone 3.7).
+    package nonisolated func connectivityChanges() -> TrackedStream<ConnectivityChange> {
         connectivityUpdates.subscribe()
     }
 
-    /// Epoch advances from now on.
-    package nonisolated func epochAdvances() -> AsyncStream<EpochAdvance> {
+    /// Epoch advances from now on; a tracked stream (backbone 3.7).
+    package nonisolated func epochAdvances() -> TrackedStream<EpochAdvance> {
         epochUpdates.subscribe()
     }
 

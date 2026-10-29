@@ -8,6 +8,7 @@ import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import Foundation
+import FabricTestTime
 import Testing
 
 /// Room summaries, peeks, guests and shared rooms against tuwunel (`room_summary.yaml`, `peeking_events.yaml`,
@@ -162,7 +163,7 @@ struct PreviewIntegrationTests {
 
     /// The rooms two users share are the rooms both are joined to, as the server lists them; a user the account
     /// shares nothing with has none.
-    @Test(.reservedServerSlots(1), .timeLimit(.minutes(3)))
+    @Test(.reservedServerSlots(1))
     func mutualRoomsBehavesAgainstTuwunel() async throws {
         try await DirectoryScenario.with(suite: "w122-mutual") { scenario in
             // Arrange
@@ -173,8 +174,12 @@ struct PreviewIntegrationTests {
             try await scenario.join(alsoShared, as: scenario.bob)
 
             // Act
-            let page = try await scenario.aliceReader.mutualRooms(with: scenario.bob.userID)
-            let none = try await scenario.aliceReader.mutualRooms(with: try UserId("@nobody:\(scenario.instance.serverName)"))
+            let read = try await scenario.aliceReader.mutualRooms(with: scenario.bob.userID)
+            let noneRead = try await scenario.aliceReader.mutualRooms(with: try UserId("@nobody:\(scenario.instance.serverName)"))
+            guard case .page(let page) = read, case .page(let none) = noneRead else {
+                Issue.record("tuwunel, which advertises v1.19, did not serve the list: \(read), \(noneRead)")
+                return
+            }
             let merged = MutualRooms.merged(local: [shared], server: page.rooms)
 
             // Assert
@@ -199,7 +204,7 @@ enum PreviewFollowing {
     static func bodies(
         of room: RoomId, through reader: DirectoryReader, waitingFor expected: String, after send: @Sendable () async throws -> Void
     ) async throws -> [String] {
-        let model = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader))
+        let model = RoomPreviewModel(source: DirectoryReaderPreviews(reader: reader), time: ManualTimeSource().timeSource)
         model.open(.room(room), via: [])
         _ = try await observedValue { peekedBodies(of: model) }
         try await send()

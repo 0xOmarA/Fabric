@@ -262,6 +262,7 @@ package actor AccountRuntime {
         let teardownSignal = teardownRequested
         let supervisor = LoopSupervisor(account: account, board: environment.board, time: environment.time)
         let fence = FenceFlag()
+        let activity = environment.time.activity
         return await withTaskGroup(of: LoopEnd.self) { group in
             group.addTask {
                 await teardownSignal.wait(since: 0)
@@ -276,7 +277,7 @@ package actor AccountRuntime {
                 return .syncEnded
             }
             group.addTask {
-                let end = await Self.until(reconcilerStop) {
+                let end = await Self.until(reconcilerStop, in: activity) {
                     do {
                         try await supervisor.supervise { _ in ReconcilerLoop(reconciler: owner.reconciler) }
                         return .stopped
@@ -290,15 +291,15 @@ package actor AccountRuntime {
                 return .reconcilerEnded
             }
             for loop in owner.workLoops(supervisor: supervisor) {
-                group.addTask { await Self.until(workStop, loop) }
+                group.addTask { await Self.until(workStop, in: activity, loop) }
             }
             for loop in owner.otherLoops(supervisor: supervisor) {
-                group.addTask { await Self.until(othersStop, loop) }
+                group.addTask { await Self.until(othersStop, in: activity, loop) }
             }
             let teardown = teardown
             for helper in owner.helpers(teardown: { [self] request in requestTeardown(request) }, requested: { teardown.current }) {
                 group.addTask {
-                    await Self.until(othersStop) {
+                    await Self.until(othersStop, in: activity) {
                         await helper()
                         return .stopped
                     }

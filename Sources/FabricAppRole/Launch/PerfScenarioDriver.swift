@@ -35,7 +35,7 @@ package final class PerfScenarioDriver {
     /// How many samples each scenario takes and how long it waits.
     private let pacing: PerfScenarioPacing
     /// Whether windows go on screen (the occluded and minimised phases of `app.idleCPU` need them there).
-    private let presentation: WindowPresentation
+    private let presentation: SurfacePresentation
     /// The window driven.
     private let window: MainWindowController
     /// The display link's timings.

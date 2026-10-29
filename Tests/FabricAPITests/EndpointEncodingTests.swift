@@ -38,6 +38,21 @@ struct EndpointEncodingTests {
     }
 
     /// An empty literal segment at the end renders the trailing slash two spec paths carry.
+    /// `GET /mutual_rooms` (`mutual_rooms.yaml`) names the other user in `user_id` and, for a later page, the previous
+    /// page's `next_batch` in `from`; the first page carries no `from` (R045).
+    @Test func mutualRoomsQueryCarriesUserIdAndFrom() throws {
+        // Arrange
+        let user = try UserId("@bob:example.org")
+
+        // Act
+        let first = GetMutualRooms(userId: user, from: nil).target
+        let next = GetMutualRooms(userId: user, from: "p2 ~/x").target
+
+        // Assert
+        #expect(first == "/_matrix/client/v1/mutual_rooms?user_id=%40bob%3Aexample.org")
+        #expect(next == "/_matrix/client/v1/mutual_rooms?user_id=%40bob%3Aexample.org&from=p2%20~%2Fx")
+    }
+
     @Test func trailingEmptySegmentRendersTrailingSlash() {
         // Arrange
         let request = GetPushRules()

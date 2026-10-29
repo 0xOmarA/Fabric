@@ -64,11 +64,12 @@ package final class ReportModel: StateModel<ReportState> {
     private let runner: AttemptRunner<ReportOutcome>
 
     /// A form reporting `target` through `reporter`.
-    package init(target: ReportTarget, reporter: any Reporting, clock: any Clock<Duration> = ContinuousClock()) {
+    package init(target: ReportTarget, reporter: any Reporting, time: TimeSource) {
         self.target = target
         self.reporter = reporter
-        runner = AttemptRunner(clock: clock)
+        runner = AttemptRunner(time: time)
         super.init(.editing(nil, nil))
+        settles(on: runner)
     }
 
     /// The number of tasks still running (tests and diagnostics).

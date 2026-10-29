@@ -134,12 +134,14 @@ package final class SpaceExplorerModel: StateModel<SpaceExplorerState> {
     private var report = JoinAllTally()
 
     /// An explorer of `space`.
-    package init(space: RoomId, browser: any SpaceBrowsing, clock: any Clock<Duration> = ContinuousClock()) {
+    package init(space: RoomId, browser: any SpaceBrowsing, time: TimeSource) {
         self.space = space
         self.browser = browser
-        loads = AttemptRunner(clock: clock)
-        joins = AttemptRunner(clock: clock)
+        loads = AttemptRunner(time: time)
+        joins = AttemptRunner(time: time)
         super.init(SpaceExplorerState(children: [], hasMore: false, joined: [], activity: .idle, notice: nil))
+        settles(on: loads)
+        settles(on: joins)
     }
 
     /// The number of tasks still running (tests and diagnostics).

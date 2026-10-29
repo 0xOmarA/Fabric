@@ -3,6 +3,7 @@ internal import FabricPresentation
 package import FabricCore
 internal import FabricE2EE
 internal import FabricJSON
+internal import FabricMedia
 internal import FabricProtocol
 package import FabricStore
 package import FabricSync
@@ -17,7 +18,7 @@ internal import os
 /// the directory search, an idempotent read through the request coordinator.
 ///
 /// ```swift
-/// let model = CreateRoomModel(creator: RoomFormBackends(surface: surface, sender: sender).creator)
+/// let model = CreateRoomModel(creator: RoomFormBackends(surface: surface, sender: sender).creator, time: time)
 /// ```
 nonisolated package struct RoomFormBackends: Sendable {
     /// The account's user.
@@ -30,20 +31,25 @@ nonisolated package struct RoomFormBackends: Sendable {
     private let feed: ChangeFeed
     /// The directory reader of the account's device.
     private let directory: DirectoryReader
+    /// The account's media, whose preparer stages a room photo the user chose.
+    private let media: AccountMedia
     /// Times how long File › Join Room follows a join before it reports it queued (`DirectoryRooms.outcomeWait`): the
     /// process's continuous clock, or a clock a test moves so the answer never depends on how fast a server answers.
     private let outcomeClock: any Clock<Duration>
 
     /// The backends of an account whose user is `user`, submitting through `commands`, following through `readers` and
-    /// `feed`, searching the directory through `directory`, and bounding a directory join's wait on `outcomeClock`.
+    /// `feed`, searching the directory through `directory`, staging room photos through `media`, and bounding a
+    /// directory join's wait on `outcomeClock`.
     package init(
-        user: UserId, commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, directory: DirectoryReader, outcomeClock: any Clock<Duration>
+        user: UserId, commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, directory: DirectoryReader, media: AccountMedia,
+        outcomeClock: any Clock<Duration>
     ) {
         self.user = user
         self.commands = commands
         self.readers = readers
         self.feed = feed
         self.directory = directory
+        self.media = media
         self.outcomeClock = outcomeClock
     }
 
@@ -51,7 +57,7 @@ nonisolated package struct RoomFormBackends: Sendable {
     /// tells "queued" apart from a server's answer by moving it, and one that never moves it gets the server's answer
     /// however long the server takes, with no race against a real-time bound.
     package func timingJoins(on clock: any Clock<Duration>) -> RoomFormBackends {
-        RoomFormBackends(user: user, commands: commands, readers: readers, feed: feed, directory: directory, outcomeClock: clock)
+        RoomFormBackends(user: user, commands: commands, readers: readers, feed: feed, directory: directory, media: media, outcomeClock: clock)
     }
 
     /// File › New Room.
@@ -69,7 +75,7 @@ nonisolated package struct RoomFormBackends: Sendable {
 
     /// Room › Room Info.
     package var settings: any RoomSettingsEditing {
-        CommandRoomSettings(commands: commands)
+        CommandRoomSettings(user: user, commands: commands, readers: readers, media: media)
     }
 
     /// The settings of `room` as the store holds them, or that they cannot be read.
@@ -296,13 +302,39 @@ nonisolated private struct DirectoryRooms: RoomDirectorySearching {
     }
 }
 
-/// Room › Room Info: each change is one `sync.setState` on the room's lane.
+/// Room › Room Info: each change is one `sync.setState` on the room's lane, but a new photo, which is staged the way the
+/// composer stages an attachment (ES 1.5.7: ciphertext only, under the server's `m.upload.size`) and queued as one
+/// `sync.setRoomPhoto` (DC 12.1). Removing the photo is `m.room.avatar` with empty content (`m.room.avatar.yaml`: "If
+/// this property is not present, the room has no avatar").
+///
+/// A photo change reads the room's `RoomCapabilities` first (DC 9.7): when the account's power is known to be below the
+/// `m.room.avatar` state level, nothing is staged or queued and the change ends `notPermitted` (R055). An unknown answer
+/// queues it: the server is authoritative and the state may be partial.
 nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
+    /// The account's user, whose power the capabilities read.
+    let user: UserId
     /// The account's commands.
     let commands: any CommandSubmitter
+    /// The account's reader pool, where the room's rules are read.
+    let readers: ReaderPool
+    /// The account's media, whose preparer stages a chosen photo.
+    let media: AccountMedia
 
     /// Queues `change`.
     func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
+        switch change {
+        case .photo(let choice):
+            if case .denied(let denial) = await avatarVerdict(in: room) {
+                return .refused(.notPermitted(denial))
+            }
+            return await setPhoto(choice, in: room)
+        case .removePhoto:
+            if case .denied(let denial) = await avatarVerdict(in: room) {
+                return .refused(.notPermitted(denial))
+            }
+        case .name, .topic, .joinRule, .history, .enableEncryption, .guests:
+            break
+        }
         do {
             let command = try Self.state(of: change, in: room)
             _ = try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room))))
@@ -313,6 +345,53 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         }
     }
 
+    /// Stages the chosen image and queues `sync.setRoomPhoto`; a file that is not an image, or that the preparer refuses,
+    /// leaves nothing staged. The preparer's thumbnail is not used (a room photo is shown from the image itself) and is
+    /// deleted at once.
+    private func setPhoto(_ choice: RoomPhotoChoice, in room: RoomId) async -> RoomSettingOutcome {
+        let plan: MediaPlan
+        do {
+            plan = try await media.preparer().prepare(choice.file, name: choice.file.lastPathComponent)
+        } catch {
+            return .refused(.photoNotPrepared(.preparation(error)))
+        }
+        if case .staged(let thumbnail, _) = plan.thumbnail {
+            try? FileManager.default.removeItem(at: thumbnail.file.url)
+        }
+        guard case .image = plan.kind, let image = MediaSends.files(of: plan)?.file else {
+            try? FileManager.default.removeItem(at: plan.content.file.url)
+            return .refused(.photoNotPrepared(.notAnImage))
+        }
+        let dimensions: PhotoDimensions =
+            switch plan.geometry {
+            case .pixels(let size): .pixels(width: Int64(size.width), height: Int64(size.height))
+            case .none: .unmeasured
+            }
+        do {
+            let command = SetRoomPhotoCommand(room: room, image: image, dimensions: dimensions)
+            _ = try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room))))
+            return .applied
+        } catch {
+            try? FileManager.default.removeItem(at: plan.content.file.url)
+            Log.ui.error("a room photo could not be recorded: \(String(describing: error), privacy: .public)")
+            return .failed(.storage)
+        }
+    }
+
+    /// What the room's capabilities answer for writing `m.room.avatar` now; unknown when the store cannot be read.
+    private func avatarVerdict(in room: RoomId) async -> CapabilityVerdict {
+        let facts = RoomFacts(account: user)
+        do {
+            let type = try EventType("m.room.avatar")
+            return try await readers.read { snapshot throws(StoreFailure) in
+                try facts.capabilities(of: room, in: snapshot).sendState(type, stateKey: "")
+            }.value
+        } catch {
+            Log.ui.error("a room's rules could not be read before a photo change: \(String(describing: error), privacy: .public)")
+            return .unknown(.power(.partialData))
+        }
+    }
+
     /// The state event of `change`; guest access is DC's own command (`RoomGuestAccess.command(in:)`).
     private static func state(of change: RoomSettingChange, in room: RoomId) throws(CommandSubmitFailure) -> SetStateCommand {
         let type: String
@@ -320,6 +399,7 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
         let value: JSONValue
         switch change {
         case .guests(let guests): return try guestAccess(guests, in: room)
+        case .removePhoto, .photo: return try avatarRemoval(in: room)
         case .name(let name): (type, member, value) = ("m.room.name", "name", .string(name))
         case .topic(let topic): (type, member, value) = ("m.room.topic", "topic", .string(topic))
         case .joinRule(.invite): (type, member, value) = ("m.room.join_rules", "join_rule", "invite")
@@ -341,6 +421,15 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
 }
 
 extension CommandRoomSettings {
+    /// The `m.room.avatar` command without `url`, which removes the photo; Use Monogram is the same write.
+    private static func avatarRemoval(in room: RoomId) throws(CommandSubmitFailure) -> SetStateCommand {
+        do {
+            return SetStateCommand(room: room, eventType: try EventType("m.room.avatar"), stateKey: StateKey(""), content: JSONObject())
+        } catch {
+            throw .storage(.constraint(ConstraintName(kind: .storeInvariant, detail: "m.room.avatar is not a valid state type")))
+        }
+    }
+
     /// The `m.room.guest_access` command that lets guests join or keeps them out.
     private static func guestAccess(_ guests: RoomGuests, in room: RoomId) throws(CommandSubmitFailure) -> SetStateCommand {
         let access: RoomGuestAccess =

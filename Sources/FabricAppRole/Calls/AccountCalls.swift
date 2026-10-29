@@ -470,13 +470,17 @@ package protocol CallMediaMaking: AnyObject {
 package final class WebRTCMedia: CallMediaMaking {
     /// The engine, once made.
     private var made: WebRTCCallEngine?
+    /// The clocks the engine's statistics samples and synthetic frames tick on.
+    private let time: TimeSource
 
-    /// No engine yet.
-    package init() {}
+    /// No engine yet; it will tick on `time`.
+    package init(time: TimeSource) {
+        self.time = time
+    }
 
     /// The engine and its pictures.
     package func media() -> CallMediaParts {
-        let engine = made ?? WebRTCCallEngine(configuration: .app)
+        let engine = made ?? WebRTCCallEngine(configuration: .app, time: time)
         made = engine
         return CallMediaParts(engine: engine, surfaces: EngineVideoSurfaces(engine: engine), screens: EngineScreenContent(engine: engine))
     }

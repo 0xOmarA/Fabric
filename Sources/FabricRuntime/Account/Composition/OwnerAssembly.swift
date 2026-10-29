@@ -60,7 +60,8 @@ package struct OwnerAssembly: Sendable {
             events: StoredEncryptedEvents(), membership: HistoryVisibilityMembership(account: context.user), relevance: LedgerRelevance(),
             backup: context.access.backupStatus)
         let decryption = DecryptionService(device: context.own, creator: creator, sources: sources, requests: context.access.keyRequests)
-        let encryptionContext = EncryptionContext(device: context.own, facts: facts, homeserverClock: context.homeserverClock, time: lease.time)
+        let encryptionContext = EncryptionContext(
+            device: context.own, facts: facts, policy: sharingPolicy, homeserverClock: context.homeserverClock, time: lease.time)
         let release = BlockedSendRelease(context: encryptionContext, kinds: kinds)
         let room = VerificationRoomSends(account: context.user, creator: creator, chats: context.access.verificationChats)
         let verification = VerificationService(
@@ -98,6 +99,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(RepairRoomKind(steps: steps, account: me, projections: lease.projections))
             try kinds.register(RefreshRoomStateKind(steps: steps))
             try kinds.register(ResolveSendersKind(sender: sender, account: context.key))
+            try kinds.register(LoadMembersKind(sender: sender, account: context.key, paths: context.store.paths))
             try kinds.register(
                 VerifyOwnMembershipKind(
                     sender: sender, account: context.key, user: me, kinds: registry, acceptance: context.access.dataCore.directAcceptance))
@@ -147,7 +149,7 @@ package struct OwnerAssembly: Sendable {
         SendContext(
             device: context.own, sender: context.sender, transfers: context.transfers, facts: services.facts, encryption: services.encryption,
             verification: services.verification, custody: lease.custody, readers: lease.readers, feed: lease.feed, staging: context.store.paths.staging, temporary: context.temporary,
-            uploadLimit: context.uploadLimit, time: lease.time)
+            uploadLimit: context.uploadLimit, homeserverClock: context.homeserverClock, time: lease.time)
     }
 
     /// The room administration pipeline (`sync.roomAdmin`, `sync.migrateRoomSettings`) of the lease.
@@ -155,6 +157,20 @@ package struct OwnerAssembly: Sendable {
         RoomAdminPipeline(
             context: RoomAdminContext(device: context.own, sender: context.sender, readers: lease.readers, feed: lease.feed, time: lease.time),
             successorWait: .standard, profile: context.access.dataCore)
+    }
+
+    /// The sharing policy every lease's encryption applies (EI 1.18, owner decision 15): the stored setting, the room's
+    /// override before the account's choice before `SharingPolicy.accountDefault`, read in each share's transaction.
+    package static let sharingPolicy: any SharingPolicySource = StoredSharingPolicy()
+
+    /// EI's local commands on trust and key sharing (EI 1.34): `e2ee.pin` (acknowledge a changed identity, withdraw a
+    /// verification), whose acknowledgement reopens the sends it unblocks through `release`, and `e2ee.sharingPolicy`
+    /// (`setSharingPolicy`), whose setting the next share of each room reads through `sharingPolicy`.
+    package static func registerTrustCommands(into handlers: inout CommandHandlerRegistry, release: BlockedSendRelease)
+        throws(CommandRegistrationError)
+    {
+        try handlers.register(PinCommandHandler(release: release))
+        try handlers.register(SharingPolicyCommandHandler())
     }
 
     /// Every command handler over the complete `kinds`.
@@ -170,9 +186,10 @@ package struct OwnerAssembly: Sendable {
             try OwnEphemeralImport(kinds: kinds, publication: context.access.dataCore.ephemeral).register(into: &handlers)
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
+            try handlers.register(LoadMembersCommandHandler(creator: IntentCreator(kinds: kinds)))
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
             try handlers.register(VerificationCommandHandler(service: services.verification))
-            try handlers.register(PinCommandHandler(release: services.release))
+            try registerTrustCommands(into: &handlers, release: services.release)
             try StorageCommandImport(clock: context.homeserverClock).register(into: &handlers)
             try HeldRoomImport().register(into: &handlers)
         } catch {

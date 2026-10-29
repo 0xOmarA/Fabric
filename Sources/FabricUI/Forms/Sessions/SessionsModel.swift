@@ -160,14 +160,16 @@ package final class SessionsModel: StateModel<SessionsState> {
     /// account's unless said otherwise).
     package init(
         manager: any DeviceManaging, stages: UIAStageModel, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        clock: any Clock<Duration> = ContinuousClock()
+        time: TimeSource
     ) {
         self.manager = manager
         self.capabilities = capabilities
         self.stages = stages
-        loads = AttemptRunner(clock: clock)
-        actions = AttemptRunner(clock: clock)
+        loads = AttemptRunner(time: time)
+        actions = AttemptRunner(time: time)
         super.init(SessionsState(listing: .loading, activity: .idle, notice: nil))
+        settles(on: loads)
+        settles(on: actions)
     }
 
     /// The number of tasks still running (tests and diagnostics).

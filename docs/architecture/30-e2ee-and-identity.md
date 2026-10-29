@@ -558,6 +558,16 @@ CREATE TABLE held_signature_refusal (    -- a verified pin whose signature the s
   PRIMARY KEY (user_nid, master_key, signer_key)
 ) STRICT, WITHOUT ROWID;
 
+CREATE TABLE sharing_policy_account (    -- the account's sharing policy (1.18); no row: SharingPolicy.accountDefault
+  id             INTEGER PRIMARY KEY CHECK (id = 1),
+  policy         INTEGER NOT NULL        -- SharingPolicy: 1 crossSignedOrIdentityless, 2 crossSignedOnly, 3 verifiedUsersOnly
+) STRICT;
+
+CREATE TABLE sharing_policy_room (       -- one room's override of it (1.18); no row: the room inherits the account's
+  room_nid       INTEGER PRIMARY KEY,
+  policy         INTEGER NOT NULL        -- SharingPolicy
+) STRICT;
+
 CREATE TABLE private_key (
   usage          INTEGER PRIMARY KEY,    -- PrivateKeyUsage: 1 master, 2 selfSigning, 3 userSigning, 4 backupDecryption
   secret         BLOB    NOT NULL,       -- sealed
@@ -1856,11 +1866,20 @@ already tracked create no new intent.
 
 `e2ee.queryKeys` (lane `.independent`, profile `mustSucceed`) batches up to
 250 users with `timeout: 10000`. Its payload records each user's `dirty_gen`
-at issue. The recording transaction applies results and marks a user `fresh`
-only if `dirty_gen` is unchanged; a user marked dirty meanwhile keeps the new
-data and stays `dirty` for the next query. This is the spec's guard against
-overlapping `/keys/query` requests (lines 310 to 333) as a column comparison,
-not a lock. Users listed in `failures` become `failing(n + 1)`; the
+at issue. The recording transaction applies a user's results and marks the
+user `fresh` (recording the covered generation in `applied_gen`) only if
+`dirty_gen` is unchanged. A user whose `applied_gen` is above the generation the
+query was issued at already holds a list from a later query: for that user the
+answer writes nothing (no device upsert, no deleted mark, no cross-signing keys
+or pin observation), so an answer that completes after a newer one never
+overwrites the newer list. A user merely marked dirty meanwhile, with no later
+answer applied, gets the answer written (it is the newest list there is, and
+its pending sender evidence is upgraded, 1.16 step 4) and stays `dirty` for the
+next query, so a newly tracked user's devices are not held back one more round
+trip. This is the spec's guard against overlapping `/keys/query` requests
+(lines 310 to 333) as a column comparison, not a lock. Only the one
+loop queries; other work that needs a current list (a share's wait, a history
+bundle's notices, 1.30) marks the list dirty and waits for the loop's answer. Users listed in `failures` become `failing(n + 1)`; the
 coordinator's per-server breaker and negative cache (backbone 4.6) bound
 their retry rate, so dead servers cost a bounded number of requests per hour
 (C75).
@@ -2125,9 +2144,9 @@ decryptor (element-web#27334).
 ```swift
 /// Which devices receive room keys (account setting with a per-room override).
 package enum SharingPolicy: Sendable, Equatable {
-    /// Default: cross-signed devices of users with an identity, all devices of users with no identity.
+    /// Cross-signed devices of users with an identity, all devices of users with no identity.
     case crossSignedOrIdentityless
-    /// Only devices cross-signed by their owner (the spec's recommended default, line 54).
+    /// Only devices cross-signed by their owner (the spec's recommended default, line 54; the account default).
     case crossSignedOnly
     /// Only devices of users this account verified, cross-signed by them.
     case verifiedUsersOnly
@@ -2150,11 +2169,31 @@ package enum PolicyBlock: Sendable, Equatable {
 }
 ```
 
-The default shares with all devices of users who publish no cross-signing
-identity, so Fabric can talk to clients without cross-signing (nio, N1);
-for users who do publish one, devices they did not cross-sign get
-`m.unverified` withheld notices, which blocks device injection by a server
-(C64). A blocked send parks with `ParkReason.blockedByPolicy`, keeps its
+The account default is the spec's (`SharingPolicy.accountDefault`, owner
+decision 15; spec lines 54 to 62): only devices their owner cross-signed
+receive keys, and every other device, including every device of a user who
+publishes no cross-signing identity, gets an `m.unverified` withheld notice,
+which also blocks device injection by a server (C64). The policy is an
+account setting with a per-room override, stored in `sharing_policy_account`
+and `sharing_policy_room` (1.5; a code Fabric cannot read is `corruptRow`,
+never a looser policy). `StoredSharingPolicy`, the source the account runtime
+composes (`OwnerAssembly.sharingPolicy`), reads the room's override, else the
+account's choice, else the default, in the transaction that plans each share;
+`EncryptionContext` takes its source with no default, so no production path
+can leave the setting out. The user may loosen the policy to
+`crossSignedOrIdentityless` (Fabric then also talks to clients without
+cross-signing, such as nio, N1) or tighten it to `verifiedUsersOnly`, in
+Settings or for one conversation (DESIGN 3.13, 3.24.6), through the command
+`setSharingPolicy` (`SharingPolicyCommand`, kind `e2ee.sharingPolicy`:
+`.account(policy)`, `.roomOverride(room, policy)`, `.clearRoomOverride(room)`),
+whose handler only writes the setting in the import transaction. The views
+follow it through `SharingPolicyModel`. A policy change re-evaluates every
+active outbound session at its room's next `prepareShares`, which plans
+under the new policy: a device that may hold the key and no longer qualifies
+rotates the session (`recipientNoLongerQualifies`), and a device withheld
+with `m.unverified` that now qualifies gets a `pending` share from the
+session's next index (`ShareReconciler`), so it reads messages sent from then
+on and never the ones it was refused. A blocked send parks with `ParkReason.blockedByPolicy`, keeps its
 place in the ordered room lane with the users named, and later sends wait
 behind it (C69, element-x-ios#3473); acknowledging the change or verifying
 unparks it. The transaction that settles the pin does the unparking:
@@ -2953,7 +2992,11 @@ mismatch deletes the staging file and reports `mediaTampered`.
 
 Send side, when Fabric invites a user (S6): DC's invite intent depends
 (`mustAttemptFirst`, so a failed bundle never blocks the invite) on
-`e2ee.shareHistory(room, invitee)`:
+`e2ee.shareHistory(room, invitee)`. DC's `MembershipHandler` (the import of
+`sync.membership`) creates the share in the import transaction of an invite to
+a room the store knows is encrypted, unless the room's history visibility is
+known to keep history from new members (`HistorySharingRule`); a guest's
+pipeline creates none (D7, D15; `DataCoreProfile.inviteHistory`, A53):
 
 1. If history visibility is `invited` or `joined`, no bundle (the spec
    allows not sharing).
@@ -2968,12 +3011,27 @@ Send side, when Fabric invites a user (S6): DC's invite intent depends
    (`shared_history` true, 1.21); other sessions go to `withheld` with
    `m.history_not_shared`.
 4. Encrypt and upload it as an attachment (1.29) through DC's upload step.
-5. Query the invitee's devices (1.14).
-6. Olm-send `m.room_key_bundle` only to devices cross-signed by their owner;
-   never to others (MUST, S6).
+5. Make sure the invitee's list is up to date (1.14): the upload's record
+   follows the invitee and marks the list dirty, which asks the tracker's one
+   query loop (`e2ee.queryKeys`) for it. The share never queries or applies a
+   list itself, so an older answer of its own cannot overwrite a newer list
+   (the spec's /keys/query race; the loop's own answers skip a user only when
+   a later answer is already applied, 1.14). Its `query` step (local) goes on once the
+   list is `fresh` at the marked generation or later, or `failing`; until then
+   it hands the wait to a copy of the share at that stage that depends on the
+   loop with `mustAttemptFirst` and succeeds, so each answer of the loop
+   releases the copy, which checks again, and the invite is not held up.
+6. Olm-send `m.room_key_bundle` only to the stored devices cross-signed by
+   their owner; never to others (MUST, S6).
 
-The send also shows the spec's indication that messages may be shared with
-future members when the room's outbound session has `shared_history` set.
+The spec's indication that messages may be shared with future members is one
+room fact, `RoomFacts.historySharing` (`HistorySharingDisplay`:
+`sharedWithNewMembers`, `notShared`, `unknown`), derived from the room's sticky
+encryption and its history visibility by `HistorySharingRule`, the same rule
+that sets the `shared_history` flag of the next outbound session (and decides
+whether an invite shares history); the S5 rotation keeps the active session's
+flag equal to the fact before any send. FabricPresentation's
+`RoomHistorySharingModel` follows it live for the details panel (A82).
 
 Receive side: an `m.room_key_bundle` from user U for room R creates
 `pending_bundle(R, U)`. When DC reports our membership in R changing from
@@ -3118,7 +3176,8 @@ verification flows).
 
 Commands (backbone 10.4, added): `startVerification`, `acceptVerification`,
 `confirmSas`, `rejectSas`, `cancelVerification`, `scanQR`, `confirmQRScanned`,
-`acknowledgeIdentityChange`, `withdrawVerification`, `setSharingPolicy`,
+`acknowledgeIdentityChange`, `withdrawVerification`, `setSharingPolicy`
+(`e2ee.sharingPolicy`, 1.18),
 `setupRecovery`, `enterRecoveryInput`, `changeRecoveryKey`, `resetIdentity`,
 `enableBackup`, `disableBackup`, `resetBackup`, `restoreBackup`, `exportKeys`,
 `importKeys`, `retryKeyShare`, `retrySecretTransfer`,
@@ -3366,7 +3425,7 @@ profile changes is which work is composed:
 | `e2ee.identityOperation`, `e2ee.uploadSignatures` | registered, never started: no identity operation is offered, and a guest's verification holds no key to sign with (1.24) |
 | `e2ee.confirmIdentity` | registered, never created: the gate is confirmed from local evidence (1.7) |
 | `e2ee.readBackupVersion`, `e2ee.backupFetch` | registered, never created: the decryption sources' backup status is `KeyBackupStatus.unavailable`, so an undecryptable event has neither a backup nor a device to ask (residual risks below) |
-| `e2ee.shareHistory` | registered, never created: a guest invites through the state write (DC 9.10), but a bundle is an encrypted file it would have to upload, and the media upload is not on the list, so a guest's invitee gets no shared history and the invite carries no `mustAttemptFirst` dependency (D7) |
+| `e2ee.shareHistory` | registered, never created: a guest invites through the state write (DC 9.10), but a bundle is an encrypted file it would have to upload, and the media upload is not on the list, so a guest's invitee gets no shared history and the invite carries no `mustAttemptFirst` dependency (D7; `DataCoreProfile.inviteHistory` is `noBundle`) |
 | jobs `e2ee.backupUpload`, `e2ee.backupRestore`, `e2ee.answerSecrets`, `e2ee.salvageRetired` | not registered: a guest has no backup and no secrets, and salvages no retired store |
 | `account.renameDevice` | composed (`PUT /devices/{deviceId}` is listed) |
 | `edge.profileEdit` (FabricAccount's `ProfileEditOperation`, account-security lane) | composed for `displayname` only, the one profile field the module lists: `set`, and `remove` on servers that advertise v1.16 or later; any other field is not offered (ES 1.4.7) and a command for one is refused at its request (ES 1.3.7). The guest page's typed name is its first intent, queued at creation |
@@ -3877,7 +3936,7 @@ From DC:
 | D4a | DC's eviction chunk calls `DecryptionService.eventsEvicted` in the same transaction for evicted encrypted events, so `decrypted_event` and `megolm_index_use` rows leave with them; EI's replay guard holds no `event_nid` | 1.20 |
 | D5 | Room-send kind steps: await `EncryptionDecision`, own join and complete members; attach `SharePreparation.ready` dependencies; store `ShareWait`, `PolicyOutcome` and `PolicyBlock` on the outgoing item for the room and the room list; encrypt as a local step committing ciphertext and transaction ID; media steps commit `EncryptedFile` before upload | 1.17, 1.18, 1.29 |
 | D6 | `GET /rooms/{id}/state/m.room.encryption/` for `awaitState`; DM creation and room upgrades put `m.room.encryption` in `initial_state` | C62, C86 |
-| D7 | Invite intents depend (`mustAttemptFirst`) on `e2ee.shareHistory`, except a guest's, for which none is created (1.36) | 1.30 |
+| D7 | Invite intents depend (`mustAttemptFirst`) on `e2ee.shareHistory`, which DC's `MembershipHandler` creates in the invite's import transaction for a room it knows is encrypted, except a guest's, for which none is created (1.36) | 1.30 |
 | D8 | Shared-document lane for global account data types `m.secret_storage.*`, `m.cross_signing.*`, `m.megolm_backup.v1`, `m.key_backup`, `app.fabric.rollback_marker.<device_id>`, with read-latest, write and read-back; merge rules for those documents in DC 13.3 with the typed patches of 1.25 and `advanceMarker`; a patch precondition that fails in `merge` ends the step with the typed outcome `preconditionFailed(latest)` returned to the calling EI kind (never parked); the editor's sub-steps usable inside EI's identity-operation kind with that kind's own `resumption`; a `Knowledge` that secret-storage account data is loaded | 1.25, 1.7, 1.23, 1.28 |
 | D9 | Sealing codec with per-row associated data; schema modules `account` and `e2ee` registered; deferred jobs with `DrainPolicy` and priority ordering; `CommitContext.attention` readable by job chunks | 1.5, 1.20, 1.27 |
 | D10 | `SecretBytes` zeroes its storage on deinit (best effort) | E10 |

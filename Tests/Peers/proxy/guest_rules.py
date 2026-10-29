@@ -111,7 +111,7 @@ def load_guest_list(spec_dir):
     operations = {}
     for file in sorted((data / "api" / "client-server").glob("*.yaml")):
         with open(file, encoding="utf-8") as handle:
-            document = yaml.safe_load(handle)
+            document = yaml.load(handle, Loader=yaml.CSafeLoader)
         if not isinstance(document, dict) or "paths" not in document:
             continue
         base = _base_path(document)

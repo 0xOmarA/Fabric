@@ -31,7 +31,8 @@ struct IgnoredUsersSyncTests {
     /// Ignoring bob and carol hides bob's invite from the room list and bob's message from `shared`'s timeline, and
     /// queues no refresh; unignoring both shows the invite and the message again, marks `shared`'s account data so its
     /// open timeline reads again, and queues exactly one `sync.refreshRoomState`, for `shared`: none for the room
-    /// only dave shares, the room bob left, or the invite.
+    /// only dave shares, the room bob left, or the invite. The room bob left is marked too, so its room-list preview is
+    /// found again (a message bob sent before leaving may be its newest, DC 10.3), while the room only dave shares is not.
     @Test func unignoringRefreshesOnlySharedRoomsAndIgnoringHidesInviteAndTimeline() async throws {
         // Arrange
         let local = try await LocalEngine.make()
@@ -66,7 +67,7 @@ struct IgnoredUsersSyncTests {
         #expect(refreshes.map(\.room) == ["refresh:\(Self.shared)"])
         #expect(markedRooms.contains(.room(room)))
         #expect(!markedRooms.contains(.room(try RoomId(Self.quiet))))
-        #expect(!markedRooms.contains(.room(try RoomId(Self.departed))))
+        #expect(markedRooms.contains(.room(try RoomId(Self.departed))))
     }
 
     /// A response with next batch `next`, an `m.ignored_user_list` listing `ignored` (none when `nil`) and, when

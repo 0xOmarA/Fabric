@@ -91,7 +91,9 @@ struct LocalEngine: Sendable {
             verification: VerificationService(
                 device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: room,
                 release: BlockedSendRelease(
-                    context: EncryptionContext(device: own, facts: SyncRoomFacts(account: me), homeserverClock: FixedHomeserverClock(), time: time.timeSource),
+                    context: EncryptionContext(
+                        device: own, facts: SyncRoomFacts(account: me), policy: FixedSharingPolicy(.crossSignedOrIdentityless),
+                        homeserverClock: FixedHomeserverClock(), time: time.timeSource),
                     kinds: kinds)),
             server: server, time: time)
     }

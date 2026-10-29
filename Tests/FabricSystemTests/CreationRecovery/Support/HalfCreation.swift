@@ -121,17 +121,16 @@ struct RecoveredCreation: Sendable, Hashable {
 extension SystemHost {
     /// The user's password sign-in through this host's `signIn` line (the production sign-in model); returns the
     /// created account.
-    func signIn(_ user: TestAccount, homeserver: URL, timeout: Duration = .seconds(90)) async throws -> AccountKey {
+    func signIn(_ user: TestAccount, homeserver: URL) async throws -> AccountKey {
         let result = try await command(
             "signIn",
-            ["homeserver": .string(homeserver.absoluteString), "user": .string(user.userID.rawValue), "password": .string(user.password)],
-            timeout: timeout)
+            ["homeserver": .string(homeserver.absoluteString), "user": .string(user.userID.rawValue), "password": .string(user.password)])
         return try result.decode(AccountKey.self, at: "account")
     }
 
     /// The resolutions of the host's launch-time creation recovery, once it ran.
-    func creationRecovery(timeout: Duration = .seconds(60)) async throws -> [RecoveredCreation] {
-        let event = try await channel.waitForEvent(named: "creationRecovery", timeout: timeout)
+    func creationRecovery() async throws -> [RecoveredCreation] {
+        let event = try await channel.waitForEvent(named: "creationRecovery")
         return try event.data.member("resolutions").elements().map { element in
             RecoveredCreation(account: try element.decode(AccountKey.self, at: "account"), outcome: try element.decode(String.self, at: "outcome"))
         }

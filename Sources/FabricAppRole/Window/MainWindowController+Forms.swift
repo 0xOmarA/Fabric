@@ -14,7 +14,7 @@ extension MainWindowController {
         }
         let model = InviteModel(
             room: room, inviter: session.surface.admin.inviter, people: session.surface.admin.people(for: session.capabilities.current),
-            hints: InviteHints(capabilities: session.capabilities.current, server: session.surface.account.userId.server))
+            hints: InviteHints(capabilities: session.capabilities.current, server: session.surface.account.userId.server), time: .system)
         present(.invite(model), controller: FormHosting.invite(model) { [weak self] in self?.closeForm() })
     }
 
@@ -23,7 +23,7 @@ extension MainWindowController {
         guard let session, offered(.report, in: session) else {
             return
         }
-        let model = ReportModel(target: target, reporter: session.surface.admin.reporter)
+        let model = ReportModel(target: target, reporter: session.surface.admin.reporter, time: .system)
         present(.report(model), controller: FormHosting.report(model) { [weak self] in self?.closeForm() })
     }
 
@@ -32,7 +32,7 @@ extension MainWindowController {
         guard let session, offered(.browseSpace, in: session) else {
             return
         }
-        let model = SpaceExplorerModel(space: space, browser: session.surface.admin.spaces)
+        let model = SpaceExplorerModel(space: space, browser: session.surface.admin.spaces, time: .system)
         present(.spaceExplorer(model), controller: FormHosting.spaceExplorer(model))
         model.load()
     }

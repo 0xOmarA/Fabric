@@ -83,21 +83,11 @@ package struct ResolveSendersKind: IntentKind {
         else {
             return .succeeded
         }
-        let issuedAt = try PendingCommit.read(in: txn)
         let joined = try txn.query(SenderJoinedHintQuery.ofRoom, nid).first?.joined
-        if let joined, joined <= Self.wholeListLimit, let capture = try MemberCapture.read(nid, in: txn) {
-            let at: SyncToken? =
-                switch try txn.streamPosition() {
-                case .stored(let record):
-                    switch record.phase {
-                    case .streaming(let token): token
-                    case .awaitingSkeleton: nil
-                    }
-                case .notStarted: nil
-                }
-            return .next(.fetchMembers, payload.at(.members(MemberFetchPlan(at: at, issuedAt: issuedAt, capture: capture))))
+        if let joined, joined <= Self.wholeListLimit, let plan = try MemberFetchPlan.planned(nid, in: txn) {
+            return .next(.fetchMembers, payload.at(.members(plan)))
         }
-        return .next(.fetchSender, payload.at(.sender(SenderFetchPlan(user: next, issuedAt: issuedAt))))
+        return .next(.fetchSender, payload.at(.sender(SenderFetchPlan(user: next, issuedAt: try PendingCommit.read(in: txn)))))
     }
 
     /// The two reads.

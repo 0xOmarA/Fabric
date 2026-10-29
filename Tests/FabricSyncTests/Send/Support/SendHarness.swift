@@ -11,8 +11,8 @@ import Foundation
 import Synchronization
 
 /// The send pipeline over a fresh store and a scripted homeserver (DC 12): DC's modules and EI's `e2ee` module (a sent
-/// in-room verification request becomes a flow) with the relations index,
-/// the send kinds and their handlers, the inbox with its submitter and importer, and an intent engine run on demand.
+/// in-room verification request becomes a flow) with the relations index, EI's history share (an invite to an encrypted
+/// room creates one, EI 1.30), the send kinds and their handlers, the inbox with its submitter and importer, and an intent engine run on demand.
 /// The room `room` is joined from a complete snapshot, so its encryption is confirmed unencrypted.
 struct SendHarness {
     /// The account.
@@ -43,8 +43,12 @@ struct SendHarness {
     /// The account's staging folder.
     let staging: URL
 
-    /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`.
-    static func make(projections: SendProjections = .relations, profile: DataCoreProfile = .member) async throws -> SendHarness {
+    /// A harness whose room is joined, its writer maintaining `projections`, its pipeline composed for `profile`, reading
+    /// the homeserver's time from `homeserverClock` and the server's upload limit from `uploadLimit`.
+    static func make(
+        projections: SendProjections = .relations, profile: DataCoreProfile = .member, homeserverClock: any HomeserverClock = FixedHomeserverClock(),
+        uploadLimit: any UploadLimitSource = UnknownUploadLimit()
+    ) async throws -> SendHarness {
         let schema = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "send"), modules: try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self]))
         let plaintexts = TestPlaintexts()
@@ -69,16 +73,23 @@ struct SendHarness {
         let editor = SharedDocumentEditor(account: me, accountKey: schema.store.account, sender: server)
         try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
         try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
-        let encryptionContext = EncryptionContext(device: own, facts: facts, homeserverClock: FixedHomeserverClock(), time: .system)
+        let encryptionContext = EncryptionContext(device: own, facts: facts, policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: FixedHomeserverClock(), time: .system)
         let encryption = EncryptionService(context: encryptionContext, creator: IntentCreator(kinds: kinds))
         let verification = VerificationService(
             device: own, creator: IntentCreator(kinds: kinds), clock: FixedHomeserverClock(), room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: encryptionContext, kinds: kinds))
+        let decryption = DecryptionService(device: own, creator: IntentCreator(kinds: kinds), sources: .detached)
+        var sharing = kinds
+        try sharing.register(
+            ShareHistoryKind(device: own, sender: server, facts: facts, staging: staging, readers: readers, decryption: decryption, creator: IntentCreator(kinds: kinds)))
+        try kinds.register(
+            ShareHistoryKind(
+                device: own, sender: server, facts: facts, staging: staging, readers: readers, decryption: decryption, creator: IntentCreator(kinds: sharing)))
         let context = SendContext(
             device: own, sender: server, transfers: server, facts: facts, encryption: encryption, verification: verification, custody: OpenSendCustody(),
             readers: readers, feed: feed,
-            staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: UnknownUploadLimit(),
-            time: .system)
+            staging: staging, temporary: TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "plain")), uploadLimit: uploadLimit,
+            homeserverClock: homeserverClock, time: .system)
         let pipeline = SendPipeline(context: context, profile: profile)
         try pipeline.register(into: &kinds)
         var handlers = CommandHandlerRegistry()
@@ -230,6 +241,16 @@ struct SendHarness {
             throw SendHarnessError.timedOut("no value")
         }
         return found
+    }
+
+    /// Runs the intent engine on the clocks of `time` until it stops by itself (a remote step reported the ownership
+    /// lost, as an injected crash point does), and returns how its run ended; no condition, timer or deadline is
+    /// involved, so a test calls it only where the engine is certain to stop.
+    func runEngineUntilItStops(on time: TimeSource) async -> Result<Void, any Error> {
+        let engine = IntentEngine(writer: writer, readers: readers, feed: feed, kinds: kinds, conditions: AlwaysOnline(), time: time, jitter: .none)
+        let ended = await Task { try await engine.run() }.result
+        server.release()
+        return ended.map { _ in () }
     }
 
     /// Waits until `condition` holds.

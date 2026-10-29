@@ -46,10 +46,17 @@ final class ScriptedSyncServer: RequestSender {
     private let memberStateReads = Mutex(0)
     /// The clock every answer is stamped with.
     private let receipts: ManualClock
+    /// The `Date` every answer carries: none unless a case dates them (EI E9: the homeserver's clock).
+    private let date = Mutex<Knowledge<ServerInstant>>(.unknown(.notReportedByServer))
 
     /// An empty script whose answers are received at `receipts`' instants.
     init(receipts: ManualClock) {
         self.receipts = receipts
+    }
+
+    /// Dates every later answer `instant`, as a server's `Date` header does.
+    func dateAnswers(_ instant: ServerInstant) {
+        date.withLock { $0 = .known(instant) }
     }
 
     /// Appends ordered answers, each given once; a request parked already is not answered by them.
@@ -157,7 +164,8 @@ final class ScriptedSyncServer: RequestSender {
         joinedRoomsReads.withLock { $0 }
     }
 
-    /// Answers `/sync` from the script (parking past its end), bootstrap chunks, member state and `/joined_rooms`.
+    /// Answers `/sync` from the script (parking past its end), bootstrap chunks, member state and `/joined_rooms`, dated
+    /// as `dateAnswers` set.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
         let answer: ScriptedSyncAnswer?
         if let sync = endpoint as? Sync {
@@ -187,7 +195,7 @@ final class ScriptedSyncServer: RequestSender {
             do {
                 let response = try E.decode(HTTPResponse(status: 200, body: .memory(bytes)))
                 return Received(
-                    value: response, receivedAt: receipts.continuousInstant, serverDate: .unknown(.notReportedByServer),
+                    value: response, receivedAt: receipts.continuousInstant, serverDate: date.withLock { $0 },
                     trace: RequestTrace(id: options.trace, attempt: 1))
             } catch {
                 throw .protocolViolation(error)

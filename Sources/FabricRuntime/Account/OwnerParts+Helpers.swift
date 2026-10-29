@@ -75,7 +75,7 @@ extension OwnerParts {
     /// While the agent yields on request and finishes a response, bumps `agent_account.yield_liveness` at most once
     /// per second for every byte or committed segment, which the app's escalation reads as liveness (PN 1.3.3).
     func publishYieldLiveness(store: AgentStatusStore, requested: @escaping @Sendable () -> TeardownRequest?) async {
-        let clock = MeasuredClock(environment.time.continuous)
+        let clock = OpenedClock.continuous(of: environment.time)
         var lastBump = Duration.zero - .seconds(1)
         while !Task.isCancelled {
             let generation = watchdog.reportGeneration
