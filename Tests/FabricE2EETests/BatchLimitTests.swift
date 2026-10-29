@@ -42,7 +42,8 @@ struct BatchLimitTests {
     }
 
     /// A backup restore built without limits merges 250 copies per transaction, and a history share's restore built
-    /// without limits merges exactly as many per step as that restore (EI 1.27, 1.30).
+    /// without limits merges exactly as many per step as that restore (EI 1.27, 1.30): `restoreLimits` reads the limits
+    /// the share's restore itself merges by, so a share that handed its restore another count fails here.
     @Test func backupRestoreDefaultsToTwoHundredFiftyCopiesAndAHistoryShareMergesAsMany() async throws {
         // Arrange
         let parts = Self.parts()
@@ -58,6 +59,7 @@ struct BatchLimitTests {
         #expect(restore.limits == BackupRestoreLimits(sessionsPerCommit: 250))
         #expect(BackupRestoreLimits.standard == restore.limits)
         #expect(share.restoreLimits == restore.limits)
+        #expect(share.restoreLimits == BackupRestoreLimits.standard)
     }
 
     /// The re-decryption job built without limits decrypts 100 waiting events per chunk and reads 100 marked sessions,

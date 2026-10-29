@@ -61,8 +61,9 @@ package struct ShareHistoryKind: IntentKind {
     private let staging: URL
     /// The room's restore: its fetch, decryption and merges.
     private let restore: ShareHistoryRestore
-    /// How many copies one merge step of the restore merges: the full restore's limits by default (EI 1.27).
-    package let restoreLimits: BackupRestoreLimits
+    /// How many copies one merge step of the restore merges: the full restore's limits by default (EI 1.27). Read
+    /// from the restore itself, so a test pins the count the merges use rather than a copy of it.
+    package var restoreLimits: BackupRestoreLimits { restore.limits }
     /// Creates the claim, device-list and to-device intents.
     private let creator: IntentCreator
 
@@ -77,9 +78,8 @@ package struct ShareHistoryKind: IntentKind {
         self.sender = sender
         self.facts = facts
         self.staging = staging
-        self.restoreLimits = restoreLimits
         restore = ShareHistoryRestore(
-            sessionsPerCommit: restoreLimits.sessionsPerCommit, device: device, sender: sender, readers: readers, decryption: decryption,
+            limits: restoreLimits, device: device, sender: sender, readers: readers, decryption: decryption,
             fetches: ShareRestoreFetches())
         self.creator = creator
     }
