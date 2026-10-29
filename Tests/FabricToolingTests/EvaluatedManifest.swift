@@ -9,6 +9,10 @@ struct EvaluatedManifest {
     let testTargets: Set<String>
     /// The names of the regular (library) targets, test support included.
     let regularTargets: Set<String>
+    /// The names of the executable targets.
+    let executableTargets: Set<String>
+    /// `dump-package`'s output as it printed it, which `scripts/affected.py --graph` reads.
+    let dump: Data
 
     /// The checked-in `Package.swift` as SwiftPM evaluates it. The manifest does not change while a test process
     /// runs and one evaluation costs a `swift package` run, so the process evaluates it once, in the scratch scope
@@ -30,11 +34,14 @@ struct EvaluatedManifest {
         try manifest.write(to: scratch.appending(path: "Package.swift"), atomically: true, encoding: .utf8)
         let result = try Tooling.run(
             URL(filePath: "/usr/bin/env"), arguments: ["swift", "package", "--package-path", scratch.path(), "dump-package"])
-        let package = try JSONDecoder().decode(DumpedPackage.self, from: Data(result.standardOutput.utf8))
+        let dump = Data(result.standardOutput.utf8)
+        let package = try JSONDecoder().decode(DumpedPackage.self, from: dump)
         return EvaluatedManifest(
             dependencies: Dictionary(uniqueKeysWithValues: package.targets.map { ($0.name, $0.dependencies.flatMap(\.names)) }),
             testTargets: Set(package.targets.filter { $0.type == "test" }.map(\.name)),
-            regularTargets: Set(package.targets.filter { $0.type == "regular" }.map(\.name)))
+            regularTargets: Set(package.targets.filter { $0.type == "regular" }.map(\.name)),
+            executableTargets: Set(package.targets.filter { $0.type == "executable" }.map(\.name)),
+            dump: dump)
     }
 
     /// Every target reachable from `root`, `root` included.
