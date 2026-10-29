@@ -25,7 +25,7 @@ import Testing
 struct LeasePaginationCompositionTests {
     /// The thread of `$thread-root` holds `[gap, r1, gap, r4]`, its newer gap running from sync token `thread-s2` back
     /// to `thread-s1`. A thread view's demand for that gap goes through the lease to the runtime's `ThreadLoader`
-    /// (DC 7.4, 8.5): one `GET /relations/{root}/m.thread` backwards from `thread-s2` to `thread-s1`, the page's replies
+    /// (DC 7.4, 8.5): one `GET /relations/{root}` backwards from `thread-s2` to `thread-s1`, the page's replies
     /// placed oldest first between the gap and `r4`, and the gap left open with the page's `next_batch` as its newer
     /// side. A lease that answers thread gaps as not owned, or a controller that never reaches `/relations`, fails it.
     @Test func threadGapDemandFillsTheGapThroughTheRuntimesThreadLoader() async throws {
@@ -293,9 +293,10 @@ private struct ThreadHistory: Sendable {
         page = String(decoding: answer.encoded(), as: UTF8.self)
     }
 
-    /// The path of the thread's `/relations` requests, as the wire sees it.
+    /// The path of the thread's `/relations` requests, as the wire sees it: no relation type, so the relations to the
+    /// replies come with them (DC 8.5 "Filling").
     var relationsPath: String {
-        "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(root.rawValue)/m.thread"
+        "/_matrix/client/v1/rooms/\(room.rawValue)/relations/\(root.rawValue)"
     }
 
     /// Joins the room, merges the root, `r1` and `r4`, appends the replies to the thread as two sync batches would, and
