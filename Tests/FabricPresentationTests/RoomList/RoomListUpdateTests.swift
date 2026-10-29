@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricPresentation
 import FabricStore
 import FabricSync
@@ -25,7 +26,7 @@ struct RoomListUpdateTests {
         let reader = CountingReader(store.readers)
         let frames = TestFrames()
         let model = RoomListModel(
-            account: PresentationStore.account, reader: reader, feed: store.feed, scheduler: frames, freshness: FreshnessBoard(),
+            own: PresentationStore.own, reader: reader, feed: store.feed, scheduler: frames, freshness: FreshnessBoard(),
             locale: Locale(identifier: "en_US_POSIX"))
         await frames.run { model.statistics.applications == 1 }
         let readsBefore = reader.reads
@@ -63,7 +64,7 @@ struct RoomListUpdateTests {
         let reader = CountingReader(store.readers)
         let frames = TestFrames()
         let model = RoomListModel(
-            account: PresentationStore.account, reader: reader, feed: store.feed, scheduler: frames, freshness: FreshnessBoard(),
+            own: PresentationStore.own, reader: reader, feed: store.feed, scheduler: frames, freshness: FreshnessBoard(),
             locale: Locale(identifier: "en_US_POSIX"))
         await frames.run { model.statistics.applications == 1 }
         reader.holdNextRead()
