@@ -93,7 +93,8 @@ final class AlertDevice: Sendable {
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "spoiler, hidden", quote: "quote", codeBlock: "code block", listItem: "list item")
         let ledger = NotificationLedger(
             configuration: LedgerConfiguration(
-                account: own.user, accountKey: own.account, plaintext: DecryptedRelationPlaintext(), homeserverClock: LedgerHomeserverClock(clock: clock),
+                account: own.user, accountKey: own.account, plaintext: DecryptedRelationPlaintext(), authenticity: StoredMessageAuthenticity(device: own),
+                homeserverClock: LedgerHomeserverClock(clock: clock),
                 vocabulary: words))
         let projections: [any Projection] = [
             RelationsIndex(ownUser: own.user, plaintext: DecryptedRelationPlaintext()),

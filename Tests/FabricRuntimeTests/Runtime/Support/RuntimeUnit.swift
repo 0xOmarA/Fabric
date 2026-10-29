@@ -130,8 +130,8 @@ final class RuntimeUnit: Sendable {
         try ProcessRuntime(environment: environment, agentStatus: .none, logouts: logouts)
     }
 
-    /// A signed-in account as login leaves it.
-    func signIn() async throws -> RegisteredAccount {
+    /// A signed-in account as login leaves it, with the registry row's `access` (a member's unless a test says otherwise).
+    func signIn(access: AccountAccess = .member) async throws -> RegisteredAccount {
         let account = try AccountKey(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())
         let user = try UserId("@alice:fabric.test")
         let device = try DeviceId("RUNTIMEDEV")
@@ -166,7 +166,8 @@ final class RuntimeUnit: Sendable {
         }
         await writer.release()
         let homeserver = try HomeserverURL(validating: "https://silent.invalid")
-        let row = try await registry.create(NewRegistration(key: account, userId: user, deviceId: device, homeserver: homeserver))
+        let row = try await registry.create(
+            NewRegistration(key: account, userId: user, deviceId: device, homeserver: homeserver, access: access, replaces: .original))
         guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
             case .applied(let active) = try await registry.transition(account, from: creating.sequence, to: .active)
         else {

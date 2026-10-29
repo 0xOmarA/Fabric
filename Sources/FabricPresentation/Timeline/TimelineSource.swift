@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricE2EE
 internal import FabricJSON
+package import FabricNotify
 internal import FabricProtocol
 package import FabricStore
 package import FabricSync
@@ -96,6 +97,9 @@ nonisolated package struct SourceEvent: Sendable {
     package let highlight: PushHighlight
     /// The member an `m.room.member` event is about, with the room's name for them.
     package let memberSubject: MemberSubject
+    /// Why the ring of a call invite was suppressed here, as the ledger recorded it (PN 1.9, CR-W7-21); `nil` for any
+    /// other event and for an invite that rang or that the ledger never decided.
+    package let ignoredRing: IgnoredRingReason?
     /// A redaction of it still queued or sending (CR-W14-20): a timeline page sets it from the room's queue in the page's
     /// snapshot; a quoted event or a thread-list root has none.
     package var pendingRedaction: PendingRedactionMark
@@ -442,6 +446,10 @@ nonisolated struct SourceEventReader {
         case .referenced:
             highlight = .notHighlighted
         }
+        var ignoredRing: IgnoredRingReason?
+        if Self.isCallInvite(columns, decryption: decryption.source) {
+            ignoredRing = try IgnoredRings.reason(of: nid, in: snapshot)
+        }
         let event = SourceEvent(
             id: columns.id, sender: columns.sender, senderName: senderName, type: columns.type, timestamp: columns.timestamp,
             decode: columns.decode, redaction: columns.redaction, raw: columns.raw, decryption: decryption.source,
@@ -450,8 +458,20 @@ nonisolated struct SourceEventReader {
             thread: rowRelations ? try RelationsRead.threadSummary(of: columns.id, in: snapshot) : .noReplies,
             assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply,
             replacement: try Self.replacement(of: columns, relation: relation, in: snapshot), authenticity: decryption.authenticity,
-            highlight: highlight, memberSubject: memberSubject, pendingRedaction: .none)
+            highlight: highlight, memberSubject: memberSubject, ignoredRing: ignoredRing, pendingRedaction: .none)
         return SourceEventRead(event: event, names: names)
+    }
+
+    /// Whether the event is an `m.call.invite`, clear or decrypted, that is not redacted.
+    private static func isCallInvite(_ columns: EventColumns, decryption: DecryptionSource) -> Bool {
+        guard columns.redaction == .none else {
+            return false
+        }
+        switch decryption {
+        case .notEncrypted: return columns.type.rawValue == "m.call.invite"
+        case .decrypted(let contents): return contents.type.rawValue == "m.call.invite"
+        case .undecryptable, .pending, .defective: return false
+        }
     }
 
     /// The `m.relates_to` of the event's clear content: an encrypted event's relation is its cleartext copy, and a copy
