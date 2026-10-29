@@ -1,4 +1,5 @@
 package import FabricAPI
+import FabricCore
 
 /// Remembered failures of keyed reads (ES 1.3.5, backbone 4.6, C51, C75).
 ///
@@ -23,7 +24,7 @@ struct NegativeCache: Sendable {
     static let maximumBackoff: Duration = .seconds(21_600)
 
     /// The remembered failure of `key` if its backoff has not ended at `now`.
-    mutating func cachedFailure(for key: NegativeCacheKey, now: NetInstant) -> NetworkFailure? {
+    mutating func cachedFailure(for key: NegativeCacheKey, now: ClockReading) -> NetworkFailure? {
         guard var entry = entries[key], now < entry.until else {
             return nil
         }
@@ -34,7 +35,7 @@ struct NegativeCache: Sendable {
     }
 
     /// Records the outcome of a read of `key` that reached the network at `now`.
-    mutating func record(_ outcome: NegativeOutcome, for key: NegativeCacheKey, now: NetInstant) {
+    mutating func record(_ outcome: NegativeOutcome, for key: NegativeCacheKey, now: ClockReading) {
         switch outcome {
         case .succeeded:
             entries[key] = nil
@@ -102,7 +103,7 @@ private struct NegativeEntry: Sendable {
     /// The failure answered meanwhile.
     let failure: NetworkFailure
     /// When the next request may go.
-    let until: NetInstant
+    let until: ClockReading
     /// The backoff that produced `until`; the next failure doubles it.
     let backoff: Duration
     /// When the entry was last written or answered, for eviction.

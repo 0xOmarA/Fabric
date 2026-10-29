@@ -78,7 +78,7 @@ package struct GuestUpgrade: Sendable {
     /// The attempt, inside the guest's queue.
     private func attemptInQueue(_ guest: AccountKey, password: Passphrase, responder: any UIAResponder) async -> GuestUpgradeOutcome {
         let owned: OwnedGuest
-        switch await OwnedGuest.of(guest, coordinator: coordinator, registry: environment.registry) {
+        switch await OwnedGuest.of(guest, coordinator: coordinator, registry: environment.registry, time: environment.time) {
         case .owned(let found): owned = found
         case .notAGuest, .notOwned: return .failed(.network(.authentication(.notSignedIn)))
         }
@@ -254,7 +254,7 @@ package struct GuestUpgrade: Sendable {
     /// Confirms the stored guest token of an interrupted guest with `whoami`: 200 returns the stage to `active`, 401
     /// retires the guest `deviceRevoked`.
     private func confirmStoredToken(_ guest: AccountKey) async {
-        guard case .owned(let owned) = await OwnedGuest.of(guest, coordinator: coordinator, registry: environment.registry),
+        guard case .owned(let owned) = await OwnedGuest.of(guest, coordinator: coordinator, registry: environment.registry, time: environment.time),
             case .softLoggedOut(.upgradeInterrupted) = owned.row.stage
         else {
             return
@@ -271,7 +271,7 @@ package struct GuestUpgrade: Sendable {
 
     /// The recovery, inside the guest's queue (EI 1.36's table).
     private func recoverInQueue(_ guest: AccountKey) async -> GuestRecoveryOutcome {
-        guard case .owned(let owned) = await OwnedGuest.of(guest, coordinator: coordinator, registry: environment.registry) else {
+        guard case .owned(let owned) = await OwnedGuest.of(guest, coordinator: coordinator, registry: environment.registry, time: environment.time) else {
             return .nothingToDo
         }
         switch owned.step {
@@ -334,7 +334,7 @@ package struct GuestUpgrade: Sendable {
         } catch {
             return .unresolved
         }
-        guard case .owned(let reread) = await OwnedGuest.of(owned.row.key, coordinator: coordinator, registry: environment.registry) else {
+        guard case .owned(let reread) = await OwnedGuest.of(owned.row.key, coordinator: coordinator, registry: environment.registry, time: environment.time) else {
             return .unresolved
         }
         return await recoverRequested(reread)
@@ -342,7 +342,7 @@ package struct GuestUpgrade: Sendable {
 
     /// "Finish creating your account", inside the guest's queue.
     private func finishInQueue(_ guest: AccountKey, password: Passphrase) async -> GuestFinishOutcome {
-        guard case .owned(let owned) = await OwnedGuest.of(guest, coordinator: coordinator, registry: environment.registry) else {
+        guard case .owned(let owned) = await OwnedGuest.of(guest, coordinator: coordinator, registry: environment.registry, time: environment.time) else {
             return .unavailable
         }
         let session: SignedInSession
@@ -466,9 +466,11 @@ struct OwnedGuest: Sendable {
     let refresher: TokenRefresher
     /// The owner's writer.
     let writer: FencedWriter
+    /// The process's clocks: the `now` of the upgrade's transactions (backbone 3.7).
+    let time: TimeSource
 
-    /// `guest` as owned in this process.
-    static func of(_ guest: AccountKey, coordinator: OwnershipCoordinator, registry: AccountRegistry) async -> OwnedGuestLookup {
+    /// `guest` as owned in this process, writing with `time`'s continuous clock.
+    static func of(_ guest: AccountKey, coordinator: OwnershipCoordinator, registry: AccountRegistry, time: TimeSource) async -> OwnedGuestLookup {
         guard case .found(let row) = try? await registry.account(guest) else {
             return .notOwned
         }
@@ -480,7 +482,7 @@ struct OwnedGuest: Sendable {
         }
         let writer = runtime.writer
         do {
-            let read = try await writer.write(.job(JobName("guest.upgrade"), TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            let read = try await writer.write(.job(JobName("guest.upgrade"), TraceID.random()), context: Self.context(time)) { txn throws(StoreFailure) in
                 guard case .found(let credentials) = try CredentialsRecord.read(in: txn), case .found(let account) = try OlmAccountStore.account(in: txn) else {
                     throw StoreFailure.constraint(ConstraintName(kind: .storeInvariant, detail: "a guest store without credentials or an Olm account"))
                 }
@@ -489,7 +491,7 @@ struct OwnedGuest: Sendable {
                     token: credentials.access, step: try GuestUpgradeRecord.read(in: txn),
                     keys: DeviceIdentityKeys(ed25519: keys.ed25519, curve25519: keys.curve25519))
             }.value
-            return .owned(OwnedGuest(row: row, token: read.token, step: read.step, keys: read.keys, refresher: refresher, writer: writer))
+            return .owned(OwnedGuest(row: row, token: read.token, step: read.step, keys: read.keys, refresher: refresher, writer: writer, time: time))
         } catch {
             return .notOwned
         }
@@ -497,7 +499,7 @@ struct OwnedGuest: Sendable {
 
     /// Changes the journal in one fenced transaction.
     func journal(_ change: GuestUpgradeJournalChange) async throws(StoreFailure) {
-        _ = try await writer.write(.job(JobName("guest.upgrade"), TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+        _ = try await writer.write(.job(JobName("guest.upgrade"), TraceID.random()), context: Self.context(time)) { txn throws(StoreFailure) in
             switch change {
             case .write(let step): try GuestUpgradeRecord.write(step, in: &txn)
             case .delete: try GuestUpgradeRecord.delete(in: &txn)
@@ -505,9 +507,10 @@ struct OwnedGuest: Sendable {
         }
     }
 
-    /// The commit context of the upgrade's transactions.
-    private static var context: CommitContext {
-        let now = ContinuousClock.now
+    /// The commit context of the upgrade's transactions, stamped with `time`'s continuous clock as every other commit of
+    /// the process is (CR-W6-4), so a test's manual clock stamps them too.
+    private static func context(_ time: TimeSource) -> CommitContext {
+        let now = time.continuousNow
         return CommitContext(attention: .none, now: now, receivedAt: now)
     }
 }

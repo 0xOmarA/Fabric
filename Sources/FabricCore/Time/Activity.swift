@@ -77,8 +77,9 @@ package enum Activity: Sendable {
     /// The activity the calling task is counted in: its ledger when it is a tracked task, `.untracked` otherwise.
     ///
     /// A component that races two of its caller's waits in a group but holds no clock of its own (an account
-    /// departure, a guest's queue) opens the group in its caller's activity: the children are then counted wherever the
-    /// caller is, and a tracked caller parks at `next()` instead of staying busy behind untracked children.
+    /// departure, a guest's queue), or that runs inside its caller's task and fans out into children
+    /// (`ServerFactsJob`'s concurrent reads), opens the group in its caller's activity: the children are then counted
+    /// wherever the caller is, and a tracked caller parks at `next()` instead of staying busy behind untracked children.
     package static var current: Activity {
         TrackedTaskMark.current.map { .tracked($0.ledger) } ?? .untracked
     }

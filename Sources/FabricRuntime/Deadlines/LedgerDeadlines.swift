@@ -48,9 +48,9 @@ package actor LedgerDeadlines {
     /// The homeserver's clock.
     private let homeserver: any HomeserverClock
     /// Awake time: graces and re-alerts.
-    private let awake: MeasuredClock
+    private let awake: OpenedClock
     /// Continuous time: ring ends and alert expiries.
-    private let continuous: MeasuredClock
+    private let continuous: OpenedClock
     /// The process's clocks: the `now` of the timer's transactions (backbone 3.7).
     private let time: TimeSource
     /// Every deadline known in this lease and where it stands.
@@ -69,8 +69,8 @@ package actor LedgerDeadlines {
         self.readers = readers
         self.feed = feed
         self.homeserver = homeserver
-        awake = MeasuredClock(time.suspending)
-        continuous = MeasuredClock(time.continuous)
+        awake = OpenedClock.suspending(of: time)
+        continuous = OpenedClock.continuous(of: time)
         self.time = time
     }
 
@@ -264,10 +264,10 @@ package actor LedgerDeadlines {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await committed.wait(since: generation) }
             if let nextAwake {
-                group.addTask { try? await awake.sleep(until: nextAwake) }
+                group.addTask { try? await awake.sleep(until: ClockReading(sinceOrigin: nextAwake)) }
             }
             if let nextContinuous {
-                group.addTask { try? await continuous.sleep(until: nextContinuous) }
+                group.addTask { try? await continuous.sleep(until: ClockReading(sinceOrigin: nextContinuous)) }
             }
             await group.next()
             group.cancelAll()

@@ -30,7 +30,7 @@ package final class DeliveryWatchdog: Sendable {
     /// Where health goes.
     private let board: HealthBoard
     /// The awake clock.
-    private let awake: MeasuredClock
+    private let awake: OpenedClock
     /// The liveness model and the engine's last reported health.
     private let state: Mutex<WatchdogState>
     /// Woken by every report.
@@ -42,7 +42,7 @@ package final class DeliveryWatchdog: Sendable {
     package init(account: AccountKey, board: HealthBoard, awake: any Clock<Duration>) {
         self.account = account
         self.board = board
-        let clock = MeasuredClock(awake)
+        let clock = OpenedClock(awake, activity: Activity.current)
         self.awake = clock
         state = Mutex(WatchdogState(model: SyncLivenessModel(at: clock.elapsed())))
     }
@@ -152,7 +152,7 @@ package final class DeliveryWatchdog: Sendable {
         let awake = awake
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await reported.wait(since: generation) }
-            group.addTask { try? await awake.sleep(until: reading) }
+            group.addTask { try? await awake.sleep(until: ClockReading(sinceOrigin: reading)) }
             await group.next()
             group.cancelAll()
         }

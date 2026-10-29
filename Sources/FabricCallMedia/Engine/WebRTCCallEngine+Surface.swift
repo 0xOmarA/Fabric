@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricVoIP
 internal import Foundation
 package import ScreenCaptureKit
@@ -79,18 +79,18 @@ extension WebRTCCallEngine {
 
     /// Every remote camera video frame of the session from now on, with the frame counter its picture shows; the
     /// stream finishes when the session ends.
-    package func remoteVideoFrames(of session: MediaSessionID) throws(CallMediaFailure) -> AsyncStream<ReceivedVideoFrame> {
+    package func remoteVideoFrames(of session: MediaSessionID) throws(CallMediaFailure) -> TrackedStream<ReceivedVideoFrame> {
         try remoteVideoFrames(of: session, view: .userMedia)
     }
 
     /// Every remote video frame of `view` from now on.
     package func remoteVideoFrames(of session: MediaSessionID, view: RemoteVideoPurpose) throws(CallMediaFailure)
-        -> AsyncStream<ReceivedVideoFrame>
+        -> TrackedStream<ReceivedVideoFrame>
     {
         let media = try live(session)
-        let (stream, continuation) = AsyncStream.makeStream(of: ReceivedVideoFrame.self)
-        media.attach(RemoteFrameProbe(continuation: continuation), to: view)
-        return stream
+        let frames = TrackedStream<ReceivedVideoFrame>.makeStream()
+        media.attach(RemoteFrameProbe(continuation: frames.continuation), to: view)
+        return frames.stream
     }
 
     /// What the engine still holds: sessions, running captures, power activities and retained remote tracks.

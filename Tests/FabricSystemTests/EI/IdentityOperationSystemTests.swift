@@ -115,7 +115,7 @@ struct IdentityOperationSystemTests {
             let before = try await BackupVersions.keyCount(of: account.user, in: scenario)
 
             // Act
-            let answer = try await app.identity("resetBackup", account: account, timeout: .seconds(240))
+            let answer = try await app.identity("resetBackup", account: account)
             let outcome = try answer.decode(String.self, at: "outcome")
             let named = try? answer.decode(Int64.self, at: "serverOnlyKeys")
             let newVersion = try await BackupVersions.current(of: account.user, in: scenario)

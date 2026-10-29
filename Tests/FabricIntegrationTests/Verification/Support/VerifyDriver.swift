@@ -52,7 +52,7 @@ struct VerifyDriver: Sendable {
         if let txn {
             arguments.append(JSONObject.Member(key: "txn", value: .string(txn)))
         }
-        return try await nio.peer.send("ext_ei_verify_await", .object(JSONObject(members: arguments)), timeout: timeout + .seconds(30))
+        return try await nio.peer.send("ext_ei_verify_await", .object(JSONObject(members: arguments)))
             .member("content").value()
     }
 

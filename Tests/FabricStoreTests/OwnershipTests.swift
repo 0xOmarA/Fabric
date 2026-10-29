@@ -8,6 +8,34 @@ import Testing
 /// Ownership: the kernel lock, the fencing generation and the lease (backbone 3.2; BB-A1, C27).
 @Suite(.scratchDirectory)
 struct OwnershipTests {
+    /// BB-A1: a second owner reaches the store through a replaced lock file (F2), the lock bypass the fence exists for,
+    /// and bumps the generation; the stale writer's next transaction, and every one after it, rolls back with `fenced`
+    /// naming both generations, and no row of it exists. The second owner is a writer of this process: the fence is the
+    /// generation check inside `BEGIN IMMEDIATE`, which reads the store whichever process wrote the newer generation.
+    @Test func staleInProcessWriterIsFencedAfterGenerationBump() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let stale = try await fixture.writer()
+        try await stale.insertProbe(label: "before")
+        try FileManager.default.removeItem(at: fixture.store.paths.ownerLock)
+        let newer = try await fixture.writer()
+        try await newer.insertProbe(label: "newer owner")
+
+        // Act
+        let failure = await #expect(throws: StoreFailure.self) {
+            try await stale.insertProbe(label: "stale")
+        }
+        let repeated = await #expect(throws: StoreFailure.self) {
+            try await stale.insertProbe(label: "stale again")
+        }
+
+        // Assert
+        #expect(newer.generation == (try OwnershipGeneration(2)))
+        #expect(failure == .fenced(expected: try OwnershipGeneration(1), found: try OwnershipGeneration(2)))
+        #expect(repeated == .fenced(expected: try OwnershipGeneration(1), found: try OwnershipGeneration(2)))
+        #expect(try await fixture.labels() == ["before", "newer owner"])
+    }
+
     /// Once fenced, a writer stays revoked even after the newer owner releases: it never takes the stored generation as
     /// its own again, and none of its rows reach the store (backbone 3.2).
     @Test func fencedWriterStaysRevokedWithoutTouchingTheStore() async throws {

@@ -75,7 +75,7 @@ struct FocusReceiptSystemTests {
             }
             let quietRequests = try await scenario.markerRequests(since: mark)
             try await app.showRoom(room, rows: [event], account: account)
-            let receipt = try await app.channel.waitForEvent(named: "receipt", timeout: .seconds(30))
+            let receipt = try await app.channel.waitForEvent(named: "receipt")
             try await eventually("the receipt reaches the server", timeout: .seconds(30), interval: .milliseconds(200)) {
                 try await scenario.markerRequests(since: mark).count >= 1
             }
@@ -121,7 +121,7 @@ struct FocusReceiptSystemTests {
                         "rows": [["event": .string(suppressed.rawValue), "visibleSinceMilliseconds": 0]],
                     ],
                 ])
-            let receipt = try await app.channel.waitForEvent(named: "receipt", timeout: .seconds(30))
+            let receipt = try await app.channel.waitForEvent(named: "receipt")
             try await app.advanceAwake(by: .seconds(310))
             try await bob.sendMention("later-s44", of: account.user.userID, to: room)
             let later = try await center.waitForEvents(["later-s44"])
@@ -276,8 +276,8 @@ extension SystemHost {
     /// first `gate` event naming such a publication. The gate reports every evaluation after its receipts and marker
     /// moves, so what it decided for those facts has been reported by then.
     @discardableResult
-    func waitForGate(_ publication: Int, timeout: Duration = .seconds(30)) async throws -> GateEvaluation {
-        let event = try await channel.waitForEvent(named: "gate", timeout: timeout) { data in
+    func waitForGate(_ publication: Int) async throws -> GateEvaluation {
+        let event = try await channel.waitForEvent(named: "gate") { data in
             ((try? data.decode(Int.self, at: "publication")) ?? 0) >= publication
         }
         return GateEvaluation(

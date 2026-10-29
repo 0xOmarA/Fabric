@@ -71,7 +71,7 @@ struct ReplyAlertIntegrationTests {
             let afterSend = try await owner.read { snapshot throws(StoreFailure) in try StoredAlert.read(.intent(parked.intent), in: snapshot) }
             await owner.release()
             try await bob.nio.syncOnce()
-            let received = try await bob.nio.waitForMessage(body: "typed into the banner", timeout: .seconds(60))
+            let received = try await bob.nio.waitForMessage(body: "typed into the banner")
             await bob.nio.stop()
 
             // Assert

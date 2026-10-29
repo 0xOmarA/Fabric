@@ -42,7 +42,7 @@ package actor AgentRegistrar {
     /// This copy: its build and its bundle path.
     private let own: RegistrationStamp
     /// Awake time (`SuspendingClock` in production).
-    private let awake: MeasuredClock
+    private let awake: OpenedClock
     /// How long and how often verification looks.
     private let timing: VerificationTiming
     /// Where every state goes.
@@ -59,7 +59,7 @@ package actor AgentRegistrar {
         self.agentStatus = agentStatus
         self.probe = probe
         self.own = own
-        self.awake = MeasuredClock(awake)
+        self.awake = OpenedClock(awake, activity: Activity.current)
         self.timing = timing
     }
 

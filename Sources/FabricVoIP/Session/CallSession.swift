@@ -57,7 +57,7 @@ struct CallSession: Sendable {
     }
 
     /// Applies one input at `now` and returns the effects to carry out, in order.
-    mutating func handle(_ input: CallSessionInput, at now: CallInstant) -> [CallSessionEffect] {
+    mutating func handle(_ input: CallSessionInput, at now: ClockReading) -> [CallSessionEffect] {
         var out = EffectList()
         switch phase {
         case .ended:
@@ -69,8 +69,8 @@ struct CallSession: Sendable {
     }
 
     /// The earliest instant at which `handle(.timersDue, at:)` changes something.
-    var deadline: CallInstant? {
-        let phaseDeadline: CallInstant? =
+    var deadline: ClockReading? {
+        let phaseDeadline: ClockReading? =
             switch phase {
             case .preparingInvite(let setup): setup.step.gatheringDeadline
             case .answering(let invite, let step, _): [invite.expires, step.gatheringDeadline].compactMap(\.self).min()
@@ -94,7 +94,7 @@ struct CallSession: Sendable {
     }
 
     /// Dispatches an input of a live session.
-    private mutating func apply(_ input: CallSessionInput, at now: CallInstant, _ out: inout EffectList) {
+    private mutating func apply(_ input: CallSessionInput, at now: ClockReading, _ out: inout EffectList) {
         switch input {
         case .user(let action): user(action, at: now, &out)
         case .invite(let invite): glare(invite, at: now, &out)
@@ -185,7 +185,7 @@ struct CallSession: Sendable {
 
 extension PreparationStep {
     /// The end of the early-candidate window, while gathering.
-    var gatheringDeadline: CallInstant? {
+    var gatheringDeadline: ClockReading? {
         switch self {
         case .preparingMedia, .describing: nil
         case .gathering(_, _, let until): until
