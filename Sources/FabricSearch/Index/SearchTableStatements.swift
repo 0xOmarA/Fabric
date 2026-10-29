@@ -13,8 +13,11 @@ struct StoredDocument: SQLRowDecodable, Sendable {
     let version: [UInt8]
     /// The sealed effective plain text; empty for an unindexable event.
     let text: SealedBlob
+    /// What the event is, for the query's visibility rules (an `m.server_notice` message is hidden outside the
+    /// server-notices room, DC 14.2).
+    let kind: SearchDocumentKind
 
-    /// Decodes `doc_id, event_nid, room_nid, content_version, text`.
+    /// Decodes `doc_id, event_nid, room_nid, content_version, text, kind`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         key = SearchDocKey(rawValue: try row.int64(0))
         do {
@@ -25,6 +28,7 @@ struct StoredDocument: SQLRowDecodable, Sendable {
         }
         version = try row.blob(3)
         text = try row.sealed(4)
+        kind = try row.code(SearchDocumentKind.self, 5)
     }
 }
 
@@ -39,7 +43,7 @@ enum DocumentByEventQuery: StoreQuery {
     typealias Row = StoredDocument
 
     /// The SQL; `event_nid` is `UNIQUE`, so this seeks its index.
-    var sql: StaticString { "SELECT doc_id, event_nid, room_nid, content_version, text FROM search_doc WHERE event_nid = ?" }
+    var sql: StaticString { "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE event_nid = ?" }
     /// `search`.
     var module: SchemaModuleID { .search }
     /// Once per dirty event.
@@ -57,7 +61,7 @@ enum DocumentByKeyQuery: StoreQuery {
     typealias Row = StoredDocument
 
     /// The SQL.
-    var sql: StaticString { "SELECT doc_id, event_nid, room_nid, content_version, text FROM search_doc WHERE doc_id = ?" }
+    var sql: StaticString { "SELECT doc_id, event_nid, room_nid, content_version, text, kind FROM search_doc WHERE doc_id = ?" }
     /// `search`.
     var module: SchemaModuleID { .search }
     /// Once per query candidate.
@@ -127,11 +131,11 @@ enum DocumentWrite: StoreStatement {
     /// A new document.
     case insert
     /// Bindings of `insert`.
-    typealias Bindings = Parameters<Int64, EventNid, RoomNid, [UInt8], SealedBlob>
+    typealias Bindings = Parameters<Int64, EventNid, RoomNid, [UInt8], SealedBlob, SearchDocumentKind>
 
     /// The SQL.
     var sql: StaticString {
-        "INSERT INTO search_doc (doc_id, event_nid, room_nid, content_version, text) VALUES (?, ?, ?, ?, ?)"
+        "INSERT INTO search_doc (doc_id, event_nid, room_nid, content_version, text, kind) VALUES (?, ?, ?, ?, ?, ?)"
     }
     /// `search`.
     var module: SchemaModuleID { .search }
@@ -141,11 +145,11 @@ enum DocumentWrite: StoreStatement {
 enum DocumentUpdate: StoreStatement {
     /// By key.
     case byKey
-    /// room, version, text, key.
-    typealias Bindings = Parameters<RoomNid, [UInt8], SealedBlob, Int64>
+    /// room, version, text, kind, key.
+    typealias Bindings = Parameters<RoomNid, [UInt8], SealedBlob, SearchDocumentKind, Int64>
 
     /// The SQL.
-    var sql: StaticString { "UPDATE search_doc SET room_nid = ?, content_version = ?, text = ? WHERE doc_id = ?" }
+    var sql: StaticString { "UPDATE search_doc SET room_nid = ?, content_version = ?, text = ?, kind = ? WHERE doc_id = ?" }
     /// `search`.
     var module: SchemaModuleID { .search }
 }

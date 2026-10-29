@@ -276,9 +276,6 @@ Sources/FabricRuntime/Supervision/LoopSupervisor.swift:task-group#1  # C-RT-B: r
 Sources/FabricRuntime/Supervision/RuntimeBroadcast.swift:async-stream#1  # C-RT-B: plain AsyncStream
 Sources/FabricRuntime/Supervision/RuntimeBroadcast.swift:async-stream#2  # C-RT-B: plain AsyncStream
 Sources/FabricSync/Bootstrap/BootstrapJob.swift:task-group#1  # C-SYNC: raw task group
-Sources/FabricSync/Engine/EphemeralState.swift:async-stream#1  # C-SYNC: plain AsyncStream
-Sources/FabricSync/Engine/EphemeralState.swift:async-stream#2  # C-SYNC: plain AsyncStream
-Sources/FabricSync/Engine/EphemeralState.swift:async-stream#3  # C-SYNC: plain AsyncStream
 Sources/FabricSync/Engine/SyncEngine+Response.swift:task-group#1  # C-SYNC: raw task group
 Sources/FabricSync/Engine/SyncEngine.swift:task-group#1  # C-SYNC: raw task group
 Sources/FabricSync/Engine/SyncEngineParts.swift:async-stream#1  # C-SYNC: plain AsyncStream

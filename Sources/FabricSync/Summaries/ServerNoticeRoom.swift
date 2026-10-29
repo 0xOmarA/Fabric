@@ -7,11 +7,12 @@ package import FabricStore
 /// msgtype "outside of the server notice room must be ignored by clients").
 ///
 /// It is DC's one answer to that question, read from the room's `m.tag` account data (primary data, so a
-/// projection reads it in the transaction that wrote the tag): the unread counts leave an ignored notice
-/// uncounted, PN's ledger records it as `suppressed(.serverNoticeOutsideNoticeRoom)`, the timeline and the thread
-/// surfaces hide it, and the room-list preview never takes it as the room's latest event (DC 10.3), so a notice any
-/// member of another room sends is never counted, notified, previewed or styled as the homeserver's. The search
-/// index does not apply it (DC 14.2).
+/// projection reads it in the transaction that wrote the tag) through the spec's rule (`ServerNoticeRule`, which
+/// FabricSearch reads too): the unread counts leave an ignored notice uncounted, PN's ledger records it as
+/// `suppressed(.serverNoticeOutsideNoticeRoom)`, the timeline and the thread surfaces hide it, the room-list preview
+/// never takes it as the room's latest event (DC 10.3), and the pinned list and the active notices treat it as not
+/// displayable (`PinClassifier`), so a notice any member of another room sends is never counted, notified, previewed,
+/// pinned or styled as the homeserver's. The search index keeps its text and the query hides it (DC 14.2, CR-W6-15).
 ///
 /// ```swift
 /// if try ServerNoticeRoom.of(room, in: txn).ignores(type: event.type, content: content) { return .notCounted }
@@ -23,11 +24,11 @@ package enum ServerNoticeRoom: Sendable, Equatable {
     case untagged
 
     /// The `msgtype` of a server notice.
-    package static let messageType = "m.server_notice"
+    package static let messageType = ServerNoticeRule.messageType
 
     /// The status the room's tags give.
     package init(_ tags: RoomTags) {
-        self = tags.contains(.serverNotice) ? .tagged : .untagged
+        self = ServerNoticeRule.marksNoticeRoom(tagNames: tags.entries.map(\.name)) ? .tagged : .untagged
     }
 
     /// The status of `room` from its stored `m.tag`; an absent or unreadable document has no tags.
