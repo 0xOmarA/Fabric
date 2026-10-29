@@ -3,6 +3,7 @@ import FabricAccount
 import FabricCore
 import FabricJSON
 import FabricStore
+import FabricTestTime
 import Foundation
 import Synchronization
 
@@ -25,7 +26,7 @@ struct JournalFixture {
     /// The signals the journal posted.
     let signals: RecordingSignals
     /// The clocks of the server logout's backoff.
-    let clock: ManualClock
+    let time: ManualTimeSource
 
     /// The token the store's credentials hold.
     static let token = "token-of-the-device-to-sign-out"
@@ -46,7 +47,7 @@ struct JournalFixture {
         sender.script(.logout, .value(JSONObject()), times: 10)
         return JournalFixture(
             custody: custody, registry: registry, logouts: try await PendingServerLogouts.open(custody.paths, profile: .host),
-            sender: sender, events: events, leases: RecordingLeases(events: events), signals: signals, clock: ManualClock())
+            sender: sender, events: events, leases: RecordingLeases(events: events), signals: signals, time: ManualTimeSource())
     }
 
     /// The account.
@@ -79,7 +80,7 @@ struct JournalFixture {
             parts: JournalParts(
                 registry: other ?? registry, logouts: otherLogouts ?? logouts, custodian: custody.custodian, planner: planner,
                 leases: leases, notifications: RecordingNotifications(events: events, leases: leases, directory: directory, end: wipeEnd),
-                sender: otherSender ?? sender, signals: otherSignals ?? signals, paths: custody.paths, time: clock.timeSource, jitter: .none))
+                sender: otherSender ?? sender, signals: otherSignals ?? signals, paths: custody.paths, time: time.timeSource, jitter: .none))
     }
 
     /// The account's registry stage.
