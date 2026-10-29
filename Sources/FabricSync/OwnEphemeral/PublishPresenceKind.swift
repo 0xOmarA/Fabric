@@ -65,10 +65,13 @@ package struct PublishPresenceKind: IntentKind {
         guard case .prepare = step else {
             return .failed(.localFault)
         }
-        guard let row = try PresenceOutbox.row(in: txn), case .newerDesired = row.progress else {
+        guard let current = try PresenceOutbox.row(in: txn), case .newerDesired = current.row.progress else {
             return .succeeded
         }
-        return .next(.send, PublishPresencePayload(request: .frozen(FrozenPresence(presence: row.desired, revision: row.revision))))
+        return .next(
+            .send,
+            PublishPresencePayload(
+                request: .frozen(FrozenPresence(presence: current.row.desired, status: current.status, revision: current.row.revision))))
     }
 
     /// Issues the frozen request.
@@ -86,7 +89,7 @@ package struct PublishPresenceKind: IntentKind {
             }
         do {
             _ = try await sender.send(
-                SetPresence(userId: account, request: SetPresenceRequest(presence: presence)), scope: .account(accountKey),
+                SetPresence(userId: account, request: SetPresenceRequest(presence: presence, statusMsg: frozen.status.sent)), scope: .account(accountKey),
                 options: SendOptions(trace: trace))
         } catch {
             throw RemoteFailure(error)
@@ -102,7 +105,7 @@ package struct PublishPresenceKind: IntentKind {
             return .failed(.localFault)
         }
         try PresenceOutbox.acknowledge(frozen.revision, in: &txn)
-        switch try PresenceOutbox.row(in: txn)?.progress ?? .upToDate {
+        switch try PresenceOutbox.row(in: txn)?.row.progress ?? .upToDate {
         case .upToDate: return .succeeded
         case .newerDesired: return .next(.prepare, PublishPresencePayload(request: .notFrozen))
         }
@@ -143,7 +146,7 @@ package struct PublishPresenceKind: IntentKind {
 
 /// The persisted state of the `sync.presence` intent: once `prepare` ran, the choice and revision it froze.
 ///
-/// JSON form `{}` or `{"frozen": {"presence": name, "revision": n}}`.
+/// JSON form `{}` or `{"frozen": {"presence": name, "status"?: text, "revision": n}}`.
 package struct PublishPresencePayload: IntentPayload {
     /// The frozen request, after `prepare`.
     package let request: PresenceRequest
@@ -184,24 +187,32 @@ package enum PresenceRequest: Sendable, Hashable {
 package struct FrozenPresence: Sendable, Hashable, JSONCodable {
     /// The choice.
     package let presence: OwnPresence
+    /// What it does to the status message.
+    package let status: PresenceStatusChoice
     /// The revision of `presence_outbox` it was read at.
     package let revision: OutboxRevision
 
     /// A frozen choice from its parts.
-    package init(presence: OwnPresence, revision: OutboxRevision) {
+    package init(presence: OwnPresence, status: PresenceStatusChoice, revision: OutboxRevision) {
         self.presence = presence
+        self.status = status
         self.revision = revision
     }
 
-    /// Decodes `{"presence": name, "revision": n}`.
+    /// Decodes `{"presence": name, "status"?: text, "revision": n}`; a payload frozen before the status existed leaves
+    /// the message.
     package init(json: JSONView) throws(JSONDecodingError) {
         presence = try json.decode(OwnPresence.self, at: "presence")
+        status = try PresenceStatusChoice(sent: try json.decodeIfPresent(String.self, at: "status"))
         revision = OutboxRevision(try json.decode(Int64.self, at: "revision"))
     }
 
-    /// Encodes `{"presence": name, "revision": n}`.
+    /// Encodes `{"presence": name, "status"?: text, "revision": n}`.
     package func jsonValue() -> JSONValue {
-        ["presence": presence.jsonValue(), "revision": revision.value.jsonValue()]
+        switch status.sent {
+        case .some(let text): ["presence": presence.jsonValue(), "status": .string(text), "revision": revision.value.jsonValue()]
+        case .none: ["presence": presence.jsonValue(), "revision": revision.value.jsonValue()]
+        }
     }
 }
 
