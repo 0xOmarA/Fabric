@@ -12,7 +12,7 @@ struct NetworkFollowProgressTests {
     @Test func debounceIsSettlingThenDueThenIdleOnceFired() {
         // Arrange
         var debouncer = EpochDebouncer()
-        let start = NetInstant(sinceOrigin: .seconds(10))
+        let start = ClockReading(sinceOrigin: .seconds(10))
         _ = debouncer.observe(.pathSatisfied(PrimaryInterface(name: "en0")), now: start)
         let effects = debouncer.observe(.pathSatisfied(PrimaryInterface(name: "utun9")), now: start)
         guard case .schedule(let token, let due) = effects.action else {
@@ -36,7 +36,7 @@ struct NetworkFollowProgressTests {
     @Test func returnToBaselineInterfaceLeavesNothingDue() {
         // Arrange
         var debouncer = EpochDebouncer()
-        let start = NetInstant(sinceOrigin: .seconds(10))
+        let start = ClockReading(sinceOrigin: .seconds(10))
         _ = debouncer.observe(.pathSatisfied(PrimaryInterface(name: "en0")), now: start)
         _ = debouncer.observe(.pathSatisfied(PrimaryInterface(name: "utun9")), now: start)
 
@@ -54,16 +54,18 @@ struct NetworkFollowProgressTests {
     @Test func observationsCountOnlyOnceTheFollowLoopAppliedThem() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        let (stream, network) = AsyncStream.makeStream(of: NetworkObservation.self)
-        network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
-        network.yield(.pathSatisfied(PrimaryInterface(name: "utun9")))
+        let network = TrackedStream<NetworkObservation>.makeStream()
+        let stream = network.stream
+        network.continuation.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
+        network.continuation.yield(.pathSatisfied(PrimaryInterface(name: "utun9")))
         let beforeFollow = await fixture.coordinator.networkFollowProgress
 
         // Act
-        async let loop: Void = fixture.coordinator.follow(stream)
-        let applied = await Self.progress(of: fixture.coordinator) { $0.observationsApplied >= 2 }
-        network.finish()
-        await loop
+        let loop = fixture.start("test.follow") { await fixture.coordinator.follow(stream) }
+        await fixture.settle()
+        let applied = await fixture.coordinator.networkFollowProgress
+        network.continuation.finish()
+        await loop.value
 
         // Assert
         #expect(beforeFollow == NetworkFollowProgress(observationsApplied: 0, debounce: .idle))
@@ -76,20 +78,22 @@ struct NetworkFollowProgressTests {
     @Test func lateAppliedInterfaceChangeSettlesFromWhenItWasApplied() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        let (stream, network) = AsyncStream.makeStream(of: NetworkObservation.self)
-        network.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
-        network.yield(.pathSatisfied(PrimaryInterface(name: "utun9")))
-        fixture.clock.advance(by: .milliseconds(2_200))
+        let network = TrackedStream<NetworkObservation>.makeStream()
+        let stream = network.stream
+        network.continuation.yield(.pathSatisfied(PrimaryInterface(name: "en0")))
+        network.continuation.yield(.pathSatisfied(PrimaryInterface(name: "utun9")))
+        await fixture.advance(by: .milliseconds(2_200))
 
         // Act
-        async let loop: Void = fixture.coordinator.follow(stream)
-        let applied = await Self.progress(of: fixture.coordinator) { $0.observationsApplied >= 2 }
+        let loop = fixture.start("test.follow") { await fixture.coordinator.follow(stream) }
+        await fixture.settle()
+        let applied = await fixture.coordinator.networkFollowProgress
         let epoch = await fixture.coordinator.currentEpoch.value
-        network.finish()
-        await loop
+        network.continuation.finish()
+        await loop.value
 
         // Assert
-        #expect(applied.debounce == .settling)
+        #expect(applied == NetworkFollowProgress(observationsApplied: 2, debounce: .settling))
         #expect(epoch == 0)
     }
 
@@ -105,7 +109,7 @@ struct NetworkFollowProgressTests {
             var epochs: [Int] = []
             for cycle in 0..<9 {
                 await network.observe(.pathSatisfied(PrimaryInterface(name: cycle % 2 == 0 ? "utun9" : "en0")))
-                await network.advance(by: .milliseconds(2_200), step: .milliseconds(100))
+                await network.advance(by: .milliseconds(2_200))
                 epochs.append(await fixture.coordinator.currentEpoch.value)
             }
             return epochs
@@ -113,20 +117,5 @@ struct NetworkFollowProgressTests {
 
         // Assert
         #expect(epochs == Array(1...9))
-    }
-
-    /// Yields until the coordinator's progress satisfies `condition`, within a bounded number of turns, and
-    /// returns the progress last read.
-    static func progress(
-        of coordinator: RequestCoordinator, until condition: (NetworkFollowProgress) -> Bool
-    ) async -> NetworkFollowProgress {
-        for _ in 0..<100_000 {
-            let progress = await coordinator.networkFollowProgress
-            if condition(progress) {
-                return progress
-            }
-            await Task.yield()
-        }
-        return await coordinator.networkFollowProgress
     }
 }

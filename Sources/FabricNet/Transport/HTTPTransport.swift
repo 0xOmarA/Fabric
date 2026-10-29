@@ -57,15 +57,16 @@ package struct TransportRequest: Sendable {
     package let body: TransportBody
     /// Which session carries it (ES 1.3.3).
     package let session: SessionKind
-    /// `URLRequest.timeoutInterval`: a backstop behind the coordinator's own first-byte and idle deadlines.
-    package let backstop: Duration
+    /// `URLRequest.timeoutInterval`: a backstop behind the coordinator's own first-byte and idle deadlines, or none
+    /// when the coordinator's clock is a manual one, whose deadlines the real time of a backstop must not overtake.
+    package let backstop: TransportBackstop
     /// Where the response body goes.
     package let destination: BodyDestination
 
     /// A request.
     package init(
         method: HTTPMethod, url: URL, headers: [RequestHeader], authorization: RequestAuthorization,
-        body: TransportBody, session: SessionKind, backstop: Duration, destination: BodyDestination
+        body: TransportBody, session: SessionKind, backstop: TransportBackstop, destination: BodyDestination
     ) {
         self.method = method
         self.url = url
@@ -76,6 +77,18 @@ package struct TransportRequest: Sendable {
         self.backstop = backstop
         self.destination = destination
     }
+}
+
+/// The real-time limit a transport puts on one request behind the coordinator's own deadlines (ES 1.3.3).
+///
+/// The coordinator times every request on its injected clock; the transport's own limit only catches a watch that could
+/// not run. On the system clock that limit is real time well behind the deadlines. On a manual clock the deadlines move
+/// only when a test advances it, so a real-time limit would end requests the test still holds: there is none.
+package enum TransportBackstop: Sendable, Hashable {
+    /// `URLRequest.timeoutInterval` of this duration.
+    case after(Duration)
+    /// No per-request limit; only the session's resource limit applies.
+    case none
 }
 
 /// One request header.

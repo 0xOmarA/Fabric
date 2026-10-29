@@ -55,7 +55,7 @@ struct ReceivedInvite: Sendable, Equatable {
     /// The protocol generation of its `version`.
     let level: CallProtocolLevel
     /// When its lifetime ends on the call clock.
-    let expires: CallInstant
+    let expires: ClockReading
 
     /// The invite as a session presents it.
     var incoming: IncomingInvite {

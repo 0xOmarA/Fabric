@@ -53,7 +53,7 @@ package struct SendContext: Sendable {
     package init(
         device: OwnDevice, sender: any RequestSender, transfers: any TransferSender, facts: any RoomFactsSource, encryption: EncryptionService,
         verification: VerificationService, custody: any SendCustody, readers: ReaderPool, feed: ChangeFeed, staging: URL, temporary: TemporaryPlaintextRoot,
-        uploadLimit: any UploadLimitSource, time: TimeSource = .system, identity: IdentityReach = .notComposed
+        uploadLimit: any UploadLimitSource, time: TimeSource, identity: IdentityReach = .notComposed
     ) {
         self.device = device
         self.sender = sender

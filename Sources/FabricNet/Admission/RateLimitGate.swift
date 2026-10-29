@@ -1,4 +1,5 @@
 package import FabricAPI
+import FabricCore
 
 /// Per-operation pauses after a 429 (ES 1.3.5, BB-A16, attack R2-PERFORMANCE-13).
 ///
@@ -9,7 +10,7 @@ package import FabricAPI
 /// later, shorter answer never shortens an earlier pause.
 struct RateLimitGate: Sendable {
     /// The end of each active pause.
-    private var pausedUntil: [PauseKey: NetInstant] = [:]
+    private var pausedUntil: [PauseKey: ClockReading] = [:]
 
     /// The shortest pause, so a `Retry-After: 0` never turns into a hot loop.
     static let minimumPause: Duration = .seconds(1)
@@ -21,7 +22,7 @@ struct RateLimitGate: Sendable {
     /// Records a 429 for `operation` of `scope` at `now`; returns the instant the pause ends and whether it
     /// started a new pause (for the one log line and signpost per pause, not per request).
     mutating func pause(
-        _ operation: OperationID, of scope: RequestScope, retryAfter: Duration?, now: NetInstant
+        _ operation: OperationID, of scope: RequestScope, retryAfter: Duration?, now: ClockReading
     ) -> PauseRecord {
         let delay = min(max(retryAfter ?? Self.defaultPause, Self.minimumPause), Self.maximumPause)
         let key = PauseKey(scope: scope, operation: operation)
@@ -33,7 +34,7 @@ struct RateLimitGate: Sendable {
     }
 
     /// When the pause of `operation` for `scope` ends, if one is active at `now`; expired pauses are dropped.
-    mutating func activePause(of operation: OperationID, for scope: RequestScope, now: NetInstant) -> NetInstant? {
+    mutating func activePause(of operation: OperationID, for scope: RequestScope, now: ClockReading) -> ClockReading? {
         let key = PauseKey(scope: scope, operation: operation)
         guard let end = pausedUntil[key] else {
             return nil
@@ -57,7 +58,7 @@ private struct PauseKey: Hashable {
 /// What recording a 429 did.
 struct PauseRecord: Sendable, Equatable {
     /// When the operation may be sent again.
-    let until: NetInstant
+    let until: ClockReading
     /// Whether the 429 began a pause or lengthened one already running.
     let novelty: PauseNovelty
 }

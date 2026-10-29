@@ -917,6 +917,17 @@ policy     2xx: decode (@concurrent above 64 KiB) ─▶ Received<Response>
 record     breaker and negative-cache updates; connectivity model; one log line; signpost end
 ```
 
+Every wait in the pipeline is one a manual clock can see (backbone 3.7,
+CR-W13-40): the admission gates wait on the coordinator's `WakeSignal`, raced
+against a pause's or breaker's end by `OpenedClock.wait(until:or:since:)`; a
+slot wait is a `TrackedContinuation` granted by the release; a caller on the
+wire waits for the transport's completion as an `ExternalWait` on
+`net.exchange`, with the deadline watch beside it as the tracked child
+`net.exchange.deadlines`; credential waits read `CredentialSource`'s
+`TrackedStream`; the epoch debounce timers are tracked children of `follow`.
+A test on `ManualTimeSource` runs its calls as tracked tasks, so `settle()`
+returns once each caller has reached one of these waits.
+
 #### 1.3.2 API
 
 ```swift
@@ -1050,7 +1061,7 @@ Two `URLSession`s per process, created once, shared by all accounts:
 
 | Session | Rate classes | Configuration | Why |
 |---------|--------------|---------------|-----|
-| `api` | sync, send, pagination, fetch, keys, maintenance, authentication | `.ephemeral` base; `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`, `urlCredentialStorage = nil`, `requestCachePolicy = .reloadIgnoringLocalCacheData`, `waitsForConnectivity = false`, `httpMaximumConnectionsPerHost = 6`, `tlsMinimumSupportedProtocolVersion = .TLSv12`, `timeoutIntervalForResource = 7 days`, system proxy settings untouched (PAC, HTTP, SOCKS honoured, N11), `User-Agent: Fabric/<version> (macOS <version>)`. Per-request `timeoutInterval` from `TimeoutProfile` (E10). | No implicit caches or cookies, so memory is bounded (MEM-06, C80) and no state outlives a request. The coordinator gates connectivity itself, so URLSession never waits invisibly. |
+| `api` | sync, send, pagination, fetch, keys, maintenance, authentication | `.ephemeral` base; `urlCache = nil`, `httpCookieStorage = nil`, `httpShouldSetCookies = false`, `urlCredentialStorage = nil`, `requestCachePolicy = .reloadIgnoringLocalCacheData`, `waitsForConnectivity = false`, `httpMaximumConnectionsPerHost = 6`, `tlsMinimumSupportedProtocolVersion = .TLSv12`, `timeoutIntervalForResource = 7 days`, system proxy settings untouched (PAC, HTTP, SOCKS honoured, N11), `User-Agent: Fabric/<version> (macOS <version>)`. Per-request `timeoutInterval` a backstop 60 s behind the later of the `TimeoutProfile` deadlines (E10), which the coordinator times itself (`TransportBackstop.after`); under a manual clock (`CoordinatorConfiguration.backstops == .disabled`, CR-W13-40) none, so only the coordinator's deadline ends a request a test holds, and the request gets the 7-day resource limit. | No implicit caches or cookies, so memory is bounded (MEM-06, C80) and no state outlives a request. The coordinator gates connectivity itself, so URLSession never waits invisibly. |
 | `transfer` | mediaDownload, mediaUpload | same base; uploads stream from files (`uploadTask(with:fromFile:)` gives a known `Content-Length`, C91); downloads go to files; `httpMaximumConnectionsPerHost = 4`. Created lazily (the agent creates it only to resume an upload intent it inherited). | A 2 GB transfer never shares a connection with `/sync`, so it cannot delay the long poll. |
 
 A session delegate implements `willPerformHTTPRedirection`: redirects within
@@ -1170,9 +1181,10 @@ request.
 The coordinator retries only reads that ask for it (`retryRead(profile)`),
 under `RetryPolicy.decide` (backbone 4.6); side effects are retried by the
 intent engine with the same committed bytes, and `/sync` by DC's engine. The
-coordinator never chooses a delay of its own. Attempt counters reset on a
-network epoch change, on wake and on ownership acquisition, at most once per
-60 s (backbone 4.6).
+coordinator never chooses a delay of its own; its jitter comes from
+`CoordinatorConfiguration.jitter` (`JitterSource.random` in production, a fixed
+factor in tests, CR-W13-40). Attempt counters reset on a network epoch change,
+on wake and on ownership acquisition, at most once per 60 s (backbone 4.6).
 
 #### 1.3.7 Credentials, connectivity and network epochs
 
@@ -1915,8 +1927,9 @@ package enum MediaFailure: Error, Sendable, Equatable {
 
 /// When a failed fetch may run again.
 package enum MediaRetry: Sendable, Equatable {
-    /// At this instant (backoff), counted against the hourly budget.
-    case at(ContinuousClock.Instant)
+    /// At this reading of the repository's awake `OpenedClock` (backoff), counted against the hourly budget
+    /// (CR-W4-3, CR-W13-42).
+    case at(ClockReading)
     /// On the next network epoch (wake, path change).
     case afterNetworkChange
     /// Only on explicit user action (hash mismatch, unsupported format, too large).
@@ -1986,8 +1999,10 @@ running when the redaction arrived (MEDIA-09).
 Memory: `DecodedImageCache` (actor) costs entries by decoded bytes
 (`bytesPerRow × height`), cap `min(256 MiB, physical memory / 32)` for content
 plus a 32 MiB avatar pool; purges to 25% on a memory-pressure warning
-(`DispatchSource.makeMemoryPressureSource`), to zero on critical, and to 50%
-when the app is hidden. Nothing caches full-resolution decodes for timeline
+(`DispatchSource.makeMemoryPressureSource`, fed to the repository's purge loop
+as a `TrackedStream` by `MemoryPressureFeed.system()`; a composition without
+the system's events passes `MemoryPressureFeed.none()`, CR-W13-42), to zero on
+critical, and to 50% when the app is hidden. Nothing caches full-resolution decodes for timeline
 display (MEM-11).
 
 #### 1.5.4 Decoding
@@ -2524,8 +2539,9 @@ package protocol CallMediaEngine: Sendable {
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure)
     /// Applies the peer's `sdp_stream_metadata` (CR-W14-36).
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async
-    /// Local candidates, gathering and connection states, remote stream changes, stats.
-    func events(_ session: MediaSessionID) -> AsyncStream<CallMediaEvent>
+    /// Local candidates, gathering and connection states, remote stream changes, stats; a `TrackedStream`, so the
+    /// registry's follower parks as a tracked wait (BB 3.7, CR-W13-42).
+    func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent>
     /// Closes the peer connection and releases capture.
     func end(_ session: MediaSessionID) async
 }
@@ -2668,7 +2684,22 @@ package enum CallMediaFailure: Error, Sendable, Equatable {
   view), `localPreview`, `setStatisticsSampling`, `statistics`,
   `remoteVideoFrames` (also per view) and `resources` (CR-W14-36).
 - Stats: `statistics()` every 2 s only while the call window is visible
-  (quality indicator).
+  (quality indicator). The engine takes the composition's `TimeSource`
+  (`WebRTCCallEngine(configuration:time:)`, CR-W13-42): the quality sampler
+  and the synthetic capture are tick loops on its continuous clock, tracked
+  roots of its activity that the sampler and the capture own and cancel
+  (BB 6.4, 3.7), so a test on a manual clock sees exactly one sample after
+  exactly 2 s and exactly 31 synthetic frames in 1 s (frames are due on the
+  grid `n / 30` s after start and stamped with the point they were due at).
+  A late tick (a main-actor stall, or a machine sleep, which the continuous
+  clock counts) is followed by the first grid point after the clock's
+  reading, never by the ticks it missed: like the DispatchSource timers the
+  loops replaced, missed ticks merge into one, so a call window left open
+  across an hour of sleep takes one sample on wake, not 1,800, and the
+  synthetic capture draws no burst on the main actor (`TickGrid`).
+  WebRTC's statistics answer is an
+  `ExternalWait`; a sample answered after sampling paused is dropped. The
+  engine's event streams and `remoteVideoFrames` are `TrackedStream`s.
 
 #### 1.6.7 Call UI
 
@@ -4118,7 +4149,8 @@ log_colors = false
 
 Lifecycle: `HarnessPool` caps concurrent instances at `FABRIC_MAX_SERVERS`
 (default 8); per (server name, admin room) a template database is created once
-per run and each instance starts from an APFS clone (`cp -c -R`). Every process
+per run and each instance starts from an APFS clone (`clonefile(2)`, one call
+for the whole folder, no process spawned; CR-W13-22). Every process
 the harness starts is tied to the test process by a lifeline: the write end of
 its standard-input pipe, which only the test process holds (close-on-exec, so
 no other child inherits it), so the kernel closes it however the test process
@@ -4128,7 +4160,7 @@ other process (tuwunel, a crash-test host) runs under the lifeline wrapper
 ```sh
 /bin/sh -c 'exec 3<&0 </dev/null
   { cat <&3; kill -CONT $$; kill -TERM $$ || exit 0
-    # poll kill -0 $$ every 100 ms for up to 5 s
+    # poll kill -0 $$ every 100 ms, LifelineGrace.polls times (50: 5 s)
     kill -KILL $$; } >/dev/null &
   exec "$BIN" "$@" 3<&-'
 ```
@@ -4138,15 +4170,54 @@ the exit are the program's own. Its background reader of the lifeline sends
 SIGTERM, not SIGINT: a non-interactive shell starts its background jobs with
 SIGINT ignored, and a program keeps it ignored until it installs its own
 handler, so a lifeline that closed while tuwunel was starting went unheard and
-the server ran on for good. SIGKILL follows after 5 s for a program that ignores
-SIGTERM or hangs while shutting down; the write end is also closed when the
-program exits, which ends the reader at once. Stopping a server (`stop`, and a
-start that fails or is cancelled while the server starts) closes the lifeline
-and waits for the exit, whatever the task's cancellation, before the slot goes
-back to the pool, so a server never outlives its slot. Python counterparts run
-with `TMPDIR` set to their run folder, so a killed one leaves its scratch files
-(nio's store) there and nowhere else. Readiness: the listening line within 10 s,
-then `GET /_matrix/client/versions`. A test with a `.timeLimit` that starts
+the server ran on for good. SIGKILL follows after the spec's grace
+(`ProcessSpec.lifelineGrace`: `.standard`, 5 s, for every server and tool;
+`.immediate`, no wait, only for the self-test of the escalation) for a program
+that ignores SIGTERM or hangs while shutting down; the write end is also closed
+when the program exits, which ends the reader at once. Stopping a server
+(`stop`, and a start that fails or is cancelled while the server starts) closes
+the lifeline and awaits the exit, whatever the task's cancellation, before the
+slot goes back to the pool, so a server never outlives its slot; the wrapper's
+SIGKILL makes that exit certain, so the wait has no deadline. Python
+counterparts run with `TMPDIR` set to their run folder, so a killed one leaves
+its scratch files (nio's store) there and nowhere else.
+
+Process I/O is event-driven and has no deadline (CR-W13-22). A process's
+output arrives in its `LineBuffer` as lines the moment it is written: a pipe's
+readability handler for `ProcessOutput.lines`, and for `ProcessOutput.watchedLog`
+(tuwunel) a file-system event source on the log file the program keeps
+writing, read once more at the exit. Waits register a watcher and resume on the
+line (`firstLine(from:where:)`, the `lines` stream), at the end of the stream,
+or when their task is cancelled (`HarnessFailure.cancelled`); a wait from an
+index the output has not reached yet skips every line below it, the ones still
+to come included; `exited()`
+resumes on the kernel's exit report whatever the task's cancellation (a
+cleanup whose exit is certain), `waitForExit()` also ends on cancellation (a
+test step that expects an exit). Stopping a peer lets a frozen one run, closes
+its input and awaits its exit; peers whose shutdowns wait for each other (an
+agent host standing by on `app.lock` quits only once the app host has) are
+stopped together, every input closed before any exit is awaited
+(`JSONLinePeer.stop(together:)`, which `SystemScenario` uses for its hosts),
+so launch order cannot deadlock a teardown; the fault proxy, which keeps nothing a test
+reads afterwards and would not finish its shutdown while it holds a request,
+is stopped with SIGKILL. Readiness is tuwunel's listening line or
+its exit, whichever comes first (the exit fails the start with its status and
+log tail), then exactly one `GET /_matrix/client/versions`, which must answer
+200; there is no polling and no retry, since the socket listens once the line
+is logged. `ProcessController.stop` and `resume` await the kernel's stop and
+continue reports (`waitid` with `WNOWAIT` on a thread of its own, so nothing is
+reaped), `ProcessStatus` reads the process table with `proc_pidinfo`, and the
+lifeline's real-kill test watches the dead child's processes with
+`ProcessExitWatch` (`kqueue` `NOTE_EXIT`); that test's child starts a stand-in
+server through `TuwunelLauncher` and two scripted peers through `PythonPeer`,
+the harness's own launch paths, so it runs well under a second, while
+tuwunel's own end at a closed lifeline is the launch-time lifeline test's; these calls live in the BB 1.6
+island `KernelCallsIsland.swift`. Short tools (`check_spec.py`, `shasum`) run
+through the asynchronous `CommandRunner`, which holds no thread while they run;
+only `DiskImage` and `OpenVolumeFiles`, called where nothing can be awaited (an
+exit hook, initialisers), spawn `hdiutil` and `lsof` synchronously
+(`BlockingCommand`). A hang is caught by the test's guard, which names what
+the wait was for. A test with a `.timeLimit` that starts
 servers carries `.reservedServerSlots(n)` beside it: the trait builds the
 template and takes its `n` slots together (`HarnessPool.reserve`) in the test
 function's scope, which Swift Testing runs outside the time limit of each case,
@@ -4180,7 +4251,11 @@ measurably below it (CR-W0-16).
 
 One protocol for every peer process (stdin requests, stdout responses and
 events, stderr logs), events buffered from launch so no test misses an early
-one:
+one. `JSONLinePeer` parses each line as it arrives and resumes the command
+waiting for that id or the event waiter for that name; nothing is polled and no
+wait has a deadline. When the peer's output ends, every waiter fails with
+`HarnessFailure.processExited`, the exit and the log tail; cancelling the
+waiting task ends its wait (CR-W13-22):
 
 ```
 → {"id": 7, "cmd": "send_text", "args": {"room": "!r:fabric.test", "body": "hi"}}
@@ -4275,6 +4350,17 @@ rule kills the incarnation by cloning its root under the world lock and dropping
 everything it does afterwards; the successor opens the clone on the same path.
 `CrashMatrix` kills a scenario at every boundary it reaches, once and during
 recovery, and judges each recovered state with the scenario's oracle.
+Real-kill parity (CR-W13-46, docs/TESTING.md rule 5): `RealKillParityTests`
+(FabricIntegrationTests) is the one `SIGKILL` of the inbox, `registry.sqlite`
+and `agent.sqlite`. One clock-free workload per kind runs from one seed twice:
+in a child (the test bundle started again with a filter) whose crash scope's
+`halt` handler reports the boundary on standard output and blocks on standard
+input until the test kills it, and in a crash world halted at the same
+boundary. The two roots' logical digests (every table's rows in a canonical
+order, sealed columns through the store's decoder, `PRAGMA integrity_check`)
+must be equal, and the killed store's successor must find what it expects. The
+child is awaited through its termination handler; nothing polls a marker or a
+deadline.
 `DiskImage` (64 MB APFS image through `hdiutil`, no root) for disk-full tests;
 `FixtureHTTP` (Python) serving a folder on 127.0.0.1: OpenGraph pages for URL
 previews, and the answers of an application service under
@@ -4298,6 +4384,20 @@ snapshot's and a transaction's own steps. `WorkScaling.expectIndependent` and
 `expectAtMostLinear` (FabricTestStore) run one operation at several sizes and
 return a verdict whose `violations` name each size that broke the bound; a
 test asserts `verdict.violations == []`.
+
+Interface tests (backbone 3.7, CR-W13-41): panels and sheets take
+`SurfacePresentation.offscreen(SurfaceRecorder)`, which records each show, hide
+and sheet instead of ordering it; a test asserts `isVisible(_:)` and `events`,
+never a panel's `isVisible` or `NSApp.windows`, and answers a pending sheet with
+`answerSheet(with:)`, after filling its accessory field when it has one. Forms,
+lists, attention and the composer run on one `ManualTimeSource`: a deadline is a
+tracked sleep, so the timed-out state is read when `advance` returns, and
+`sleepers(atLeast:)` replaces waiting for a sleeper by polling. A test that
+acts on a model awaits its settle hook (`StateModel.settled()`,
+`AttemptRunner.operationSettled()`, `ModelTasks.settled()` or
+`untilRunning(atMost:)`, the composer's `sendsSettled()` and
+`autocompleteSettled()`) before it asserts; a waiter started as a tracked task
+of the source is read after `settle()`, which returns only once it has run.
 
 The memory homeserver (`MemoryHomeserver` in FabricTestServer, docs/TESTING.md
 2 "Servers", CR-W13-43) is the in-process server: it runs on a manual clock of
@@ -4448,7 +4548,11 @@ deadline and pauses run on a `clock:` that defaults to `ContinuousClock`, and
 the harness's own tests of polling hand in a clock they drive, CR-W0-13); a
 wait that is no condition to poll (an engine's `outcome()`) goes through
 `withinDeadline`, which fails at its deadline even while the awaited body
-ignores cancellation (CR-W4-8);
+ignores cancellation (CR-W4-8); the harness's process and peer I/O
+(`Sources/FabricTestHarness/Process`, `Peers`, the tuwunel launcher) uses
+neither: lines, answers, events and exits resume their waiters as they arrive,
+with no deadline (1.13.1, 1.13.2; CR-W13-22), and owner decision 18 retires
+the polling helpers for every new test;
 `// Arrange`, `// Act`, `// Assert`; failing tests attach the last 200 lines of
 every server and peer log.
 
@@ -4889,7 +4993,7 @@ from the specification (weaker oracle).
 
 | Interface | Shape | Used by |
 |-----------|-------|---------|
-| `CredentialSource` (declared in FabricAPI) | `current(for:) -> CredentialRead` (EI 1.10: `token(AccessToken, CredentialGeneration, TokenAccess)`, the access declared in FabricAPI beside it, EI 1.36, `unavailable(Unavailability)`, `notSignedIn(AccountStage)`); `tokenRejected(_:) -> CredentialRecovery` with cases `retry(with:)`, `waitForOwner`, `retryLater(NetworkFailure)`, `softLoggedOut`, `deviceRevoked`; `generationChanges(_:) -> AsyncStream<CredentialGeneration>` | coordinator (1.3.7) |
+| `CredentialSource` (declared in FabricAPI) | `current(for:) -> CredentialRead` (EI 1.10: `token(AccessToken, CredentialGeneration, TokenAccess)`, the access declared in FabricAPI beside it, EI 1.36, `unavailable(Unavailability)`, `notSignedIn(AccountStage)`); `tokenRejected(_:) -> CredentialRecovery` with cases `retry(with:)`, `waitForOwner`, `retryLater(NetworkFailure)`, `softLoggedOut`, `deviceRevoked`; `generationChanges(_:) -> TrackedStream<CredentialGeneration>` (a tracked wait, backbone 3.7, CR-W13-40) | coordinator (1.3.7) |
 | `TokenRefresher` behaviour | the order of 1.4.4 and EI 1.10: re-read, `inFlight` committed, refresh after a stable path, new pair, generation and homeserver-clock schedule committed power-safe in the account store (no Keychain write), then first use; replay of an `inFlight` refresh first by the next owner; proactive refresh at half-life from the persisted schedule in whichever process owns, at a quiet moment; transient failures never end a session | C57, C58 |
 | Sign-in executor | runs the FabricAPI discovery outcomes, `AuthorizationAttempt`, device grant polling and UIA plans; persists `HomeserverProfile`, OAuth client registration per issuer, auth metadata | sign-in UI |
 | `WebAuthenticator` | `authenticate(_ request: WebAuthRequest) async throws(WebAuthFailure) -> WebAuthResult`; `WebAuthRequest { url, completion }` with `WebAuthCompletion.callback(scheme:)` (OAuth, SSO) or `.userDismissal` (UIA fallback and `m.oauth` pages, which never redirect: closing the sheet is the completion and the caller resubmits); `WebAuthResult.callback(URL)` or `.dismissed` | `SystemWebAuthenticator` |

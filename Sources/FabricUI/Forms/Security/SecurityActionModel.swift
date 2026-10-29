@@ -38,7 +38,9 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     /// The sheet that answers authentication prompts.
     package let stages: UIAStageModel
     /// Measures the deadlines.
-    private let clock: any Clock<Duration>
+    private let clock: OpenedClock
+    /// The activity the deadline tasks are counted in.
+    private let activity: Activity
     /// What the account may do: an action it is not offered ends refused before anything runs (ES 1.4.7).
     private let capabilities: LiveCapabilities
     /// Owns the running action.
@@ -54,14 +56,16 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     /// A model running actions of `account` through `gateway`, with `stages` for authentication prompts.
     package init(
         account: AccountKey, gateway: any SecurityOperating, stages: UIAStageModel, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        clock: any Clock<Duration> = ContinuousClock()
+        time: TimeSource
     ) {
         self.account = account
         self.capabilities = capabilities
         self.gateway = gateway
         self.stages = stages
-        self.clock = clock
+        clock = .continuous(of: time)
+        activity = time.activity
         super.init(.idle)
+        settles(on: tasks)
     }
 
     /// The number of tasks still running (tests and diagnostics): the action's and its deadline's.
@@ -155,8 +159,8 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         }
         let limit = action.deadline
         let clock = clock
-        deadlines.spawn { [weak self] in
-            do {
+        deadlines.spawn(tracked: activity, "form.securityActionDeadline") { [weak self] in
+            do throws(CancellationError) {
                 try await clock.sleep(for: limit)
             } catch {
                 return

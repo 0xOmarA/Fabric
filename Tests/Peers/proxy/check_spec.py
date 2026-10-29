@@ -58,7 +58,7 @@ def _registry():
     def retrieve(uri):
         path = Path(unquote(urlparse(uri).path))
         with open(path, encoding="utf-8") as handle:
-            return Resource.from_contents(yaml.safe_load(handle), default_specification=DRAFT202012)
+            return Resource.from_contents(yaml.load(handle, Loader=yaml.CSafeLoader), default_specification=DRAFT202012)
 
     return Registry(retrieve=retrieve)
 

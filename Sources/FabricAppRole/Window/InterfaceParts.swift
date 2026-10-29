@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 package import FabricRuntime
 package import FabricUI
 package import Foundation
@@ -13,8 +14,8 @@ package import Foundation
 package struct InterfaceParts {
     /// Makes a window's frame source.
     package let frames: any FrameSourceMaking
-    /// Whether windows are ordered on screen.
-    package let presentation: WindowPresentation
+    /// Whether windows, panels and sheets are ordered on screen or recorded off screen.
+    package let presentation: SurfacePresentation
     /// Writes the log file of Export Logs.
     package let exporter: any LogExporting
     /// The save panel of Export Logs.
@@ -40,7 +41,7 @@ package struct InterfaceParts {
 
     /// Parts from their values.
     package init(
-        frames: any FrameSourceMaking, presentation: WindowPresentation, exporter: any LogExporting, chooser: any FileChoosing,
+        frames: any FrameSourceMaking, presentation: SurfacePresentation, exporter: any LogExporting, chooser: any FileChoosing,
         activator: any ApplicationActivating, recording: any LaunchRecording, clock: any InstantClock, locale: Locale,
         webSessions: any WebAuthSessionStarting, prompts: any WindowPrompting, preferences: any WindowPreferences,
         calls: any CallMediaMaking, systemSettings: any SystemSettingsOpening
@@ -75,7 +76,7 @@ package struct InterfaceParts {
             frames: frames, presentation: .onScreen, exporter: PlatformLogExporter(), chooser: PanelFileChooser(),
             activator: SystemActivation(), recording: recording, clock: SystemInstantClock(), locale: .autoupdatingCurrent,
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(), preferences: DefaultsWindowPreferences(defaults: .standard),
-            calls: WebRTCMedia(), systemSettings: WorkspaceSettingsOpener())
+            calls: WebRTCMedia(time: .system), systemSettings: WorkspaceSettingsOpener())
     }
 }
 
@@ -95,14 +96,6 @@ package final class DisplayLinkFrames: FrameSourceMaking {
     package func makeSource(for view: NSView) -> any FrameSource {
         DisplayLinkFrameSource(view: view)
     }
-}
-
-/// Whether the app's windows are ordered on screen.
-nonisolated package enum WindowPresentation: Sendable, Equatable {
-    /// The running app: windows are shown.
-    case onScreen
-    /// In-process tests: windows are laid out but never shown.
-    case offscreen
 }
 
 /// Brings the app forward with `NSApp.activate()` and, when macOS leaves another app frontmost, bounces the Dock tile

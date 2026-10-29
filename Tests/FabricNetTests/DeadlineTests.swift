@@ -12,16 +12,16 @@ struct DeadlineTests {
     @Test func standardReadWithoutFirstByteFailsAfterThirtySeconds() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        async let read = outcome { () throws(NetworkFailure) in
+        let read = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.read(GetCapabilities(), scope: fixture.scope, options: ReadOptions(base: fixture.options()))
         }
         let exchange = await fixture.transport.next()
 
         // Act
-        await fixture.clock.advance(by: .seconds(29), step: .seconds(1))
+        await fixture.advance(by: .seconds(30) - .nanoseconds(1))
         let endingBefore = exchange.ending
-        await fixture.clock.advance(by: .seconds(1), step: .milliseconds(500))
-        let failure = await read.failure
+        await fixture.advance(by: .nanoseconds(1))
+        let failure = await read.value.failure
 
         // Assert
         #expect(endingBefore == .running)
@@ -29,24 +29,24 @@ struct DeadlineTests {
         #expect(failure == .connectivity(.lostAfterSend))
     }
 
-    /// A computed `/sync` (timeout 0) waits 90 s for its first byte without being cut (deadline 120 s), then
-    /// completes (attack R1-P1, unit variant of `computedRequestSurvivesNinetySecondFirstByte`).
+    /// A computed `/sync` (timeout 0) waits up to its 120 s first-byte deadline, well beyond 90 s, without being cut,
+    /// then completes (attack R1-P1, unit variant of `computedRequestSurvivesNinetySecondFirstByte`).
     @Test func computedRequestWaitsBeyondNinetySecondsForItsFirstByte() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        async let sync = outcome { () throws(NetworkFailure) in
+        let sync = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
         }
         let exchange = await fixture.transport.next()
 
         // Act
-        await fixture.clock.advance(by: .seconds(90), step: .seconds(5))
-        let endingAtNinety = exchange.ending
+        await fixture.advance(by: .seconds(120) - .nanoseconds(1))
+        let endingBeforeDeadline = exchange.ending
         exchange.respond(status: 200, body: #"{"next_batch":"s1"}"#)
-        let failure = await sync.failure
+        let failure = await sync.value.failure
 
         // Assert
-        #expect(endingAtNinety == .running)
+        #expect(endingBeforeDeadline == .running)
         #expect(failure == nil)
     }
 
@@ -56,32 +56,34 @@ struct DeadlineTests {
         // Arrange
         let fixture = try CoordinatorFixture()
         let tokens = [try SyncToken("s0"), try SyncToken("s1")]
-        let poll = { @Sendable (attempt: Int) async -> NetworkFailure? in
-            await outcome { () throws(NetworkFailure) in
-                try await fixture.coordinator.send(
-                    Sync(since: tokens[attempt], serverTimeout: .seconds(30), profile: .longPoll(serverTimeout: .seconds(30), attempt: attempt)),
-                    scope: fixture.scope, options: fixture.options())
-            }.failure
+        let poll = { @Sendable (attempt: Int) -> Task<NetworkFailure?, Never> in
+            fixture.start("test.poll") {
+                await outcome { () throws(NetworkFailure) in
+                    try await fixture.coordinator.send(
+                        Sync(since: tokens[attempt], serverTimeout: .seconds(30), profile: .longPoll(serverTimeout: .seconds(30), attempt: attempt)),
+                        scope: fixture.scope, options: fixture.options())
+                }.failure
+            }
         }
 
         // Act
-        async let first = poll(0)
+        let first = poll(0)
         let firstExchange = await fixture.transport.next()
-        await fixture.clock.advance(by: .seconds(44), step: .seconds(1))
-        let firstAt44 = firstExchange.ending
-        await fixture.clock.advance(by: .seconds(1), step: .milliseconds(500))
-        let firstFailure = await first
-        async let repeated = poll(1)
+        await fixture.advance(by: .seconds(45) - .nanoseconds(1))
+        let firstBeforeDeadline = firstExchange.ending
+        await fixture.advance(by: .nanoseconds(1))
+        let firstFailure = await first.value
+        let repeated = poll(1)
         let repeatExchange = await fixture.transport.next()
-        await fixture.clock.advance(by: .seconds(149), step: .seconds(1))
-        let repeatAt149 = repeatExchange.ending
-        await fixture.clock.advance(by: .seconds(1), step: .milliseconds(500))
-        let repeatFailure = await repeated
+        await fixture.advance(by: .seconds(150) - .nanoseconds(1))
+        let repeatBeforeDeadline = repeatExchange.ending
+        await fixture.advance(by: .nanoseconds(1))
+        let repeatFailure = await repeated.value
 
         // Assert
-        #expect(firstAt44 == .running)
+        #expect(firstBeforeDeadline == .running)
         #expect(firstFailure == .connectivity(.lostAfterSend))
-        #expect(repeatAt149 == .running)
+        #expect(repeatBeforeDeadline == .running)
         #expect(repeatFailure == .connectivity(.lostAfterSend))
     }
 
@@ -89,23 +91,27 @@ struct DeadlineTests {
     @Test func flowingComputedResponseIsCutOnlyBySixtySecondsOfSilence() async throws {
         // Arrange
         let fixture = try CoordinatorFixture()
-        async let sync = outcome { () throws(NetworkFailure) in
+        let sync = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.send(Sync(serverTimeout: .zero, profile: .computed(attempt: 0)), scope: fixture.scope, options: fixture.options())
         }
         let exchange = await fixture.transport.next()
+        await fixture.settle()
         exchange.head()
 
         // Act
         for _ in 0..<6 {
-            await fixture.clock.advance(by: .seconds(50), step: .seconds(5))
+            await fixture.advance(by: .seconds(50))
             exchange.bytes(20_000)
         }
         let endingAfterFiveMinutes = exchange.ending
-        await fixture.clock.advance(by: .seconds(61), step: .seconds(1))
-        let failure = await sync.failure
+        await fixture.advance(by: .seconds(60) - .nanoseconds(1))
+        let endingBeforeSilenceDeadline = exchange.ending
+        await fixture.advance(by: .nanoseconds(1))
+        let failure = await sync.value.failure
 
         // Assert
         #expect(endingAfterFiveMinutes == .running)
+        #expect(endingBeforeSilenceDeadline == .running)
         #expect(exchange.ending == .cancelled)
         #expect(failure == .connectivity(.lostAfterSend))
     }
@@ -117,7 +123,7 @@ struct DeadlineTests {
         let file = StagedFile(url: URL(filePath: "/staged/fabric-upload-test.bin"), byteCount: 10_000_000)
         let endpoint = UploadContentToMXC(serverName: try ServerName("fabric.test"), mediaId: "abc", file: file)
         let transfer = TransferID(owner: "intent-1", part: .original)
-        async let upload = outcome { () throws(NetworkFailure) in
+        let upload = fixture.call { () throws(NetworkFailure) in
             try await fixture.coordinator.upload(
                 UploadRequest(scope: fixture.scope, operation: .toCreated(endpoint), options: fixture.options()), progress: transfer)
         }
@@ -125,12 +131,12 @@ struct DeadlineTests {
 
         // Act
         for step in 1...5 {
-            await fixture.clock.advance(by: .seconds(50), step: .seconds(5))
+            await fixture.advance(by: .seconds(50))
             exchange.sent(Int64(step) * 2_000_000)
         }
         let endingAfterUpload = exchange.ending
         exchange.respond(status: 200, body: "{}")
-        let receipt = await upload
+        let receipt = await upload.value
 
         // Assert
         #expect(endingAfterUpload == .running)

@@ -1,3 +1,4 @@
+internal import FabricCore
 internal import Foundation
 internal import WebRTC
 
@@ -20,10 +21,10 @@ package struct ReceivedVideoFrame: Sendable, Equatable {
 /// engine finishes the stream when the session ends.
 final class RemoteFrameProbe: NSObject, RTCVideoRenderer, Sendable {
     /// Where frames go.
-    private let continuation: AsyncStream<ReceivedVideoFrame>.Continuation
+    private let continuation: TrackedStream<ReceivedVideoFrame>.Continuation
 
     /// A probe yielding into `continuation`.
-    init(continuation: AsyncStream<ReceivedVideoFrame>.Continuation) {
+    init(continuation: TrackedStream<ReceivedVideoFrame>.Continuation) {
         self.continuation = continuation
     }
 

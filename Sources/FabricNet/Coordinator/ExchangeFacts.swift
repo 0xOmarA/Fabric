@@ -77,13 +77,13 @@ enum ExchangeCancellation: Sendable, Equatable {
 /// A snapshot of an exchange's activity.
 struct ExchangeActivity: Sendable, Equatable {
     /// When it started.
-    let startedAt: NetInstant
+    let startedAt: ClockReading
     /// When request body bytes last went out.
-    let lastSentAt: NetInstant?
+    let lastSentAt: ClockReading?
     /// When the first response byte arrived.
-    let firstByteAt: NetInstant?
+    let firstByteAt: ClockReading?
     /// When the last response byte arrived.
-    let lastByteAt: NetInstant?
+    let lastByteAt: ClockReading?
     /// Response body bytes so far.
     let receivedBytes: Int
     /// Whether the transport completed it.
@@ -106,9 +106,9 @@ enum ExchangeProgress: Sendable, Equatable {
 /// The parts of an activity snapshot that move with bytes.
 struct ProgressMarker: Sendable, Equatable {
     /// Last sent byte.
-    let lastSentAt: NetInstant?
+    let lastSentAt: ClockReading?
     /// Last received byte.
-    let lastByteAt: NetInstant?
+    let lastByteAt: ClockReading?
     /// Received count.
     let receivedBytes: Int
 }

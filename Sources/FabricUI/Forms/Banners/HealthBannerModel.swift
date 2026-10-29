@@ -1,37 +1,25 @@
+package import FabricCore
 package import FabricPresentation
 internal import FabricRuntime
-
-/// Waits for the end of the offline grace period (production: the continuous clock; tests: a controlled waiter).
-nonisolated package protocol BannerWaiting: Sendable {
-    /// Returns after `duration`, or throws when the waiting task is cancelled.
-    func wait(for duration: Duration) async throws
-}
-
-/// The production waiter, on the continuous clock the offline fact is observed on.
-nonisolated package struct ContinuousBannerWaiter: BannerWaiting {
-    /// A waiter on `ContinuousClock`.
-    package init() {}
-
-    /// Sleeps on the continuous clock.
-    package func wait(for duration: Duration) async throws {
-        try await ContinuousClock().sleep(for: duration)
-    }
-}
 
 /// The one banner above the timeline (ES 1.8.11): of everything wrong, the most severe, one at a time.
 ///
 /// The app role feeds it the facts (session, delivery health, connectivity, identity) whenever one changes, and it
 /// shows `HealthBanner.select`'s choice. The offline banner needs no event of its own: a path that has been lost for
 /// less than the grace period schedules one re-selection for the instant the grace ends, and a newer set of facts
-/// replaces that wait. A `catchingUp` health never selects a banner (R2-PERFORMANCE-12).
+/// replaces that wait. A `catchingUp` health never selects a banner (R2-PERFORMANCE-12). The grace period is waited
+/// out on the continuous clock of the injected `TimeSource` as a tracked task (backbone 3.7, CR-W13-41), so a test that
+/// moves a manual clock past it reads the re-selected banner when `advance` returns.
 ///
 /// ```swift
-/// let banners = HealthBannerModel()
+/// let banners = HealthBannerModel(time: time)
 /// banners.update(BannerFacts(session: .active, delivery: .healthy, connectivity: .online, identity: .verified, now: .now))
 /// ```
 package final class HealthBannerModel: StateModel<BannerSelection> {
-    /// Waits out the offline grace period.
-    private let waiter: any BannerWaiting
+    /// Measures the offline grace period.
+    private let clock: OpenedClock
+    /// The activity the grace wait is counted in.
+    private let activity: Activity
     /// The task root.
     private let tasks = ModelTasks()
     /// The newest facts, which a scheduled re-selection works from.
@@ -41,9 +29,10 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
     /// How many re-selections were thrown away because newer facts had arrived (tests and diagnostics).
     package private(set) var discardedResults = 0
 
-    /// A model with no banner, waiting out grace periods with `waiter`.
-    package init(waiter: any BannerWaiting = ContinuousBannerWaiter()) {
-        self.waiter = waiter
+    /// A model with no banner, waiting out grace periods on the continuous clock of `time`.
+    package init(time: TimeSource) {
+        clock = .continuous(of: time)
+        activity = time.activity
         super.init(.none)
     }
 
@@ -66,10 +55,10 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
             return
         }
         let mine = generation
-        let waiter = waiter
-        tasks.spawn { [weak self] in
-            do {
-                try await waiter.wait(for: remaining)
+        let clock = clock
+        tasks.spawn(tracked: activity, "banner.offlineGrace") { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: remaining)
             } catch {
                 return
             }

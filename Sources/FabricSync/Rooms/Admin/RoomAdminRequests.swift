@@ -28,7 +28,7 @@ package struct RoomAdminContext: Sendable {
 
     /// A context from its parts.
     package init(
-        device: OwnDevice, sender: any RequestSender, readers: ReaderPool, feed: ChangeFeed, time: TimeSource = .system,
+        device: OwnDevice, sender: any RequestSender, readers: ReaderPool, feed: ChangeFeed, time: TimeSource,
         identity: IdentityReach = .notComposed
     ) {
         self.device = device

@@ -35,27 +35,34 @@ package struct ServerFactsJob: Sendable {
 
     /// Fetches the documents for `account` concurrently and merges them into `previous`. A guest reads `/versions` and
     /// `/auth_metadata` only (DC 9.10: `/capabilities` and `/media/config` are not on `guest_access.md`'s list), so its
-    /// other facts keep what was known.
+    /// other facts keep what was known. The reads run as tracked children of the caller's activity (backbone 3.7), so
+    /// a manual clock counts them where it counts the caller.
     package func refresh(account: AccountKey, previous: ServerFactValues, trace: TraceID) async -> ServerFactsUpdate {
         let scope = RequestScope.account(account)
         let options = ReadOptions(base: SendOptions(priority: .maintenance, trace: trace))
-        async let versions = fetch(GetVersions(), scope: scope, options: options)
-        async let authMetadata = fetch(GetAuthMetadata(), scope: scope, options: options)
-        let capabilities: Knowledge<ServerCapabilities>
-        let mediaConfig: Knowledge<MediaConfig>
-        switch reads {
-        case .all:
-            async let fetchedCapabilities = fetch(GetCapabilities(), scope: scope, options: options)
-            async let fetchedMediaConfig = fetch(GetConfigAuthed(), scope: scope, options: options)
-            capabilities = Self.merge(await fetchedCapabilities, into: previous.capabilities)
-            mediaConfig = Self.merge(await fetchedMediaConfig, into: previous.mediaConfig)
-        case .versionsAndAuthMetadata:
-            capabilities = previous.capabilities
-            mediaConfig = previous.mediaConfig
+        let fetched = await withTrackedTaskGroup(in: Activity.current, of: FetchedFact.self) { group in
+            group.addTask("net.facts.versions") { .versions(await fetch(GetVersions(), scope: scope, options: options)) }
+            group.addTask("net.facts.authMetadata") {
+                .authMetadata(await fetch(GetAuthMetadata(), scope: scope, options: options))
+            }
+            switch reads {
+            case .all:
+                group.addTask("net.facts.capabilities") {
+                    .capabilities(await fetch(GetCapabilities(), scope: scope, options: options))
+                }
+                group.addTask("net.facts.mediaConfig") {
+                    .mediaConfig(await fetch(GetConfigAuthed(), scope: scope, options: options))
+                }
+            case .versionsAndAuthMetadata:
+                break
+            }
+            var fetched = FetchedFacts()
+            while let fact = await group.next() {
+                fetched.record(fact)
+            }
+            return fetched
         }
-        let merged = ServerFactValues(
-            versions: Self.merge(await versions, into: previous.versions), capabilities: capabilities, mediaConfig: mediaConfig,
-            authMetadata: Self.merge(await authMetadata, into: previous.authMetadata))
+        let merged = fetched.merged(into: previous)
         return ServerFactsUpdate(values: merged, change: merged == previous ? .unchanged : .changed)
     }
 
@@ -81,6 +88,54 @@ package struct ServerFactsJob: Sendable {
         case (.failed, _):
             return previous
         }
+    }
+}
+
+/// One document's fetch, as a tracked child of `ServerFactsJob.refresh` returns it.
+private enum FetchedFact: Sendable {
+    /// `/versions`.
+    case versions(FactFetch<SupportedVersions>)
+    /// `/auth_metadata`.
+    case authMetadata(FactFetch<AuthServerMetadata>)
+    /// `/capabilities`.
+    case capabilities(FactFetch<ServerCapabilities>)
+    /// `/media/config`.
+    case mediaConfig(FactFetch<MediaConfig>)
+}
+
+/// The fetches of one refresh as they arrive; a document the refresh does not read stays unfetched.
+private struct FetchedFacts {
+    /// `/versions`, once fetched.
+    private var versions: FactFetch<SupportedVersions>?
+    /// `/auth_metadata`, once fetched.
+    private var authMetadata: FactFetch<AuthServerMetadata>?
+    /// `/capabilities`, once fetched; never for a guest.
+    private var capabilities: FactFetch<ServerCapabilities>?
+    /// `/media/config`, once fetched; never for a guest.
+    private var mediaConfig: FactFetch<MediaConfig>?
+
+    /// Keeps `fact`.
+    mutating func record(_ fact: FetchedFact) {
+        switch fact {
+        case .versions(let fetch): versions = fetch
+        case .authMetadata(let fetch): authMetadata = fetch
+        case .capabilities(let fetch): capabilities = fetch
+        case .mediaConfig(let fetch): mediaConfig = fetch
+        }
+    }
+
+    /// `previous` with every fetched document merged in; a document not fetched keeps what was known.
+    func merged(into previous: ServerFactValues) -> ServerFactValues {
+        ServerFactValues(
+            versions: Self.merge(versions, into: previous.versions),
+            capabilities: Self.merge(capabilities, into: previous.capabilities),
+            mediaConfig: Self.merge(mediaConfig, into: previous.mediaConfig),
+            authMetadata: Self.merge(authMetadata, into: previous.authMetadata))
+    }
+
+    /// `ServerFactsJob.merge` for a fetch that may not have happened.
+    private static func merge<Value: Sendable>(_ fetch: FactFetch<Value>?, into previous: Knowledge<Value>) -> Knowledge<Value> {
+        fetch.map { ServerFactsJob.merge($0, into: previous) } ?? previous
     }
 }
 

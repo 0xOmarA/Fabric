@@ -15,7 +15,7 @@ extension LatestEvent {
         guard case .interned(let nid) = try snapshot.lookup(room) else {
             return LatestSelection(latest: .none, preview: .none)
         }
-        let pointer = LatestEventPointer(reading: LatestEventReading(ownUser: ownUser, plaintext: plaintext, words: words))
+        let pointer = LatestEventPointer(reading: LatestEventReading(ownUser: ownUser, plaintext: plaintext, words: words), limits: .standard)
         let resolution = try pointer.select(room: nid, in: snapshot)
         switch resolution.item {
         case .none:

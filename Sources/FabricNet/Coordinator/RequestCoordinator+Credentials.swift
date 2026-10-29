@@ -119,7 +119,7 @@ extension RequestCoordinator {
             case .notSignedIn:
                 throw .authentication(.notSignedIn)
             case .unavailable:
-                guard await changes.next(isolation: self) != nil else {
+                guard await changes.next() != nil else {
                     throw .cancelled
                 }
             }
@@ -156,9 +156,10 @@ extension RequestCoordinator {
     }
 
     /// Waits until `changes` delivers a generation above `generation`; replayed or unchanged generations are
-    /// skipped. `.cancelled` when the caller is cancelled or the source ends the stream.
+    /// skipped. `.cancelled` when the caller is cancelled or the source ends the stream. Each wait for the next element
+    /// is a tracked wait (backbone 3.7).
     private func nextChange(
-        of changes: AsyncStream<CredentialGeneration>, above generation: CredentialGeneration
+        of changes: TrackedStream<CredentialGeneration>, above generation: CredentialGeneration
     ) async throws(NetworkFailure) {
         for await changed in changes where changed > generation {
             return

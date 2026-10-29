@@ -6,10 +6,11 @@ internal import FabricStrings
 /// text, whether to send long pasted text as a file, and a link's address.
 ///
 /// While a sheet shows, the window's focus coordinator holds `.transient(.composerPrompt)`, and the composer gets
-/// focus back when it closes.
+/// focus back when it closes. Off screen (`SurfacePresentation.offscreen`) no sheet begins: the recorder keeps the
+/// alert until the test answers it, and the answer takes the same path as the user's click.
 ///
 /// ```swift
-/// let alerts = ComposerAlerts(window: window, focus: focus)
+/// let alerts = ComposerAlerts(window: window, focus: focus, presentation: .onScreen)
 /// composer.prompts = alerts
 /// ```
 package final class ComposerAlerts: ComposerPrompting {
@@ -17,11 +18,14 @@ package final class ComposerAlerts: ComposerPrompting {
     private weak var window: NSWindow?
     /// The window's focus coordinator.
     private weak var focus: FocusCoordinator?
+    /// Whether sheets begin on the window or are recorded.
+    private let presentation: SurfacePresentation
 
-    /// Sheets on `window`, with focus kept by `focus`.
-    package init(window: NSWindow, focus: FocusCoordinator) {
+    /// Sheets on `window`, with focus kept by `focus`, shown as `presentation` says.
+    package init(window: NSWindow, focus: FocusCoordinator, presentation: SurfacePresentation) {
         self.window = window
         self.focus = focus
+        self.presentation = presentation
     }
 
     /// "/name isn't a command. Send it as text?"
@@ -86,10 +90,20 @@ package final class ComposerAlerts: ComposerPrompting {
         }
         focus?.register(alert.window.contentView ?? NSView(), as: .transient(.composerPrompt), in: alert.window)
         focus?.push(.transient(.composerPrompt))
-        alert.beginSheetModal(for: window) { [weak self] response in
+        let ended: @MainActor (NSApplication.ModalResponse) -> Void = { [weak self] response in
             self?.focus?.returnToPrevious()
             self?.focus?.unregister(.transient(.composerPrompt))
             completion(response)
+        }
+        switch presentation {
+        case .onScreen:
+            alert.beginSheetModal(for: window) { response in
+                MainActor.assumeIsolated {
+                    ended(response)
+                }
+            }
+        case .offscreen(let recorder):
+            recorder.recordSheet(.composerPrompt, alert: alert, completion: ended)
         }
     }
 }
